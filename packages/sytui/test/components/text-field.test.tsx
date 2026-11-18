@@ -1,7 +1,9 @@
 import { FIELD_STACK } from "../../src/components/shared/spacing.ts";
 import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { FieldError, Label, Text } from "../../src/components/index.ts";
+import { FieldError } from "../../src/components/field-error/field-error.ts";
+import { Label } from "../../src/components/label/label.ts";
+import { Text } from "../../src/components/text/text.ts";
 import {
   Input,
   InputContext,

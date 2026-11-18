@@ -1,6 +1,6 @@
 import { target } from "./native-orchestrator-fixtures.ts";
 
-import type { MotionCompilation } from "../../src/core/index.ts";
+import type { MotionCompilation } from "../../src/core/motion-authoring.ts";
 import type {
   NativeMotionCancelIntent,
   NativeMotionStartIntent,

@@ -7,8 +7,8 @@ import {
   type AccessibilityBridgeActionReceipt,
   type AccessibilityBridgeProjection,
   type AccessibilityBridgeSnapshotMessage,
-  type AccessibilityProjectionInput,
-} from "../core/index.ts";
+} from "../core/accessibility-bridge.ts";
+import { type AccessibilityProjectionInput } from "../core/accessibility.ts";
 import {
   ACCESSIBILITY_REVISION,
   contractSuccess,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { InteractionTarget } from "../../src/core/index.ts";
+import type { InteractionTarget } from "../../src/core/interaction-events.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,

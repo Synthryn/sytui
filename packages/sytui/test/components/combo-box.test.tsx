@@ -1,6 +1,9 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Button, FieldError, Label, Text } from "../../src/components/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { FieldError } from "../../src/components/field-error/field-error.ts";
+import { Label } from "../../src/components/label/label.ts";
+import { Text } from "../../src/components/text/text.ts";
 import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { Form } from "../../src/components/form/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";

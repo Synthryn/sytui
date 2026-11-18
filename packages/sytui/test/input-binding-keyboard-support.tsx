@@ -1,7 +1,7 @@
 /** @jsxImportSource @sytui-test/native-jsx */
 import { ACCESSIBILITY_REVISION } from "../src/spec/index.ts";
 
-import { createAccessibilitySnapshot } from "../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 
 import {
   type InputInteractionArtifactSnapshot,

@@ -32,13 +32,10 @@ export {
   pasteDocumentInputFromClipboard,
   pasteTextInputFromClipboard,
 } from "./clipboard-integration.ts";
-export {
-  EditorCommandRegistry,
-  EditorCompletionController,
-  EditorSearchController,
-  EditorToolkit,
-  findEditorMatches,
-} from "./editor-tools.ts";
+export { EditorToolkit } from "./editor-tools.ts";
+export { EditorCommandRegistry } from "./editor-commands.ts";
+export { EditorCompletionController } from "./editor-completion.ts";
+export { EditorSearchController, findEditorMatches } from "./editor-search.ts";
 export { PromptCompletionController, type PromptCompletionItem } from "./prompt-completion.ts";
 export { PromptHistoryController } from "./prompt-history.ts";
 export {

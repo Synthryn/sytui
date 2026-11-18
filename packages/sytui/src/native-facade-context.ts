@@ -1,9 +1,6 @@
-import {
-  DEFAULT_UNICODE_PROFILE,
-  type MotionAuthoringNativeAdapter,
-  type StyleEnvironment,
-  type UnicodeProfileId,
-} from "./core/index.ts";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "./core/unicode-profile.ts";
+import { type MotionAuthoringNativeAdapter } from "./core/motion-authoring.ts";
+import { type StyleEnvironment } from "./core/style-types.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeAppliedCommit,

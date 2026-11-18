@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  EventDispatcher,
-  FocusManager,
-  type InteractionTarget,
-  type PointerOutcome,
-} from "../../src/core/index.ts";
+import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { type PointerOutcome } from "../../src/core/interaction-pointer.ts";
 import {
   isPointerTargetAllowed,
   type PointerAuthorizationScopes,

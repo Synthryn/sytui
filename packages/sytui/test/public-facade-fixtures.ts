@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { expect } from "vitest";
-import type { HitRegion } from "../src/core/index.ts";
+import type { HitRegion } from "../src/core/interaction-pointer.ts";
 import {
   isSytuiError,
   type SytuiAdvancedAppOptions,

@@ -13,7 +13,7 @@ import {
   type StyleRegistryRegistrationInput,
   type StylePropertyReference,
   type StylePropertyReferenceMetadata,
-} from "../../src/core/index.ts";
+} from "../../src/core/style-registry.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
 import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
 

@@ -1,12 +1,12 @@
+import { sanitizeSytuiReceiptText } from "../core/diagnostic-text.ts";
 import {
-  sanitizeSytuiReceiptText,
   MAX_COMPOSITE_KEY_LENGTH,
-  isSafeHyperlinkUri,
-  normalizeKeyStroke,
   type KeyModifier,
   type KeyStroke,
   type PointerEventMetadata,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
+import { isSafeHyperlinkUri } from "../core/link-policy.ts";
+import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
 
 const MAX_HANDLERS = 4_096;

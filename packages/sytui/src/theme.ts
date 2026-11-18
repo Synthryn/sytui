@@ -3,7 +3,7 @@ import {
   defineTheme as defineCoreTheme,
   glyph as coreGlyph,
   token as coreToken,
-} from "./core/index.ts";
+} from "./core/style-dx.ts";
 
 import type {
   SytuiColorDepth,
@@ -17,8 +17,8 @@ export {
   assessStyleContrast,
   DEFAULT_STYLE_CONTRAST_RATIO,
   styleContrastRatio,
-} from "./core/index.ts";
-export type { StyleContrastResult } from "./core/index.ts";
+} from "./core/style-contrast.ts";
+export type { StyleContrastResult } from "./core/style-contrast.ts";
 
 /** A token reference that remains assignable to public style string fields. */
 declare const THEME_TOKEN: unique symbol;

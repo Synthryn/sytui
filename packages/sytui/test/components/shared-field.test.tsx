@@ -13,14 +13,9 @@ import {
   type SlottedContextValue,
   type UseFieldProps,
 } from "../../src/components/shared/index.ts";
-import {
-  FieldError,
-  FieldErrorContext,
-  Label,
-  LabelContext,
-  Text,
-  TextContext,
-} from "../../src/components/index.ts";
+import { FieldError, FieldErrorContext } from "../../src/components/field-error/field-error.ts";
+import { Label, LabelContext } from "../../src/components/label/label.ts";
+import { Text, TextContext } from "../../src/components/text/text.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll } from "./support.ts";
 

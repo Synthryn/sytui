@@ -4,7 +4,7 @@ import type {
   StylePropertyReference,
   StylePropertyReferenceMetadata,
   StyleRegistryRegistrationInput,
-} from "../../src/core/index.ts";
+} from "../../src/core/style-registry.ts";
 
 test("style property references carry exactly one identity", () => {
   expectTypeOf<{ readonly id: 1 }>().toExtend<StylePropertyReference>();

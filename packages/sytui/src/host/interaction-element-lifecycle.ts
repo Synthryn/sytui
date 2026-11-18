@@ -1,4 +1,4 @@
-import type { InteractionError, InteractionResult } from "../core/index.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import {
   type InputInteractionLifecycleMetadata,
   type InputInteractionLifecycleTarget,

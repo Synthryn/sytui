@@ -1,12 +1,10 @@
 import { ASYNC_INTERACTION_ABORTED } from "../../src/host/interaction-lifecycle.ts";
 
-import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type InteractionResult,
-} from "../../src/core/index.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
+import { type InteractionResult } from "../../src/core/interaction-shared.ts";
 import {
   InputInteractionHost,
   NativeInteractionRouteBridge,

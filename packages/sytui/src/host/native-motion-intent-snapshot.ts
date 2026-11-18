@@ -3,7 +3,7 @@ import {
   MAX_MOTION_DURATION_MS,
   MAX_MOTION_REPEAT,
   type MotionCompilation,
-} from "../core/index.ts";
+} from "../core/motion-authoring.ts";
 import {
   validatePropertyValue,
   type NativeMotionIntent,

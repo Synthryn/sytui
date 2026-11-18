@@ -18,7 +18,7 @@ const I32_MAX = 2_147_483_647;
 const U32_MAX = 4_294_967_295;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
-export const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
+const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
   maxCells: MAX_DEFAULT_CELLS,
   maxOutputSpans: MAX_DEFAULT_OUTPUT_SPANS,
   maxRuns: MAX_DEFAULT_RUNS,

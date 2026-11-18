@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EventDispatcher, type InteractionTarget } from "../../src/core/index.ts";
+import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
 
 const target = (nodeId: bigint, parentId: bigint | null): InteractionTarget => ({
   nodeId,

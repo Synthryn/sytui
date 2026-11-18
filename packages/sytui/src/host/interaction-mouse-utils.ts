@@ -3,7 +3,7 @@ import {
   type InteractionResult,
   type PointerButton,
   type PointerEventMetadata,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { invokeInputAsync, invokeInputSync } from "./interaction-handlers.ts";
 import {

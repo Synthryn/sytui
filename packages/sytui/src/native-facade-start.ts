@@ -16,7 +16,7 @@ import type {
   NativeTextSelection,
   NodeTerminalNativeInputResult,
 } from "./host/index.ts";
-import { type StyleEnvironment, type StyleTheme } from "./core/index.ts";
+import { type StyleEnvironment, type StyleTheme } from "./core/style-types.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION } from "../../src/core/index.ts";
+import { ACCESSIBILITY_BRIDGE_REVISION } from "../../src/core/accessibility-bridge.ts";
 import { ACCESSIBILITY_REVISION } from "../../src/spec/index.ts";
 import {
   ACCESSIBILITY_LINE_PROTOCOL,

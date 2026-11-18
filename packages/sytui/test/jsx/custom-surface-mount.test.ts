@@ -4,7 +4,7 @@ import {
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
-} from "../../src/core/index.ts";
+} from "../../src/core/custom-surface.ts";
 import { describe, expect, it } from "vitest";
 import type { ContractResult } from "../../src/spec/index.ts";
 import * as publicJsx from "../../src/jsx/index.ts";

@@ -1,11 +1,9 @@
 import type {
   StyleInitialValue,
-  StyleLengthValue,
   StylePropertyReference,
-  StyleSemanticColor,
 } from "./style-registry.ts";
 
-export type MotionPolicy = "full" | "reduced" | "disabled";
+type MotionPolicy = "full" | "reduced" | "disabled";
 
 /** Maximum duration admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_DURATION_MS = 32_768;
@@ -15,18 +13,12 @@ export const MAX_MOTION_DELAY_MS = 32_768;
 export const MAX_MOTION_REPEAT = 32_768;
 
 /** The canonical StyleIR property reference accepted by native admission. */
-export type MotionPropertyReference = StylePropertyReference;
+type MotionPropertyReference = StylePropertyReference;
 
 /** The canonical StyleIR value shape accepted by native motion admission. */
 export type MotionStyleValue = Exclude<StyleInitialValue, { readonly kind: "gradient" | "shadow" }>;
 
-export type MotionLengthValue = StyleLengthValue;
-
-export type MotionColorValue = Extract<StyleInitialValue, { readonly kind: "color" }>["value"];
-
-export type MotionSemanticColor = StyleSemanticColor;
-
-export type MotionEasing =
+type MotionEasing =
   | "linear"
   | "ease"
   | "ease-in"
@@ -44,7 +36,7 @@ export type MotionEasing =
   | Readonly<{ readonly kind: "steps"; readonly count: number; readonly start: boolean }>;
 
 /** Timing metadata retained by the Rust motion compiler. */
-export interface MotionTimingInput {
+interface MotionTimingInput {
   readonly durationMs?: number;
   readonly delayMs?: number;
   readonly easing?: MotionEasing;
@@ -54,27 +46,27 @@ export interface MotionTimingInput {
   readonly playState?: "running" | "paused";
 }
 
-export interface MotionTransitionInput {
+interface MotionTransitionInput {
   readonly properties: readonly MotionPropertyReference[];
   readonly timing?: MotionTimingInput;
 }
 
-export interface MotionValueInput {
+interface MotionValueInput {
   readonly property: MotionPropertyReference;
   readonly value: MotionStyleValue;
 }
 
-export interface MotionKeyframeInput {
+interface MotionKeyframeInput {
   readonly offset: number;
   readonly declarations: readonly MotionValueInput[];
 }
 
-export interface MotionKeyframesInput {
+interface MotionKeyframesInput {
   readonly name: string;
   readonly frames: readonly MotionKeyframeInput[];
 }
 
-export interface MotionAnimationInput {
+interface MotionAnimationInput {
   readonly name: string;
   readonly timing?: MotionTimingInput;
 }
@@ -95,7 +87,7 @@ export interface MotionCompiledProperty {
   readonly invalidation: string;
 }
 
-export interface MotionCompiledValue {
+interface MotionCompiledValue {
   readonly property: MotionCompiledProperty;
   readonly kind: string;
   readonly boolean: boolean | null;
@@ -112,27 +104,27 @@ export interface MotionCompiledValue {
   readonly enumeration: string | null;
 }
 
-export interface MotionCompiledLength {
+interface MotionCompiledLength {
   readonly kind: string;
   readonly value: number | null;
   readonly grow: number | null;
   readonly shrink: number | null;
 }
 
-export interface MotionCompiledColor {
+interface MotionCompiledColor {
   readonly red: number;
   readonly green: number;
   readonly blue: number;
   readonly alpha: number;
 }
 
-export interface MotionCompiledSemanticColor {
+interface MotionCompiledSemanticColor {
   readonly kind: string;
   readonly name: string | null;
   readonly index: number | null;
 }
 
-export interface MotionCompiledDiagnostic {
+interface MotionCompiledDiagnostic {
   readonly code: string;
   readonly property: string | null;
   readonly detail: string;
@@ -151,38 +143,38 @@ export interface MotionCompiledTiming {
   readonly playState: string;
 }
 
-export interface MotionCompiledCubicBezier {
+interface MotionCompiledCubicBezier {
   readonly x1: number;
   readonly y1: number;
   readonly x2: number;
   readonly y2: number;
 }
 
-export interface MotionCompiledSteps {
+interface MotionCompiledSteps {
   readonly count: number;
   readonly start: boolean;
 }
 
-export interface MotionCompiledTransition {
+interface MotionCompiledTransition {
   readonly properties: readonly MotionCompiledProperty[];
   readonly timing: MotionCompiledTiming;
   readonly status: "enabled" | "simplified" | "disabled";
   readonly diagnostics: readonly MotionCompiledDiagnostic[];
 }
 
-export interface MotionCompiledKeyframe {
+interface MotionCompiledKeyframe {
   readonly offset: number;
   readonly declarations: readonly MotionCompiledValue[];
 }
 
-export interface MotionCompiledKeyframes {
+interface MotionCompiledKeyframes {
   readonly name: string;
   readonly frames: readonly MotionCompiledKeyframe[];
   readonly properties: readonly MotionCompiledProperty[];
   readonly diagnostics: readonly MotionCompiledDiagnostic[];
 }
 
-export interface MotionCompiledAnimation {
+interface MotionCompiledAnimation {
   readonly name: string;
   readonly timing: MotionCompiledTiming;
   readonly status: "enabled" | "simplified" | "disabled";

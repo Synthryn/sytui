@@ -1,15 +1,12 @@
+import { CommandRegistry } from "../core/interaction-commands.ts";
+import { EventDispatcher, type InteractionTarget } from "../core/interaction-events.ts";
+import { FocusManager, type FocusScopeDefinition } from "../core/interaction-focus.ts";
+import { HitTester, type HitRegion } from "../core/interaction-pointer.ts";
 import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
   type CommandDefinition,
-  type FocusScopeDefinition,
-  type HitRegion,
   type InteractionError,
   type InteractionResult,
-  type InteractionTarget,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
 import { DEEP_FROZEN } from "./interaction-artifact-sharing.ts";
 

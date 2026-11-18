@@ -26,7 +26,7 @@ export interface FocusScopeDefinition {
   readonly directional?: Readonly<Record<string, NodeId>>;
 }
 
-export type EscapeEntryKind =
+type EscapeEntryKind =
   | "back"
   | "cancellable-operation"
   | "drag"

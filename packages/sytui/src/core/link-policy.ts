@@ -6,46 +6,18 @@
 
 const URI_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/u;
 const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", "mailto"]);
-const TEXT_ENCODER = new TextEncoder();
 
 /** CellLink URIs use the same bounded length as the CellFrame contract. */
-export const MAX_HYPERLINK_URI_LENGTH = 16_384;
-/** A frame's link table has a bounded UTF-8 metadata footprint. */
-export const MAX_HYPERLINK_METADATA_BYTES = 1_048_576;
-/** Keep host-side link indexes bounded even when a contract omits item limits. */
-export const MAX_HYPERLINK_ENTRIES = 65_536;
+const MAX_HYPERLINK_URI_LENGTH = 16_384;
 
-export function isHyperlinkMetadataWithinBudget(
-  links: readonly Readonly<{ readonly uri: string }>[],
-): boolean {
-  try {
-    if (!isArray(links)) return false;
-    const count = links.length;
-    if (!Number.isSafeInteger(count) || count < 0 || count > MAX_HYPERLINK_ENTRIES) {
-      return false;
-    }
-    let metadataBytes = 0;
-    for (let index = 0; index < count; index += 1) {
-      const uri = readUri(links[index]);
-      if (uri === null || uri.length > MAX_HYPERLINK_URI_LENGTH) return false;
-      const byteLength = TEXT_ENCODER.encode(uri).byteLength;
-      if (byteLength > MAX_HYPERLINK_METADATA_BYTES - metadataBytes) return false;
-      metadataBytes += byteLength;
-    }
-  } catch {
-    return false;
-  }
-  return true;
-}
-
-export type HyperlinkUriRejection =
+type HyperlinkUriRejection =
   | "empty"
   | "too-long"
   | "terminal-control"
   | "unpaired-surrogate"
   | "unsupported-scheme";
 
-export type HyperlinkUriSafety =
+type HyperlinkUriSafety =
   | Readonly<{ readonly ok: true }>
   | Readonly<{ readonly ok: false; readonly reason: HyperlinkUriRejection }>;
 
@@ -53,7 +25,7 @@ export type HyperlinkUriSafety =
  * Classifies a URI for terminal hyperlink emission without resolving or
  * fetching it. Only conservative web and email schemes are linkable.
  */
-export function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
+function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
   if (typeof uri !== "string") {
     return Object.freeze({ ok: false, reason: "unsupported-scheme" });
   }
@@ -124,18 +96,4 @@ function hasSafeUriShape(uri: string, scheme: string): boolean {
     return authority.length > 0 && !authority.includes("@");
   }
   return payload.length > 0 && !payload.startsWith("//");
-}
-
-function isArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
-function readUri(value: unknown): string | null {
-  if (!isRecord(value)) return null;
-  const uri = value.uri;
-  return typeof uri === "string" ? uri : null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

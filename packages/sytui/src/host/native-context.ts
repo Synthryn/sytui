@@ -7,7 +7,7 @@ import type {
   NativeTargetBinding,
   NativeTerminalModes,
 } from "./native-public-types.ts";
-import type { UnicodeProfileId } from "../core/index.ts";
+import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 
 /** Generation-scoped interaction evidence for one retained native node. */
 export interface NativeStyleStateEvidence {

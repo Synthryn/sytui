@@ -12,13 +12,11 @@ import {
   type TerminalDimensions,
 } from "./platform-adapter.ts";
 import { capabilityRouteMatches } from "./platform-selection.ts";
-import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type StyleEnvironment,
-} from "../core/index.ts";
+import { CommandRegistry } from "../core/interaction-commands.ts";
+import { EventDispatcher } from "../core/interaction-events.ts";
+import { FocusManager } from "../core/interaction-focus.ts";
+import { HitTester } from "../core/interaction-pointer.ts";
+import { type StyleEnvironment } from "../core/style-types.ts";
 import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
 import type { TextWrapProvider } from "../jsx/index.ts";
 import { isLoadedNativeSession } from "./native-session-runtime-private.ts";

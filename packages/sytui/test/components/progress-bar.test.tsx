@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { BarTrack, ProgressBar, trackGlyphs } from "../../src/components/progress-bar/index.ts";
 import doc from "../../../../showcase/src/docs/progress-bar/progress-bar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";

@@ -1,11 +1,8 @@
-import {
-  createAccessibilitySnapshot,
-  type AccessibilitySourceNode,
-  type CommandDefinition,
-  type FocusScopeDefinition,
-  type InteractionTarget,
-  type VisualLayer,
-} from "./core/index.ts";
+import { createAccessibilitySnapshot, type AccessibilitySourceNode } from "./core/accessibility.ts";
+import { type CommandDefinition } from "./core/interaction-shared.ts";
+import { type FocusScopeDefinition } from "./core/interaction-focus.ts";
+import { type InteractionTarget } from "./core/interaction-events.ts";
+import { type VisualLayer } from "./core/interaction-pointer.ts";
 import { createInputInteractionArtifactSnapshot } from "./host/interaction-artifacts.ts";
 import type {
   InputInteractionArtifactSnapshot,

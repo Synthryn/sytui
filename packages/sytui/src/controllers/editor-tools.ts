@@ -54,8 +54,3 @@ export class EditorToolkit {
     return this.commands.invoke(id, controller);
   }
 }
-
-export * from "./editor-search.ts";
-export * from "./editor-completion.ts";
-export * from "./editor-commands.ts";
-export * from "./editor-tool-limits.ts";

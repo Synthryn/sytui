@@ -1,9 +1,5 @@
-import {
-  type CommandInvocation,
-  type InteractionResult,
-  type PointerOutcome,
-  type PointerRouter,
-} from "../core/index.ts";
+import { type CommandInvocation, type InteractionResult } from "../core/interaction-shared.ts";
+import { type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { normalizedPointerCommandGesture } from "./interaction-event-normalization.ts";
 import {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAccessibilitySnapshot } from "../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,

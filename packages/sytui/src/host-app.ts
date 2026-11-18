@@ -1,5 +1,8 @@
 import { tuneHeapForApp } from "./process-memory.ts";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "./core/index.ts";
+import { CommandRegistry } from "./core/interaction-commands.ts";
+import { EventDispatcher } from "./core/interaction-events.ts";
+import { FocusManager } from "./core/interaction-focus.ts";
+import { HitTester } from "./core/interaction-pointer.ts";
 import { TextSelectionController } from "./controllers/index.ts";
 import type {
   InputInteractionHostOptions,

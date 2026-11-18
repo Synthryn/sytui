@@ -2,9 +2,9 @@ import type {
   CommandInvocation,
   InteractionError,
   InteractionResult,
-  KeyboardOutcome,
-  PointerOutcome,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
+import type { KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import type { PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputEvent } from "./index.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 

@@ -93,13 +93,14 @@ describe("native layout and text engine removal", () => {
     }
   });
 
-  it("keeps removed layout and text APIs out of the public source exports", () => {
-    const publicApi = sourceText("public-api.ts");
+  it("keeps removed layout and text APIs from being declared again in core source", () => {
+    const coreSource = allSourceText();
     for (const exportName of REMOVED_EXPORTS) {
-      expect(publicApi).not.toMatch(new RegExp(`\\b${exportName}\\b`, "u"));
-    }
-    for (const moduleName of REMOVED_MODULES) {
-      expect(publicApi).not.toContain(`./${moduleName}`);
+      const declaration = new RegExp(
+        `^export (?:declare )?(?:async )?(?:const|function|class|type|interface) ${exportName}\\b`,
+        "mu",
+      );
+      expect(coreSource).not.toMatch(declaration);
     }
   });
 

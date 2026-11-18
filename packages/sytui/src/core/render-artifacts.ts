@@ -1,16 +1,14 @@
-import {
-  type CommandDefinition,
-  type FocusScopeDefinition,
-  type HitRegion,
-  type InteractionTarget,
-} from "./interaction.ts";
+import { type CommandDefinition } from "./interaction-shared.ts";
+import { type FocusScopeDefinition } from "./interaction-focus.ts";
+import { type HitRegion } from "./interaction-pointer.ts";
+import { type InteractionTarget } from "./interaction-events.ts";
 
-export interface SceneRenderParent {
+interface SceneRenderParent {
   readonly childId: bigint;
   readonly parentId: bigint | null;
 }
 
-export interface SceneRenderCommandTarget {
+interface SceneRenderCommandTarget {
   /** The command ID registered in the interaction command registry. */
   readonly commandId: string;
   /** The command ID authored in the scene's ActionBinding. */

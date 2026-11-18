@@ -1,6 +1,6 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { ListBox, ListBoxItem, ListBoxSection } from "../../src/components/list-box/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";

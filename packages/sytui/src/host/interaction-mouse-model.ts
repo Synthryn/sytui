@@ -1,17 +1,19 @@
+import { HoverOwnerTracker } from "../core/render-state.ts";
 import {
-  HoverOwnerTracker,
   type CommandInvocation,
-  type CommandRegistry,
-  type EventDispatcher,
-  type FocusManager,
-  type HitTester,
   type InteractionError,
   type InteractionResult,
   type PointerButton,
   type PointerEventMetadata,
+} from "../core/interaction-shared.ts";
+import { type CommandRegistry } from "../core/interaction-commands.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import {
+  type HitTester,
   type PointerOutcome,
   type PointerRouter,
-} from "../core/index.ts";
+} from "../core/interaction-pointer.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import type { ActivePointerState, dispatchPointerLifecycle } from "./interaction-pointer-state.ts";

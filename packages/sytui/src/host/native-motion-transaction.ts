@@ -7,7 +7,7 @@ import {
   type SliceMutationBatch,
   type SlicePropertyValue,
 } from "../jsx/index.ts";
-import type { MotionCompiledProperty, MotionCompiledTiming } from "../core/index.ts";
+import type { MotionCompiledProperty, MotionCompiledTiming } from "../core/motion-authoring.ts";
 
 import type {
   NativeMotionCommitAcknowledgement,

@@ -1,4 +1,4 @@
-import type { InteractionError, InteractionResult } from "../core/index.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 
 import { artifactError } from "./interaction-artifacts.ts";
 

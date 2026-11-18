@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CommandInvocation } from "../../src/core/index.ts";
+import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import { type InputMouseEvent } from "../../src/host/index.ts";
 
 import {

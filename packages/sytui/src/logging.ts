@@ -1,7 +1,7 @@
 import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { sanitizeSytuiReceiptText } from "./core/index.ts";
+import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
 import { environmentValue, logSetting } from "./env/env.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";

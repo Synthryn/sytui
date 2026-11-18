@@ -1,11 +1,7 @@
-import {
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type InteractionResult,
-  type PointerOutcome,
-  type PointerRouter,
-} from "../core/index.ts";
+import { EventDispatcher } from "../core/interaction-events.ts";
+import { FocusManager } from "../core/interaction-focus.ts";
+import { HitTester, type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
+import { type InteractionResult } from "../core/interaction-shared.ts";
 import {
   isCompleteArtifactSnapshot,
   type InputInteractionArtifactPreparation,

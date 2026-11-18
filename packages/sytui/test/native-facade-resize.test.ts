@@ -1,10 +1,8 @@
-import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type InteractionError,
-} from "../src/core/index.ts";
+import { CommandRegistry } from "../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../src/core/interaction-events.ts";
+import { FocusManager } from "../src/core/interaction-focus.ts";
+import { HitTester } from "../src/core/interaction-pointer.ts";
+import { type InteractionError } from "../src/core/interaction-shared.ts";
 import { InputInteractionHost } from "../src/host/index.ts";
 import { describe, expect, it, vi } from "vitest";
 

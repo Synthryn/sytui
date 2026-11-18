@@ -6,17 +6,17 @@ import {
   MAX_INTERACTION_DEPTH,
   type CommandContext,
   type CommandInvocation,
-  type CommandRegistry,
-  type EventDispatcher,
-  type FocusManager,
   type InteractionError,
   type InteractionResult,
-  type KeyboardOutcome,
   type PointerButton,
   type PointerEventMetadata,
   type PointerGesture,
-  type PointerOutcome,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
+import { type CommandRegistry } from "../core/interaction-commands.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import { type KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import { type PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputEvent } from "./input-types.ts";
 import type {
   InputInteractionReceipt,

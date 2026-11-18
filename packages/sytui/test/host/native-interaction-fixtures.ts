@@ -1,4 +1,5 @@
-import { createAccessibilitySnapshot, type InteractionTarget } from "../../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
+import { type InteractionTarget } from "../../src/core/interaction-events.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,

@@ -1,4 +1,4 @@
-import { ACCESSIBILITY_BRIDGE_REVISION } from "../core/index.ts";
+import { ACCESSIBILITY_BRIDGE_REVISION } from "../core/accessibility-bridge.ts";
 import {
   ACCESSIBILITY_REVISION,
   redactedCauseMetadata,

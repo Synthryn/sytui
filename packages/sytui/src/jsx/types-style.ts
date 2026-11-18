@@ -1,11 +1,10 @@
 import type { ContractError, OverflowValue } from "../spec/index.ts";
+import type { StyleGradient, StyleShadow } from "../spec/values.ts";
 import type {
-  StyleGradient,
   StyleUtilityLeaf,
   StyleUtilityVariantPrefix,
   StyleTheme,
-  StyleShadow,
-} from "../core/index.ts";
+} from "../core/style-types.ts";
 
 export type UIStyleTokenName =
   | "default"
@@ -82,8 +81,9 @@ export type UIStyleForTheme<Theme extends StyleTheme> = Omit<UIStyle, "recipe" |
   readonly utilities?: StyleClassNameForTheme<Theme> | readonly StyleClassNameForTheme<Theme>[];
 };
 
-export type { StyleEnvironment } from "../core/index.ts";
-export type { StyleGradient, StyleShadow, StyleTheme, ThemeGlyph } from "../core/index.ts";
+export type { StyleEnvironment } from "../core/style-types.ts";
+export type { StyleGradient, StyleShadow } from "../spec/values.ts";
+export type { StyleTheme, ThemeGlyph } from "../core/style-types.ts";
 export type UILength =
   | Readonly<{ readonly kind: "auto" }>
   | Readonly<{ readonly kind: "cells"; readonly value: number }>

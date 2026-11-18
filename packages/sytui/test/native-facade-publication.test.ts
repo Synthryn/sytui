@@ -6,13 +6,11 @@ import {
   type NodeHostWriteReceipt,
   NativeOrchestrator,
 } from "../src/host/index.ts";
-import {
-  CommandRegistry,
-  createAccessibilitySnapshot,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-} from "../src/core/index.ts";
+import { CommandRegistry } from "../src/core/interaction-commands.ts";
+import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
+import { EventDispatcher } from "../src/core/interaction-events.ts";
+import { FocusManager } from "../src/core/interaction-focus.ts";
+import { HitTester } from "../src/core/interaction-pointer.ts";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import {
   FakeNativeSession,

@@ -1,5 +1,5 @@
 import type { RouteEvidence } from "../spec/index.ts";
-import type { ColorDepth } from "../core/index.ts";
+import type { ColorDepth } from "../core/style-types.ts";
 import {
   formatBuild,
   hasExactOwnDataProperties,

@@ -38,6 +38,8 @@ export type {
   CellSurfaceCursor,
   CellSurfaceFrame,
   CellSurfaceOptions,
+} from "../core/cell-surface.ts";
+export type {
   CustomSurfaceCell,
   CustomSurfaceContent,
   CustomSurfaceDisposalReceipt,
@@ -59,7 +61,7 @@ export type {
   CustomSurfaceSnapshot,
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
-} from "../core/index.ts";
+} from "../core/custom-surface.ts";
 export {
   buildNativeOverlayPlan,
   normalizeNativeOverlayGeometry,
@@ -174,7 +176,7 @@ export {
   isSafeLinkDisplay,
   MAX_ACTION_LINK_DISPLAY_LENGTH,
 } from "./actions.ts";
-export { createThemeProvider, defineTheme, glyph, token } from "../core/index.ts";
+export { createThemeProvider, defineTheme, glyph, token } from "../core/style-dx.ts";
 export type {
   ThemeGlyphName,
   ThemeGlyphNameOf,
@@ -182,4 +184,4 @@ export type {
   ThemeProviderEnvironment,
   ThemeToken,
   ThemeTokenName,
-} from "../core/index.ts";
+} from "../core/style-dx.ts";

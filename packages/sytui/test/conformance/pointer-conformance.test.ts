@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CommandDefinition } from "../../src/core/index.ts";
+import type { CommandDefinition } from "../../src/core/interaction-shared.ts";
 
 import {
   checkKeyboardPointerParity,

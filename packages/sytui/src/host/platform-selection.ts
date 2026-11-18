@@ -10,7 +10,7 @@ import type {
   PlatformRouteHint,
   PlatformRouteConfiguration,
 } from "./platform-adapter.ts";
-import type { ColorDepth } from "../core/index.ts";
+import type { ColorDepth } from "../core/style-types.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
 import {
   isPlatformIdentifier,

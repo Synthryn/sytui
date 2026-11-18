@@ -6,8 +6,8 @@ import type {
   CustomSurfaceRenderOptions,
   CustomSurfaceSnapshot,
   CustomSurfaceStyle,
-  UnicodeProfileId,
-} from "../core/index.ts";
+} from "../core/custom-surface.ts";
+import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 import type { ContractResult } from "../spec/index.ts";
 
 import { createElement, createViewportElement } from "./elements.ts";

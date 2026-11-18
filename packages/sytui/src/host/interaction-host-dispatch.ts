@@ -2,14 +2,10 @@ import {
   NativeDispatchAuthorityError,
   type NativeDispatchScope,
 } from "./interaction-native-dispatch.ts";
-import {
-  type CommandInvocation,
-  type FocusManager,
-  type InteractionResult,
-  type KeyboardOutcome,
-  type PointerOutcome,
-  type PointerRouter,
-} from "../core/index.ts";
+import { type CommandInvocation, type InteractionResult } from "../core/interaction-shared.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import { type KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import { type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
 import type {
   InputFocusEvent,
   InputInteractionReceipt,

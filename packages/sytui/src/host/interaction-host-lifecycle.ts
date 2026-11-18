@@ -1,9 +1,6 @@
-import {
-  type FocusManager,
-  type InteractionError,
-  type InteractionResult,
-  type PointerRouter,
-} from "../core/index.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import { type InteractionError, type InteractionResult } from "../core/interaction-shared.ts";
+import { type PointerRouter } from "../core/interaction-pointer.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";

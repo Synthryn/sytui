@@ -1,4 +1,4 @@
-import { isSafeHyperlinkUri } from "./core/index.ts";
+import { isSafeHyperlinkUri } from "./core/link-policy.ts";
 import { isSafeLinkDisplay } from "./jsx/index.ts";
 
 import type {

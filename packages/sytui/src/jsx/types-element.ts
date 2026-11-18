@@ -1,5 +1,5 @@
 import type { SemanticRole, SemanticRoleSemantics } from "../spec/index.ts";
-import type { StyleTheme } from "../core/index.ts";
+import type { StyleTheme } from "../core/style-types.ts";
 import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
 import type { TextWrapProvider } from "./text-wrap.ts";
 

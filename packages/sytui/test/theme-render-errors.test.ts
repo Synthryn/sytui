@@ -1,4 +1,5 @@
-import { DEFAULT_THEME, type StyleTheme } from "../src/core/index.ts";
+import { DEFAULT_THEME } from "../src/core/style-theme.ts";
+import { type StyleTheme } from "../src/core/style-types.ts";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 

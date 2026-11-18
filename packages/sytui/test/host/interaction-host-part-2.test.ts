@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type CommandInvocation,
-} from "../../src/core/index.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
+import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import { InputInteractionHost, type InputEvent } from "../../src/host/index.ts";
 import {
   isPointerTargetAllowed,

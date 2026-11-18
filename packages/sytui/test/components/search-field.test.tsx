@@ -1,6 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Button, Label } from "../../src/components/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { SearchField, SearchFieldContext } from "../../src/components/search-field/index.ts";
 import { Form } from "../../src/components/form/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";

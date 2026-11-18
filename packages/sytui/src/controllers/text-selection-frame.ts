@@ -1,4 +1,4 @@
-import { isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
+import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
 
 export interface TextSelectionFrame {
   /** Canonical profile that produced all span widths in this frame. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "../../src/core/index.ts";
+import { DEFAULT_THEME } from "../../src/core/style-theme.ts";
 
 import { createThemeProvider, defineTheme, glyph, Text, token, jsx } from "../../src/jsx/index.ts";
 

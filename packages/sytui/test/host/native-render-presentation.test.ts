@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
 import {
   executeTerminalRender,
   type TerminalRenderExecutionOptions,

@@ -1,4 +1,4 @@
-import type { KeyModifier, PointerGesture } from "../core/index.ts";
+import type { KeyModifier, PointerGesture } from "../core/interaction-shared.ts";
 
 export const MAX_CONTROLLER_ITEMS = 65_536;
 export const MAX_CONTROLLER_LISTENERS = 4_096;

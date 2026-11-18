@@ -31,13 +31,11 @@ export const CURRENT_STYLE_REGISTRY_REVISION = "0.5" as const;
 export const CURRENT_STYLE_CATALOG_REVISION = "0.20" as const;
 /** Current declarative utility/variant revision consumed by the engine. */
 export const CURRENT_STYLE_EXTENSION_REVISION = "0.3" as const;
-export const CURRENT_STYLE_EXTENSIONS_REVISION = CURRENT_STYLE_EXTENSION_REVISION;
-export const STYLE_EXTENSIONS_CONTRACT_ID = STYLE_EXTENSION_CONTRACT_ID;
 
 export const DEFAULT_STYLE_REGISTRY_NAMESPACE = "sytui.extensions";
 
-export type StyleRegistryAccess = "authorable" | "context-only";
-export type StyleRegistryDependency =
+type StyleRegistryAccess = "authorable" | "context-only";
+type StyleRegistryDependency =
   | "none"
   | "state"
   | "viewport"
@@ -45,22 +43,22 @@ export type StyleRegistryDependency =
   | "capability"
   | "route"
   | "reduced-motion";
-export type StyleRegistryUnknownPolicy = "inactive" | "not-applicable";
-export type StyleRegistryGeneration =
+type StyleRegistryUnknownPolicy = "inactive" | "not-applicable";
+type StyleRegistryGeneration =
   | "static"
   | "frame"
   | "viewport"
   | "container"
   | "capability-profile"
   | "route-session";
-export type StyleRegistryInheritance = "inherited" | "not-inherited";
-export type StyleRegistryFallback =
+type StyleRegistryInheritance = "inherited" | "not-inherited";
+type StyleRegistryFallback =
   | "composited-media"
   | "media"
   | "enhanced-cell"
   | "cell"
   | "unsupported";
-export type StyleRegistryFamily =
+type StyleRegistryFamily =
   | "sizing"
   | "flow"
   | "grid"
@@ -76,7 +74,7 @@ export type StyleRegistryFamily =
   | "capability"
   | "route"
   | "motion";
-export type StyleRegistryInvalidation =
+type StyleRegistryInvalidation =
   | "none"
   | "layout"
   | "text"
@@ -88,7 +86,7 @@ export type StyleRegistryInvalidation =
   | "paint-semantics-hit-test"
   | "layout-text-paint"
   | "layout-text-paint-semantics-hit-test";
-export type StyleRegistryCapability =
+type StyleRegistryCapability =
   | "none"
   | "truecolor"
   | "mouse"
@@ -128,8 +126,6 @@ export type StyleRegistryValueType =
   | Readonly<{ readonly kind: "bytes"; readonly maxBytes: number }>
   | Readonly<{ readonly kind: "enum"; readonly values: readonly string[] }>;
 
-export type StyleValueType = StyleRegistryValueType;
-
 export type StyleLengthValue =
   | Readonly<{ readonly kind: "fixed"; readonly value: number }>
   | Readonly<{ readonly kind: "percent"; readonly value: number }>
@@ -154,7 +150,7 @@ export interface StyleInitialGradient {
     readonly color: StyleSemanticColor;
   }>[];
 }
-export interface StyleInitialShadow {
+interface StyleInitialShadow {
   readonly offset: Readonly<{ readonly x: number; readonly y: number }>;
   readonly blurRadius: number;
   readonly spread: number;
@@ -187,15 +183,13 @@ export type StyleInitialValue =
   | Readonly<{ readonly kind: "bytes"; readonly value: readonly number[] | Uint8Array }>
   | Readonly<{ readonly kind: "enum"; readonly value: string }>;
 
-export type StyleRegistryInitialValue = StyleInitialValue;
-
-export type StylePropertySupport =
+type StylePropertySupport =
   | "accepted"
   | Readonly<{ readonly kind: "accepted" }>
   | Readonly<{ readonly kind: "unsupported"; readonly reason: string }>;
 
 /** One extension-owned property declaration. */
-export interface StylePropertyRegistration {
+interface StylePropertyRegistration {
   readonly id: number;
   readonly namespace?: string;
   readonly name: string;
@@ -211,8 +205,6 @@ export interface StylePropertyRegistration {
   readonly invalidation?: StyleRegistryInvalidation;
   readonly support?: StylePropertySupport;
 }
-
-export type StyleRegistryPropertyInput = StylePropertyRegistration;
 
 export interface StyleExtensionRange {
   readonly namespace?: string;
@@ -234,7 +226,7 @@ export type StylePropertyReference =
   | Readonly<{ readonly id?: never; readonly name: string }>;
 
 /** One utility name/pattern admitted by the native extension registry. */
-export interface StyleUtilityRegistration {
+interface StyleUtilityRegistration {
   readonly name: string;
   readonly property?: StylePropertyReference;
   readonly value?: string;
@@ -242,8 +234,6 @@ export interface StyleUtilityRegistration {
   readonly expansion?: string;
   readonly values?: readonly string[];
 }
-
-export type StyleExtensionUtility = StyleUtilityRegistration;
 
 export type StyleVariantSource =
   | Readonly<{ readonly kind: "catalog" | "alias"; readonly prefix: string }>
@@ -256,13 +246,11 @@ export type StyleVariantSource =
   | Readonly<{ readonly kind: "selector"; readonly selector: string }>;
 
 /** One declarative predicate prefix admitted by the native registry. */
-export interface StyleVariantRegistration {
+interface StyleVariantRegistration {
   readonly name?: string;
   readonly prefix?: string;
   readonly source: StyleVariantSource;
 }
-
-export type StyleExtensionVariant = StyleVariantRegistration;
 
 /** A complete or incremental native registry admission request. */
 export interface StyleRegistryRegistrationInput {
@@ -279,8 +267,6 @@ export interface StyleRegistryRegistrationInput {
   readonly utility?: StyleUtilityRegistration;
   readonly variant?: StyleVariantRegistration;
 }
-
-export type StyleRegistryInput = StyleRegistryRegistrationInput;
 
 export interface StylePropertyMetadata {
   readonly id: number;
@@ -299,10 +285,6 @@ export interface StylePropertyMetadata {
   readonly support: "accepted" | "unsupported";
   readonly supportReason: string | null;
 }
-
-export type StyleRegistryPropertyMetadata = StylePropertyMetadata;
-
-export type StylePropertyMetadataRecord = StylePropertyMetadata;
 
 /** Normalized property metadata retains the same one-defined-identity shape. */
 export type StylePropertyReferenceMetadata =
@@ -366,8 +348,6 @@ export interface StyleRegistryNativeRegistryAdapter {
   readonly register: (registration: StyleRegistryRegistrationInput) => unknown;
 }
 
-export type StyleRegistryNativeAdapter = StyleRegistryNativeRegistryAdapter;
-
 export interface StyleRegistry {
   readonly register: (
     registration: StyleRegistryRegistrationInput,
@@ -402,8 +382,6 @@ export function createStyleRegistry(
   const registry: StyleRegistry = { register };
   return freeze(registry);
 }
-
-export const createStyleRegistryExtension = createStyleRegistry;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

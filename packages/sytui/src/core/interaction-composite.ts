@@ -53,7 +53,7 @@ export interface CompositeKeyInspection extends CompositeKeyDiagnostics {
   readonly pendingDisplay: string | null;
 }
 
-export interface CompositeKeyContractInspection extends CompositeKeyContract {
+interface CompositeKeyContractInspection extends CompositeKeyContract {
   readonly signature: string;
   readonly display: string;
 }

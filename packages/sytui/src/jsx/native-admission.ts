@@ -1,4 +1,7 @@
-import type { CustomSurfaceRenderDescriptor, CustomSurfaceSnapshot } from "../core/index.ts";
+import type {
+  CustomSurfaceRenderDescriptor,
+  CustomSurfaceSnapshot,
+} from "../core/custom-surface.ts";
 import type { ContractResult } from "../spec/index.ts";
 
 import type { TextWrapProvider } from "./text-wrap.ts";

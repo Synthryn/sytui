@@ -1,12 +1,7 @@
 import { RecentMemo } from "./recent-memo.ts";
-import type {
-  FocusDirection,
-  FocusScopeDefinition,
-  InteractionError,
-  InteractionRect,
-  InteractionResult,
-  VisualLayer,
-} from "../core/index.ts";
+import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionRect, VisualLayer } from "../core/interaction-pointer.ts";
 import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";

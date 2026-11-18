@@ -1,11 +1,8 @@
 import { admitInteractionInput } from "../core/interaction-admission-private.ts";
-import {
-  type FocusManager,
-  type InteractionResult,
-  type KeyboardRouter,
-  type KeyboardOutcome,
-  type PointerOutcome,
-} from "../core/index.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import { type InteractionResult } from "../core/interaction-shared.ts";
+import { type KeyboardRouter, type KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import { type PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 import type { InputEvent } from "./input-types.ts";
 import type { InputKeyEvent, InputPasteEvent, InputTextEvent } from "./index.ts";

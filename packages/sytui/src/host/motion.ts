@@ -2,7 +2,7 @@ import {
   createMotionAuthoring,
   type MotionAuthoring,
   type MotionAuthoringNativeAdapter,
-} from "../core/index.ts";
+} from "../core/motion-authoring.ts";
 
 import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
 import {

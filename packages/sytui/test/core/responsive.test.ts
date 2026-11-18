@@ -4,7 +4,7 @@ import {
   accessibility,
   createAccessibilitySnapshot,
   type AccessibilityProjectionInput,
-} from "../../src/core/index.ts";
+} from "../../src/core/accessibility.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
 
 function requireValue<T>(result: ContractResult<T>): T {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defineTheme } from "../../src/core/index.ts";
+import { defineTheme } from "../../src/core/style-dx.ts";
 
 import {
   Text,

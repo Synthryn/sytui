@@ -4,7 +4,7 @@ import {
   decodeAccessibilityBridgeMessage,
   type AccessibilityBridgeActionReceipt,
   type AccessibilityBridgeProjection,
-} from "../core/index.ts";
+} from "../core/accessibility-bridge.ts";
 import {
   ACCESSIBILITY_REVISION,
   contractSuccess,

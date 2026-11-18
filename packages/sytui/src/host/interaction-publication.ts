@@ -1,11 +1,8 @@
-import type {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  InteractionError,
-  InteractionResult,
-} from "../core/index.ts";
+import type { CommandRegistry } from "../core/interaction-commands.ts";
+import type { EventDispatcher } from "../core/interaction-events.ts";
+import type { FocusManager } from "../core/interaction-focus.ts";
+import type { HitTester } from "../core/interaction-pointer.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import { artifactError, type InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { forgetPointerFocus, pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
 

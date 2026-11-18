@@ -1,4 +1,4 @@
-import type { InteractionError, InteractionResult } from "../core/index.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import type { InputEvent } from "./input-types.ts";
 

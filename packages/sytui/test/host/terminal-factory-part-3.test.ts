@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type StyleEnvironment } from "../../src/core/index.ts";
+import { type StyleEnvironment } from "../../src/core/style-types.ts";
 import type { RouteEvidence } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,

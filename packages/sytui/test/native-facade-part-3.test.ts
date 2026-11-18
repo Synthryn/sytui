@@ -5,7 +5,10 @@ import {
   type NodeHostWriteReceipt,
   createNativeInteractionRouteBridge,
 } from "../src/host/index.ts";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
+import { CommandRegistry } from "../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../src/core/interaction-events.ts";
+import { FocusManager } from "../src/core/interaction-focus.ts";
+import { HitTester } from "../src/core/interaction-pointer.ts";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,

@@ -1,10 +1,6 @@
-import {
-  MAX_INTERACTION_DEPTH,
-  type EventDispatcher,
-  type FocusManager,
-  type FocusScopeDefinition,
-  type InteractionTarget,
-} from "../core/index.ts";
+import { MAX_INTERACTION_DEPTH } from "../core/interaction-shared.ts";
+import { type EventDispatcher, type InteractionTarget } from "../core/interaction-events.ts";
+import { type FocusManager, type FocusScopeDefinition } from "../core/interaction-focus.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;

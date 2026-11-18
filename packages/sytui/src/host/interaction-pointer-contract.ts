@@ -1,4 +1,4 @@
-import type { InteractionError } from "../core/index.ts";
+import type { InteractionError } from "../core/interaction-shared.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 
 export const MULTI_CONTACT_POINTER_ERROR: InteractionError = Object.freeze({

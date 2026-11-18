@@ -1,9 +1,6 @@
-import type {
-  FocusScopeDefinition,
-  InteractionError,
-  InteractionResult,
-  InteractionTarget,
-} from "../core/index.ts";
+import type { FocusScopeDefinition } from "../core/interaction-focus.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionTarget } from "../core/interaction-events.ts";
 
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type {

@@ -1,4 +1,5 @@
-import type { FocusManager, InteractionError, InteractionResult } from "../core/index.ts";
+import type { FocusManager } from "../core/interaction-focus.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import { projectNativeEvidence, stageRenderProjection } from "./native-interaction-projection.ts";
 import {
   validateNativeEvidence,

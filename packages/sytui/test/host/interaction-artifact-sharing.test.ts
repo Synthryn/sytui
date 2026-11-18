@@ -1,4 +1,4 @@
-import { createAccessibilitySnapshot } from "../../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import {

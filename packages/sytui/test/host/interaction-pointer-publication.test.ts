@@ -15,15 +15,11 @@ import { frame } from "./frame-fixture.ts";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  CommandRegistry,
-  createAccessibilitySnapshot,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type HitRegion,
-  type InteractionTarget,
-} from "../../src/core/index.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
+import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester, type HitRegion } from "../../src/core/interaction-pointer.ts";
 import { getRenderPublicationControl } from "../../src/host/render-publication-control.ts";
 import {
   InputInteractionHost,

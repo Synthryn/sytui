@@ -1,23 +1,21 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  Breadcrumb,
-  Breadcrumbs,
-  Button,
-  Checkbox,
-  Disclosure,
-  Group,
-  DisclosurePanel,
-  Keyboard,
-  Radio,
-  RadioGroup,
-  Switch,
-  Tag,
-  TagGroup,
-  TagList,
-  ToggleButton,
-  ToggleButtonGroup,
-} from "../../src/components/index.ts";
+import { Breadcrumb } from "../../src/components/breadcrumbs/breadcrumb.ts";
+import { Breadcrumbs } from "../../src/components/breadcrumbs/breadcrumbs.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
+import { Disclosure } from "../../src/components/disclosure/disclosure.ts";
+import { Group } from "../../src/components/group/group.ts";
+import { DisclosurePanel } from "../../src/components/disclosure/disclosure-panel.ts";
+import { Keyboard } from "../../src/components/keyboard/keyboard.ts";
+import { Radio } from "../../src/components/radio-group/radio.ts";
+import { RadioGroup } from "../../src/components/radio-group/radio-group.ts";
+import { Switch } from "../../src/components/switch/switch.ts";
+import { Tag } from "../../src/components/tag-group/tag.ts";
+import { TagGroup } from "../../src/components/tag-group/tag-group.ts";
+import { TagList } from "../../src/components/tag-group/tag-list.ts";
+import { ToggleButton } from "../../src/components/toggle-button/toggle-button.ts";
+import { ToggleButtonGroup } from "../../src/components/toggle-button-group/toggle-button-group.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { boxOf, boxes } from "./layout-support.ts";

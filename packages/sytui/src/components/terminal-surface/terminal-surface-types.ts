@@ -1,4 +1,4 @@
-import type { CellSurface, CellSurfaceFrame } from "../../core/index.ts";
+import type { CellSurface, CellSurfaceFrame } from "../../core/cell-surface.ts";
 
 /** Child content is retained as a cell surface; it is not SyTUI migration. */
 export const TERMINAL_SURFACE_DISCLOSURE =

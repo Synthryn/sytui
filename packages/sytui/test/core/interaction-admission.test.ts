@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { EventDispatcher, type InteractionEventPhase } from "../../src/core/interaction-events.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { CompositeKeyRouter } from "../../src/core/interaction-composite.ts";
+import { KeyboardRouter } from "../../src/core/interaction-keyboard.ts";
 import {
-  EventDispatcher,
-  CommandRegistry,
-  CompositeKeyRouter,
-  KeyboardRouter,
   type InteractionError,
   type InteractionResult,
-  type InteractionEventPhase,
-} from "../../src/core/index.ts";
+} from "../../src/core/interaction-shared.ts";
 import {
   admitInteractionInput,
   admitCommandInput,

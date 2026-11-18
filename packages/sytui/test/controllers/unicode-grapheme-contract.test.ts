@@ -3,7 +3,7 @@ import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../src/core/index.ts";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../src/core/unicode-profile.ts";
 import { graphemeBoundaries, graphemeMetrics } from "../../src/controllers/text-input-graphemes.ts";
 
 const corpus = readFileSync(

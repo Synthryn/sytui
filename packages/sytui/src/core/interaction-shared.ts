@@ -59,7 +59,7 @@ export type PointerGesture = "activate" | "context" | "drag" | "scroll";
 export type PointerButton = "auxiliary" | "primary" | "secondary" | null;
 
 /** Physical source for a normalized pointer sample. */
-export type PointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
+type PointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
 
 /**
  * Contact admission policy carried by a pointer sample.
@@ -68,7 +68,7 @@ export type PointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
  * observe more contacts must label them `multi-contact` instead of silently
  * collapsing them into the primary stream.
  */
-export type PointerContactPolicy = "multi-contact" | "single-primary";
+type PointerContactPolicy = "multi-contact" | "single-primary";
 
 export interface PointerBinding {
   readonly gesture: PointerGesture;

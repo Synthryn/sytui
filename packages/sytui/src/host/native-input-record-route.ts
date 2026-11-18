@@ -1,5 +1,5 @@
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
-import type { InteractionError, InteractionResult } from "../core/index.ts";
+import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { NativeInputRecord } from "./native.ts";

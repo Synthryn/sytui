@@ -10,7 +10,7 @@ import {
 /** Stable profile identifiers understood by the native text pipeline. */
 export type UnicodeProfileId = "sytui-unicode-17-narrow-v1" | "sytui-unicode-17-cjk-wide-v1";
 
-export const UNICODE_PROFILE_IDS = Object.freeze([
+const UNICODE_PROFILE_IDS = Object.freeze([
   "sytui-unicode-17-narrow-v1",
   "sytui-unicode-17-cjk-wide-v1",
 ] as const satisfies readonly UnicodeProfileId[]);

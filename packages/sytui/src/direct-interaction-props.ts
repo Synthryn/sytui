@@ -1,4 +1,4 @@
-import type { AccessibilitySourceNode } from "./core/index.ts";
+import type { AccessibilitySourceNode } from "./core/accessibility.ts";
 import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec/index.ts";
 import type { DirectInstance } from "./react/index.ts";
 

@@ -3,7 +3,7 @@ import {
   type StyleRegistry,
   type StyleRegistryNativeRegistryAdapter,
   type StyleRegistryOptions,
-} from "../core/index.ts";
+} from "../core/style-registry.ts";
 
 import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
 import type {

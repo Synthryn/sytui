@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from "vitest";
-import { defineTheme } from "../../src/core/index.ts";
+import { defineTheme } from "../../src/core/style-dx.ts";
 import {
   cx,
   jsx,

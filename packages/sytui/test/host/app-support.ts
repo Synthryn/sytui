@@ -1,5 +1,6 @@
 import { expect } from "vitest";
-import { createAccessibilitySnapshot, type CommandDefinition } from "../../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
+import { type CommandDefinition } from "../../src/core/interaction-shared.ts";
 import {
   createTerminalApp,
   type InputInteractionHost,

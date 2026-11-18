@@ -89,43 +89,6 @@ export interface StyleShadow {
   readonly inset?: boolean;
 }
 
-/** Explicit cell-safe approximation for a rich gradient. */
-type StyleGradientCellFallback =
-  | Readonly<{ readonly kind: "none" }>
-  | Readonly<{ readonly kind: "solid"; readonly color: string }>;
-
-/** Explicit cell-safe approximation for a rich shadow. */
-type StyleShadowCellFallback =
-  | Readonly<{ readonly kind: "none" }>
-  | Readonly<{
-      readonly kind: "hard";
-      readonly offset: StylePoint;
-      readonly color: string;
-    }>;
-
-/** Explicit cell-safe approximation for style opacity. */
-type StyleOpacityCellFallback =
-  | Readonly<{ readonly kind: "opaque" }>
-  | Readonly<{ readonly kind: "preblend"; readonly value: number }>;
-
-/** Complete deterministic cell metadata corresponding to rich paint intent. */
-export interface StylePaintCellFallback {
-  readonly foreground: string;
-  readonly background: string;
-  readonly border: string | null;
-  /** Uniform terminal-cell border width, when retained by the rich paint bridge. */
-  readonly borderWidth?: number;
-  /** Physical terminal-cell border widths, when retained by the rich paint bridge. */
-  readonly borderTopWidth?: number;
-  readonly borderRightWidth?: number;
-  readonly borderBottomWidth?: number;
-  readonly borderLeftWidth?: number;
-  readonly radius: number;
-  readonly gradient: StyleGradientCellFallback;
-  readonly shadow: StyleShadowCellFallback;
-  readonly opacity: StyleOpacityCellFallback;
-}
-
 interface LayoutStyle {
   readonly direction: "column" | "row";
   readonly width: LengthValue;

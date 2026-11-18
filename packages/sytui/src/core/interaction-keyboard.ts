@@ -37,16 +37,7 @@ import type {
 } from "./interaction-events.ts";
 
 export { CompositeKeyRouter } from "./interaction-composite.ts";
-export type {
-  CompositeKeyConflictDiagnostic,
-  CompositeKeyClock,
-  CompositeKeyContract,
-  CompositeKeyContractInspection,
-  CompositeKeyDiagnostics,
-  CompositeKeyInspection,
-  CompositeKeyResolution,
-  CompositeKeyRouterOptions,
-} from "./interaction-composite.ts";
+export type { CompositeKeyDiagnostics, CompositeKeyInspection } from "./interaction-composite.ts";
 
 export interface KeyboardOutcome {
   readonly targetId: NodeId | null;

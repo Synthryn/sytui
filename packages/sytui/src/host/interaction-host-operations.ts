@@ -1,14 +1,16 @@
 import { recordNativeRootProjectionInstallation } from "./render-publication-private.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
 import {
-  type EventDispatcher,
-  type FocusManager,
   type HitTester,
+  type PointerOutcome,
+  type PointerRouter,
+} from "../core/interaction-pointer.ts";
+import {
   type InteractionError,
   type InteractionResult,
   type PointerEventMetadata,
-  type PointerOutcome,
-  type PointerRouter,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 import type {
   InputInteractionArtifactPreparation,
   InputInteractionArtifactSnapshot,

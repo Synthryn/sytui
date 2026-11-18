@@ -1228,7 +1228,7 @@
     "code": "SYTUI_REVISION_MALFORMED",
     "area": "REVISION",
     "file": "packages/sytui/src/spec/errors.ts",
-    "message": ";  const CONTRACT_ERROR_CODES: ReadonlySet<string> = new Set([   ",
+    "message": ";  type ContractErrorClass =   | ",
     "remedy": ""
   },
   {
@@ -1914,13 +1914,6 @@
     "code": "SYTUI_UNKNOWN_ERROR",
     "area": "UNKNOWN",
     "file": "packages/sytui/src/errors.ts",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_VIRTUAL_LIST_INVALID_INPUT",
-    "area": "VIRTUAL",
-    "file": "packages/sytui/src/core/virtual-list.ts",
     "message": "",
     "remedy": ""
   },

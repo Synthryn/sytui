@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_COMPOSITE_TIMEOUT_MS,
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
   MAX_COMPOSITE_TIMEOUT_MS,
   type CommandContext,
   type KeyStroke,
-  type CompositeKeyRouterOptions,
-} from "../../src/core/index.ts";
+} from "../../src/core/interaction-shared.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
+import { type CompositeKeyRouterOptions } from "../../src/core/interaction-composite.ts";
 import {
   InputInteractionHost,
   TerminalInputDecoder,

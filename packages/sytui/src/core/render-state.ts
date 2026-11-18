@@ -5,7 +5,7 @@ const UINT64_MAX = 18_446_744_073_709_551_615n;
 const NODE_ID_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
 
 /** The interaction artifacts needed to derive stateful recipe predicates. */
-export type StyleStateInteraction = Pick<SceneRenderInteraction, "parents" | "targets">;
+type StyleStateInteraction = Pick<SceneRenderInteraction, "parents" | "targets">;
 
 /** Inputs that describe the committed interaction state for one frame. */
 export interface StyleStateSnapshotInput {
@@ -33,7 +33,7 @@ export interface StyleStateSnapshot {
   readonly states: Readonly<Record<string, StyleState>>;
 }
 
-export type HoverOwnerInvalidationReason = "enter" | "leave" | "move" | "reset" | "unchanged";
+type HoverOwnerInvalidationReason = "enter" | "leave" | "move" | "reset" | "unchanged";
 
 /**
  * The bounded state transition emitted when a hit owner changes. A hover

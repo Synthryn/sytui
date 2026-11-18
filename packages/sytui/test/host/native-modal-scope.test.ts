@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { FocusScopeDefinition, InteractionTarget } from "../../src/core/index.ts";
+import type { FocusScopeDefinition } from "../../src/core/interaction-focus.ts";
+import type { InteractionTarget } from "../../src/core/interaction-events.ts";
 import { projectNativeModalFocusScopes } from "../../src/host/native-modal-scope.ts";
 import type {
   NativeGeometryPlacement,

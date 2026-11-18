@@ -18,7 +18,8 @@ import type {
   NativeTextSelection,
 } from "./host/index.ts";
 import { type NativeOverlayPlan, type NativeMotionIntent } from "./jsx/index.ts";
-import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "./core/index.ts";
+import type { StyleEnvironment, StyleTheme } from "./core/style-types.ts";
+import type { UnicodeProfileId } from "./core/unicode-profile.ts";
 
 import { nativeCommitContext } from "./native-facade-context.ts";
 import {

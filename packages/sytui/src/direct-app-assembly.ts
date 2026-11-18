@@ -1,7 +1,7 @@
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
-import { resolveTheme } from "./core/index.ts";
+import { resolveTheme } from "./core/style-theme.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { UIActionRegistry, type SliceHandle } from "./jsx/index.ts";
 import {

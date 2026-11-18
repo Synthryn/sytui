@@ -10,7 +10,8 @@ import {
 import type { RootPublicationContext } from "../../src/native-facade-root-apply.ts";
 import type { NativeRootCommit } from "../../src/native-root.ts";
 import { FramedFakeNativeSession, directSource, element } from "../native-facade-fixtures.ts";
-import { FocusManager, type InteractionResult } from "../../src/core/index.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { type InteractionResult } from "../../src/core/interaction-shared.ts";
 import {
   TerminalInputDecoder,
   ModeLeaseManager,

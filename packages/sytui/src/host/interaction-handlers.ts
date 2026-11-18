@@ -13,17 +13,18 @@ import type {
 } from "./input-types.ts";
 import type {
   CompositeKeyInspection,
-  KeyboardOutcome,
-  PointerOutcome,
-  CommandRegistry,
   CompositeKeyRouterOptions,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
+} from "../core/interaction-composite.ts";
+import type { KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import type { PointerOutcome, HitTester } from "../core/interaction-pointer.ts";
+import type { CommandRegistry } from "../core/interaction-commands.ts";
+import type { EventDispatcher } from "../core/interaction-events.ts";
+import type { FocusManager } from "../core/interaction-focus.ts";
+import type {
   CommandInvocation,
   InteractionError,
   InteractionResult,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 
 const HANDLER_CAUSES = new WeakMap<InteractionError, unknown>();
 

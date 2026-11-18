@@ -12,7 +12,7 @@ import {
   type StoredCommand,
 } from "./interaction-shared.ts";
 
-export interface CommandLegendRoute {
+interface CommandLegendRoute {
   readonly signature: string;
   readonly display: string;
   readonly sequence: readonly KeyStroke[];
@@ -31,7 +31,7 @@ export interface CommandLegendMetadata {
   readonly active?: boolean;
 }
 
-export interface CommandKeymapBinding {
+interface CommandKeymapBinding {
   readonly commandId: string;
   readonly source: CommandDefinition["source"];
   readonly layer: string;
@@ -58,9 +58,6 @@ export interface CommandKeymapInspection {
   /** True when an untrusted inspection input exceeded the bounded output budget. */
   readonly truncated: boolean;
 }
-
-export type KeymapLayer = CommandKeymapLayer;
-export type KeymapInspection = CommandKeymapInspection;
 
 /**
  * Convert the stable wire signature used by diagnostics into the same compact

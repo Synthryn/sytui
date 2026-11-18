@@ -2,7 +2,7 @@ import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
 } from "../../src/host/index.ts";
-import { createAccessibilitySnapshot } from "../../src/core/index.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import { isSemanticRole, type SemanticRole } from "../../src/spec/index.ts";
 import type { NativeNode as UIElement } from "./native-jsx/jsx-runtime.ts";
 

@@ -99,12 +99,6 @@ export const DEFAULT_THEME: StyleTheme & {
   }),
 });
 
-export const DARK_THEME: StyleTheme = Object.freeze({
-  ...DEFAULT_THEME,
-  id: "dark-terminal",
-  mode: "dark",
-});
-
 export const LIGHT_THEME: StyleTheme = Object.freeze({
   ...DEFAULT_THEME,
   id: "light-terminal",
@@ -495,21 +489,6 @@ function validateThemeBranchTokens(theme: StyleTheme): void {
       validateThemeTokenName(name, `${mode} theme token name`);
       validateColorReference(value, `${mode} theme color value`);
     }
-  }
-}
-
-export function resolveGlyph(
-  theme: ResolvedTheme,
-  name: string,
-  ascii = theme.ascii,
-): ContractResult<string> {
-  try {
-    const glyph = Object.hasOwn(theme.glyphs, name) ? theme.glyphs[name] : undefined;
-    if (glyph === undefined) invalid("a declared glyph name", name);
-    validateGlyph(glyph, name);
-    return contractSuccess(ascii ? glyph.ascii : glyph.unicode);
-  } catch (cause: unknown) {
-    return styleFailure(cause);
   }
 }
 

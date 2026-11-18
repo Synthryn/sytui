@@ -18,7 +18,7 @@ import type {
   NativeCommitEvidence,
 } from "./host/index.ts";
 import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "./jsx/index.ts";
-import { DEFAULT_UNICODE_PROFILE } from "./core/index.ts";
+import { DEFAULT_UNICODE_PROFILE } from "./core/unicode-profile.ts";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {
   isNativeFacadeCommitCurrent,

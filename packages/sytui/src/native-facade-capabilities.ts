@@ -26,7 +26,7 @@ import type {
   NativeOutputProfile,
   NativeSessionHandle,
 } from "./host/index.ts";
-import type { StyleEnvironment } from "./core/index.ts";
+import type { StyleEnvironment } from "./core/style-types.ts";
 import {
   nativeFacadeCommitAuthority,
   type NativeFacadeCommitAuthority,

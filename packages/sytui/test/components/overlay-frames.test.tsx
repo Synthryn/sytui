@@ -1,6 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Button, Label } from "../../src/components/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";

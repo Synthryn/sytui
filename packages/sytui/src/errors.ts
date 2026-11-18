@@ -1,4 +1,4 @@
-import { sanitizeSytuiReceiptText } from "./core/index.ts";
+import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
 
 const MAX_ERROR_TEXT_LENGTH = 256;
 const MAX_ERROR_CODE_LENGTH = 80;

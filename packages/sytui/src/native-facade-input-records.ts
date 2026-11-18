@@ -9,7 +9,7 @@ import type {
   PendingNativeInputEntry,
 } from "./native-facade-input.ts";
 
-import type { InteractionError } from "./core/index.ts";
+import type { InteractionError } from "./core/interaction-shared.ts";
 import { logEvent } from "./logging.ts";
 
 type NativeRecordRouteResults = Awaited<

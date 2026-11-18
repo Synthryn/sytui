@@ -1,11 +1,11 @@
+import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
+import { type InteractionInput } from "../core/interaction-events.ts";
 import {
-  normalizeKeyStroke,
-  type InteractionInput,
   type InteractionResult,
   type KeyModifier,
   type KeyStroke,
   type PointerEventMetadata,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
 

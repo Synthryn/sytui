@@ -1,4 +1,4 @@
-import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../core/index.ts";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
 import {
   createChartGeometry,

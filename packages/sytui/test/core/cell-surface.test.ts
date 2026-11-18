@@ -4,8 +4,8 @@ import {
   createCellSurface,
   type CellSurface,
   type CellSurfaceFrame,
-  type CustomSurfaceRenderDescriptor,
-} from "../../src/core/index.ts";
+} from "../../src/core/cell-surface.ts";
+import { type CustomSurfaceRenderDescriptor } from "../../src/core/custom-surface.ts";
 
 const DIGEST = "0".repeat(64);
 

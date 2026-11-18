@@ -10,7 +10,8 @@ import type {
   NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
 } from "./host/index.ts";
-import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "./core/index.ts";
+import type { MotionAuthoringNativeAdapter } from "./core/motion-authoring.ts";
+import type { StyleEnvironment, StyleTheme } from "./core/style-types.ts";
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
 import type { FrameSource } from "./host-source.ts";

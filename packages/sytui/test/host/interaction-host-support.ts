@@ -1,13 +1,13 @@
 import { expect } from "vitest";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import {
-  CommandRegistry,
-  createAccessibilitySnapshot,
   EventDispatcher,
-  FocusManager,
-  HitTester,
-  type CommandInvocation,
   type SyntheticInteractionEvent,
-} from "../../src/core/index.ts";
+} from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
+import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import {
   InputInteractionHost,
   TerminalInputDecoder,

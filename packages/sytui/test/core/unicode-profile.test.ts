@@ -4,7 +4,7 @@ import {
   DEFAULT_UNICODE_PROFILE,
   unicodeProfileCellWidth,
   unicodeProfileGraphemeWidths,
-} from "../../src/core/index.ts";
+} from "../../src/core/unicode-profile.ts";
 
 describe("Unicode profile widths", () => {
   it("keeps ambiguous glyphs narrow or CJK-wide by profile", () => {

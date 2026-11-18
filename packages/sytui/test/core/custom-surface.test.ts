@@ -8,9 +8,9 @@ import {
   type CustomSurfaceSnapshot,
   type CustomSurfaceCell,
   type CustomSurfaceRun,
-  type StyleAttribute,
-  type UnicodeProfileId,
-} from "../../src/core/index.ts";
+} from "../../src/core/custom-surface.ts";
+import { type StyleAttribute } from "../../src/core/style-types.ts";
+import { type UnicodeProfileId } from "../../src/core/unicode-profile.ts";
 import {
   admitCustomSurfaceSnapshot,
   admitNativeCustomSurfaceSnapshot,

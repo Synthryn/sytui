@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CompositeKeyRouter, type CompositeKeyContract } from "../../src/core/index.ts";
+import {
+  CompositeKeyRouter,
+  type CompositeKeyContract,
+} from "../../src/core/interaction-composite.ts";
 
 function overlapping(count: number): CompositeKeyContract[] {
   return Array.from({ length: count }, (_unused, index) => ({

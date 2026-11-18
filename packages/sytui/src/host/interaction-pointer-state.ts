@@ -2,12 +2,9 @@ import {
   admitInteractionInput,
   cancelInteractionPointer,
 } from "../core/interaction-admission-private.ts";
-import {
-  type InteractionInput,
-  type InteractionResult,
-  type PointerOutcome,
-  type PointerRouter,
-} from "../core/index.ts";
+import { type InteractionInput } from "../core/interaction-events.ts";
+import { type InteractionResult } from "../core/interaction-shared.ts";
+import { type PointerOutcome, type PointerRouter } from "../core/interaction-pointer.ts";
 import type { InputMouseEvent, InputMouseButton, InputPointerDevice } from "./input-types.ts";
 
 export interface ActivePointerState {

@@ -1,6 +1,8 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Button, Label, Text } from "../../src/components/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Label } from "../../src/components/label/label.ts";
+import { Text } from "../../src/components/text/text.ts";
 import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";

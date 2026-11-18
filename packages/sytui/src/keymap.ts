@@ -1,18 +1,22 @@
 import {
   compileKeymap as compileCoreKeymap,
-  formatKeySignature as formatCoreKeySignature,
   formatKeySequence as formatCoreKeySequence,
-  normalizeKeyStroke,
   parseKeySequence as parseCoreKeySequence,
-  type CommandContext,
-  type CommandDefinition,
-  type CommandKeymapInspection,
   type CompiledKeymap as CoreCompiledKeymap,
   type KeymapCommandSpec as CoreKeymapCommandSpec,
   type KeymapCompileOptions as CoreKeymapCompileOptions,
   type KeymapInput as CoreKeymapInput,
+} from "./core/interaction-keymap-authoring.ts";
+import {
+  formatKeySignature as formatCoreKeySignature,
+  type CommandKeymapInspection,
+} from "./core/interaction-keymap.ts";
+import { normalizeKeyStroke } from "./core/interaction-commands-normalization.ts";
+import {
+  type CommandContext,
+  type CommandDefinition,
   type KeyStroke as CoreKeyStroke,
-} from "./core/index.ts";
+} from "./core/interaction-shared.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 const DEFAULT_KEYMAP_TIMEOUT_MS = 1_000;

@@ -1,4 +1,8 @@
-import type { StyleTheme, StyleUtilityLeaf, StyleUtilityVariantPrefix } from "./core/index.ts";
+import type {
+  StyleTheme,
+  StyleUtilityLeaf,
+  StyleUtilityVariantPrefix,
+} from "./core/style-types.ts";
 
 type SytuiStyleTokenName =
   | "default"

@@ -1,4 +1,5 @@
-import { EventDispatcher, type InteractionResult } from "./core/index.ts";
+import { EventDispatcher } from "./core/interaction-events.ts";
+import { type InteractionResult } from "./core/interaction-shared.ts";
 import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
 
 import {

@@ -3,8 +3,8 @@ import type {
   InteractionResult,
   PointerButton,
   PointerEventMetadata,
-  PointerOutcome,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
+import type { PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { invokeCommandAsync, invokeCommandSync } from "./interaction-handlers.ts";
 import { failure, success, dispatchPointerCommand } from "./interaction-dispatch-support.ts";

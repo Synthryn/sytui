@@ -1,4 +1,4 @@
-import type { UnicodeProfileId } from "../core/index.ts";
+import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 
 interface SelectionPaintMetadata {
   readonly styleId: string;

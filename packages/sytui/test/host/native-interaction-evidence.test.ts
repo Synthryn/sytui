@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InteractionResult } from "../../src/core/index.ts";
+import type { InteractionResult } from "../../src/core/interaction-shared.ts";
 import { validateNativeEvidence } from "../../src/host/native-interaction-evidence.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import { artifacts, evidence, identity } from "./native-interaction-fixtures.ts";

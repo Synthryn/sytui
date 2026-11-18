@@ -3,7 +3,7 @@ import type {
   MotionAuthoringNativeAdapter,
   MotionCompilation,
   MotionCompiledTiming,
-} from "../core/index.ts";
+} from "../core/motion-authoring.ts";
 
 /** Raw stateless motion handle exposed by the Node-API artifact. */
 export interface NativeMotionAuthoringHandle {

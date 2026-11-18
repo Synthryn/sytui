@@ -1,6 +1,6 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { TextArea, TextAreaContext } from "../../src/components/text-area/index.ts";
 import { TextField } from "../../src/components/text-field/index.ts";
 import { Form } from "../../src/components/form/index.ts";

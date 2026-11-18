@@ -1,14 +1,16 @@
 import {
   type CommandInvocation,
-  type CommandRegistry,
-  type EventDispatcher,
-  type FocusManager,
-  type HitTester,
   type InteractionResult,
   type PointerEventMetadata,
+} from "../core/interaction-shared.ts";
+import { type CommandRegistry } from "../core/interaction-commands.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
+import {
+  type HitTester,
   type PointerOutcome,
   type PointerRouter,
-} from "../core/index.ts";
+} from "../core/interaction-pointer.ts";
 import type { InputFocusEvent, InputKeyEvent, InputMouseEvent } from "./index.ts";
 import type {
   InputInteractionAsyncCommandHandler,

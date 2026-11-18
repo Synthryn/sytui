@@ -1,5 +1,5 @@
 import { NativeLoaderError } from "./native-loader-error.ts";
-import { isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
+import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
 
 export interface NativeFrameSpan {
   readonly id: string;

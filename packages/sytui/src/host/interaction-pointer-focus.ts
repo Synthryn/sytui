@@ -1,4 +1,4 @@
-import { type EventDispatcher } from "../core/index.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 /**

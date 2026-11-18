@@ -1,4 +1,5 @@
-import type { HitTestResult, InteractionError } from "../core/index.ts";
+import type { HitTestResult } from "../core/interaction-pointer.ts";
+import type { InteractionError } from "../core/interaction-shared.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import {
   ACTIVE_POINTER_ERROR,

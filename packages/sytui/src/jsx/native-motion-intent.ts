@@ -1,4 +1,4 @@
-import type { MotionCompilation } from "../core/index.ts";
+import type { MotionCompilation } from "../core/motion-authoring.ts";
 
 import type { SliceHandle, SlicePropertyValue } from "./mutation-slice.ts";
 

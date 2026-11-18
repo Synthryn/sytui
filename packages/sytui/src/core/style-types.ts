@@ -5,7 +5,7 @@ const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as co
 /** Corner keys in clockwise order from the top-left. */
 export const STYLE_CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 
-export type StyleGlyphProfile = "unicode" | "ascii";
+type StyleGlyphProfile = "unicode" | "ascii";
 
 type StyleCornerRadii = Readonly<{
   topLeft?: number;
@@ -15,15 +15,14 @@ type StyleCornerRadii = Readonly<{
 }>;
 
 export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
-export type ThemeMode = "adaptive" | "dark" | "light";
+type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
-export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "../spec/index.ts";
 /** Bounded values carried by ARIA/data and relationship variant evidence. */
-export type StyleVariantAttribute = string | boolean | number;
-export type StyleVariantAttributes = Readonly<Record<string, StyleVariantAttribute>>;
+type StyleVariantAttribute = string | boolean | number;
+type StyleVariantAttributes = Readonly<Record<string, StyleVariantAttribute>>;
 
 /** State and attributes observed on a related group or peer node. */
-export interface StyleVariantRelationship {
+interface StyleVariantRelationship {
   readonly state?: Readonly<Record<string, boolean>>;
   readonly aria?: StyleVariantAttributes;
   readonly data?: StyleVariantAttributes;
@@ -39,7 +38,7 @@ export interface StyleVariantRelationship {
  * Keeping the shape here gives editor completion without pretending that a
  * type can validate a caller's custom theme or numeric range.
  */
-export type StyleBorderUtility =
+type StyleBorderUtility =
   | "border"
   | `border-${0 | 1 | 2 | 4 | 8}`
   | `border-${"x" | "y" | "t" | "r" | "b" | "l"}`
@@ -207,38 +206,7 @@ export type StyleUtilityVariantPrefix =
 /** Utility separators are structural; a colon cannot be part of a name. */
 type StyleUtilityName<Name extends string> = Name extends `${string}:${string}` ? never : Name;
 
-/** A bounded type-level approximation of one utility body. */
-type StyleUtilityBody<TokenName extends string, AliasName extends string> =
-  | StyleUtilityLeaf<TokenName>
-  | StyleUtilityName<AliasName>;
-
-/**
- * Prefixes are intentionally capped at two authoring segments. Runtime
- * expansion remains bounded and accepts longer chains for dynamic callers;
- * static callers keep a useful vocabulary without multiplying every theme
- * token by an unbounded template-literal union.
- */
-type StyleUtilityWithVariants<Body extends string> =
-  | Body
-  | `${StyleUtilityVariantPrefix}:${Body}`
-  | `${StyleUtilityVariantPrefix}:${string}:${Body}`;
-
-/**
- * A bounded type-level approximation of composable utility prefixes.
- *
- * Runtime parsing accepts longer chains, but keeping authoring types to two
- * prefixes avoids multiplying custom theme token unions into an unusable
- * template-literal type. Dynamic chains remain valid through the string
- * compile boundary. The second generic admits aliases declared by a theme;
- * token aliases remain part of `TokenName` because they are used in the
- * `fg-*`, `bg-*`, and `border-*` utility leaves.
- */
-export type StyleUtility<
-  TokenName extends string = string,
-  UtilityAliasName extends string = never,
-> = StyleUtilityWithVariants<StyleUtilityBody<TokenName, UtilityAliasName>>;
-
-export interface StyleLayoutPatch {
+interface StyleLayoutPatch {
   readonly direction?: "column" | "row";
   readonly width?: LengthValue;
   readonly height?: LengthValue;
@@ -265,7 +233,7 @@ export interface StyleLayoutPatch {
   readonly flexBasis?: LengthValue;
 }
 
-export interface StylePaintPatch {
+interface StylePaintPatch {
   readonly foreground?: string;
   readonly background?: string;
   readonly emphasis?: readonly StyleAttribute[];
@@ -290,7 +258,7 @@ export interface StylePaintPatch {
   readonly opacity?: number;
 }
 
-export interface StyleInteractionPatch {
+interface StyleInteractionPatch {
   readonly disabled?: boolean;
   readonly focusable?: boolean;
   readonly pointerEvents?: "auto" | "none";
@@ -347,7 +315,7 @@ export interface StyleState {
   readonly data?: StyleVariantAttributes;
 }
 
-export interface StyleCapabilities {
+interface StyleCapabilities {
   readonly colorDepth: ColorDepth;
   readonly mouse: boolean;
   readonly reducedMotion: boolean;
@@ -377,19 +345,19 @@ export interface StyleEnvironment {
   readonly containerBreakpoints?: Readonly<Record<string, number>>;
 }
 
-export interface StylePredicate {
+interface StylePredicate {
   readonly state?: Readonly<Partial<StyleState>>;
   readonly capabilities?: Readonly<Partial<StyleCapabilities>>;
   readonly conditions?: readonly string[];
 }
 
-export interface StyleVariant {
+interface StyleVariant {
   readonly name?: string;
   readonly when: StylePredicate;
   readonly style: AuthorStyle;
 }
 
-export interface StyleCompoundVariant {
+interface StyleCompoundVariant {
   readonly name?: string;
   readonly when: StylePredicate;
   readonly style: AuthorStyle;
@@ -406,7 +374,7 @@ export interface ThemeGlyph {
   readonly ascii: string;
 }
 
-export interface ThemeBranch {
+interface ThemeBranch {
   readonly tokens?: Readonly<Record<string, string>>;
   readonly glyphs?: Readonly<Record<string, ThemeGlyph>>;
 }

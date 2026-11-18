@@ -12,7 +12,7 @@ import {
 } from "./render-publication-private.ts";
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import { joinInteractionWork } from "./interaction-handlers.ts";
-import type { InteractionResult } from "../core/index.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
 import type { NativeInputRecord } from "./native.ts";

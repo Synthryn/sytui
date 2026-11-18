@@ -1,4 +1,6 @@
-import type { HitTestResult, InteractionInput, InteractionResult } from "../core/index.ts";
+import type { HitTestResult } from "../core/interaction-pointer.ts";
+import type { InteractionInput } from "../core/interaction-events.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 
 export interface ValidatedNativeHitTest {

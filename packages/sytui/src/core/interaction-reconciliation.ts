@@ -1,9 +1,6 @@
-import type {
-  FocusScopeDefinition,
-  InteractionError,
-  InteractionResult,
-  InteractionTarget,
-} from "./interaction.ts";
+import type { FocusScopeDefinition } from "./interaction-focus.ts";
+import type { InteractionError, InteractionResult } from "./interaction-shared.ts";
+import type { InteractionTarget } from "./interaction-events.ts";
 import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
 
 type NodeId = bigint;

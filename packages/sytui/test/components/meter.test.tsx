@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { Meter } from "../../src/components/meter/index.ts";
 import doc from "../../../../showcase/src/docs/meter/meter.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";

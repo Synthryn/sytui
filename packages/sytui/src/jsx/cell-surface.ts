@@ -1,4 +1,4 @@
-import type { CellSurface } from "../core/index.ts";
+import type { CellSurface } from "../core/cell-surface.ts";
 
 import { mountCustomSurface, type CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
 import type { UIElement } from "./types.ts";

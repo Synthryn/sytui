@@ -19,17 +19,17 @@ const MAX_TEXT = 65_536;
 const MAX_LINES = 4096;
 const MAX_DIMENSION = 32_768;
 
-export type AccessibilityAction = AccessibilityNode["actions"][number];
-export type AccessibilityRole = AccessibilityNode["role"];
+type AccessibilityAction = AccessibilityNode["actions"][number];
+type AccessibilityRole = AccessibilityNode["role"];
 
-export interface AccessibilitySourceBounds {
+interface AccessibilitySourceBounds {
   readonly column: number;
   readonly row: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface AccessibilitySourceTextRange {
+interface AccessibilitySourceTextRange {
   readonly start: number;
   readonly end: number;
 }
@@ -73,7 +73,7 @@ export interface AccessibilityOpenViewOptions {
   readonly maxLines?: number;
 }
 
-export interface AccessibilityTextLine {
+interface AccessibilityTextLine {
   readonly nodeId: string;
   readonly order: number;
   readonly text: string;

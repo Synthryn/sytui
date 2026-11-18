@@ -1,4 +1,4 @@
-import { DEFAULT_THEME } from "./core/index.ts";
+import { DEFAULT_THEME } from "./core/style-theme.ts";
 import { SytuiAppError } from "./errors.ts";
 
 const MISSING_THEME_TOKEN_ERRORS = new WeakMap<object, SytuiAppError>();

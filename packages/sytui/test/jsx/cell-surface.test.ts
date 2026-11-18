@@ -1,4 +1,4 @@
-import { createCellSurface, type CellSurfaceFrame } from "../../src/core/index.ts";
+import { createCellSurface, type CellSurfaceFrame } from "../../src/core/cell-surface.ts";
 import { contractErrorContext, contractFailure } from "../../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
 

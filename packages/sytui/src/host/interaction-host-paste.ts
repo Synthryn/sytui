@@ -1,4 +1,4 @@
-import type { InteractionResult } from "../core/index.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import type {
   InputInteractionAsyncPasteHandler,
   InputInteractionPasteHandler,

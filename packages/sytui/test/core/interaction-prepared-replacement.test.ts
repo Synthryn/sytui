@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  CommandRegistry,
-  EventDispatcher,
-  HitTester,
-  type CommandDefinition,
-  type HitRegion,
-  type InteractionTarget,
-} from "../../src/core/index.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
+import { HitTester, type HitRegion } from "../../src/core/interaction-pointer.ts";
+import { type CommandDefinition } from "../../src/core/interaction-shared.ts";
 import {
   DEEP_FROZEN,
   replacementValidations,

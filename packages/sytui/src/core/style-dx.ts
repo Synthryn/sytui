@@ -2,7 +2,6 @@ import type { ContractResult } from "../spec/index.ts";
 
 import { resolveTheme, type ResolvedStyleEnvironment } from "./style-theme.ts";
 import type {
-  ColorDepth,
   ResolvedTheme,
   StyleEnvironment,
   StyleTheme,
@@ -138,4 +137,3 @@ function validateThemeGlyphs(theme: StyleTheme): void {
 }
 
 export type ThemeProviderEnvironment = StyleEnvironment | ResolvedStyleEnvironment;
-export type ThemeColorDepth = ColorDepth;

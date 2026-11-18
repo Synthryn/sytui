@@ -10,19 +10,17 @@ import {
   nativeDispatchPreparation,
   type NativeDispatchScope,
 } from "./interaction-native-dispatch.ts";
+import { CompositeKeyRouter } from "../core/interaction-composite.ts";
+import { KeyboardRouter } from "../core/interaction-keyboard.ts";
+import { PointerRouter, type HitTester, type PointerOutcome } from "../core/interaction-pointer.ts";
+import { type CommandRegistry } from "../core/interaction-commands.ts";
+import { type EventDispatcher } from "../core/interaction-events.ts";
+import { type FocusManager } from "../core/interaction-focus.ts";
 import {
-  CompositeKeyRouter,
-  KeyboardRouter,
-  PointerRouter,
-  type CommandRegistry,
-  type EventDispatcher,
-  type FocusManager,
-  type HitTester,
   type InteractionResult,
   type InteractionError,
   type PointerEventMetadata,
-  type PointerOutcome,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
 import type { InputEvent } from "./index.ts";
 import {
   type InputInteractionArtifactPreparation,

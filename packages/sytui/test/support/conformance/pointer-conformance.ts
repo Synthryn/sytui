@@ -1,8 +1,8 @@
 import {
   MAX_INTERACTION_BINDINGS,
   type CommandDefinition,
-  type KeymapCommandSpec,
-} from "../../../src/core/index.ts";
+} from "../../../src/core/interaction-shared.ts";
+import { type KeymapCommandSpec } from "../../../src/core/interaction-keymap-authoring.ts";
 
 /** Semantic reasons that justify intentionally omitting a pointer route. */
 export const KEYBOARD_ONLY_SEMANTIC_CASES = Object.freeze([

@@ -61,11 +61,14 @@ test("keeps supported native bridge factories public", async () => {
 });
 
 test("shares private admission identity with the Core root and host dispatch", async () => {
-  const core = await import("../../dist/core/index.js");
+  const { EventDispatcher } = await import("../../dist/core/interaction-events.js");
+  const { FocusManager } = await import("../../dist/core/interaction-focus.js");
+  const { CommandRegistry } = await import("../../dist/core/interaction-commands.js");
+  const { HitTester } = await import("../../dist/core/interaction-pointer.js");
+  const { createAccessibilitySnapshot } = await import("../../dist/core/accessibility.js");
   const admission = await import("../../dist/core/interaction-admission-private.js");
   const host = await import("../../dist/host/index.js");
-  assert.equal("admitInteractionInput" in core, false);
-  const dispatcher = new core.EventDispatcher();
+  const dispatcher = new EventDispatcher();
   assert.equal(
     dispatcher.registerTarget({
       nodeId: 1n,
@@ -102,16 +105,16 @@ test("shares private admission identity with the Core root and host dispatch", a
   assert.equal(called, 0);
   assert.equal(typeof host.InputInteractionHost, "function");
   const callbacks = [];
-  const focus = new core.FocusManager();
-  const hostDispatcher = new core.EventDispatcher();
+  const focus = new FocusManager();
+  const hostDispatcher = new EventDispatcher();
   const interaction = new host.InputInteractionHost({
-    commands: new core.CommandRegistry(),
+    commands: new CommandRegistry(),
     dispatcher: hostDispatcher,
     focus,
-    hitTester: new core.HitTester(),
+    hitTester: new HitTester(),
     onKeyAsync: () => true,
   });
-  const accessibility = core.createAccessibilitySnapshot({
+  const accessibility = createAccessibilitySnapshot({
     focusedNodeId: null,
     fullResync: true,
     nodes: [],

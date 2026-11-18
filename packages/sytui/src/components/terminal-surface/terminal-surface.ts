@@ -5,7 +5,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import type { CellSurface, CellSurfaceFrame } from "../../core/index.ts";
+import type { CellSurface, CellSurfaceFrame } from "../../core/cell-surface.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   MAX_TERMINAL_SURFACE_COLUMNS,

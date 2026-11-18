@@ -3,7 +3,7 @@ import {
   publishAcknowledgedNativeMotionCommit,
 } from "../../src/native-facade-publication.ts";
 
-import type { FocusManager } from "../../src/core/index.ts";
+import type { FocusManager } from "../../src/core/interaction-focus.ts";
 import { type InputInteractionHost } from "../../src/host/index.ts";
 import { prepareNativePresentationBridge } from "../../src/host/render-publication-private.ts";
 import { nativeInputAdmission, nativeInputRecord } from "./native-interaction-fixtures.ts";

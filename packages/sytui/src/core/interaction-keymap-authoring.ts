@@ -16,9 +16,9 @@ import {
 import { displayKeySequence, type CommandKeymapInspection } from "./interaction-keymap.ts";
 
 /** Maximum characters accepted by the human keymap syntax. */
-export const MAX_KEYMAP_SOURCE_LENGTH = 256;
+const MAX_KEYMAP_SOURCE_LENGTH = 256;
 /** Maximum characters accepted by one human key token. */
-export const MAX_KEYMAP_TOKEN_LENGTH = 64;
+const MAX_KEYMAP_TOKEN_LENGTH = 64;
 /** Maximum number of named layers accepted by the keymap document form. */
 export const MAX_KEYMAP_LAYERS = 256;
 
@@ -28,13 +28,13 @@ export type KeymapCommandSpec = Omit<CommandDefinition, "keyboardRoutes"> & {
 };
 
 /** A named group of commands for editor, modal, or application keymaps. */
-export interface KeymapLayerSpec {
+interface KeymapLayerSpec {
   readonly id: string;
   readonly commands: readonly KeymapCommandSpec[];
 }
 
 /** Object form for keymaps that want explicit, stable layer boundaries. */
-export interface KeymapDocument {
+interface KeymapDocument {
   readonly layers: readonly KeymapLayerSpec[];
 }
 

@@ -1,5 +1,5 @@
 import type { InputMouseEvent, InputEvent } from "./input-types.ts";
-import type { InteractionResult } from "../core/index.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 
 const MAX_COALESCED_WHEEL_EVENTS = 64;
 

@@ -32,7 +32,7 @@ const LAYER_RANK: Readonly<Record<VisualLayer, number>> = Object.freeze({
   system: 4,
 });
 
-export function visualLayerRank(layer: VisualLayer): number {
+function visualLayerRank(layer: VisualLayer): number {
   return LAYER_RANK[layer];
 }
 
@@ -43,7 +43,7 @@ export interface InteractionRect {
   readonly height: number;
 }
 
-export interface RoundedHitMask {
+interface RoundedHitMask {
   readonly bounds: InteractionRect;
   readonly shapeGeneration: string;
   readonly data: readonly number[];
@@ -82,7 +82,7 @@ function finiteInteger(value: number): boolean {
   return Number.isFinite(value) && Number.isInteger(value);
 }
 
-export function quantizeInteractionRect(rect: InteractionRect): InteractionResult<InteractionRect> {
+function quantizeInteractionRect(rect: InteractionRect): InteractionResult<InteractionRect> {
   if (
     !finiteInteger(rect.column) ||
     !finiteInteger(rect.row) ||

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import {
-  CommandRegistry,
   EventDispatcher,
-  FocusManager,
-  HitTester,
   type SyntheticInteractionEvent,
-} from "../../src/core/index.ts";
+} from "../../src/core/interaction-events.ts";
+import { FocusManager } from "../../src/core/interaction-focus.ts";
+import { HitTester } from "../../src/core/interaction-pointer.ts";
 import {
   InputInteractionHost,
   TerminalInputDecoder,

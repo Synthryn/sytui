@@ -3,7 +3,7 @@ import {
   DEFAULT_UNICODE_PROFILE,
   unicodeProfileCellWidth,
   type UnicodeProfileId,
-} from "../core/index.ts";
+} from "../core/unicode-profile.ts";
 
 const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 

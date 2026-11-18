@@ -9,7 +9,7 @@ import {
   DEFAULT_UNICODE_PROFILE,
   isUnicodeProfileId,
   type UnicodeProfileId,
-} from "../core/index.ts";
+} from "../core/unicode-profile.ts";
 import { ControllerInputError } from "./shared.ts";
 
 export type { UnicodeProfileId };

@@ -1,14 +1,13 @@
 import { resolveAdmittedKeyboardBurst } from "../core/interaction-admission-private.ts";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
+import type { FocusManager } from "../core/interaction-focus.ts";
 import type {
-  FocusManager,
   InteractionError,
   InteractionResult,
-  KeyboardRouter,
-  KeyboardOutcome,
   CommandInvocation,
-  PointerOutcome,
-} from "../core/index.ts";
+} from "../core/interaction-shared.ts";
+import type { KeyboardRouter, KeyboardOutcome } from "../core/interaction-keyboard.ts";
+import type { PointerOutcome } from "../core/interaction-pointer.ts";
 import type {
   InputFocusEvent,
   InputKeyEvent,

@@ -21,10 +21,9 @@ import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 
 export const ACCESSIBILITY_BRIDGE_REVISION = "0.1" as const;
-export const ACCESSIBILITY_BRIDGE_FEATURE = "accessibility-bridge" as const;
 
-export type AccessibilityBridgeRevision = typeof ACCESSIBILITY_BRIDGE_REVISION;
-export type AccessibilityBridgeState = "cancelled" | "empty" | "ready";
+type AccessibilityBridgeRevision = typeof ACCESSIBILITY_BRIDGE_REVISION;
+type AccessibilityBridgeState = "cancelled" | "empty" | "ready";
 
 export interface AccessibilityBridgeOptions {
   readonly sessionGeneration: bigint;
@@ -56,7 +55,7 @@ export interface AccessibilityBridgeSnapshotMessage {
   readonly snapshot: AccessibilitySnapshot;
 }
 
-export interface AccessibilityBridgeActionMessage {
+interface AccessibilityBridgeActionMessage {
   readonly bridgeRevision: AccessibilityBridgeRevision;
   readonly kind: "action";
   readonly action: BridgeAction;
@@ -64,7 +63,7 @@ export interface AccessibilityBridgeActionMessage {
   readonly projectionIdentity: string;
 }
 
-export interface AccessibilityBridgeResyncMessage {
+interface AccessibilityBridgeResyncMessage {
   readonly bridgeRevision: AccessibilityBridgeRevision;
   readonly kind: "resync";
   readonly sessionGeneration?: string;
@@ -90,11 +89,11 @@ export type AccessibilityBridgeReceiveResult =
   | AccessibilityBridgeActionReceipt
   | AccessibilityBridgeProjection;
 
-export type AccessibilityBridgeErrorCode =
+type AccessibilityBridgeErrorCode =
   | "SYTUI_ACCESSIBILITY_BRIDGE_CLOSED"
   | "SYTUI_ACCESSIBILITY_BRIDGE_INVALID_GENERATION";
 
-export class AccessibilityBridgeError extends Error {
+class AccessibilityBridgeError extends Error {
   readonly code: AccessibilityBridgeErrorCode;
   readonly expected: string;
   readonly received: string;
@@ -110,7 +109,7 @@ export class AccessibilityBridgeError extends Error {
   }
 }
 
-export class AccessibilityBridgeConfigurationError extends AccessibilityBridgeError {
+class AccessibilityBridgeConfigurationError extends AccessibilityBridgeError {
   constructor(received: string) {
     super("SYTUI_ACCESSIBILITY_BRIDGE_INVALID_GENERATION", received);
     this.name = "AccessibilityBridgeConfigurationError";
@@ -373,31 +372,6 @@ export function decodeAccessibilityBridgeMessage(
     );
   }
   return malformedMessage();
-}
-
-export function encodeAccessibilityBridgeMessage(
-  message: AccessibilityBridgeMessage,
-): ContractResult<string> {
-  const normalized = normalizeJsonValue(message);
-  if (!normalized.ok) return failureFromError(normalized.error);
-  const decoded = decodeAccessibilityBridgeMessage(normalized.value);
-  if (!decoded.ok) return decoded;
-  try {
-    return contractSuccess(serializeCanonicalJson(normalized.value));
-  } catch (cause: unknown) {
-    return contractFailure({
-      code: "SYTUI_SCHEMA_VALIDATION_FAILED",
-      class: "invalid-input",
-      operation: "value.canonicalize",
-      expected: ["a serializable accessibility bridge message"],
-      received: [cause instanceof Error ? `<${cause.name}>` : "<unknown>"],
-      remedy: "send a bounded versioned accessibility bridge message",
-      context: contractErrorContext({
-        contractId: "accessibility",
-        contractRevision: ACCESSIBILITY_CONTRACT_REVISION,
-      }),
-    });
-  }
 }
 
 function makeProjection(
