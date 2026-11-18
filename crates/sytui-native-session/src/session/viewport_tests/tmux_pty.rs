@@ -178,6 +178,7 @@ pub(super) fn run_tmux_opt_in_child_body() -> Result<(), String> {
     }) {
         return Err(String::from("the first commit never settled"));
     }
+    // Kept as a sleep: the frame goes to the PTY and raises no event this child can wait on.
     std::thread::sleep(std::time::Duration::from_millis(300));
     let outcome = match session.drain_events_handle(1) {
         Ok(_) => String::from("ok"),
@@ -367,6 +368,7 @@ pub(super) fn wait_for_pty_child(
                 format!("PTY child did not close with bounded physical output: {stderr_text}"),
             ));
         }
+        // Kept as a sleep: `Child` has no timed wait, so the deadline is polled with `try_wait`.
         std::thread::sleep(Duration::from_millis(10));
     }
 }

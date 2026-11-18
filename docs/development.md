@@ -341,12 +341,23 @@ re-exported by `sytui-engine`. Direct first-party edges are listed in
 `scripts/check/dependency-edges.json`; `crates/sytui-engine/tests/dependency_direction.rs` pins the
 manifest rules.
 
+## Property tests
+
+The key parser (`crates/sytui-terminal`, `key::tests::property` and
+`child_pty_input::encoding`) and line breaking and width (`crates/sytui-engine-text`,
+`line_layout::property_tests`) have `proptest` property tests. Each runs 256 cases by default, well
+under a second. Set `PROPTEST_CASES` for a longer search, for example
+`PROPTEST_CASES=20000 cargo test -p sytui-terminal -p sytui-engine-text property`. A failing case is
+saved under `proptest-regressions/` next to the crate; commit it with the fix.
+
+Streams that stop inside an unterminated control string are not split-invariant on purpose: a read
+that ends there is typing once the time bound passes, and a terminal reply is written in one piece.
+
 ## Dependency advisories
 
 `npm run audit:npm` and `npm run audit:cargo` are blocking steps of the heavy tier (the `audit` job of
-`ci.yml`, on `master`) and a nightly workflow repeats them (cargo-audit 0.22.1, the last
-release that builds with the pinned Rust). A red run needs a dependency bump. When no fixed release
-can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
+`ci.yml`, on `master`) and a nightly workflow repeats them (cargo-audit 0.23.0). A red run needs a dependency bump. When no fixed
+release can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
 date, and remove the entry once the upgrade is possible.
 
 ## Release profile experiments

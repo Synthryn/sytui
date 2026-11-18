@@ -137,6 +137,8 @@ pub(super) fn run_cursor_challenge_child(
                 answered = true;
                 if late {
                     let (row, column) = last_cup_before(&seen, query);
+                    // Kept as a sleep: the delay is the behavior under test, a terminal that
+                    // answers after the challenge window.
                     std::thread::sleep(std::time::Duration::from_millis(400));
                     #[expect(
                         clippy::let_underscore_must_use,
@@ -215,6 +217,8 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
                 }
                 // The terminal owner makes the shared descriptor nonblocking.
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    // Kept as a sleep: nonblocking stdin has no readiness signal in this child
+                    // process, and the loop ends when the parent closes the terminal.
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
                 Err(_) => break,
@@ -230,7 +234,8 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
     }) {
         return Err(String::from("the first commit never settled"));
     }
-    // Let the probe chain that follows the settled challenge reach the terminal.
+    // Let the probe chain that follows the settled challenge reach the terminal. Kept as a sleep:
+    // the chain writes to the PTY and raises no event this child can wait on.
     std::thread::sleep(std::time::Duration::from_millis(500));
     let outcome = match session.drain_events_handle(1) {
         Ok(_) => String::from("ok"),

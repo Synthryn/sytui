@@ -171,7 +171,7 @@ fn encode_function(
     if !(1..=12).contains(&number) {
         return Err(ChildPtyInputError::UnsupportedKey);
     }
-    let finals = [b'P', b'Q', b'R', b'S'];
+    let finals = *b"PQRS";
     if let Some(final_byte) = finals.get(usize::from(number - 1)) {
         let modifier = modifier_code(modifiers);
         if let Some(modifier) = modifier {
@@ -550,5 +550,100 @@ mod tests {
             .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1003, enabled: true }))
             .expect("all motion mode");
         assert_eq!(encode_mouse(&hover, &model, 64).expect("hover motion"), b"\x1b[<35;5;3M");
+    }
+
+    /// Encoded input must parse back to the key that was encoded. `PROPTEST_CASES=20000 cargo test
+    /// -p sytui-terminal child_pty_input::encoding` runs a longer search than the default.
+    mod round_trip {
+        use proptest::prelude::*;
+
+        use super::*;
+        use crate::{InputEvent, InputParser};
+
+        fn parsed(bytes: &[u8]) -> Vec<InputEvent> {
+            let mut parser = InputParser::new();
+            let mut events = parser.feed(bytes, 0).events;
+            events.extend(parser.advance(10_000));
+            events.into_iter().map(|record| record.event).collect()
+        }
+
+        /// Shift, Alt and Control. A legacy report of Meta shares its bit with Kitty's super, so the
+        /// parser refuses it on purpose (`reject_ambiguous_kitty_super`).
+        fn modifiers() -> impl Strategy<Value = Modifiers> {
+            (0_u16..8).prop_map(|bits| Modifiers::new(bits).expect("legacy modifier bits"))
+        }
+
+        fn modified_key() -> impl Strategy<Value = Key> {
+            prop_oneof![
+                Just(Key::Up),
+                Just(Key::Down),
+                Just(Key::Left),
+                Just(Key::Right),
+                Just(Key::Home),
+                Just(Key::End),
+                Just(Key::Insert),
+                Just(Key::Delete),
+                Just(Key::PageUp),
+                Just(Key::PageDown),
+                (5_u8..=12).prop_map(Key::Function),
+            ]
+        }
+
+        proptest! {
+            /// Modified F1 to F4 are left out: they encode as `CSI 1;<m> P/Q/R/S`, which the parser
+            /// reports as an unrecognized control (and `R` is also the cursor-position reply).
+            #[test]
+            fn an_unmodified_function_key_parses_back(number in 1_u8..=12) {
+                let model = ChildVtModel::new(20, 4).expect("model");
+                let bytes = encode_key(&super::key(Key::Function(number)), &model, 64)
+                    .expect("encodes");
+                prop_assert!(
+                    matches!(
+                        parsed(&bytes).as_slice(),
+                        [InputEvent::Key(parsed)] if parsed.key == Key::Function(number)
+                    ),
+                    "{bytes:?}",
+                );
+            }
+
+            #[test]
+            fn a_modified_navigation_or_function_key_parses_back(
+                key in modified_key(),
+                modifiers in modifiers(),
+            ) {
+                let model = ChildVtModel::new(20, 4).expect("model");
+                let mut event = super::key(key.clone());
+                event.modifiers = modifiers;
+                let bytes = encode_key(&event, &model, 64).expect("encodes");
+                let events = parsed(&bytes);
+                prop_assert!(
+                    matches!(
+                        events.as_slice(),
+                        [InputEvent::Key(parsed)] if parsed.key == key && parsed.modifiers == modifiers
+                    ),
+                    "{bytes:?} parsed as {events:?}",
+                );
+            }
+
+            #[test]
+            fn a_printable_character_parses_back_as_text(
+                character in any::<char>().prop_filter("printable", |c| !c.is_control()),
+            ) {
+                let model = ChildVtModel::new(20, 4).expect("model");
+                let bytes = encode_key(&super::key(Key::Character(character)), &model, 64)
+                    .expect("encodes");
+                prop_assert_eq!(parsed(&bytes), [InputEvent::Text(character.to_string())]);
+            }
+
+            #[test]
+            fn pasted_text_parses_back_unchanged(
+                text in any::<String>().prop_filter("no control or delimiter", |text| {
+                    !text.chars().any(char::is_control)
+                }),
+            ) {
+                let bytes = encode_paste(&text, 4096).expect("encodes");
+                prop_assert_eq!(parsed(&bytes), [InputEvent::Paste(text)]);
+            }
+        }
     }
 }

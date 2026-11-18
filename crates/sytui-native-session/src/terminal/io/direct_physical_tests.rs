@@ -211,6 +211,7 @@ fn wait_bounded(child: &mut Child) -> std::io::Result<std::process::ExitStatus> 
                 "PTY child did not finish with bounded output",
             ));
         }
+        // Kept as a sleep: `Child` has no timed wait, so the deadline is polled with `try_wait`.
         std::thread::sleep(Duration::from_millis(10));
     }
 }

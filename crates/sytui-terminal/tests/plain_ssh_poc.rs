@@ -163,6 +163,7 @@ impl TerminalIo for ConstrainedRemoteSink {
         link_stats.virtual_delay_ms =
             link_stats.virtual_delay_ms.saturating_add(self.profile.delay_ms);
         drop(link_stats);
+        // Kept as a sleep: the delay is the simulated constrained link.
         std::thread::sleep(Duration::from_millis(self.profile.delay_ms));
         Ok(count)
     }

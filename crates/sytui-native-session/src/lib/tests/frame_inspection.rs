@@ -201,7 +201,8 @@ fn the_wait_for_a_presentation_decision_is_charged_to_scheduling() {
     ];
     session.commit_handle(&wire(2, root)).assert_value("commit");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
-    // The host takes its time deciding; the worker only waits.
+    // The host takes its time deciding; the worker only waits. Kept as a sleep: the phase trace
+    // measures this wait on the real diagnostic clock, which no injected clock reaches.
     std::thread::sleep(HELD);
     session
         .present_commit_handle("2", false)

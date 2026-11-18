@@ -188,7 +188,13 @@ pub fn truncate_to_cells<T: AsRef<[u8]>, M: AsRef<[u8]>>(
         return Ok(wrapping::prefix_to_cells(clusters, columns, 0, profile).0);
     }
     let prefix_budget = columns - marker_width;
-    let prefix = wrapping::prefix_to_cells(clusters, prefix_budget, 0, profile).0;
+    // With no room left, a first cluster that does not fit would be replaced by a one-cell
+    // placeholder, which would push the marker past the viewport.
+    let prefix = if prefix_budget == 0 {
+        String::new()
+    } else {
+        wrapping::prefix_to_cells(clusters, prefix_budget, 0, profile).0
+    };
     Ok(format!("{prefix}{}", marker_text.0))
 }
 
@@ -214,6 +220,9 @@ fn validate_columns(columns: usize) -> Result<(), LineLayoutError> {
 
 #[cfg(test)]
 mod conformance;
+
+#[cfg(test)]
+mod property_tests;
 
 #[cfg(test)]
 use break_classification::classify_boundaries;

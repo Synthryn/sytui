@@ -242,7 +242,13 @@ pub(super) fn prefix_to_cells(
         let cluster_width = cluster_width(cluster, initial_column.saturating_add(width), profile);
         if initial_column.saturating_add(width).saturating_add(cluster_width) > columns {
             if width == 0 && initial_column == 0 {
-                return ("�".to_owned(), 1, false);
+                // The placeholder is ambiguous-width, so a CJK profile may not have room for it.
+                let placeholder = profile.cell_width("\u{fffd}");
+                return if placeholder > columns {
+                    (String::new(), 0, false)
+                } else {
+                    ("\u{fffd}".to_owned(), placeholder, false)
+                };
             }
             break;
         }

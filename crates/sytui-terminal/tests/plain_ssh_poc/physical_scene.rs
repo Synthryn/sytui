@@ -44,6 +44,7 @@ impl TerminalIo for PhysicalRecordingIo {
             clippy::disallowed_methods,
             reason = "The ignored physical trace injects one bounded constrained-link delay."
         )]
+        // Kept as a sleep: the delay is the simulated constrained link.
         std::thread::sleep(Duration::from_millis(self.profile.delay_ms));
         Ok(written)
     }
