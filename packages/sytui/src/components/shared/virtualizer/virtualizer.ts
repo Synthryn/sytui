@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Collection, Key, Node } from "react-stately";
-import { logEvent } from "../../../logging.ts";
+import { logEvent } from "../../../core/logging.ts";
 import type { DirectHandle, LayoutEvent } from "../events.ts";
 import { useEvent } from "../utils.ts";
 import type { ItemLayout } from "../collections/index.ts";

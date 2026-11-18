@@ -3,7 +3,6 @@ import { isRecord } from "./runtime/guards.ts";
 
 const MAX_ERROR_TEXT_LENGTH = 256;
 const MAX_ERROR_CODE_LENGTH = 80;
-const MAX_ERROR_NAME_LENGTH = 128;
 const DEFAULT_ERROR_REMEDY = "review the application error and try again";
 const UNKNOWN_ERROR_CODE = "SYTUI_UNKNOWN_ERROR";
 const OWNED_PUBLIC_ERRORS = new WeakSet<object>();
@@ -217,47 +216,4 @@ function sanitizeCause(value: unknown, fallback: string): string {
     return fallback;
   }
   return fallback;
-}
-
-/** A bounded ASCII error name read without running accessors; a hostile or unnamed value is "Error". */
-export function safeErrorName(cause: unknown): string {
-  if (cause === null) return "null";
-  if (typeof cause !== "object" && typeof cause !== "function") return typeof cause;
-  let current: object | null = cause;
-  for (let depth = 0; depth < 8 && current !== null; depth += 1) {
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(current, "name");
-    } catch {
-      return "Error";
-    }
-    if (descriptor !== undefined) {
-      if ("value" in descriptor && typeof descriptor.value === "string") {
-        return boundedErrorName(descriptor.value);
-      }
-      if (descriptor.get !== undefined || descriptor.set !== undefined) return "Error";
-    }
-    try {
-      current = Reflect.getPrototypeOf(current);
-    } catch {
-      return "Error";
-    }
-  }
-  return "Error";
-}
-
-function boundedErrorName(value: string): string {
-  if (value.length === 0 || value.length > MAX_ERROR_NAME_LENGTH) return "Error";
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    const asciiWord =
-      (code >= 0x30 && code <= 0x39) ||
-      (code >= 0x41 && code <= 0x5a) ||
-      (code >= 0x61 && code <= 0x7a) ||
-      code === 0x2e ||
-      code === 0x2d ||
-      code === 0x5f;
-    if (!asciiWord) return "Error";
-  }
-  return value;
 }

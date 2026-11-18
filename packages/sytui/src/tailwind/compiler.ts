@@ -2,7 +2,7 @@
  * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
  * `compile()` output; no scanner, no preflight, no terminal resolution.
  */
-import { logSuppressedFailure } from "../logging.ts";
+import { logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

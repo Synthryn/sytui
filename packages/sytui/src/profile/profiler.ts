@@ -6,7 +6,7 @@ import {
   logSuppressedFailure,
   type LogLevel,
   type LogValue,
-} from "../logging.ts";
+} from "../core/logging.ts";
 import { matchesKeyChord, type ResolvedProfile } from "./options.ts";
 import { OverlayStore } from "./overlay-store.ts";
 

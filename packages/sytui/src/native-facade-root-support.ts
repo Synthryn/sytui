@@ -2,7 +2,7 @@ import type { NativeAppliedCommit, NativeCommitSubmission } from "./host/index.t
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import type { NativeRootCommit } from "./native-root.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array } from "./runtime/native-safe.ts";
 
 export function shouldAdmitNativeCommit(
   submission: NativeCommitSubmission | Uint8Array,

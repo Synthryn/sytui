@@ -41,7 +41,7 @@ import {
   stageAcknowledgedNativeRender,
 } from "./native-facade-publication.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array } from "./runtime/native-safe.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
 export {
   createNativeFacadeCommitAdmissionHandler,

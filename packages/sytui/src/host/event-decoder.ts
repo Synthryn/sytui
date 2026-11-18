@@ -1,4 +1,4 @@
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import {
   NATIVE_WIRE_EVENT_MAGIC,
   NATIVE_WIRE_EVENT_TAGS,

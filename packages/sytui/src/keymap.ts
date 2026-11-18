@@ -230,7 +230,11 @@ function normalizePublicSequence(
   const sequence: PublicTypes.SytuiKeyStroke[] = [];
   for (const stroke of input) {
     if (!isPublicKeyStroke(stroke)) {
-      return publicFailure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", stroke);
+      return publicFailure(
+        "SYTUI_KEYMAP_CANONICALIZE_FAILED",
+        "canonicalize a key sequence",
+        stroke,
+      );
     }
     const normalized = normalizeKeyStroke(toCoreKeyStroke(stroke));
     if (!normalized.ok) return failureFromCore(normalized.error);

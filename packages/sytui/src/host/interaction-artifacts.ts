@@ -10,6 +10,7 @@ import {
 import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
 import { DEEP_FROZEN } from "./interaction-artifact-sharing.ts";
 import { success, failure } from "../runtime/result.ts";
+import { isCanonicalUint64 } from "../runtime/guards.ts";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.
@@ -674,8 +675,4 @@ function validateLifecycleTargets(
     }
   }
   return success(true);
-}
-
-function isCanonicalUint64(value: string): boolean {
-  return /^(?:0|[1-9][0-9]*)$/u.test(value) && BigInt(value) <= 18_446_744_073_709_551_615n;
 }

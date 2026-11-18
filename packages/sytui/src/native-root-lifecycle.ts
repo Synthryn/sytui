@@ -1,7 +1,7 @@
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { UIElement } from "./public-types.ts";
 import type { NativeRootCommit } from "./native-root.ts";
-import { isNativeError } from "./native-safe.ts";
+import { isNativeError } from "./runtime/native-safe.ts";
 
 type NativeRootListener = (commit: NativeRootCommit) => void;
 

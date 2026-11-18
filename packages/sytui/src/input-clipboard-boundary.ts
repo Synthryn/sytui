@@ -6,11 +6,8 @@ import {
   type ClipboardRoute,
   type ClipboardWriteReceipt,
 } from "./controllers/index.ts";
-import {
-  safeErrorName,
-  SytuiAppError as SytuiAppErrorClass,
-  type SytuiAppError,
-} from "./errors.ts";
+import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./errors.ts";
+import { safeErrorName } from "./runtime/text.ts";
 import { isRecord } from "./runtime/guards.ts";
 
 const MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH = 65_536;

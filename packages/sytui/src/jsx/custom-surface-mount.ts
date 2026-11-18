@@ -10,7 +10,7 @@ import type {
 import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 import type { ContractResult } from "../spec/index.ts";
 
-import { logSuppressedFailure } from "../logging.ts";
+import { logSuppressedFailure } from "../core/logging.ts";
 import { createElement, createViewportElement } from "./elements.ts";
 import { nativeAdmissionFor, type NativeSurfaceAdmission } from "./native-admission.ts";
 import { UIInputError } from "./shared.ts";

@@ -3,7 +3,7 @@ import type {
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
-import { isNativeError, isNativeUint8Array } from "../native-safe.ts";
+import { isNativeError, isNativeUint8Array } from "../runtime/native-safe.ts";
 
 const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
   "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";

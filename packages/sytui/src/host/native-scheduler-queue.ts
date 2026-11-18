@@ -16,8 +16,7 @@ import {
   type NativeSliceDrainReport,
   type NativeSlicePriority,
 } from "./native-scheduler-validation.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
-import { nativeFailure } from "../native-safe.ts";
+import { isNativeUint8Array, nativeFailure } from "../runtime/native-safe.ts";
 import type { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 import type { NativeSliceCommitSubmission } from "./native-scheduler-types.ts";
 

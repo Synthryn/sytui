@@ -25,7 +25,7 @@ import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
-import { logEvent } from "./logging.ts";
+import { logEvent } from "./core/logging.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 
 import {

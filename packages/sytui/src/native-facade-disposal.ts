@@ -1,6 +1,6 @@
 import { startTimer } from "./runtime/timers.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
-import { nativeFailure } from "./native-safe.ts";
+import { nativeFailure } from "./runtime/native-safe.ts";
 
 export type NativeFacadeDisposalStatus = "idle" | "pending" | "complete" | "failed" | "uncertain";
 

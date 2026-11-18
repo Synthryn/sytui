@@ -1,4 +1,4 @@
-import { nativeFailure } from "./native-safe.ts";
+import { nativeFailure } from "./runtime/native-safe.ts";
 
 interface NativeFacadeErrorState {
   readonly getFailure: () => unknown;

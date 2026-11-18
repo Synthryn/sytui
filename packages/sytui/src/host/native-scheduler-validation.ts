@@ -9,7 +9,7 @@ import type {
 import type { NativeSessionOwnership } from "./native-session-types.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import type {
   NativeSliceCommitRecovery,
   NativeSliceCommitSubmission,

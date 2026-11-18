@@ -14,7 +14,7 @@ import type { SourceAppOptions } from "./host-source.ts";
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiApp, SytuiProcessSignal, SytuiRunReceipt } from "./facade-types.ts";
-import { logEvent } from "./logging.ts";
+import { logEvent } from "./core/logging.ts";
 
 function logAppStart<State>(options: SourceAppOptions<State>): void {
   const output = options.advanced?.output ?? process.stdout;

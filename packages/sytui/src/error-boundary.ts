@@ -8,7 +8,7 @@ import {
 } from "./host/native-cell-opacity-error-private.ts";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
-import { logEvent } from "./logging.ts";
+import { logEvent } from "./core/logging.ts";
 import { isRecord } from "./runtime/guards.ts";
 
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";

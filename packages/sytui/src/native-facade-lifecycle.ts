@@ -3,7 +3,7 @@ import { nativeClipboard } from "./app-clipboard.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
-import { isNativeError, nativeFailure } from "./native-safe.ts";
+import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
 
 /** Attach the bridge to every public lifecycle entry without changing its shape. */
 export function attachNativeFacade<State>(

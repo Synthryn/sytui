@@ -51,7 +51,7 @@ export interface ClassPolicyOptions<Program extends ProgramIdentity> {
   readonly encode: (record: Program) => Uint8Array;
   /** Throw {@link UnsupportedClassError} instead of dropping and warning. */
   readonly strict?: boolean;
-  /** Injected logger; the host passes `logEvent` from `packages/sytui/src/logging.ts`. */
+  /** Injected logger; the host passes `logEvent` from `packages/sytui/src/core/logging.ts`. */
   readonly log?: (event: string, fields: Readonly<Record<string, unknown>>) => void;
 }
 

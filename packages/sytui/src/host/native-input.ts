@@ -17,7 +17,7 @@ import type {
   InputResizeEvent,
   InputTextEvent,
 } from "./input-types.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-private.ts";
 import { isRecord } from "../runtime/guards.ts";
 

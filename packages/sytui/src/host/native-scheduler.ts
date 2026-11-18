@@ -1,6 +1,6 @@
 import type { NativeSemanticEvent } from "./native.ts";
 import { DEFAULT_MACROTASK_SCHEDULER } from "./callback-registry.ts";
-import { nativeFailure } from "../native-safe.ts";
+import { nativeFailure } from "../runtime/native-safe.ts";
 import { NativeSliceSchedulerLifecycle } from "./native-scheduler-lifecycle.ts";
 import { NativeSliceSchedulerQueue } from "./native-scheduler-queue.ts";
 import { NativeSliceSchedulerState } from "./native-scheduler-state.ts";

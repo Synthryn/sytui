@@ -1,6 +1,6 @@
 import type { SytuiColorDepth, SytuiTheme } from "../public-types.ts";
 import type { SytuiMouseCapturePolicy } from "../facade-types.ts";
-import type { LogLevel } from "../logging.ts";
+import type { LogLevel } from "../core/logging.ts";
 
 /** Diagnostic logging; `SYTUI_LOG=<level>[,file=<path>]` overrides it for one run. */
 export interface SytuiLoggingConfig {

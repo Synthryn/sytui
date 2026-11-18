@@ -1,7 +1,7 @@
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
-import { logSuppressedFailure } from "./logging.ts";
+import { logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import type {

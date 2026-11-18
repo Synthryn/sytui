@@ -49,7 +49,7 @@ import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
-import { nativeFailure } from "./native-safe.ts";
+import { nativeFailure } from "./runtime/native-safe.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
 type NativeMouseModeLeaseOutcome =

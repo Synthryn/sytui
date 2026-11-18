@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { appendLogRecord, defaultLogDirectory } from "../src/logging.ts";
+import { appendLogRecord, defaultLogDirectory } from "../src/core/logging.ts";
 
 const directories: string[] = [];
 

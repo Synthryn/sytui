@@ -1,6 +1,6 @@
 import type { NativeOutputChunk, NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import { isRecord, isSafeCount, isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactError = (message: string, artifactPath: string) => Error;

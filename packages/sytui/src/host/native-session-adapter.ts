@@ -50,7 +50,7 @@ import {
   nativeOptionalFailedCommitTransaction,
   nativeOptionalOutputRecoveryTransaction,
 } from "./native-recovery.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import type {
   NativeBindingCandidate,
   NativeOptionalSessionMethods,

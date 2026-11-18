@@ -1,4 +1,4 @@
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import type { NativeBindingCandidate, NativeSealedExecutable } from "./native-session-types.ts";
 import { isRecord } from "../runtime/guards.ts";

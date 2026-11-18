@@ -1,10 +1,10 @@
 import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
-import { environmentValue, logSetting } from "./env/env.ts";
-import { safeErrorName } from "./errors.ts";
-import { isNativeError } from "./native-safe.ts";
+import { sanitizeSytuiReceiptText } from "./diagnostic-text.ts";
+import { environmentValue, logSetting } from "../env/env.ts";
+import { isNativeError } from "../runtime/native-safe.ts";
+import { safeErrorName } from "../runtime/text.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A JSON value a log record may carry; strings are sanitized at any depth. */

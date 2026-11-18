@@ -6,7 +6,7 @@ import {
   interactionAdmission,
   type InteractionAdmission,
 } from "./interaction-admission-private.ts";
-import { logSuppressedFailure } from "../logging.ts";
+import { logSuppressedFailure } from "./logging.ts";
 import { keySignature, normalizeKeyStroke, type CommandRegistry } from "./interaction-commands.ts";
 import {
   type CompositeKeyContract,

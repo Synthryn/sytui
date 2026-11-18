@@ -1,6 +1,6 @@
 import { Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
-import { logEvent } from "../../../logging.ts";
+import { logEvent } from "../../../core/logging.ts";
 import { isProduction } from "../../../env/env.ts";
 import { Header } from "./header.ts";
 import { invalidationOf, shouldInvalidateFor } from "./invalidation.ts";

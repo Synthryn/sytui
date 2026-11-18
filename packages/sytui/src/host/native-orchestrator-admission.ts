@@ -14,7 +14,7 @@ import {
   snapshotNativeCommitRecovery,
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
 

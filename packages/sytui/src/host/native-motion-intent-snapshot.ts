@@ -11,7 +11,7 @@ import {
   type SlicePropertyValue,
 } from "../jsx/index.ts";
 
-import { isNativeUint8Array } from "../native-safe.ts";
+import { isNativeUint8Array } from "../runtime/native-safe.ts";
 
 const MAX_U64 = (1n << 64n) - 1n;
 const MIN_I64 = -(1n << 63n);

@@ -17,7 +17,7 @@ import {
   type NativeSliceInputRecordHandler,
   type NativeSlicePriority,
 } from "./native-scheduler-validation.ts";
-import { nativeFailure } from "../native-safe.ts";
+import { nativeFailure } from "../runtime/native-safe.ts";
 
 export interface NativeSliceSourceDrainResult {
   readonly source: NativeSlicePriority | null;

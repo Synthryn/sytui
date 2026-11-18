@@ -62,7 +62,7 @@ import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts"
 import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
-import { nativeFailure } from "./native-safe.ts";
+import { nativeFailure } from "./runtime/native-safe.ts";
 
 /** Owns native facade startup, scheduling, root commits, and disposal. */
 export class NativeFacadeOperations<State> {

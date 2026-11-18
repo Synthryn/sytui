@@ -242,14 +242,8 @@
           {
             "patterns": [
               {
-                "group": [
-                  "**/env/**",
-                  "**/controllers/**",
-                  "**/jsx/**",
-                  "**/host/**",
-                  "**/react/**"
-                ],
-                "message": "The core area may import only: runtime, spec (scripts/check/dependency-edges.json)."
+                "group": ["**/controllers/**", "**/jsx/**", "**/host/**", "**/react/**"],
+                "message": "The core area may import only: env, runtime, spec (scripts/check/dependency-edges.json)."
               }
             ]
           }

@@ -1,8 +1,7 @@
 import type { InputEvent } from "./index.ts";
 import { ModeLeaseError } from "./mode-lease.ts";
 import { WriterError } from "./writer.ts";
-import { isNativeUint8Array } from "../native-safe.ts";
-import { nativeFailureMessage } from "../native-safe.ts";
+import { isNativeUint8Array, nativeFailureMessage } from "../runtime/native-safe.ts";
 import type { SessionOutput, SessionRuntime } from "./session-receipt.ts";
 import { isRecord } from "../runtime/guards.ts";
 

@@ -5,7 +5,7 @@ import {
   type KeyStroke,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
-import { safeErrorName } from "../errors.ts";
+import { safeErrorName } from "../runtime/text.ts";
 import { isSafeHyperlinkUri } from "../core/link-policy.ts";
 import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
