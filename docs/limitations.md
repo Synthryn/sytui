@@ -123,6 +123,10 @@ Behaviour the components and engine guarantee, or do not.
   rows.
 - An anchored or owner-relative overlay in a scrolled container follows the
   engine's scroll (the overlay plan is made again from the commit that moved it).
+- Scrolling moves rows only. Wheel reports, navigation keys and `scrollTo`
+  move a scroller vertically; there is no column scroll, so content wider than
+  its container is clipped. To reach long lines, keep a column offset in state
+  and render the visible slice, as the showcase editor page does.
 
 ### Chart labels
 
