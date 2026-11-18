@@ -1,6 +1,7 @@
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { canonicalJson } from "../../scripts/lib/canonical-json.mjs";
 
 const LOADER_VARIABLES = Object.freeze(["NODE_OPTIONS", "NODE_PATH"]);
 const INTERNAL_PACKAGE_FIELDS = Object.freeze([
@@ -274,16 +275,4 @@ function assertLockedResolution(value, consumerRoot, archivePaths, label) {
 function packageNameFromLockPath(packagePath) {
   const segments = packagePath.slice("node_modules/".length).split("/");
   return segments[0]?.startsWith("@") ? `${segments[0]}/${segments[1] ?? ""}` : (segments[0] ?? "");
-}
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return JSON.stringify(value.map(canonicalJson));
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  return JSON.stringify(
-    Object.fromEntries(
-      Object.entries(value)
-        .toSorted(([left], [right]) => left.localeCompare(right))
-        .map(([key, entry]) => [key, JSON.parse(canonicalJson(entry))]),
-    ),
-  );
 }

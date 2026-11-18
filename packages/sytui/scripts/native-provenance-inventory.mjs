@@ -17,6 +17,7 @@ import {
   createOwnedDirectory,
   removeOwnedDirectory,
 } from "../../../scripts/release/owned-temporary-directory.mjs";
+import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -49,20 +50,6 @@ const CARGO_NETWORK_ENVIRONMENT = Object.freeze(
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, stableValue(entry)]),
-  );
-}
-
-function canonicalJson(value) {
-  return JSON.stringify(stableValue(value));
 }
 
 function readJson(path, label) {

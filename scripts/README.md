@@ -5,14 +5,15 @@ Root tooling, grouped by role. A test sits next to the script it covers
 unless noted. Package-owned scripts live in `packages/*/scripts/`, not here.
 Every script resolves the repository root two levels up (`../..`).
 
-| Directory  | Role                                                                        |
-| ---------- | --------------------------------------------------------------------------- |
-| `check/`   | Gates and validators run by `npm run check` and CI                          |
-| `spec/`    | Spec hash ledger, generated spec/native artifacts and portable fixtures     |
-| `build/`   | Package/native build orchestration and local developer helpers              |
-| `release/` | Release contract, packaged closure, publish staging                         |
-| `bench/`   | Performance budgets and benchmark drivers (`npm run check:perf`, `bench:*`) |
-| `ci/`      | Forgejo workflow helpers                                                    |
+| Directory  | Role                                                                           |
+| ---------- | ------------------------------------------------------------------------------ |
+| `check/`   | Gates and validators run by `npm run check` and CI                             |
+| `spec/`    | Spec hash ledger, generated spec/native artifacts and portable fixtures        |
+| `build/`   | Package/native build orchestration and local developer helpers                 |
+| `release/` | Release contract, packaged closure, publish staging                            |
+| `bench/`   | Performance budgets and benchmark drivers (`npm run check:perf`, `bench:*`)    |
+| `ci/`      | Forgejo workflow helpers                                                       |
+| `lib/`     | Helpers shared across scripts (`canonical-json.mjs`: hashed JSON, UTF-16 sort) |
 
 ## check/
 

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import nativeProvenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
+import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
 export const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 export const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
@@ -40,20 +41,6 @@ const SCHEMA_PATHS = Object.freeze([
 
 export function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, stableValue(entry)]),
-  );
-}
-
-export function canonicalJson(value) {
-  return JSON.stringify(stableValue(value));
 }
 
 export function sha256(bytes) {

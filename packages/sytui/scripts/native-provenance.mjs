@@ -17,6 +17,7 @@ import {
   renderNativeNotice,
 } from "./native-provenance-inventory.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release/release-toolchain.mjs";
+import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -48,6 +49,7 @@ const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   "packages/sytui/scripts/native-provenance.mjs",
   "packages/sytui/scripts/native-provenance-inventory.mjs",
   "scripts/release/owned-temporary-directory.mjs",
+  "scripts/lib/canonical-json.mjs",
   "packages/sytui/scripts/native-provenance-schema.mjs",
   "packages/sytui/scripts/native-provenance-build-inputs.mjs",
   "packages/sytui/scripts/native-provenance-format.mjs",
@@ -107,20 +109,6 @@ export { assertNativeBuildProvenanceCell, assertNativeBuildProvenanceDocument };
 export { assertNativeAggregateRecords };
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function stableValue(value) {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, stableValue(entry)]),
-  );
-}
-
-function canonicalJson(value) {
-  return JSON.stringify(stableValue(value));
 }
 
 function readJson(path, label) {

@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "../../packages/sytui/scripts/native-provenance-schema.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "./release-toolchain.mjs";
+import { canonicalJson } from "../lib/canonical-json.mjs";
 import {
   ROOT,
   NATIVE_PACKAGE_NAME,
@@ -11,7 +12,6 @@ import {
   NATIVE_REPRODUCIBILITY,
   CANONICAL_NATIVE_CELLS,
   isRecord,
-  canonicalJson,
   assertExactKeys,
   readJson,
   assertExact,

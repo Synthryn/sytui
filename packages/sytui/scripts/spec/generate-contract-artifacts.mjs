@@ -11,6 +11,7 @@ import {
 } from "../../src/spec/json.ts";
 import { SCHEMA_DOCUMENTS, SCHEMA_ENTRYPOINTS } from "../../src/spec/schema-documents.ts";
 import { capabilitySnapshot, semantic, sceneSnapshot } from "./contract-sample-documents.mjs";
+import { compareUtf16 } from "../../../../scripts/lib/canonical-json.mjs";
 const repositoryRoot = resolve(import.meta.dirname, "../../../..");
 const checkedOutputRoot = resolve(repositoryRoot, "spec/sytui");
 const mode = process.argv[2] ?? "--write";
@@ -1001,9 +1002,3 @@ if (mode === "--check") {
 process.stdout.write(
   `generated ${sortedDocumentReports.length} closed schemas, ${cases.length} canonical vectors, and ${invalidInputs.length} invalid vectors\n`,
 );
-
-function compareUtf16(left, right) {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}

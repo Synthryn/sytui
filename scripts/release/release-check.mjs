@@ -34,6 +34,7 @@ import {
 } from "./release-native-aggregate.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 import { assertSpecHashes } from "../spec/spec-hashes.mjs";
+import { canonicalJson } from "../lib/canonical-json.mjs";
 
 export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
@@ -78,25 +79,6 @@ const TRUSTED_GIT_DIRECTORIES = Object.freeze([
 ]);
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function canonicalJson(value) {
-  if (
-    value === null ||
-    typeof value === "boolean" ||
-    typeof value === "number" ||
-    typeof value === "string"
-  ) {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isRecord(value)) {
-    return `{${Object.keys(value)
-      .toSorted()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-      .join(",")}}`;
-  }
-  throw new Error("release value contains a non-JSON value");
 }
 
 function readJson(path, label, root = ROOT) {

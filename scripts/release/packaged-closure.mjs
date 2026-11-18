@@ -116,13 +116,13 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function canonicalJson(value) {
-  if (Array.isArray(value)) return value.map(canonicalJson);
+function sortedKeys(value) {
+  if (Array.isArray(value)) return value.map(sortedKeys);
   if (!isRecord(value)) return value;
   return Object.fromEntries(
     Object.entries(value)
       .toSorted(([left], [right]) => left.localeCompare(right))
-      .map(([key, entry]) => [key, canonicalJson(entry)]),
+      .map(([key, entry]) => [key, sortedKeys(entry)]),
   );
 }
 
@@ -289,7 +289,7 @@ export function sha256(bytes) {
 }
 
 export function writePackagedClosureManifest(directory, manifest) {
-  const manifestBytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
+  const manifestBytes = Buffer.from(`${JSON.stringify(sortedKeys(manifest), null, 2)}\n`);
   writeFileSync(join(directory, MANIFEST_NAME), manifestBytes);
   writeFileSync(
     join(directory, MANIFEST_DIGEST_NAME),

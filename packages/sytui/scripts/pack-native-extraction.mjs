@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
+import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 import { assertPackedAggregateArchive, decompressPackedArchive } from "./pack-native-archive.mjs";
 import {
   SHA256_PATTERN,
@@ -20,7 +21,6 @@ import {
   PACKAGED_SCHEMA_SOURCE_PATH,
   PACKED_ARCHIVE_PATH_PATTERN,
   isRecord,
-  canonicalJson,
   sha256,
   assertRecord,
   assertExactKeys,

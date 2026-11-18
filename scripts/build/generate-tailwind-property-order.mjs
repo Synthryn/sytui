@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { canonicalJson } from "../lib/canonical-json.mjs";
 
 export const ROOT = resolve(new URL("../..", import.meta.url).pathname);
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
@@ -206,17 +207,6 @@ const PROPERTY_FAMILY_RULES = Object.freeze([
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    return `{${Object.keys(value)
-      .toSorted()
-      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value);
 }
 
 function artifactDigest(artifact) {

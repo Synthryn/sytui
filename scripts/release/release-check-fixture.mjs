@@ -175,6 +175,7 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-inventory.mjs",
     "scripts/release/owned-temporary-directory.mjs",
+    "scripts/lib/canonical-json.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
     "packages/sytui/scripts/native-provenance-build-inputs.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",

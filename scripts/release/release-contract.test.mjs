@@ -8,6 +8,7 @@ import { assertReleaseSpecContracts } from "./release-contract.mjs";
 import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { assertReleaseScriptComposition } from "./release-package-contract.mjs";
+import { canonicalJson } from "../lib/canonical-json.mjs";
 
 function withRustExecution(fixture, callback) {
   const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-contract-rust-"));
@@ -47,22 +48,6 @@ function futureManifestAlias(fixture, key) {
     fixture,
     contract.manifest.replace(/\.json$/u, `-${major}.${Number(minor) + 1}.json`),
   );
-}
-
-function canonicalJson(value) {
-  if (
-    value === null ||
-    typeof value === "boolean" ||
-    typeof value === "number" ||
-    typeof value === "string"
-  ) {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  return `{${Object.keys(value)
-    .toSorted()
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-    .join(",")}}`;
 }
 
 function rehashManifest(manifest) {

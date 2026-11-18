@@ -57,6 +57,7 @@ export function createCommittedSourceFixture(prefix) {
     "packages/sytui/scripts/build-native.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-inventory.mjs",
+    "scripts/lib/canonical-json.mjs",
     "spec/sytui/native-slice-manifest.json",
     "spec/sytui/manifest.json",
     "LICENSE",

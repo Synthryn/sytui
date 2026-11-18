@@ -10,15 +10,7 @@ import {
   INVENTORY_PATH,
   licenseFileIds,
 } from "../scripts/native-provenance.mjs";
-
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  return `{${Object.keys(value)
-    .toSorted()
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
-    .join(",")}}`;
-}
+import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
 function withInventoryDigest(inventory) {
   const { inventorySha256: _inventorySha256, ...payload } = inventory;

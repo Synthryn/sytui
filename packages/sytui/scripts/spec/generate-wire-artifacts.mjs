@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 
 import { parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
+import { compareUtf16 } from "../../../../scripts/lib/canonical-json.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../../..");
 const checkedSpecRoot = resolve(repositoryRoot, "spec/sytui");
@@ -280,10 +281,4 @@ function sortJson(value) {
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function compareUtf16(left, right) {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
