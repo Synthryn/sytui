@@ -11,6 +11,7 @@ import { render, type RenderResult } from "../../../src/testing.ts";
 import { TestOutputStream } from "../../../src/testing-streams.ts";
 import { inventory } from "./inventory.ts";
 import { openKittyTerminal } from "./kitty-terminal.mjs";
+import { kittyMotionVerifiers } from "./kitty-motion.ts";
 import { motionVerifiers } from "./motion.ts";
 import { recipe, type Actor, type Channel, type Recipe, type Row } from "./recipes.ts";
 
@@ -232,7 +233,19 @@ async function kittyRoute(): Promise<Route> {
   );
   return {
     exclusion: (row) => row.kittyExclusion,
-    special: () => null,
+    special: (row) => {
+      const motion = kittyMotionVerifiers[row.className];
+      if (motion !== undefined) {
+        return motion({ terminal, user, row: row.id }).catch((cause: unknown) => {
+          if (!(cause instanceof assert.AssertionError)) throw cause;
+          throw new Finding("no effect", cause.message);
+        });
+      }
+      // Motion rows without a verifier (a discrete transition, custom keyframes) wait for the engine.
+      return row.category === "Transitions" || row.category === "Animations"
+        ? Promise.reject(new Finding("deferred", "motion execution is not built; not browser-only"))
+        : null;
+    },
     open: async (row, spec, classes, on) => {
       const state = on ? "on" : "off";
       const environment = spec.variant?.env?.[state] ?? null;

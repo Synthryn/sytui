@@ -23,6 +23,10 @@ const CELL = Object.freeze({ cellPixelWidth: 8, cellPixelHeight: 16 });
 const SENTINEL = "\u001b[24~";
 const ESCAPE_GAP_MS = 250;
 const COMMAND_TIMEOUT_MS = 20_000;
+const POLL_MS = 10;
+// Every frame ends with the synchronized-output end marker; bytes after the last one are a frame
+// still being written.
+const FRAME_END = "\u001b[?2026l";
 const ESC = "\u001b";
 const MARKER = new RegExp(`${ESC}\\]9;sytui-probe:\\d+:([A-Za-z0-9+/=]*)\\u0007`, "gu");
 // One token per control sequence, line control or printable character.
@@ -187,6 +191,23 @@ function placedImages(text) {
     .toSorted((left, right) => left.row - right.row || left.col - right.col || left.z - right.z);
 }
 
+/** The evidence of the terminal after `text`, in a terminal of `size`. */
+function evidenceOf(text, size) {
+  const cells = replayCells(text, size);
+  if (cells.unmodelled.length > 0)
+    throw new Error(`cell model: unmodelled ${cells.unmodelled.join(", ")}`);
+  const images = placedImages(text);
+  const visible = cells.rows.map((line) => line.trimEnd());
+  return {
+    shape: JSON.stringify([size.columns, cells.rows, cells.styles, images]),
+    summary: {
+      text: visible.join("\n").trimEnd(),
+      styleGroups: new Set(cells.styles.flat().map(([, style]) => style)).size,
+      images,
+    },
+  };
+}
+
 /** Why this host cannot open the terminal, by the rule every PTY suite follows; false when it can. */
 export async function kittyTerminalSkip() {
   return (await ptySupport(supportsCanonicalNodeVersion(process.versions.node))).skip;
@@ -275,7 +296,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
     }
   };
   return {
-    async mount({ row, classes, on, environment, columns, rows }) {
+    async mount({ row, classes, on, environment, columns, rows, motion = false }) {
       segment = "";
       scanned = 0;
       acknowledged = 0;
@@ -285,7 +306,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
         terminal.resize(columns, rows);
       }
       responder = newResponder();
-      await command({ op: "mount", row, classes, on, environment });
+      await command({ op: "mount", row, classes, on, environment, motion });
     },
     show: ({ row, classes, on }) => command({ op: "show", row, classes, on }),
     async input(bytes) {
@@ -298,21 +319,34 @@ export async function openKittyTerminal({ env = {} } = {}) {
     },
     unmount: () => command({ op: "unmount" }),
     /** What the terminal shows now, as of the last acknowledged command. */
-    evidence() {
-      const text = segment.slice(0, acknowledged);
-      const cells = replayCells(text, size);
-      if (cells.unmodelled.length > 0)
-        throw new Error(`cell model: unmodelled ${cells.unmodelled.join(", ")}`);
-      const images = placedImages(text);
-      const visible = cells.rows.map((line) => line.trimEnd());
-      return {
-        shape: JSON.stringify([size.columns, cells.rows, cells.styles, images]),
-        summary: {
-          text: visible.join("\n").trimEnd(),
-          styleGroups: new Set(cells.styles.flat().map(([, style]) => style)).size,
-          images,
-        },
-      };
+    evidence: () => evidenceOf(segment.slice(0, acknowledged), size),
+    /** What it shows as of the last complete frame written so far, acknowledged or not. */
+    live() {
+      const end = segment.lastIndexOf(FRAME_END);
+      return evidenceOf(end < 0 ? "" : segment.slice(0, end + FRAME_END.length), size);
+    },
+    /** The output offset a later `writtenSince` counts from. */
+    mark: () => segment.length,
+    /** How many frames the application finished writing since `mark`. */
+    framesSince: (mark) => segment.slice(mark).split(FRAME_END).length - 1,
+    /**
+     * Poll until `done(live evidence)` holds, with no fixed sleep: it resolves with the milliseconds
+     * waited, and rejects once `deadlineMs` have passed.
+     */
+    async until(done, what, deadlineMs = COMMAND_TIMEOUT_MS) {
+      const start = performance.now();
+      let seen = -1;
+      for (;;) {
+        if (exited) throw new Error(`the scene server exited while waiting for ${what}`);
+        // Replaying is linear in the output: only look again when something was written.
+        if (segment.length !== seen) {
+          seen = segment.length;
+          if (done(this.live())) return performance.now() - start;
+        }
+        if (performance.now() - start > deadlineMs)
+          throw new Error(`${what} did not happen within ${deadlineMs} ms`);
+        await delay(POLL_MS);
+      }
     },
     async close() {
       socket.destroy();

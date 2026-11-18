@@ -7,7 +7,23 @@ export interface KittyScene {
 export interface KittyEvidence {
   /** Everything compared between two observations: cells, their attributes and the placed pixels. */
   readonly shape: string;
-  readonly summary: object;
+  readonly summary: {
+    readonly text: string;
+    readonly styleGroups: number;
+    readonly images: readonly KittyPlacement[];
+  };
+}
+
+/** A live image placement: cell position and size, and the pixel size of what it shows. */
+export interface KittyPlacement {
+  readonly row: number;
+  readonly col: number;
+  readonly c: number;
+  readonly r: number;
+  readonly z: number;
+  readonly width: number;
+  readonly height: number;
+  readonly pixels: string;
 }
 
 export interface KittyTerminal {
@@ -17,6 +33,8 @@ export interface KittyTerminal {
       readonly environment: object | null;
       readonly columns: number;
       readonly rows: number;
+      /** Mount the motion scene (`motion-scene.ts`) instead of the row's recipe. */
+      readonly motion?: boolean;
     },
   ): Promise<void>;
   /** Replace the scene of the mounted application. */
@@ -26,6 +44,17 @@ export interface KittyTerminal {
   unmount(): Promise<void>;
   /** What the terminal shows as of the last resolved call. */
   evidence(): KittyEvidence;
+  /** What it shows as of the last complete frame written so far. */
+  live(): KittyEvidence;
+  /** The output offset `framesSince` counts from. */
+  mark(): number;
+  /** How many frames the application finished writing since `mark`. */
+  framesSince(mark: number): number;
+  /**
+   * Poll the live evidence until `done` holds (no fixed sleep). Resolves with the milliseconds
+   * waited; rejects once `deadlineMs` have passed.
+   */
+  until(done: (live: KittyEvidence) => boolean, what: string, deadlineMs?: number): Promise<number>;
   close(): Promise<void>;
 }
 

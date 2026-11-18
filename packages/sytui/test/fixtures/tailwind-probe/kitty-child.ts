@@ -12,6 +12,7 @@ import { createDirectAppAssembly } from "../../../src/direct-app-assembly.ts";
 import type { SytuiApp } from "../../../src/facade-types.ts";
 import { createSourceApp } from "../../../src/host-app.ts";
 import { inventory } from "./inventory.ts";
+import { motionScene } from "./motion-scene.ts";
 import { recipe, type Environment } from "./recipes.ts";
 
 /** The key the peer types after scripted input: once it arrives, the input before it was handled. */
@@ -24,6 +25,8 @@ interface Scene {
   readonly row: number;
   readonly classes: string;
   readonly on: boolean;
+  /** Draw the motion scene instead of the row's recipe. */
+  readonly motion: boolean;
 }
 interface Mounted {
   readonly app: SytuiApp<null>;
@@ -36,6 +39,7 @@ let mounted: Mounted | null = null;
 let sentinels = 0;
 
 function sceneElement(scene: Scene): ReactElement {
+  if (scene.motion) return motionScene(scene.classes);
   const row = inventory[scene.row];
   assert.ok(row !== undefined, `unknown inventory row ${String(scene.row)}`);
   return recipe(row).scene(scene.classes, scene.on);
@@ -138,9 +142,10 @@ function active(): Mounted {
 }
 
 function sceneOf(command: Readonly<Record<string, unknown>>): Scene {
-  const { row, classes, on } = command;
+  const { row, classes, on, motion = false } = command;
   assert.ok(typeof row === "number" && typeof classes === "string" && typeof on === "boolean");
-  return { row, classes, on };
+  assert.ok(typeof motion === "boolean");
+  return { row, classes, on, motion };
 }
 
 async function execute(command: Readonly<Record<string, unknown>>): Promise<void> {

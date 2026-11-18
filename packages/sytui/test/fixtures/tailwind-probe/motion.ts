@@ -3,35 +3,12 @@
 // plus the SGR the first cell was last painted with (the test terminal repaints a cell only when
 // it changes, so the last write is the cell's current style).
 import assert from "node:assert/strict";
-import { createElement as h, type ReactElement } from "react";
 import { render, type RenderResult } from "../../../src/testing.ts";
+import { HOVER_COLOR, HOVER_FADE, motionScene } from "./motion-scene.ts";
 import type { Environment } from "./recipes.ts";
 
 const ESC = String.fromCharCode(27);
 const FIRST_CELL = new RegExp(`${ESC}\\[1;1H${ESC}\\[([0-9;]*)m`, "u");
-const HOVER_COLOR = "bg-red-500 hover:bg-blue-500";
-const HOVER_FADE = "bg-red-500 hover:opacity-50";
-// Opacity blends with what is behind the node, so the probe sits on a backdrop; the padding
-// keeps a bounce's upward hop inside the viewport. The spin keyframes rotate a single glyph, so
-// they run on the text node itself.
-const scene = (classes: string, padded: boolean): ReactElement => {
-  const onText = classes.includes("animate-spin");
-  return h(
-    "view",
-    { className: `w-[640px] h-[384px] ${padded ? "pt-[32px]" : ""} bg-zinc-800 text-zinc-400` },
-    h(
-      "view",
-      {
-        className: `w-[160px] h-[64px] ${onText ? "" : classes}`,
-        onPress: () => undefined,
-        role: "region",
-        "aria-label": "probe",
-      },
-      h("text", { className: onText ? classes : "" }, "x"),
-    ),
-  );
-};
-
 interface Timeline {
   readonly environment?: Environment;
   readonly hover: boolean;
@@ -45,7 +22,7 @@ async function timeline(
   takeOutput: () => string,
 ): Promise<string[]> {
   takeOutput();
-  const mounted: RenderResult = await render(scene(classes, classes.includes("animate-bounce")), {
+  const mounted: RenderResult = await render(motionScene(classes), {
     columns: 80,
     rows: 24,
     ...(options.environment === undefined ? {} : { styleEnvironment: options.environment }),

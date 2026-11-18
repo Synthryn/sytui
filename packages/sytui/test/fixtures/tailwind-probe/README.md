@@ -79,7 +79,11 @@ The verification steps are the cell route's, with three differences:
 
 - the cell-route no-ops and route-limited rows are probed; rows no terminal has and
   component-dependent rows stay out;
-- transitions and animations are not probed: a real session runs on wall time, and only the test
-  session's frozen motion clock gives repeatable samples;
+- transitions and animations run on wall time, so `kitty-motion.ts` polls the terminal until a
+  condition holds (deadline polling, no fixed sleeps) and asserts only what wall time cannot
+  falsify: a transition spans more frames than the instant change and ends on its frame, `delay-*`
+  and `duration-*` are never shorter than they say, an animation keeps writing differing frames
+  and writes nothing under reduced motion. Exact timing and easing are the cell route's frozen
+  clock (`motion.ts`);
 - a viewport variant is observed in a fresh session per size instead of a live resize, after which
   the application proves graphics again without an end the probe could wait for.

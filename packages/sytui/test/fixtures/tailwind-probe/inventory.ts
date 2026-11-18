@@ -87,10 +87,6 @@ const COMPONENT_DEPENDENT = (property: string): string =>
 const ROUTE_LIMITED = (property: string): string =>
   `D-32 cell route-limited: ${property} has no cell representation.`;
 const CELL_ONLY = / cell (?:no-op|route-limited): /u;
-// The Kitty probe is a real session on wall time, where no sample of a running transition or
-// animation is repeatable; the cell route samples them on the test session's frozen motion clock.
-const KITTY_MOTION =
-  "Motion is verified on the cell route only: sampling it needs the test session's frozen clock.";
 const excluded: Readonly<Record<string, string>> = {
   "print:hidden": BROWSER_ONLY,
   "text-sm": CELL_NO_OP("font-size"),
@@ -164,13 +160,10 @@ export const limitIds: Readonly<Record<string, string>> = {
   "caret-blue-500": COLOUR,
 };
 
-/** Why the Kitty probe leaves a row out: no terminal has it, or only a frozen clock can sample it. */
-function kittyExclusion(category: string, className: string): string | null {
+/** Why the Kitty probe leaves a row out: only a row no terminal has stays out. */
+function kittyExclusion(className: string): string | null {
   const reason = excluded[className];
-  if (reason !== undefined && !CELL_ONLY.test(reason)) return reason;
-  const motion =
-    category === "Transitions" || category === "Animations" || className.startsWith("motion-");
-  return motion ? KITTY_MOTION : null;
+  return reason !== undefined && !CELL_ONLY.test(reason) ? reason : null;
 }
 
 export const inventory = Object.freeze(
@@ -184,7 +177,7 @@ export const inventory = Object.freeze(
         ...row,
         /** Why the cell probe leaves the row out, or null. */
         exclusion: excluded[row.className] ?? null,
-        kittyExclusion: kittyExclusion(row.category, row.className),
+        kittyExclusion: kittyExclusion(row.className),
         limit: limitIds[row.className] ?? null,
       }),
     ),

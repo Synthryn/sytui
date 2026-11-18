@@ -1,0 +1,184 @@
+// Motion rows on the Kitty route. A real session runs on wall time, so there is no frozen clock to
+// sample: every verifier polls the terminal until a condition holds (or a deadline passes), never
+// sleeps for a fixed time, and states only what wall time cannot falsify:
+// - a transition spans several frames, ends on the frame the same change without a transition
+//   shows, and a `delay`/`duration` is never shorter than it says (a late observation only adds);
+// - an animation keeps writing frames that differ from the first, and writes nothing under
+//   reduced motion within the observation window.
+import assert from "node:assert/strict";
+import type { KittyTerminal } from "./kitty-terminal.mjs";
+import { HOVER_COLOR, HOVER_FADE } from "./motion-scene.ts";
+import type { Actor, Environment } from "./recipes.ts";
+
+export interface KittyMotionContext {
+  readonly terminal: KittyTerminal;
+  readonly user: Actor["user"];
+  readonly row: number;
+}
+export type KittyMotionVerifier = (context: KittyMotionContext) => Promise<void>;
+
+/** How long something that must happen may take. */
+const DEADLINE_MS = 10_000;
+/** How long a frame stream that must stay silent is watched. */
+const SILENCE_MS = 600;
+/** Frames a transition writes beyond the one a change without a transition writes. */
+const EXTRA_FRAMES = 2;
+const TIMER_SLACK_MS = 5;
+
+async function mounted<Result>(
+  { terminal, row }: KittyMotionContext,
+  classes: string,
+  environment: Environment | null,
+  body: () => Promise<Result>,
+): Promise<Result> {
+  await terminal.mount({
+    row,
+    classes,
+    on: false,
+    environment,
+    columns: 80,
+    rows: 24,
+    motion: true,
+  });
+  try {
+    return await body();
+  } finally {
+    await terminal.unmount();
+  }
+}
+
+interface Hovered {
+  readonly rest: string;
+  /** The frame the hover change ends on. */
+  readonly final: string;
+  /** Milliseconds from the hover input until the frame first differed from rest. */
+  readonly began: number;
+  /** Milliseconds from the hover input until the frame was the final one. */
+  readonly settled: number;
+  readonly frames: number;
+}
+
+/** Hover the probe and watch it reach `final` (the instant change when `final` is null). */
+function hovered(
+  context: KittyMotionContext,
+  classes: string,
+  environment: Environment | null,
+  final: string | null,
+): Promise<Hovered> {
+  const { terminal, user } = context;
+  return mounted(context, classes, environment, async () => {
+    const rest = terminal.evidence().shape;
+    const mark = terminal.mark();
+    const sent = performance.now();
+    await user.pointer({ column: 1, row: 1, action: "move" });
+    const target = final ?? terminal.evidence().shape;
+    const since = (): number => performance.now() - sent;
+    await terminal.until((live) => live.shape !== rest, "the hover change to begin", DEADLINE_MS);
+    const began = since();
+    await terminal.until(
+      (live) => live.shape === target,
+      "the hover change to settle",
+      DEADLINE_MS,
+    );
+    return {
+      rest,
+      final: target,
+      began,
+      settled: since(),
+      frames: terminal.framesSince(mark),
+    };
+  });
+}
+
+/** The change without any transition: what every transition must end on. */
+async function instant(context: KittyMotionContext, hoverClasses: string): Promise<Hovered> {
+  const change = await hovered(context, hoverClasses, null, null);
+  assert.notEqual(change.final, change.rest, "the hover change is visible without a transition");
+  return change;
+}
+
+/** `row` transitions the hover change: it spans more frames than the instant change. */
+const transitions =
+  (row: string, hoverClasses: string): KittyMotionVerifier =>
+  async (context) => {
+    const control = await instant(context, hoverClasses);
+    const run = await hovered(context, `${hoverClasses} ${row}`, null, control.final);
+    assert.equal(run.rest, control.rest, "the transition starts at the same frame");
+    assert.ok(
+      run.frames >= control.frames + EXTRA_FRAMES,
+      `the change spans several frames (${String(run.frames)} against ${String(control.frames)})`,
+    );
+  };
+
+/** `row` retimes `transition-colors`: the change is not over (or has not begun) before it says. */
+const retimes =
+  (row: string, option: "began" | "settled", atLeastMs: number): KittyMotionVerifier =>
+  async (context) => {
+    const base = `${HOVER_COLOR} transition-colors`;
+    const control = await instant(context, base);
+    const run = await hovered(context, `${base} ${row}`, null, control.final);
+    assert.ok(
+      run[option] >= atLeastMs - TIMER_SLACK_MS,
+      `${row}: the change ${option} after ${String(run[option])} ms, not before ${String(atLeastMs)}`,
+    );
+  };
+
+/** `row` sets the easing of a running transition: it runs over several frames and settles. */
+const eases = (row: string): KittyMotionVerifier =>
+  transitions(`transition-colors ${row}`, HOVER_COLOR);
+
+/** An animation writes frames that differ from the first; silent when it does not play. */
+const plays =
+  (row: string, environment: Environment | null, expectPlaying: boolean): KittyMotionVerifier =>
+  async (context) => {
+    const { terminal } = context;
+    await mounted(context, `bg-red-500 ${row}`, environment, async () => {
+      const first = terminal.evidence().shape;
+      const mark = terminal.mark();
+      const watch = terminal.until(
+        (live) => live.shape !== first && terminal.framesSince(mark) >= EXTRA_FRAMES,
+        "the animation to change the frame",
+        expectPlaying ? DEADLINE_MS : SILENCE_MS,
+      );
+      if (expectPlaying) await watch;
+      else {
+        await assert.rejects(watch, /did not happen/u, "the animation stays still");
+        assert.equal(terminal.framesSince(mark), 0, "nothing is written under reduced motion");
+      }
+    });
+  };
+
+/** `motion-reduce:transition-none`: runs normally, and is instant under reduced motion. */
+const reducedTransition: KittyMotionVerifier = async (context) => {
+  const classes = `${HOVER_COLOR} transition-colors duration-200 ease-linear motion-reduce:transition-none`;
+  const control = await instant(context, HOVER_COLOR);
+  const normal = await hovered(context, classes, { reducedMotion: false }, control.final);
+  assert.ok(
+    normal.frames >= control.frames + EXTRA_FRAMES,
+    "without reduced motion it transitions",
+  );
+  const reduced = await hovered(context, classes, { reducedMotion: true }, control.final);
+  assert.ok(reduced.frames < normal.frames, "under reduced motion it writes fewer frames");
+  assert.ok(reduced.frames <= control.frames + 1, "under reduced motion the change is instant");
+};
+
+/** The motion rows the Kitty route verifies, by class name. */
+export const kittyMotionVerifiers: Readonly<Record<string, KittyMotionVerifier>> = {
+  transition: transitions("transition", HOVER_COLOR),
+  "transition-all": transitions("transition-all", HOVER_COLOR),
+  "transition-colors": transitions("transition-colors", HOVER_COLOR),
+  "transition-opacity": transitions("transition-opacity", HOVER_FADE),
+  "duration-200": retimes("duration-200", "settled", 200),
+  "delay-100": retimes("delay-100", "began", 100),
+  "ease-in-out": eases("ease-in-out"),
+  "ease-[cubic-bezier(0.4,0,0.2,1)]": eases("ease-[cubic-bezier(0.4,0,0.2,1)]"),
+  "animate-spin": plays("animate-spin", null, true),
+  "animate-pulse": plays("animate-pulse", null, true),
+  "animate-ping": plays("animate-ping", null, true),
+  "animate-bounce": plays("animate-bounce", null, true),
+  "motion-reduce:transition-none": reducedTransition,
+  "motion-safe:animate-spin": async (context) => {
+    await plays("motion-safe:animate-spin", { reducedMotion: false }, true)(context);
+    await plays("motion-safe:animate-spin", { reducedMotion: true }, false)(context);
+  },
+};
