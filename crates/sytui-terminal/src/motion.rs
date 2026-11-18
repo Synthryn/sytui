@@ -7,9 +7,9 @@
 use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CompiledMotionProperty, DirtyFlags, MotionEasing, MotionPolicy, MotionSampleKind, MotionSampledValue,
-    MotionTiming, MotionTimingSample, StyleValue, sample_compiled_transition_value,
-    sample_motion_timing,
+    CompiledMotionProperty, DirtyFlags, MotionEasing, MotionPolicy, MotionSampleKind,
+    MotionSampledValue, MotionTiming, MotionTimingSample, StyleValue,
+    sample_compiled_transition_value, sample_motion_timing,
 };
 
 use crate::clock::{DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
@@ -715,7 +715,8 @@ fn next_step_boundary_micros(
     let MotionEasing::Steps { count, .. } = timing.easing() else {
         return None;
     };
-    let step_micros = u64::from(timing.duration_ms()).checked_mul(MICROS_PER_MILLISECOND)? / u64::from(count);
+    let step_micros =
+        u64::from(timing.duration_ms()).checked_mul(MICROS_PER_MILLISECOND)? / u64::from(count);
     if step_micros == 0 {
         return None;
     }
