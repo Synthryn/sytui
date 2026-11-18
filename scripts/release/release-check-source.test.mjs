@@ -39,13 +39,42 @@ void test("parses only the documented command modes", () => {
 void test("requires a clean source worktree and permits only declared generated output", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const candidate = assertCleanReleaseSource(fixture);
+    let candidate = assertCleanReleaseSource(fixture);
     assert.match(candidate.revision, /^[0-9a-f]{40}$/u);
     assert.match(candidate.tree, /^[0-9a-f]{40}$/u);
 
     const generatedOutput = join(fixture, "packages/sytui/dist/generated.js");
     mkdirSync(join(generatedOutput, ".."), { recursive: true });
     writeFileSync(generatedOutput, "generated\n");
+    assert.doesNotThrow(() => assertCleanReleaseSource(fixture, candidate));
+
+    // A local build stages the native package beside its tracked manifest.
+    const nativePackage = join(fixture, "native/darwin-arm64");
+    mkdirSync(join(nativePackage, "dist"), { recursive: true });
+    writeFileSync(
+      join(nativePackage, ".gitignore"),
+      "native-artifacts.json\nLICENSE\nTHIRD-PARTY-NOTICES\n",
+    );
+    runFixtureGit(fixture, ["add", "native/darwin-arm64/.gitignore"]);
+    runFixtureGit(fixture, [
+      "-c",
+      "user.name=SyTUI release fixture",
+      "-c",
+      "user.email=release-fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "-m",
+      "native package",
+    ]);
+    candidate = assertCleanReleaseSource(fixture);
+    for (const file of [
+      "dist/sytui-napi.node",
+      "native-artifacts.json",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES",
+    ]) {
+      writeFileSync(join(nativePackage, file), "generated\n");
+    }
     assert.doesNotThrow(() => assertCleanReleaseSource(fixture, candidate));
 
     for (const file of ["AGENTS.md", "PLAN.md"]) {
