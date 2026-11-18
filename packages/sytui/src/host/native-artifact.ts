@@ -709,7 +709,7 @@ export function selectedArtifact(
     const supported = Object.keys(manifest.artifacts).toSorted().join(", ");
     throw fail(
       "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
-      `no native artifact is published for ${cell}; supported cells: ${supported}. Build or install a package containing this cell`,
+      `no native artifact is published for ${cell}; supported cells: ${supported}`,
     );
   }
   return descriptor;
