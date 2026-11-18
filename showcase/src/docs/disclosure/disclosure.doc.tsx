@@ -7,7 +7,7 @@ const Demo = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Details
+          <span>{isExpanded ? "\uf078" : "\uf054"}</span> Details
         </Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
@@ -22,7 +22,7 @@ const CollapsedExample = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> More
+          <span>{isExpanded ? "\uf078" : "\uf054"}</span> More
         </Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
@@ -37,7 +37,7 @@ const DisabledExample = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Locked
+          <span>{isExpanded ? "\uf078" : "\uf054"}</span> Locked
         </Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
@@ -62,7 +62,7 @@ export default {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> More
+          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> More
         </Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
@@ -78,7 +78,7 @@ export default {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Locked
+          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Locked
         </Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
@@ -154,7 +154,7 @@ export default {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Details
+          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Details
         </Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>

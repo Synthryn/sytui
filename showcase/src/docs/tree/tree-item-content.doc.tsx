@@ -9,7 +9,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
+          <span>{isExpanded ? "\uf078" : "\uf054"}</span>
         </Button>
       ) : (
         <span> </span>
@@ -82,7 +82,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
+          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
         </Button>
       ) : (
         <span> </span>

@@ -4,6 +4,8 @@ import { Button, ToggleButton } from "../../src/components/index.ts";
 import calendarDoc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
 import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
 import rangeCalendarDoc from "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx";
+import disclosureDoc from "../../../../showcase/src/docs/disclosure/disclosure.doc.tsx";
+import treeDoc from "../../../../showcase/src/docs/tree/tree.doc.tsx";
 import swatchDoc from "../../../../showcase/src/docs/color-swatch-picker/color-swatch-picker.doc.tsx";
 import datePickerDoc from "../../../../showcase/src/docs/date-picker/date-picker.doc.tsx";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
@@ -113,6 +115,16 @@ describe("centred content", () => {
     const at = find(view, "10");
     expect(at.column - cell.column).toBe((cell.width - 2) / 2);
     expect(offCentre(at.row, cell)).toBeLessThanOrEqual(0.5);
+  });
+
+  it("the tree and disclosure demos draw their chevrons with the icon glyphs, not the small triangles", async () => {
+    const tree = await mount(h(treeDoc.Demo));
+    expect(tree.frame()).toContain("\uf078");
+    expect(tree.frame()).toContain("\uf054");
+    await unmountAll();
+    const disclosure = await mount(h(disclosureDoc.Demo));
+    expect(disclosure.frame()).toMatch(/[\uf054\uf078] Details/u);
+    expect(`${tree.frame()}${disclosure.frame()}`).not.toMatch(/[▾▸]/u);
   });
 
   it("the swatch picker's dot is in the middle cell of its swatch", async () => {

@@ -8,7 +8,7 @@ const row = (label: string) => (values: TreeItemRenderProps) => (
   <>
     {values.hasChildItems ? (
       <Button slot="chevron">
-        <span className="text-xl">{values.isExpanded ? "▾" : "▸"}</span>
+        <span>{values.isExpanded ? "\uf078" : "\uf054"}</span>
       </Button>
     ) : (
       <span> </span>
@@ -58,7 +58,7 @@ const outlineLabel =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
+          <span>{isExpanded ? "\uf078" : "\uf054"}</span>
         </Button>
       ) : (
         <span> </span>
@@ -116,7 +116,7 @@ const outlineLabel =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
+          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
         </Button>
       ) : (
         <span> </span>
@@ -344,7 +344,7 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
   <>
     {values.hasChildItems ? (
       <Button slot="chevron">
-        <span className="text-xl">{values.isExpanded ? "▾" : "▸"}</span>
+        <span>{values.isExpanded ? "\\uf078" : "\\uf054"}</span>
       </Button>
     ) : (
       <span> </span>
