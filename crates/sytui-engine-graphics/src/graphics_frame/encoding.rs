@@ -264,7 +264,6 @@ impl GraphicsFramePlan {
 }
 
 #[cfg(test)]
-#[expect(clippy::expect_used, reason = "Test fixtures fail immediately on setup errors.")]
 mod tests {
     use super::*;
 
