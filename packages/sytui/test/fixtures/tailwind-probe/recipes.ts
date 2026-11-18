@@ -43,6 +43,7 @@ const PROBE = "w-[160px] h-[128px]";
 const KID = "w-[32px] h-[16px]";
 const LETTERS = ["A", "B", "C"] as const;
 const WHEEL_DOWN = "\u001b[<65;3;3M";
+const WHEEL_UP = "\u001b[<64;3;3M";
 
 const cx = (...parts: readonly (string | false | undefined)[]): string =>
   parts.filter((part) => part !== undefined && part !== false && part !== "").join(" ");
@@ -213,12 +214,19 @@ const CONTROLS: Readonly<Record<string, string>> = {
 const hover = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: on ? 1 : 70, row: on ? 1 : 20, action: "move" });
 const unhover = async (mounted: Actor, on: boolean): Promise<void> => hover(mounted, !on);
-const focus = async (mounted: Actor, on: boolean): Promise<void> =>
-  mounted.user.keyboard(on ? "{Tab}" : "{Escape}");
+/** Focus moves to the probe with Tab and back to the spacer before it by pressing the spacer. */
+const focus = async (mounted: Actor, on: boolean): Promise<void> => {
+  if (on) {
+    await mounted.user.keyboard("{Tab}");
+    return;
+  }
+  await mounted.user.pointer({ column: 1, row: 1, action: "down" });
+  await mounted.user.pointer({ column: 1, row: 1, action: "up" });
+};
 const press = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: 1, row: 1, action: on ? "down" : "up" });
 const scrolled = async (mounted: Actor, on: boolean): Promise<void> => {
-  if (on) await mounted.user.keyboard(WHEEL_DOWN.repeat(3));
+  await mounted.user.keyboard((on ? WHEEL_DOWN : WHEEL_UP).repeat(3));
 };
 
 const SIZES: Readonly<Record<string, readonly [number, number]>> = {

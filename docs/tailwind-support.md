@@ -37,8 +37,8 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 144 works, 8 approximate, 4 partial, 17 no effect, 16 rejected, 18 not probed, 2 n/a.
-- Kitty route: 145 works, 2 approximate, 6 partial, 8 no effect, 25 rejected, 21 not probed, 2 n/a.
+- Cell route: 146 works, 8 approximate, 2 partial, 17 no effect, 16 rejected, 18 not probed, 2 n/a.
+- Kitty route: 146 works, 2 approximate, 5 partial, 8 no effect, 25 rejected, 21 not probed, 2 n/a.
 
 ## Spacing
 
@@ -110,7 +110,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `top-2` | works | works |  |  |
 | `z-10` | works | works |  |  |
 | `fixed` | works | works |  |  |
-| `sticky` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `sticky` | works | works |  |  |
 | `translate-x-2` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
 | `isolate` | no effect | no effect | HARD `SYTUI_LIMIT_CELL_BLEND` | Cell: isolation (only affects blending) has no cell representation. |
 
@@ -265,7 +265,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | --- | --- | --- | --- | --- |
 | `hover:bg-blue-500` | works | works |  |  |
 | `focus:ring-2` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
-| `focus-visible:outline` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `focus-visible:outline` | works | partial | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
 | `active:scale-95` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
 | `disabled:opacity-50` | works | works |  |  |
 | `aria-selected:bg-blue-500` | works | works |  |  |

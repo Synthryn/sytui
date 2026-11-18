@@ -45,7 +45,7 @@
   "top-2": "works",
   "z-10": "works",
   "fixed": "works",
-  "sticky": "partial",
+  "sticky": "works",
   "translate-x-2": "works",
   "isolate": "no effect",
   "hidden": "works",
