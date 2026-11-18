@@ -19,296 +19,307 @@ the pixels of the placed images. Rows marked `works` are held by a regression te
 - `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.
 - `not probed`: the route does not measure the row; the note says why.
 - `n/a`: no terminal has the feature.
+- `approximate`: reserved for a row the probe can show is drawn with a visible stand-in (for
+  example a blur drawn as a flat tint). The probe detects a change, not its fidelity, so no row
+  carries it yet and a `works` row may be approximate.
 
-The probe detects a change, not its fidelity: it cannot tell an exact rendering from an
-approximated one (rounded corners drawn with cell glyphs count as `works`).
+Every row that is not `works` names its cause, from the cause names on the
+[Limitations](limitations.md) page, and the `SYTUI_LIMIT_*` id that page, the probe and
+development-mode warnings share:
+
+- `HARD`: the cell route cannot do it, or no terminal has the feature.
+- `DESIGN`: a deliberate choice.
+- `ENGINE`: possible on the Kitty route, not built yet.
+- `UNKNOWN`: the probe cannot measure it, so no claim is made.
+
+A row that sits in a status without a cause fails the generator.
 
 - Cell route: 151 works, 3 partial, 13 no effect, 1 rejected, 17 not probed, 2 n/a.
 - Kitty route: 146 works, 5 partial, 4 no effect, 10 rejected, 20 not probed, 2 n/a.
 
 ## Spacing
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `p-4` | works | works |  |
-| `px-4` | works | works |  |
-| `py-2` | works | works |  |
-| `m-2` | works | works |  |
-| `-mt-1` | works | works |  |
-| `space-x-2` | works | works |  |
-| `gap-2` | works | works |  |
-| `gap-x-3` | works | works |  |
-| `p-[3px]` | works | works |  |
-| `p-px` | works | works |  |
-| `ps-2` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `p-4` | works | works |  |  |
+| `px-4` | works | works |  |  |
+| `py-2` | works | works |  |  |
+| `m-2` | works | works |  |  |
+| `-mt-1` | works | works |  |  |
+| `space-x-2` | works | works |  |  |
+| `gap-2` | works | works |  |  |
+| `gap-x-3` | works | works |  |  |
+| `p-[3px]` | works | works |  |  |
+| `p-px` | works | works |  |  |
+| `ps-2` | works | works |  |  |
 
 ## Sizing
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `w-full` | works | works |  |
-| `w-64` | works | works |  |
-| `w-1/2` | works | works |  |
-| `h-screen` | works | works |  |
-| `min-w-0` | works | works |  |
-| `max-w-md` | works | works |  |
-| `size-8` | works | works |  |
-| `w-[37ch]` | works | works |  |
-| `w-dvw` | works | works |  |
-| `aspect-video` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `w-full` | works | works |  |  |
+| `w-64` | works | works |  |  |
+| `w-1/2` | works | works |  |  |
+| `h-screen` | works | works |  |  |
+| `min-w-0` | works | works |  |  |
+| `max-w-md` | works | works |  |  |
+| `size-8` | works | works |  |  |
+| `w-[37ch]` | works | works |  |  |
+| `w-dvw` | works | works |  |  |
+| `aspect-video` | works | works |  |  |
 
 ## Flexbox
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `flex` | works | works |  |
-| `flex-row` | works | works |  |
-| `flex-col` | works | works |  |
-| `flex-1` | works | works |  |
-| `grow` | works | works |  |
-| `shrink-0` | works | works |  |
-| `basis-1/3` | works | works |  |
-| `items-center` | works | works |  |
-| `justify-between` | works | works |  |
-| `flex-wrap` | works | works |  |
-| `self-end` | works | works |  |
-| `order-2` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `flex` | works | works |  |  |
+| `flex-row` | works | works |  |  |
+| `flex-col` | works | works |  |  |
+| `flex-1` | works | works |  |  |
+| `grow` | works | works |  |  |
+| `shrink-0` | works | works |  |  |
+| `basis-1/3` | works | works |  |  |
+| `items-center` | works | works |  |  |
+| `justify-between` | works | works |  |  |
+| `flex-wrap` | works | works |  |  |
+| `self-end` | works | works |  |  |
+| `order-2` | works | works |  |  |
 
 ## Grid
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `grid` | works | works |  |
-| `grid-cols-3` | works | works |  |
-| `col-span-2` | works | works |  |
-| `grid-rows-[auto_1fr]` | works | works |  |
-| `place-items-center` | works | works |  |
-| `grid-flow-col` | works | works |  |
-| `auto-rows-fr` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `grid` | works | works |  |  |
+| `grid-cols-3` | works | works |  |  |
+| `col-span-2` | works | works |  |  |
+| `grid-rows-[auto_1fr]` | works | works |  |  |
+| `place-items-center` | works | works |  |  |
+| `grid-flow-col` | works | works |  |  |
+| `auto-rows-fr` | works | works |  |  |
 
 ## Positioning
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `relative` | works | works |  |
-| `absolute` | works | works |  |
-| `inset-0` | works | works |  |
-| `top-2` | works | works |  |
-| `z-10` | works | works |  |
-| `fixed` | works | works |  |
-| `sticky` | partial | partial |  |
-| `translate-x-2` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `isolate` | no effect | no effect | Cell: isolation (only affects blending) has no cell representation. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `relative` | works | works |  |  |
+| `absolute` | works | works |  |  |
+| `inset-0` | works | works |  |  |
+| `top-2` | works | works |  |  |
+| `z-10` | works | works |  |  |
+| `fixed` | works | works |  |  |
+| `sticky` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `translate-x-2` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `isolate` | no effect | no effect | Cell: HARD `SYTUI_LIMIT_CELL_BLEND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: isolation (only affects blending) has no cell representation. |
 
 ## Display/overflow
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `hidden` | works | works |  |
-| `block` | works | works |  |
-| `inline-flex` | works | works |  |
-| `overflow-hidden` | works | works |  |
-| `overflow-y-auto` | works | works |  |
-| `truncate` | works | works |  |
-| `line-clamp-2` | works | works |  |
-| `visible` | works | works |  |
-| `invisible` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `hidden` | works | works |  |  |
+| `block` | works | works |  |  |
+| `inline-flex` | works | works |  |  |
+| `overflow-hidden` | works | works |  |  |
+| `overflow-y-auto` | works | works |  |  |
+| `truncate` | works | works |  |  |
+| `line-clamp-2` | works | works |  |  |
+| `visible` | works | works |  |  |
+| `invisible` | works | works |  |  |
 
 ## Typography
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `text-sm` | no effect | works | Cell: font-size is accepted without effect on the cell route. |
-| `text-xl` | no effect | works | Cell: font-size is accepted without effect on the cell route. |
-| `font-bold` | works | works |  |
-| `font-mono` | no effect | works | Cell: font-family is accepted without effect on the cell route. |
-| `italic` | works | works |  |
-| `underline` | works | works |  |
-| `line-through` | works | works |  |
-| `uppercase` | works | works |  |
-| `tracking-wide` | no effect | no effect | Cell: letter-spacing is accepted without effect on the cell route. |
-| `leading-tight` | no effect | no effect | Cell: line-height is accepted without effect on the cell route. |
-| `text-center` | works | works |  |
-| `text-right` | works | works |  |
-| `whitespace-nowrap` | works | works |  |
-| `break-words` | works | works |  |
-| `text-ellipsis` | works | works |  |
-| `font-[600]` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `text-sm` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE` | Cell: font-size is accepted without effect on the cell route. |
+| `text-xl` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE` | Cell: font-size is accepted without effect on the cell route. |
+| `font-bold` | works | works |  |  |
+| `font-mono` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE` | Cell: font-family is accepted without effect on the cell route. |
+| `italic` | works | works |  |  |
+| `underline` | works | works |  |  |
+| `line-through` | works | works |  |  |
+| `uppercase` | works | works |  |  |
+| `tracking-wide` | no effect | no effect | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: letter-spacing is accepted without effect on the cell route. |
+| `leading-tight` | no effect | no effect | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: line-height is accepted without effect on the cell route. |
+| `text-center` | works | works |  |  |
+| `text-right` | works | works |  |  |
+| `whitespace-nowrap` | works | works |  |  |
+| `break-words` | works | works |  |  |
+| `text-ellipsis` | works | works |  |  |
+| `font-[600]` | works | works |  |  |
 
 ## Colors
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `text-white` | works | works |  |
-| `bg-blue-600` | works | works |  |
-| `bg-red-500/50` | works | works |  |
-| `text-slate-400` | works | works |  |
-| `border-zinc-700` | works | works |  |
-| `bg-[#ff0000]` | works | works |  |
-| `bg-(--accent)` | works | works |  |
-| `bg-transparent` | works | works |  |
-| `text-current` | works | works |  |
-| `fill-current` | not probed | not probed | fill is verified with the components that use it. |
-| `accent-pink-500` | not probed | not probed | accent-color is verified with the components that use it. |
-| `caret-blue-500` | not probed | not probed | caret-color is verified with the components that use it. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `text-white` | works | works |  |  |
+| `bg-blue-600` | works | works |  |  |
+| `bg-red-500/50` | works | works |  |  |
+| `text-slate-400` | works | works |  |  |
+| `border-zinc-700` | works | works |  |  |
+| `bg-[#ff0000]` | works | works |  |  |
+| `bg-(--accent)` | works | works |  |  |
+| `bg-transparent` | works | works |  |  |
+| `text-current` | works | works |  |  |
+| `fill-current` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | fill is verified with the components that use it. |
+| `accent-pink-500` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | accent-color is verified with the components that use it. |
+| `caret-blue-500` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | caret-color is verified with the components that use it. |
 
 ## Borders/radius
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `border` | works | works |  |
-| `border-2` | works | works |  |
-| `border-t` | works | works |  |
-| `rounded` | works | works |  |
-| `rounded-xl` | works | works |  |
-| `rounded-full` | works | works |  |
-| `rounded-t-lg` | works | works |  |
-| `border-dashed` | works | works |  |
-| `outline-2` | works | works |  |
-| `outline-offset-2` | works | works |  |
-| `ring-2` | works | works |  |
-| `ring-blue-500` | works | works |  |
-| `divide-y` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `border` | works | works |  |  |
+| `border-2` | works | works |  |  |
+| `border-t` | works | works |  |  |
+| `rounded` | works | works |  |  |
+| `rounded-xl` | works | works |  |  |
+| `rounded-full` | works | works |  |  |
+| `rounded-t-lg` | works | works |  |  |
+| `border-dashed` | works | works |  |  |
+| `outline-2` | works | works |  |  |
+| `outline-offset-2` | works | works |  |  |
+| `ring-2` | works | works |  |  |
+| `ring-blue-500` | works | works |  |  |
+| `divide-y` | works | works |  |  |
 
 ## Effects
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `shadow` | works | works |  |
-| `shadow-lg` | works | works |  |
-| `shadow-blue-500/50` | works | works |  |
-| `inset-shadow-sm` | works | works |  |
-| `opacity-50` | works | works |  |
-| `mix-blend-multiply` | no effect | rejected | Cell: mix-blend-mode has no cell representation. |
-| `drop-shadow-md` | works | works |  |
-| `text-shadow-sm` | no effect | works | Cell: text-shadow has no cell representation. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `shadow` | works | works |  |  |
+| `shadow-lg` | works | works |  |  |
+| `shadow-blue-500/50` | works | works |  |  |
+| `inset-shadow-sm` | works | works |  |  |
+| `opacity-50` | works | works |  |  |
+| `mix-blend-multiply` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_BLEND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: mix-blend-mode has no cell representation. |
+| `drop-shadow-md` | works | works |  |  |
+| `text-shadow-sm` | no effect | works | Cell: HARD `SYTUI_LIMIT_CELL_SHADOW_TEXT` | Cell: text-shadow has no cell representation. |
 
 ## Gradients
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `bg-linear-to-r` | works | works |  |
-| `from-blue-500` | works | works |  |
-| `via-purple-500` | works | works |  |
-| `to-pink-500` | works | works |  |
-| `bg-radial` | works | works |  |
-| `bg-conic` | works | works |  |
-| `bg-linear-45` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `bg-linear-to-r` | works | works |  |  |
+| `from-blue-500` | works | works |  |  |
+| `via-purple-500` | works | works |  |  |
+| `to-pink-500` | works | works |  |  |
+| `bg-radial` | works | works |  |  |
+| `bg-conic` | works | works |  |  |
+| `bg-linear-45` | works | works |  |  |
 
 ## Filters
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `blur-sm` | no effect | rejected | Cell: filter: blur() has no cell representation. |
-| `brightness-50` | works | works |  |
-| `grayscale` | works | works |  |
-| `backdrop-blur-md` | no effect | rejected | Cell: backdrop-filter has no cell representation. |
-| `saturate-150` | works | works |  |
-| `invert` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `blur-sm` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_FILTER`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: filter: blur() has no cell representation. |
+| `brightness-50` | works | works |  |  |
+| `grayscale` | works | works |  |  |
+| `backdrop-blur-md` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_FILTER`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: backdrop-filter has no cell representation. |
+| `saturate-150` | works | works |  |  |
+| `invert` | works | works |  |  |
 
 ## Transforms
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `scale-105` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `hover:scale-105` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `rotate-45` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `translate-y-1` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `skew-x-3` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `origin-center` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `transform-gpu` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `perspective-normal` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `rotate-x-12` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `scale-105` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `hover:scale-105` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `rotate-45` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `translate-y-1` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `skew-x-3` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `origin-center` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `transform-gpu` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `perspective-normal` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `rotate-x-12` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
 
 ## Transitions
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `transition` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-all` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-colors` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-opacity` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `duration-200` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `delay-100` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `ease-in-out` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `ease-[cubic-bezier(0.4,0,0.2,1)]` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-discrete` | not probed | not probed | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `starting:opacity-0` | rejected | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `transition` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `transition-all` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `transition-colors` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `transition-opacity` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `duration-200` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `delay-100` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `ease-in-out` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `ease-[cubic-bezier(0.4,0,0.2,1)]` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `transition-discrete` | not probed | not probed | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `starting:opacity-0` | rejected | not probed | Cell: ENGINE `SYTUI_LIMIT_ENGINE_MOTION_STARTING`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
 
 ## Animations
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `animate-spin` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-pulse` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-bounce` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-ping` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `animate-spin` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `animate-pulse` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `animate-bounce` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `animate-ping` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
 
 ## State variants
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `hover:bg-blue-500` | works | works |  |
-| `focus:ring-2` | partial | partial |  |
-| `focus-visible:outline` | partial | partial |  |
-| `active:scale-95` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `disabled:opacity-50` | works | works |  |
-| `aria-selected:bg-blue-500` | works | works |  |
-| `data-[state=open]:block` | works | works |  |
-| `group-hover:text-white` | works | works |  |
-| `peer-checked:bg-green-500` | works | works |  |
-| `has-[:checked]:bg-blue-50` | works | works |  |
-| `not-hover:opacity-75` | works | works |  |
-| `in-focus:opacity-100` | works | partial |  |
-| `open:block` | works | works |  |
-| `invalid:border-red-500` | works | works |  |
-| `first:mt-0` | works | works |  |
-| `odd:bg-gray-50` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `hover:bg-blue-500` | works | works |  |  |
+| `focus:ring-2` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `focus-visible:outline` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `active:scale-95` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `disabled:opacity-50` | works | works |  |  |
+| `aria-selected:bg-blue-500` | works | works |  |  |
+| `data-[state=open]:block` | works | works |  |  |
+| `group-hover:text-white` | works | works |  |  |
+| `peer-checked:bg-green-500` | works | works |  |  |
+| `has-[:checked]:bg-blue-50` | works | works |  |  |
+| `not-hover:opacity-75` | works | works |  |  |
+| `in-focus:opacity-100` | works | partial | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `open:block` | works | works |  |  |
+| `invalid:border-red-500` | works | works |  |  |
+| `first:mt-0` | works | works |  |  |
+| `odd:bg-gray-50` | works | works |  |  |
 
 ## Responsive/container
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `sm:flex` | works | works |  |
-| `md:grid-cols-2` | works | works |  |
-| `lg:p-8` | works | works |  |
-| `max-md:hidden` | works | works |  |
-| `@container` | works | works |  |
-| `@md:flex` | works | works |  |
-| `@max-sm:hidden` | works | works |  |
-| `min-[40rem]:flex` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `sm:flex` | works | works |  |  |
+| `md:grid-cols-2` | works | works |  |  |
+| `lg:p-8` | works | works |  |  |
+| `max-md:hidden` | works | works |  |  |
+| `@container` | works | works |  |  |
+| `@md:flex` | works | works |  |  |
+| `@max-sm:hidden` | works | works |  |  |
+| `min-[40rem]:flex` | works | works |  |  |
 
 ## Dark/motion/media
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `dark:bg-black` | works | works |  |
-| `motion-reduce:transition-none` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `motion-safe:animate-spin` | works | not probed | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `print:hidden` | n/a | n/a | Print stylesheet selection has no terminal print-document rendering context. |
-| `contrast-more:border` | works | works |  |
-| `forced-colors:border` | works | works |  |
-| `portrait:hidden` | works | works |  |
-| `pointer-coarse:p-4` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `dark:bg-black` | works | works |  |  |
+| `motion-reduce:transition-none` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `motion-safe:animate-spin` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `print:hidden` | n/a | n/a | HARD `SYTUI_LIMIT_NO_TERMINAL_FEATURE` | Print stylesheet selection has no terminal print-document rendering context. |
+| `contrast-more:border` | works | works |  |  |
+| `forced-colors:border` | works | works |  |  |
+| `portrait:hidden` | works | works |  |  |
+| `pointer-coarse:p-4` | works | works |  |  |
 
 ## Arbitrary
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `[mask-type:luminance]` | n/a | n/a | mask-type applies to SVG <mask> elements, which terminals do not have. |
-| `bg-[url(/x.png)]` | no effect | rejected | Cell: background-image: url() (images) has no cell representation. |
-| `text-[length:var(--size)]` | no effect | no effect | Cell: font-size is accepted without effect on the cell route. |
-| `w-(--sidebar)` | works | works |  |
-| `[--gap:4px]` | works | works |  |
-| `grid-cols-[200px_1fr]` | works | works |  |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `[mask-type:luminance]` | n/a | n/a | HARD `SYTUI_LIMIT_NO_TERMINAL_FEATURE` | mask-type applies to SVG <mask> elements, which terminals do not have. |
+| `bg-[url(/x.png)]` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: background-image: url() (images) has no cell representation. |
+| `text-[length:var(--size)]` | no effect | no effect | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: font-size is accepted without effect on the cell route. |
+| `w-(--sidebar)` | works | works |  |  |
+| `[--gap:4px]` | works | works |  |  |
+| `grid-cols-[200px_1fr]` | works | works |  |  |
 
 ## Important/negation
 
-| Utility | Cell route | Kitty route | Note |
-| --- | --- | --- | --- |
-| `!p-4` | works | works |  |
-| `p-4!` | works | works |  |
-| `-translate-x-2` | not probed | works | Cell: Transforms are not executed on this route yet. |
-| `*:p-2` | works | works |  |
-| `**:text-sm` | no effect | partial | Cell: font-size is accepted without effect on the cell route. |
+| Utility | Cell route | Kitty route | Cause | Note |
+| --- | --- | --- | --- | --- |
+| `!p-4` | works | works |  |  |
+| `p-4!` | works | works |  |  |
+| `-translate-x-2` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `*:p-2` | works | works |  |  |
+| `**:text-sm` | no effect | partial | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` | Cell: font-size is accepted without effect on the cell route. |

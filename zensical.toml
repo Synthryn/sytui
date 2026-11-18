@@ -100,6 +100,7 @@ nav = [
   # components:end
   { "Tailwind support" = "tailwind-support.md" },
   { "Limitations" = "limitations.md" },
+  { "Platforms" = "platforms.md" },
   { "Reference" = [
     { "Environment variables" = "reference/environment.md" },
     { "Error codes" = "reference/error-codes.md" },

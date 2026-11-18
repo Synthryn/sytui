@@ -526,14 +526,38 @@ smallest surface that meets the application need. Do not import host route,
 parser, writer or session constructors into an app: those lower-level modules
 remain implementation details until a future public contract says otherwise.
 
-Hosting remote users: an application can host SyTUI sessions for remote users over an SSH server
+### Hosting remote users over SSH
+
+An application can host SyTUI sessions for remote users over an SSH server
 library it supplies (`createSshSessionServer`, `createSshRemoteSession`). It bridges a caller-owned
 duplex channel to a session and is not an SSH client: authentication, process launch, channel
 ownership and PTY creation stay with the application. A SyTUI app run inside a user's own SSH
 session needs none of this.
 
+### Custom surfaces and untrusted code
+
 Custom surfaces are first-party code: the application supplies the render function and runs it in its
 own process, so SyTUI validates what it returns (bounds, cell counts, text) but does not sandbox it.
+Do not run untrusted code in a surface, and do not expect SyTUI to defend against code that
+tampers with JavaScript built-ins.
+
+### Route and rendering knobs
+
+SyTUI chooses between the Kitty (pixel) route and the cell route by itself, from what the terminal
+answers, and a web-style app never needs to pick one. These settings override that choice or turn
+on diagnostics; keep them out of application code unless you are debugging a terminal.
+
+| Knob                       | Where                                       | What it does                                                                                                                                                        |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderer`                 | `run()` option, `sytui.config.ts`           | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                           |
+| `SYTUI_RENDERER`           | environment                                 | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                |
+| `SYTUI_GRAPHICS=kitty`     | environment                                 | Declares that the terminal behind tmux shows Kitty graphics; see [tmux](./quickstart.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
+| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`       | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                              |
+| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment              | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                       |
+| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render` | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../../../docs/limitations.md).                                            |
+| `scrollFeel`               | `sytui/testing` `render` and `run` options  | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.        |
+
+Every environment variable is listed in the [environment reference](../../../docs/reference/environment.md).
 
 `SytuiResourceProfile` contains the terminal budgets enforced by this facade:
 `outputBytes`, `terminalOperations` and `writeBoundaries`. Runtime, extension

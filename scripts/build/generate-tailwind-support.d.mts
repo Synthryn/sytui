@@ -3,6 +3,7 @@ export interface SupportRow {
   readonly className: string;
   readonly cell: string;
   readonly kitty: string;
+  readonly cause: string;
   readonly note: string;
 }
 
@@ -18,3 +19,10 @@ export function supportRows(
 ): SupportRow[];
 
 export function renderSupport(rows: readonly SupportRow[]): string;
+
+export function causeOf(
+  className: string,
+  route: "cell" | "kitty",
+  state: string,
+  note: string,
+): string;

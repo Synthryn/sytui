@@ -42,7 +42,9 @@ outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij al
 
 ## Install
 
-Alpha builds are on the private Forgejo npm registry of the `Synthryn`
+SyTUI stays private on Forgejo for now: there is no public registry, no npmjs
+package and no rename planned until it is released publicly. Alpha builds are on
+the private Forgejo npm registry of the `Synthryn`
 organisation (`https://git.jarodschupp.com/api/packages/Synthryn/npm/`). Create an
 access token with `read:package` and add to the project's `.npmrc`:
 

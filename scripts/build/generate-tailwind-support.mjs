@@ -33,6 +33,53 @@ function routeState(className, exclusion, verdicts) {
   return [verdict, ""];
 }
 
+// Cause of a row that is not `works`: [cause, id] from the cause names in docs/limitations.md.
+// The first matching rule wins; a row no rule explains fails the generator, so a new status
+// never ships without a cause.
+/** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
+const CAUSES = [
+  [(c, r, note) => /^Transforms /u.test(note), "ENGINE", "SYTUI_LIMIT_ENGINE_TRANSFORM"],
+  [(c, r, note) => /^Motion /u.test(note), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_KITTY_MOTION"],
+  [(c) => /^print:|^\[mask-type:/u.test(c), "HARD", "SYTUI_LIMIT_NO_TERMINAL_FEATURE"],
+  [(c, r) => r === "cell" && /^(?:blur|backdrop-blur)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_FILTER"],
+  [(c, r) => r === "cell" && /^(?:mix-blend|isolate)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_BLEND"],
+  [(c, r) => r === "cell" && /^text-shadow/u.test(c), "HARD", "SYTUI_LIMIT_CELL_SHADOW_TEXT"],
+  [(c, r) => r === "cell" && /^bg-\[url/u.test(c), "HARD", "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND"],
+  [
+    (c, r) => r === "cell" && /^(?:\*\*:)?text-|^font-|^tracking-|^leading-/u.test(c),
+    "DESIGN",
+    "SYTUI_LIMIT_CELL_TEXT_STYLE",
+  ],
+  [
+    (c) => /^(?:tracking-|leading-|text-\[length:)/u.test(c),
+    "ENGINE",
+    "SYTUI_LIMIT_ENGINE_TEXT_STYLE",
+  ],
+  [(c) => /^starting:/u.test(c), "ENGINE", "SYTUI_LIMIT_ENGINE_MOTION_STARTING"],
+  [
+    (c) => /^(?:mix-blend|isolate|blur|backdrop-blur|bg-\[url)/u.test(c),
+    "ENGINE",
+    "SYTUI_LIMIT_ENGINE_EFFECTS",
+  ],
+  [
+    (c) => /^(?:rotate|skew|origin|perspective|transform)/u.test(c),
+    "ENGINE",
+    "SYTUI_LIMIT_ENGINE_TRANSFORM",
+  ],
+  [(c) => /^(?:fill|accent|caret)-/u.test(c), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"],
+  [(c, r, note, state) => state === "partial", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_STATE_PROBE"],
+];
+
+/** `Cause id` of a non-`works` row on one route, or "" for `works`. */
+export function causeOf(className, route, state, note) {
+  if (state === "works") return "";
+  const rule = CAUSES.find(([matches]) => matches(className, route, note, state));
+  if (rule === undefined) {
+    throw new Error(`no cause for ${className} on the ${route} route (${state}): add a rule`);
+  }
+  return `${rule[1]} \`${rule[2]}\``;
+}
+
 /** One row per inventory entry: the state on each route and what the notes say about it. */
 export function supportRows(rows, cellVerdicts, kittyVerdicts) {
   return rows.map(({ category, className, exclusion, kittyExclusion }) => {
@@ -42,7 +89,15 @@ export function supportRows(rows, cellVerdicts, kittyVerdicts) {
       cellNote === kittyNote
         ? [cellNote]
         : [cellNote && `Cell: ${cellNote}`, kittyNote && `Kitty: ${kittyNote}`];
-    return { category, className, cell, kitty, note: notes.filter(Boolean).join(" ") };
+    const causes = [
+      ["Cell", causeOf(className, "cell", cell, cellNote)],
+      ["Kitty", causeOf(className, "kitty", kitty, kittyNote)],
+    ].filter(([, cause]) => cause !== "");
+    const cause =
+      causes.length === 2 && causes[0][1] === causes[1][1]
+        ? causes[0][1]
+        : causes.map(([route, text]) => `${route}: ${text}`).join("; ");
+    return { category, className, cell, kitty, cause, note: notes.filter(Boolean).join(" ") };
   });
 }
 
@@ -74,9 +129,20 @@ export function renderSupport(rows) {
     "- `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.",
     "- `not probed`: the route does not measure the row; the note says why.",
     "- `n/a`: no terminal has the feature.",
+    "- `approximate`: reserved for a row the probe can show is drawn with a visible stand-in (for",
+    "  example a blur drawn as a flat tint). The probe detects a change, not its fidelity, so no row",
+    "  carries it yet and a `works` row may be approximate.",
     "",
-    "The probe detects a change, not its fidelity: it cannot tell an exact rendering from an",
-    "approximated one (rounded corners drawn with cell glyphs count as `works`).",
+    "Every row that is not `works` names its cause, from the cause names on the",
+    "[Limitations](limitations.md) page, and the `SYTUI_LIMIT_*` id that page, the probe and",
+    "development-mode warnings share:",
+    "",
+    "- `HARD`: the cell route cannot do it, or no terminal has the feature.",
+    "- `DESIGN`: a deliberate choice.",
+    "- `ENGINE`: possible on the Kitty route, not built yet.",
+    "- `UNKNOWN`: the probe cannot measure it, so no claim is made.",
+    "",
+    "A row that sits in a status without a cause fails the generator.",
     "",
     `- Cell route: ${totals("cell")}.`,
     `- Kitty route: ${totals("kitty")}.`,
@@ -86,12 +152,12 @@ export function renderSupport(rows) {
     lines.push(
       `## ${category}`,
       "",
-      "| Utility | Cell route | Kitty route | Note |",
-      "| --- | --- | --- | --- |",
+      "| Utility | Cell route | Kitty route | Cause | Note |",
+      "| --- | --- | --- | --- | --- |",
     );
     for (const row of rows.filter((candidate) => candidate.category === category)) {
       const utility = row.className.replaceAll("|", "\\|");
-      lines.push(`| \`${utility}\` | ${row.cell} | ${row.kitty} | ${row.note} |`);
+      lines.push(`| \`${utility}\` | ${row.cell} | ${row.kitty} | ${row.cause} | ${row.note} |`);
     }
     lines.push("");
   }

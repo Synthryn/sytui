@@ -18,6 +18,9 @@ per route.
 - [Getting started](getting-started.md): install, a first app, tests.
 - Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
   [migration guide](guides/migration-guide.md).
+- [Platforms](platforms.md): which platforms and terminals have been built, tested and recorded.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
+- [Advanced options](guides/api.md#advanced-options): route knobs, SSH session hosting and
+  custom surfaces. Getting started never needs them.
 - The showcase is the live component documentation: from a checkout, `npm run showcase`.
 - [Development](development.md), [architecture](architecture.md), [release](release.md).

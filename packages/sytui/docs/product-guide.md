@@ -256,6 +256,7 @@ await run(
 Set `loading` or `error` on an `Image` to show its pending and failed states.
 GIF, WebP and payloads above the wire limit are refused with a clear error, and
 a source that fails to decode degrades to the same fallback. Force a backend
+(an [advanced option](./api.md#route-and-rendering-knobs); `auto` is right for most apps)
 with the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`) in
 `sytui.config.ts` or `run`'s options; `auto` detects the terminal. A `Chart`
 (`label`, `points` or `series`, `width`) is one plot: pixels on a graphics
