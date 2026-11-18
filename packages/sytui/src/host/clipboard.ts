@@ -416,7 +416,7 @@ function encodeRoutePayload(route: RouteEvidence, payload: readonly number[]): U
 }
 
 function boundedUtf8(text: string, maxBytes: number): Uint8Array {
-  if (!isWellFormedUtf16(text)) {
+  if (!text.isWellFormed()) {
     throw new RouteClipboardError("SYTUI_CLIPBOARD_PAYLOAD_INVALID");
   }
   const bytes = TEXT_ENCODER.encode(text);
@@ -437,20 +437,6 @@ function base64(bytes: Uint8Array): string {
     output += third === undefined ? "=" : BASE64[value & 0x3f];
   }
   return output;
-}
-
-function isWellFormedUtf16(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const codeUnit = text.charCodeAt(index);
-    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-      const next = text.charCodeAt(index + 1);
-      if (!Number.isFinite(next) || next < 0xdc00 || next > 0xdfff) return false;
-      index += 1;
-    } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function isPromiseLike<Value>(value: unknown): value is PromiseLike<Value> {

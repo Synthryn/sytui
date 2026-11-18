@@ -573,7 +573,7 @@ function canonicalHashValidationError(message: string, cause?: unknown): TypeErr
   return new TypeError(message, { cause });
 }
 
-function compareUtf16(left: string, right: string): number {
+export function compareUtf16(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;

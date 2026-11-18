@@ -15,7 +15,6 @@ import {
 import type { TextInputHistory, TextHistory } from "./text-input-history.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 
 export interface TextInputEditContext {
   readonly snapshot: TextInputSnapshot;
@@ -54,7 +53,7 @@ export function setTextInputValue(
   if (value.length > context.snapshot.maxLength) {
     return failure(invalidInput("input.set-value", String(value.length), "text within maxLength"));
   }
-  if (!isWellFormedUtf16(value)) {
+  if (!value.isWellFormed()) {
     return failure(
       invalidInput("input.set-value", "malformed UTF-16 text", "well-formed UTF-16 text"),
     );
@@ -238,7 +237,7 @@ export function insertTextInput(
 ): ControllerResult<TextInputSnapshot> {
   if (typeof text !== "string") return failure(invalidInput(operation, typeof text, "text"));
   if (text.length === 0) return success(context.snapshot);
-  if (!isWellFormedUtf16(text)) {
+  if (!text.isWellFormed()) {
     return failure(invalidInput(operation, "malformed UTF-16 text", "well-formed UTF-16 text"));
   }
   const { selectionStart, selectionEnd, value } = context.snapshot;

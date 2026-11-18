@@ -6,6 +6,7 @@ import {
   type ContractErrorCode,
   type ContractResult,
 } from "./errors.ts";
+import { compareUtf16 } from "./canonical-hash.ts";
 import { markStableJson, stableJsonStats } from "./json-stable.ts";
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
@@ -802,12 +803,6 @@ function isJsonBoundaryFault(value: unknown): value is JsonBoundaryFault {
 
 function isWeakKey(value: unknown): value is object {
   return (typeof value === "object" && value !== null) || typeof value === "function";
-}
-
-function compareUtf16(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
 
 function sortedUtf16Keys(value: JsonObject): readonly string[] {

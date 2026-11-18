@@ -191,7 +191,7 @@ export function sanitizeClipboardText(
   maxBytes: number,
   operation: ClipboardError["operation"],
 ): ClipboardResult<ClipboardTextSanitization> {
-  if (!isWellFormedUtf16(text)) {
+  if (!text.isWellFormed()) {
     return clipboardFailure(
       "clipboard-invalid-input",
       operation,
@@ -286,20 +286,6 @@ function boundedUtf8Bytes(text: string, limit: number): number | undefined {
     if (bytes > limit) return undefined;
   }
   return bytes;
-}
-
-function isWellFormedUtf16(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const codeUnit = text.charCodeAt(index);
-    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-      const next = text.charCodeAt(index + 1);
-      if (!Number.isFinite(next) || next < 0xdc00 || next > 0xdfff) return false;
-      index += 1;
-    } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function isUnsafeControl(codePoint: number): boolean {

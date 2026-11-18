@@ -56,20 +56,6 @@ export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[])
   return expected.size === fields.length && keys.every((key) => expected.has(key));
 }
 
-function canonicalValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalValue);
-  if (!isRecord(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([key, entry]) => [key, canonicalValue(entry)]),
-  );
-}
-
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(canonicalValue(value)) ?? "";
-}
-
 export function validDigest(value: unknown): value is string {
   return typeof value === "string" && SHA256_PATTERN.test(value);
 }

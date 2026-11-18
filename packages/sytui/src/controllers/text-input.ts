@@ -30,7 +30,6 @@ import {
 import {
   isDelete,
   isMovement,
-  isWellFormedUtf16,
   textCommand,
   type DeleteKind,
   type MovementKind,
@@ -219,7 +218,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       options.wrap === undefined ? multiline : textInputBooleanOption(options.wrap, "wrap");
     if (typeof value !== "string") throw new ControllerInputError("initial text must be a string");
     if (value.length > maxLength) throw new ControllerInputError("initial text exceeds maxLength");
-    if (!isWellFormedUtf16(value)) {
+    if (!value.isWellFormed()) {
       throw new ControllerInputError("initial text must be well-formed UTF-16 text");
     }
     const cursor = value.length;

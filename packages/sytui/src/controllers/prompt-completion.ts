@@ -10,7 +10,6 @@ import {
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 
 const MAX_PROMPT_COMPLETION_CANDIDATES = 512;
 const MAX_PROMPT_COMPLETION_QUERY_LENGTH = 4_096;
@@ -454,7 +453,7 @@ function normalizeItems(items: unknown, maxItems: number): readonly PromptComple
       typeof id !== "string" ||
       id.length === 0 ||
       id.length > MAX_PROMPT_COMPLETION_ID_LENGTH ||
-      !isWellFormedUtf16(id) ||
+      !id.isWellFormed() ||
       seen.has(id)
     ) {
       throw new ControllerInputError("completion candidate IDs must be bounded and unique");
@@ -463,7 +462,7 @@ function normalizeItems(items: unknown, maxItems: number): readonly PromptComple
       typeof label !== "string" ||
       label.length === 0 ||
       label.length > MAX_PROMPT_COMPLETION_LABEL_LENGTH ||
-      !isWellFormedUtf16(label)
+      !label.isWellFormed()
     ) {
       throw new ControllerInputError("completion candidate labels must be bounded text");
     }
@@ -471,7 +470,7 @@ function normalizeItems(items: unknown, maxItems: number): readonly PromptComple
       insertText !== undefined &&
       (typeof insertText !== "string" ||
         insertText.length > MAX_PROMPT_COMPLETION_INSERT_LENGTH ||
-        !isWellFormedUtf16(insertText))
+        !insertText.isWellFormed())
     ) {
       throw new ControllerInputError("completion insert text must be bounded text");
     }
@@ -479,7 +478,7 @@ function normalizeItems(items: unknown, maxItems: number): readonly PromptComple
       detail !== undefined &&
       (typeof detail !== "string" ||
         detail.length > MAX_PROMPT_COMPLETION_DETAIL_LENGTH ||
-        !isWellFormedUtf16(detail))
+        !detail.isWellFormed())
     ) {
       throw new ControllerInputError("completion details must be bounded text");
     }

@@ -10,7 +10,6 @@ import {
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 import { type TextInputController, type TextInputSnapshot } from "./text-input.ts";
 import {
   MAX_EDITOR_REPLACEMENT_LENGTH,
@@ -543,7 +542,7 @@ function validateEditorTextResult(value: string, operation: string): ControllerR
       ),
     );
   }
-  if (!isWellFormedUtf16(value)) {
+  if (!value.isWellFormed()) {
     return failure(invalidInput(operation, "malformed UTF-16 text", "well-formed UTF-16 text"));
   }
   return success(value);
@@ -569,7 +568,7 @@ function validateSearchQueryResult(value: string, operation: string): Controller
       ),
     );
   }
-  if (!isWellFormedUtf16(value)) {
+  if (!value.isWellFormed()) {
     return failure(invalidInput(operation, "malformed UTF-16 text", "well-formed UTF-16 text"));
   }
   return success(value);
@@ -588,7 +587,7 @@ function validateReplacementResult(value: string, operation: string): Controller
       ),
     );
   }
-  if (!isWellFormedUtf16(value)) {
+  if (!value.isWellFormed()) {
     return failure(invalidInput(operation, "malformed UTF-16 text", "well-formed UTF-16 text"));
   }
   return success(value);

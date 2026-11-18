@@ -1,5 +1,4 @@
 import { cursorBoundary, graphemeBoundaries } from "./text-input-graphemes.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 import {
   failure,
   invalidInput,
@@ -54,7 +53,7 @@ export function validateCompositionCursor(
   if (typeof text !== "string") {
     return failure(invalidInput(operation, typeof text, "text"));
   }
-  if (!isWellFormedUtf16(text) || text.length > MAX_TEXT_INPUT_COMPOSITION_LENGTH) {
+  if (!text.isWellFormed() || text.length > MAX_TEXT_INPUT_COMPOSITION_LENGTH) {
     return failure(
       invalidInput(
         operation,

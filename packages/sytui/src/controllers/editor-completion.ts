@@ -12,7 +12,6 @@ import {
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 import { type TextInputController, type TextInputSnapshot } from "./text-input.ts";
 import {
   MAX_EDITOR_COMPLETION_DETAIL_LENGTH,
@@ -339,7 +338,7 @@ function normalizeCompletionItems(
     if (item.detail !== undefined && item.detail.length > MAX_EDITOR_COMPLETION_DETAIL_LENGTH) {
       throw new ControllerInputError("completion details must be bounded");
     }
-    if (item.insertText !== undefined && !isWellFormedUtf16(item.insertText)) {
+    if (item.insertText !== undefined && !item.insertText.isWellFormed()) {
       throw new ControllerInputError("completion insert text must be well-formed UTF-16");
     }
     if (item.disabled !== undefined && typeof item.disabled !== "boolean") {

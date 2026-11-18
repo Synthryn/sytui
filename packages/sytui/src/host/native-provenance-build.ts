@@ -1,4 +1,5 @@
 import type { NativeArtifactCell } from "./native-artifact.ts";
+import { canonicalJson } from "./native-provenance-release.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import {
   GNU_LINKER_CONFIGURATIONS,
@@ -9,7 +10,6 @@ import {
   PROVENANCE_SOURCE_FIELDS,
   PROVENANCE_SOURCE_PATHS,
   buildProfileIsSupported,
-  canonicalJson,
   fail,
   hasExactKeys,
   isRecord,

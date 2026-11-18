@@ -10,7 +10,6 @@ import {
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
-import { isWellFormedUtf16 } from "./text-input-commands.ts";
 
 const MAX_PROMPT_HISTORY_ENTRIES = 256;
 const MAX_PROMPT_HISTORY_STASHES = 64;
@@ -420,7 +419,7 @@ function normalizeInitialValues(values: unknown, limit: number): readonly string
 }
 
 function normalizeValue(value: unknown, operation: string): ControllerResult<string> {
-  if (typeof value !== "string" || value.length === 0 || !isWellFormedUtf16(value)) {
+  if (typeof value !== "string" || value.length === 0 || !value.isWellFormed()) {
     return failure(
       invalidInput(
         operation,

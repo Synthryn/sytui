@@ -31,7 +31,7 @@ export function adaptInputTextCompositionFields(
   if (resolvedComposition !== undefined) {
     const compositionText = resolvedPreedit ?? text;
     if (
-      !isWellFormedUtf16(compositionText) ||
+      !compositionText.isWellFormed() ||
       (resolvedCursor !== undefined && !validCompositionOffset(compositionText, resolvedCursor)) ||
       (resolvedSelectionStart !== undefined &&
         !validCompositionOffset(compositionText, resolvedSelectionStart)) ||
@@ -68,21 +68,6 @@ function validCompositionOffset(value: string, offset: number): boolean {
   const previous = value.charCodeAt(offset - 1);
   const current = value.charCodeAt(offset);
   return !(previous >= 0xd800 && previous <= 0xdbff && current >= 0xdc00 && current <= 0xdfff);
-}
-
-function isWellFormedUtf16(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-      if (index + 1 >= value.length) return false;
-      const next = value.charCodeAt(index + 1);
-      if (next < 0xdc00 || next > 0xdfff) return false;
-      index += 1;
-    } else if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function optionalField(record: Record<string, unknown>, key: string): unknown {

@@ -633,7 +633,7 @@ function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpa
   let byText = spanTextFacts.get(profile);
   const known = byText?.get(text);
   if (known !== undefined) return known;
-  if (!isWellFormedUtf16(text)) return null;
+  if (!text.isWellFormed()) return null;
   // The engine decides how wide a span is. Measuring it again here with the runtime's own
   // grapheme rules disagreed on unusual sequences and turned a valid frame into a fatal error.
   const facts = Object.freeze({ bytes: utf8ByteLength(text) });
@@ -649,19 +649,6 @@ function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpa
   byText.set(text, facts);
   spanTextFactCodeUnits += text.length;
   return facts;
-}
-
-function isWellFormedUtf16(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit < 0xd800 || codeUnit > 0xdfff) continue;
-    if (codeUnit > 0xdbff) return false;
-    const next = value.charCodeAt(index + 1);
-    // charCodeAt past the end is NaN, which a negated range test also rejects.
-    if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
-    index += 1;
-  }
-  return true;
 }
 
 function utf8ByteLength(value: string): number {

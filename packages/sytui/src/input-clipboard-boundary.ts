@@ -7,7 +7,6 @@ import {
   type ClipboardWriteReceipt,
 } from "./controllers/index.ts";
 import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./errors.ts";
-import { isWellFormedUtf16 } from "./input-text-utils.ts";
 
 const MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH = 65_536;
 const MAX_PUBLIC_CLIPBOARD_ERROR_TEXT_LENGTH = 256;
@@ -46,7 +45,7 @@ export type ValidatedClipboardResult<Value> =
 const MISSING_PUBLIC_CLIPBOARD_FIELD = Symbol("missing public clipboard field");
 
 export function isBoundedClipboardText(value: string): boolean {
-  return value.length <= MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH && isWellFormedUtf16(value);
+  return value.length <= MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH && value.isWellFormed();
 }
 
 export function validatePublicClipboardCapability(
@@ -257,7 +256,7 @@ function isSafeClipboardBoundaryText(value: unknown): value is string {
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= MAX_PUBLIC_CLIPBOARD_ERROR_TEXT_LENGTH &&
-    isWellFormedUtf16(value) &&
+    value.isWellFormed() &&
     !hasUnsafeClipboardControl(value)
   );
 }

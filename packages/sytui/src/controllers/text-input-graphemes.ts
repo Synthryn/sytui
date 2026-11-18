@@ -29,7 +29,7 @@ export interface GraphemeSegment {
 
 /** Segment caller text at runtime grapheme boundaries without terminal geometry. */
 export function graphemeSegments(value: string): readonly GraphemeSegment[] {
-  if (!isWellFormedUtf16(value)) throw new RangeError("text contains malformed UTF-16");
+  if (!value.isWellFormed()) throw new RangeError("text contains malformed UTF-16");
   return Object.freeze(
     [...graphemeSegmenter.segment(value)].map((segment) =>
       Object.freeze({
@@ -60,7 +60,7 @@ function calculateMetrics(
       widths: Object.freeze(Array<number>(value.length).fill(1)),
     });
   }
-  if (!allowMalformed && !isWellFormedUtf16(value)) {
+  if (!allowMalformed && !value.isWellFormed()) {
     throw new ControllerInputError("text could not be segmented into grapheme boundaries");
   }
   const boundaries = [0];
@@ -79,18 +79,6 @@ function calculateMetrics(
     boundaries: Object.freeze(boundaries),
     widths: Object.freeze(widths),
   });
-}
-
-function isWellFormedUtf16(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit < 0xd800 || codeUnit > 0xdfff) continue;
-    if (codeUnit > 0xdbff) return false;
-    const next = value.charCodeAt(index + 1);
-    if (next < 0xdc00 || next > 0xdfff) return false;
-    index += 1;
-  }
-  return true;
 }
 
 export function graphemeBoundaries(value: string): readonly number[] {
