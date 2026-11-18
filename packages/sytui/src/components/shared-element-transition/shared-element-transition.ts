@@ -1,4 +1,4 @@
-import { createContext, createElement, useRef, type ReactElement, type ReactNode } from "react";
+import { createContext, createElement, useState, type ReactElement, type ReactNode } from "react";
 import type { DirectRect } from "../../react/index.ts";
 
 /** Where the `SharedElement`s of one transition scope were when they left, by name. */
@@ -21,7 +21,6 @@ export interface SharedElementTransitionProps {
  * element of its own.
  */
 export function SharedElementTransition(props: SharedElementTransitionProps): ReactElement {
-  const store = useRef<SharedElementStore | null>(null);
-  store.current ??= { departed: new Map(), placed: new Map() };
-  return createElement(SharedElementContext.Provider, { value: store.current }, props.children);
+  const [store] = useState<SharedElementStore>(() => ({ departed: new Map(), placed: new Map() }));
+  return createElement(SharedElementContext.Provider, { value: store }, props.children);
 }

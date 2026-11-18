@@ -54,7 +54,7 @@ function strings(keys: Set<string | number>): Set<string> {
 
 /** Groups `ToggleButton`s and owns their selection (React Stately `useToggleGroupState`). */
 export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ToggleButtonGroupContext);
+  const [merged, ref] = useContextProps(props, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";
   const { direction } = useLocale();
   const state = useToggleGroupState(

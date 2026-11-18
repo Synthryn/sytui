@@ -163,10 +163,10 @@ function CodeBlock({
   const [expanded, setExpanded] = useState(false);
   const copied = status.startsWith("Copied");
   useEffect(() => {
-    if (!copied) return undefined;
+    if (!status.startsWith("Copied")) return undefined;
     const timer = setTimeout(() => setStatus(""), COPIED_FOR_MS);
     return () => clearTimeout(timer);
-  }, [copied, status]);
+  }, [status]);
   const copy = (): void => {
     if (clipboard === undefined) {
       setStatus("Copy needs a terminal with clipboard access");

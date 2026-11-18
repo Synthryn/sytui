@@ -1,5 +1,5 @@
 import { FORM_STACK } from "../shared/spacing.ts";
-import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
+import { createElement, useMemo, useState, type ReactElement, type Ref } from "react";
 import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
 import type { DirectHandle } from "../../react/index.ts";
 import {
@@ -64,11 +64,11 @@ const FORM_CLASS_NAME = FORM_STACK;
  * blocks the submit, calls `onInvalid` and takes focus.
  */
 export function Form(props: FormProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, FormContext);
+  const [merged, ref] = useContextProps(props, FormContext);
   const { validationBehavior = "native", validationErrors } = merged;
-  const fields = useRef(new Set<FormField>());
+  const [fields] = useState(() => new Set<FormField>());
   const submit = useEvent((): void => {
-    const all = [...fields.current];
+    const all = [...fields];
     const results = all.map((field) => ({ field, ...field.commit() }));
     const invalid = results.filter(
       (result) => result.isInvalid && result.field.validationBehavior === "native",
@@ -89,22 +89,22 @@ export function Form(props: FormProps): ReactElement {
     merged.onSubmit?.({ type: "submit", data });
   });
   const reset = useEvent((): void => {
-    for (const field of fields.current) field.reset();
+    for (const field of fields) field.reset();
     merged.onReset?.({ type: "reset" });
   });
   const state = useMemo<FormStateValue>(
     () => ({
       validationBehavior,
       register: (field) => {
-        fields.current.add(field);
+        fields.add(field);
         return () => {
-          fields.current.delete(field);
+          fields.delete(field);
         };
       },
       submit: () => submit(),
       reset: () => reset(),
     }),
-    [validationBehavior, submit, reset],
+    [validationBehavior, fields, submit, reset],
   );
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: FORM_CLASS_NAME });
   return createElement(

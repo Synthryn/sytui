@@ -1,4 +1,4 @@
-import { useMemo, useRef, type Ref, type RefObject } from "react";
+import { useMemo, useState, type Ref, type RefObject } from "react";
 import type { Key, TableState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../shared/collections/index.ts";
 import { useLocale } from "../shared/i18n.ts";
 import type { ListBehaviorProps } from "../shared/list-collection.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useEvent, useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { TableKeyboardDelegate, rowsOnly } from "./table-collection.ts";
 
 export interface TableBehaviorOptions extends ListBehaviorProps {
@@ -42,12 +42,13 @@ export function useTableBehavior<Item extends object>(
 ): TableBehavior {
   const { direction } = useLocale();
   const collator = useCollator();
-  const root = useRef<DirectHandle | null>(null);
-  const handles = useRef(new Map<Key, DirectHandle>());
-  const callbacks = useRef(new Map<Key, Ref<DirectHandle>>());
+  const root = useHandleRef();
+  const [handles] = useState(() => new Map<Key, DirectHandle>());
+  const [callbacks] = useState(() => new Map<Key, Ref<DirectHandle>>());
   const external = options.ref;
-  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, external), [external]);
-  const measured = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const pageSize = useEvent(() => Math.max(1, root.current?.getRect()?.height ?? 1));
+  const rootRef = useMergedRefs<DirectHandle>(root, external);
+  const measured = useMemo(() => itemLayoutOf(handles, root), [handles, root]);
   const itemLayout = options.itemLayout ?? measured;
   const delegate = useMemo(
     () =>
@@ -58,7 +59,7 @@ export function useTableBehavior<Item extends object>(
         collator,
         direction,
         itemLayout,
-        getPageSize: () => Math.max(1, root.current?.getRect()?.height ?? 1),
+        getPageSize: pageSize,
       }),
     [
       state.collection,
@@ -67,6 +68,7 @@ export function useTableBehavior<Item extends object>(
       collator,
       direction,
       itemLayout,
+      pageSize,
     ],
   );
   const { collectionProps, tabStopKey } = useSelectableCollection({
@@ -81,18 +83,18 @@ export function useTableBehavior<Item extends object>(
     direction,
   });
   const rowRef = (key: Key): Ref<DirectHandle> => {
-    const known = callbacks.current.get(key);
+    const known = callbacks.get(key);
     if (known !== undefined) return known;
     const callback = (handle: DirectHandle | null): void => {
       if (handle === null) {
-        handles.current.delete(key);
-        callbacks.current.delete(key);
+        handles.delete(key);
+        callbacks.delete(key);
       } else {
-        handles.current.set(key, handle);
+        handles.set(key, handle);
       }
     };
-    callbacks.current.set(key, callback);
+    callbacks.set(key, callback);
     return callback;
   };
-  return { collectionProps, tabStopKey, rootRef, root, rows: handles.current, rowRef };
+  return { collectionProps, tabStopKey, rootRef, root, rows: handles, rowRef };
 }

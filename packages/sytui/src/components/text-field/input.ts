@@ -170,7 +170,7 @@ export function useInputElement(
 
 /** A single-line text input. Inside a `TextField` or `SearchField` it takes its value, validation and naming from the field. */
 export function Input(props: InputProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, InputContext);
+  const [merged, ref] = useContextProps(props, InputContext);
   const size = useFieldSize(merged.size);
   const defaultClassName = useContext(FieldGroupContext)
     ? `${GROUPED_INPUT} ${GROUPED_SIZE_CLASS_NAMES[size]}`

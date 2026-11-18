@@ -79,7 +79,7 @@ const BACKWARD_KEYS: ReadonlySet<string> = new Set(["arrowup", "arrowleft", "up"
 /** One choice of a `RadioGroup`; Space or a click selects it, the arrow keys move between radios. */
 export function Radio(props: RadioProps): ReactElement {
   const hit = useHitTarget();
-  const [merged, ref] = useContextProps(props, props.ref, RadioContext);
+  const [merged, ref] = useContextProps(props, RadioContext);
   const state = useContext(RadioGroupStateContext);
   const roving = useContext(RadioRovingContext);
   const rtl = useLocale().direction === "rtl";

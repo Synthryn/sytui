@@ -13,7 +13,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, provide, useContextProps } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefProp } from "../shared/utils.ts";
 
 const MODAL_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
 
@@ -37,9 +37,10 @@ function ModalSurface(props: ModalProps): ReactElement {
     values,
     defaultClassName: MODAL_CLASS_NAME,
   });
+  const ref = useMergedRefProp(surface, props);
   return createElement(
     "div",
-    toIntrinsicProps({ ...resolved, ref: mergeRefs(surface ?? undefined, props.ref) }),
+    toIntrinsicProps({ ...resolved, ref }),
     createElement(Provider, { values: [provide(ModalSurfaceContext, null)] }, children),
   );
 }
@@ -49,7 +50,7 @@ function ModalSurface(props: ModalProps): ReactElement {
  * own overlay and takes the same open and dismiss props.
  */
 export function Modal(props: ModalProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ModalContext);
+  const [merged, ref] = useContextProps(props, ModalContext);
   const inside = useContext(ModalSurfaceContext) !== null;
   const content = createElement(ModalSurface, omitUndefined({ ...merged, ref }));
   if (inside) return content;

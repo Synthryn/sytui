@@ -5,7 +5,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  type MutableRefObject,
+  useState,
   type ReactElement,
   type Ref,
 } from "react";
@@ -23,7 +23,7 @@ import {
 } from "../shared/props-render.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { mergeRefs, useEvent, useContentStable } from "../shared/utils.ts";
+import { useMergedRefProp, useEvent, useContentStable } from "../shared/utils.ts";
 import { LabelContext } from "../label/label.ts";
 
 export type SliderOrientation = "horizontal" | "vertical";
@@ -82,7 +82,7 @@ interface SliderParts {
   /** A horizontal slider in a right-to-left locale runs from the right edge. */
   mirrored: boolean;
   fieldProps: FieldResult["fieldProps"];
-  thumbs: MutableRefObject<Map<number, DirectHandle>>;
+  thumbs: Map<number, DirectHandle>;
   /** A track painted by its own gradient: this utility class is appended and the fill is not drawn. */
   paint?: string;
   /** The accessible value text of a thumb, instead of the formatted number. */
@@ -99,7 +99,7 @@ function useParts(part: string): SliderParts {
 
 /** A value or a range chosen by dragging or stepping thumbs along a track. */
 export function Slider(props: SliderProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, SliderContext);
+  const [merged, ref] = useContextProps(props, SliderContext);
   const { isDisabled = false, orientation = "horizontal" } = merged;
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
@@ -152,7 +152,7 @@ export function SliderFrame(options: {
     "aria-labelledby": merged["aria-labelledby"],
     "aria-describedby": merged["aria-describedby"],
   });
-  const thumbs = useRef(new Map<number, DirectHandle>());
+  const [thumbs] = useState(() => new Map<number, DirectHandle>());
   const values: SliderRenderProps = { orientation, isDisabled };
   const resolved = useRenderProps({
     ...merged,
@@ -238,7 +238,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
   const horizontal = orientation === "horizontal";
   const handle = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(handle, props.ref), [props.ref]);
+  const ref = useMergedRefProp<DirectHandle>(handle, props);
   const dragging = useRef<number | null>(null);
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
@@ -272,7 +272,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     if (index === -1) return;
     dragging.current = index;
     state.setThumbDragging(index, true);
-    thumbs.current.get(index)?.focus();
+    thumbs.get(index)?.focus();
     // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
     const percentOf = state.getThumbPercent(index);
     const along = horizontal !== mirrored ? percentOf : 1 - percentOf;
@@ -403,10 +403,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     }
     event.continuePropagation();
   };
-  const external = useMemo(
-    () => mergeRefs<DirectHandle>(index === 0 ? fieldProps.ref : undefined, props.ref),
-    [index, fieldProps.ref, props.ref],
-  );
+  const external = useMergedRefProp<DirectHandle>(index === 0 ? fieldProps.ref : undefined, props);
   const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
     isDisabled,
     onKeyDown,
@@ -417,11 +414,10 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ref: external,
   });
   useLayoutEffect(() => {
-    const registry = thumbs.current;
     const current = handle.current;
-    if (current !== null) registry.set(index, current);
+    if (current !== null) thumbs.set(index, current);
     return () => {
-      registry.delete(index);
+      thumbs.delete(index);
     };
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });

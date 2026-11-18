@@ -110,6 +110,6 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
     form,
     commit,
     onBlur,
-    submitOnEnter: (event) => submitOnEnter(event) === true,
+    submitOnEnter: (event) => submitOnEnter(event),
   };
 }

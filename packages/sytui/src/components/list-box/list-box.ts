@@ -7,7 +7,6 @@ import {
   Fragment,
   useContext,
   useId,
-  useMemo,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -45,7 +44,7 @@ import {
   Provider,
   useContextProps,
 } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   VirtualRows,
   cellHeight,
@@ -328,7 +327,7 @@ function WindowedListBox<T>(props: ListBoxViewProps<T>): ReactElement {
   const virtual = useWindowedList(props.state);
   const { forwardedRef } = props;
   const { ref } = virtual.scrollProps;
-  const merged = useMemo(() => mergeRefs<DirectHandle>(forwardedRef, ref), [forwardedRef, ref]);
+  const merged = useMergedRefs<DirectHandle>(forwardedRef, ref);
   return createElement(ListBoxBody<T>, { ...props, forwardedRef: merged, virtual });
 }
 
@@ -355,7 +354,7 @@ function OwnedListBox<T>(props: {
  * focus; Space or a press selects per `selectionMode` and `selectionBehavior`.
  */
 export function ListBox<T = object>(props: ListBoxProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ListBoxContext);
+  const [merged, ref] = useContextProps(props, ListBoxContext);
   const external = useContext(ListStateContext);
   if (external !== null) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the provider's list holds the items of this list

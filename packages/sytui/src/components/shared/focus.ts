@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Ref, useEffectEvent } from "react";
+import { useLayoutEffect, useRef, useState, type Ref, useEffectEvent } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
-import { mergeRefs, useEvent } from "./utils.ts";
+import { useMergedRefs, useEvent } from "./utils.ts";
 
 export interface UseFocusRingProps {
   isDisabled?: boolean;
@@ -79,7 +79,7 @@ export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const { focusProps, isFocused, isFocusVisible } = useFocusRing(props);
   const { keyboardProps } = useKeyboard(props);
   const external = props.ref;
-  const ref = useMemo(() => mergeRefs<DirectHandle>(handle, external), [external]);
+  const ref = useMergedRefs<DirectHandle>(handle, external);
   const focusOnMount = useEffectEvent(() => {
     if (autoFocus && !isDisabled) handle.current?.focus();
   });

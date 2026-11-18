@@ -1,7 +1,6 @@
-import { createElement, useId, useRef, type ReactElement, type ReactNode } from "react";
+import { createElement, useId, type ReactElement, type ReactNode } from "react";
 import { useMenuTriggerState } from "react-stately/useMenuTriggerState";
 import type { OverlayTriggerProps } from "react-stately";
-import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
@@ -9,6 +8,7 @@ import type { KeyboardEvent, PressEvent } from "../shared/events.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { MenuContext, type MenuProps } from "./menu.ts";
 import { RootMenuTriggerStateContext } from "./menu-state.ts";
+import { useHandleRef } from "../shared/utils.ts";
 
 export interface MenuTriggerProps extends OverlayTriggerProps {
   /** A `Button`, then the `Popover` holding the `Menu`. */
@@ -23,7 +23,7 @@ export interface MenuTriggerProps extends OverlayTriggerProps {
  */
 export function MenuTrigger(props: MenuTriggerProps): ReactElement {
   const state = useMenuTriggerState(props);
-  const triggerRef = useRef<DirectHandle | null>(null);
+  const triggerRef = useHandleRef();
   const id = useId();
   const triggerProps: ButtonProps & { ref: typeof triggerRef } = {
     id,

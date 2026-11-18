@@ -1,4 +1,4 @@
-import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
+import { createElement, useRef, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
@@ -11,7 +11,7 @@ import {
 } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useEvent, useMergedRefs } from "../shared/utils.ts";
 
 export interface ToolbarRenderProps extends RenderValues {
   orientation: "horizontal" | "vertical";
@@ -48,23 +48,23 @@ const ARROWS = {
  * Tab back in returns to the control that was focused.
  */
 export function Toolbar(props: ToolbarProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ToolbarContext);
+  const [merged, ref] = useContextProps(props, ToolbarContext);
   const orientation = merged.orientation ?? "horizontal";
   const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
-  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const rootRef = useMergedRefs<DirectHandle>(root, ref);
   const focus = useFocusManagerRef(root);
   // The control that held focus when it left the toolbar: Tab comes back to it.
   const last = useRef<DirectHandle | null>(null);
-  const onBlurWithin = (event: StateEvent): void => {
+  const onBlurWithin = useEvent((event: StateEvent): void => {
     last.current = event.target;
-  };
-  const onFocusWithin = (event: StateEvent): void => {
+  });
+  const onFocusWithin = useEvent((event: StateEvent): void => {
     const remembered = last.current;
     // Only a keyboard entry lands on an end control; a click focuses what it hit.
     if (remembered === null || event.focusVisible !== true || event.target === remembered) return;
     focus.focusFirst({ accept: (handle) => handle === remembered });
-  };
+  });
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();

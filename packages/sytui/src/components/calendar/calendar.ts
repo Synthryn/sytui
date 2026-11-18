@@ -39,7 +39,7 @@ export const CalendarStateContext = createContext<CalendarState | null>(null);
  * owns the dates, the locale's calendar system and the paging; the arrow keys move the focused date.
  */
 export function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, CalendarContext);
+  const [merged, ref] = useContextProps(props, CalendarContext);
   const { locale, direction } = useLocale();
   const state = useCalendarState<T>(
     omitUndefined({

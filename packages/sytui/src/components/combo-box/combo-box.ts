@@ -56,7 +56,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs, useDirtyFlag, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useDirtyFlag, useEvent, useHandleRef } from "../shared/utils.ts";
 import { ComboBoxStateContext } from "./combo-box-state.ts";
 
 export interface ComboBoxRenderProps extends RenderValues {
@@ -165,7 +165,7 @@ interface InputInput {
 }
 
 /** The props of the `Input`: the text, the combobox wiring and the keys that drive the popup. */
-function comboBoxInputProps(input: InputInput): InputProps {
+function useComboBoxInputProps(input: InputInput): InputProps {
   const { merged, state, validation, virtual, markDirty, takeDirty, openOnBlur } = input;
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const focusedKey = state.selectionManager.focusedKey;
@@ -282,10 +282,10 @@ function useComboBoxValidation(
       : {}),
   });
   // A choice is what the user commits: its validation shows once the new value has rendered.
-  const commit = useEvent((): void => validation.commitValidation());
-  useEffect(() => {
-    if (takeDirty()) commit();
-  }, [selectedKey, takeDirty, commit]);
+  const commit = useEvent((_choice: Key | null): void => {
+    if (takeDirty()) validation.commitValidation();
+  });
+  useEffect(() => commit(selectedKey), [selectedKey, commit]);
   useFormField(form, {
     name: merged.name,
     validationBehavior: behavior,
@@ -313,7 +313,7 @@ interface ToggleInput {
 }
 
 /** The props of the `Button` that opens and closes the popup. */
-function toggleButtonProps(input: ToggleInput): ButtonProps {
+function useToggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {
     variant: "secondary",
@@ -337,7 +337,7 @@ function usePopup(
   inputRef: { current: DirectHandle | null },
   group: GroupProps,
 ): { popoverProps: PopoverProps; groupProps: GroupProps } {
-  const groupRef = useRef<DirectHandle | null>(null);
+  const groupRef = useHandleRef();
   // The popover anchors to its trigger by id.
   const groupId = useId();
   const anchor = useMemo(
@@ -346,7 +346,7 @@ function usePopup(
         return groupRef.current ?? inputRef.current;
       },
     }),
-    [inputRef],
+    [groupRef, inputRef],
   );
   return {
     groupProps: { ...group, id: groupId, ref: groupRef },
@@ -378,7 +378,7 @@ function usePopup(
  * (`className="flex flex-col overflow-y-auto max-h-20"`): the popup has none, so every row would show.
  */
 export function ComboBox(props: ComboBoxProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ComboBoxContext);
+  const [merged, ref] = useContextProps(props, ComboBoxContext);
   const { locale } = useLocale();
   const listBox = findListBox(merged.children);
   if (listBox === undefined) {
@@ -417,10 +417,10 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
   const inputId = useId();
   const listId = useId();
   const virtual = useMemo(() => createVirtualFocus(listId), [listId]);
-  const inputRef = useRef<DirectHandle | null>(null);
+  const inputRef = useHandleRef();
   const { ref: fieldRef, ...naming } = field.fieldProps;
-  const controlRef = useMemo(() => mergeRefs<DirectHandle>(inputRef, fieldRef), [fieldRef]);
-  const inputProps = comboBoxInputProps({
+  const controlRef = useMergedRefs<DirectHandle>(inputRef, fieldRef);
+  const inputProps = useComboBoxInputProps({
     merged,
     state,
     validation,
@@ -433,7 +433,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     takeDirty,
     openOnBlur,
   });
-  const buttonProps = toggleButtonProps({
+  const buttonProps = useToggleButtonProps({
     state,
     locale,
     inputRef,

@@ -52,7 +52,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useEvent, useMergedRefs, useStableBy } from "../shared/utils.ts";
 import {
   VirtualRows,
   cellHeight,
@@ -146,7 +146,7 @@ const TreeRow = memo(function TreeRow(props: {
   const { direction, locale } = useLocale();
   const itemProps = propsOf<TreeItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
+  const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
   const item = useListItem({
     manager,
     node,
@@ -434,7 +434,7 @@ function WindowedTree<T>(props: TreeViewProps<T>): ReactElement {
   const virtual = useWindowedList(props.state, TreeLayout);
   const { forwardedRef } = props;
   const { ref } = virtual.scrollProps;
-  const merged = useMemo(() => mergeRefs<DirectHandle>(forwardedRef, ref), [forwardedRef, ref]);
+  const merged = useMergedRefs<DirectHandle>(forwardedRef, ref);
   return createElement(TreeBody<T>, { ...props, forwardedRef: merged, virtual });
 }
 
@@ -466,11 +466,8 @@ function OwnedTree<T>(props: {
   } as const;
   const state = useTreeState<T>(omitUndefined(options));
   // The keys are the same until the items are: expanding does not rebuild the nodes, so the walk over every node runs once per source.
-  const checked = useRef<unknown>(null);
-  if (checked.current !== source) {
-    assertUniqueTreeKeys(state.collection);
-    checked.current = source;
-  }
+  const keyed = useStableBy(state.collection, source);
+  useMemo(() => assertUniqueTreeKeys(keyed), [keyed]);
   return createElement(TreeView<T>, {
     props: merged,
     state,
@@ -485,6 +482,6 @@ function OwnedTree<T>(props: {
  * right-to-left locales). Space or a press selects per `selectionMode`.
  */
 export function Tree<T = object>(props: TreeProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TreeContext);
+  const [merged, ref] = useContextProps(props, TreeContext);
   return createElement(OwnedTree<T>, { props: merged, forwardedRef: ref });
 }

@@ -2,7 +2,6 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
-  useMemo,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -33,7 +32,7 @@ import {
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
 
@@ -76,7 +75,7 @@ function TagRow(props: {
   const { direction, locale } = useLocale();
   const tagProps = propsOf<TagProps>(node);
   const row = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
+  const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
   const item = useListItem({
     manager: state.selectionManager,
     node,

@@ -56,7 +56,7 @@ const RADIO_GROUP_CLASS_NAME = Object.freeze({
  * the arrow keys move focus and selection between radios and wrap. Named by its `Label` or `aria-label`.
  */
 export function RadioGroup(props: RadioGroupProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, RadioGroupContext);
+  const [merged, ref] = useContextProps(props, RadioGroupContext);
   const orientation = merged.orientation ?? "vertical";
   const { direction } = useLocale();
   const isDisabled = merged.isDisabled === true;

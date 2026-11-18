@@ -40,7 +40,7 @@ export const RangeCalendarStateContext = createContext<RangeCalendarState | null
 export function RangeCalendar<T extends DateValue = DateValue>(
   props: RangeCalendarProps<T>,
 ): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, RangeCalendarContext);
+  const [merged, ref] = useContextProps(props, RangeCalendarContext);
   const { locale, direction } = useLocale();
   const state = useRangeCalendarState<T>(
     omitUndefined({

@@ -63,7 +63,7 @@ const TOGGLE_BUTTON_CLASS_NAME = `relative flex w-fit shrink-0 rounded-lg ${CONT
 
 /** A button with an on/off state, alone (`isSelected`) or keyed by `id` in a `ToggleButtonGroup`. */
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ToggleButtonContext);
+  const [merged, ref] = useContextProps(props, ToggleButtonContext);
   const group = useContext(ToggleGroupStateContext);
   const own = useToggleState(
     omitUndefined({

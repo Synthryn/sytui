@@ -52,7 +52,7 @@ export const TimeFieldStateContext = createContext<TimeFieldState | null>(null);
  * `FieldError`. The segments are the hour, minute (and second) and, in a 12-hour locale, AM/PM.
  */
 export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TimeFieldContext);
+  const [merged, ref] = useContextProps(props, TimeFieldContext);
   const { locale } = useLocale();
   // Stately validates by `name` (server errors) without declaring it, so the options are not a fresh literal.
   const options = {

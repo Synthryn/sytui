@@ -4,7 +4,6 @@ import {
   createElement,
   useContext,
   useId,
-  useMemo,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -34,7 +33,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useEvent, useHandleRef } from "../shared/utils.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import { MENU_ITEM_CLASS_NAME, type MenuItemRenderProps } from "./menu-item.ts";
@@ -233,8 +232,8 @@ function SubmenuOption(props: OptionProps): ReactElement {
   if (root === null) throw new Error("A SubmenuTrigger needs a MenuTrigger around its Menu");
   const submenu = useSubmenuTriggerState({ triggerKey: props.node.key }, root);
   const id = useId();
-  const anchor = useRef<DirectHandle | null>(null);
-  const itemRef = useMemo(() => mergeRefs<DirectHandle>(anchor, props.itemRef), [props.itemRef]);
+  const anchor = useHandleRef();
+  const itemRef = useMergedRefs<DirectHandle>(anchor, props.itemRef);
   const popover = propsOf<SubmenuItemProps>(props.node).submenu;
   // Non-modal: the root menu's popover dismisses on an outside press, and Escape closes one level.
   const popoverProps: PopoverProps = {
@@ -402,7 +401,6 @@ function OwnedMenu<T>(props: {
 export function Menu<T = object>(props: MenuProps<T>): ReactElement {
   const [merged, ref] = useContextProps<MenuProps<T>, DirectHandle, MenuProps<never>>(
     props,
-    props.ref,
     MenuContext,
   );
   return createElement(OwnedMenu<T>, { props: merged, forwardedRef: ref });

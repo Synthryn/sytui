@@ -165,7 +165,7 @@ export function useFieldRoot(options: {
  * inside it. Enter submits the enclosing `Form`.
  */
 export function TextField(props: TextFieldProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TextFieldContext);
+  const [merged, ref] = useContextProps(props, TextFieldContext);
   const field = useField({ ...merged, ref: undefined });
   const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
   const input = fieldInputProps(merged, state, field);

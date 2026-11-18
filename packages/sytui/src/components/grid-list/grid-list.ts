@@ -3,7 +3,6 @@ import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
   Fragment,
-  useMemo,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -37,7 +36,7 @@ import {
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
 
 export interface GridListRenderProps extends RenderValues {
@@ -91,7 +90,7 @@ function GridListRow(props: {
   const { direction, locale } = useLocale();
   const itemProps = propsOf<GridListItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
+  const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
   const item = useListItem({
     manager,
     node,

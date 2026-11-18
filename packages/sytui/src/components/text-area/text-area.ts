@@ -19,6 +19,6 @@ const TEXT_AREA_CLASS_NAME = `min-w-[12ch] h-[6rem] ${fieldSurface("focused")} $
 
 /** A multi-line text input: Enter inserts a newline, Up and Down move the caret between lines. Compose it in a `TextField`. */
 export function TextArea(props: TextAreaProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TextAreaContext);
+  const [merged, ref] = useContextProps(props, TextAreaContext);
   return useInputElement(merged, ref, { multiline: true, defaultClassName: TEXT_AREA_CLASS_NAME });
 }

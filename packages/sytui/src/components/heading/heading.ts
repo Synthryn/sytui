@@ -28,7 +28,7 @@ const HEADING_SIZE_CLASS = ["text-3xl", "text-2xl", "text-xl", "text-lg", "text-
 
 /** A `heading` role text. */
 export function Heading(props: HeadingProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, HeadingContext);
+  const [merged, ref] = useContextProps(props, HeadingContext);
   const { level = 3 } = merged;
   const resolved = useRenderProps({
     ...merged,

@@ -31,7 +31,7 @@ import {
   provide,
   useContextProps,
 } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 
 export interface DialogRenderProps extends RenderValues {
   /** Closes the overlay the dialog is in. */
@@ -63,13 +63,13 @@ const DIALOG_CLASS_NAME = "flex flex-col gap-1 px-2";
  * `{ close }`. It takes focus when nothing inside it can.
  */
 export function Dialog(props: DialogProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DialogContext);
+  const [merged, ref] = useContextProps(props, DialogContext);
   const state = useContext(OverlayTriggerStateContext);
   const modal = useContext(OverlayModalContext);
   const titleId = useId();
   const close = useMemo(() => () => state?.close(), [state]);
   const root = useRef<DirectHandle | null>(null);
-  const mergedRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const mergedRef = useMergedRefs<DirectHandle>(root, ref);
   // A dialog with nothing to tab to takes focus itself, so Escape and the focus scope have a place to land.
   const [bare, setBare] = useState(false);
   // Runs after every commit on purpose: children can gain or lose their tab stops at any time.

@@ -35,7 +35,7 @@ const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-cen
 
 /** A block of one colour. It is an `img` named by the colour, so a screen reader hears `"vibrant red"`. */
 export function ColorSwatch(props: ColorSwatchProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ColorSwatchContext);
+  const [merged, ref] = useContextProps(props, ColorSwatchContext);
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
   const color = toColor(merged.color ?? "#000000");

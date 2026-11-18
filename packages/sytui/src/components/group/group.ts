@@ -56,7 +56,7 @@ const fieldGroupClassName = (size: FieldSize): string =>
  * date pickers) it draws the field's surface unless a `className` replaces the defaults.
  */
 export function Group(props: GroupProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, GroupContext);
+  const [merged, ref] = useContextProps(props, GroupContext);
   const { isDisabled = false, isInvalid = false } = merged;
   // A field addresses its group through the context: that group is the field's surface.
   const isSurface =

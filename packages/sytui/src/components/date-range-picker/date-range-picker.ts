@@ -80,7 +80,7 @@ const rangeString = defineStrings<"startDate" | "endDate">({
 export function DateRangePicker<T extends DateValue = DateValue>(
   props: DateRangePickerProps<T>,
 ): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DateRangePickerContext);
+  const [merged, ref] = useContextProps(props, DateRangePickerContext);
   const { locale } = useLocale();
   const validationBehavior = useValidationBehavior(merged.validationBehavior);
   const options = {

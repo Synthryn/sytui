@@ -38,7 +38,7 @@ const REQUIRED_MARKER = " *";
 
 /** The visible name of a field: a `text` that names the control through `aria-labelledby`. */
 export function Label(props: LabelProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, LabelContext);
+  const [merged, ref] = useContextProps(props, LabelContext);
   const { field } = useFieldSlot("label");
   const isRequired = merged.isRequired === true;
   const resolved = useRenderProps({

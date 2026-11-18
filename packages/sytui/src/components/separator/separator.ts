@@ -31,7 +31,7 @@ export const SEPARATOR_CLASS_NAMES = {
 
 /** A rule between groups of content. */
 export function Separator(props: SeparatorProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, SeparatorContext);
+  const [merged, ref] = useContextProps(props, SeparatorContext);
   const orientation = merged.orientation ?? "horizontal";
   const resolved = useRenderProps({
     ...merged,

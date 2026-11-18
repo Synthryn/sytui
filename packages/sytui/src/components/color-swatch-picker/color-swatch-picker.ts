@@ -2,7 +2,6 @@ import {
   createContext,
   createElement,
   useContext,
-  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -26,7 +25,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefs, useRefProp } from "../shared/utils.ts";
 
 type ColorSwatchPickerLayout = "grid" | "stack";
 
@@ -77,7 +76,7 @@ const keyOf = (color: Color): string => color.toString("hexa");
  * the arrow keys move focus between swatches, and Enter or Space (or a click) picks one.
  */
 export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ColorSwatchPickerContext);
+  const [merged, ref] = useContextProps(props, ColorSwatchPickerContext);
   const { layout = "grid", isDisabled = false } = merged;
   const { direction } = useLocale();
   const [selected, select] = useControlledState<Color | null, Color>(
@@ -87,7 +86,7 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
   );
   const [activeKey, setActive] = useState<string | null>(null);
   const root = useRef<DirectHandle | null>(null);
-  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const rootRef = useMergedRefs<DirectHandle>(root, ref);
   const focus = useFocusManagerRef(root);
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event: KeyboardEvent) => {
@@ -158,6 +157,7 @@ const SWATCH_CLASS_NAME = "w-[3ch] h-[16px] flex items-center justify-center";
 
 /** One choice: an `option` showing its colour, a dot while it is picked and a ring of the focus colour around it while it has keyboard focus. */
 export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactElement {
+  const refProp = useRefProp(props);
   const picker = useContext(PickerStateContext);
   if (picker === null)
     throw new Error("ColorSwatchPickerItem must be rendered inside a ColorSwatchPicker");
@@ -178,7 +178,7 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
       picker.activeKey === null
         ? picker.selected !== null && !isSelected
         : picker.activeKey !== key,
-    ref: props.ref,
+    ...refProp,
   });
   const values: ColorSwatchPickerItemRenderProps = {
     isHovered,

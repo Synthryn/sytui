@@ -3,7 +3,6 @@ import {
   createElement,
   Fragment,
   useContext,
-  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -30,7 +29,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import { DateFieldContext, useDateFieldOf } from "./date-field.ts";
 import {
   DateFieldStateContext,
@@ -83,7 +82,7 @@ function StandaloneDateInput(props: DateInputProps): ReactElement {
   if (useContext(DateFieldContext) === null) {
     throw new Error("DateInput must be rendered inside a DateField, TimeField or date picker");
   }
-  const [field] = useContextProps(omitUndefined({ slot: props.slot }), undefined, DateFieldContext);
+  const [field] = useContextProps(omitUndefined({ slot: props.slot }), DateFieldContext);
   const state = useDateFieldOf<DateValue>(field);
   const named = field["aria-label"] !== undefined || field["aria-labelledby"] !== undefined;
   const naming = {
@@ -106,11 +105,11 @@ interface DateInputRowProps extends DateInputProps {
 
 function DateInputRow(props: DateInputRowProps): ReactElement {
   const { naming, ...own } = props;
-  const [merged, ref] = useContextProps(own, own.ref, DateInputContext);
+  const [merged, ref] = useContextProps(own, DateInputContext);
   const state = useDateFieldStateOf("DateInput");
   const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
-  const hostRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const hostRef = useMergedRefs<DirectHandle>(root, ref);
   const ownFocus = useFocusManagerRef(root);
   const focus = useContext(DateInputPeersContext) ?? ownFocus;
   const { hoverProps, isHovered } = useHover({ isDisabled: state.isDisabled });

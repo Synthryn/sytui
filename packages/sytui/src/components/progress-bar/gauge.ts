@@ -8,7 +8,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useContentStable } from "../shared/utils.ts";
+import { useContentStable, useRefProp } from "../shared/utils.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { BarContext, BarTrack, type BarValue } from "../shared/bar-track.ts";
@@ -57,6 +57,7 @@ export function Gauge(
     isIndeterminate?: boolean;
   },
 ): ReactElement {
+  const refProp = useRefProp(props);
   const { role, allowIndeterminate, defaultClassName } = props;
   const minValue = props.minValue ?? 0;
   const maxValue = props.maxValue ?? 100;
@@ -79,7 +80,7 @@ export function Gauge(
     "aria-label": props["aria-label"],
     "aria-labelledby": props["aria-labelledby"],
     "aria-describedby": props["aria-describedby"],
-    ref: props.ref,
+    ...refProp,
   });
   const values: GaugeRenderProps = { percentage, valueText, isIndeterminate: indeterminate };
   const barWidth = props.barWidth ?? 20;

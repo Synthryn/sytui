@@ -83,18 +83,14 @@
     "preserve-caught-error": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
-    // Off on purpose: the 9 findings are deliberate re-run triggers (a value the effect reacts to
-    // but does not read); react/exhaustive-deps still blocks missing dependencies.
-    "react/exhaustive-effect-dependencies": "off",
+    "react/exhaustive-effect-dependencies": "error",
     "react/globals": "off",
     "react/immutability": "error",
     "react/memo-dependencies": "off",
     "react/no-children-prop": "off",
     "react/purity": "error",
     "react/react-in-jsx-scope": "off",
-    // Off on purpose: 160 findings, ~150 are `useContextProps(props, props.ref, ...)` passing the
-    // React 19 ref prop through without reading `.current`; the rest are store-in-ref reads.
-    "react/refs": "off",
+    "react/refs": "error",
     "react/set-state-in-effect": "error",
     "react/void-use-memo": "off"
   },
@@ -113,6 +109,19 @@
       // CollectionDnd is an external store the render adopts the latest adapter into.
       "files": ["**/src/components/shared/dnd/collection-dnd.ts"],
       "rules": { "react/immutability": "off" }
+    },
+    {
+      // These adopt the latest value into a ref while rendering on purpose: the dependency stamp of
+      // a collection source, the selection manager a memoised item acts through, and the model a
+      // windowed list's callbacks read. Each is read by code that runs before an effect could
+      // publish it (the collection build, a render of the item, a layout event), so an effect-time
+      // write would hand it a stale value.
+      "files": [
+        "**/src/components/shared/collections/source.ts",
+        "**/src/components/shared/list-collection.ts",
+        "**/src/components/shared/virtualizer/virtualizer.ts"
+      ],
+      "rules": { "react/refs": "off" }
     },
     {
       "files": ["**/*.test-d.ts"],

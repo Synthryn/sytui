@@ -18,6 +18,7 @@ import { formatterFor } from "../calendar/calendar-shared.ts";
 import { DateInputFocusContext, useDateFieldStateOf } from "./date-field-shared.ts";
 import { clearEntered, handleSegmentKey, type SegmentEditing } from "./date-segment-keys.ts";
 import { dateString } from "./date-strings.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface DateSegmentRenderProps extends RenderValues {
   /** What the segment stands for: `"month"`, `"day"`, `"hour"`, `"literal"`... */
@@ -69,6 +70,7 @@ function spokenValue(
  * first letter of the word it wants.
  */
 export function DateSegment(props: DateSegmentProps): ReactElement {
+  const refProp = useRefProp(props);
   const { segment } = props;
   const state = useDateFieldStateOf("DateSegment");
   const focus = useContext(DateInputFocusContext);
@@ -96,7 +98,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
     isDisabled: isDisabled || !segment.isEditable,
     onKeyDown: (event) => handleSegmentKey(editing, event),
     onBlur: () => clearEntered(editing),
-    ref: props.ref,
+    ...refProp,
   });
 
   const values: DateSegmentRenderProps = {
@@ -121,7 +123,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   if (!segment.isEditable) {
     return createElement(
       "div",
-      toIntrinsicProps({ ...resolved, "data-type": type, "aria-hidden": true, ref: props.ref }),
+      toIntrinsicProps({ ...resolved, "data-type": type, "aria-hidden": true, ...refProp }),
     );
   }
   // The caret sits after the text of the focused segment, on its own text node.

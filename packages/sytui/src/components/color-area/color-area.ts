@@ -24,7 +24,7 @@ import {
 } from "../shared/props-render.ts";
 import { encodePng } from "../shared/png.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs, useEvent, useStableBy } from "../shared/utils.ts";
+import { useEvent, useHandleRef, useMergedRefs, useStableBy } from "../shared/utils.ts";
 
 export interface ColorAreaRenderProps extends RenderValues {
   isHovered: boolean;
@@ -235,7 +235,7 @@ const along = (cell: number, length: number): number =>
  * pointer and the thumb follows the pointer until release.
  */
 export function ColorArea(props: ColorAreaProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ColorAreaContext);
+  const [merged, ref] = useContextProps(props, ColorAreaContext);
   const { isDisabled = false } = merged;
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
@@ -252,8 +252,8 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
   });
   const { xChannel, yChannel } = state.channels;
   const handle = useRef<DirectHandle | null>(null);
-  const rootRef = useMemo(() => mergeRefs<DirectHandle>(handle, ref), [ref]);
-  const thumb = useRef<DirectHandle | null>(null);
+  const rootRef = useMergedRefs<DirectHandle>(handle, ref);
+  const thumb = useHandleRef();
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
   const locate = (event: PointerEvent): AreaPoint | null =>

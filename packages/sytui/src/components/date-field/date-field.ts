@@ -84,7 +84,7 @@ export function useDateFieldOf<T extends DateValue>(merged: DateFieldProps<T>): 
  * locale's calendar system and field order; each segment is edited with digits and the arrow keys.
  */
 export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
+  const [merged, ref] = useContextProps(props, DateFieldContext);
   const behavior = useValidationBehavior(merged.validationBehavior);
   const field = useDateFieldOf<T>(merged);
   const state = useRequired(field, {

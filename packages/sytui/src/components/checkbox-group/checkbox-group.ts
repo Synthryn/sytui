@@ -45,7 +45,7 @@ const CHECKBOX_GROUP_CLASS_NAME = "flex flex-col w-fit";
  * its description `Text` and `FieldError` describe it.
  */
 export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, CheckboxGroupContext);
+  const [merged, ref] = useContextProps(props, CheckboxGroupContext);
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
   const isRequired = merged.isRequired === true;

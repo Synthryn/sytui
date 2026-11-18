@@ -22,7 +22,7 @@ export const HeaderContext = createSlotContext<HeaderProps, DirectHandle>();
 const HEADER_CLASS_NAME = "text-muted-foreground font-bold";
 
 function HeaderComponent(props: HeaderProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, HeaderContext);
+  const [merged, ref] = useContextProps(props, HeaderContext);
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: HEADER_CLASS_NAME });
   return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }));
 }

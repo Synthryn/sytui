@@ -5,9 +5,9 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  useEffectEvent,
   type ReactElement,
   type ReactNode,
-  useEffectEvent,
 } from "react";
 import { parse } from "postcss";
 
@@ -72,11 +72,16 @@ function ScopeApply({
   variables,
   signature,
 }: ScopeEffectProps): null {
-  const apply = useEffectEvent((): void => {
-    host.applyScope({ scopeId, parentScopeId, variables });
-  });
   // `signature` stands for `variables`: equal contents never re-apply.
-  useLayoutEffect(() => apply(), [host, scopeId, parentScopeId, signature]);
+  const apply = useEffectEvent(
+    (target: ThemeScopeHost, scope: number, parent: number, _signature: string): void => {
+      target.applyScope({ scopeId: scope, parentScopeId: parent, variables });
+    },
+  );
+  useLayoutEffect(
+    () => apply(host, scopeId, parentScopeId, signature),
+    [host, scopeId, parentScopeId, signature],
+  );
   return null;
 }
 

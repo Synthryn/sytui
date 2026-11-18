@@ -17,6 +17,7 @@ import {
 } from "../shared/slots.ts";
 import { TextContext } from "../text/text.ts";
 import { ToastStateContext } from "./toast-state.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface ToastRenderProps<Content> extends RenderValues {
   toast: QueuedToast<Content>;
@@ -43,7 +44,7 @@ const TOAST_CLASS_NAME =
  * `ToastRegion`.
  */
 export function Toast<Content>(props: ToastProps<Content>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ToastContext);
+  const [merged, ref] = useContextProps(props, ToastContext);
   const state = useContext(ToastStateContext);
   const titleId = useId();
   const descriptionId = useId();
@@ -99,11 +100,12 @@ const TOAST_CONTENT_CLASS_NAME = "flex flex-col grow";
 
 /** The text column of a `Toast`: holds the title and description, beside the close button. */
 export function ToastContent(props: ToastContentProps): ReactElement {
+  const refProp = useRefProp(props);
   const resolved = useRenderProps({
     ...props,
     values: {},
     defaultClassName: TOAST_CONTENT_CLASS_NAME,
   });
   const { children, ...rest } = resolved;
-  return createElement("div", toIntrinsicProps({ ...rest, ref: props.ref }), children);
+  return createElement("div", toIntrinsicProps({ ...rest, ...refProp }), children);
 }

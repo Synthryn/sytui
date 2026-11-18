@@ -33,7 +33,7 @@ export const TEXT_CLASS_NAME = "text-foreground";
 
 /** Styled text. In a field, `slot="description"` describes the control (`aria-describedby`). */
 export function Text(props: TextProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TextContext);
+  const [merged, ref] = useContextProps(props, TextContext);
   const slot = merged.slot === "description" || merged.slot === "errorMessage" ? merged.slot : null;
   useFieldSlot(slot);
   const resolved = useRenderProps({

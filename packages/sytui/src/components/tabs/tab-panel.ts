@@ -9,6 +9,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { TabsContext } from "./tabs.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export type TabPanelRenderProps = RenderValues;
 
@@ -25,6 +26,7 @@ const TAB_PANEL_CLASS_NAME = "flex flex-col";
  * is not mounted otherwise.
  */
 export function TabPanel(props: TabPanelProps): ReactElement | null {
+  const refProp = useRefProp(props);
   const tabs = useContext(TabsContext);
   if (tabs === null) throw new Error("A TabPanel belongs inside Tabs");
   const { selectedKey } = tabs;
@@ -41,7 +43,7 @@ export function TabPanel(props: TabPanelProps): ReactElement | null {
       id: tabs.idOf("panel", selectedKey),
       "aria-labelledby": tabs.idOf("tab", selectedKey),
       role: "tabpanel",
-      ref: props.ref,
+      ...refProp,
     }),
     content(children),
   );

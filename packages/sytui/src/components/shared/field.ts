@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { mergeRefs } from "./utils.ts";
+import { useMergedRefs } from "./utils.ts";
 
 /** The parts of a field that are optional and register themselves when rendered. */
 export type FieldSlot = "label" | "description" | "errorMessage";
@@ -126,7 +126,7 @@ export function useField(props: UseFieldProps = {}): FieldResult {
     .filter((id) => id !== undefined)
     .join(" ");
   const external = props.ref;
-  const ref = useMemo(() => mergeRefs<DirectHandle>(control, external), [external]);
+  const ref = useMergedRefs<DirectHandle>(control, external);
   return {
     labelProps: { id: ids.label, onPointerDown: focusControl },
     fieldProps: {

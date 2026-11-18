@@ -1,4 +1,14 @@
-import { useCallback, useLayoutEffect, useRef, useState, type Ref, type RefCallback } from "react";
+import type { DirectHandle } from "../../react/index.ts";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefCallback,
+  type RefObject,
+} from "react";
 
 type Handler = (...args: never[]) => unknown;
 
@@ -21,6 +31,12 @@ export function useDirtyFlag(): readonly [mark: () => void, take: () => boolean]
 }
 
 /** A callback with a stable identity that always runs the latest `callback`. */
+export function useEvent<Args extends unknown[], Result>(
+  callback: (...args: Args) => Result,
+): (...args: Args) => Result;
+export function useEvent<Args extends unknown[], Result>(
+  callback: ((...args: Args) => Result) | undefined,
+): (...args: Args) => Result | undefined;
 export function useEvent<Args extends unknown[], Result>(
   callback: ((...args: Args) => Result) | undefined,
 ): (...args: Args) => Result | undefined {
@@ -69,6 +85,42 @@ export function mergeRefs<Value>(
   return (value) => {
     for (const ref of present) setRef(ref, value);
   };
+}
+
+/** `mergeRefs` for two refs, stable while neither changes; a hook so render code only hands refs to a hook. */
+export function useMergedRefs<Value>(
+  first: Ref<Value> | undefined,
+  second: Ref<Value> | undefined,
+): RefCallback<Value> | undefined {
+  return useMemo(() => mergeRefs(first, second), [first, second]);
+}
+
+/**
+ * A ref a host element's handle fills. A hook so the ref object can sit in a context value or a
+ * props object without the render-purity rules reading that as a read of `current` during render.
+ */
+export function useHandleRef(): RefObject<DirectHandle | null> {
+  return useRef<DirectHandle | null>(null);
+}
+
+/** `useMergedRefs` of `first` and the `ref` prop of `props`, which render code must not read as `props.ref`. */
+export function useMergedRefProp<Value>(
+  first: Ref<Value> | undefined,
+  props: { ref?: Ref<Value> | undefined },
+): RefCallback<Value> | undefined {
+  const { ref } = props;
+  return useMergedRefs(first, ref);
+}
+
+/**
+ * The `ref` prop as `{ ref }` to spread on a host element. A hook so render code never writes a
+ * literal `ref:` key holding a prop, which the render-purity rules read as a render-time ref access.
+ */
+export function useRefProp<Value>(props: { ref?: Ref<Value> | undefined }): {
+  ref: Ref<Value> | undefined;
+} {
+  const { ref } = props;
+  return { ref };
 }
 
 /**

@@ -6,10 +6,10 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { useSelectState } from "react-stately/useSelectState";
 import type { Key, SelectState } from "react-stately";
@@ -58,7 +58,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs, useDirtyFlag, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useDirtyFlag, useEvent, useHandleRef } from "../shared/utils.ts";
 import { SelectStateContext } from "./select-state.ts";
 import { SelectValueContext, type SelectValueProps } from "./select-value.ts";
 
@@ -237,10 +237,10 @@ function useSelectValidation(
       : {}),
   });
   // A choice is what the user commits: its validation shows once the new value has rendered.
-  const commit = useEvent((): void => validation.commitValidation());
-  useEffect(() => {
-    if (takeDirty()) commit();
-  }, [selectedKey, takeDirty, commit]);
+  const commit = useEvent((_choice: Key | null): void => {
+    if (takeDirty()) validation.commitValidation();
+  });
+  useEffect(() => commit(selectedKey), [selectedKey, commit]);
   useFormField(form, {
     name: merged.name,
     validationBehavior: behavior,
@@ -266,7 +266,7 @@ function useSelectValidation(
  * to the trigger when the list closes; the selected key joins `Form`'s data under `name`.
  */
 export function Select(props: SelectProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, SelectContext);
+  const [merged, ref] = useContextProps(props, SelectContext);
   const { locale } = useLocale();
   const listBox = findListBox(merged.children);
   if (listBox === undefined) {
@@ -294,9 +294,9 @@ export function Select(props: SelectProps): ReactElement {
   const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
   const triggerId = useId();
   const valueId = useId();
-  const triggerRef = useRef<DirectHandle | null>(null);
+  const triggerRef = useHandleRef();
   const { ref: fieldRef, ...naming } = field.fieldProps;
-  const controlRef = useMemo(() => mergeRefs<DirectHandle>(triggerRef, fieldRef), [fieldRef]);
+  const controlRef = useMergedRefs<DirectHandle>(triggerRef, fieldRef);
   const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
   const size = useFieldSize(merged.size);
   const surface = validation.displayValidation.isInvalid
@@ -311,17 +311,16 @@ export function Select(props: SelectProps): ReactElement {
     id: valueId,
     placeholder: merged.placeholder ?? selectString(locale, "placeholder"),
   };
+  // The list is at least as wide as the trigger.
+  const popoverStyle: PopoverProps["style"] = useEvent(({ defaultStyle }) => {
+    const width = widthOf(triggerRef);
+    return width === undefined ? { ...defaultStyle } : { ...defaultStyle, minWidth: `${width}ch` };
+  });
   const popoverProps: PopoverProps = {
     triggerRef,
     trigger: "Select",
     placement: "bottom start",
-    // The list is at least as wide as the trigger.
-    style: ({ defaultStyle }) => {
-      const width = triggerRef.current?.getRect()?.width;
-      return width === undefined
-        ? { ...defaultStyle }
-        : { ...defaultStyle, minWidth: `${width}ch` };
-    },
+    style: popoverStyle,
   };
   const listBoxProps: ListBoxProps<never> = {
     autoFocus: state.focusStrategy ?? true,
@@ -372,4 +371,8 @@ export function Select(props: SelectProps): ReactElement {
       children: createElement("div", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
     }),
   );
+}
+
+function widthOf(handle: RefObject<DirectHandle | null>): number | undefined {
+  return handle.current?.getRect()?.width;
 }

@@ -115,7 +115,7 @@ interface Mode {
  * keys step the colour); with `channel` it is a `spinbutton` for one channel of the colour.
  */
 export function ColorField(props: ColorFieldProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ColorFieldContext);
+  const [merged, ref] = useContextProps(props, ColorFieldContext);
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
   return merged.channel === undefined

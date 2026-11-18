@@ -19,6 +19,7 @@ import {
   type BreadcrumbProps,
   type BreadcrumbRenderProps,
 } from "./breadcrumb.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export type BreadcrumbsRenderProps = RenderValues;
 
@@ -81,6 +82,7 @@ function BreadcrumbItem(props: {
 }
 
 function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
+  const refProp = useRefProp(props);
   const { direction } = useLocale();
   const state = useListCollectionState<T>(props);
   const resolved = useRenderProps({
@@ -123,7 +125,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
       "aria-describedby": props["aria-describedby"],
       ...rest,
       role: "navigation",
-      ref: props.ref,
+      ...refProp,
     }),
     ...steps,
   );

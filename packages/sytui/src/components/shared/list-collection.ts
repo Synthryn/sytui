@@ -42,7 +42,7 @@ import {
   type VirtualCollection,
   type VirtualizerLayoutClass,
 } from "./virtualizer/virtualizer.ts";
-import { mergeRefs } from "./utils.ts";
+import { useEvent, useHandleRef, useMergedRefs } from "./utils.ts";
 
 /** What the state of a list-like collection (ListBox, GridList, TagList) is built from. */
 export interface ListCollectionProps<Item> extends CollectionSourceProps<Item> {
@@ -138,12 +138,13 @@ export function useListBehavior<Item>(
   const { orientation = "vertical", layout = "stack" } = options;
   const { direction } = useLocale();
   const collator = useCollator();
-  const root = useRef<DirectHandle | null>(null);
-  const handles = useRef(new Map<Key, DirectHandle>());
-  const callbacks = useRef(new Map<Key, Ref<DirectHandle>>());
+  const root = useHandleRef();
+  const [handles] = useState(() => new Map<Key, DirectHandle>());
+  const [callbacks] = useState(() => new Map<Key, Ref<DirectHandle>>());
   const external = options.ref;
-  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, external), [external]);
-  const measured = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const pageSize = useEvent(() => Math.max(1, root.current?.getRect()?.height ?? 1));
+  const rootRef = useMergedRefs<DirectHandle>(root, external);
+  const measured = useMemo(() => itemLayoutOf(handles, root), [handles, root]);
   const itemLayout = options.itemLayout ?? measured;
   const delegate = useMemo(
     () =>
@@ -156,7 +157,7 @@ export function useListBehavior<Item>(
         layout,
         orientation: orientation === "horizontal" ? "horizontal" : "vertical",
         itemLayout,
-        getPageSize: () => Math.max(1, root.current?.getRect()?.height ?? 1),
+        getPageSize: pageSize,
       }),
     [
       state.collection,
@@ -167,6 +168,7 @@ export function useListBehavior<Item>(
       layout,
       orientation,
       itemLayout,
+      pageSize,
     ],
   );
   const { collectionProps, tabStopKey } = useSelectableCollection({
@@ -181,20 +183,20 @@ export function useListBehavior<Item>(
     direction,
   });
   const itemRef = (key: Key): Ref<DirectHandle> => {
-    const known = callbacks.current.get(key);
+    const known = callbacks.get(key);
     if (known !== undefined) return known;
     const callback = (handle: DirectHandle | null): void => {
       if (handle === null) {
-        handles.current.delete(key);
-        callbacks.current.delete(key);
+        handles.delete(key);
+        callbacks.delete(key);
       } else {
-        handles.current.set(key, handle);
+        handles.set(key, handle);
       }
     };
-    callbacks.current.set(key, callback);
+    callbacks.set(key, callback);
     return callback;
   };
-  return { collectionProps, tabStopKey, rootRef, root, items: handles.current, itemRef };
+  return { collectionProps, tabStopKey, rootRef, root, items: handles, itemRef };
 }
 
 /** What a list item's `className`, `style` and `children` functions receive. */

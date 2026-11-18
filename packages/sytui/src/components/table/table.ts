@@ -40,7 +40,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   TableLayout,
   VirtualRows,
@@ -320,8 +320,8 @@ function WindowedTable(props: TableViewProps): ReactElement {
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
   // The header sticks over the top rows of the viewport, so a row is revealed below it.
-  const revealFocusedRow = useEffectEvent(() => {
-    const position = focusRow === null ? null : virtual.model.positionOf(focusRow);
+  const revealRow = useEffectEvent((target: Key | null) => {
+    const position = target === null ? null : virtual.model.positionOf(target);
     if (position === null) return;
     const header = virtual.views
       .filter((view) => view.node.type === "headerrow")
@@ -333,9 +333,9 @@ function WindowedTable(props: TableViewProps): ReactElement {
     }
   });
   // Only a move of the focused row scrolls; scrolling by hand must not snap back.
-  useLayoutEffect(() => revealFocusedRow(), [focusRow]);
+  useLayoutEffect(() => revealRow(focusRow), [focusRow]);
   const { ref } = virtual.scrollProps;
-  const merged = useMemo(() => mergeRefs<DirectHandle>(forwardedRef, ref), [forwardedRef, ref]);
+  const merged = useMergedRefs<DirectHandle>(forwardedRef, ref);
   return createElement(TableContent, { ...props, forwardedRef: merged, virtual });
 }
 
@@ -383,6 +383,6 @@ function OwnedTable(props: {
  * viewport are mounted and the header stays at the top.
  */
 export function Table(props: TableProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, TableContext);
+  const [merged, ref] = useContextProps(props, TableContext);
   return createElement(OwnedTable, { props: merged, forwardedRef: ref });
 }

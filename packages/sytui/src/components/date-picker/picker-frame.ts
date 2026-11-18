@@ -5,7 +5,6 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactElement,
   type Ref,
@@ -35,7 +34,7 @@ import {
 import { DEFAULT_SLOT, provide, Provider, type ProvidedValue } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { useKeyboard, type KeyboardResult } from "../shared/keyboard.ts";
-import { useEvent } from "../shared/utils.ts";
+import { useEvent, useHandleRef } from "../shared/utils.ts";
 import { TextContext } from "../text/text.ts";
 
 export interface PickerRenderProps extends RenderValues {
@@ -189,7 +188,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     "aria-labelledby": props["aria-labelledby"],
     "aria-describedby": props["aria-describedby"],
   });
-  const groupRef = useRef<DirectHandle | null>(null);
+  const groupRef = useHandleRef();
   const segments = useSegmentFocus(groupRef);
   const buttonId = useId();
   const groupId = useId();

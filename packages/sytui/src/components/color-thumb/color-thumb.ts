@@ -2,7 +2,6 @@ import {
   createContext,
   createElement,
   useContext,
-  useMemo,
   type CSSProperties,
   type MutableRefObject,
   type ReactElement,
@@ -20,7 +19,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefProp } from "../shared/utils.ts";
 import { SliderThumb } from "../slider/slider.ts";
 
 export interface ColorThumbRenderProps extends RenderValues {
@@ -92,10 +91,7 @@ function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): Re
 function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost }): ReactElement {
   const { props, host } = options;
   const { isDisabled, color } = host;
-  const external = useMemo(
-    () => mergeRefs<DirectHandle>(host.handle, props.ref),
-    [host.handle, props.ref],
-  );
+  const external = useMergedRefProp<DirectHandle>(host.handle, props);
   const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
     isDisabled,
     onKeyDown: host.onKeyDown,

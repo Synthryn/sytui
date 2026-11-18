@@ -2,12 +2,11 @@ import {
   createContext,
   createElement,
   useContext,
-  useMemo,
   type Context,
   type ReactNode,
   type Ref,
 } from "react";
-import { mergeProps, mergeRefs } from "./utils.ts";
+import { mergeProps, useMergedRefs } from "./utils.ts";
 
 /** The `slot` value a component without a `slot` prop reads; a context that names slots adds `[DEFAULT_SLOT]` to allow the bare component. */
 export const DEFAULT_SLOT: unique symbol = Symbol("default slot");
@@ -63,20 +62,20 @@ export function useSlottedContext<Value>(
 /**
  * Merges the props of the nearest slot context under the component's own: handlers chain,
  * `className` concatenates, `style` merges, everything else the component sets wins.
- * Returns the merged props and one ref that fills both refs.
+ * Returns the merged props and one ref that fills the context's ref and the props' own `ref`.
  */
 export function useContextProps<
-  Props extends { slot?: string | null | undefined },
+  Props extends { slot?: string | null | undefined; ref?: Ref<RefValue> | undefined },
   RefValue,
   ContextProps extends object = Props,
 >(
   props: Props,
-  ref: Ref<RefValue> | undefined,
   context: Context<ContextValue<ContextProps, RefValue>>,
 ): [Props & Partial<ContextProps>, Ref<RefValue> | undefined] {
+  const { ref } = props;
   const { ref: contextRef, ...rest } = { ...useSlottedContext(context, props.slot) };
   const merged = mergeProps(rest, props);
-  const mergedRef = useMemo(() => mergeRefs(contextRef, ref), [contextRef, ref]);
+  const mergedRef = useMergedRefs(contextRef, ref);
   return [merged, mergedRef];
 }
 

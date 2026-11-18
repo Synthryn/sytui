@@ -117,7 +117,7 @@ const buttonHitTarget = (variant: ButtonVariant, size: ButtonSize, target: strin
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ButtonContext);
+  const [merged, ref] = useContextProps(props, ButtonContext);
   const { isDisabled = false, isPending = false, type = "button" } = merged;
   const form = useContext(FormStateContext);
   const { hoverProps, isHovered } = useHover({ ...merged, isDisabled });

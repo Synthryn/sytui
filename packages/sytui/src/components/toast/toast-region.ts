@@ -1,8 +1,8 @@
 import {
   Fragment,
   createElement,
+  useEffectEvent,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -26,7 +26,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { ToastStateContext } from "./toast-state.ts";
@@ -91,9 +91,9 @@ const regionString = defineStrings<"label">({
  * It renders nothing while the queue is empty.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
-  const [merged, contextRef] = useContextProps(props, props.ref, ToastRegionContext);
+  const [merged, contextRef] = useContextProps(props, ToastRegionContext);
   const region = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs(contextRef, region), [contextRef]);
+  const ref = useMergedRefs(contextRef, region);
   const { queue } = props;
   const state = useToastQueue(queue);
   const { locale, direction } = useLocale();
@@ -104,11 +104,16 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   // Timers only run while resumed: pause first so a running one is not started twice. A new toast
   // (or the pointer leaving) restarts them; hover and focus inside hold them.
   const { visibleToasts } = state;
-  useLayoutEffect(() => {
-    state.pauseAll();
-    if (!hovered && !within) state.resumeAll();
-    // pauseAll/resumeAll are stable methods of the queue state; the toasts changing is the trigger.
-  }, [state, visibleToasts, hovered, within]);
+  const restartTimers = useEffectEvent(
+    (held: boolean, _toasts: readonly QueuedToast<Content>[]) => {
+      state.pauseAll();
+      if (!held) state.resumeAll();
+    },
+  );
+  useLayoutEffect(
+    () => restartTimers(hovered || within, visibleToasts),
+    [hovered, within, visibleToasts],
+  );
   const shown = visibleToasts.length > 0;
   // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
   // to where it came from.

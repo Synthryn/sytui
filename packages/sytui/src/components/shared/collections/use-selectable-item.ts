@@ -160,14 +160,15 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   });
 
   const handle = focusable.handle;
-  const focusItem = useEffectEvent(() => {
+  // The strategy is only a trigger: a change of it focuses the item again.
+  const focusItem = useEffectEvent((_strategy: unknown) => {
     if (props.focus !== undefined) props.focus();
     else if (!focusable.isFocused) handle.current?.focus();
   });
   useEffect(() => {
     // A pointer press already focused the item natively; a second focus() mid-press drops its release.
     if (!isFocusedKey || !manager.isFocused || shouldUseVirtualFocus || isDisabled) return;
-    focusItem();
+    focusItem(manager.childFocusStrategy);
   }, [
     isFocusedKey,
     manager.isFocused,

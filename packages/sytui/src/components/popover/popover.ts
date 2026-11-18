@@ -25,7 +25,7 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { POPUP_OFFSET } from "../shared/spacing.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useEvent, useMergedRefProp, useRefProp } from "../shared/utils.ts";
 import { OverlayModalContext, OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
 
 export interface PopoverRenderProps extends RenderValues {
@@ -110,7 +110,7 @@ interface PopoverOverlayProps extends PopoverInnerProps {
 function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   const { state, position, isNonModal = false } = props;
   const root = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
   const { overlayProps } = useOverlay({
     ref: root,
@@ -122,13 +122,13 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   // The overlay's content only exists natively once the host placed it, so focus moves in on the
   // first placement, unless something inside (a calendar's date) already took it.
   const focused = useRef(isNonModal);
-  const onLayoutChange = (event: LayoutEvent): void => {
+  const onLayoutChange = useEvent((event: LayoutEvent): void => {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
       if (!holdsFocus(root.current)) manager.focusFirst({ accept: tabStop });
     }
-  };
+  });
   const values: PopoverRenderProps = {
     placement: position.placement,
     isEntering: false,
@@ -183,7 +183,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
  * `isOpen`, or by the enclosing `DialogTrigger`.
  */
 export function Popover(props: PopoverProps): ReactElement | null {
-  const [merged, ref] = useContextProps(props, props.ref, PopoverContext);
+  const [merged, ref] = useContextProps(props, PopoverContext);
   const contextState = useContext(OverlayTriggerStateContext);
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
@@ -215,6 +215,7 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
  * the popover's final rectangle, so it appears in the frame that presents the popover.
  */
 export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
+  const refProp = useRefProp(props);
   const arrow = useContext(ArrowContext);
   const placement = arrow?.placement ?? "bottom";
   const resolved = useRenderProps({
@@ -226,7 +227,7 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const { children, ...rest } = resolved;
   return createElement(
     "overlay",
-    toIntrinsicProps({ ...rest, arrow: true, "aria-hidden": "true", ref: props.ref }, ["arrow"]),
+    toIntrinsicProps({ ...rest, arrow: true, "aria-hidden": "true", ...refProp }, ["arrow"]),
     children,
   );
 }

@@ -23,7 +23,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, provide } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useMergedRefProp } from "../shared/utils.ts";
 
 export type SheetSide = "left" | "right" | "top" | "bottom";
 
@@ -108,6 +108,7 @@ function SheetPanel(props: SheetProps): ReactElement {
     defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]}`,
     defaultStyle: isExiting ? { ...SLIDE, ...OFFSCREEN[side] } : entered ? SLIDE : OFFSCREEN[side],
   });
+  const ref = useMergedRefProp(surface, props);
   return createElement(
     "div",
     toIntrinsicProps({
@@ -115,7 +116,7 @@ function SheetPanel(props: SheetProps): ReactElement {
       ...resolved,
       className: `${SPAN_CLASS_NAMES[side]} ${className ?? ""}`.trim(),
       "data-side": side,
-      ref: mergeRefs(surface ?? undefined, props.ref),
+      ref,
     }),
     createElement(Provider, { values: [provide(ModalSurfaceContext, null)] }, children),
   );

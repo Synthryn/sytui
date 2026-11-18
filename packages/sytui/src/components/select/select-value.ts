@@ -36,7 +36,7 @@ const SELECT_VALUE_CLASS_NAME = "flex flex-1 data-[empty]:text-muted-foreground"
  * `Button`. It shows the item's own content, or `children` as a function of the selection.
  */
 export function SelectValue(props: SelectValueProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, SelectValueContext);
+  const [merged, ref] = useContextProps(props, SelectValueContext);
   const state = useContext(SelectStateContext);
   if (state === null) throw new Error("SelectValue needs a Select around it");
   const item = state.selectedItem;

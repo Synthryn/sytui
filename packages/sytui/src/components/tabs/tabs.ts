@@ -9,6 +9,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface TabsRenderProps extends RenderValues {
   orientation: "horizontal" | "vertical";
@@ -55,6 +56,7 @@ const TABS_CLASS_NAMES = {
  * selected one shows. It owns the selection; the list owns the keyboard.
  */
 export function Tabs(props: TabsProps): ReactElement {
+  const refProp = useRefProp(props);
   const orientation = props.orientation ?? "horizontal";
   const { direction } = useLocale();
   const generated = useId();
@@ -81,7 +83,7 @@ export function Tabs(props: TabsProps): ReactElement {
     createElement(
       TabsContext.Provider,
       { value },
-      createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref })),
+      createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ...refProp })),
     ),
   );
 }

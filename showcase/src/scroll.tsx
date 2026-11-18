@@ -30,7 +30,13 @@ function dragOffset(top: number, travel: number, hidden: number): number | null 
 }
 
 /** The scrollbar's track at the right edge, two columns wide with the thumb in the right one: what presses and drags land on. */
-function Track(props: {
+function Track({
+  track,
+  thumb,
+  scrollId,
+  dragging,
+  pointer,
+}: {
   readonly track: RefObject<DirectHandle | null>;
   readonly thumb: RefObject<DirectHandle | null>;
   readonly scrollId: string;
@@ -42,13 +48,13 @@ function Track(props: {
     readonly onWheel: (event: DirectWheelEvent) => void;
   };
 }): ReactElement {
-  const { onPointerDown, onPointerMove, onPointerEnd, onWheel } = props.pointer;
+  const { onPointerDown, onPointerMove, onPointerEnd, onWheel } = pointer;
   return (
     <div
       className="flex flex-col w-2 shrink-0 items-end"
       aria-hidden
       {...{
-        ref: props.track,
+        ref: track,
         onPointerDown,
         onPointerMove,
         onPointerUp: onPointerEnd,
@@ -58,9 +64,9 @@ function Track(props: {
     >
       {/* The engine sizes and places the thumb from the scroll state of the view named `scrollId`. */}
       <div
-        className={`${props.dragging ? "bg-foreground" : "bg-muted-foreground"} rounded-full w-1`}
-        ref={props.thumb}
-        scrollThumbFor={props.scrollId}
+        className={`${dragging ? "bg-foreground" : "bg-muted-foreground"} rounded-full w-1`}
+        ref={thumb}
+        scrollThumbFor={scrollId}
       />
     </div>
   );

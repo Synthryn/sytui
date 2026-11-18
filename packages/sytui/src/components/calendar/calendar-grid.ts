@@ -32,7 +32,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useEvent } from "../shared/utils.ts";
+import { useEvent, useRefProp } from "../shared/utils.ts";
 import {
   describeDate,
   flag,
@@ -77,6 +77,7 @@ function stepKey(event: KeyboardEvent): string | null {
  * RAC keys (arrows move days or weeks, PageUp/PageDown months, Shift+Page years, Home/End the week).
  */
 export function CalendarGrid(props: CalendarGridProps): ReactElement {
+  const refProp = useRefProp(props);
   const { state, locale, direction, firstDayOfWeek, label } = useCalendarParts("CalendarGrid");
   const { offset, weekdayStyle = "narrow" } = props;
   const startDate =
@@ -135,7 +136,7 @@ export function CalendarGrid(props: CalendarGridProps): ReactElement {
         role: "grid",
         "aria-label": label === undefined ? description : `${label}, ${description}`,
         "aria-readonly": state.isReadOnly,
-        ref: props.ref,
+        ...refProp,
       }),
     ),
   );
@@ -151,6 +152,7 @@ export interface CalendarGridHeaderProps extends Omit<RenderProps<RenderValues>,
 
 /** The row of weekday names; `children` is called once per weekday. */
 export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement {
+  const refProp = useRefProp(props);
   const { state, locale, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
   const { weekdayStyle } = useGridParts("CalendarGridHeader");
   const { timeZone } = state;
@@ -174,7 +176,7 @@ export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement
   );
   return createElement(
     "div",
-    toIntrinsicProps({ ...resolved, children: cells, role: "row", ref: props.ref }),
+    toIntrinsicProps({ ...resolved, children: cells, role: "row", ...refProp }),
   );
 }
 
@@ -184,6 +186,7 @@ export interface CalendarHeaderCellProps extends RenderProps<RenderValues> {
 
 /** One weekday name; named by the full weekday. */
 export function CalendarHeaderCell(props: CalendarHeaderCellProps): ReactElement {
+  const refProp = useRefProp(props);
   const name = useContext(HeaderNameContext);
   const resolved = useRenderProps({
     ...props,
@@ -196,7 +199,7 @@ export function CalendarHeaderCell(props: CalendarHeaderCellProps): ReactElement
       ...resolved,
       role: "columnheader",
       ...(name === undefined ? {} : { "aria-label": name }),
-      ref: props.ref,
+      ...refProp,
     }),
   );
 }
@@ -209,6 +212,7 @@ export interface CalendarGridBodyProps extends Omit<RenderProps<RenderValues>, "
 
 /** The weeks of the month: one `row` per week, `children` called per date. */
 export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
+  const refProp = useRefProp(props);
   const { state } = useCalendarParts("CalendarGridBody");
   const { startDate } = useGridParts("CalendarGridBody");
   const resolved = useRenderProps({
@@ -230,7 +234,7 @@ export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
         ),
     ),
   );
-  return createElement("div", toIntrinsicProps({ ...resolved, children: weeks, ref: props.ref }));
+  return createElement("div", toIntrinsicProps({ ...resolved, children: weeks, ...refProp }));
 }
 
 export interface CalendarCellRenderProps extends RenderValues {
@@ -270,6 +274,7 @@ export interface CalendarCellProps extends RenderProps<CalendarCellRenderProps> 
  * date of the visible months is a Tab stop and the arrow keys move focus between cells.
  */
 export function CalendarCell(props: CalendarCellProps): ReactElement {
+  const refProp = useRefProp(props);
   const { state, locale } = useCalendarParts("CalendarCell");
   const { startDate } = useGridParts("CalendarCell");
   const { date } = props;
@@ -308,7 +313,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
     isDisabled,
     excludeFromTabOrder: !isTabStop,
-    ref: props.ref,
+    ...refProp,
   });
   // The focused date moved here (a key, a page) while the calendar holds focus: follow it. Only the
   // move triggers this, not the calendar gaining focus, so a press that focuses another cell is left alone.

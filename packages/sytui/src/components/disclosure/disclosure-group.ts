@@ -8,6 +8,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface DisclosureGroupRenderProps extends RenderValues {
   isDisabled: boolean;
@@ -37,6 +38,7 @@ const DISCLOSURE_GROUP_CLASS_NAME = "flex flex-col gap-1";
  * `Disclosure` needs an `id`, the key the group tracks it by; every trigger is its own Tab stop.
  */
 export function DisclosureGroup(props: DisclosureGroupProps): ReactElement {
+  const refProp = useRefProp(props);
   const state = useDisclosureGroupState(props);
   const { children, ...resolved } = useRenderProps({
     ...props,
@@ -46,6 +48,6 @@ export function DisclosureGroup(props: DisclosureGroupProps): ReactElement {
   return createElement(
     DisclosureGroupStateContext.Provider,
     { value: state },
-    createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref }), children),
+    createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ...refProp }), children),
   );
 }

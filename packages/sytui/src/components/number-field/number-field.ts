@@ -150,7 +150,7 @@ function stateOptions(
  * with are refused, the rest stay as typed until blur or Enter.
  */
 export function NumberField(props: NumberFieldProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, NumberFieldContext);
+  const [merged, ref] = useContextProps(props, NumberFieldContext);
   const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
   const { formatOptions, step } = merged;
   const inherited = useLocale();

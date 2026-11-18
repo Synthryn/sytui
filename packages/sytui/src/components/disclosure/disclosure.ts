@@ -24,6 +24,7 @@ import {
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { DisclosureGroupStateContext } from "./disclosure-group.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface DisclosureRenderProps extends RenderValues {
   isExpanded: boolean;
@@ -58,6 +59,7 @@ const DISCLOSURE_CLASS_NAME = "flex flex-col gap-1";
  * `DisclosurePanel`. Inside a `DisclosureGroup` its `id` is what the group tracks.
  */
 export function Disclosure(props: DisclosureProps): ReactElement {
+  const refProp = useRefProp(props);
   const group = useContext(DisclosureGroupStateContext);
   const generated = useId();
   const key = props.id ?? generated;
@@ -107,7 +109,7 @@ export function Disclosure(props: DisclosureProps): ReactElement {
         ...resolved,
         ...(state.isExpanded ? { "data-expanded": "true" } : {}),
         id: typeof props.id === "string" ? props.id : undefined,
-        ref: props.ref,
+        ...refProp,
       }),
       createElement(Provider, { values: [trigger] }, content(children)),
     ),

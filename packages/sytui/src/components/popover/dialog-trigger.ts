@@ -1,13 +1,13 @@
-import { createElement, useId, useMemo, useRef, type ReactElement, type ReactNode } from "react";
+import { createElement, useId, useMemo, type ReactElement, type ReactNode } from "react";
 import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
 import type { OverlayTriggerProps } from "react-stately";
-import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
 import { ModalContext, type ModalOverlayProps } from "../modal/modal-overlay.ts";
 import { PopoverContext, type PopoverProps } from "./popover.ts";
+import { useHandleRef } from "../shared/utils.ts";
 
 export interface DialogTriggerProps extends OverlayTriggerProps {
   children?: ReactNode;
@@ -21,7 +21,7 @@ export interface DialogTriggerProps extends OverlayTriggerProps {
  */
 export function DialogTrigger(props: DialogTriggerProps): ReactElement {
   const state = useOverlayTriggerState(props);
-  const triggerRef = useRef<DirectHandle | null>(null);
+  const triggerRef = useHandleRef();
   const id = useId();
   const triggerProps = useMemo(
     () => ({
@@ -35,7 +35,7 @@ export function DialogTrigger(props: DialogTriggerProps): ReactElement {
         else event.continuePropagation();
       },
     }),
-    [id, state],
+    [id, state, triggerRef],
   );
   const popoverProps: PopoverProps = { triggerRef, trigger: "DialogTrigger" };
   const modalProps: ModalOverlayProps = { invokerId: id };

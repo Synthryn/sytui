@@ -60,7 +60,7 @@ export const ColorSliderStateContext = createContext<ColorSliderState | null>(nu
  * `SliderOutput` and a `SliderTrack` holding a `ColorThumb`; the track is the slider's own.
  */
 export function ColorSlider(props: ColorSliderProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, ColorSliderContext);
+  const [merged, ref] = useContextProps(props, ColorSliderContext);
   const { isDisabled = false, orientation = "horizontal", channel } = merged;
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;

@@ -68,7 +68,7 @@ const CHECKBOX_CLASS_NAME =
 /** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */
 export function Checkbox(props: CheckboxProps): ReactElement {
   const hit = useHitTarget();
-  const [merged, ref] = useContextProps(props, props.ref, CheckboxContext);
+  const [merged, ref] = useContextProps(props, CheckboxContext);
   const group = useContext(CheckboxGroupStateContext);
   if (group !== null && merged.value === undefined) {
     throw new Error("A Checkbox inside a CheckboxGroup needs a value");

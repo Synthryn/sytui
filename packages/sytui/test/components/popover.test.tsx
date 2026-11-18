@@ -1,4 +1,4 @@
-import { createElement as h, useRef, type ReactElement, type ReactNode } from "react";
+import { createElement as h, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { instanceOfHandle, type DirectHandle, type DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
@@ -9,6 +9,7 @@ import {
   type PopoverProps,
 } from "../../src/components/popover/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { useHandleRef } from "../../src/components/shared/utils.ts";
 import { resolvePlacement } from "../../src/components/shared/overlay/index.ts";
 import doc from "../../../../showcase/src/docs/popover/popover.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
@@ -43,7 +44,7 @@ const placementOf = (refs: Refs): unknown =>
   instanceOfHandle(handleOf(refs, "popover"))?.props["data-placement"];
 
 function NoIdPage(): ReactElement {
-  const anchor = useRef<DirectHandle | null>(null);
+  const anchor = useHandleRef();
   return h(
     "view",
     null,
@@ -376,7 +377,7 @@ describe("Popover", () => {
     it("follows isOpen and reports onOpenChange", async () => {
       const changes: boolean[] = [];
       function Controlled(props: { isOpen: boolean }): ReactElement {
-        const anchor = useRef<DirectHandle | null>(null);
+        const anchor = useHandleRef();
         return h(
           "view",
           { className: "flex-col" },

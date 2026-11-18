@@ -5,7 +5,6 @@ import {
   useEffect,
   useId,
   useMemo,
-  useRef,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -24,7 +23,7 @@ import {
   type ProvidedValue,
   type SlottedValue,
 } from "../shared/slots.ts";
-import { mergeProps, mergeRefs } from "../shared/utils.ts";
+import { mergeProps, mergeRefs, useHandleRef } from "../shared/utils.ts";
 import { TooltipContext, type TooltipProps } from "./tooltip.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
 
@@ -91,7 +90,7 @@ export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElemen
     delay: props.delay ?? DEFAULT_TOOLTIP_DELAY,
     closeDelay: props.closeDelay ?? DEFAULT_TOOLTIP_CLOSE_DELAY,
   });
-  const triggerRef = useRef<DirectHandle | null>(null);
+  const triggerRef = useHandleRef();
   const id = useId();
   const tooltipId = useId();
   useEffect(() => {
@@ -122,7 +121,10 @@ export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElemen
       else event.continuePropagation();
     },
   });
-  const tooltipProps: TooltipProps = useMemo(() => ({ id: tooltipId, triggerRef }), [tooltipId]);
+  const tooltipProps: TooltipProps = useMemo(
+    () => ({ id: tooltipId, triggerRef }),
+    [tooltipId, triggerRef],
+  );
   const values: ProvidedValue[] = [
     provide(TooltipTriggerStateContext, state),
     provide(ButtonContext, mergeTrigger(buttonOuter, triggerProps)),

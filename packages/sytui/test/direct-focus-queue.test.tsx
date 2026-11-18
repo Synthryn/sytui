@@ -2,13 +2,14 @@ import {
   createElement,
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   type ReactElement,
+  type RefObject,
 } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import { getFocused } from "../src/direct-focus.ts";
+import { useHandleRef } from "../src/components/shared/utils.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
@@ -23,26 +24,28 @@ const stop = (id: string, extra: Record<string, unknown> = {}): ReactElement =>
 const column = (...children: ReactElement[]): ReactElement =>
   createElement("view", { className: "flex-col" }, ...children);
 
+const focusIn = (ref: RefObject<DirectHandle | null>): void => ref.current?.focus();
+
 function LayoutFocus(): ReactElement {
-  const ref = useRef<DirectHandle | null>(null);
-  useLayoutEffect(() => ref.current?.focus(), []);
+  const ref = useHandleRef();
+  useLayoutEffect(() => focusIn(ref), [ref]);
   return createElement("view", { id: "b", ref, focusable: true }, createElement("text", null, "b"));
 }
 
 function EffectFocus(): ReactElement {
-  const ref = useRef<DirectHandle | null>(null);
-  useEffect(() => ref.current?.focus(), []);
+  const ref = useHandleRef();
+  useEffect(() => focusIn(ref), [ref]);
   return createElement("view", { id: "b", ref, focusable: true }, createElement("text", null, "b"));
 }
 
 /** Requests focus on mount and unmounts itself in the same commit cycle, before any publication. */
 function Gone(): ReactElement | null {
-  const ref = useRef<DirectHandle | null>(null);
+  const ref = useHandleRef();
   const [shown, setShown] = useState(true);
   useLayoutEffect(() => {
-    ref.current?.focus();
+    focusIn(ref);
     setShown(false);
-  }, []);
+  }, [ref]);
   return shown
     ? createElement(
         "view",

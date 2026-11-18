@@ -18,7 +18,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useEvent } from "../shared/utils.ts";
+import { useEvent, useRefProp } from "../shared/utils.ts";
 import { SharedElementContext } from "./shared-element-transition.ts";
 
 export interface SharedElementRenderProps extends RenderValues {
@@ -70,6 +70,7 @@ const transition = (ms: number): CSSProperties => ({
 });
 
 export function SharedElement(props: SharedElementProps): ReactElement {
+  const refProp = useRefProp(props);
   const { name } = props;
   const duration = props.duration ?? DEFAULT_SHARED_ELEMENT_DURATION;
   const store = useContext(SharedElementContext);
@@ -143,7 +144,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
       pointerEvents: "none",
       ...resolved,
       onLayoutChange,
-      ref: props.ref,
+      ...refProp,
     }),
   );
 }

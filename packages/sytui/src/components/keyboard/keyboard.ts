@@ -24,7 +24,7 @@ export const KEYBOARD_CLASS_NAME =
 
 /** A key legend (`Ctrl+K`): text styled as a keycap. It publishes nothing to accessibility. */
 export function Keyboard(props: KeyboardProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, KeyboardContext);
+  const [merged, ref] = useContextProps(props, KeyboardContext);
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: KEYBOARD_CLASS_NAME });
   return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }));
 }

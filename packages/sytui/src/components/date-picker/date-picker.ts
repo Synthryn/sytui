@@ -65,7 +65,7 @@ export const DatePickerStateContext = createContext<DatePickerState | null>(null
 export function DatePicker<T extends DateValue = DateValue>(
   props: DatePickerProps<T>,
 ): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DatePickerContext);
+  const [merged, ref] = useContextProps(props, DatePickerContext);
   const validationBehavior = useValidationBehavior(merged.validationBehavior);
   // Stately validates by `name` (server errors) without declaring it, so the options are not a fresh literal.
   const options = {

@@ -151,7 +151,7 @@ describe("slot contexts", () => {
   }
   const BoxContext = createSlotContext<BoxProps, unknown>();
   function Box(props: BoxProps): ReactElement {
-    const [merged] = useContextProps(props, undefined, BoxContext);
+    const [merged] = useContextProps(props, BoxContext);
     return h("text", null, merged.tag ?? "none");
   }
 

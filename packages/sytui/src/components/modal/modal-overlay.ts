@@ -3,7 +3,6 @@ import {
   createContext,
   createElement,
   useContext,
-  useMemo,
   useEffect,
   useRef,
   useState,
@@ -27,7 +26,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
-import { mergeRefs } from "../shared/utils.ts";
+import { useEvent, useHandleRef, useMergedRefProp } from "../shared/utils.ts";
 import {
   OverlayModalContext,
   OverlayTriggerStateContext,
@@ -107,7 +106,7 @@ function inSystemLayer(target: DirectHandle | null): boolean {
 function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const { state, isDismissable = false, isKeyboardDismissDisabled = false } = props;
   const root = useRef<DirectHandle | null>(null);
-  const surface = useRef<DirectHandle | null>(null);
+  const surface = useHandleRef();
   const { overlayProps } = useOverlay({
     ref: surface,
     onClose: () => state.close(),
@@ -115,18 +114,18 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     isKeyboardDismissDisabled,
     shouldCloseOnInteractOutside: (target) => !inSystemLayer(target),
   });
-  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
   const scopeProps = useFocusScope(root, { restoreFocus: true });
   // The content only exists natively once the host placed it, so focus moves in on the first layout,
   // unless a child (`autoFocus`) already took it. A dialog with nothing to tab to takes it itself.
   const focused = useRef(false);
-  const onLayoutChange = (_event: LayoutEvent): void => {
+  const onLayoutChange = useEvent((_event: LayoutEvent): void => {
     if (focused.current) return;
     focused.current = true;
     if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
-  };
+  });
   const values: ModalOverlayRenderProps = { isEntering: false, isExiting: props.isExiting };
   const { children, ...resolved } = useRenderProps({
     ...props,
@@ -175,7 +174,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
  * by `isOpen`, or by the enclosing `DialogTrigger`.
  */
 export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
-  const [merged, ref] = useContextProps(props, props.ref, ModalContext);
+  const [merged, ref] = useContextProps(props, ModalContext);
   const contextState = useContext(OverlayTriggerStateContext);
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;

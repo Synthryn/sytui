@@ -54,7 +54,7 @@ const SWITCH_CLASS_NAME =
 /** A setting that is on or off and takes effect at once; Space or a click flips it. */
 export function Switch(props: SwitchProps): ReactElement {
   const hit = useHitTarget();
-  const [merged, ref] = useContextProps(props, props.ref, SwitchContext);
+  const [merged, ref] = useContextProps(props, SwitchContext);
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
   const toggle = useToggleState({

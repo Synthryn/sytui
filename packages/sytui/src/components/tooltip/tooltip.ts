@@ -22,6 +22,7 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export interface TooltipRenderProps extends RenderValues {
   /** The side of the trigger the tooltip is on, after flipping. */
@@ -63,6 +64,7 @@ const HOST_PROPS = [
 ];
 
 function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): ReactElement {
+  const refProp = useRefProp(props);
   const { position } = props;
   const values: TooltipRenderProps = {
     placement: position.placement,
@@ -88,7 +90,7 @@ function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): Re
         // A tooltip never takes a press or hover from what it covers.
         pointerEvents: "none",
         "data-placement": position.placement,
-        ref: props.ref,
+        ...refProp,
       },
       HOST_PROPS,
     ),
@@ -119,7 +121,7 @@ function TooltipInner(props: TooltipProps): ReactElement | null {
  * by `isOpen`.
  */
 export function Tooltip(props: TooltipProps): ReactElement | null {
-  const [merged, ref] = useContextProps(props, props.ref, TooltipContext);
+  const [merged, ref] = useContextProps(props, TooltipContext);
   const contextState = useContext(TooltipTriggerStateContext);
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;

@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "./docs/shared/doc.ts";
-import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import { useCallback, useRef, useState, type ReactElement, type RefObject } from "react";
 import { COMPONENT_DOCS, GROUP_ORDER } from "./docs/docs-registry.ts";
 import {
   Button,
@@ -106,16 +106,14 @@ function Sidebar(props: {
   const current = useRef<DirectHandle>(null);
   // Opening a page by filter or from another page leaves its link wherever the
   // list was scrolled: bring it into view once, then leave scrolling to the reader.
-  const reveal = useRef(true);
-  useEffect(() => {
-    reveal.current = true;
-  }, [props.slug, props.filtering]);
+  const revealKey = `${props.slug}\u0000${String(props.filtering)}`;
+  const revealed = useRef<string | null>(null);
   const bringIntoView = (): void => {
     const view = list.current?.getRect() ?? null;
     const item = current.current?.getRect() ?? null;
     const scroll = list.current?.getScroll() ?? null;
-    if (!reveal.current || view === null || item === null || scroll === null) return;
-    reveal.current = false;
+    if (revealed.current === revealKey || view === null || item === null || scroll === null) return;
+    revealed.current = revealKey;
     const margin = Math.min(3, Math.floor(view.height / 4));
     const at = item.row - view.row;
     // Only an item near an edge (or out of view) is moved, and then to the middle of the list.
@@ -242,7 +240,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const tiny = columns < TINY_BELOW;
   const cramped = columns < CRAMPED_BELOW;
   const pageRef = useRef<DirectHandle>(null);
-  const pageKey = pageKeyFor(pageRef);
+  const pageKey = usePageKey(pageRef);
   const showNav = !narrow || menuOpen || filtering;
   const showPage = !narrow || !showNav;
   const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
@@ -347,18 +345,21 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
 }
 
 /** PageUp and PageDown scroll the page from the search box and the sidebar, where they mean nothing else. */
-function pageKeyFor(page: RefObject<DirectHandle | null>): PageKey {
-  return (event) => {
-    const step = event.key === "PageDown" ? 1 : event.key === "PageUp" ? -1 : 0;
-    const view = page.current?.getRect() ?? null;
-    const scroll = page.current?.getScroll() ?? null;
-    if (step === 0 || event.modifiers.length > 0 || view === null || scroll === null) {
-      event.continuePropagation();
-      return;
-    }
-    event.preventDefault();
-    page.current?.scrollTo(Math.max(0, scroll.offset.row + step * Math.max(1, view.height - 1)));
-  };
+function usePageKey(page: RefObject<DirectHandle | null>): PageKey {
+  return useCallback(
+    (event) => {
+      const step = event.key === "PageDown" ? 1 : event.key === "PageUp" ? -1 : 0;
+      const view = page.current?.getRect() ?? null;
+      const scroll = page.current?.getScroll() ?? null;
+      if (step === 0 || event.modifiers.length > 0 || view === null || scroll === null) {
+        event.continuePropagation();
+        return;
+      }
+      event.preventDefault();
+      page.current?.scrollTo(Math.max(0, scroll.offset.row + step * Math.max(1, view.height - 1)));
+    },
+    [page],
+  );
 }
 
 /** The theme dropdown: a Select whose popover lists every theme by name. */

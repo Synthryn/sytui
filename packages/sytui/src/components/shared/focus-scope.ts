@@ -24,7 +24,7 @@ import {
 } from "../../direct-focus.ts";
 import { isTabStop } from "../../direct-interaction-props.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
-import { mergeRefs } from "./utils.ts";
+import { useMergedRefProp } from "./utils.ts";
 
 export type FocusManagerOptions = DirectFocusMoveOptions;
 
@@ -182,7 +182,7 @@ function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boole
  */
 export function FocusScope(props: FocusScopeProps): ReactElement {
   const root = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
   const scopeProps = useFocusScope(root, props);
   return createElement(

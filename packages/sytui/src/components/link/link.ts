@@ -56,7 +56,7 @@ const LINK_CLASS_NAME =
 
 /** A pressable `link`: Enter or a click presses it, Space does not. */
 export function Link(props: LinkProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, LinkContext);
+  const [merged, ref] = useContextProps(props, LinkContext);
   const { isDisabled = false } = merged;
   const current = merged["aria-current"];
   const isCurrent = current !== undefined && current !== "false";

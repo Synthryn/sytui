@@ -12,6 +12,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider } from "../shared/slots.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export type TagGroupRenderProps = RenderValues;
 
@@ -44,13 +45,14 @@ const TAG_GROUP_CLASS_NAME = FIELD_STACK;
  * It owns the selection and removal settings of its list; the list owns the keyboard.
  */
 export function TagGroup(props: TagGroupProps): ReactElement {
+  const refProp = useRefProp(props);
   const group = useFieldGroup({
     "aria-label": props["aria-label"],
     "aria-labelledby": props["aria-labelledby"],
     "aria-describedby": props["aria-describedby"],
     isDisabled: false,
     isInvalid: false,
-    ref: props.ref,
+    ...refProp,
   });
   const { ref, onFocusWithin, onBlurWithin, ...naming } = group.hostProps;
   const resolved = useRenderProps({

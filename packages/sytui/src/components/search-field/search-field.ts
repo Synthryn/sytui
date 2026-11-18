@@ -39,7 +39,7 @@ const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
  * Put the `Input` and the `Button` in a `Group` to draw them as one box.
  */
 export function SearchField(props: SearchFieldProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, SearchFieldContext);
+  const [merged, ref] = useContextProps(props, SearchFieldContext);
   const field = useField({ ...merged, ref: undefined });
   const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
   const input = fieldInputProps(merged, state, field);

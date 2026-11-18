@@ -8,6 +8,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { DisclosurePanelContext } from "./disclosure.ts";
+import { useRefProp } from "../shared/utils.ts";
 
 export type DisclosurePanelRenderProps = RenderValues;
 
@@ -21,6 +22,7 @@ const DISCLOSURE_PANEL_CLASS_NAME = "flex flex-col";
 
 /** The content a `Disclosure` shows while expanded; collapsed, it is not mounted. */
 export function DisclosurePanel(props: DisclosurePanelProps): ReactElement | null {
+  const refProp = useRefProp(props);
   const disclosure = useContext(DisclosurePanelContext);
   if (disclosure === null) throw new Error("A DisclosurePanel belongs inside a Disclosure");
   const { children, ...resolved } = useRenderProps({
@@ -36,7 +38,7 @@ export function DisclosurePanel(props: DisclosurePanelProps): ReactElement | nul
       id: disclosure.panelId,
       "aria-labelledby": disclosure.triggerId,
       role: props.role ?? "group",
-      ref: props.ref,
+      ...refProp,
     }),
     content(children),
   );
