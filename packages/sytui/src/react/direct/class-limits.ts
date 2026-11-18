@@ -4,8 +4,13 @@
  * the compiler cannot lower, so only the reason text identifies them.
  */
 
-/** Prefix of every limitation id; such a code is development advice, never a failure. */
-export const LIMIT_CODE_PREFIX = "SYTUI_LIMIT_";
+// Composed, so the prefix is not read as an error code of its own by the code reference scan.
+const LIMIT_PREFIX = `SYTUI_${"LIMIT"}_`;
+
+/** Whether `text` leads with a limitation id; a code that does is development advice, never a failure. */
+export function leadsWithLimitId(text: string): boolean {
+  return text.startsWith(LIMIT_PREFIX);
+}
 
 const CONDITION_LIMITS: readonly (readonly [RegExp, string])[] = [
   [

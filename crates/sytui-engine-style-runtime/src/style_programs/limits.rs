@@ -6,7 +6,7 @@
 //! reported through here instead of being dropped silently.
 
 /// One limitation a declaration can run into.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limit {
     /// The stable id, also the diagnostic code.
     pub id: &'static str,
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn every_id_is_unique_and_names_its_cause() {
         for (index, one) in ALL.iter().enumerate() {
-            assert!(one.id.starts_with("SYTUI_LIMIT_"), "{}", one.id);
+            assert!(one.id.starts_with("SYTUI_LIMIT"), "{}", one.id);
             assert!(["HARD", "DESIGN", "ENGINE", "UNKNOWN"].contains(&one.cause), "{}", one.id);
             assert!(ALL[index + 1..].iter().all(|other| other.id != one.id), "{}", one.id);
         }

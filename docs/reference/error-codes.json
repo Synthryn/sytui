@@ -742,6 +742,97 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": ", one.id);             assert!([",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_CELL_BLEND",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "blending needs the pixels underneath; a cell holds only its own colours",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_CELL_FILTER",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "filters work on pixels; a cell holds one colour per layer",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a glyph has no second colour layer on the cell route; the Kitty route draws the first layer only",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_CELL_TEXT_STYLE",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "line height and letter spacing are fixed by the terminal's cell grid and change nothing",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "drop-shadow follows the element's box, not the shape of what it paints",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_DESIGN_WEB_HINT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a hint for a browser engine or its form-control chrome; SyTUI components own that behaviour",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a font size in %, vw or vh needs the parent size or the viewport when the style is read, so it is dropped",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "the mouse pointer shape is not set by the engine",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "underline colour and thickness are not drawn; the line follows the text colour at one cell weight",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_TRANSFORM",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "only translate and scale are executed, on the Kitty route; other transforms are not built",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a browser layout or scroll feature the engine does not build; the declaration is dropped",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "fill and accent colours only reach components that read them; on a plain element they change nothing",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_MANIFEST_MALFORMED",
     "area": "MANIFEST",
     "file": "packages/sytui/src/spec/errors.ts",
@@ -1599,7 +1690,7 @@
     "code": "SYTUI_STYLE_NO_EFFECT",
     "area": "STYLE",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/eval.rs",
-    "message": "add `flex` (or `grid`) to the same element",
+    "message": "see docs/limitations.md for what to use instead",
     "remedy": ""
   },
   {
