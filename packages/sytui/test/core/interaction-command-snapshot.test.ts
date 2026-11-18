@@ -27,6 +27,14 @@ function malformedSchemaDefinition(id: string, schema: unknown): CommandDefiniti
   return definition;
 }
 
+/** The queues hold the same last value for every later read. */
+function nextRead<T>(queue: T[]): T {
+  const [first] = queue;
+  if (first === undefined) throw new Error("read queue exhausted");
+  queue.shift();
+  return first;
+}
+
 describe("CommandRegistry definition snapshots", () => {
   it("isolates nested definitions until an explicit replace and preserves callback and key semantics", () => {
     const stroke: { key: string; modifiers: KeyModifier[] } = {
@@ -153,15 +161,15 @@ describe("CommandRegistry definition snapshots", () => {
       source: "application",
       get keyboardRoutes() {
         keyboardRouteReads += 1;
-        return keyboardRoutesByRead.shift() ?? keyboardRouteB;
+        return nextRead(keyboardRoutesByRead);
       },
       get pointerRoutes() {
         pointerRouteReads += 1;
-        return pointerRoutesByRead.shift() ?? pointerRouteB;
+        return nextRead(pointerRoutesByRead);
       },
       get argumentSchema() {
         schemaReads += 1;
-        return schemasByRead.shift() ?? schemaB;
+        return nextRead(schemasByRead);
       },
     } satisfies CommandDefinition;
     const registry = new CommandRegistry();

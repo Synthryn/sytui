@@ -56,8 +56,8 @@ export function useCollectionSource<Item>(
       typeof children === "function"
         ? wrapRenderer(children, invalidation)
         : resolveCollectionChildren(children, invalidation);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the resolved tree holds only collection elements; stately's `ItemElement` type cannot express that
     return {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the resolved tree holds only collection elements; stately's `ItemElement` type cannot express that
       children: resolved as NonNullable<ListProps<Item>["children"]>,
       ...(items === undefined ? {} : { items }),
     };

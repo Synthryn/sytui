@@ -18,6 +18,7 @@ import { ToggleButtonGroup } from "../../src/components/toggle-button-group/inde
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const docPath = (dir: string, file: string): string =>
   new URL(`../../../../showcase/src/docs/${dir}/${file}`, import.meta.url).pathname;
@@ -267,7 +268,7 @@ describe("SharedElement and SelectionIndicator", () => {
       h(SharedElement, {
         name: "alone",
         className: "w-[16px] h-[16px] bg-red-500",
-        ...(watched.style === undefined ? {} : { style: watched.style }),
+        ...omitUndefined({ style: watched.style }),
       }),
       { columns: 30, rows: 4, painted: true },
     );

@@ -15,7 +15,6 @@ import {
   type UIComponentForTheme,
   type UICommonProps,
   type UICommonPropsForTheme,
-  type UIPropsForTheme,
   type UIStyleTokenName,
 } from "../../src/jsx/index.ts";
 
@@ -29,7 +28,6 @@ const literalTheme = defineTheme({
   glyphs: {},
 });
 
-type ThemedTextProps = UIPropsForTheme<TextProps, typeof literalTheme>;
 type ThemedText = UIComponentForTheme<typeof Text, typeof literalTheme>;
 const themedText: ThemedText = (props) =>
   Text(

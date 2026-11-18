@@ -237,7 +237,7 @@ describe("publishing evidence its render already projected", () => {
 
   it("projects evidence whose native arrays are not the ones the frame projected", async () => {
     const { host, bridge, published } = await renderedFrame();
-    const moved = (evidence().hitRegions ?? []).map((region) => ({
+    const moved = evidence().hitRegions?.map((region) => ({
       ...region,
       rect: { ...region.rect, row: region.rect.row + 4 },
     }));
@@ -323,7 +323,7 @@ function commitRecord(
     sceneRevision: stamp.sceneRevision,
     rootEpoch: stamp.rootEpoch,
     viewport: Object.freeze({ columns: stamp.columns, rows: stamp.rows }),
-    ...(geometry === undefined ? {} : { geometry }),
+    ...omitUndefined({ geometry: geometry }),
   });
 }
 

@@ -249,7 +249,7 @@ describe("same-owner native authority presentation", () => {
     const candidate = modalEvidence("2");
     const changed = {
       ...candidate,
-      hitRegions: (candidate.hitRegions ?? []).map((region) => ({
+      hitRegions: candidate.hitRegions?.map((region) => ({
         ...region,
         rect: { ...region.rect, column: region.rect.column + 1 },
       })),
@@ -260,7 +260,7 @@ describe("same-owner native authority presentation", () => {
           ...paint,
           baselineTransaction: "1",
           transaction: "2",
-          evidence: changed,
+          evidence: omitUndefined(changed),
           current: () => undefined,
         }),
       ).toThrow(/artifact|geometry|target/);

@@ -42,6 +42,7 @@ import {
 } from "./native-facade-fixtures.ts";
 
 import { requireArtifactPreparation, requireError, overlayTree } from "./native-facade-support.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 describe("native public facade bridge", () => {
   it("commits source updates and suppresses duplicate resizes through one native session", async () => {
@@ -299,7 +300,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      ...(context.frame === undefined ? {} : { frame: context.frame }),
+      ...omitUndefined({ frame: context.frame }),
       geometry: {
         geometryHash: "geometry-1",
         placements: [],
@@ -395,7 +396,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      ...(context.frame === undefined ? {} : { frame: context.frame }),
+      ...omitUndefined({ frame: context.frame }),
       geometry: {
         geometryHash: "geometry-1",
         placements: [],
@@ -488,7 +489,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      ...(context.frame === undefined ? {} : { frame: context.frame }),
+      ...omitUndefined({ frame: context.frame }),
       geometry: { geometryHash: "geometry-1", placements: [], witness },
     };
     const pending = Object.freeze({ bytes: Uint8Array.of(1), context });

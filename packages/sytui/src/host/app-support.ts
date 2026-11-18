@@ -51,7 +51,7 @@ export const isTerminalAppRenderOutput = (
   typeof rendered === "object" &&
   rendered !== null &&
   !Array.isArray(rendered) &&
-  !("nativeOnly" in rendered && rendered.nativeOnly === true) &&
+  !("nativeOnly" in rendered && rendered.nativeOnly) &&
   "frame" in rendered;
 
 export const isTerminalAppNativeOnlyRenderOutput = (
