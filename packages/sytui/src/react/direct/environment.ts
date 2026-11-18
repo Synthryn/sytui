@@ -53,10 +53,22 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
   let root: Pick<DirectRoot, "flush" | "flushSync"> | null = null;
   let disposed = false;
 
+  let flushing = false;
+  // Nested calls join the outer one: React flushes at the end of every flushSync, so an inner call
+  // would commit the updates of a group of handlers (a focus move's blur and focus) one by one.
   const flushSync = (action: () => void): void => {
     if (root === null) throw new TypeError("the direct environment has no root");
+    if (flushing) {
+      action();
+      return;
+    }
     const attached = root;
-    store.runRender("eager", () => attached.flushSync(action));
+    flushing = true;
+    try {
+      store.runRender("eager", () => attached.flushSync(action));
+    } finally {
+      flushing = false;
+    }
   };
 
   const register = (commandId: string, handler: UIActionHandler): void => {

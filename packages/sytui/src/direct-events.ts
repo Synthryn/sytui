@@ -482,11 +482,14 @@ class Events implements DirectInputHooks {
     const focusing = now === null ? undefined : this.#graph.resolve(now);
     const leaving = blurred?.handle.node === before ? blurred : undefined;
     const entering = focusing?.handle.node === now ? focusing : undefined;
-    if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
-    this.#fireWithin(leaving, entering, "onBlurWithin", "blurwithin");
-    if (now !== null) this.#input.focus(now);
-    if (entering !== undefined) this.#fire(entering, "onFocus", "focus");
-    this.#fireWithin(entering, leaving, "onFocusWithin", "focuswithin");
+    // One commit for the whole move: blur and focus handlers each setting state must not render twice.
+    this.#batch(() => {
+      if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
+      this.#fireWithin(leaving, entering, "onBlurWithin", "blurwithin");
+      if (now !== null) this.#input.focus(now);
+      if (entering !== undefined) this.#fire(entering, "onFocus", "focus");
+      this.#fireWithin(entering, leaving, "onFocusWithin", "focuswithin");
+    });
   }
 
   /** `name` on each ancestor-or-self of `target` that the focus move did not stay inside (`other`'s side), innermost first. */
