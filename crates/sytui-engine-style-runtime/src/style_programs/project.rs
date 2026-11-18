@@ -355,59 +355,86 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
 
 /// Project winners (one declaration per lowered key) onto retained keys.
 pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>) -> Projection {
-    let mut out = Projection::default();
-    let mut drop_shadows: Vec<&Shadow> = Vec::new();
-    let mut emphasis = [false; 6];
-    let mut has_emphasis = false;
-    let mut corners = [None::<i64>; 4];
-    let mut border_colors: [Option<(u32, &'static str, String)>; 4] = [None, None, None, None];
-    let mut hidden_sides = [false; 4];
-    let mut line_styles = [None::<&'static str>; 4];
+    let mut projector = Projector::default();
     for declaration in winners {
+        projector.add(declaration);
+    }
+    projector.finish()
+}
+
+/// How one declaration's value is retained.
+enum Retention {
+    /// The declaration already wrote its styles (or deliberately retains nothing).
+    Handled,
+    /// One retained key and value, or `None` when the value cannot be retained.
+    Pair(Option<(&'static str, PropertyValue)>),
+}
+
+/// Per-node state that spans declarations: corners, border sides and emphasis words merge into
+/// single retained keys once every winner has been seen.
+#[derive(Default)]
+struct Projector<'a> {
+    out: Projection,
+    /// `drop-shadow()` layers, appended after the `box-shadow` layers once every winner is seen.
+    drop_shadows: Vec<&'a Shadow>,
+    emphasis: [bool; 6],
+    has_emphasis: bool,
+    corners: [Option<i64>; 4],
+    border_colors: [Option<(u32, &'static str, String)>; 4],
+    hidden_sides: [bool; 4],
+    line_styles: [Option<&'static str>; 4],
+}
+
+impl<'a> Projector<'a> {
+    fn unretained(&mut self, declaration: &LoweredDeclaration) {
+        self.out.unretained.push((
+            declaration.program_id,
+            declaration.key,
+            format!("{:?}", declaration.value),
+        ));
+    }
+
+    fn add(&mut self, declaration: &'a LoweredDeclaration) {
+        if self.add_grouped(declaration) {
+            return;
+        }
+        match self.retain(declaration) {
+            Retention::Handled => {}
+            Retention::Pair(Some((retained_key, value))) => {
+                self.out.styles.insert(retained_key.to_owned(), value);
+            }
+            Retention::Pair(None) => self.unretained(declaration),
+        }
+    }
+
+    /// Declarations that feed a merged key (corners, border sides) or retain nothing on cells.
+    /// Returns whether the declaration was consumed.
+    fn add_grouped(&mut self, declaration: &LoweredDeclaration) -> bool {
         let key = declaration.key;
         if key.starts_with("transition-") || key == "animation" {
-            out.motion.push((key, declaration.value.clone()));
-            continue;
+            self.out.motion.push((key, declaration.value.clone()));
+            return true;
         }
         if let Some(slot) = CORNER_KEYS.iter().position(|corner| *corner == key) {
             match radius_px(&declaration.value) {
-                Some(px) => corners[slot] = Some(px),
-                None => out.unretained.push((
-                    declaration.program_id,
-                    key,
-                    format!("{:?}", declaration.value),
-                )),
+                Some(px) => self.corners[slot] = Some(px),
+                None => self.unretained(declaration),
             }
-            continue;
+            return true;
         }
         if let Some(slot) = border_side(key, "-color") {
             match &declaration.value {
                 LoweredValue::Color(Color::Rgba(rgba)) => {
-                    border_colors[slot] = Some((declaration.program_id, key, rgba_text(*rgba)));
+                    self.border_colors[slot] =
+                        Some((declaration.program_id, key, rgba_text(*rgba)));
                 }
-                other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
+                _ => self.unretained(declaration),
             }
-            continue;
+            return true;
         }
         if let Some(slot) = border_side(key, "-style") {
-            match &declaration.value {
-                LoweredValue::Keyword("none" | "hidden") => {
-                    hidden_sides[slot] = true;
-                    line_styles[slot] = None;
-                }
-                // CSS: a border is drawn only once its style is not none; the colour then
-                // defaults to currentcolor. Solid is the retained line default.
-                LoweredValue::Keyword("solid") => {
-                    line_styles[slot] = None;
-                    out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
-                }
-                LoweredValue::Keyword(word @ ("dashed" | "dotted" | "double")) => {
-                    line_styles[slot] = Some(*word);
-                    out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
-                }
-                other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
-            }
-            continue;
+            self.add_border_style(slot, declaration);
+            return true;
         }
         if key.starts_with("outline-") {
             // `currentcolor` is the default outline colour: it retains nothing.
@@ -417,63 +444,51 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
             );
             match outline(key, &declaration.value) {
                 Some(value) => {
-                    out.styles.insert(key.to_owned(), value);
+                    self.out.styles.insert(key.to_owned(), value);
                 }
                 None if key == "outline-color" && current => {}
-                None => out.unretained.push((
-                    declaration.program_id,
-                    key,
-                    format!("{:?}", declaration.value),
-                )),
+                None => self.unretained(declaration),
             }
-            continue;
+            return true;
         }
         // The caret is the terminal's own cursor: its colour is retained for the frame encoder,
         // which sets it on routes that honour it. `auto` and `currentcolor` retain nothing.
         if key == "caret-color" {
             if let LoweredValue::Color(Color::Rgba(rgba)) = &declaration.value {
-                out.styles.extend(text(rgba_text(*rgba)).map(|v| (key.to_owned(), v)));
+                self.out.styles.extend(text(rgba_text(*rgba)).map(|v| (key.to_owned(), v)));
             }
-            continue;
+            return true;
         }
         // D-30: these resolve but change nothing on cells (no glyph metrics, no SVG fill, no
         // widget accent).
-        if NO_CELL_EFFECT.contains(&key) {
-            continue;
+        NO_CELL_EFFECT.contains(&key)
+    }
+
+    fn add_border_style(&mut self, slot: usize, declaration: &LoweredDeclaration) {
+        match &declaration.value {
+            LoweredValue::Keyword("none" | "hidden") => {
+                self.hidden_sides[slot] = true;
+                self.line_styles[slot] = None;
+            }
+            // CSS: a border is drawn only once its style is not none; the colour then
+            // defaults to currentcolor. Solid is the retained line default.
+            LoweredValue::Keyword("solid") => {
+                self.line_styles[slot] = None;
+                self.out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
+            }
+            LoweredValue::Keyword(word @ ("dashed" | "dotted" | "double")) => {
+                self.line_styles[slot] = Some(*word);
+                self.out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
+            }
+            _ => self.unretained(declaration),
         }
-        let retained = match &declaration.value {
-            LoweredValue::Keyword(word) => match key {
-                "text-overflow" => {
-                    out.styles
-                        .insert("truncate".to_owned(), PropertyValue::Bool(*word == "ellipsis"));
-                    continue;
-                }
-                "font-style" => {
-                    has_emphasis = true;
-                    emphasis[1] = matches!(*word, "italic" | "oblique");
-                    continue;
-                }
-                "text-intensity" => {
-                    has_emphasis = true;
-                    emphasis[4] = *word == "dim";
-                    continue;
-                }
-                "text-inverse" => {
-                    has_emphasis = true;
-                    emphasis[5] = *word == "inverse";
-                    continue;
-                }
-                "text-decoration" => {
-                    has_emphasis = true;
-                    emphasis[2] = word.split(' ').any(|part| part == "underline");
-                    emphasis[3] = word.split(' ').any(|part| part == "line-through");
-                    continue;
-                }
-                "z-index" => text(word).map(|value| ("z-index", value)),
-                "line-clamp" => Some(("line-clamp", PropertyValue::Integer(0))),
-                _ => keyword_key(key).zip(text(word)),
-            },
-            LoweredValue::Text(value) => match key {
+    }
+
+    fn retain(&mut self, declaration: &'a LoweredDeclaration) -> Retention {
+        let key = declaration.key;
+        match &declaration.value {
+            LoweredValue::Keyword(word) => self.retain_keyword(key, word),
+            LoweredValue::Text(value) => Retention::Pair(match key {
                 "font-family" => text(font_family(value)).map(|value| ("fontFamily", value)),
                 "aspect-ratio"
                 | "grid-template-columns"
@@ -489,17 +504,17 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                 | "translate"
                 | "scale" => text(value).map(|retained| (key, retained)),
                 _ => None,
-            },
-            LoweredValue::Integer(value) => match key {
+            }),
+            LoweredValue::Integer(value) => Retention::Pair(match key {
                 "order" | "z-index" | "line-clamp" => Some((key, PropertyValue::Integer(*value))),
                 "font-weight" => {
-                    has_emphasis = true;
-                    emphasis[0] = *value >= 600;
+                    self.has_emphasis = true;
+                    self.emphasis[0] = *value >= 600;
                     Some(("fontWeight", PropertyValue::Integer(*value)))
                 }
                 _ => None,
-            },
-            LoweredValue::Number(value) => match key {
+            }),
+            LoweredValue::Number(value) => Retention::Pair(match key {
                 // The layout mapper accepts integral weights only.
                 "flex-grow" | "flex-shrink" if value.fract() == 0.0 => {
                     text(number(*value)).map(|retained| (key, retained))
@@ -513,16 +528,20 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                     Some(("opacity", PropertyValue::Integer(alpha)))
                 }
                 _ => None,
-            },
+            }),
             LoweredValue::Length(_) if key == "font-size" => {
                 let px = font_size_px(&declaration.value);
                 if let Some(whole) = px.and_then(one_row_font_px) {
-                    out.styles.insert("fontPx".to_owned(), PropertyValue::Integer(whole));
+                    self.out.styles.insert("fontPx".to_owned(), PropertyValue::Integer(whole));
                 }
-                px.map(|px| ("fontSize", PropertyValue::Integer(font_size_cells(px))))
+                Retention::Pair(
+                    px.map(|px| ("fontSize", PropertyValue::Integer(font_size_cells(px)))),
+                )
             }
-            LoweredValue::Length(length) => length_key(key).zip(text(length_text(length))),
-            LoweredValue::Color(color) => match (key, color) {
+            LoweredValue::Length(length) => {
+                Retention::Pair(length_key(key).zip(text(length_text(length))))
+            }
+            LoweredValue::Color(color) => Retention::Pair(match (key, color) {
                 ("color", Color::Rgba(rgba)) => text(rgba_text(*rgba)).map(|v| ("foreground", v)),
                 ("color", Color::CurrentColor { alpha: u8::MAX }) => {
                     text("inherit").map(|v| ("foreground", v))
@@ -531,10 +550,56 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                     text(rgba_text(*rgba)).map(|v| ("background", v))
                 }
                 _ => None,
-            },
+            }),
+            LoweredValue::Gradient(_) | LoweredValue::Filter(_) | LoweredValue::Shadows(_) => {
+                self.retain_painted(declaration)
+            }
+        }
+    }
+
+    fn retain_keyword(&mut self, key: &'static str, word: &'static str) -> Retention {
+        let pair = match key {
+            "text-overflow" => {
+                self.out
+                    .styles
+                    .insert("truncate".to_owned(), PropertyValue::Bool(word == "ellipsis"));
+                return Retention::Handled;
+            }
+            "font-style" => {
+                self.has_emphasis = true;
+                self.emphasis[1] = matches!(word, "italic" | "oblique");
+                return Retention::Handled;
+            }
+            "text-intensity" => {
+                self.has_emphasis = true;
+                self.emphasis[4] = word == "dim";
+                return Retention::Handled;
+            }
+            "text-inverse" => {
+                self.has_emphasis = true;
+                self.emphasis[5] = word == "inverse";
+                return Retention::Handled;
+            }
+            "text-decoration" => {
+                self.has_emphasis = true;
+                self.emphasis[2] = word.split(' ').any(|part| part == "underline");
+                self.emphasis[3] = word.split(' ').any(|part| part == "line-through");
+                return Retention::Handled;
+            }
+            "z-index" => text(word).map(|value| ("z-index", value)),
+            "line-clamp" => Some(("line-clamp", PropertyValue::Integer(0))),
+            _ => keyword_key(key).zip(text(word)),
+        };
+        Retention::Pair(pair)
+    }
+
+    /// Gradients, filters and shadows write their own styles.
+    fn retain_painted(&mut self, declaration: &'a LoweredDeclaration) -> Retention {
+        let out = &mut self.out;
+        match &declaration.value {
             LoweredValue::Gradient(None) => {
                 out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(None));
-                continue;
+                Retention::Handled
             }
             LoweredValue::Gradient(Some(lowered)) => match gradient(lowered) {
                 Some((value, shape, direction)) => {
@@ -544,34 +609,30 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                         out.styles
                             .extend(text(direction).map(|v| ("gradientDirection".to_owned(), v)));
                     }
-                    continue;
+                    Retention::Handled
                 }
-                None => None,
+                None => Retention::Pair(None),
             },
             LoweredValue::Filter(list) => {
-                drop_shadows.extend(&list.drop_shadows);
+                self.drop_shadows.extend(&list.drop_shadows);
                 if !list.functions.is_empty() {
                     out.styles.extend(text(list.to_text()).map(|v| ("filter".to_owned(), v)));
                 }
-                continue;
+                Retention::Handled
             }
             // A glyph shadow keeps its first drawable layer; the pixel route draws it, cells do not.
-            LoweredValue::Shadows(shadows) if key == "text-shadow" => {
+            LoweredValue::Shadows(shadows) if declaration.key == "text-shadow" => {
                 let layer = shadows.iter().filter(|shadow| !shadow.inset).find_map(retained_shadow);
                 let value = layer.map(|(value, _)| value);
-                if value.is_none() && !shadows.is_empty() {
-                    out.unretained.push((
-                        declaration.program_id,
-                        key,
-                        format!("{:?}", declaration.value),
-                    ));
-                }
                 out.styles.insert("textShadow".to_owned(), PropertyValue::Shadow(value));
-                continue;
+                if value.is_none() && !shadows.is_empty() {
+                    self.unretained(declaration);
+                }
+                Retention::Handled
             }
             LoweredValue::Shadows(shadows) if shadows.is_empty() => {
                 out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(None));
-                continue;
+                Retention::Handled
             }
             LoweredValue::Shadows(shadows) => {
                 // CSS paints the first layer on top; every visible layer is retained in order.
@@ -588,64 +649,58 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                     out.styles.insert((*inset_key).to_owned(), PropertyValue::Bool(inset));
                 }
                 if lost {
-                    out.unretained.push((
-                        declaration.program_id,
-                        key,
-                        format!("{:?}", declaration.value),
-                    ));
+                    self.unretained(declaration);
                 }
-                continue;
+                Retention::Handled
             }
-        };
-        match retained {
-            Some((retained_key, value)) => {
-                out.styles.insert(retained_key.to_owned(), value);
-            }
-            None => out.unretained.push((
-                declaration.program_id,
-                key,
-                format!("{:?}", declaration.value),
-            )),
+            _ => Retention::Pair(None),
         }
     }
-    append_drop_shadows(&mut out, &drop_shadows);
-    if corners.iter().all(|corner| corner.is_some() && *corner == corners[0]) {
-        out.styles.extend(corners[0].map(|px| ("radius".to_owned(), PropertyValue::Integer(px))));
-    } else {
-        for (key, corner) in RADIUS_KEYS.into_iter().zip(corners) {
-            out.styles.extend(corner.map(|px| (key.to_owned(), PropertyValue::Integer(px))));
-        }
-    }
-    // The retained border has one colour: the first side's, with differing sides reported.
-    if let Some((_, _, first)) = border_colors.iter().flatten().next().cloned() {
-        for (program_id, key, color) in border_colors.iter().flatten() {
-            if *color != first {
-                out.unretained.push((*program_id, key, color.clone()));
+
+    fn finish(mut self) -> Projection {
+        append_drop_shadows(&mut self.out, &self.drop_shadows);
+        let out = &mut self.out;
+        let corners = self.corners;
+        if corners.iter().all(|corner| corner.is_some() && *corner == corners[0]) {
+            out.styles
+                .extend(corners[0].map(|px| ("radius".to_owned(), PropertyValue::Integer(px))));
+        } else {
+            for (key, corner) in RADIUS_KEYS.into_iter().zip(corners) {
+                out.styles.extend(corner.map(|px| (key.to_owned(), PropertyValue::Integer(px))));
             }
         }
-        out.styles.extend(text(first).map(|v| ("border".to_owned(), v)));
-    }
-    for (side, hidden) in SIDES.into_iter().zip(hidden_sides) {
-        if hidden {
-            out.styles.extend(text(ZERO_WIDTH).map(|v| (format!("border-{side}-width"), v)));
+        // The retained border has one colour: the first side's, with differing sides reported.
+        if let Some((_, _, first)) = self.border_colors.iter().flatten().next().cloned() {
+            for (program_id, key, color) in self.border_colors.iter().flatten() {
+                if *color != first {
+                    out.unretained.push((*program_id, key, color.clone()));
+                }
+            }
+            out.styles.extend(text(first).map(|v| ("border".to_owned(), v)));
         }
-    }
-    for (side, style) in SIDES.into_iter().zip(line_styles) {
-        if let Some(style) = style {
-            out.styles.extend(text(style).map(|v| (format!("border-{side}-style"), v)));
-        }
-    }
-    if has_emphasis {
-        let words: Vec<&str> = ["bold", "italic", "underline", "strikethrough", "dim", "inverse"]
-            .into_iter()
-            .zip(emphasis)
-            .filter_map(|(w, on)| on.then_some(w))
-            .collect();
-        if !words.is_empty() {
-            if let Some(value) = text(words.join(" ")) {
-                out.styles.insert("emphasis".to_owned(), value);
+        for (side, hidden) in SIDES.into_iter().zip(self.hidden_sides) {
+            if hidden {
+                out.styles.extend(text(ZERO_WIDTH).map(|v| (format!("border-{side}-width"), v)));
             }
         }
+        for (side, style) in SIDES.into_iter().zip(self.line_styles) {
+            if let Some(style) = style {
+                out.styles.extend(text(style).map(|v| (format!("border-{side}-style"), v)));
+            }
+        }
+        if self.has_emphasis {
+            let words: Vec<&str> =
+                ["bold", "italic", "underline", "strikethrough", "dim", "inverse"]
+                    .into_iter()
+                    .zip(self.emphasis)
+                    .filter_map(|(w, on)| on.then_some(w))
+                    .collect();
+            if !words.is_empty() {
+                if let Some(value) = text(words.join(" ")) {
+                    out.styles.insert("emphasis".to_owned(), value);
+                }
+            }
+        }
+        self.out
     }
-    out
 }

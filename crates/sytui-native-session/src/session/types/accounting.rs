@@ -120,15 +120,10 @@ pub(crate) fn add_protocol_event_allocated_bytes(
             add_resident_bytes(total, code.len())?;
             add_resident_bytes(total, detail.len())?;
         }
-        ProtocolSemanticEvent::Lifecycle { detail, .. } => {
-            if let Some(detail) = detail {
-                add_resident_bytes(total, detail.len())?;
-            }
+        ProtocolSemanticEvent::Lifecycle { detail: Some(detail), .. } => {
+            add_resident_bytes(total, detail.len())?;
         }
-        ProtocolSemanticEvent::Pointer { .. }
-        | ProtocolSemanticEvent::Resize { .. }
-        | ProtocolSemanticEvent::Focus { .. } => {}
-        // Event kinds added to the protocol own no heap bytes until accounted here.
+        // Pointer, resize, focus, detail-less lifecycle and future event kinds own no heap bytes.
         _ => {}
     }
     Ok(())

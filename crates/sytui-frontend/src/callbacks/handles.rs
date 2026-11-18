@@ -303,11 +303,7 @@ pub(super) fn route(
             let Some(target) = *target else { return Ok(None) };
             (state.targets.get(&target).copied(), Some(target))
         }
-        SemanticEvent::Key { token: None, .. }
-        | SemanticEvent::Resize { .. }
-        | SemanticEvent::Diagnostic { .. }
-        | SemanticEvent::Lifecycle { .. } => (None, None),
-        // Future event kinds carry no callback until routed here explicitly.
+        // Untokened keys, resize, diagnostic, lifecycle and future event kinds carry no callback.
         _ => (None, None),
     };
     let Some(token) = token else { return Ok(None) };

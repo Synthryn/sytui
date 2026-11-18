@@ -791,7 +791,8 @@ fn dispatch_outcome_name(
             sytui_frontend::DispatchError::StaleToken(_)
             | sytui_frontend::DispatchError::ForeignTarget { .. },
         ) => "stale",
-        Err(_) | _ => "rejected",
+        // Other errors and future outcome kinds.
+        _ => "rejected",
     }
 }
 

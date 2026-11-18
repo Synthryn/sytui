@@ -513,16 +513,9 @@ impl<'a> TextRaster<'a> {
             }
             let row = i64::try_from(run.row).unwrap_or(0);
             let top = i64::from(anchor.bounds.y) + row * cell_height;
-            if let Some([red, green, blue, alpha]) = paint.fill {
-                let cells = PaintRect::new(
-                    i32::try_from(left).unwrap_or(i32::MAX),
-                    i32::try_from(top).unwrap_or(i32::MAX),
-                    u32::try_from(i64::try_from(run.width).unwrap_or(0) * cell_width)
-                        .unwrap_or(u32::MAX),
-                    u32::try_from(cell_height).unwrap_or(u32::MAX),
-                );
-                let fill = crate::PaintColor::rgba(red, green, blue, alpha);
-                canvas.draw(&PaintNode::rect(cells, fill), mask)?;
+            if let Some(fill) = paint.fill {
+                let width = i64::try_from(run.width).unwrap_or(0) * cell_width;
+                fill_run_cells(canvas, fill, (left, top, width, cell_height), mask)?;
             }
             let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
                 continue;
@@ -605,4 +598,20 @@ fn runs(frame: &TextFrame) -> Vec<Run> {
         next_column = span.column() + span.width();
     }
     runs
+}
+
+/// Fill the cells behind one text run (`left`, `top`, `width`, `height` in device pixels).
+fn fill_run_cells(
+    canvas: &mut RasterCanvas,
+    [red, green, blue, alpha]: [u8; 4],
+    (left, top, width, height): (i64, i64, i64, i64),
+    mask: Option<&Mask>,
+) -> Result<(), FramePipelineError> {
+    let cells = PaintRect::new(
+        i32::try_from(left).unwrap_or(i32::MAX),
+        i32::try_from(top).unwrap_or(i32::MAX),
+        u32::try_from(width).unwrap_or(u32::MAX),
+        u32::try_from(height).unwrap_or(u32::MAX),
+    );
+    canvas.draw(&PaintNode::rect(cells, crate::PaintColor::rgba(red, green, blue, alpha)), mask)
 }
