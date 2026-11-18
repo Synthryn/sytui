@@ -260,39 +260,37 @@ describe("narrow terminals", () => {
   });
 });
 
-describe("every documentation page", () => {
-  for (const columns of SIZES) {
-    it(`renders at ${String(columns)} columns without the legacy bridge`, async () => {
-      const view = await mount(columns, 200);
-      for (const doc of COMPONENT_DOCS) {
-        await view.rerender(<Showcase key={doc.slug} initialSlug={doc.slug} />);
-        expect(page(view, doc.name), doc.name).toBe(true);
-        const present = [
-          ["Example", true],
-          ["Props", doc.props.length > 0],
-          ["Keyboard", doc.keys.length > 0],
-          ["Accessibility", true],
-          ["Render props", doc.renderProps.length > 0],
-          ["Data attributes", doc.dataAttributes.length > 0],
-        ] as const;
-        // An empty section is left out of the page instead of printing "No ...".
-        for (const [section, shown] of present)
-          expect(
-            view.queryByRole("region", { name: section }) !== null,
-            `${doc.name} ${section}`,
-          ).toBe(shown);
-        expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
-        // Each part is a section of its page, with its own example.
-        for (const part of doc.parts ?? []) {
-          expect(view.queryByRole("region", { name: part.name }), part.name).not.toBeNull();
-          expect(
-            view.queryByRole("region", { name: `${part.name} example` }),
-            part.name,
-          ).not.toBeNull();
-        }
+describe.each(SIZES)("every documentation page at %i columns", (columns) => {
+  it.each(COMPONENT_DOCS.map((doc) => [doc.name, doc] as const))(
+    "renders %s",
+    async (_name, doc) => {
+      const view = await mount(columns, 200, doc.slug);
+      expect(page(view, doc.name), doc.name).toBe(true);
+      const present = [
+        ["Example", true],
+        ["Props", doc.props.length > 0],
+        ["Keyboard", doc.keys.length > 0],
+        ["Accessibility", true],
+        ["Render props", doc.renderProps.length > 0],
+        ["Data attributes", doc.dataAttributes.length > 0],
+      ] as const;
+      // An empty section is left out of the page instead of printing "No ...".
+      for (const [section, shown] of present)
+        expect(
+          view.queryByRole("region", { name: section }) !== null,
+          `${doc.name} ${section}`,
+        ).toBe(shown);
+      expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
+      // Each part is a section of its page, with its own example.
+      for (const part of doc.parts ?? []) {
+        expect(view.queryByRole("region", { name: part.name }), part.name).not.toBeNull();
+        expect(
+          view.queryByRole("region", { name: `${part.name} example` }),
+          part.name,
+        ).not.toBeNull();
       }
-    });
-  }
+    },
+  );
 });
 
 describe("popups", () => {
