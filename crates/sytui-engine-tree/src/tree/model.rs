@@ -102,6 +102,11 @@ impl Engine {
         self.state.program_eval.motion.now_micros = now_micros;
     }
 
+    /// Pace the frames of playing transitions and animations at `micros`, for a slow route.
+    pub fn set_motion_frame_micros(&mut self, micros: u64) {
+        self.state.program_eval.motion.set_frame_micros(micros);
+    }
+
     /// Microseconds until the next frame a transition, animation or scroll glide needs; `None`
     /// when nothing plays, so the host schedules no work.
     #[must_use]

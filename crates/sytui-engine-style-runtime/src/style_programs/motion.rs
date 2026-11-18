@@ -80,11 +80,19 @@ struct NodeMotion {
 }
 
 /// Motion state of every node that declares a transition or animation.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ProgramMotion {
     /// Evaluation time of the batch being applied, from the native frame clock.
     pub now_micros: u64,
+    /// Delay between the frames of a playing transition or animation.
+    frame_micros: u64,
     nodes: BTreeMap<NodeId, NodeMotion>,
+}
+
+impl Default for ProgramMotion {
+    fn default() -> Self {
+        Self { now_micros: 0, frame_micros: FRAME_MICROS, nodes: BTreeMap::new() }
+    }
 }
 
 /// What an animated node shows right now: a replacement per remembered key (`None` removes it)
@@ -320,17 +328,17 @@ impl NodeMotion {
 
     /// Delay to the next visible change of a live keyframe animation. A linear spin shows one of
     /// four glyphs, so it only needs a frame at each quarter turn; anything else runs per frame.
-    fn animation_wake(&self, now: u64) -> u64 {
+    fn animation_wake(&self, now: u64, frame_micros: u64) -> u64 {
         let (Some((Keyframes::Spin, timing)), Some(start)) =
             (self.declared.animation, self.animation_start)
         else {
-            return FRAME_MICROS;
+            return frame_micros;
         };
         let quarter = u64::from(timing.duration_ms()) * 250;
         let elapsed = now.saturating_sub(start);
         let delay = u64::from(timing.delay_ms()) * 1_000;
         if timing.easing() != MotionEasing::Linear || quarter == 0 || elapsed < delay {
-            return FRAME_MICROS;
+            return frame_micros;
         }
         // The millisecond margin keeps the wake past the boundary after the sampler truncates.
         quarter - (elapsed - delay) % quarter + 1_000
@@ -481,6 +489,12 @@ impl ProgramMotion {
         self.nodes.is_empty()
     }
 
+    /// Pace the frames of playing transitions and animations at `micros` instead of the native
+    /// frame clock, for a route that cannot carry every frame.
+    pub fn set_frame_micros(&mut self, micros: u64) {
+        self.frame_micros = micros;
+    }
+
     /// Forget a node that left the tree or lost its programs.
     pub fn forget(&mut self, node: NodeId) {
         self.nodes.remove(&node);
@@ -540,11 +554,11 @@ impl ProgramMotion {
             .values()
             .filter_map(|motion| {
                 if !motion.tracks.is_empty() {
-                    return Some(FRAME_MICROS);
+                    return Some(self.frame_micros);
                 }
                 motion
                     .animation_live(self.now_micros)
-                    .then(|| motion.animation_wake(self.now_micros))
+                    .then(|| motion.animation_wake(self.now_micros, self.frame_micros))
             })
             .min()
     }
@@ -739,8 +753,23 @@ mod tests {
             glyph: None,
             overlaid: false,
         };
-        assert_eq!(state.animation_wake(1_100_000), 151_000);
+        assert_eq!(state.animation_wake(1_100_000, FRAME_MICROS), 151_000);
         state.declared.animation = Some((Keyframes::Pulse, timing));
-        assert_eq!(state.animation_wake(1_100_000), FRAME_MICROS);
+        assert_eq!(state.animation_wake(1_100_000, FRAME_MICROS), FRAME_MICROS);
+        assert_eq!(state.animation_wake(1_100_000, 50_000), 50_000);
+    }
+
+    #[test]
+    fn a_slow_route_paces_a_playing_transition_at_its_own_interval() {
+        let mut motion = ProgramMotion::default();
+        motion.set_frame_micros(50_000);
+        let declared = transition("color,background-color", 200, "linear");
+        let mut styles = styled("background", color("ff0000"));
+        motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
+        motion.now_micros = 1_000_000;
+        let shown_before = styles.clone();
+        let mut styles = styled("background", color("0000ff"));
+        motion.restyle(node(), &declared, false, &mut styles, &shown_before);
+        assert_eq!(motion.wake_delay(), Some(50_000));
     }
 }

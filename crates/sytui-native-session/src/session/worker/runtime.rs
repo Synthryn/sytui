@@ -105,8 +105,12 @@ impl WorkerRuntime {
         .map_err(|error| {
             BindingError::internal(format!("native engine limits are invalid: {error}"))
         })?;
+        let mut engine = Engine::with_limits(engine_limits);
+        engine.set_motion_frame_micros(
+            crate::terminal::motion_frame_interval_ms(crate::config::is_present) * 1_000,
+        );
         let runtime = Self {
-            engine: Engine::with_limits(engine_limits),
+            engine,
             pending_engine: None,
             authority: None,
             pending_authority: None,
