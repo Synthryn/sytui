@@ -1,3 +1,5 @@
+//! Canonical and retained forms of gradients, shadows and colors.
+
 use super::StyleError;
 use crate::{PaintColor, StyleColorDepth, StyleSemanticColor};
 use sytui_protocol::{StyleGradientStop, StyleGradientValue, StylePaintColor, StyleShadowValue};
@@ -96,6 +98,7 @@ pub(super) fn retained_shadow(
         .transpose()
 }
 
+/// Lower a paint color to what the given color depth can show.
 #[must_use]
 pub fn lower_color(value: StylePaintColor, depth: StyleColorDepth) -> StylePaintColor {
     if depth == StyleColorDepth::Monochrome {

@@ -1,3 +1,5 @@
+//! Motion declarations: properties, values, keyframes, transitions and animations.
+
 use super::interpolation::CompiledMotionProperty;
 use super::timing::{MotionEasing, MotionPolicy, MotionStatus, MotionTiming};
 use super::validation::{

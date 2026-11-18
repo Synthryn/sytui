@@ -1,3 +1,5 @@
+//! Cache path for rich values: compilation with captured inspection evidence.
+
 use super::{
     CacheEntry, ContextKey, StyleCache, StyleCacheContext, StyleCacheError, StyleProgram,
     StyleTheme, UtilityInternId, style_weight,

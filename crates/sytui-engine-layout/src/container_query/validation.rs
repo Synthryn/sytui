@@ -1,3 +1,5 @@
+//! Validation of container query inputs against solved layout, overlays and retained nodes.
+
 use std::collections::BTreeSet;
 use std::fmt;
 

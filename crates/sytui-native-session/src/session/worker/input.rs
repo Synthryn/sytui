@@ -1,3 +1,5 @@
+//! Worker-side execution of input and resize work, with hit-test resolution.
+
 use std::sync::{Arc, Condvar, Mutex};
 
 use super::super::evidence::native_vector_graphics_evidence_is_current;

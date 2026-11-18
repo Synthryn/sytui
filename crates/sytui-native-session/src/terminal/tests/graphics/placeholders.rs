@@ -296,7 +296,7 @@ pub(super) fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_pla
     }
 }
 
-/// D-42: tmux stays on cells unless the user opts in; the opt-in never reaches
+/// tmux stays on cells unless the user opts in; the opt-in never reaches
 /// other multiplexers or Mosh, and never turns on probing.
 #[test]
 pub(super) fn tmux_selects_cells_unless_the_kitty_opt_in_is_declared() {

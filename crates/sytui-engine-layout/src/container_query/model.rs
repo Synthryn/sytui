@@ -1,3 +1,5 @@
+//! Container query inputs and bounds: containers, measurements, axes and predicates.
+
 use std::collections::BTreeSet;
 
 use crate::{LayoutPlacement, LayoutResult, LayoutSize, MAX_LAYOUT_DIMENSION};

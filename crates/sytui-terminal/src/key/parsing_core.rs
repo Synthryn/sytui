@@ -1,3 +1,5 @@
+//! Core byte-driven state machine of the input parser.
+
 use sytui_protocol::{KeyPhase, Modifiers};
 
 use crate::{

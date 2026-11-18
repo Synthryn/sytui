@@ -1,3 +1,5 @@
+//! Admission of single compiled utilities and the storage bounds of compilations.
+
 use super::{
     CompiledStyleDeclaration, CompiledStyleValue, StyleValueCompilation, StyleValueCompiler,
     StyleValueSlot, StyleValueSlotExpression,
@@ -121,6 +123,7 @@ impl StyleValueCompilation {
         Ok(declarations)
     }
 
+    /// Return the heap bytes the compiled declarations own, or `None` on overflow.
     #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         let mut bytes = self
@@ -160,6 +163,7 @@ impl CompiledStyleDeclaration {
     }
 }
 
+/// Return the bytes a compiled value retains under the given measure, or `None` on overflow.
 #[must_use]
 pub fn compiled_bytes(value: &CompiledStyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {

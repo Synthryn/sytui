@@ -1,3 +1,5 @@
+//! Layout adapter that maps retained nodes to the solver and stores the resulting snapshot.
+
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeSet;

@@ -1,3 +1,5 @@
+//! Event model: identifiers, modifiers, pointer and key events and the batch that carries them.
+
 use alloc::vec::Vec;
 
 use super::validation::validate_events;
@@ -200,13 +202,13 @@ impl PointerButton {
 pub struct Modifiers(u16);
 
 impl Modifiers {
-    /// Shift.
+    /// The Shift modifier bit.
     pub const SHIFT: u16 = 1 << 0;
     /// Alt or Option.
     pub const ALT: u16 = 1 << 1;
-    /// Control.
+    /// The Control modifier bit.
     pub const CONTROL: u16 = 1 << 2;
-    /// Meta.
+    /// The classic Meta modifier bit.
     pub const META: u16 = 1 << 3;
     /// The Kitty super (Windows/Command) modifier.
     pub const SUPER: u16 = 1 << 4;
@@ -215,7 +217,7 @@ impl Modifiers {
     const LEGACY_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
     const KNOWN: u16 = Self::LEGACY_KNOWN | Self::SUPER | Self::HYPER;
 
-    /// The empty set.
+    /// Return a set with no modifier held.
     #[must_use]
     pub const fn empty() -> Self {
         Self(0)
@@ -405,7 +407,7 @@ pub enum SemanticEvent {
         sequence: EventSequence,
         /// The node the event is for, if any.
         target: Option<HostHandle>,
-        /// The pointer.
+        /// Identifier of the pointer that produced the event.
         pointer: PointerId,
         /// Pointer phase.
         phase: PointerPhase,
@@ -453,7 +455,7 @@ pub enum SemanticEvent {
         /// How the command resolved.
         outcome: CommandOutcome,
     },
-    /// A diagnostic.
+    /// A parser or runtime diagnostic raised as an event.
     Diagnostic {
         /// Position in the event stream.
         sequence: EventSequence,
@@ -470,7 +472,7 @@ pub enum SemanticEvent {
     Lifecycle {
         /// Position in the event stream.
         sequence: EventSequence,
-        /// The session.
+        /// Session the lifecycle change belongs to.
         session: SessionId,
         /// The lifecycle stage reached.
         outcome: LifecycleOutcome,

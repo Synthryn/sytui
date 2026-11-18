@@ -1,3 +1,5 @@
+//! Routing of parsed input to registered routes, and the notifier that wakes the host.
+
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 

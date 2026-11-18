@@ -1,3 +1,5 @@
+//! Pixel-level reads, writes and comparisons on RGBA surfaces and their views.
+
 use std::fmt;
 
 use super::{

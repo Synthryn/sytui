@@ -39,7 +39,12 @@ pub struct TextCacheStats {
 #[non_exhaustive]
 pub enum TextCacheError {
     /// The cache budget is zero or otherwise invalid.
-    InvalidBudget { entries: usize, weight: usize },
+    InvalidBudget {
+        /// Requested entry budget.
+        entries: usize,
+        /// Requested weight budget.
+        weight: usize,
+    },
     /// The source exceeded the Unicode admission bound.
     Input(UnicodeInputError),
     /// Run materialization failed at the text-run boundary.

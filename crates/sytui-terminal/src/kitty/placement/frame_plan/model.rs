@@ -1,3 +1,5 @@
+//! Kitty frame plan bounds, options and results.
+
 use std::collections::BTreeSet;
 
 use sytui_protocol::ClipRect;

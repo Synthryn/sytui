@@ -231,6 +231,7 @@ impl StyleAssignmentRecorder {
         self.entries.remove(target);
     }
 
+    /// Consume the recorder and return the recorded assignments.
     #[must_use]
     pub fn finish(self) -> StyleAssignmentInspection {
         let mut entries = Vec::with_capacity(self.entries.len());
@@ -265,13 +266,28 @@ pub enum StyleLengthInspection {
     /// A percentage with its bounded basis-point scalar.
     Percent(u32),
     /// A flex length with grow and shrink scalars.
-    Flex { grow: u32, shrink: u32 },
+    Flex {
+        /// Grow factor.
+        grow: u32,
+        /// Shrink factor.
+        shrink: u32,
+    },
     /// A logical-pixel length with its scalar value.
     PixelLogical(u32),
     /// A viewport-relative length; the axis and basis are retained.
-    Viewport { axis: crate::StyleUnitAxis, basis_points: u32 },
+    Viewport {
+        /// Axis the basis applies to.
+        axis: crate::StyleUnitAxis,
+        /// Percentage of the viewport extent, in basis points.
+        basis_points: u32,
+    },
     /// A container-relative length; the axis and basis are retained.
-    Container { axis: crate::StyleUnitAxis, basis_points: u32 },
+    Container {
+        /// Axis the basis applies to.
+        axis: crate::StyleUnitAxis,
+        /// Percentage of the container extent, in basis points.
+        basis_points: u32,
+    },
     /// A bounded min/max expression, without recursively exposing its values.
     MinMax,
 }
@@ -304,27 +320,62 @@ pub enum StyleValueInspection {
     /// Signed integer scalar.
     Integer(i64),
     /// Fixed-point scalar and scale.
-    FixedPoint { raw: i64, scale: u8 },
+    FixedPoint {
+        /// Raw scaled integer.
+        raw: i64,
+        /// Decimal scale.
+        scale: u8,
+    },
     /// Fraction scalar.
-    Fraction { numerator: i64, denominator: u64 },
+    Fraction {
+        /// Dividend of the fraction.
+        numerator: i64,
+        /// Positive denominator.
+        denominator: u64,
+    },
     /// Typed length summary.
     Length(StyleLengthInspection),
     /// Color summary retaining alpha only.
-    Color { alpha: u8 },
+    Color {
+        /// Alpha channel.
+        alpha: u8,
+    },
     /// Semantic color summary; token names are intentionally absent.
-    SemanticColor { token: bool },
+    SemanticColor {
+        /// Whether the color is a theme token.
+        token: bool,
+    },
     /// Gradient summary; zero stops represents explicit absence.
-    Gradient { stops: usize },
+    Gradient {
+        /// Number of stops.
+        stops: usize,
+    },
     /// Shadow presence; colors and geometry are omitted.
-    Shadow { present: bool },
+    Shadow {
+        /// Whether a shadow is present.
+        present: bool,
+    },
     /// Text summary retaining only its UTF-8 byte length.
-    Text { bytes: usize },
+    Text {
+        /// UTF-8 byte length.
+        bytes: usize,
+    },
     /// Opaque-byte summary retaining only its byte length.
-    Bytes { bytes: usize },
+    Bytes {
+        /// Byte length.
+        bytes: usize,
+    },
     /// Enum summary; the member spelling is intentionally absent.
     Enum,
     /// A late-bound runtime slot with no value payload.
-    Slot { property: StylePropertyId, index: usize, kind: StyleValueKind },
+    Slot {
+        /// Property the slot belongs to.
+        property: StylePropertyId,
+        /// Slot index within the declaration.
+        index: usize,
+        /// Value kind the slot resolves to.
+        kind: StyleValueKind,
+    },
 }
 
 impl StyleValueInspection {

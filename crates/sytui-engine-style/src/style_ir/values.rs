@@ -1,3 +1,5 @@
+//! Paint values of a style: borders, opacity, gradients, shadows and their cell fallbacks.
+
 use crate::style_color::resolved_paint_color;
 use crate::{
     LayoutInsets, LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, StackingMetadata,
@@ -166,7 +168,12 @@ pub enum GradientDirection {
     Angle(u16),
     /// Toward one corner; the gradient line is perpendicular to the diagonal
     /// joining the two neighbouring corners.
-    Corner { right: bool, bottom: bool },
+    Corner {
+        /// Whether the corner is on the right edge.
+        right: bool,
+        /// Whether the corner is on the bottom edge.
+        bottom: bool,
+    },
 }
 
 impl GradientDirection {
@@ -357,7 +364,7 @@ impl StylePaint {
         self
     }
 
-    /// Set the gradient direction.
+    /// Return the paint with an authored direction for the gradient line.
     #[must_use]
     pub const fn with_gradient_direction(mut self, direction: Option<GradientDirection>) -> Self {
         self.gradient_direction = direction;

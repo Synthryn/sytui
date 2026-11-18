@@ -39,7 +39,7 @@ pub enum DeadlineError {
     QueueFull,
     /// The requested delay overflowed the monotonic tick domain.
     Overflow,
-    /// A reschedule token is no longer resident.
+    /// A reschedule token is not resident.
     UnknownToken,
 }
 

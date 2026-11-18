@@ -1,3 +1,5 @@
+//! Sampled motion values, sample kinds and interpolation errors.
+
 use std::fmt;
 
 use crate::{CompiledMotionProperty, DirtyFlags, MotionFill, StyleInvalidation, StyleValue};

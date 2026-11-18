@@ -51,7 +51,7 @@ fn collapse_spaces(line: &str) -> String {
 
 fn logical_lines(text: &str, white_space: LayoutWhiteSpace) -> Vec<String> {
     match white_space {
-        LayoutWhiteSpace::Legacy | LayoutWhiteSpace::Pre | LayoutWhiteSpace::PreWrap => {
+        LayoutWhiteSpace::Unauthored | LayoutWhiteSpace::Pre | LayoutWhiteSpace::PreWrap => {
             text.split('\n').map(str::to_owned).collect()
         }
         LayoutWhiteSpace::PreLine => text.split('\n').map(collapse_spaces).collect(),

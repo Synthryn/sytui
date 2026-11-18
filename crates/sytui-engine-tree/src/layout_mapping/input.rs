@@ -1,3 +1,5 @@
+//! Mapping of visible retained roots and their properties to layout nodes.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::{NodeId, PropertyValue};

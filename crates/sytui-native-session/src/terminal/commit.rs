@@ -1,3 +1,5 @@
+//! Terminal-side commit: graphics resources, glyph writes and placeholder backdrops.
+
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{

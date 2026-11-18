@@ -1,3 +1,5 @@
+//! Style authoring packets on the engine state: application, budgets and mode checks.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, OwnedStyleAuthoring, SessionId};

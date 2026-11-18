@@ -1,3 +1,5 @@
+//! Lowering of the extension registry to its wire form and decoding of it back.
+
 use crate::{
     StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
     StyleContextUnknownPolicy, StylePropertyId, StyleValue,

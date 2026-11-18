@@ -2,6 +2,7 @@ use crate::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
 use crate::{StylePaintColor, StylePropertyId, StyleSemanticColor, StyleValue};
 use std::collections::BTreeMap;
 
+/// Return whether the value is a gradient or shadow.
 #[must_use]
 pub const fn is_rich(value: &StyleValue) -> bool {
     matches!(value, StyleValue::Gradient(_) | StyleValue::Shadow(_))
@@ -18,6 +19,7 @@ pub(crate) fn color_bytes(value: &StylePaintColor, measure: RichStyleMeasure) ->
     }
 }
 
+/// Return the bytes a rich value retains under the given measure, or `None` on overflow.
 #[must_use]
 pub fn value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {
@@ -35,6 +37,7 @@ pub fn value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usiz
     }
 }
 
+/// Return the bytes one rich map entry is charged for a key and value type.
 #[must_use]
 pub fn btree_entry_bytes<Key, Value>() -> Option<usize> {
     // A sparse node can allocate eleven payload slots. Charge twelve plus the
@@ -42,6 +45,7 @@ pub fn btree_entry_bytes<Key, Value>() -> Option<usize> {
     core::mem::size_of::<(Key, Value)>().checked_mul(12)?.checked_add(BTREE_NODE_ALLOCATION_FLOOR)
 }
 
+/// Return the bytes the rich values in a property map retain, or `None` on overflow.
 #[must_use]
 pub fn property_map_bytes(
     values: &BTreeMap<StylePropertyId, StyleValue>,
@@ -56,6 +60,7 @@ pub fn property_map_bytes(
     Some(total)
 }
 
+/// Return the heap bytes a value owns, or `None` on overflow.
 #[must_use]
 pub fn owned_value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {

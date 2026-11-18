@@ -1,3 +1,5 @@
+//! Theme store: identity, change tracking and the tokens one theme holds.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::validation::{theme_content_hash, validate_theme_value};
@@ -261,7 +263,7 @@ impl StyleTheme {
     }
 
     /// Return the changes after `generation`, or `None` when retained history
-    /// is no longer sufficient to identify every changed key.
+    /// is not sufficient to identify every changed key.
     #[must_use]
     pub fn changes_since(&self, generation: u64) -> Option<BTreeSet<StyleTokenReference>> {
         if generation == self.generation {
@@ -369,6 +371,7 @@ impl StyleTheme {
 }
 
 impl StyleTheme {
+    /// Return the bytes of rich style storage the theme retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};

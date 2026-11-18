@@ -1,3 +1,5 @@
+//! Resolution of registry properties against local declarations and an optional parent theme.
+
 use super::budget::{self, ThemeAccounting, Unaccounted, unaccounted};
 use super::token_resolution::ReferenceUse;
 use super::{

@@ -1,3 +1,5 @@
+//! The style patch authored for one node, with validation of its layout and paint fields.
+
 use sytui_protocol::{StyleAuthoringRecord, StyleAuthoringValue};
 
 use super::{

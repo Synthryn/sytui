@@ -1,3 +1,5 @@
+//! Validation and replacement of input capability evidence.
+
 use crate::CapabilityEvidenceRecord;
 use sytui_protocol::KeyPhase;
 

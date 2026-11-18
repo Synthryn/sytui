@@ -1,4 +1,5 @@
 //! Screen, compositor, frame diff, ANSI render, frame trace, raster canvas, hit-test index and committed-frame types for the retained UI engine
+#![deny(missing_docs)]
 
 mod committed_frame;
 mod compositor;

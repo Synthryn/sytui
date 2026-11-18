@@ -1,3 +1,5 @@
+//! Translation of parsed child output into typed screen operations such as styled text.
+
 use super::validation::{one_param, sgr_supported};
 use super::{
     ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind, ChildVtErase,

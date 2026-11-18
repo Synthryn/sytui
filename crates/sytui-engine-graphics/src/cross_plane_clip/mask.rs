@@ -1,3 +1,5 @@
+//! Bounded binary coverage mask for a rounded cross-plane clip.
+
 use super::geometry::fingerprint_rect;
 use super::mask_build::mask_pixel_count;
 use super::{

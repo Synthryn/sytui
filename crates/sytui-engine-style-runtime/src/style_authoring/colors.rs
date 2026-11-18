@@ -1,3 +1,5 @@
+//! Color and gradient resolution for authored utilities, including theme palette lookups.
+
 use std::collections::BTreeMap;
 
 use super::{AuthoringError, AuthoringResult, color, fields, theme::Theme};

@@ -1,3 +1,5 @@
+//! Child PTY limits and the typed errors a child PTY reports.
+
 use core::fmt;
 use std::io;
 use std::path::PathBuf;
@@ -256,11 +258,24 @@ pub enum ChildPtyError {
     /// The child exited unsuccessfully without another recorded failure.
     ProcessExit(ChildPtyExit),
     /// The child emitted more bytes than its aggregate budget.
-    OutputLimit { actual: usize, maximum: usize },
+    OutputLimit {
+        /// Bytes the child emitted.
+        actual: usize,
+        /// Aggregate output budget.
+        maximum: usize,
+    },
     /// The input handoff exceeded its bounded payload budget.
-    InputLimit { actual: usize, maximum: usize },
+    InputLimit {
+        /// Bytes handed off.
+        actual: usize,
+        /// Payload budget.
+        maximum: usize,
+    },
     /// An earlier input record has an unwritten suffix that must drain first.
-    InputBackpressure { pending: usize },
+    InputBackpressure {
+        /// Bytes still waiting to be written.
+        pending: usize,
+    },
     /// Input was poisoned after a partial or post-write failure.
     InputPoisoned,
     /// The child PTY writer rejected input.

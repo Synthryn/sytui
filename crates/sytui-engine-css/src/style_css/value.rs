@@ -1,6 +1,6 @@
 //! Canonical typed values produced by CSS lowering.
 //!
-//! Lengths stay unquantized: the layout-time D-05 resolver converts `px`, `%`, viewport and
+//! Lengths stay unquantized: the layout-time resolver converts `px`, `%`, viewport and
 //! font-relative components to cells once geometry is known.
 
 use super::filter::FilterList;
@@ -52,13 +52,13 @@ pub enum LengthExpr {
 /// A lowered `<length-percentage>` or sizing keyword.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Length {
-    /// `auto`.
+    /// The `auto` keyword: the size comes from content and context.
     Auto,
-    /// `min-content`.
+    /// The `min-content` keyword: the smallest size that does not overflow its content.
     MinContent,
-    /// `max-content`.
+    /// The `max-content` keyword: the size that fits the content without wrapping.
     MaxContent,
-    /// `fit-content`.
+    /// The `fit-content` keyword: `max-content` clamped to the available space.
     FitContent,
     /// `none` (maximum sizes only).
     None,
@@ -98,9 +98,9 @@ pub enum Color {
 pub enum InterpolationSpace {
     /// Default CSS (`srgb`; the CSS default for gradients).
     Srgb,
-    /// `in oklab`.
+    /// Interpolate in the Oklab color space (`in oklab`).
     Oklab,
-    /// `in oklch`.
+    /// Interpolate in the Oklch color space (`in oklch`).
     Oklch,
 }
 

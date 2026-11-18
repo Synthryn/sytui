@@ -2,7 +2,7 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! D-32: `translate` and `scale` move and scale boxes on the pixel (Kitty) route; the cell
+//! `translate` and `scale` move and scale boxes on the pixel (Kitty) route; the cell
 //! route keeps the layout box.
 
 mod graphics_transform_common;

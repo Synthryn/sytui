@@ -1,3 +1,5 @@
+//! Callback type, registry limits, registration outcomes and registry errors.
+
 use super::{
     CallbackBinding, CallbackToken, DEFAULT_MAX_DISPATCH, HostHandle, MAX_CALLBACKS,
     MAX_PENDING_CALLBACKS, SemanticEvent, SessionId, ValueError, ViewId, fmt,
@@ -131,13 +133,13 @@ impl From<HostHandle> for CallbackRegistration {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum CallbackRegistryError {
-    /// The registry no longer admits work.
+    /// The registry stopped admitting work.
     Closed,
     /// A dispatch turn attempted to start while another turn is active.
     Reentrant,
     /// A requested token is already registered or staged.
     DuplicateToken(CallbackToken),
-    /// A token no longer identifies a live callback.
+    /// A token does not identify a live callback.
     StaleToken(CallbackToken),
     /// A target belongs to a different session than the registry.
     ForeignSession {

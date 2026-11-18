@@ -1,4 +1,6 @@
+//! Generated authoring data: palette literals, variant ranks, breakpoints and CSS color names.
 // Generated from the first-party color and variant authoring data.
+/// Terminal color literal for each canonical palette color name.
 pub const PALETTE: &[(&str, &str)] = &[
     ("amber-100", "truecolor:fef3c6"),
     ("amber-200", "truecolor:fee685"),
@@ -298,6 +300,7 @@ pub const PALETTE: &[(&str, &str)] = &[
     ("zinc-950", "truecolor:09090b"),
 ];
 
+/// Cascade rank of each variant name.
 pub const VARIANT_ORDER: &[(&str, u32)] = &[
     ("*", 10),
     ("**", 11),
@@ -388,9 +391,11 @@ pub const VARIANT_ORDER: &[(&str, u32)] = &[
     ("xl", 214),
 ];
 
+/// Minimum width of each viewport breakpoint name.
 pub const VIEWPORT_BREAKPOINTS: &[(&str, u32)] =
     &[("2xl", 1_536), ("lg", 1_024), ("md", 768), ("sm", 640), ("xl", 1_280)];
 
+/// Minimum width of each container breakpoint name.
 pub const CONTAINER_BREAKPOINTS: &[(&str, u32)] = &[
     ("2xl", 672),
     ("2xs", 288),
@@ -407,6 +412,7 @@ pub const CONTAINER_BREAKPOINTS: &[(&str, u32)] = &[
     ("xs", 320),
 ];
 
+/// Sorted CSS named colors.
 pub const CSS_COLOR_NAMES: &[&str] = &[
     "aliceblue",
     "antiquewhite",

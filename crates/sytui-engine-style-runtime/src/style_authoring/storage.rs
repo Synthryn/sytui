@@ -2,18 +2,27 @@ use sytui_protocol::OwnedStyleAuthoring;
 
 use crate::{EngineError, EngineResult, StyleCacheContext};
 
+/// Retained authoring state of one engine: the active theme and change flags.
 #[derive(Clone, Debug, Default)]
 pub struct StyleAuthoringState {
+    /// Authored theme, when one is set.
     pub theme: Option<Box<StyleAuthoringTheme>>,
+    /// Whether any node authoring changed since the last drain.
     pub changed: bool,
+    /// Whether the theme changed since the last drain.
     pub theme_changed: bool,
 }
 
+/// Retained authoring source of one node.
 #[derive(Clone, Debug)]
 pub struct StyleAuthoringNode {
+    /// Decoded authoring packet.
     pub source: OwnedStyleAuthoring,
+    /// Bytes retained beyond the packet itself.
     pub retained_bytes: usize,
+    /// Context the authoring was last evaluated in.
     pub last_context: Option<StyleCacheContext>,
+    /// Whether the node needs re-evaluation.
     pub dirty: bool,
 }
 
@@ -33,10 +42,14 @@ impl StyleAuthoringNode {
     }
 }
 
+/// Authored theme source with its light and ascii flags.
 #[derive(Clone, Debug)]
 pub struct StyleAuthoringTheme {
+    /// Decoded authoring packet.
     pub source: OwnedStyleAuthoring,
+    /// Whether the light color scheme is active.
     pub light: bool,
+    /// Whether the ascii-only fallback is active.
     pub ascii: bool,
 }
 

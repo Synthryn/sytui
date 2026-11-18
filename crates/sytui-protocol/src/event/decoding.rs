@@ -1,3 +1,5 @@
+//! Decoding and scanning of event batches from their wire form.
+
 use alloc::vec::Vec;
 
 use super::model::{

@@ -85,7 +85,7 @@ pub(super) struct ActiveInputProbe {
 /// original route or discard it; it must never be written to the new route.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InputModeRestoration {
-    /// Generation of the terminal route whose mode was changed.
+    /// Generation of the terminal route whose mode changed.
     pub generation: ProbeGeneration,
     /// Mode whose controls the bytes reset.
     pub kind: InputProbeKind,

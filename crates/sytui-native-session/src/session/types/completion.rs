@@ -1,3 +1,5 @@
+//! Presentation completion, terminal control and input drain types of the session.
+
 use super::super::input::{native_input_event, native_input_unavailable_event};
 use super::super::{
     Arc, BindingError, BindingResult, CURRENT_PROTOCOL_REVISION, CompactNativeAppliedCommit,
@@ -244,10 +246,14 @@ impl InputDrainEntry {
     }
 }
 
+/// Bytes and events drained from the input queue.
 #[derive(Debug)]
 pub struct InputDrain {
+    /// Terminal bytes drained.
     pub bytes: Vec<u8>,
+    /// Admission watermarks, one per event.
     pub admissions: Vec<NativeInputAdmission>,
+    /// Events drained.
     pub events: Vec<NativeInputEvent>,
 }
 
@@ -301,8 +307,11 @@ pub(crate) fn input_drain_snapshot(
     Ok(InputDrain { bytes, admissions, events })
 }
 
+/// Acknowledgement of one physical input admission.
 #[derive(Debug)]
 pub struct InputFeedAck {
+    /// Number of events the feed produced.
     pub count: u32,
+    /// Admission identifier assigned to the feed, when events were admitted.
     pub admission_id: Option<String>,
 }

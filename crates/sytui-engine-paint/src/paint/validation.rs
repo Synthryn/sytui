@@ -1,3 +1,5 @@
+//! Validation of paint lists: resources, text channels, source ranges and nodes.
+
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use crate::custom_paint::{

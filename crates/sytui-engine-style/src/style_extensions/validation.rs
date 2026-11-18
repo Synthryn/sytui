@@ -1,3 +1,5 @@
+//! Validation of extension namespaces, names, selectors and authorable entries.
+
 use super::model::{
     CURRENT_STYLE_EXTENSION_REVISION, MAX_STYLE_EXTENSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,

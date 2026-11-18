@@ -130,7 +130,7 @@ pub struct DispatchReport {
     pub accepted: usize,
     /// Events with no callback route.
     pub ignored: usize,
-    /// Events whose callback was no longer live when they reached the queue.
+    /// Events whose callback was not live when they reached the queue.
     pub stale: usize,
     /// Callbacks invoked by this operation.
     pub dispatched: usize,

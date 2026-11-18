@@ -1,3 +1,5 @@
+//! Parsing of utility values: type hints, dynamic expressions, lengths and numbers.
+
 use crate::{
     ByteSpan, StyleCatalogEntry, StyleCatalogValuePolicy, StyleLength, StyleSemanticColor,
     StyleTokenReference, StyleUnitAxis, StyleValue, StyleValueType,

@@ -1,3 +1,5 @@
+//! Parsing and validation of retained style lengths and keywords into layout values.
+
 #![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 
 use std::collections::BTreeMap;
@@ -130,7 +132,7 @@ impl LayoutMapper {
             .map_err(|error| LayoutMappingError::invalid(format!("style {key:?}: {error}")))
     }
 
-    /// Whole cells of a lowered or legacy length on `axis`; `None` for `auto` and sizing keywords.
+    /// Whole cells of a lowered or authored length on `axis`; `None` for `auto` and sizing keywords.
     fn signed_cells(
         value: &PropertyValue,
         key: &str,
@@ -724,7 +726,7 @@ impl From<LayoutMappingError> for LayoutError {
 /// Paint-time access to the layout length resolver of one node.
 ///
 /// Padding, border widths and sizes that arrive as lowered `sum()/min()/max()` text resolve
-/// through the same D-05 resolver layout uses, so paint never applies a second rounding rule.
+/// through the same resolver layout uses, so paint never applies a second rounding rule.
 #[derive(Clone, Debug)]
 pub(crate) struct PaintLengths {
     mapper: LayoutMapper,
@@ -760,7 +762,7 @@ impl PaintLengths {
     }
 
     /// Non-negative border width: whole cells, or whole logical pixels when painting with a
-    /// pixel witness. The pixel form is the same D-05 resolution over a one-pixel metric.
+    /// pixel witness. The pixel form is the same resolution over a one-pixel metric.
     pub(crate) fn border_width(
         &self,
         value: &PropertyValue,

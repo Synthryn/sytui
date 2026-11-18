@@ -1,3 +1,5 @@
+//! Probe that waits for readiness evidence from a session.
+
 use super::super::{
     MAX_READINESS_RECEIPTS, MAX_READINESS_RESIDENT_BYTES, NativeEvent, NativeSession,
     NativeWorkerCompletionReceipt, READINESS_RECEIPT_RESIDENT_BYTES, ReadinessClock,

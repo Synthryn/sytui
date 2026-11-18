@@ -1,3 +1,5 @@
+//! Construction and validation of custom paint values against the bounded contract.
+
 use super::{
     model::{
         CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCellFallback, CustomPaintError,

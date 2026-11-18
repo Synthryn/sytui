@@ -1,3 +1,5 @@
+//! Native text paint: text policy, raster promotion reasons and display/source text ranges.
+
 use std::sync::Arc;
 
 use super::{
@@ -397,7 +399,7 @@ impl NativeTextSource {
     /// # Errors
     ///
     /// Returns an error when the text or resulting metadata exceeds a bound,
-    /// or existing source ranges no longer match the semantic text.
+    /// or existing source ranges stop matching the semantic text.
     pub fn with_semantic_text<T: AsRef<str>>(
         mut self,
         semantic_text: T,
@@ -471,7 +473,7 @@ impl NativeTextSource {
     /// # Errors
     ///
     /// Returns an error when the text or resulting metadata exceeds a bound,
-    /// or existing display ranges no longer match the display text.
+    /// or existing display ranges stop matching the display text.
     pub fn with_display_text<T: AsRef<str>>(mut self, display_text: T) -> Result<Self, PaintError> {
         let display_text = display_text.as_ref();
         validate_text_channels(

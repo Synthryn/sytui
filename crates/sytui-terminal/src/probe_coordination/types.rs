@@ -1,3 +1,5 @@
+//! Probe matchers, specifications, events and coordination errors.
+
 use super::{
     InputReplyKind, MAX_MATCHER_BYTES, MAX_PROBE_NAME_BYTES, ProbeGeneration, ProbeLimitError,
     ProbeRequest, ProbeToken, TerminalSize, fmt,

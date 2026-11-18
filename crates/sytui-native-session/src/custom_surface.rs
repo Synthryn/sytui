@@ -10,126 +10,199 @@ use sytui_protocol::CellSurfaceErrorKind;
 
 use crate::{BindingError, BindingResult};
 
+/// A cell coordinate in the surface.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfacePoint {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
 }
 
+/// A rectangle of cells in the surface.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRect {
+    /// Zero-based left column.
     pub column: i32,
+    /// Zero-based top row.
     pub row: i32,
+    /// Width in columns.
     pub width: u32,
+    /// Height in rows.
     pub height: u32,
 }
 
+/// Colors and attributes applied to host-owned surface text.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceStyle {
+    /// Foreground color spelling, when set.
     pub foreground: Option<String>,
+    /// Background color spelling, when set.
     pub background: Option<String>,
+    /// Text attribute names, such as `bold`.
     pub attributes: Vec<String>,
 }
 
+/// One positioned grapheme cell submitted for rendering.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceCell {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
+    /// Cell text.
     pub text: String,
     /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
     /// diagnostics that a napi `String` conversion cannot preserve.
     pub text_utf16: Vec<u16>,
+    /// Style applied to the cell, when set.
     pub style: Option<NativeCustomSurfaceStyle>,
+    /// Owner reported to the semantic tree, when set.
     pub semantic_owner: Option<String>,
+    /// Owner reported for hit testing, when set.
     pub hit_owner: Option<String>,
 }
 
+/// One positioned run of text, optionally wrapped, submitted for rendering.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRun {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
+    /// Run text.
     pub text: String,
     /// Raw UTF-16 code units from JavaScript, retained for lone-surrogate
     /// diagnostics that a napi `String` conversion cannot preserve.
     pub text_utf16: Vec<u16>,
+    /// Whether the run wraps within the clip instead of being cut.
     pub wrap: bool,
+    /// Style applied to the run, when set.
     pub style: Option<NativeCustomSurfaceStyle>,
+    /// Owner reported to the semantic tree, when set.
     pub semantic_owner: Option<String>,
+    /// Owner reported for hit testing, when set.
     pub hit_owner: Option<String>,
 }
 
+/// Admission bounds for one render request.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceLimits {
+    /// Most cells accepted.
     pub max_cells: u32,
+    /// Most output spans produced.
     pub max_output_spans: u32,
+    /// Most runs accepted.
     pub max_runs: u32,
+    /// Most text bytes accepted.
     pub max_text_bytes: u32,
+    /// Most UTF-16 code units accepted.
     pub max_text_units: u32,
 }
 
+/// A request to render host-owned cells and runs into a clipped surface.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRenderRequest {
+    /// Surface width in columns.
     pub columns: u32,
+    /// Surface height in rows.
     pub rows: u32,
+    /// Visible rectangle within the surface.
     pub clip: NativeCustomSurfaceRect,
+    /// Position of the surface origin in the parent.
     pub origin: NativeCustomSurfacePoint,
+    /// Terminal profile the output targets.
     pub profile: String,
+    /// Positioned cells.
     pub cells: Vec<NativeCustomSurfaceCell>,
+    /// Positioned runs.
     pub runs: Vec<NativeCustomSurfaceRun>,
+    /// Admission bounds.
     pub limits: NativeCustomSurfaceLimits,
 }
 
+/// A horizontal span of grapheme text in the rendered surface.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceSpan {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
+    /// Span text.
     pub text: String,
+    /// Width in columns.
     pub width: u32,
 }
 
+/// One rendered cell.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceCellOutput {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
+    /// Cell text.
     pub text: String,
+    /// Width in columns.
     pub width: u32,
+    /// Style applied to the cell, when set.
     pub style: Option<NativeCustomSurfaceStyle>,
+    /// Owner reported to the semantic tree, when set.
     pub semantic_owner: Option<String>,
+    /// Owner reported for hit testing, when set.
     pub hit_owner: Option<String>,
 }
 
+/// One rendered run.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRunOutput {
+    /// Zero-based column.
     pub column: i32,
+    /// Zero-based row.
     pub row: i32,
+    /// Run text.
     pub text: String,
+    /// Width in columns.
     pub width: u32,
+    /// Style applied to the run, when set.
     pub style: Option<NativeCustomSurfaceStyle>,
+    /// Owner reported to the semantic tree, when set.
     pub semantic_owner: Option<String>,
+    /// Owner reported for hit testing, when set.
     pub hit_owner: Option<String>,
 }
 
+/// The result of rendering a custom surface.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCustomSurfaceRenderOutput {
+    /// Rendered cells.
     pub cells: Vec<NativeCustomSurfaceCellOutput>,
+    /// Rendered runs.
     pub runs: Vec<NativeCustomSurfaceRunOutput>,
+    /// Whether any content was cut by the clip.
     pub clipped: bool,
+    /// Count of text clusters that were malformed and replaced.
     pub malformed_text_clusters: u32,
+    /// Stable hash of the rendered frame.
     pub frame_hash: String,
+    /// Rendered spans.
     pub spans: Vec<NativeCustomSurfaceSpan>,
+    /// Terminal profile the output targets.
     pub profile: String,
+    /// Surface width in columns.
     pub columns: u32,
+    /// Surface height in rows.
     pub rows: u32,
 }
 

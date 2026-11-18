@@ -1,3 +1,5 @@
+//! Response framing: success and error responses, bounded payloads and JSON forms of observations.
+
 use super::{
     BindingError, BindingErrorKind, ErrorCode, InputDrain, MAX_FRAME_CELLS, MAX_FRAME_DIMENSION,
     MAX_FRAME_TEXT_BYTES, MAX_MASK_BYTES, MAX_MASK_DEPTH, MAX_MASKS, MAX_RESPONSE_BYTES,

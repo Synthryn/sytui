@@ -1,3 +1,5 @@
+//! Validation and parsing of motion identities, policies, timing and values from JavaScript.
+
 use napi::JsValue;
 use napi::bindgen_prelude::{Array, Object, Unknown, ValueType};
 use sytui_engine::SaturatingFrom;

@@ -1,4 +1,5 @@
 //! Framework-neutral retained UI engine entry surface.
+#![deny(missing_docs)]
 
 #[cfg(feature = "perf-spans")]
 pub use sytui_engine_core::perf_spans;

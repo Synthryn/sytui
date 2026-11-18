@@ -54,7 +54,12 @@ pub struct StyleSpanReplacement {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DiffOperation {
     /// Resize/reset the destination before applying replacements.
-    Resize { columns: usize, rows: usize },
+    Resize {
+        /// New column count.
+        columns: usize,
+        /// New row count.
+        rows: usize,
+    },
     /// Replace one complete grapheme span.
     ReplaceSpan(SpanReplacement),
     /// Repaint one contiguous run of cells without manufacturing glyphs.
@@ -163,7 +168,12 @@ pub enum FrameDiffError {
     /// A source screen is invalid or exceeds the native bounds.
     Screen(ScreenBufferError),
     /// The diff would exceed the native operation bound.
-    OperationLimitExceeded { actual: usize, maximum: usize },
+    OperationLimitExceeded {
+        /// Operations the diff required.
+        actual: usize,
+        /// Operation bound.
+        maximum: usize,
+    },
 }
 
 impl fmt::Display for FrameDiffError {

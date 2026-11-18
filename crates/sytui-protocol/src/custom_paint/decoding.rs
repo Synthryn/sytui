@@ -1,3 +1,5 @@
+//! Decoding and scanning of custom paint values from their wire form.
+
 use alloc::vec::Vec;
 
 use crate::{BoundedText, ClipRect, CodecError, LimitError, LimitKind, ProtocolError, Revision};

@@ -1,3 +1,5 @@
+//! Parsing of CSI key reports, including Kitty and modifyOtherKeys forms.
+
 use sytui_protocol::{KeyPhase, Modifiers};
 
 use crate::{

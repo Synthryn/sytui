@@ -1,3 +1,5 @@
+//! Frame baseline and snapshot bookkeeping for presented revisions.
+
 use std::collections::BTreeSet;
 
 use super::{

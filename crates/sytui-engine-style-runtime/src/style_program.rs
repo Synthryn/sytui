@@ -30,10 +30,20 @@ pub enum StyleProgramError {
     /// Source tokenization or typed utility compilation failed.
     Compiler(crate::StyleValueCompileError),
     /// The compilation was admitted by a different catalog revision.
-    CatalogMismatch { expected: StyleCatalogIdentity, actual: StyleCatalogIdentity },
+    CatalogMismatch {
+        /// Catalog identity the program was built for.
+        expected: StyleCatalogIdentity,
+        /// Catalog identity supplied.
+        actual: StyleCatalogIdentity,
+    },
     /// The compilation was admitted by a different declarative extension set.
-    ExtensionMismatch { expected: StyleExtensionIdentity, actual: StyleExtensionIdentity },
-    /// A compiled declaration or slot no longer matches the supplied catalog.
+    ExtensionMismatch {
+        /// Extension identity the program was built for.
+        expected: StyleExtensionIdentity,
+        /// Extension identity supplied.
+        actual: StyleExtensionIdentity,
+    },
+    /// A compiled declaration or slot does not match the supplied catalog.
     InvalidCompilation(String),
     /// The supplied declarative extension registry is not valid for the catalog.
     Extensions(StyleExtensionError),
@@ -103,9 +113,13 @@ pub struct StyleProgram {
 /// declarations and never contain authored text or spans.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleProgramWinnerCapture {
+    /// Winning declaration index for each local property.
     pub local: BTreeMap<StylePropertyId, usize>,
+    /// Winning declaration index for each parameter property.
     pub parameter: BTreeMap<StylePropertyId, usize>,
+    /// Winning declaration index for each contextual length property.
     pub contextual_length: BTreeMap<StylePropertyId, usize>,
+    /// Declaration index of each property left unresolved.
     pub unresolved: BTreeMap<StylePropertyId, usize>,
 }
 
@@ -217,6 +231,7 @@ impl StyleProgram {
             .find_map(|(_, candidate, length)| (candidate == property).then_some(length))
     }
 
+    /// Return the captured winners, when capture is enabled.
     #[must_use]
     pub fn winner_capture(&self) -> Option<&StyleProgramWinnerCapture> {
         self.winner_capture.as_ref()
@@ -316,7 +331,7 @@ impl StyleProgram {
         self.update_parameters(&batch)
     }
 
-    /// Return the current parameter generation.
+    /// Return the generation of the program's parameter values, which advances with each update.
     #[must_use]
     pub const fn parameter_generation(&self) -> u64 {
         self.parameters.generation()
@@ -723,6 +738,7 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
 }
 
 impl StyleProgram {
+    /// Return the bytes of rich style storage the program retains, or `None` on overflow.
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut bytes = self
             .compilation

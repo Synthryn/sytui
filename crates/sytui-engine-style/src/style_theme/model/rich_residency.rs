@@ -31,6 +31,7 @@ impl StyleDependencySet {
 }
 
 impl StyleComputedStyle {
+    /// Return the bytes of rich style storage the computed values retain, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: RichStyleMeasure) -> Option<usize> {
         let mut bytes = property_map_bytes(&self.values, measure)?;

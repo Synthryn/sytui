@@ -1,3 +1,5 @@
+//! Stacking contexts, scopes and paint-order keys for lowered paint.
+
 use std::fmt;
 
 use super::super::super::geometry::{PaintClipChain, PaintRect, PaintTransform, StackingMetadata};

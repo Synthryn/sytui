@@ -65,7 +65,7 @@ impl HostHandle {
         self.session
     }
 
-    /// The node.
+    /// Return the identifier of the referenced node.
     #[must_use]
     pub const fn node(self) -> NodeId {
         self.node

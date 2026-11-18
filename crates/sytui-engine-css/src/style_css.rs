@@ -2,7 +2,7 @@
 //!
 //! [`lower_programs`] lowers the declarations of one candidate set (the programs of one
 //! official Tailwind candidate whose conditions passed) to canonical typed retained fields
-//! ([`LoweredValue`]). Lengths stay unquantized for the layout-time D-05 resolver.
+//! ([`LoweredValue`]). Lengths stay unquantized for the layout-time resolver.
 mod color;
 pub mod contract;
 mod filter;

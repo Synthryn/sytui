@@ -1,3 +1,5 @@
+//! Restyling of nodes whose program conditions changed, including inherited programs.
+
 use super::{
     Arc, BTreeMap, BTreeSet, ConditionTarget, DirtyFlags, EngineError, EngineResult, EngineState,
     FLEX_ONLY_PROPERTIES, InheritedPrograms, LoweredDeclaration, LoweredSet, NodeGeneration,

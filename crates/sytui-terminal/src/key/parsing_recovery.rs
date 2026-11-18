@@ -1,3 +1,5 @@
+//! Recovery of the input parser after timeouts, over-limit strings and abandoned sequences.
+
 use super::model::{
     CONTROL_STRING_TIMEOUT_MS, InputErrorClass, InputErrorCode, InputParserState, InputStringKind,
     Key, KeyEvent, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,

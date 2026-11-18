@@ -1,3 +1,5 @@
+//! Layout work counters and the cache that retains one solve for reuse.
+
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -13,7 +15,9 @@ use super::types::{NodeBox, SolveWork};
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
 #[derive(Clone, Copy, Debug)]
 pub struct MappingBase<'a> {
+    /// Root of the previously mapped tree.
     pub root: &'a LayoutNode,
+    /// Identifiers of nodes changed since that mapping.
     pub dirty: &'a [u64],
 }
 
@@ -105,6 +109,7 @@ impl LayoutCache {
         self.snapshot.is_some()
     }
 
+    /// Return the retained result when its viewport has this column count.
     pub fn result_for_columns(&self, columns: u16) -> Option<LayoutResult> {
         self.snapshot
             .as_ref()
@@ -120,6 +125,7 @@ impl LayoutCache {
         self.tree = None;
     }
 
+    /// Return the retained result and count a no-op solve when the viewport is unchanged.
     pub fn no_op_result_for_viewport(&mut self, viewport: LayoutViewport) -> Option<LayoutResult> {
         let result = self
             .snapshot
@@ -203,10 +209,12 @@ impl LayoutCache {
             .map(|snapshot| MappingBase { root: &snapshot.request.root, dirty })
     }
 
+    /// Add mapped nodes to the cumulative counters.
     pub fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
 
+    /// Return the scroll anchors recorded for a result, if it is the retained one.
     pub fn visible_scroll_anchors_for_result(
         &self,
         result: &LayoutResult,

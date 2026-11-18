@@ -1,3 +1,5 @@
+//! Read-only traversal of the retained tree: roots, children, snapshots and subtree walks.
+
 use super::{
     BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, InvalidationRevision,
     LayoutScrollIntent, NodeId, NodeKind, NodeSnapshotRef, RetainedNode,

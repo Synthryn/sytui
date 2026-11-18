@@ -1,3 +1,5 @@
+//! State and capability variant definitions such as `hover:` and `motion-reduce:`.
+
 use super::{
     CAPABILITY_DEPENDENCIES, MOTION_DEPENDENCIES, ROUTE_DEPENDENCIES, STATE_DEPENDENCIES,
     StyleCapabilityRequirement, StyleCatalogDependency, StyleContextGeneration,

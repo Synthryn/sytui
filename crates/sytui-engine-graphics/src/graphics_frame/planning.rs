@@ -1,3 +1,5 @@
+//! Construction and bookkeeping of graphics frame plans, including cell-only fallbacks.
+
 use std::collections::BTreeMap;
 
 use crate::{
@@ -50,6 +52,7 @@ impl GraphicsFramePlan {
         }
     }
 
+    /// Create a cell-only plan recording why graphics were abandoned.
     pub fn cell_fallback_with_budget(
         revision: u64,
         geometry: Option<&PixelGeometry>,

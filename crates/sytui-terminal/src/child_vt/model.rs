@@ -1,3 +1,5 @@
+//! Child VT parser limits, states, controls and diagnostics.
+
 use super::{
     DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
     DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,
@@ -162,7 +164,12 @@ pub enum ChildVtCursor {
     /// Move to a one-based row.
     Row(u32),
     /// Move to a one-based row and column.
-    Position { row: u32, column: u32 },
+    Position {
+        /// One-based row.
+        row: u32,
+        /// One-based column.
+        column: u32,
+    },
     /// Save the child cursor.
     Save,
     /// Restore the child cursor.

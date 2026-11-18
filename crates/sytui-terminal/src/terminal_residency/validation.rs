@@ -1,3 +1,5 @@
+//! Residency limits and the errors the ledger reports.
+
 use std::fmt;
 
 use crate::{GraphicsEncoding, GraphicsResourceId, KittyQueryId};

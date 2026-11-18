@@ -1,3 +1,5 @@
+//! Condition engine upkeep for the tree: topology, evidence feeding and initial CSS flow.
+
 use super::{
     BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineError,
     EngineResult, EngineState, HostHandle, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE,
@@ -272,9 +274,9 @@ impl EngineState {
         }
     }
 
-    /// CSS initial values a program-styled view starts from (D-30): `display: block`, and the
-    /// initial `flex-direction: row` once `display: flex` is authored. Legacy nodes carry no
-    /// programs and keep the retained flex-column flow; inline legacy styles stay authoritative.
+    /// CSS initial values a program-styled view starts from: `display: block`, and the
+    /// initial `flex-direction: row` once `display: flex` is authored. Nodes without programs
+    /// keep the retained flex-column flow; inline styles stay authoritative.
     pub(super) fn apply_css_initial_flow(
         &self,
         node_id: NodeId,

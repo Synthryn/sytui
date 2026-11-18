@@ -1,3 +1,5 @@
+//! Stacking model bounds, entries and plans.
+
 use std::fmt;
 
 use super::{

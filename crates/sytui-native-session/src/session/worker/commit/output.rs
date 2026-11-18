@@ -1,3 +1,5 @@
+//! Writing a committed frame to the terminal, with warnings and slow-frame logging.
+
 use super::{
     Arc, AtomicBool, BindingError, CommittedFrameError, Condvar, DEFAULT_OUTPUT_BYTES,
     KittyFrameEnvelope, Mutex, NativeWorkerCompletionReceipt, SessionState, WakeNotifier,

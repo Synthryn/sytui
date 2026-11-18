@@ -62,7 +62,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     ///
     /// # Errors
     ///
-    /// Returns an error when the program is no longer resident or a parameter
+    /// Returns an error when the program is not resident or a parameter
     /// update violates its declaration.
     pub fn update_program_parameters(
         &mut self,

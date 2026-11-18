@@ -1,3 +1,5 @@
+//! Worker-side execution of a commit: apply the batch, render the frame and write its output.
+
 use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use sytui_engine::{Engine, FramePhase, FramePhaseTrace};

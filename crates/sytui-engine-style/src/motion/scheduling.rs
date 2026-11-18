@@ -1,3 +1,5 @@
+//! Typed transition and keyframe compiler over the canonical style catalog.
+
 use crate::StyleCatalog;
 
 use super::interpolation::{CompiledMotionProperty, MotionPropertyMode, concrete_mode};

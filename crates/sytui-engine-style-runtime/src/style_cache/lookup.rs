@@ -1,3 +1,5 @@
+//! Bounded cache of parsed class lists, typed compilations and computed styles.
+
 pub(super) mod rich;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -736,6 +738,7 @@ impl<'catalog> StyleCache<'catalog> {
 }
 
 impl StyleCache<'_> {
+    /// Return the bytes of rich style storage the cache retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::btree_entry_bytes;

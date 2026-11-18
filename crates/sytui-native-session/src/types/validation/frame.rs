@@ -1,3 +1,5 @@
+//! Conversion of composed frames to their native records, including compact style decoding.
+
 use sytui_engine::{
     CellRole, CommittedFrame, CursorLocation, CursorShape, ScreenBuffer, ScreenCell, UnicodeProfile,
 };

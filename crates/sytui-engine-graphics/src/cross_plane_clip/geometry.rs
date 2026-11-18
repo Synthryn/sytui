@@ -1,3 +1,5 @@
+//! Edge-based rectangle geometry for transformed and rounded cross-plane clips.
+
 use super::mask_build::TransformedRoundedShape;
 use super::{
     ClipRect, CrossPlaneClipError, InteractionRect, LayoutRect, PaintClipChain, PaintPoint,

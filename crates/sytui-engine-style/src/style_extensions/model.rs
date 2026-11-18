@@ -1,3 +1,5 @@
+//! Declarative style extension model: contracts, bounds, properties, utilities and variants.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::Revision;
@@ -333,7 +335,12 @@ pub enum StyleVariantSource {
     Catalog(String),
     /// Compare a context-only registry property with a typed value.  Runtime
     /// evaluation is intentionally left to the owning predicate subsystem.
-    Context { property: StylePropertyId, value: StyleValue },
+    Context {
+        /// Registry property compared.
+        property: StylePropertyId,
+        /// Value the property is compared with.
+        value: StyleValue,
+    },
     /// Require a known capability without executing extension code.
     Capability(StyleCapabilityRequirement),
     /// A bounded selector expression retained as declaration data only.

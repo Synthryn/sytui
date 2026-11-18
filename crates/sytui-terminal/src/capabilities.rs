@@ -1,3 +1,5 @@
+//! Terminal size, color depth and the capability evidence records and sources.
+
 /// The dimensions reported by an injected terminal platform.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TerminalSize {
@@ -68,7 +70,7 @@ pub enum CapabilityEvidenceSource {
     Unknown,
     /// An identity-only terminal name hint.
     TerminalName,
-    /// A legacy identity declaration with no behavioral proof.
+    /// A declared terminal identity with no behavioral proof.
     Identity,
     /// Ambient environment evidence.
     Environment,

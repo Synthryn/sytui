@@ -1,3 +1,5 @@
+//! Graphics resource identities, bounds, statistics and errors.
+
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use crate::{
@@ -85,7 +87,7 @@ pub enum GraphicsResourceErrorKind {
     AllocationFailed,
     /// The requested resource identity is not retained.
     Missing,
-    /// The requested generation is no longer current.
+    /// The requested generation is not current.
     StaleGeneration,
     /// A stable identity or content digest was reused for different data.
     IdentityCollision,

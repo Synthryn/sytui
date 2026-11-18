@@ -1,3 +1,5 @@
+//! Validation of mutations and style programs against the retained tree, with handle reservation.
+
 use super::mutation::rebuild_styles;
 use super::{
     BTreeMap, BTreeSet, DirtyFlags, Engine, EngineError, EngineResult, EngineState, HostHandle,

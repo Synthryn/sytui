@@ -1,3 +1,5 @@
+//! Context keys that identify a cached style: state, relationships, capabilities and motion.
+
 use crate::{
     RelationshipNode, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
     StyleCatalogDependency, StyleEnvironment,

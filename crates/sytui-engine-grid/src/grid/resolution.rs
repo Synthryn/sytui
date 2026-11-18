@@ -1,3 +1,5 @@
+//! Resolution of grid track sizes: fixed, percent and flex lengths distributed over free space.
+
 use super::{
     GridError, GridLimits, GridTrack, LayoutLength, MAX_GRID_RATIONAL_COMPONENT,
     MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,

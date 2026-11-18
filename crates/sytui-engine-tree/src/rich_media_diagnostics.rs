@@ -5,8 +5,11 @@ use sytui_protocol::{NodeId, PropertyValue};
 /// One bounded diagnostic, keyed to the retained source rather than a renderer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RichMediaDiagnostic {
+    /// Node the diagnostic concerns.
     pub node: NodeId,
+    /// Stable diagnostic code.
     pub code: &'static str,
+    /// Static description.
     pub message: &'static str,
 }
 

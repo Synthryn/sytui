@@ -1,3 +1,5 @@
+//! Runtime and session identifiers, and the owner-thread scheduling of host handle reservations.
+
 use std::{
     collections::BTreeMap,
     num::NonZeroU64,
@@ -219,7 +221,7 @@ impl Runtime {
     /// # Errors
     ///
     /// Returns a runtime error when the session is stale or a reservation is
-    /// no longer pending.
+    /// not pending.
     pub fn abandon_host_handles(
         &mut self,
         session: SessionHandle,

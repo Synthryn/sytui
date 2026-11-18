@@ -1,3 +1,5 @@
+//! Node-API methods that admit bounded terminal input without invoking JavaScript callbacks.
+
 use super::{
     BindingError, Buffer, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeResizeAck, NativeSession, napi,

@@ -2,6 +2,7 @@
 //!
 //! The Node-API crate owns JavaScript registration and argument conversion;
 //! this crate owns the retained engine, terminal lifecycle, and session state.
+#![deny(missing_docs)]
 
 #[cfg(feature = "napi")]
 pub mod custom_surface;

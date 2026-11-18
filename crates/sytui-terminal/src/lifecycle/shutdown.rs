@@ -8,7 +8,7 @@ where
 {
     /// Hand automatic restoration to a separate terminal-mode owner.
     ///
-    /// After this call, `Drop` no longer attempts restoration. The caller must
+    /// After this call, `Drop` does not attempt restoration. The caller must
     /// call [`Self::restore`] or ensure an independent owner does so.
     #[doc(hidden)]
     pub fn transfer_restore_ownership_to_external_owner(&mut self) {

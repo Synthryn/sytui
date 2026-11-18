@@ -40,23 +40,65 @@ pub enum TextRunError {
     /// The supplied profile is not one of the canonical engine profiles.
     InvalidProfile,
     /// Aggregate source bytes exceeded the run-buffer bound.
-    InputTooLarge { actual: usize, maximum: usize },
+    InputTooLarge {
+        /// Total source bytes supplied.
+        actual: usize,
+        /// Run-buffer bound.
+        maximum: usize,
+    },
     /// Too many runs were supplied.
-    RunLimitExceeded { actual: usize, maximum: usize },
+    RunLimitExceeded {
+        /// Runs supplied.
+        actual: usize,
+        /// Largest accepted run count.
+        maximum: usize,
+    },
     /// Too many output cells were requested.
-    CellLimitExceeded { actual: usize, maximum: usize },
+    CellLimitExceeded {
+        /// Cells requested.
+        actual: usize,
+        /// Largest accepted cell count.
+        maximum: usize,
+    },
     /// Invalid viewport dimensions.
-    InvalidColumns { actual: usize, maximum: usize },
+    InvalidColumns {
+        /// Requested viewport width.
+        actual: usize,
+        /// Largest accepted viewport width.
+        maximum: usize,
+    },
     /// Invalid grid or frame dimensions.
-    InvalidDimensions { columns: usize, rows: usize },
+    InvalidDimensions {
+        /// Requested columns.
+        columns: usize,
+        /// Requested rows.
+        rows: usize,
+    },
     /// An ordered selection range was invalid.
-    InvalidSelection { start: usize, end: usize },
+    InvalidSelection {
+        /// Selection start offset.
+        start: usize,
+        /// Selection end offset.
+        end: usize,
+    },
     /// A cursor exceeded the concatenated source length.
-    InvalidCursor { actual: usize, maximum: usize },
+    InvalidCursor {
+        /// Cursor offset supplied.
+        actual: usize,
+        /// Source length bound.
+        maximum: usize,
+    },
     /// A display run did not provide an ordered source mapping.
     InvalidSourceMap,
     /// A span did not fit the destination grid.
-    InvalidSpan { row: usize, column: usize, width: usize },
+    InvalidSpan {
+        /// Span row.
+        row: usize,
+        /// Span starting column.
+        column: usize,
+        /// Span width in cells.
+        width: usize,
+    },
 }
 
 impl fmt::Display for TextRunError {

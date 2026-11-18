@@ -229,8 +229,8 @@ fn alpha_of(token: Option<&Tok>) -> Res<f64> {
     }
 }
 
-/// Split function arguments into components and an optional `/ alpha`, accepting the legacy
-/// comma syntax. Returns `(components, alpha)`.
+/// Split function arguments into components and an optional `/ alpha`, accepting the
+/// comma-separated syntax. Returns `(components, alpha)`.
 fn split_args(args: &[Tok]) -> Res<(Vec<&Tok>, Option<&Tok>)> {
     let comma = args.iter().any(|tok| matches!(tok, Tok::Comma));
     let mut parts = Vec::new();

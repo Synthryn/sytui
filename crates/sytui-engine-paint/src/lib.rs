@@ -1,4 +1,5 @@
 //! Paint IR, custom paint and surfaces, raster promotion, cell-lowering geometry and icons.
+#![deny(missing_docs)]
 
 mod cell_lowering;
 mod custom_paint;

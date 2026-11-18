@@ -4,7 +4,7 @@ use super::{EngineError, ProtocolError, RuntimeError, SessionId, ValueError, Vie
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum UiError {
-    /// The attached runtime session is stale or no longer open.
+    /// The attached runtime session is stale or closed.
     Runtime(RuntimeError),
     /// A protocol value or batch failed bounded validation.
     Protocol(ProtocolError),
@@ -18,7 +18,7 @@ pub enum UiError {
         actual: SessionId,
     },
     /// A view has not been accepted by the attached runtime, or its generation
-    /// is no longer live.
+    /// is not live.
     StaleHandle(ViewId),
     /// The transaction identifier space is exhausted.
     TransactionExhausted,

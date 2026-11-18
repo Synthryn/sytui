@@ -259,7 +259,7 @@ impl EngineState {
         }
     }
 
-    /// Drop capture state for a node that no longer exists, stamp any class
+    /// Drop capture state for a node that has been deleted, stamp any class
     /// record this batch produced with the committing transaction, and refresh
     /// the merge evidence when the node's class/inline precedence changed.
     pub(super) fn finish_style_capture(&mut self, transaction: TransactionId) {

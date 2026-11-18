@@ -1,3 +1,5 @@
+//! Emission of authored layout and paint values into the retained style patch.
+
 use super::{
     AuthoringError, AuthoringResult,
     colors::{Colors, Mode},

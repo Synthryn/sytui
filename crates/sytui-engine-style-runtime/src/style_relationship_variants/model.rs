@@ -1,3 +1,5 @@
+//! Relationship variant model: nodes, programs, index, limits, mutations and errors.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{NodeGeneration, NodeId};
@@ -475,25 +477,69 @@ impl StyleRelationshipUpdateInvalidation {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StyleRelationshipMutation {
     /// Create a root node.
-    CreateRoot { node: RelationshipNode },
+    CreateRoot {
+        /// Node to create.
+        node: RelationshipNode,
+    },
     /// Create an attached child node.
-    CreateChild { node: RelationshipNode, parent: RelationshipNode },
+    CreateChild {
+        /// Node to create.
+        node: RelationshipNode,
+        /// Parent the node is attached to.
+        parent: RelationshipNode,
+    },
     /// Create a detached node.
-    CreateDetached { node: RelationshipNode },
+    CreateDetached {
+        /// Node to create.
+        node: RelationshipNode,
+    },
     /// Append or reparent a node.
-    Append { parent: RelationshipNode, child: RelationshipNode },
+    Append {
+        /// New parent.
+        parent: RelationshipNode,
+        /// Node appended.
+        child: RelationshipNode,
+    },
     /// Insert or reparent a node before an existing sibling.
-    InsertBefore { parent: RelationshipNode, child: RelationshipNode, before: RelationshipNode },
+    InsertBefore {
+        /// New parent.
+        parent: RelationshipNode,
+        /// Node inserted.
+        child: RelationshipNode,
+        /// Sibling the node is inserted before.
+        before: RelationshipNode,
+    },
     /// Detach a child while retaining its subtree.
-    Remove { parent: RelationshipNode, child: RelationshipNode },
+    Remove {
+        /// Parent the child is detached from.
+        parent: RelationshipNode,
+        /// Node detached.
+        child: RelationshipNode,
+    },
     /// Delete a node and its descendants.
-    Delete { node: RelationshipNode },
+    Delete {
+        /// Node deleted.
+        node: RelationshipNode,
+    },
     /// Replace committed local state evidence.
-    SetState { node: RelationshipNode, context: StyleLocalVariantContext },
+    SetState {
+        /// Node whose evidence is replaced.
+        node: RelationshipNode,
+        /// New committed evidence.
+        context: StyleLocalVariantContext,
+    },
     /// Replace a target's relationship program.
-    SetProgram { node: RelationshipNode, program: StyleRelationshipProgram },
+    SetProgram {
+        /// Target node.
+        node: RelationshipNode,
+        /// Program installed on the node.
+        program: StyleRelationshipProgram,
+    },
     /// Remove a target's relationship program.
-    RemoveProgram { node: RelationshipNode },
+    RemoveProgram {
+        /// Target node.
+        node: RelationshipNode,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -685,11 +731,21 @@ pub enum StyleRelationshipError {
     /// Utility tokenization failed.
     Tokenizer(UtilityParseError),
     /// A relationship prefix is unsupported or malformed.
-    UnsupportedVariant { span: ByteSpan, prefix: String },
+    UnsupportedVariant {
+        /// Source span of the variant.
+        span: ByteSpan,
+        /// Unsupported prefix.
+        prefix: String,
+    },
     /// A generic malformed input.
     InvalidInput(String),
     /// A malformed input with a stable specialized classification.
-    Invalid { kind: StyleRelationshipErrorKind, message: String },
+    Invalid {
+        /// Stable classification.
+        kind: StyleRelationshipErrorKind,
+        /// Human-readable description.
+        message: String,
+    },
     /// A duplicate source-order token index.
     DuplicateVariant(String),
     /// A missing node ID.
@@ -697,7 +753,12 @@ pub enum StyleRelationshipError {
     /// A stale generation-checked node.
     StaleGeneration(RelationshipNode),
     /// A bounded relationship collection is full.
-    Limit { kind: StyleRelationshipErrorKind, message: String },
+    Limit {
+        /// Stable classification.
+        kind: StyleRelationshipErrorKind,
+        /// Human-readable description.
+        message: String,
+    },
 }
 
 mod lowering;

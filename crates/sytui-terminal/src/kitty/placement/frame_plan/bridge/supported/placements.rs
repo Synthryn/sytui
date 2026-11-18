@@ -1,3 +1,5 @@
+//! Placement commands the supported bridge emits for each frame.
+
 use super::{
     Arc, BTreeMap, BTreeSet, GraphicsResourceKey, KittyCropResult, KittyDeletePlan,
     KittyFrameBridge, KittyFrameEnvelope, KittyFramePlacement, KittyFramePlanError,

@@ -1,3 +1,5 @@
+//! Frame bridge that turns a graphics frame plan into Kitty commands and tracks uploads.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},

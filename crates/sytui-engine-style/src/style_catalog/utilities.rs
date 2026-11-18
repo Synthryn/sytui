@@ -1,3 +1,5 @@
+//! The inventory of first-party utilities, in manifest order.
+
 use super::StyleUtilityContract;
 
 mod corners;

@@ -1,3 +1,5 @@
+//! Construction of parsed input records: keys, replies, controls and mouse events.
+
 use sytui_protocol::Modifiers;
 
 use crate::{KeyboardProtocol, MouseEvent, TerminalSize};

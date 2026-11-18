@@ -1,3 +1,5 @@
+//! Catalog revision, entry counts and the digests and locks that pin the catalog.
+
 use super::Revision;
 
 /// Retained `background` literal for CSS `background-color: inherit`.

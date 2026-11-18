@@ -108,7 +108,7 @@ pub struct LayoutGridTrack {
 }
 
 impl LayoutGridTrack {
-    /// `auto`.
+    /// Track that sizes itself from content (`auto` on both bounds).
     pub const AUTO: Self = Self { min: LayoutGridBound::Auto, max: LayoutGridBound::Auto };
 
     /// Fixed-cell track.
@@ -188,13 +188,12 @@ pub struct LayoutGrid {
     pub flow: LayoutGridFlow,
 }
 
-/// `white-space` keyword. `Legacy` keeps the pre-Tailwind retained behaviour:
-/// newlines and spaces preserved, lines wrap.
+/// `white-space` keyword. `Unauthored` preserves newlines and spaces and wraps lines.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutWhiteSpace {
     /// Unauthored: preserve, wrap.
     #[default]
-    Legacy,
+    Unauthored,
     /// Collapse all whitespace, wrap.
     Normal,
     /// Collapse all whitespace, never wrap.
@@ -221,13 +220,12 @@ pub enum LayoutTextWrap {
     Pretty,
 }
 
-/// `overflow-wrap` keyword. `Legacy` is the unauthored terminal behaviour of
-/// breaking an over-long word at the edge.
+/// `overflow-wrap` keyword. `Unauthored` breaks an over-long word at the edge.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutOverflowWrap {
     /// Unauthored: break long words.
     #[default]
-    Legacy,
+    Unauthored,
     /// Long words overflow instead of breaking.
     Normal,
     /// Break long words only when nothing else fits.
@@ -265,13 +263,13 @@ pub enum LayoutTextTransform {
 /// Text-flow policy shared by measurement and cell paint.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutTextPolicy {
-    /// `white-space`.
+    /// How whitespace collapses and whether lines wrap (`white-space`).
     pub white_space: LayoutWhiteSpace,
     /// `text-wrap`.
     pub wrap: LayoutTextWrap,
-    /// `overflow-wrap`.
+    /// Whether an over-long word may break (`overflow-wrap`).
     pub overflow_wrap: LayoutOverflowWrap,
-    /// `word-break`.
+    /// Where words may break (`word-break`).
     pub word_break: LayoutWordBreak,
     /// `text-transform`.
     pub transform: LayoutTextTransform,

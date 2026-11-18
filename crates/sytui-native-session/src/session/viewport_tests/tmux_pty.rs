@@ -1,6 +1,6 @@
 use super::*;
 
-/// D-42: behind tmux with the Kitty opt-in the route sends no probe, wraps every
+/// Behind tmux with the Kitty opt-in the route sends no probe, wraps every
 /// Kitty command in tmux passthrough and shows images through Unicode placeholders.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]

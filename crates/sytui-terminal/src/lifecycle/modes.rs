@@ -1,3 +1,5 @@
+//! Opening a terminal session and acquiring its modes.
+
 use super::model::{
     LifecycleState, Operation, RestoreIntent, SessionError, TerminalSession, WritePolicy,
     WriteReceipt, restore_error_to_session_error, retry_deadline, wait_for_write_retry,

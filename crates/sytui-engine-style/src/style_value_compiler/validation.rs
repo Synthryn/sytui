@@ -1,3 +1,5 @@
+//! Validation of utility values against the schema and support the catalog declares.
+
 use crate::{
     ByteSpan, LayoutLength, MAX_CLASS_NAME_LENGTH, StyleCatalogEntry, StyleCatalogValuePolicy,
     StyleExtensionError, StyleExtensionErrorKind, StyleLength, StylePropertyId, StyleValueType,

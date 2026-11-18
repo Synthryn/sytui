@@ -1,3 +1,5 @@
+//! Custom surface model: rectangles, cells, runs, limits, outputs and errors.
+
 use std::fmt;
 
 use sytui_protocol::{CellSurfaceError, CellSurfaceErrorKind};
@@ -155,7 +157,7 @@ pub struct CustomSurfaceCellOutput {
     pub width: u32,
     /// Style metadata.
     pub style: Option<CustomSurfaceStyle>,
-    /// Semantic owner.
+    /// Owner reported to the semantic tree.
     pub semantic_owner: Option<String>,
     /// Pointer hit owner.
     pub hit_owner: Option<String>,
@@ -174,7 +176,7 @@ pub struct CustomSurfaceRunOutput {
     pub width: u32,
     /// Style metadata.
     pub style: Option<CustomSurfaceStyle>,
-    /// Semantic owner.
+    /// Owner reported to the semantic tree.
     pub semantic_owner: Option<String>,
     /// Pointer hit owner.
     pub hit_owner: Option<String>,
@@ -226,7 +228,12 @@ pub enum CustomSurfaceError {
     /// The request exceeds a configured resource bound.
     LimitExceeded(String),
     /// A boundary invariant with a stable protocol category was violated.
-    Structured { kind: CellSurfaceErrorKind, message: String },
+    Structured {
+        /// Protocol category of the violation.
+        kind: CellSurfaceErrorKind,
+        /// Human-readable description.
+        message: String,
+    },
 }
 
 impl CustomSurfaceError {

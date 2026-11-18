@@ -1,3 +1,5 @@
+//! Rendering of a custom surface: measure, wrap and clip its cells and runs.
+
 use std::collections::BTreeMap;
 
 use super::{

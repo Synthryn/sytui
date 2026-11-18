@@ -1,3 +1,5 @@
+//! Canonical catalog entries for flow, flex and grid properties.
+
 use super::super::{
     CatalogBuilder, LayoutLength, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
     StylePropertyFamily, StyleValue, push_enum, push_integer, push_length, push_position_length,

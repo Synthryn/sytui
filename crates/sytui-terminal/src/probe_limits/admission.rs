@@ -1,3 +1,5 @@
+//! Synchronous, bounded admission of capability probes.
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{

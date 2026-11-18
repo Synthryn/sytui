@@ -1,3 +1,5 @@
+//! Typed field readers for registry objects: numbers, decimals, booleans and raw values.
+
 use napi::JsValue;
 use napi::bindgen_prelude::{Array, Object, Unknown, ValueType};
 use sytui_engine::StyleExtensionError;

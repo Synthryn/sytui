@@ -1,3 +1,5 @@
+//! Small shared helpers: rectangle intersection and the hashers behind reuse fingerprints.
+
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode,
     LayoutOverflow, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes,

@@ -1,3 +1,5 @@
+//! Publication of worker outcomes: finishing in-flight work and releasing held events.
+
 use std::sync::{Arc, Condvar, Mutex};
 
 #[cfg(test)]

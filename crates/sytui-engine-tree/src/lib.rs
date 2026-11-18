@@ -1,4 +1,5 @@
 //! Retained tree, retained render, layout mapping, rich media, modal focus and the cell backend for the retained UI engine
+#![deny(missing_docs)]
 
 mod frame_pipeline;
 mod layout_mapping;

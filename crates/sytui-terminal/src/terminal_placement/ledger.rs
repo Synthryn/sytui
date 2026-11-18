@@ -1,3 +1,5 @@
+//! Bounded ledger of terminal-side placement identities for one Kitty session.
+
 use std::collections::BTreeMap;
 
 use crate::{CropRect, KittyQueryId, TerminalImageResidency, TerminalImageResidencyLedger};

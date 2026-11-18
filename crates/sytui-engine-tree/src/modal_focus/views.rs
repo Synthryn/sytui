@@ -1,3 +1,5 @@
+//! Ordinal views of the scene, scope table and graph that modal transitions plan against.
+
 use super::{
     FocusTarget, GeometryLookup, HostHandle, LayoutPlacement, MAX_SCOPES, ModalCapture,
     ModalFocusScene, ModalGraph, ModalInvoker, ModalPolicyError, NodeSnapshot, geometry_eligible,

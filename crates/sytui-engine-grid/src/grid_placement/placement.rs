@@ -1,3 +1,5 @@
+//! Auto and definite item placement onto grid tracks, honoring flow and named areas.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{GridPlan, MAX_LAYOUT_DIMENSION};

@@ -18,10 +18,13 @@ use crate::{BindingError, BindingResult};
 pub struct NativeWrapWindowRequest {
     /// Original logical text. Must be well-formed Unicode.
     pub text: String,
+    /// Viewport width in columns.
     pub columns: u32,
     /// Columns already occupied on the first row.
     pub initial_column: u32,
+    /// Zero-based first physical row of the window.
     pub first_row: u32,
+    /// Most rows in the window.
     pub row_limit: u32,
     /// Unicode profile identifier; the default profile when omitted.
     pub profile: Option<String>,
@@ -31,9 +34,13 @@ pub struct NativeWrapWindowRequest {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeWrapRowCountRequest {
+    /// Original logical text. Must be well-formed Unicode.
     pub text: String,
+    /// Viewport width in columns.
     pub columns: u32,
+    /// Columns already occupied on the first row.
     pub initial_column: u32,
+    /// Unicode profile identifier; the default profile when omitted.
     pub profile: Option<String>,
 }
 
@@ -45,12 +52,17 @@ pub struct NativeWrapWindowRow {
     pub text: String,
     /// Source UTF-8 byte offsets into the original text.
     pub source_start: u32,
+    /// End of the row's range, as a UTF-8 byte offset.
     pub source_end: u32,
     /// Source UTF-16 code-unit offsets into the original text.
     pub source_start_utf16: u32,
+    /// End of the row's range, as a UTF-16 code-unit offset.
     pub source_end_utf16: u32,
+    /// Width of the display text in columns.
     pub width: u32,
+    /// Whether the row ends at a hard line break.
     pub hard_break: bool,
+    /// Whether the row's content overflows the viewport width.
     pub overflow: bool,
 }
 
@@ -58,8 +70,11 @@ pub struct NativeWrapWindowRow {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeWrapWindowOutput {
+    /// Physical rows in the whole wrapped text.
     pub total_rows: u32,
+    /// Zero-based index of the first row of the window.
     pub first_row: u32,
+    /// Rows of the window.
     pub rows: Vec<NativeWrapWindowRow>,
 }
 

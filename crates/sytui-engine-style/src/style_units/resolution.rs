@@ -1,3 +1,5 @@
+//! Resolution of style lengths to cells, including logical-pixel quantization.
+
 use super::{
     LayoutLength, LayoutSize, MAX_LAYOUT_DIMENSION, MAX_STYLE_UNIT_FLEX_WEIGHT,
     MAX_STYLE_UNIT_PERCENT_BASIS_POINTS, PERCENT_BASIS_POINTS_PER_HUNDRED, ResolvedStyleLength,
@@ -150,7 +152,7 @@ pub(crate) const FALLBACK_CELL_WIDTH_PIXELS: u32 = 8;
 /// Fallback cell height in logical pixels when no cell geometry has been measured.
 pub(crate) const FALLBACK_CELL_HEIGHT_PIXELS: u32 = 16;
 
-/// Quantize signed logical pixels to cells along one axis (D-05).
+/// Quantize signed logical pixels to cells along one axis.
 ///
 /// `q(0) = 0` and `q(x) = sign(x) * max(1, floor(|x| / metric + 1/2))`, so exact
 /// halves round away from zero and any non-zero length keeps at least one cell.

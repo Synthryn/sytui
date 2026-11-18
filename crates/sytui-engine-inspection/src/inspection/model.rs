@@ -1,3 +1,5 @@
+//! Redacted records and bounds that describe style inspection of one node.
+
 use super::{
     Revision, StyleCapabilityRequirement, StyleCascadeLayer, StyleCascadeProvenance,
     StyleCatalogDependency, StyleCatalogEntry, StyleContextGeneration, StylePaintCellOutcome,

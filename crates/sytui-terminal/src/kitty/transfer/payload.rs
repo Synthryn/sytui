@@ -62,9 +62,15 @@ pub enum KittyPayloadErrorKind {
 #[non_exhaustive]
 pub enum KittyPayloadError {
     /// The format is not one of the three direct Kitty formats.
-    UnsupportedFormat { format: KittyFormat },
+    UnsupportedFormat {
+        /// The rejected format.
+        format: KittyFormat,
+    },
     /// A payload dimension is zero.
-    ZeroDimension { axis: DimensionAxis },
+    ZeroDimension {
+        /// Axis that was zero.
+        axis: DimensionAxis,
+    },
     /// A payload dimension exceeds the hard bound.
     DimensionLimitExceeded {
         /// Dimension axis that exceeded the bound.
@@ -96,7 +102,10 @@ pub enum KittyPayloadError {
         maximum: usize,
     },
     /// A checked row, source, or output byte calculation overflowed.
-    ArithmeticOverflow { operation: KittyPayloadArithmetic },
+    ArithmeticOverflow {
+        /// Calculation that overflowed.
+        operation: KittyPayloadArithmetic,
+    },
     /// The source length does not equal `stride * height`.
     PayloadLengthMismatch {
         /// Required source bytes.
@@ -119,11 +128,22 @@ pub enum KittyPayloadError {
         bytes: usize,
     },
     /// The requested format has no current positive capability evidence.
-    EncodingUnavailable { format: KittyFormat },
+    EncodingUnavailable {
+        /// Format with no positive evidence.
+        format: KittyFormat,
+    },
     /// The requested compression mode is not valid for this payload format.
-    InvalidCompression { format: KittyFormat, compression: GraphicsCompression },
+    InvalidCompression {
+        /// Payload format.
+        format: KittyFormat,
+        /// Rejected compression mode.
+        compression: GraphicsCompression,
+    },
     /// The requested compression mode has no current positive evidence.
-    CompressionUnavailable { compression: GraphicsCompression },
+    CompressionUnavailable {
+        /// Compression mode with no positive evidence.
+        compression: GraphicsCompression,
+    },
     /// The zlib stream was malformed or did not decode to the exact raw size.
     CompressionMalformed,
 }

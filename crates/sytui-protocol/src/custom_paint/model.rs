@@ -1,3 +1,5 @@
+//! Custom paint value model: payloads, fallbacks, semantics, bounds and the contract revision.
+
 use alloc::vec::Vec;
 
 use crate::{BoundedText, ClipRect, CodecError, ProtocolError, Revision};
@@ -105,7 +107,7 @@ pub enum CustomPaintPayload {
     },
     /// A text run.
     Text {
-        /// The text.
+        /// Text to draw.
         text: BoundedText,
     },
     /// A filled path.
@@ -127,7 +129,7 @@ pub enum CustomPaintCellFallback {
     },
     /// A text run drawn in cells.
     Text {
-        /// The text.
+        /// Text to draw in cells.
         text: BoundedText,
         /// Text color.
         foreground: CustomPaintColor,

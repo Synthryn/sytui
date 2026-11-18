@@ -1,3 +1,5 @@
+//! Commit of a retained revision into one coherent cell, diff and ANSI outcome.
+
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,

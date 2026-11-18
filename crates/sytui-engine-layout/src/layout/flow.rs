@@ -1,3 +1,5 @@
+//! Flow placement of children, scroll anchors and sticky insets.
+
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;

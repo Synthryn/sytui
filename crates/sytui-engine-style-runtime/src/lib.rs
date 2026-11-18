@@ -1,4 +1,5 @@
 //! Style parameters, programs, relationship variants, cache, dynamic classes and authoring for the retained UI engine
+#![deny(missing_docs)]
 
 mod style_authoring;
 mod style_cache;

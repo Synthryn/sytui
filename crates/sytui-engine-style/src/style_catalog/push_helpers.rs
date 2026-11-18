@@ -1,3 +1,5 @@
+//! Helpers that push typed and unsupported entries into the catalog builder.
+
 use super::{
     CatalogBuilder, PaintColor, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
     StylePropertyFamily, StyleSemanticColor, StyleSupport, StyleValue, StyleValueType, push_entry,

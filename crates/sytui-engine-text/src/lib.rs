@@ -1,4 +1,5 @@
 //! Unicode segmentation, line breaking, text runs, glyph shaping and image decode.
+#![deny(missing_docs)]
 
 #[cfg(test)]
 mod config;

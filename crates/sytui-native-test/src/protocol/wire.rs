@@ -1,3 +1,5 @@
+//! Line-oriented wire loop: bounded reads, startup identity and executable verification.
+
 use super::{
     BufRead, BufReader, BuildIdentity, CURRENT_PROTOCOL_REVISION, Digest, File,
     HELPER_PROTOCOL_MAJOR, HELPER_PROTOCOL_MINOR, HELPER_PROTOCOL_NAME, MAX_BATCH_BYTES,

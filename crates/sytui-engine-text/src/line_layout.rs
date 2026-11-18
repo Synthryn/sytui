@@ -70,11 +70,26 @@ pub enum LineLayoutError {
     /// The retained text admission bound was exceeded.
     Input(UnicodeInputError),
     /// A viewport width was zero or exceeded the native bound.
-    InvalidColumns { actual: usize, maximum: usize },
+    InvalidColumns {
+        /// Requested viewport width.
+        actual: usize,
+        /// Largest accepted viewport width.
+        maximum: usize,
+    },
     /// An initial occupied column was outside the viewport.
-    InvalidInitialColumn { actual: usize, columns: usize },
+    InvalidInitialColumn {
+        /// Requested initial column.
+        actual: usize,
+        /// Viewport width in columns.
+        columns: usize,
+    },
     /// A window row limit was zero or exceeded the bounded window size.
-    InvalidWindow { actual: usize, maximum: usize },
+    InvalidWindow {
+        /// Requested row limit.
+        actual: usize,
+        /// Largest accepted row limit.
+        maximum: usize,
+    },
 }
 
 impl fmt::Display for LineLayoutError {

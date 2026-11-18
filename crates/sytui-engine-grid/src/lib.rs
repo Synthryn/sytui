@@ -1,4 +1,5 @@
 //! Grid track, placement and intrinsic planners for the retained UI engine
+#![deny(missing_docs)]
 
 mod grid;
 mod grid_intrinsic;

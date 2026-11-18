@@ -1,3 +1,5 @@
+//! Terminal cells, spans, grids and frames that text runs materialize into.
+
 use std::sync::Arc;
 
 use super::{CursorShape, GlyphId, TextStyle};
@@ -14,7 +16,10 @@ pub enum CellRole {
     /// The first cell of a grapheme span.
     Head,
     /// A continuation cell belonging to a wide grapheme.
-    Continuation { head_column: usize },
+    Continuation {
+        /// Column of the head cell this cell continues.
+        head_column: usize,
+    },
 }
 
 /// One materialized terminal cell.
@@ -123,6 +128,7 @@ impl CellSpan {
         &self.text
     }
 
+    /// Return the shared storage backing the grapheme text.
     #[must_use]
     pub const fn text_storage(&self) -> &Arc<str> {
         &self.text
@@ -442,6 +448,7 @@ impl CursorLocation {
         self.color
     }
 
+    /// Return the cursor moved to a new row and column.
     #[must_use]
     pub const fn translated(self, row: usize, column: usize) -> Self {
         Self { row, column, shape: self.shape, visible: self.visible, color: self.color }

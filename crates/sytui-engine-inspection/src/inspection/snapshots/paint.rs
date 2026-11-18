@@ -1,3 +1,5 @@
+//! Redacted projection of paint nodes, resources, promotions and contexts for inspection.
+
 use super::helpers::{paint_context_kind_code, paint_node_kind_code, paint_resource_kind_code};
 use super::{
     GraphicsInspectionSnapshot, PaintNodeKind, PaintRect, PaintResourceKind, PaintResourceRef,

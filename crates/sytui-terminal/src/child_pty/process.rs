@@ -1,3 +1,5 @@
+//! POSIX child process spawn: PTY allocation, close-on-exec and nonblocking descriptors.
+
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -22,6 +24,7 @@ pub(super) const fn unsupported_platform_name() -> &'static str {
 }
 
 #[cfg(unix)]
+/// Spawner that starts children on a POSIX pseudo-terminal.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PosixChildPtySpawner;
 

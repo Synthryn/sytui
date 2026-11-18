@@ -1,3 +1,5 @@
+//! Capture requests: canonical captures of output, input and pointer state.
+
 use super::{
     CapturedState, InputDrain, MAX_CAPTURE_BYTES, MAX_RESPONSE_PAYLOAD_BYTES, NativeEvent,
     ReadinessProbe, Request, RequestError, Serialize, Server, TargetKey, Value, base64_encoded_len,

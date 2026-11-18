@@ -1,3 +1,5 @@
+//! Compilation inputs and outputs: catalog identity, slots, declarations and errors.
+
 use std::fmt;
 
 use crate::{
@@ -14,13 +16,13 @@ pub struct StyleCatalogIdentity {
 }
 
 impl StyleCatalogIdentity {
-    /// Return the catalog revision.
+    /// Return the revision of the catalog the compilation was admitted against.
     #[must_use]
     pub const fn catalog_revision(self) -> sytui_protocol::Revision {
         self.catalog
     }
 
-    /// Return the registry revision.
+    /// Return the revision of the registry the compilation was admitted against.
     #[must_use]
     pub const fn registry_revision(self) -> sytui_protocol::Revision {
         self.registry
@@ -32,6 +34,7 @@ impl StyleCatalogIdentity {
         self.content_digest
     }
 
+    /// Create a context pinned to a catalog revision.
     #[must_use]
     pub const fn from_catalog(catalog: &StyleCatalog) -> Self {
         Self {
@@ -195,7 +198,12 @@ pub enum StyleValueSlotExpression {
     /// A late-bound theme/custom-property reference.
     Variable(StyleTokenReference),
     /// A bounded function whose arguments remain separate values.
-    Function { name: String, arguments: Vec<String> },
+    Function {
+        /// Function name.
+        name: String,
+        /// Arguments, kept as separate value strings.
+        arguments: Vec<String>,
+    },
 }
 
 impl StyleValueSlotExpression {
@@ -456,6 +464,7 @@ impl StyleValueCompilation {
 }
 
 impl StyleValueCompilation {
+    /// Return the bytes of rich style storage the compilation retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut rich = false;

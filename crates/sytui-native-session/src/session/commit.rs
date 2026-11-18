@@ -1,3 +1,5 @@
+//! Commit admission on the session: framing a batch into chunks and keeping host frames readable.
+
 use super::types::{
     CommitContext, CompletedCommit, DEFAULT_RESIDENT_WORK_BYTES, NativePresentationCompletion,
     PendingCommit, PendingWork, SessionState, ViewportSnapshot,

@@ -1,3 +1,5 @@
+//! Terminal restoration: backends, deadlines and the mouse-mode restore status.
+
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},

@@ -1,5 +1,5 @@
 //! Decode lowered CSS values (`sum()/min()/max()` lengths, track lists, placements)
-//! and resolve them to whole cells at layout time (D-05).
+//! and resolve them to whole cells at layout time.
 //!
 //! Lengths stay unquantized until here: pixel-derived terms are divided by the
 //! measured cell size of the property's axis and rounded once, with
@@ -52,7 +52,7 @@ pub(super) enum Resolved {
     Cells(i64),
 }
 
-/// Whether `text` is in the lowered length encoding rather than a legacy token.
+/// Whether `text` is in the lowered length encoding rather than an authored token.
 pub(super) fn is_lowered(text: &str) -> bool {
     text.starts_with("sum(")
         || text.starts_with("min(")
@@ -208,7 +208,7 @@ fn evaluate(expr: &Expr, basis: &Basis) -> Result<i128, LayoutMappingError> {
     })
 }
 
-/// D-05 on a fixed-point cell value.
+/// Resolve a fixed-point cell value with the layout length resolution.
 pub(super) fn quantize(scaled: i128) -> i64 {
     if scaled == 0 {
         return 0;

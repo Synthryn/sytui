@@ -1,3 +1,5 @@
+//! Bounded projection of graphics frame plans: surfaces, placements and damage counts.
+
 use super::helpers::union_region_bounds;
 use super::{CrossPlaneDamage, MAX_STYLE_INSPECTION_REGIONS, PaintRect};
 
@@ -187,7 +189,7 @@ impl GraphicsInspectionSnapshot {
         self.surface_count
     }
 
-    /// Return placement count.
+    /// Return the number of placements in the plan.
     #[must_use]
     pub const fn placement_count(&self) -> usize {
         self.placement_count

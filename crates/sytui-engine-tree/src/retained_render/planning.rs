@@ -1,3 +1,5 @@
+//! Derivation of the graphics plan and retained paint for one presented revision.
+
 use super::rich_nodes::{RichPaintNodes, validation_scratch, with_rich_scratch};
 use std::collections::{BTreeMap, BTreeSet};
 

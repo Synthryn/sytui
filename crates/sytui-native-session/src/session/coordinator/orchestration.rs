@@ -1,3 +1,5 @@
+//! Wake handling and worker orchestration for the coordinator.
+
 #[cfg(feature = "standalone")]
 use super::super::CompletedCommit;
 use super::super::types::{

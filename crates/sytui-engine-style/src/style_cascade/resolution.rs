@@ -1,3 +1,5 @@
+//! Cascade priority and provenance, and the resolution of candidates to winners.
+
 use std::{cmp::Ordering, collections::BTreeMap};
 
 use crate::{StyleCatalog, StyleCatalogEntry, StylePropertyId};

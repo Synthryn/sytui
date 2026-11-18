@@ -1,3 +1,5 @@
+//! Binary codec for gradient, shadow and color values in registry packets.
+
 use super::catalog::{MAX_STYLE_PROPERTY_NAME_BYTES, StyleRegistryError, StyleSemanticColor};
 use super::io::Reader;
 use super::rich_values::{StyleGradient, StyleGradientStop, StylePaintColor, StyleShadow};

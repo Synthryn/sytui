@@ -1,3 +1,5 @@
+//! Relationship variant definitions such as `group-*` and `peer-*`.
+
 use super::{
     GROUP_DEPENDENCIES, PEER_DEPENDENCIES, StyleCapabilityRequirement, StyleCatalogDependency,
     StyleContextGeneration, StyleContextUnknownPolicy, StyleVariantContract,

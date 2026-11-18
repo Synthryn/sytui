@@ -1,3 +1,5 @@
+//! Analysis of stacking contexts and paint order without mutating the paint list.
+
 use super::super::super::{
     geometry::PaintTransform,
     types::{MAX_PAINT_CONTEXTS, MAX_PAINT_DEPTH, MAX_PAINT_NODES},

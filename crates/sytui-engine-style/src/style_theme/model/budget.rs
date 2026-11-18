@@ -1,3 +1,5 @@
+//! Rich-storage accounting for theme values, references and dependencies.
+
 use crate::{EngineError, RichStyleBudget};
 use crate::{RichStyleScope, reserve_rich_vector};
 use core::convert::Infallible;

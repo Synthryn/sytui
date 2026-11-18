@@ -1,3 +1,5 @@
+//! Text measurement for layout mapping, memoized by content and text policy.
+
 use super::{
     BTreeMap, LayoutAutoMargin, LayoutDisplay, LayoutMappingError, LayoutMargin, LayoutNode,
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,

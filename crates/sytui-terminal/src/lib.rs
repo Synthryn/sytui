@@ -6,6 +6,7 @@
 //! lifecycle tests deterministic and keeps Node and rendering concerns outside
 //! this crate. The optional [`ChildPty`] owner is the explicit POSIX child
 //! process boundary and remains isolated from the parent terminal stream.
+#![deny(missing_docs)]
 
 mod capabilities;
 mod capability_composition;

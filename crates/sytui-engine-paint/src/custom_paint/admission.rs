@@ -1,3 +1,5 @@
+//! Registration and admission of custom paint nodes against their registry and authority.
+
 use std::{
     collections::BTreeMap,
     num::NonZeroU64,

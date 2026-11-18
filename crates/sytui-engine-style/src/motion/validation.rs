@@ -1,3 +1,5 @@
+//! Motion bounds and the validation of motion declarations.
+
 use std::fmt;
 
 use crate::{StylePropertyId, StyleValue};

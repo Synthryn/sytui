@@ -1,3 +1,5 @@
+//! Screen cells and glyphs retained by the screen buffer, with their bounded-operation errors.
+
 use super::{Arc, CellRole, CellSpan, Deref, DerefMut, GlyphId, HashMap, TextStyle, fmt};
 
 /// A cell retained by a [`ScreenBuffer`].
@@ -243,21 +245,59 @@ impl ScreenGlyph {
 #[non_exhaustive]
 pub enum ScreenBufferError {
     /// Screen dimensions are zero or exceed the native bounds.
-    InvalidDimensions { columns: usize, rows: usize },
+    InvalidDimensions {
+        /// Requested columns.
+        columns: usize,
+        /// Requested rows.
+        rows: usize,
+    },
     /// A screen would contain more cells than the native bound.
-    CellLimitExceeded { actual: usize, maximum: usize },
+    CellLimitExceeded {
+        /// Cells required.
+        actual: usize,
+        /// Cell bound.
+        maximum: usize,
+    },
     /// A span does not fit the destination screen.
-    InvalidSpan { row: usize, column: usize, width: usize },
+    InvalidSpan {
+        /// Span row.
+        row: usize,
+        /// Span starting column.
+        column: usize,
+        /// Span width in cells.
+        width: usize,
+    },
     /// A glyph's UTF-8 text exceeds the retained screen budget.
-    GlyphBytesExceeded { actual: usize, maximum: usize },
+    GlyphBytesExceeded {
+        /// Glyph text bytes required.
+        actual: usize,
+        /// Retained glyph byte budget.
+        maximum: usize,
+    },
     /// A screen would retain more distinct glyphs than the native bound.
-    GlyphLimitExceeded { actual: usize, maximum: usize },
+    GlyphLimitExceeded {
+        /// Distinct glyphs required.
+        actual: usize,
+        /// Distinct glyph bound.
+        maximum: usize,
+    },
     /// A glyph identity was reused with different display metadata.
-    GlyphConflict { id: GlyphId },
+    GlyphConflict {
+        /// Glyph identity that conflicted.
+        id: GlyphId,
+    },
     /// A cell refers to a glyph that is not present in this screen.
-    MissingGlyph { id: GlyphId },
+    MissingGlyph {
+        /// Glyph identity that was missing.
+        id: GlyphId,
+    },
     /// A frame does not have the same dimensions as its destination screen.
-    FrameDimensions { columns: usize, rows: usize },
+    FrameDimensions {
+        /// Frame columns.
+        columns: usize,
+        /// Frame rows.
+        rows: usize,
+    },
 }
 
 impl fmt::Display for ScreenBufferError {

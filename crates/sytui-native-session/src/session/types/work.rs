@@ -1,3 +1,5 @@
+//! Work the session queues for its worker: pending commits and inputs, and in-flight identities.
+
 use super::super::{
     Arc, AuthoritySnapshot, BindingError, BindingResult, CompactNativeAppliedCommit, HitTestIndex,
     HitTestResult, InputEvent, MutationBatch, ProtocolSemanticEvent, TerminalInputEvent,
@@ -194,13 +196,20 @@ pub(crate) struct OutputRecord {
     pub(crate) offset: usize,
 }
 
+/// A bounded byte range of one commit-framed output record.
 #[derive(Debug)]
 pub struct NativeOutputChunkData {
+    /// Output bytes of this chunk.
     pub bytes: Vec<u8>,
+    /// Commit transaction identifier, as decimal text.
     pub transaction: String,
+    /// Logical frame identity.
     pub frame: String,
+    /// Root epoch, as decimal text.
     pub root_epoch: String,
+    /// Offset of this chunk within the record.
     pub offset: u32,
+    /// Total size of the record.
     pub total: u32,
 }
 

@@ -1,3 +1,5 @@
+//! Bridge output for terminals with proven Kitty support: transfers and clears.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,

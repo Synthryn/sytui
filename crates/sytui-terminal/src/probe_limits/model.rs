@@ -1,3 +1,5 @@
+//! Probe limit kinds, defaults and errors.
+
 use core::fmt;
 
 /// Maximum simultaneous probes admitted by the default policy.
@@ -63,7 +65,7 @@ pub enum ProbeLimitKind {
     StartupBudget,
     /// Startup probe attempts.
     StartupProbes,
-    /// Startup reply bytes.
+    /// Bytes of replies accepted during startup.
     StartupReplyBytes,
 }
 

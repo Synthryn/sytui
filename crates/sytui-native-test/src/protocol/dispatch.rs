@@ -1,3 +1,5 @@
+//! Dispatch of one request line to the session operation it names.
+
 use super::{
     BTreeSet, BuildIdentity, CapturedState, CommitAck, MAX_BATCH_BYTES, MAX_DRAIN, MAX_MASK_BYTES,
     MAX_MASK_DEPTH, MAX_MASKS, MAX_REQUESTS, NativeAppliedCommit, NativeEvent, NativeSession,

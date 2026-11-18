@@ -1,3 +1,5 @@
+//! Per-corner and per-side radius utilities.
+
 use super::StyleUtilityContract;
 
 /// Per-corner and per-side radius utilities.

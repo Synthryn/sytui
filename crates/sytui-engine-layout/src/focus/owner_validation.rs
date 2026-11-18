@@ -1,3 +1,5 @@
+//! Validation of focus owners and targets against the geometry index.
+
 use super::{
     BTreeMap, FocusGeometryError, FocusTarget, GeometryFailure, GeometryLookup, LayoutPlacement,
     LayoutRect, MAX_FOCUS_DEPTH, MAX_FOCUS_TARGETS, visible_rect,

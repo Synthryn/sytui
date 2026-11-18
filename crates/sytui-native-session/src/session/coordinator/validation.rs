@@ -1,3 +1,5 @@
+//! Geometry projection and hit-region validation for the coordinator.
+
 use super::super::{
     AppliedCommit, BindingError, BindingResult, CrossPlaneClipMask, Engine, HitRegion, HostHandle,
     InteractionRect, NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryTarget,

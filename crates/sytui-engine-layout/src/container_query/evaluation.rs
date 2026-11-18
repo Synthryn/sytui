@@ -1,3 +1,5 @@
+//! Fixed-point evaluation of container queries: dependencies, passes and cycle diagnostics.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -260,11 +262,26 @@ impl ContainerQueryDependencies {
 #[non_exhaustive]
 pub enum ContainerQueryDiagnostic {
     /// A non-consecutive state repeated.
-    Cycle { first_pass: usize, repeated_pass: usize },
+    Cycle {
+        /// Pass on which the repeating state first appeared.
+        first_pass: usize,
+        /// Pass on which the state repeated.
+        repeated_pass: usize,
+    },
     /// A two-state oscillation repeated.
-    Oscillation { first_pass: usize, repeated_pass: usize },
+    Oscillation {
+        /// Pass on which the oscillating state first appeared.
+        first_pass: usize,
+        /// Pass on which the state repeated.
+        repeated_pass: usize,
+    },
     /// The explicit pass cap was reached.
-    PassLimit { passes: usize, max_passes: usize },
+    PassLimit {
+        /// Passes performed.
+        passes: usize,
+        /// Configured pass cap.
+        max_passes: usize,
+    },
 }
 
 impl ContainerQueryDiagnostic {

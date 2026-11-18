@@ -1,3 +1,5 @@
+//! `StyleIR` model: layout, errors, limits and the typed style value.
+
 use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::PropertyValue;
@@ -474,6 +476,7 @@ impl StyleIR {
 }
 
 impl StyleIR {
+    /// Return the bytes of rich style storage this value retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         match self.paint.gradient() {

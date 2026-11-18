@@ -1,3 +1,5 @@
+//! Immutable clip chain shared by every output plane.
+
 use super::error::next_shape_generation;
 use super::geometry::{
     clip_chain_fingerprint, paint_rect_from_interaction, paint_rect_from_layout,

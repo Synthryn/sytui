@@ -1,3 +1,5 @@
+//! Admission of cascade input and the storage bounds of computed styles.
+
 use std::collections::BTreeMap;
 
 use super::{
@@ -38,6 +40,7 @@ impl StyleCascadeInput {
             .map_err(|error| EngineError::invalid_input(error.to_string()))
     }
 
+    /// Return the heap bytes the declarations own, or `None` on overflow.
     #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         self.declarations.iter().try_fold(
@@ -55,6 +58,7 @@ impl StyleCascadeInput {
 }
 
 impl ComputedStyle {
+    /// Return the heap bytes the computed values own, or `None` on overflow.
     #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         self.values.values().try_fold(

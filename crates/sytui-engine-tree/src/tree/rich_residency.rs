@@ -1,3 +1,5 @@
+//! Accounting of the rich style storage the tree retains per node.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::{PropertyValue, StyleGradientStop};

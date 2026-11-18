@@ -1,3 +1,5 @@
+//! Lowering of typed style values into `StyleIR` layout and paint fields.
+
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
 use crate::TextAlign;

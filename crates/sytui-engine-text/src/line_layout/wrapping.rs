@@ -1,3 +1,5 @@
+//! Greedy wrapping of clusters into lines with overflow handling and source ranges.
+
 use crate::{UnicodeCluster, UnicodeClusterKind, UnicodeProfile};
 
 use super::{

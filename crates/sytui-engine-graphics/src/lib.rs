@@ -1,4 +1,5 @@
 //! RGBA surfaces, pixel geometry, cross-plane clip, graphics budget and frame plan.
+#![deny(missing_docs)]
 
 mod cross_plane_clip;
 mod graphics_budget;

@@ -1,3 +1,5 @@
+//! Input admission on the session: parser setup, feeds, coalescing and draining.
+
 use super::input_coalesce::coalesce_pointer_motion;
 use super::types::{
     CompletedInput, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHitTestWitness,

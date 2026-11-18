@@ -1,3 +1,5 @@
+//! Easing curves and interpolation of typed style values.
+
 use super::{
     model::{MOTION_PROGRESS_MAX, MotionInterpolationError, MotionInterpolationErrorKind},
     validation::{validate_length, validate_progress, validate_transformed_bounds},

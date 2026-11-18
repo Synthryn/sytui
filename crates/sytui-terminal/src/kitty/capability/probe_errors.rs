@@ -7,9 +7,15 @@ pub enum KittyProbeError {
     /// The finite wire-id namespace was exhausted.
     IdExhausted,
     /// The generated query exceeded the local hard bound.
-    QueryTooLarge { bytes: usize },
+    QueryTooLarge {
+        /// Size of the generated query.
+        bytes: usize,
+    },
     /// The bounded probe supports only raw RGB and raw RGBA payloads.
-    UnsupportedEncoding { encoding: GraphicsEncoding },
+    UnsupportedEncoding {
+        /// Encoding that was requested.
+        encoding: GraphicsEncoding,
+    },
     /// A second one-shot query was requested while the first is pending.
     AlreadyPending,
     /// No prepared request is available to bind to a dispatcher token.

@@ -1,3 +1,5 @@
+//! Theme model: tokens, values, provenance, limits and the errors themes report.
+
 mod budget;
 mod inheritance;
 #[cfg(test)]
@@ -366,7 +368,7 @@ impl StyleValueProvenance {
         Self { origin, source: origin, token_chain: Vec::new(), fallback: false }
     }
 
-    /// Return the value origin.
+    /// Return where the value came from.
     #[must_use]
     pub const fn origin(&self) -> StyleValueOrigin {
         self.origin
@@ -562,6 +564,7 @@ impl StyleComputedStyle {
         })
     }
 
+    /// Set a property to a parameter-supplied value and record its provenance.
     pub fn apply_parameter_value(&mut self, property: StylePropertyId, value: StyleValue) {
         self.values.insert(property, value);
         self.provenance.insert(property, StyleValueProvenance::new(StyleValueOrigin::Parameter));
@@ -704,12 +707,17 @@ impl fmt::Display for StyleThemeError {
 
 impl std::error::Error for StyleThemeError {}
 
-// Compatibility aliases keep the neutral token/variable vocabulary obvious
-// to frontend adapters without introducing duplicate representations.
+/// Alias for [`StyleToken`] in the neutral theme vocabulary.
 pub type ThemeToken = StyleToken;
+/// Alias for [`StyleTokenReference`] in the neutral theme vocabulary.
 pub type ThemeTokenReference = StyleTokenReference;
+/// Alias for [`StyleTokenValue`] in the neutral theme vocabulary.
 pub type ThemeTokenValue = StyleTokenValue;
+/// Alias for [`StyleValueSource`] in the neutral variable vocabulary.
 pub type StyleVariable = StyleValueSource;
+/// Alias for [`StyleTokenReference`] in the neutral variable vocabulary.
 pub type StyleVariableReference = StyleTokenReference;
+/// Alias for [`StyleThemeResolver`] in the neutral theme vocabulary.
 pub type StyleResolver<'a> = StyleThemeResolver<'a>;
+/// Alias for [`StyleComputedStyle`] in the neutral theme vocabulary.
 pub type ComputedStyle = StyleComputedStyle;

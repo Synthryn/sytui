@@ -1,3 +1,5 @@
+//! Read-only projection of the child VT model: dimensions, active screen and cell frames.
+
 use std::sync::Arc;
 
 use crate::{ChildVtMode, ChildVtStyle};
@@ -293,7 +295,7 @@ impl ChildVtModel {
         matches!(self.active, ChildVtScreenKind::Alternate)
     }
 
-    /// Return the active screen.
+    /// Return the screen currently shown, primary or alternate.
     #[must_use]
     pub const fn active_screen(&self) -> &ChildVtScreen {
         match self.active {

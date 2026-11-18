@@ -1,3 +1,5 @@
+//! Global startup accounting and diagnostic retention shared by probe attempts.
+
 use std::collections::VecDeque;
 
 use super::{

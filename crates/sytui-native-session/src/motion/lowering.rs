@@ -1,3 +1,5 @@
+//! Projection of the compiled motion timeline into its Node-API records.
+
 use crate::{BindingError, BindingResult};
 use sytui_engine::{
     CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe, CompiledMotionProperty,

@@ -1,3 +1,5 @@
+//! Resident-byte accounting helpers for session state.
+
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,

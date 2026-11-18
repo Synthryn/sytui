@@ -344,6 +344,13 @@ fn pointer_button(button: MouseButton) -> PointerButton {
 /// composition, EOF, and parser diagnostics without silently dropping them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AssembledInput {
+    /// Protocol events ready for the session.
     Protocol(Vec<SemanticEvent>),
-    Terminal { sequence: EventSequence, event: InputEvent },
+    /// A terminal record with no protocol equivalent.
+    Terminal {
+        /// Sequence number assigned to the record.
+        sequence: EventSequence,
+        /// The terminal input event.
+        event: InputEvent,
+    },
 }

@@ -142,12 +142,17 @@ pub enum ModalOperation {
     /// Replace the complete graph.
     Replace(ModalGraph),
     /// Push an existing modal scope.
-    Push { scope_id: String, invoker: Option<ModalInvoker> },
+    Push {
+        /// Scope to push.
+        scope_id: String,
+        /// Node that invoked the scope, restored on pop.
+        invoker: Option<ModalInvoker>,
+    },
     /// Close the top modal scope.
     Pop,
 }
 
-/// Legacy return, distinct from newly focused state.
+/// Return value of a modal transition, distinct from the newly focused state.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ModalReturn {
     /// Accepted replacement, including no-op.
@@ -310,7 +315,7 @@ impl ModalFocusPolicy {
     pub fn active_scope_id(&self) -> &str {
         &self.graph.scopes[self.active_scope].id
     }
-    /// Actual current focus, not legacy push return.
+    /// Actual current focus, not the node a push returned.
     #[must_use]
     pub const fn focused_node(&self) -> Option<HostHandle> {
         self.focused_node

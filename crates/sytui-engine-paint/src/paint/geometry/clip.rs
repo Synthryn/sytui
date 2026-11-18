@@ -1,3 +1,5 @@
+//! Clip shapes, coordinate spaces and corner radii for paint clipping.
+
 use super::{MAX_PAINT_CLIPS, PaintClipChain, PaintError, PaintLimits, PaintRect, PaintTransform};
 
 /// Coordinate space from which a clip shape is expressed.

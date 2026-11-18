@@ -1,3 +1,5 @@
+//! Construction of the native terminal: capability queries, device attributes and VT controls.
+
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, atomic::AtomicBool};
 

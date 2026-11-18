@@ -1,3 +1,5 @@
+//! Admission of motion authoring: parsing declarations into the compiled timeline.
+
 use std::str::FromStr;
 
 use napi::JsValue;

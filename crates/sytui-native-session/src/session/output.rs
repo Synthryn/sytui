@@ -1,3 +1,5 @@
+//! Output access on the session: chunked records and their metadata.
+
 use super::types::{NativeOutputChunkData, output_chunk_metadata};
 use super::{BindingError, BindingResult, NativeSession};
 

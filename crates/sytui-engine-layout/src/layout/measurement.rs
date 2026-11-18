@@ -1,3 +1,5 @@
+//! Bounded cache of intrinsic leaf measurements keyed by node revision and content shape.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::limits::{IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError};
@@ -82,6 +84,7 @@ impl IntrinsicMeasurementCache {
         Ok(Self::unvalidated(limits))
     }
 
+    /// Create a cache with the supplied limits without checking them.
     #[must_use]
     pub fn unvalidated(limits: IntrinsicMeasurementLimits) -> Self {
         Self {

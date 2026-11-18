@@ -1,3 +1,5 @@
+//! Readiness receipts and acknowledgements that prove a frame reached the terminal.
+
 use super::super::{
     MAX_CAPTURE_BYTES, MAX_DRAIN, MAX_READINESS_RECEIPTS, READINESS_RECEIPT_SCHEMA,
     ReadinessAckEvidencePlan, ReadinessAckIdentity, ReadinessAckProgress, ReadinessProbe,

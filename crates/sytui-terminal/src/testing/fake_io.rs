@@ -1,3 +1,5 @@
+//! Fake terminal IO and platform that can fail chosen operations.
+
 use super::{
     PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
     TerminalSize, VecDeque,

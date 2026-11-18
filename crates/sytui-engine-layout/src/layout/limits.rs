@@ -1,3 +1,5 @@
+//! Layout limits and the typed errors the solver reports.
+
 use super::model::{
     MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_NODES,
 };
@@ -100,6 +102,7 @@ impl LayoutError {
         Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
     }
 
+    /// Create an invalid-input error from an owned or borrowed message.
     pub fn invalid_owned(message: impl Into<String>) -> Self {
         Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
     }
@@ -118,6 +121,7 @@ impl LayoutError {
         }
     }
 
+    /// Create an error of a given kind from a message.
     pub fn mapped(kind: LayoutErrorKind, message: impl Into<String>) -> Self {
         Self { kind, message: message.into() }
     }

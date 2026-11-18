@@ -1,3 +1,5 @@
+//! Encoder that turns a frame diff into ANSI bytes with cursor carry and span tracking.
+
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,

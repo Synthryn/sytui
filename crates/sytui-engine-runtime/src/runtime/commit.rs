@@ -1,3 +1,5 @@
+//! Commit path of the runtime: apply one validated mutation batch and render the result.
+
 use sytui_protocol::{MutationBatch, TransactionId};
 
 use crate::LayoutViewport;

@@ -1,3 +1,5 @@
+//! Direct raster groups and the opacity coverage they must preserve.
+
 use super::{
     BTreeMap, BTreeSet, DirectRasterGroup, FramePipelineError, PaintNode, PaintOrder, PaintRect,
     PixelGeometry, TextRaster, align_to_cells, cell_filled_boxes, direct_graphics_required,

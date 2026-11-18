@@ -156,7 +156,7 @@ impl AsyncProbeCoordinator {
         self.bounded.limits()
     }
 
-    /// Return the current generation.
+    /// Return the generation of the route the coordinator serves.
     #[must_use]
     pub fn generation(&self) -> &ProbeGeneration {
         &self.generation

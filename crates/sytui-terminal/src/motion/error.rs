@@ -18,7 +18,7 @@ pub enum MotionOwnerError {
     InvalidRequest,
     /// The transition or session handle is stale.
     StaleHandle,
-    /// The requested frame is no longer the owning in-flight frame.
+    /// The requested frame is not the owning in-flight frame.
     StaleFrame,
     /// The owner could not represent a new issue generation.
     GenerationOverflow,

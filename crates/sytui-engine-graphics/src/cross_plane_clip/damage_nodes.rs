@@ -1,3 +1,5 @@
+//! Collection of per-node damage bounds from old and new paint snapshots.
+
 use super::damage_plan::CrossPlaneDamageKind;
 use super::damage_planner::{
     CustomDamageContext, CustomDamageSnapshot, DamageAccumulators, DamageNode,

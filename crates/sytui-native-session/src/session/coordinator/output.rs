@@ -1,3 +1,5 @@
+//! Frame output options on the coordinator: profile, color depth and cursor admission.
+
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
     FramePipelineOptions, KittyFrameGeometry, LayoutResult, NativeTerminal, OutputProfileKind,

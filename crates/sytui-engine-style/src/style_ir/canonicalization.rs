@@ -1,3 +1,5 @@
+//! Canonical byte form of `StyleIR` used for hashing and comparison.
+
 use std::collections::BTreeMap;
 
 use crate::{

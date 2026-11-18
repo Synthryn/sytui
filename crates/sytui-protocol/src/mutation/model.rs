@@ -1,3 +1,5 @@
+//! Mutation model: wire tags and the operations a batch carries.
+
 use alloc::vec::Vec;
 
 use crate::{
@@ -111,14 +113,14 @@ pub enum Mutation {
         handle: HostHandle,
         /// The parent node.
         parent: HostHandle,
-        /// The text.
+        /// Content of the text node.
         text: BoundedText,
     },
     /// Replace a text node's content.
     SetText {
         /// The node.
         handle: HostHandle,
-        /// The text.
+        /// New content of the text node.
         text: BoundedText,
     },
     /// Append a child to a parent.
@@ -160,7 +162,7 @@ pub enum Mutation {
     SetProperty {
         /// The node.
         handle: HostHandle,
-        /// The name.
+        /// Property name.
         name: BoundedText,
         /// The value.
         value: PropertyValue,
@@ -169,14 +171,14 @@ pub enum Mutation {
     RemoveProperty {
         /// The node.
         handle: HostHandle,
-        /// The name.
+        /// Property name.
         name: BoundedText,
     },
     /// Set a node style.
     SetStyle {
         /// The node.
         handle: HostHandle,
-        /// The name.
+        /// Style property name.
         name: BoundedText,
         /// The value.
         value: PropertyValue,
@@ -185,7 +187,7 @@ pub enum Mutation {
     RemoveStyle {
         /// The node.
         handle: HostHandle,
-        /// The name.
+        /// Style property name.
         name: BoundedText,
     },
     /// Insert text into a text node.
@@ -194,7 +196,7 @@ pub enum Mutation {
         handle: HostHandle,
         /// UTF-8 byte offset into the text.
         offset: u32,
-        /// The text.
+        /// Text to insert.
         text: BoundedText,
     },
     /// Delete a range of a text node.
@@ -206,7 +208,7 @@ pub enum Mutation {
         /// Bytes to delete.
         length: u32,
     },
-    /// Set a style parameter.
+    /// Set the value of a registered style parameter.
     SetStyleParameter {
         /// The style parameter.
         parameter: StyleParameterId,
@@ -248,7 +250,7 @@ pub enum Mutation {
         /// The theme scope the programs attach under.
         theme_scope_id: u32,
     },
-    /// Retire registered programs that are no longer attached.
+    /// Retire registered programs that are not attached.
     RetirePrograms {
         /// Program identifiers.
         program_ids: Vec<u32>,

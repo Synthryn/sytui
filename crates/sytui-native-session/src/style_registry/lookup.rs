@@ -1,3 +1,5 @@
+//! Snapshot construction: native views of the registry's properties, utilities and variants.
+
 use napi::bindgen_prelude::{Buffer, Either, Null};
 use sytui_engine::{
     LayoutLength, PaintColor, STYLE_EXTENSION_CONTRACT_ID, StyleCatalog, StyleExtensionProperty,

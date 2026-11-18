@@ -1,3 +1,5 @@
+//! The child PTY owner: one bounded process with its isolated parser and model.
+
 use std::io::{self, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};

@@ -1,4 +1,5 @@
 //! Layout model and solver, container queries, responsive variants, focus and scroll feel.
+#![deny(missing_docs)]
 
 mod container_query;
 mod focus;

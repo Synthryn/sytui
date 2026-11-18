@@ -26,10 +26,15 @@ mod tests;
 /// Admission limits, checked before allocating the pixel buffer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ImageDecodeLimits {
+    /// Largest accepted encoded source, in bytes.
     pub max_encoded_bytes: usize,
+    /// Widest accepted image, in pixels.
     pub max_width: u32,
+    /// Tallest accepted image, in pixels.
     pub max_height: u32,
+    /// Largest accepted pixel count.
     pub max_pixels: u64,
+    /// Largest accepted decoded RGBA buffer, in bytes.
     pub max_decoded_bytes: usize,
 }
 
@@ -49,9 +54,13 @@ impl Default for ImageDecodeLimits {
 /// The digest is a cache identity, not an authentication primitive.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DecodedImage {
+    /// Image width in pixels.
     pub width: u32,
+    /// Image height in pixels.
     pub height: u32,
+    /// Row-major RGBA bytes, four per pixel.
     pub rgba: Vec<u8>,
+    /// Digest of the encoded source bytes.
     pub content_hash: GraphicsResourceContentHash,
 }
 
@@ -65,13 +74,20 @@ pub enum ImageDecodeError {
     UnsupportedEncoding,
     /// Convert CMYK/YCCK JPEG to RGB before submitting it.
     UnsupportedColorSpace,
+    /// The encoded data ended before the image was complete.
     TruncatedData,
+    /// The encoded data was malformed.
     CorruptData,
+    /// A decoded dimension or size exceeded its limit.
     LimitExceeded {
+        /// Name of the limited resource.
         resource: &'static str,
+        /// Value the image required.
         actual: u64,
+        /// Limit that was exceeded.
         maximum: u64,
     },
+    /// The pixel buffer could not be allocated.
     AllocationFailed,
     /// The PNG decoder exhausted its separate scratch/metadata allocation budget.
     DecoderLimitsExceeded,

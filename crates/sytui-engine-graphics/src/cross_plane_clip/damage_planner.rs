@@ -1,3 +1,5 @@
+//! Bounded planner that compares old and new paint snapshots into a damage plan.
+
 use super::damage_nodes::{
     add_added_damage, add_removed_damage, collect_damage_nodes, compare_damage_nodes,
     raster_resource_set, same_reorder_identity, same_visual_appearance, union_damage_rects,

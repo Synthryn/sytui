@@ -7,7 +7,12 @@ pub enum KittyCellBackgroundProfileError {
     /// The context's profile label or geometry is invalid.
     InvalidContext,
     /// The evidence belongs to another terminal session generation.
-    StaleEvidence { expected: u64, actual: u64 },
+    StaleEvidence {
+        /// Session generation the profile expects.
+        expected: u64,
+        /// Session generation the evidence carried.
+        actual: u64,
+    },
     /// The evidence context does not match this profile.
     ContextMismatch,
     /// The evidence source cannot confirm visual layering behavior.
@@ -55,15 +60,36 @@ pub enum KittyStackingErrorKind {
 #[non_exhaustive]
 pub enum KittyStackingError {
     /// The bounded entry limit was exceeded.
-    EntryLimitExceeded { actual: usize, maximum: usize },
+    EntryLimitExceeded {
+        /// Entries supplied.
+        actual: usize,
+        /// Entry bound.
+        maximum: usize,
+    },
     /// A caller identity was repeated.
-    DuplicateIdentity { identity: u64 },
+    DuplicateIdentity {
+        /// The repeated identity.
+        identity: u64,
+    },
     /// A source order was repeated, so a deterministic tie cannot be formed.
-    DuplicateSourceOrder { source_order: u64 },
+    DuplicateSourceOrder {
+        /// The repeated source order.
+        source_order: u64,
+    },
     /// Promotion analysis would inspect too many candidate pairs.
-    ComparisonLimitExceeded { comparisons: usize, maximum: usize },
+    ComparisonLimitExceeded {
+        /// Comparisons required.
+        comparisons: usize,
+        /// Comparison bound.
+        maximum: usize,
+    },
     /// Promotion analysis would retain too many image identity references.
-    PromotionReferenceLimitExceeded { references: usize, maximum: usize },
+    PromotionReferenceLimitExceeded {
+        /// References required.
+        references: usize,
+        /// Reference bound.
+        maximum: usize,
+    },
 }
 
 impl KittyStackingError {

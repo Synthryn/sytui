@@ -4,6 +4,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+/// Most clips one cross-plane resolution may carry.
 pub const MAX_CROSS_PLANE_CLIPS: usize = crate::MAX_PAINT_CLIPS;
 /// The largest mask allocation admitted by one rounded cross-plane clip.
 ///
@@ -66,6 +67,7 @@ impl CrossPlaneClipError {
         Self::new(kind, error.message())
     }
 
+    /// Create an invalid-input error.
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(CrossPlaneClipErrorKind::InvalidInput, message)
     }

@@ -1,3 +1,5 @@
+//! Input budget and preflight checks that bound a registry registration before it is parsed.
+
 use napi::bindgen_prelude::{Array, Buffer, Object, Uint8Array, Unknown, ValueType};
 use napi::{JsString, JsValue};
 use sytui_engine::{

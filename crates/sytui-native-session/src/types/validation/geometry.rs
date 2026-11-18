@@ -1,3 +1,5 @@
+//! Conversion of layout and hit-test results to native geometry records.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_engine::{
@@ -259,7 +261,7 @@ fn placements_by_native(
 /// The bindings whose node this geometry places, by native node.
 ///
 /// The host derives bindings from the last frame it was shown, so they can
-/// name a node this frame no longer holds, or an older generation of one it
+/// name a node this frame does not hold, or an older generation of one it
 /// does. Such a binding has nothing to bind and is left out.
 fn live_target_bindings<'a>(
     bindings: &'a [TargetBinding],

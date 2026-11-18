@@ -1,3 +1,5 @@
+//! Admission of custom surface requests: sizes, text budgets and semantic content.
+
 use super::{
     model::{
         CustomSurfaceError, CustomSurfaceLimits, CustomSurfaceRenderInput, CustomSurfaceStyle,

@@ -1,3 +1,5 @@
+//! Overlay projection: retained overlay roots, translation and presentation of solved results.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::context::SolveContext;

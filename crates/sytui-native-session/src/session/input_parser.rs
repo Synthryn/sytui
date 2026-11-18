@@ -23,11 +23,17 @@ use super::{BindingError, BindingResult, InputParser, NativeInputEvent, Terminal
 #[cfg_attr(feature = "napi", napi(object))]
 #[derive(Debug)]
 pub struct NativeInputParserOptions {
+    /// Route generation the parser stamps on its records, as decimal text.
     pub route_generation: Option<String>,
+    /// Most bytes accepted in one feed.
     pub max_input_bytes: Option<u32>,
+    /// Most events produced by one feed.
     pub max_events_per_feed: Option<u32>,
+    /// Most bytes in one text event.
     pub max_text_bytes: Option<u32>,
+    /// Milliseconds an incomplete sequence may wait before timing out.
     pub sequence_timeout_ms: Option<u32>,
+    /// Milliseconds a lone ESC may wait before it is an Escape key.
     pub standalone_escape_timeout_ms: Option<u32>,
 }
 
@@ -38,8 +44,11 @@ pub struct NativeInputParserOptions {
     reason = "a field holds a trait object or foreign handle without Debug"
 )]
 pub struct NativeInputParserBatch {
+    /// Events produced by the operation.
     pub events: Vec<NativeInputEvent>,
+    /// Input bytes consumed.
     pub accepted: u32,
+    /// Input bytes not consumed.
     pub remainder: Buffer,
 }
 

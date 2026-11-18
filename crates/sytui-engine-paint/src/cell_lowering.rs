@@ -1,8 +1,7 @@
 //! Paint geometry shared with raster promotion.
 //!
 //! The cell screen itself is lowered from the paint list by the frame
-//! pipeline's cell backend; this module no longer records per-node cell
-//! operations.
+//! pipeline's cell backend.
 
 mod geometry;
 mod model;

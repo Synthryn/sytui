@@ -1,3 +1,5 @@
+//! Outer visibility in logical cell coordinates and the binding that ties it to a placement.
+
 use super::geometry::{fingerprint_layout_rect, fingerprint_option_layout_rect};
 use super::{
     CellSpan, ClipRect, CrossPlaneClipError, CrossPlaneDamage, InteractionRect, LayoutPlacement,
@@ -39,7 +41,7 @@ impl CrossPlaneVisibilityBinding {
         self.placement_id
     }
 
-    /// Return the placement generation.
+    /// Return the generation of the placement the visibility was resolved for.
     #[must_use]
     pub const fn placement_generation(self) -> u64 {
         self.placement_generation
@@ -52,6 +54,7 @@ impl CrossPlaneVisibilityBinding {
     }
 }
 
+/// Resolved logical visibility of a placement: its source box, clip and visible region.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CrossPlaneLogicalVisibility {
     pub(super) source: LayoutRect,
@@ -65,6 +68,7 @@ pub struct CrossPlaneLogicalVisibility {
 }
 
 impl CrossPlaneLogicalVisibility {
+    /// Create a visibility from an already-resolved bound with no clip shape.
     #[must_use]
     pub const fn from_resolved_bound(
         source: LayoutRect,
@@ -162,6 +166,7 @@ impl CrossPlaneLogicalVisibility {
         !self.requires_mask
     }
 
+    /// Return whether every stored rectangle is well formed.
     #[must_use]
     pub fn is_valid(self) -> bool {
         let valid = |rect: LayoutRect| {

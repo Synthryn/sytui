@@ -1,3 +1,5 @@
+//! Applying mutation batches to the retained tree and rebuilding the affected styles.
+
 use super::rich_residency::{insert_style_value, remove_style_value, rich_map_bytes};
 use super::validation::protocol_error;
 use super::{

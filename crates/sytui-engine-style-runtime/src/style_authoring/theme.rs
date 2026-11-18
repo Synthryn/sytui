@@ -1,3 +1,5 @@
+//! Authored theme: tokens, glyphs, recipes and the predicates that gate them.
+
 use sytui_protocol::{
     StyleAuthoring, StyleAuthoringKind, StyleAuthoringList, StyleAuthoringRecord,
     StyleAuthoringValue,

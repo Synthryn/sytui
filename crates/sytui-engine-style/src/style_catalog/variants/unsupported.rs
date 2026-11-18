@@ -1,3 +1,5 @@
+//! Variants the terminal host recognizes but cannot honor, with the reason for each.
+
 use super::{
     KEYFRAME_DEPENDENCIES, STATE_DEPENDENCIES, StyleCapabilityRequirement, StyleCatalogDependency,
     StyleContextGeneration, StyleContextUnknownPolicy, StyleVariantContract,

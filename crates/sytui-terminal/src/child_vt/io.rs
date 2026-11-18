@@ -1,3 +1,5 @@
+//! Byte feeding of the child VT parser: controls, strings and discard recovery.
+
 use super::model::{DiscardKind, StringKind};
 use super::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtFeed,

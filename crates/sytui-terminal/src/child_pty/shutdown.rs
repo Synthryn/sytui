@@ -1,3 +1,5 @@
+//! Orderly shutdown of child PTY processes, including cleanup of failed constructions.
+
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

@@ -1,3 +1,5 @@
+//! Line break class lookup and the Unicode rules that decide each boundary.
+
 use unicode_width::UnicodeWidthChar;
 
 use crate::{UnicodeCluster, UnicodeClusterKind};

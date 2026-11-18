@@ -1,3 +1,5 @@
+//! Paint node kinds and the typed payload of each node.
+
 use super::super::super::Path;
 use crate::custom_paint::CustomPaintNode;
 
@@ -31,7 +33,7 @@ pub enum PaintNodeKind {
     RoundedRect,
     /// A linear gradient.
     Gradient,
-    /// A shadow.
+    /// A box shadow.
     Shadow,
     /// An image resource.
     Image,

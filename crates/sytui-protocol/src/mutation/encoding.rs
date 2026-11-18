@@ -1,3 +1,5 @@
+//! Encoding of mutation batches and their exact wire sizes.
+
 use alloc::vec::Vec;
 
 use super::model::{

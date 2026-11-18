@@ -1,3 +1,5 @@
+//! Layout input and output model: nodes, style enums, placements, overlays and bounds.
+
 use super::helpers::{
     fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
 };
@@ -130,10 +132,10 @@ pub enum LayoutPosition {
     /// Leave normal flow and resolve offsets against a containing content box.
     Absolute,
     /// Leave normal flow and resolve offsets against the viewport; it does not scroll with
-    /// its ancestors (D-30: viewport-relative absolute).
+    /// its ancestors (viewport-relative absolute).
     Fixed,
     /// Participate in flow, then stay inside the scrollport of the scroll container that
-    /// directly owns it, per its insets (D-30).
+    /// directly owns it, per its insets.
     Sticky,
 }
 
@@ -575,9 +577,21 @@ impl LayoutNode {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LayoutOverlayGeometry {
     /// Independent authored geometry with optional owner clipping.
-    Rectangle { rect: LayoutRect, clip_to_owner: bool },
+    Rectangle {
+        /// Overlay rectangle in layout coordinates.
+        rect: LayoutRect,
+        /// Whether the rectangle is clipped to the owner's bounds.
+        clip_to_owner: bool,
+    },
     /// Final origin of a retained overlay root; descendant geometry remains native-owned.
-    Retained { root_id: u64, x: i32, y: i32 },
+    Retained {
+        /// Identifier of the retained overlay root node.
+        root_id: u64,
+        /// Horizontal origin of the root.
+        x: i32,
+        /// Vertical origin of the root.
+        y: i32,
+    },
 }
 
 /// A bounded viewport-independent overlay placement.

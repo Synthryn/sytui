@@ -1,6 +1,6 @@
 //! Projection of cascade-winning lowered declarations onto the retained host style keys.
 //!
-//! Lengths keep their unquantized `sum()/min()/max()` text so the layout-time D-05 resolver
+//! Lengths keep their unquantized `sum()/min()/max()` text so the layout-time resolver
 //! converts them once geometry is known; colours use the `truecolor:` text the paint paths
 //! parse. A winner with no retained representation is reported, never dropped silently.
 use std::collections::BTreeMap;
@@ -22,7 +22,9 @@ const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 /// Retained styles of one node plus the lowered keys that could not be retained.
 #[derive(Debug, Default)]
 pub struct Projection {
+    /// Retained style values by property name.
     pub styles: BTreeMap<String, PropertyValue>,
+    /// Declarations lowered but not retained: `(program, property, value)`.
     pub unretained: Vec<(u32, &'static str, String)>,
     /// Declarations that are kept but cannot change the output as written, or were dropped for a
     /// documented limitation: `(program, property, limit)`.

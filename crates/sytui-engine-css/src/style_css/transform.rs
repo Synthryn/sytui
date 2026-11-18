@@ -1,5 +1,5 @@
 //! `translate` and `scale`: retained as canonical numbers for the pixel (Kitty) route, which
-//! moves and scales boxes. The cell route keeps the layout box and ignores both (D-32).
+//! moves and scales boxes. The cell route keeps the layout box and ignores both.
 //!
 //! `translate` becomes `px percent ch` per axis (x then y), `scale` becomes `x y`. `rotate`,
 //! `skew`, `transform` and 3D transforms are not lowered.

@@ -1,3 +1,5 @@
+//! Builder that assembles the canonical catalog entries with their policies.
+
 use super::{
     STYLE_CATALOG_ID_NAME_LOCK, STYLE_CORE_NAMESPACE, StyleCapabilityRequirement,
     StyleCatalogAccess, StyleCatalogDependency, StyleCatalogEntry, StyleCatalogValuePolicy,

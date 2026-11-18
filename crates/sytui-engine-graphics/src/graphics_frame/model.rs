@@ -1,3 +1,5 @@
+//! Graphics frame plan model: resources, placements, crops, bounds and plan errors.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -213,6 +215,7 @@ pub struct GraphicsFramePlanError {
 }
 
 impl GraphicsFramePlanError {
+    /// Create an invalid-input error.
     pub fn invalid(message: impl Into<String>) -> Self {
         Self {
             kind: GraphicsFramePlanErrorKind::InvalidInput,
@@ -222,6 +225,7 @@ impl GraphicsFramePlanError {
         }
     }
 
+    /// Create a limit-exceeded error.
     pub fn limit(message: impl Into<String>) -> Self {
         Self {
             kind: GraphicsFramePlanErrorKind::LimitExceeded,
@@ -249,6 +253,7 @@ impl GraphicsFramePlanError {
         }
     }
 
+    /// Convert a graphics budget error into a plan error.
     #[must_use]
     pub fn budget(error: GraphicsBudgetError) -> Self {
         let kind = match error.kind() {
@@ -274,6 +279,7 @@ impl GraphicsFramePlanError {
         Self { kind, message: error.to_string(), budget: error.limit(), budget_error: Some(error) }
     }
 
+    /// Convert a raster promotion error into a plan error.
     #[must_use]
     pub fn promotion(error: &crate::RasterPromotionError) -> Self {
         match error.kind() {
@@ -307,6 +313,7 @@ impl GraphicsFramePlanError {
         self.budget_error
     }
 
+    /// Return whether the failure is a limit that cell rendering can safely absorb.
     #[must_use]
     pub const fn is_cell_safe_limit(&self) -> bool {
         matches!(self.kind, GraphicsFramePlanErrorKind::LimitExceeded)
@@ -341,7 +348,9 @@ impl From<PaintError> for GraphicsFramePlanError {
 /// its corner images cover.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CellInterior {
+    /// Bounds of the rounded box in cells.
     pub bounds: PaintRect,
+    /// Corner blocks covered by corner images.
     pub corners: Vec<PaintRect>,
 }
 
@@ -479,21 +488,25 @@ impl GraphicsFramePlan {
         map.get(&order).is_some_and(|(source_order, _)| deferred.contains(source_order))
     }
 
+    /// Return whether the raster at `order` is covered, ignoring the deferred placements.
     #[must_use]
     pub fn raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.raster_coverage, order, deferred)
     }
 
+    /// Return whether the text raster at `order` is covered, ignoring the deferred placements.
     #[must_use]
     pub fn text_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.text_raster_coverage, order, deferred)
     }
 
+    /// Return whether the opacity raster at `order` is covered, ignoring the deferred placements.
     #[must_use]
     pub fn opacity_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.opacity_raster_coverage, order, deferred)
     }
 
+    /// Record that an opacity raster was placed from the given placement.
     pub fn record_opacity_raster_coverage(
         &mut self,
         opacity_order: u64,
@@ -502,6 +515,7 @@ impl GraphicsFramePlan {
         self.opacity_raster_coverage.insert(opacity_order, (placement_source_order, self.revision));
     }
 
+    /// Record that a text raster was placed from the given placement.
     pub fn record_text_raster_coverage(&mut self, text_order: u64, placement_source_order: usize) {
         self.text_raster_coverage.insert(text_order, (placement_source_order, self.revision));
     }
@@ -518,6 +532,7 @@ impl GraphicsFramePlan {
         })
     }
 
+    /// Return whether an opacity raster at `opacity_order` is recorded for this revision.
     #[must_use]
     pub fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
@@ -528,19 +543,23 @@ impl GraphicsFramePlan {
         })
     }
 
+    /// Record that a raster was placed from the given source order.
     pub fn record_raster_coverage(&mut self, order: u64, source_order: usize) {
         self.raster_coverage.insert(order, (source_order, self.revision));
     }
 
+    /// Record the cell interior filled for the rounded box at `order`.
     pub fn record_cell_interior(&mut self, order: u64, interior: CellInterior) {
         self.cell_interiors.insert(order, interior);
     }
 
+    /// Return the recorded cell interiors by paint order.
     #[must_use]
     pub const fn cell_interiors(&self) -> &BTreeMap<u64, CellInterior> {
         &self.cell_interiors
     }
 
+    /// Return whether a raster at `order` is recorded for this revision.
     #[must_use]
     pub fn has_raster_coverage(&self, order: u64) -> bool {
         self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {

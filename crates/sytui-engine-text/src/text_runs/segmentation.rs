@@ -1,3 +1,5 @@
+//! Segmentation of text runs into atoms and source units with UTF-16 boundaries.
+
 use crate::{UnicodeClusterKind, UnicodeProfile};
 
 use super::{

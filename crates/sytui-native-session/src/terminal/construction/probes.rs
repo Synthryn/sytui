@@ -1,3 +1,5 @@
+//! Startup probe chain: the replies the native terminal waits for before it trusts a capability.
+
 use super::{
     AtomicBool, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
     DEVICE_ATTRIBUTES_QUERY, GeometryProbe, GeometryProbeKind, GraphicsEncoding,

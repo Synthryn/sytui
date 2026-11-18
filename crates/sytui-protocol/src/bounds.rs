@@ -1,3 +1,5 @@
+//! Protocol bounds, bounded text and the clip rectangle value.
+
 use alloc::{string::String, vec::Vec};
 
 use crate::{LimitError, LimitKind, ValueError};
@@ -408,7 +410,7 @@ impl BoundedBytes {
         &self.inner
     }
 
-    /// The bytes.
+    /// Return the contents as a byte slice.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.as_slice()

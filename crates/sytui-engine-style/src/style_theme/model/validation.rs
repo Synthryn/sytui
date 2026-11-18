@@ -1,3 +1,5 @@
+//! Validation and content hashing of theme identifiers, tokens and values.
+
 use std::collections::BTreeMap;
 
 use crate::{LayoutLength, StyleSemanticColor};

@@ -1,3 +1,5 @@
+//! Generation-fenced admission of input, resize and control work onto the session queues.
+
 use super::super::types::{
     MAX_CAPABILITY_FIELD_BYTES, PendingWork, ensure_native_mouse_mode_platform_supported,
 };

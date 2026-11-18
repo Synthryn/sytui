@@ -1,3 +1,5 @@
+//! Mutable state of one session, with the accounting of its pending work.
+
 use super::super::{
     Arc, BTreeMap, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES,
     DEFAULT_ROWS, InputParser, NativeEventObservation, NativeFrameWarning, NativeInputObservation,

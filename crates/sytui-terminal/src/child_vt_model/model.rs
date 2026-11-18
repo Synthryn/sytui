@@ -1,3 +1,5 @@
+//! Child VT model: limits, screens, cells, errors and the defaults of each.
+
 use std::{fmt, sync::Arc};
 
 use crate::{ChildVtMode, ChildVtStyle};
@@ -92,23 +94,68 @@ pub enum ChildVtModelError {
     /// A supplied limit set is zero or exceeds an implementation cap.
     InvalidConfiguration,
     /// A screen dimension is zero or exceeds its configured bound.
-    InvalidDimensions { columns: usize, rows: usize },
+    InvalidDimensions {
+        /// Requested columns.
+        columns: usize,
+        /// Requested rows.
+        rows: usize,
+    },
     /// A model would retain more cells than allowed.
-    CellLimitExceeded { actual: usize, maximum: usize },
+    CellLimitExceeded {
+        /// Cells required.
+        actual: usize,
+        /// Cell bound.
+        maximum: usize,
+    },
     /// A model would retain more UTF-8 payload bytes than allowed.
-    ByteLimitExceeded { actual: usize, maximum: usize },
+    ByteLimitExceeded {
+        /// Bytes required.
+        actual: usize,
+        /// Byte bound.
+        maximum: usize,
+    },
     /// A public text operation exceeds the admission bound.
-    TextLimitExceeded { actual: usize, maximum: usize },
+    TextLimitExceeded {
+        /// Text bytes supplied.
+        actual: usize,
+        /// Text bound.
+        maximum: usize,
+    },
     /// A new style cannot be retained without exceeding the style bound.
-    StyleLimitExceeded { actual: usize, maximum: usize },
+    StyleLimitExceeded {
+        /// Styles required.
+        actual: usize,
+        /// Style bound.
+        maximum: usize,
+    },
     /// A style operation contains more parameters than the model admits.
-    StyleParametersExceeded { actual: usize, maximum: usize },
+    StyleParametersExceeded {
+        /// Parameters supplied.
+        actual: usize,
+        /// Parameter bound.
+        maximum: usize,
+    },
     /// A batch contains more operations than the public admission bound.
-    OperationLimitExceeded { actual: usize, maximum: usize },
+    OperationLimitExceeded {
+        /// Operations supplied.
+        actual: usize,
+        /// Operation bound.
+        maximum: usize,
+    },
     /// A mode is not admitted by the child model allowlist.
-    UnsupportedMode { private: bool, mode: u32 },
+    UnsupportedMode {
+        /// Whether the mode is a private (`?`) mode.
+        private: bool,
+        /// Mode number.
+        mode: u32,
+    },
     /// The bounded mode table cannot retain another distinct mode.
-    ModeLimitExceeded { actual: usize, maximum: usize },
+    ModeLimitExceeded {
+        /// Distinct modes required.
+        actual: usize,
+        /// Mode table bound.
+        maximum: usize,
+    },
 }
 
 impl fmt::Display for ChildVtModelError {
@@ -206,9 +253,15 @@ pub enum ChildVtCellRole {
     /// No grapheme occupies this cell.
     Empty,
     /// The first cell of a grapheme and its occupied width.
-    Head { width: usize },
+    Head {
+        /// Occupied width in cells.
+        width: usize,
+    },
     /// A continuation cell owned by the head at this row column.
-    Continuation { head_column: usize },
+    Continuation {
+        /// Column of the head cell.
+        head_column: usize,
+    },
 }
 
 /// A single nested child terminal cell.

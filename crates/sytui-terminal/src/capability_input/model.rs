@@ -1,3 +1,5 @@
+//! Keyboard and mouse protocol capability model and the flags each protocol exposes.
+
 use core::fmt;
 
 use crate::CapabilityEvidenceRecord;
@@ -70,7 +72,7 @@ impl std::error::Error for InputCapabilityError {}
 /// Keyboard protocol family.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KeyboardProtocol {
-    /// Legacy bytes and classic CSI/SS3 key reports.
+    /// Plain bytes and classic CSI/SS3 key reports.
     Classic,
     /// CSI-u enhanced keyboard reports.
     CsiU,
@@ -119,15 +121,15 @@ impl KeyboardProtocolVersion {
 pub struct KeyboardFlags(u16);
 
 impl KeyboardFlags {
-    /// Disambiguate escape codes.
+    /// Report ambiguous keys as escape codes instead of plain text.
     pub const DISAMBIGUATE_ESCAPE_CODES: u16 = 1;
     /// Report press, repeat, and release event types.
     pub const REPORT_EVENT_TYPES: u16 = 1 << 1;
-    /// Report alternate keys.
+    /// Report shifted and base-layout keys with each key.
     pub const REPORT_ALTERNATE_KEYS: u16 = 1 << 2;
-    /// Report all keys as escape codes.
+    /// Report every key, including plain text, as an escape code.
     pub const REPORT_ALL_KEYS_AS_ESCAPE_CODES: u16 = 1 << 3;
-    /// Report associated text.
+    /// Include the text a key produces in its report.
     pub const REPORT_ASSOCIATED_TEXT: u16 = 1 << 4;
 
     /// Every Kitty keyboard enhancement understood by the parser.
@@ -221,7 +223,7 @@ impl Default for KeyboardCapabilities {
 /// Mouse report encoding.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum MouseProtocol {
-    /// Legacy X10/normal mouse reports.
+    /// Classic X10/normal mouse reports.
     Classic,
     /// Cell-coordinate SGR or equivalent reports.
     Cell,

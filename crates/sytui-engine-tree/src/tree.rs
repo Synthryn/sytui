@@ -77,10 +77,12 @@ pub(crate) fn record_engine_state_clone_for_test() {
     ENGINE_STATE_CLONE_COUNT.with(|count| count.set(count.get().saturating_add(1)));
 }
 
+/// Return how many times the engine state has been cloned on this thread.
 pub fn engine_state_clone_count_for_test() -> usize {
     ENGINE_STATE_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
+/// Retained engine state: the node tree, handles and derived indexes.
 #[derive(Clone, Debug)]
 pub struct EngineState {
     limits: Limits,

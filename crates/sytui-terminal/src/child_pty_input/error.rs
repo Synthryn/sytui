@@ -11,29 +11,66 @@ pub enum ChildPtyInputError {
     /// The child route is mounted but does not currently own focus.
     Unfocused,
     /// A record belongs to a different session generation.
-    StaleSession { expected: u64, actual: u64 },
+    StaleSession {
+        /// Session generation the bridge expects.
+        expected: u64,
+        /// Session generation the record carried.
+        actual: u64,
+    },
     /// A record belongs to a different route generation.
-    StaleRoute { expected: String, actual: String },
+    StaleRoute {
+        /// Route generation the bridge expects.
+        expected: String,
+        /// Route generation the record carried.
+        actual: String,
+    },
     /// A resize record is older than the latest admitted resize.
-    StaleResize { expected: u64, actual: u64 },
+    StaleResize {
+        /// Latest admitted resize generation.
+        expected: u64,
+        /// Resize generation the record carried.
+        actual: u64,
+    },
     /// A same-generation resize conflicts with the already-admitted size.
-    ResizeConflict { generation: u64, expected: TerminalSize, actual: TerminalSize },
+    ResizeConflict {
+        /// Generation both sizes share.
+        generation: u64,
+        /// Size already admitted.
+        expected: TerminalSize,
+        /// Size the record carried.
+        actual: TerminalSize,
+    },
     /// A public resize record omitted its ordering generation.
     MissingResizeGeneration,
     /// No newer resize generation can be represented.
     ResizeGenerationExhausted,
     /// The encoded record exceeds the bridge's input budget.
-    InputLimit { actual: usize, maximum: usize },
+    InputLimit {
+        /// Encoded record size.
+        actual: usize,
+        /// Input budget.
+        maximum: usize,
+    },
     /// A pointer identity is zero and cannot be captured.
     InvalidPointer,
     /// The input record targets another focused child.
-    TargetMismatch { expected: Option<HostHandle>, actual: Option<HostHandle> },
+    TargetMismatch {
+        /// Child that holds focus.
+        expected: Option<HostHandle>,
+        /// Child the record targeted.
+        actual: Option<HostHandle>,
+    },
     /// The child route cannot be mounted because its owner is not running.
     ChildNotRunning,
     /// No child owner is bound to this route.
     ChildNotMounted,
     /// The operation was presented with another child owner.
-    ChildIdentityMismatch { expected: u64, actual: u64 },
+    ChildIdentityMismatch {
+        /// Owner bound to the route.
+        expected: u64,
+        /// Owner the operation presented.
+        actual: u64,
+    },
     /// A paste record is not safe without child bracketed-paste mode.
     PasteUnavailable,
     /// A paste payload contains the child parser's end delimiter.
@@ -43,7 +80,12 @@ pub enum ChildPtyInputError {
     /// A pointer event did not belong to an active capture.
     PointerNotCaptured,
     /// The bounded pointer-capture table is full.
-    CaptureLimit { actual: usize, maximum: usize },
+    CaptureLimit {
+        /// Captures required.
+        actual: usize,
+        /// Capture table bound.
+        maximum: usize,
+    },
     /// The child has not enabled a compatible mouse-report mode.
     MouseUnavailable,
     /// Pixel mouse coordinates cannot be safely projected to child cells.

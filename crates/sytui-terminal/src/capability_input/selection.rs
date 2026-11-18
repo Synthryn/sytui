@@ -1,3 +1,5 @@
+//! Selection of the protocol that evidence enables for keyboard phases and mouse reports.
+
 use crate::{CapabilityConfidence, CapabilityEvidenceRecord, CapabilityEvidenceSource};
 use sytui_protocol::KeyPhase;
 

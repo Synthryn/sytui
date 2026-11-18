@@ -35,7 +35,7 @@ pub enum FilterFn {
     Invert(f64),
     /// `opacity()` (`0..=1`): scales alpha.
     Opacity(f64),
-    /// `saturate()`.
+    /// `saturate()`: scales color saturation.
     Saturate(f64),
     /// `sepia()` (`0..=1`).
     Sepia(f64),

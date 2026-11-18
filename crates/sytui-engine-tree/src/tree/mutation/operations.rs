@@ -1,3 +1,5 @@
+//! The individual mutation operations applied to the retained state.
+
 use super::{
     BTreeMap, CallbackToken, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle,
     InvalidationRevision, Mutation, NodeGeneration, NodeId, NodeKind, PropertyValue,

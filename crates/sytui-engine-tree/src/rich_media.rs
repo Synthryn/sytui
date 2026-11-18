@@ -8,17 +8,29 @@ use crate::{EngineError, EngineState, NodeKind};
 use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
+/// Property holding the cell-fallback text of a rich media node.
 pub const CELL_FALLBACK: &str = "cellFallback";
+/// Property holding the image source bytes.
 pub const IMAGE_SOURCE: &str = "image.source";
+/// Property holding the image alternative text.
 pub const IMAGE_ALT: &str = "image.alt";
+/// Property holding the image fit mode.
 pub const IMAGE_FIT: &str = "image.fit";
+/// Property holding the image crop rectangle.
 pub const IMAGE_CROP: &str = "image.crop";
+/// Property holding the image rendering mode (`pixelated` or smooth).
 pub const IMAGE_RENDERING: &str = "image.rendering";
+/// Property holding the canvas path records.
 pub const CANVAS_PATHS: &str = "canvas.paths";
+/// Property holding the canvas alternative text.
 pub const CANVAS_ALT: &str = "canvas.alt";
+/// Property holding the icon name.
 pub const ICON_NAME: &str = "icon.name";
+/// Property holding the icon glyph.
 pub const ICON_GLYPH: &str = "icon.glyph";
+/// Property marking the icon glyph as a Nerd Font glyph.
 pub const ICON_NERD_FONT: &str = "icon.nerdFont";
+/// Property holding the icon accessible label.
 pub const ICON_LABEL: &str = "icon.label";
 
 /// Maximum binary media property bytes one retained tree may hold across all nodes.

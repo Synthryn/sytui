@@ -1,3 +1,5 @@
+//! Cell shading: paints clipped rectangles and shadows with color composited over the backdrop.
+
 use super::{
     Edges, Lowering, MIN_SHADOW_ALPHA, PaintColor, PaintRect, PaletteColor, Rgb, Scope, TextStyle,
     adopt, edges, intersect, note_unfaded, paint_rect, palette_style, rgb_background,
@@ -184,7 +186,7 @@ impl Lowering<'_> {
     /// Paint a box shadow as background cells composited over what lies behind.
     ///
     /// A cell shadow is an approximation. Its offset and spread arrive in whole
-    /// cells (the lowering applies D-05, so a non-zero length is at least one
+    /// cells (the lowering resolves lengths, so a non-zero length is at least one
     /// cell); the blur has no cell form and is dropped. An outer shadow covers the
     /// source box moved by the offset and grown by the spread on every side, minus
     /// the source box itself, which keeps its own paint. An inset shadow covers the

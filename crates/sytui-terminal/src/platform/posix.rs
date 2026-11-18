@@ -369,7 +369,7 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
 ///
 /// The descriptor is made nonblocking for the write and the sequence either
 /// completes within [`CONTROL_WRITE_DEADLINE`] or fails, so restoration can
-/// still reach termios when the terminal no longer drains.
+/// still reach termios when the terminal stops draining.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
     let original = fcntl_getfl(&*output).map_err(|_| PlatformError::Failed)?;

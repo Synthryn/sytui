@@ -18,11 +18,11 @@ pub enum KittyField {
     Height(u64),
     /// Bytes to read from a temporary file.
     DataSize(u64),
-    /// Image id.
+    /// Identifier of the image the command addresses (`i`).
     ImageId(KittyQueryId),
-    /// Image number.
+    /// Number that lets the terminal assign an image identifier (`I`).
     ImageNumber(KittyQueryId),
-    /// Placement id.
+    /// Identifier of the placement the command addresses (`p`).
     PlacementId(KittyQueryId),
     /// Usage-hint bitmask.
     UsageHint(u64),
@@ -55,7 +55,12 @@ pub enum KittyField {
     ///
     /// This escape hatch remains constrained to known KGP keys and printable
     /// ASCII values; typed variants should be preferred by callers.
-    Custom { key: u8, value: Vec<u8> },
+    Custom {
+        /// Wire key of the field.
+        key: u8,
+        /// Field value bytes.
+        value: Vec<u8>,
+    },
 }
 
 impl KittyField {

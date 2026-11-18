@@ -50,13 +50,13 @@ pub enum ConditionState {
     FocusWithin,
     /// Activation.
     Active,
-    /// Disabled.
+    /// The node is disabled.
     Disabled,
-    /// Selected.
+    /// The node is selected.
     Selected,
-    /// Checked.
+    /// The node is checked.
     Checked,
-    /// Expanded.
+    /// The node is expanded.
     Expanded,
     /// Visited link.
     Visited,
@@ -128,9 +128,9 @@ impl ConditionState {
 /// Attribute namespaces of the contract `attr` condition.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ConditionAttributeNamespace {
-    /// `aria-*`.
+    /// Accessibility attributes (`aria-*`).
     Aria,
-    /// `data-*`.
+    /// Data attributes (`data-*`).
     Data,
 }
 
@@ -317,6 +317,7 @@ impl ConditionNodeEvidence {
         insert_marker(names, name)
     }
 
+    /// Return whether a state flag is set.
     #[must_use]
     pub fn state(&self, state: ConditionState) -> bool {
         self.states & state.bit() != 0

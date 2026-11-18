@@ -1,3 +1,5 @@
+//! The paint list: canonical ordered nodes with bounded resources and clips.
+
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use crate::custom_paint::{
@@ -29,6 +31,7 @@ pub struct PaintIR {
 }
 
 impl PaintIR {
+    /// Return the bytes of rich style storage the nodes retain, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         rich_node_storage(&self.nodes, measure)

@@ -1,3 +1,5 @@
+//! Decoding and scanning of mutation batches from their wire form.
+
 #![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 use alloc::vec::Vec;
 
@@ -195,7 +197,7 @@ pub struct ScannedMutationBatch<'a> {
 }
 
 impl ScannedMutationBatch<'_> {
-    /// Typed rich and original-source backing, separate from the legacy wire proxy.
+    /// Typed rich and original-source backing, separate from the wire proxy.
     #[must_use]
     pub const fn rich_queue_bytes(&self) -> usize {
         self.rich_queue_bytes

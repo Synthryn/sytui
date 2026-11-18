@@ -1,3 +1,5 @@
+//! Read accessors and retained-style lowering of `StyleIR`.
+
 use super::{
     BTreeMap, CellFallback, LayoutAxis, LayoutOverflow, LoweredField, NativeTextPolicy,
     PropertyValue, StackingMetadata, StyleAssignmentCause, StyleCascadeProvenance, StyleCatalog,

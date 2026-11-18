@@ -1,3 +1,5 @@
+//! Hit-test index: ordered regions with scroll, clip and pointer-event policy, resolved per point.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::HostHandle;

@@ -1,3 +1,5 @@
+//! Route kind and motion preference evidence for style conditions.
+
 use super::StyleMotionKind;
 
 /// A route category derived from observed transport behaviour.
@@ -194,7 +196,7 @@ impl StyleMotionEvidence {
         Self::new(StyleMotionPreference::Unknown, generation)
     }
 
-    /// Return the preference.
+    /// Return the motion preference this evidence records.
     #[must_use]
     pub const fn preference(self) -> StyleMotionPreference {
         self.preference

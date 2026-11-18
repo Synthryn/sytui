@@ -1,3 +1,5 @@
+//! Solve context: per-node scratch maps, reuse inputs and style fingerprints for one solve.
+
 use std::cell::Cell;
 use std::collections::BTreeSet;
 

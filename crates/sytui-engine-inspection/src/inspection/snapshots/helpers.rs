@@ -1,3 +1,5 @@
+//! Shared projections that turn style values, paint nodes and resources into inspection codes.
+
 use super::{
     CompiledStyleValue, LayoutLength, MAX_STYLE_INSPECTION_CONTEXTS, PaintContextInspection,
     PaintNode, PaintNodeKind, PaintOrder, PaintPromotionFallbackInspection,

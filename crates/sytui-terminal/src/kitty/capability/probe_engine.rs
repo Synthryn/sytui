@@ -2,9 +2,17 @@
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum KittyProbeReply {
     /// The terminal accepted the exact RGB/direct query.
-    Success { id: KittyQueryId },
+    Success {
+        /// Identifier of the query that succeeded.
+        id: KittyQueryId,
+    },
     /// The terminal recognized the query but rejected it.
-    Error { id: KittyQueryId, message: String },
+    Error {
+        /// Identifier of the query that was rejected.
+        id: KittyQueryId,
+        /// Message the terminal returned.
+        message: String,
+    },
 }
 
 

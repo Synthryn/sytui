@@ -1,3 +1,5 @@
+//! Classification of the break opportunities between Unicode clusters.
+
 use crate::UnicodeCluster;
 
 use super::{

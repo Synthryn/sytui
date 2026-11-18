@@ -1,3 +1,5 @@
+//! Retained node kinds and the owned and borrowed snapshots of a retained node.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::{CallbackToken, HostHandle, NodeId, PropertyValue};
@@ -128,22 +130,27 @@ impl<'a> NodeSnapshotRef<'a> {
         }
     }
 
+    /// Returns the node kind.
     #[must_use]
     pub const fn kind(self) -> NodeKind {
         self.kind
     }
+    /// Returns the parent handle, if the node has a parent.
     #[must_use]
     pub const fn parent(self) -> Option<HostHandle> {
         self.parent
     }
+    /// Returns the child node identifiers in order.
     #[must_use]
     pub const fn children_ids(self) -> &'a [NodeId] {
         self.children
     }
+    /// Returns the callback token, if one is registered.
     #[must_use]
     pub const fn callback_token(self) -> Option<CallbackToken> {
         self.callback
     }
+    /// Returns the retained style properties.
     #[must_use]
     pub const fn styles(self) -> &'a BTreeMap<String, PropertyValue> {
         self.styles

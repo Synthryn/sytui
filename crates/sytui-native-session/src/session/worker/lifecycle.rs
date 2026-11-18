@@ -1,3 +1,5 @@
+//! Worker thread lifecycle: spawn, startup failure, panic handling and shutdown.
+
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
     Arc, Condvar, Mutex,

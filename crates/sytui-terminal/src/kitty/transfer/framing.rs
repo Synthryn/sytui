@@ -24,19 +24,38 @@ pub const MAX_KITTY_BASE64_CHUNK_BYTES: usize = 4_096;
 #[non_exhaustive]
 pub enum KittyFramingError {
     /// The transfer limits are invalid or cannot admit this payload.
-    InvalidLimits { limits: TransferLimits },
+    InvalidLimits {
+        /// The rejected limits.
+        limits: TransferLimits,
+    },
     /// A payload with no bytes cannot produce a Kitty transfer.
     EmptyPayload,
     /// The payload exceeds the configured complete-transfer bound.
-    PayloadTooLarge { bytes: usize, maximum: usize },
+    PayloadTooLarge {
+        /// Payload size.
+        bytes: usize,
+        /// Transfer bound.
+        maximum: usize,
+    },
     /// A chunk limit below one base64 quartet cannot frame a transfer.
-    ChunkLimitTooSmall { maximum: usize },
+    ChunkLimitTooSmall {
+        /// The rejected chunk limit.
+        maximum: usize,
+    },
     /// A checked framing-size calculation overflowed.
     ArithmeticOverflow,
     /// The output backing allocation could not be reserved.
-    AllocationFailed { bytes: usize },
+    AllocationFailed {
+        /// Bytes that could not be reserved.
+        bytes: usize,
+    },
     /// A temporary file does not hold exactly the declared RGBA pixels.
-    TempFileSizeMismatch { expected: usize, actual: usize },
+    TempFileSizeMismatch {
+        /// Bytes the declaration requires.
+        expected: usize,
+        /// Bytes the file holds.
+        actual: usize,
+    },
     /// The typed Kitty command rejected its fields or envelope.
     Command(KittyCommandError),
     /// The terminal session rejected the complete serialized frame.

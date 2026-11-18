@@ -3,37 +3,94 @@
 #[non_exhaustive]
 pub enum KittyCommandError {
     /// More fields were supplied than the command bound permits.
-    TooManyFields { fields: usize, maximum: usize },
+    TooManyFields {
+        /// Fields supplied.
+        fields: usize,
+        /// Field bound.
+        maximum: usize,
+    },
     /// One field exceeded the encoded field bound.
-    FieldTooLarge { key: u8, bytes: usize, maximum: usize },
+    FieldTooLarge {
+        /// Wire key of the field.
+        key: u8,
+        /// Encoded field size.
+        bytes: usize,
+        /// Field bound.
+        maximum: usize,
+    },
     /// A control section exceeded its bound.
-    ControlTooLarge { bytes: usize, maximum: usize },
+    ControlTooLarge {
+        /// Control section size.
+        bytes: usize,
+        /// Control bound.
+        maximum: usize,
+    },
     /// A complete APC envelope exceeded its bound.
-    EnvelopeTooLarge { bytes: usize, maximum: usize },
+    EnvelopeTooLarge {
+        /// Envelope size.
+        bytes: usize,
+        /// Envelope bound.
+        maximum: usize,
+    },
     /// A payload exceeded its unchunked bound.
-    PayloadTooLarge { bytes: usize, maximum: usize },
+    PayloadTooLarge {
+        /// Payload size.
+        bytes: usize,
+        /// Payload bound.
+        maximum: usize,
+    },
     /// A field key is not part of the supported KGP control set.
-    InvalidField { key: u8 },
+    InvalidField {
+        /// Wire key of the field.
+        key: u8,
+    },
     /// A field key appeared more than once.
-    DuplicateField { key: u8 },
+    DuplicateField {
+        /// Wire key of the field.
+        key: u8,
+    },
     /// An integer that must fit the protocol's unsigned 32-bit range did not.
-    IntegerOverflow { key: u8, value: u64 },
+    IntegerOverflow {
+        /// Wire key of the field.
+        key: u8,
+        /// Value supplied.
+        value: u64,
+    },
     /// A positive integer was zero.
-    ZeroInteger { key: u8 },
+    ZeroInteger {
+        /// Wire key of the field.
+        key: u8,
+    },
     /// A signed integer did not fit the protocol's signed 32-bit range.
-    SignedIntegerOverflow { key: u8, value: i64 },
+    SignedIntegerOverflow {
+        /// Wire key of the field.
+        key: u8,
+        /// Value supplied.
+        value: i64,
+    },
     /// An image or placement id was zero.
     InvalidId,
     /// Both image id and image number were supplied.
     ConflictingIds,
     /// A payload byte was not printable ASCII.
-    InvalidPayloadByte { index: usize, byte: u8 },
+    InvalidPayloadByte {
+        /// Offset of the byte in the payload.
+        index: usize,
+        /// The offending byte.
+        byte: u8,
+    },
     /// A delete command cannot carry a payload.
-    PayloadNotAllowed { action: KittyAction },
+    PayloadNotAllowed {
+        /// Action that cannot carry a payload.
+        action: KittyAction,
+    },
     /// The checked payload declaration requests compression outside this module.
     CompressionUnsupported,
     /// The declaration's encoding is not one of KGP's direct formats.
-    UnsupportedEncoding { encoding: GraphicsEncoding },
+    UnsupportedEncoding {
+        /// Encoding that was declared.
+        encoding: GraphicsEncoding,
+    },
     /// The requested compression mode cannot be represented by KGP.
     InvalidCompression,
     /// The shared graphics declaration was invalid.

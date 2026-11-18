@@ -79,7 +79,12 @@ pub enum StyleLocalVariantPredicate {
     /// A boolean interaction-state predicate.
     State(StyleLocalStateKey),
     /// An exact bounded `data-[key=value]` predicate.
-    Data { key: String, value: String },
+    Data {
+        /// Data attribute key.
+        key: String,
+        /// Required attribute value.
+        value: String,
+    },
 }
 
 impl StyleLocalVariantPredicate {

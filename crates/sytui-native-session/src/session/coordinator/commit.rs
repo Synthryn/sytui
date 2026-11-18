@@ -1,3 +1,5 @@
+//! Transaction commit on the coordinator: style context, receipts and the pending applied commit.
+
 use super::super::{
     AnsiColorDepth, AuthoritySnapshot, BTreeSet, BindingError, BindingResult, CommitContext,
     Engine, HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,

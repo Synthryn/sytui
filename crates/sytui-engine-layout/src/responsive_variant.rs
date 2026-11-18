@@ -87,6 +87,7 @@ impl ResponsiveRange {
         Ok(())
     }
 
+    /// Return whether the bounds are within limits and ordered.
     #[must_use]
     pub fn is_valid(self) -> bool {
         self.bounds_within_limit() && self.bounds_ordered()
@@ -122,6 +123,7 @@ impl ResponsiveRange {
             && self.max_height.is_none_or(|maximum| size.height <= maximum)
     }
 
+    /// Return whether the range matches an optional viewport at a nonzero generation.
     #[must_use]
     pub fn matches_current_viewport(
         self,

@@ -1,3 +1,5 @@
+//! Validation of child VT model limits and the operations applied to it.
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 

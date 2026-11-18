@@ -1,3 +1,5 @@
+//! Evidence and profiles that describe how a terminal orders cell backgrounds and images.
+
 use super::{
     model::{KittyCellBackgroundIntent, MAX_KITTY_CELL_BACKGROUND_PROFILE_BYTES},
     validation::KittyCellBackgroundProfileError,

@@ -1,3 +1,5 @@
+//! Admission budget for typed rich style values and their conversion storage.
+
 use crate::EngineResult;
 
 /// Sparse standard-library `BTree` nodes need more than their key/value payload.

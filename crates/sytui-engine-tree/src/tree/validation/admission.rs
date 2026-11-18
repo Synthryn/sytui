@@ -1,3 +1,5 @@
+//! Admission of protocol values into retained values: payloads, paths, colors and fallbacks.
+
 use super::{
     BTreeMap, BTreeSet, EngineError, EngineResult, EngineState, LayoutError, LayoutOverlay, NodeId,
     NodeKind, PropertyValue, ProtocolCustomPaintCapability, ProtocolCustomPaintCellFallback,

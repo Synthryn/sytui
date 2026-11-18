@@ -1,3 +1,5 @@
+//! Lifecycle of the enhanced keyboard probe: construction, replies and live evidence.
+
 use super::model::KeyboardProbeStage;
 use super::validation::same_generation;
 use super::{
@@ -62,7 +64,7 @@ impl EnhancedKeyboardProbe {
         ProbeSpec::new(KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, matcher)
     }
 
-    /// Return the current generation.
+    /// Return the generation of the route the probe belongs to.
     #[must_use]
     pub const fn generation(&self) -> &ProbeGeneration {
         &self.generation
@@ -228,7 +230,7 @@ impl EnhancedKeyboardProbe {
     /// Observe one parsed terminal record without consuming it.
     ///
     /// Only key reports from this generation update live evidence. Text
-    /// records remain ordinary legacy input and never synthesize associated
+    /// records remain ordinary classic input and never synthesize associated
     /// text evidence.
     #[must_use]
     pub fn observe_record(&mut self, record: &TerminalInputEvent) -> bool {

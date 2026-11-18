@@ -1,3 +1,5 @@
+//! Retained style keys and the validation of the values retained rendering reads.
+
 use super::model::contains_rect;
 use crate::SHADOW_KEYS;
 use crate::StyleUnitAxis;

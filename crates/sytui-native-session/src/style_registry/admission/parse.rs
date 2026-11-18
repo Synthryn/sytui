@@ -1,3 +1,5 @@
+//! Parsing of a registry registration: ranges, properties, utilities and variants.
+
 use napi::bindgen_prelude::{Object, ValueType};
 use sytui_engine::{
     CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_REGISTRY_REVISION, MAX_CLASS_NAME_LENGTH,

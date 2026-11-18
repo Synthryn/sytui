@@ -21,6 +21,7 @@ use super::{
     PathJoin, PathStroke,
 };
 
+/// Most shapes one canvas record may carry.
 pub const MAX_CANVAS_SHAPES: usize = 256;
 const MAX_BYTES: usize = 1_048_575;
 

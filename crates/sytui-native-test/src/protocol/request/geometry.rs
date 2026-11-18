@@ -1,3 +1,5 @@
+//! Parsing of geometry-related request fields: contexts, bindings, masks and pointer requests.
+
 use super::super::{
     MAX_MASK_BYTES, MAX_MASKS, Map, NativeCommitContext, NativeGeometryMask, NativeGeometryRect,
     NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,

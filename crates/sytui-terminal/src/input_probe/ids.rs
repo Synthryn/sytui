@@ -1,3 +1,5 @@
+//! Input probe kinds, mode control sequences and default deadlines.
+
 use crate::ProbeObservationKind;
 
 /// Enable focus-in/focus-out reports.

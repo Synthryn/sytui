@@ -1,3 +1,5 @@
+//! Run buffers and the layout that shapes text runs into cells.
+
 mod input;
 
 use std::sync::Arc;
@@ -127,6 +129,7 @@ impl TextRunBuffer {
         self.source_length
     }
 
+    /// Return the estimated heap weight of the shaped runs, for cache budgeting.
     #[must_use]
     pub fn cache_weight(&self) -> usize {
         let mut weight = std::mem::size_of::<Self>();

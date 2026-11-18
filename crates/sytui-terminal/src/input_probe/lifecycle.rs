@@ -1,3 +1,5 @@
+//! Lifecycle of the input probe: replies, evidence and the generation that owns it.
+
 use std::collections::VecDeque;
 
 use super::ids::{

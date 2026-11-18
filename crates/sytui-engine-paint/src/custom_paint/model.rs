@@ -1,3 +1,5 @@
+//! Custom paint model: ids, payloads, fallbacks, semantics, geometry, bounds and errors.
+
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use sytui_protocol::Revision;
@@ -284,9 +286,21 @@ pub enum CustomPaintPathCommand {
     /// Add a straight segment.
     LineTo(PaintPoint),
     /// Add a quadratic segment.
-    QuadTo { control: PaintPoint, to: PaintPoint },
+    QuadTo {
+        /// Control point of the curve.
+        control: PaintPoint,
+        /// End point of the curve.
+        to: PaintPoint,
+    },
     /// Add a cubic segment.
-    CubicTo { control_a: PaintPoint, control_b: PaintPoint, to: PaintPoint },
+    CubicTo {
+        /// First control point.
+        control_a: PaintPoint,
+        /// Second control point.
+        control_b: PaintPoint,
+        /// End point of the curve.
+        to: PaintPoint,
+    },
     /// Close the current subpath.
     Close,
 }
@@ -295,11 +309,22 @@ pub enum CustomPaintPathCommand {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomPaintPayload {
     /// Solid custom paint.  The node bounds declare its output extent.
-    Solid { color: PaintColor },
+    Solid {
+        /// Fill color.
+        color: PaintColor,
+    },
     /// Text that a capable backend may render as part of the custom node.
-    Text { text: String },
+    Text {
+        /// Text content.
+        text: String,
+    },
     /// A bounded vector path and fill color.
-    Path { commands: Vec<CustomPaintPathCommand>, fill: PaintColor },
+    Path {
+        /// Path commands in drawing order.
+        commands: Vec<CustomPaintPathCommand>,
+        /// Fill color of the closed path.
+        fill: PaintColor,
+    },
 }
 
 impl CustomPaintPayload {
@@ -318,10 +343,20 @@ impl CustomPaintPayload {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomPaintCellFallback {
     /// A solid cell-safe color approximation.
-    Solid { color: PaintColor },
+    Solid {
+        /// Approximating color.
+        color: PaintColor,
+    },
     /// A semantic text approximation.  The existing Unicode/cell lowerer
     /// remains responsible for final grapheme admission.
-    Text { text: String, foreground: PaintColor, background: PaintColor },
+    Text {
+        /// Fallback text.
+        text: String,
+        /// Text foreground color.
+        foreground: PaintColor,
+        /// Cell background color.
+        background: PaintColor,
+    },
 }
 
 impl CustomPaintCellFallback {
@@ -340,7 +375,10 @@ pub enum CustomPaintFallback {
     /// Omit the node unless the named capability is selected.  The current
     /// engine still reports this explicitly because terminal encoding is an
     /// adapter concern.
-    Unsupported { capability: CustomPaintCapability },
+    Unsupported {
+        /// Capability whose absence omits the node.
+        capability: CustomPaintCapability,
+    },
 }
 
 /// Semantic role retained for inspection and accessibility adapters.
@@ -379,7 +417,7 @@ pub struct CustomPaintSemantics {
 }
 
 impl CustomPaintSemantics {
-    /// Return the role.
+    /// Return the semantic role of the custom paint node.
     #[must_use]
     pub const fn role(&self) -> CustomPaintSemanticRole {
         self.role

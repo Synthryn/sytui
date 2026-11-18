@@ -1,3 +1,5 @@
+//! Expansion of authored utility sources into the leaf utilities the compiler reads.
+
 use super::{
     AuthoringError, AuthoringResult, fields,
     node::Node,

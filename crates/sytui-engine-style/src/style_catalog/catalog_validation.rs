@@ -1,3 +1,5 @@
+//! Validation of catalog support, inventories and the digest that pins its contents.
+
 use super::{
     STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK, STYLE_CORE_NAMESPACE,
     STYLE_UTILITY_INVENTORY, STYLE_VARIANT_INVENTORY, StyleCatalog, StyleCatalogAccess,

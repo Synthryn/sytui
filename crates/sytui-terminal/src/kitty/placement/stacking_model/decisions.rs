@@ -1,3 +1,5 @@
+//! Decisions that keep cell backgrounds native or promote them to raster.
+
 use std::fmt;
 
 use super::super::{
@@ -72,9 +74,15 @@ impl fmt::Display for KittyCellBackgroundPromotionReason {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyCellBackgroundDecision {
     /// Keep the image in the Kitty placement path with this effective z-index.
-    Native { z_index: i32 },
+    Native {
+        /// Effective z-index of the placement.
+        z_index: i32,
+    },
     /// Do not rely on native cell-background ordering for this placement.
-    RasterPromotion { reason: KittyCellBackgroundPromotionReason },
+    RasterPromotion {
+        /// Why the placement was promoted.
+        reason: KittyCellBackgroundPromotionReason,
+    },
 }
 
 impl KittyCellBackgroundDecision {
@@ -138,6 +146,7 @@ impl KittyCellBackgroundPromotion {
     }
 }
 
+/// Decide whether a cell background stays native or is promoted to raster.
 #[must_use]
 pub fn lower_cell_background(
     z_index: i32,
@@ -179,7 +188,7 @@ pub fn lower_cell_background(
 /// renderer. Equal z/order values are resolved by `source_order`; repeated
 /// source orders are rejected rather than silently reordered.
 ///
-/// The legacy entry point has no behavior profile, so overlapping negative-z
+/// The entry point without a behavior profile has none to consult, so overlapping negative-z
 /// images are conservatively suppressed and reported as fallback candidates.
 ///
 /// # Errors

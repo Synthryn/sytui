@@ -1,3 +1,5 @@
+//! Complete catalog metadata for one `StyleIR` property.
+
 use super::builder::dependency_for;
 use super::{
     DirtyFlags, LayoutLength, STYLE_CORE_NAMESPACE, StyleCapabilityRequirement, StyleCatalogAccess,

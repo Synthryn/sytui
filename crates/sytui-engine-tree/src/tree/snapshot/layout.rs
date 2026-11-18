@@ -1,3 +1,5 @@
+//! Layout requests built from the retained tree, and the commit fork that reuses layout state.
+
 use super::{
     BTreeMap, CommittedFrame, Engine, IntrinsicMeasurementStats, LayoutAdapter, LayoutError,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
@@ -249,7 +251,7 @@ impl Engine {
     ///
     /// `self` keeps its scene but loses its layout reuse state: on commit
     /// success drop it, on failure call [`Self::clear_layout_cache`] on it so
-    /// the next solve rebuilds rather than reusing a tree it no longer owns.
+    /// the next solve rebuilds rather than reusing a tree it does not own.
     #[must_use]
     pub fn fork_for_commit(&mut self) -> Self {
         let mut fork = self.clone();

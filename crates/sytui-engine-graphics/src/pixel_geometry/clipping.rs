@@ -1,3 +1,5 @@
+//! Clip visibility of pixel placements against their owning layout placements.
+
 use sytui_protocol::ClipRect;
 
 use super::conversion::project_bounds;

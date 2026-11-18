@@ -1,3 +1,5 @@
+//! Conversion of terminal input records into native input events and hit-test receipts.
+
 use super::{
     BindingError, BindingResult, HitTestResult, HostHandle, InputErrorClass, InputErrorCode,
     InputEvent, Key, MouseAction, MouseButton, NativeHitTestReceipt, NativeHitTestWitness,

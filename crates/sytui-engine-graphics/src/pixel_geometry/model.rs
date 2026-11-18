@@ -1,3 +1,5 @@
+//! Pixel geometry model: witness, evidence, rectangles and the edges text alignment captures.
+
 use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
 use crate::{LayoutRect, LayoutViewport, PixelDimensions};
 
@@ -111,7 +113,10 @@ pub enum PixelEdgeBox {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PixelEdgeTarget {
     /// One viewport edge.
-    Viewport { side: PixelEdgeSide },
+    Viewport {
+        /// Edge of the viewport.
+        side: PixelEdgeSide,
+    },
     /// One placement edge selected by source order and box kind.
     Placement {
         /// Source order in the authoritative layout result.

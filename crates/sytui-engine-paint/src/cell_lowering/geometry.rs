@@ -1,3 +1,5 @@
+//! Conservative world-space footprints used to interleave cell and native painting.
+
 use crate::{PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform};
 
 use super::model::CellLoweringError;

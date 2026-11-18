@@ -1,3 +1,5 @@
+//! Style cache identity, context, statistics and errors.
+
 use std::fmt;
 
 use crate::{
@@ -159,12 +161,14 @@ impl StyleCacheContext {
         self
     }
 
+    /// Return the context with all relationship state evidence cleared.
     #[must_use]
     pub const fn without_relationship_states(mut self) -> Self {
         self.relationship_state = [None; 18];
         self
     }
 
+    /// Return the evidence for one relationship kind and local state, if observed.
     #[must_use]
     pub const fn relationship_state_evidence(
         self,
@@ -216,6 +220,7 @@ impl StyleCacheContext {
         self.environment
     }
 
+    /// Return the color depth rich styles lower to.
     #[must_use]
     pub const fn rich_color_depth(self) -> crate::StyleColorDepth {
         match self.environment_evidence {
@@ -359,7 +364,12 @@ pub enum StyleCacheErrorKind {
 #[non_exhaustive]
 pub enum StyleCacheError {
     /// A cache budget is zero.
-    InvalidBudget { entries: usize, weight: usize },
+    InvalidBudget {
+        /// Requested entry budget.
+        entries: usize,
+        /// Requested weight budget.
+        weight: usize,
+    },
     /// Utility source tokenization failed.
     Tokenizer(UtilityParseError),
     /// Typed utility compilation failed.
@@ -374,7 +384,12 @@ pub enum StyleCacheError {
     Resource(crate::EngineError),
     /// A context-dependent variant cannot be activated by the generic class
     /// compiler without its owning runtime evidence.
-    UnsupportedVariant { span: ByteSpan, prefix: String },
+    UnsupportedVariant {
+        /// Source span of the variant.
+        span: ByteSpan,
+        /// Variant prefix that could not be activated.
+        prefix: String,
+    },
 }
 
 impl StyleCacheError {

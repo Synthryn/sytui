@@ -19,31 +19,31 @@ pub const MAX_STYLE_PARAMETER_FLEX_WEIGHT: u32 = 1_000_000;
 
 /// Typed style-parameter value discriminants.
 pub const STYLE_PARAMETER_VALUE_TAG_BOOL: u8 = 0;
-/// Value tag of a integer parameter.
+/// Wire tag that marks an integer parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_INTEGER: u8 = 1;
-/// Value tag of a fixed-point parameter.
+/// Wire tag that marks a fixed-point parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_FIXED_POINT: u8 = 2;
-/// Value tag of a fraction parameter.
+/// Wire tag that marks a fraction parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_FRACTION: u8 = 3;
-/// Value tag of a length parameter.
+/// Wire tag that marks a length parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_LENGTH: u8 = 4;
-/// Value tag of a color parameter.
+/// Wire tag that marks a color parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_COLOR: u8 = 5;
-/// Value tag of a semantic-color parameter.
+/// Wire tag that marks a semantic-color parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR: u8 = 6;
-/// Value tag of a text parameter.
+/// Wire tag that marks a text parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_TEXT: u8 = 7;
-/// Value tag of a bytes parameter.
+/// Wire tag that marks a byte-string parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_BYTES: u8 = 8;
-/// Value tag of a enum parameter.
+/// Wire tag that marks an enum parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_ENUM: u8 = 9;
 /// Canonical layout-length discriminants.
 pub const STYLE_PARAMETER_LENGTH_TAG_AUTO: u8 = 0;
-/// Length tag of a fixed length.
+/// Wire tag that marks a fixed cell length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FIXED: u8 = 1;
-/// Length tag of a percent length.
+/// Wire tag that marks a percentage length.
 pub const STYLE_PARAMETER_LENGTH_TAG_PERCENT: u8 = 2;
-/// Length tag of a flex length.
+/// Wire tag that marks a flex length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FLEX: u8 = 3;
 /// Semantic-color discriminants.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT: u8 = 0;
@@ -101,7 +101,7 @@ pub enum StyleParameterValue {
     },
     /// Fraction numerator and positive denominator.
     Fraction {
-        /// The numerator.
+        /// Dividend of the fraction.
         numerator: i64,
         /// The positive denominator.
         denominator: u64,

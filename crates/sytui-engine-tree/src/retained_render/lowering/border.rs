@@ -1,3 +1,5 @@
+//! Border and outline lowering: device radii, edge rectangles and line styles.
+
 use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 
 /// Device-pixel corner radii; like CSS, radii that would overlap on a side
@@ -77,7 +79,7 @@ const fn edge_index(edge: crate::BorderEdge) -> usize {
     }
 }
 
-/// Whole cells of `px` logical pixels on an axis whose cells are `unit` pixels (D-05):
+/// Whole cells of `px` logical pixels on an axis whose cells are `unit` pixels:
 /// rounded half-up in magnitude, and a non-zero length is never less than one cell.
 pub(super) fn cells_of(px: i64, unit: u32) -> i32 {
     if px == 0 {
@@ -109,7 +111,7 @@ pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::Bo
 
 /// The outline of a node in cells: a ring `outline-width` wide that starts `outline-offset`
 /// outside the border box, so it never changes layout. Widths and offsets are authored
-/// pixels; each axis converts them with its own cell size (D-05). A negative offset draws
+/// pixels; each axis converts them with its own cell size. A negative offset draws
 /// inside the border box. Colour is `currentcolor` (the text colour) until authored.
 pub(super) fn outline_nodes(
     node: &crate::node::RetainedNode,

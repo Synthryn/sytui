@@ -1,3 +1,5 @@
+//! Parsing of commit context fields from their Node-API form.
+
 use super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, CapabilityEvidence,
     MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,

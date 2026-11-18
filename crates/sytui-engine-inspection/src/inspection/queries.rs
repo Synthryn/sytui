@@ -1,3 +1,5 @@
+//! Entry points that inspect cascades, programs and variants without exposing raw values.
+
 use super::snapshots::helpers::{
     canonical_variant_code, inspect_order_contexts, promotion_fallback_inspections,
     promotion_inspections, property_inspection, property_inspection_typed, resource_for_node,

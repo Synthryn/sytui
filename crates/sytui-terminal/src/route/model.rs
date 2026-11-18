@@ -1,3 +1,5 @@
+//! Terminal route model: screen mode, geometry and render size.
+
 use core::fmt;
 
 use crate::TerminalSize;
@@ -77,13 +79,13 @@ impl TerminalScreenGeometry {
         self.render
     }
 
-    /// Return the terminal width.
+    /// Return the terminal width in columns.
     #[must_use]
     pub const fn terminal_width(self) -> u16 {
         self.terminal.columns
     }
 
-    /// Return the terminal height.
+    /// Return the terminal height in rows.
     #[must_use]
     pub const fn terminal_height(self) -> u16 {
         self.terminal.rows

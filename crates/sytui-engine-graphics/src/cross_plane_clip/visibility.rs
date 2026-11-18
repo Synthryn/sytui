@@ -1,3 +1,5 @@
+//! Resolved visibility rectangle with its optional rounded coverage mask.
+
 use super::{
     CellSpan, ClipRect, CrossPlaneClipError, CrossPlaneClipMask, CrossPlaneClipResult,
     CrossPlaneDamage, CrossPlaneLogicalVisibility, InteractionRect, LayoutRect, PaintRect,

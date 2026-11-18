@@ -1,3 +1,5 @@
+//! Bounded cache of intrinsic grid measurements with residency counters.
+
 use super::{
     BTreeMap, GridIntrinsicCacheKey, GridIntrinsicConstraints, GridIntrinsicContribution,
     GridIntrinsicError, GridIntrinsicItem, GridIntrinsicLimits, GridIntrinsicMeasurer,

@@ -356,7 +356,9 @@ impl FocusGeometry {
 /// Allocation-free failures shared by public geometry and modal admission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeometryFailure {
+    /// Failure classification.
     pub kind: FocusGeometryErrorKind,
+    /// Static description of the failure.
     pub message: &'static str,
 }
 
@@ -378,8 +380,11 @@ impl From<GeometryFailure> for FocusGeometryError {
     }
 }
 
+/// Read access to placements and focus targets by node identifier.
 pub trait GeometryLookup {
+    /// Return the placement of a node, if it has one.
     fn lookup_placement(&self, id: u64) -> Option<&LayoutPlacement>;
+    /// Return the focus target of a node, if it is one.
     fn lookup_target(&self, id: u64) -> Option<&FocusTarget>;
 }
 

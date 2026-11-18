@@ -64,7 +64,7 @@ pub(super) enum NativeGraphicsRoute {
     Mosh,
     /// The user chose the cell renderer.
     CellOverride,
-    /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, D-42):
+    /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`):
     /// placeholder placements through DCS passthrough on declared, never probed, evidence.
     TmuxKitty,
     Unknown,

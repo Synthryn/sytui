@@ -1,3 +1,5 @@
+//! Runtime Kitty graphics operations: frames, reply expectations and the clock that times them.
+
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 #[cfg(test)]

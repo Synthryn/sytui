@@ -43,15 +43,28 @@ impl<'a> TextDelta<'a> {
 #[non_exhaustive]
 pub enum TextDeltaError {
     /// The source chunk exceeded the configured per-delta bound.
-    SourceTooLarge { actual: usize, maximum: usize },
+    SourceTooLarge {
+        /// Size of the offending chunk.
+        actual: usize,
+        /// Configured per-delta bound.
+        maximum: usize,
+    },
     /// The initial value exceeded the configured stream bound.
-    InitialTooLarge { actual: usize, maximum: usize },
+    InitialTooLarge {
+        /// Size of the initial value.
+        actual: usize,
+        /// Configured stream bound.
+        maximum: usize,
+    },
     /// A cancelled stream cannot receive more content.
     Cancelled,
     /// The stream revision cannot be incremented further.
     RevisionExhausted,
     /// The stream bound must be non-zero and no larger than the engine input bound.
-    InvalidLimit { maximum: usize },
+    InvalidLimit {
+        /// Rejected bound.
+        maximum: usize,
+    },
 }
 
 impl fmt::Display for TextDeltaError {

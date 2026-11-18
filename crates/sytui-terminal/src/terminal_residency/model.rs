@@ -1,3 +1,5 @@
+//! Terminal image residency states, entries and ledger statistics.
+
 use std::{collections::BTreeMap, fmt};
 
 use crate::{
@@ -18,7 +20,7 @@ pub enum TerminalImageResidencyState {
     Unknown,
     /// The terminal acknowledged this image identifier.
     Confirmed,
-    /// The terminal no longer has this image identifier.
+    /// The terminal dropped this image identifier.
     Lost,
 }
 

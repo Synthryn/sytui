@@ -1,3 +1,5 @@
+//! ANSI encoding of frame diffs: color depth, style sequences, cursor control and output bounds.
+
 use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::PropertyValue;
@@ -48,7 +50,14 @@ pub enum AnsiColor {
     /// An xterm color index in the range 0..=255.
     Ansi256(u8),
     /// An RGB color.
-    TrueColor { red: u8, green: u8, blue: u8 },
+    TrueColor {
+        /// Red channel.
+        red: u8,
+        /// Green channel.
+        green: u8,
+        /// Blue channel.
+        blue: u8,
+    },
 }
 
 /// Style attributes emitted for one retained text style.
@@ -224,11 +233,26 @@ impl Default for AnsiEncodeOptions {
 #[non_exhaustive]
 pub enum AnsiEncodeError {
     /// The frame dimensions cannot be represented by [`AnsiFrame`].
-    InvalidDimensions { columns: usize, rows: usize },
+    InvalidDimensions {
+        /// Frame columns.
+        columns: usize,
+        /// Frame rows.
+        rows: usize,
+    },
     /// The encoded output exceeded the configured bound.
-    OutputLimitExceeded { actual: usize, maximum: usize },
+    OutputLimitExceeded {
+        /// Encoded bytes required.
+        actual: usize,
+        /// Configured output bound.
+        maximum: usize,
+    },
     /// A diff operation points outside its target frame.
-    InvalidOperation { row: usize, column: usize },
+    InvalidOperation {
+        /// Row the operation addressed.
+        row: usize,
+        /// Column the operation addressed.
+        column: usize,
+    },
 }
 
 impl fmt::Display for AnsiEncodeError {
@@ -259,21 +283,25 @@ pub struct AnsiFrame {
 }
 
 impl AnsiFrame {
+    /// Return the encoded output as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.ansi
     }
 
+    /// Return the encoded output as bytes.
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         self.ansi.as_bytes()
     }
 
+    /// Return the frame width in columns.
     #[must_use]
     pub const fn columns(&self) -> u16 {
         self.columns
     }
 
+    /// Return the frame height in rows.
     #[must_use]
     pub const fn rows(&self) -> u16 {
         self.rows

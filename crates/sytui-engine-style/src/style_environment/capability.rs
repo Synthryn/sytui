@@ -1,3 +1,5 @@
+//! Terminal capability tiers, color depth and the evidence that selects them.
+
 use super::StyleCapabilityRequirement;
 
 /// Rendering tiers ordered from the portable cell floor to interactive media.

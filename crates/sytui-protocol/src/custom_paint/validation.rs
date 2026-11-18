@@ -1,3 +1,5 @@
+//! Validation of custom paint values against the bounded contract.
+
 use crate::{
     BoundedText, CURRENT_CUSTOM_PAINT_REVISION, ClipRect, CodecError, LimitError, LimitKind,
     MUTATION_TAG_SET_CUSTOM_PAINT, ProtocolError,

@@ -1,3 +1,5 @@
+//! Foundation types of the session: host route witness, vector graphics evidence and worker timeouts.
+
 use super::super::{
     Arc, BindingError, BindingResult, Condvar, DEFAULT_OUTPUT_BYTES, Duration, Instant,
     MAX_EVENT_BYTES, MAX_PENDING_COMMITS, Mutex,

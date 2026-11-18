@@ -1,3 +1,5 @@
+//! Grid placement inputs, bounds, plans and errors.
+
 use std::{collections::BTreeMap, fmt};
 
 use crate::{GridTrackBox, LayoutRect, MAX_GRID_TRACKS, MAX_LAYOUT_DIMENSION};

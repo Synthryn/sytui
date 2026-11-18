@@ -1,3 +1,5 @@
+//! Enhanced keyboard probe replies, capabilities and stages.
+
 use super::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     InputCapabilities, KEYBOARD_PROBE_NAME, KeyEvent, KeyPhase, KeyPhaseCapabilities,
@@ -215,7 +217,7 @@ impl KeyboardProbeCapabilities {
         flag != 0 && flag & !KeyboardFlags::SUPPORTED == 0 && self.current_flags.contains(flag)
     }
 
-    /// Return whether press reports are available through the legacy fallback.
+    /// Return whether press reports are available through the classic fallback.
     #[must_use]
     pub fn supports_press(&self) -> bool {
         self.phases.supports(KeyPhase::Press)

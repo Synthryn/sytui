@@ -1,5 +1,8 @@
+//! Conversion of protocol paint colors to engine colors.
+
 use crate::{PaintColor, PaletteColor};
 
+/// Resolve a protocol paint color to an engine color, expanding palette indexes to RGB.
 #[must_use]
 pub fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> PaintColor {
     match value {
@@ -18,6 +21,7 @@ pub fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> PaintColo
     }
 }
 
+/// Return the RGB value of an ANSI 256-color palette index.
 #[must_use]
 pub fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
     const ANSI16: [(u8, u8, u8); 16] = [

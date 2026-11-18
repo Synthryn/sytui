@@ -1,3 +1,5 @@
+//! Merging of composition capability evidence for media, composition and interactive placement.
+
 use std::fmt;
 
 use crate::{

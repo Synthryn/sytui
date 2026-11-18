@@ -1,3 +1,5 @@
+//! Lowering of relationship variant sources into programs and the index that evaluates them.
+
 use super::parsing::parse_relationship_prefix;
 use super::{
     BTreeSet, IndexedNode, MAX_STYLE_RELATIONSHIP_PREDICATES, MAX_STYLE_RELATIONSHIP_VARIANTS,

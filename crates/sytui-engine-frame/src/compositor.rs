@@ -361,6 +361,7 @@ pub struct CompositeFrame {
 }
 
 impl CompositeFrame {
+    /// Return the frame with the given warnings attached.
     #[must_use]
     pub fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
         self.warnings = warnings;
@@ -414,11 +415,21 @@ pub enum CompositorError {
     /// The viewport has invalid dimensions.
     Screen(ScreenBufferError),
     /// A surface frame does not match the viewport.
-    FrameDimensions { columns: usize, rows: usize },
+    FrameDimensions {
+        /// Frame columns.
+        columns: usize,
+        /// Frame rows.
+        rows: usize,
+    },
     /// A clip rectangle overflows its signed coordinate domain.
     InvalidClip(CompositeClip),
     /// Aggregate clipped background work exceeds the bounded overdraw budget.
-    BackgroundCellLimitExceeded { actual: usize, maximum: usize },
+    BackgroundCellLimitExceeded {
+        /// Background cells required.
+        actual: usize,
+        /// Overdraw budget.
+        maximum: usize,
+    },
 }
 
 impl fmt::Display for CompositorError {

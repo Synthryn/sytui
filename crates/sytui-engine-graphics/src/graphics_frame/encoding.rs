@@ -1,3 +1,5 @@
+//! Admission of RGBA resources into a graphics frame plan and the plan's encoding steps.
+
 use std::sync::Arc;
 
 use crate::{GraphicsBudget, PaintResourceKind, PaintResourceRef, RgbaSurface};

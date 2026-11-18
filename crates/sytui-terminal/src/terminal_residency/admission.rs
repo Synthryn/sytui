@@ -1,3 +1,5 @@
+//! Construction and admission of the terminal image residency ledger.
+
 use std::collections::BTreeMap;
 
 use crate::{GraphicsEncoding, GraphicsResourceKey, KittyFormat};

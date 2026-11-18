@@ -1,3 +1,5 @@
+//! Paint geometry: points, rectangles and stacking metadata in renderer-neutral coordinates.
+
 use super::{
     types::{
         MAX_PAINT_CLIPS, MAX_PAINT_DIMENSION, PAINT_TRANSFORM_IDENTITY, PaintError, PaintLimits,

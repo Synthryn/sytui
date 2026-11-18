@@ -1,3 +1,5 @@
+//! The commit operation: apply a mutation batch and report its completion and output metadata.
+
 use super::{
     CommitAck, MAX_BATCH_BYTES, MAX_DRAIN, NativeEvent, NativeSession, ReadinessProbe, Request,
     RequestError, Server, Value, commit_ack_json, compact_event_json, decode_bytes, event_json,

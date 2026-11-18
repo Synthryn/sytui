@@ -1,3 +1,5 @@
+//! Scanner that splits a class list into utility tokens with their prefixes.
+
 use super::{
     Arc, ByteSpan, MAX_ARBITRARY_NESTING, MAX_UTILITY_LENGTH, MAX_VARIANT_PREFIXES,
     UtilityParseError, UtilityParseErrorKind, UtilityPrefixKind, UtilityToken,
@@ -346,6 +348,7 @@ pub(super) fn next_char(source: &str, offset: usize) -> (char, usize) {
     (character, character.len_utf8())
 }
 
+/// Remove CSS backslash escapes from a class token.
 #[must_use]
 pub fn unescape(value: &str) -> String {
     let mut output = String::with_capacity(value.len());

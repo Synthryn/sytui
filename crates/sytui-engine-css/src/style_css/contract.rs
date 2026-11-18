@@ -1,24 +1,38 @@
 //! Version 0.4 compiler and inline record boundary. CSS semantics belong to lowering.
 use std::fmt;
 
+/// Largest accepted program packet, in bytes.
 pub const MAX_PACKET_BYTES: usize = 262_144;
+/// Longest accepted text field, in bytes.
 pub const MAX_TEXT_BYTES: usize = 8192;
+/// Most declarations one program record may carry.
 pub const MAX_DECLARATIONS: usize = 256;
+/// Most custom-property defaults one program record may carry.
 pub const MAX_DEFAULTS: usize = 256;
+/// Most nodes allowed in one condition tree.
 pub const MAX_CONDITION_NODES: usize = 128;
+/// Deepest nesting allowed in a condition tree.
 pub const MAX_CONDITION_DEPTH: usize = 16;
+/// Most children allowed under one condition node.
 pub const MAX_CHILDREN: usize = 32;
 
+/// Reason a program record failed to decode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ContractError {
+    /// A count or size exceeded its documented limit.
     Limit,
+    /// A field held a value outside its allowed set.
     Value,
+    /// The record revision is not supported.
     Revision,
+    /// The packet ended before the record was complete.
     Truncated,
+    /// Bytes remained after the record was fully decoded.
     Trailing,
 }
 impl ContractError {
+    /// Returns the stable diagnostic code for this error.
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
@@ -38,37 +52,93 @@ impl fmt::Display for ContractError {
 impl std::error::Error for ContractError {}
 type Result<T, E = ContractError> = std::result::Result<T, E>;
 
+/// One CSS declaration with its cascade ordering keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declaration<'a> {
+    /// CSS property name.
     pub property: &'a str,
+    /// CSS value text.
     pub value: &'a str,
+    /// Whether the declaration carries `!important`.
     pub important: bool,
+    /// Cascade layer the declaration came from.
     pub css_layer: &'a str,
+    /// Selector specificity as three components.
     pub specificity: [u32; 3],
+    /// Source order used to break specificity ties.
     pub rule_order: u32,
 }
+/// Boolean tree over node state that gates a program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Condition<'a> {
+    /// True when every child condition is true.
     And(Vec<Self>),
+    /// True when any child condition is true.
     Or(Vec<Self>),
+    /// True when the child condition is false.
     Not(Box<Self>),
+    /// True when the named node state is active.
     State(&'a str),
-    Attr { namespace: &'a str, name: &'a str, op: &'a str, value: &'a str },
-    Relation { relation: &'a str, name: &'a str, inner: Box<Self> },
-    Media { feature: &'a str, value: u32 },
-    Container { name: &'a str, min_columns: u32, max_columns: u32 },
-    Supports { query: &'a str },
+    /// Attribute test against the node.
+    Attr {
+        /// Attribute namespace.
+        namespace: &'a str,
+        /// Attribute name.
+        name: &'a str,
+        /// Comparison operator.
+        op: &'a str,
+        /// Value compared against.
+        value: &'a str,
+    },
+    /// Test of a related node, such as a named ancestor, against an inner condition.
+    Relation {
+        /// Relation kind.
+        relation: &'a str,
+        /// Relation name.
+        name: &'a str,
+        /// Condition the related node must satisfy.
+        inner: Box<Self>,
+    },
+    /// Terminal media feature test.
+    Media {
+        /// Media feature name.
+        feature: &'a str,
+        /// Feature value compared against.
+        value: u32,
+    },
+    /// Container width test in columns.
+    Container {
+        /// Container name.
+        name: &'a str,
+        /// Smallest matching width in columns.
+        min_columns: u32,
+        /// Largest matching width in columns.
+        max_columns: u32,
+    },
+    /// Feature support query.
+    Supports {
+        /// Query text.
+        query: &'a str,
+    },
 }
+/// A custom property default applied when no declaration sets the property.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CustomPropertyDefault<'a> {
+    /// Custom property name.
     pub name: &'a str,
+    /// Default value text.
     pub value: &'a str,
+    /// Whether the property inherits.
     pub inherits: bool,
 }
+/// Where a program came from in the authored stylesheet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source<'a> {
+    /// Compiler that produced the program.
     pub compiler: &'a str,
+    /// Stylesheet the rule belongs to.
     pub stylesheet: &'a str,
+    /// Selector text of the originating rule.
     pub selector: &'a str,
 }
 /// Which node a program's declarations style, relative to the node it is attached to.
@@ -81,29 +151,43 @@ pub enum Subject {
     /// Each descendant of the attached node that satisfies the record's filter.
     Descendant,
 }
+/// One compiled program: declarations plus the conditions under which they apply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramRecord<'a> {
+    /// Identifier unique within a registration batch.
     pub program_id: u32,
+    /// Origin label of the program.
     pub origin: &'a str,
+    /// Candidate class name that produced the program.
     pub candidate: &'a str,
+    /// Declarations applied when the conditions hold.
     pub declarations: Vec<Declaration<'a>>,
     /// Evaluated at the attached node.
     pub conditions: Condition<'a>,
+    /// Which nodes the declarations style.
     pub subject: Subject,
     /// Evaluated at each targeted node; always empty (true) for [`Subject::Own`].
     pub filter: Condition<'a>,
+    /// Defaults for custom properties the declarations read.
     pub custom_property_defaults: Vec<CustomPropertyDefault<'a>>,
+    /// Provenance of the program.
     pub source: Source<'a>,
 }
 /// Frozen operation model, not an advertised session capability until cutover.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProgramMutation<'a> {
+    /// Adds program records to the registry.
     RegisterPrograms(Vec<ProgramRecord<'a>>),
+    /// Attaches registered programs to a host node.
     AttachPrograms {
+        /// Node the programs attach to.
         handle: sytui_protocol::HostHandle,
+        /// Programs to attach.
         program_ids: Vec<u32>,
+        /// Theme scope the programs resolve in.
         theme_scope_id: u32,
     },
+    /// Removes programs by identifier.
     RetirePrograms(Vec<u32>),
 }
 struct Reader<'a> {

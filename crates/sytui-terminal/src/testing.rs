@@ -1,3 +1,5 @@
+//! Deterministic test doubles for terminal IO, input scheduling and platform behavior.
+
 use std::collections::VecDeque;
 
 use crate::{
@@ -397,7 +399,7 @@ impl FakeTerminalPeer {
         self.write_error = Some(error);
     }
 
-    /// Fail the next flush.
+    /// Make the next flush return `error`.
     pub fn fail_next_flush(&mut self, error: TerminalIoError) {
         self.flush_error = Some(error);
     }

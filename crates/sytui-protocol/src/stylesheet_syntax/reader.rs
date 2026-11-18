@@ -1,3 +1,5 @@
+//! Byte reader that decodes a stylesheet syntax packet.
+
 use super::generated::{
     AT_RULE_CONTAINER, AT_RULE_KEYFRAMES, AT_RULE_LAYER, AT_RULE_MEDIA, AT_RULE_SUPPORTS,
     AT_RULE_THEME, AT_RULE_UTILITY, LIMIT_NODES, LIMIT_PACKET_BYTES, LIMIT_SELECTORS,

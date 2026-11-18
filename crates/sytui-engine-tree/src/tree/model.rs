@@ -1,3 +1,5 @@
+//! The engine: construction, policy and revision accessors over the retained state.
+
 use super::{
     BTreeMap, BTreeSet, Engine, EngineError, EngineResult, EngineState, HandleArena, HitTestIndex,
     HostHandle, IntrinsicMeasurementCache, IntrinsicMeasurementLimits, InvalidationRevision,
@@ -222,6 +224,7 @@ impl Engine {
         self.state.revision
     }
 
+    /// Set the retained invalidation revision directly.
     pub fn set_revision_for_test(&mut self, revision: InvalidationRevision) {
         self.state.revision = revision;
     }

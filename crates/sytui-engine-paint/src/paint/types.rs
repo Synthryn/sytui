@@ -1,3 +1,5 @@
+//! Paint bounds, colors, transforms, limits and the typed errors paint reports.
+
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use crate::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES};

@@ -1,3 +1,5 @@
+//! Encoding of custom paint values and their exact wire sizes.
+
 use alloc::vec::Vec;
 
 use crate::{BoundedText, ClipRect, CodecError, ProtocolError};

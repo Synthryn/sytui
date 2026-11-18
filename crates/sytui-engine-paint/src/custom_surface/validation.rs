@@ -1,3 +1,5 @@
+//! Validation of custom surface metadata, colors, identifiers and limits.
+
 use super::model::{
     CustomSurfaceError, CustomSurfaceRect, CustomSurfaceStyle, MAX_CUSTOM_SURFACE_DIMENSION,
     MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES,

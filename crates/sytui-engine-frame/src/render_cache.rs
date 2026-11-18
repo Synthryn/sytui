@@ -96,7 +96,12 @@ pub struct RenderCacheStats {
 #[non_exhaustive]
 pub enum RenderCacheError {
     /// A zero entry or byte budget cannot admit any value.
-    InvalidBudget { entries: usize, weight: usize },
+    InvalidBudget {
+        /// Requested entry budget.
+        entries: usize,
+        /// Requested weight budget.
+        weight: usize,
+    },
 }
 
 impl fmt::Display for RenderCacheError {

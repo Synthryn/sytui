@@ -36,7 +36,7 @@ pub enum StylesheetSyntaxErrorKind {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct StylesheetSyntaxError {
-    /// The kind.
+    /// Why the packet was rejected.
     pub kind: StylesheetSyntaxErrorKind,
     /// Byte offset of the failure.
     pub offset: usize,
@@ -86,15 +86,15 @@ impl SyntaxSpan {
 /// Counts of the syntax elements in a packet.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct StylesheetSyntaxStats {
-    /// Nodes.
+    /// Syntax nodes of every kind.
     pub nodes: usize,
-    /// Tokens.
+    /// Syntax tokens, including trivia.
     pub tokens: usize,
-    /// Rules.
+    /// Style rules and keyframes.
     pub rules: usize,
-    /// Selectors.
+    /// Rule selectors.
     pub selectors: usize,
-    /// Comments.
+    /// Comment nodes and tokens.
     pub comments: usize,
 }
 
@@ -126,46 +126,46 @@ impl<'a> StylesheetSyntax<'a> {
 /// An at-rule the syntax tree recognizes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SyntaxAtRule {
-    /// `@media`.
+    /// The `@media` query rule.
     Media,
-    /// `@container`.
+    /// The `@container` query rule.
     Container,
-    /// `@supports`.
+    /// The `@supports` feature rule.
     Supports,
-    /// `@layer`.
+    /// The `@layer` ordering rule.
     Layer,
-    /// `@theme`.
+    /// The `@theme` token rule.
     Theme,
-    /// `@utility`.
+    /// The `@utility` definition rule.
     Utility,
-    /// `@keyframes`.
+    /// The `@keyframes` animation rule.
     Keyframes,
 }
 
 /// The kind of one syntax token.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SyntaxTokenKind {
-    /// Whitespace.
+    /// Spaces, tabs and line breaks.
     Whitespace,
-    /// A comment.
+    /// Text between `/*` and `*/`.
     Comment,
     /// An identifier.
     Ident,
-    /// An at-keyword.
+    /// An `@` followed by an identifier.
     AtKeyword,
-    /// A hash.
+    /// A `#` followed by a name, such as a color or id selector.
     Hash,
-    /// A string.
+    /// A quoted string.
     String,
-    /// A number.
+    /// A number without a unit.
     Number,
-    /// A percentage.
+    /// A number followed by `%`.
     Percentage,
     /// A number with a unit.
     Dimension,
     /// A function name followed by `(`.
     Function,
-    /// A `url(...)`.
+    /// A `url(...)` reference.
     Url,
     /// `:`.
     Colon,
@@ -197,7 +197,7 @@ impl SyntaxTokenKind {
 /// One syntax token.
 #[derive(Clone, Debug)]
 pub struct SyntaxToken<'a> {
-    /// The kind.
+    /// Token category.
     pub kind: SyntaxTokenKind,
     /// Where it sits in the source.
     pub span: SyntaxSpan,
@@ -207,7 +207,7 @@ pub struct SyntaxToken<'a> {
     pub unit: Option<&'a str>,
 }
 
-/// A `{ ... }` block.
+/// A brace-delimited body.
 #[derive(Clone, Debug)]
 pub struct SyntaxBlock<'a> {
     /// Where it sits in the source.
@@ -222,36 +222,36 @@ pub struct SyntaxBlock<'a> {
 pub struct SyntaxSelector<'a> {
     /// Where it sits in the source.
     pub span: SyntaxSpan,
-    /// The value tokens.
+    /// Selector tokens.
     pub tokens: SyntaxTokens<'a>,
 }
 /// One node of the syntax tree.
 #[derive(Clone, Debug)]
 pub enum SyntaxNode<'a> {
-    /// A comment.
+    /// Text between `/*` and `*/`.
     Comment {
         /// Where it sits in the source.
         span: SyntaxSpan,
     },
-    /// A style rule.
+    /// A rule that applies declarations to selected nodes.
     StyleRule {
         /// Where it sits in the source.
         span: SyntaxSpan,
-        /// The selectors.
+        /// Selectors the rule applies to.
         selectors: SyntaxSelectors<'a>,
         /// The body.
         block: SyntaxBlock<'a>,
     },
-    /// A keyframe.
+    /// One step of a `@keyframes` rule.
     Keyframe {
         /// Where it sits in the source.
         span: SyntaxSpan,
-        /// The selectors.
+        /// Offsets the step applies at.
         selectors: SyntaxSelectors<'a>,
         /// The body.
         block: SyntaxBlock<'a>,
     },
-    /// A declaration.
+    /// A property assignment.
     Declaration {
         /// Where it sits in the source.
         span: SyntaxSpan,
@@ -261,18 +261,18 @@ pub enum SyntaxNode<'a> {
         value_span: SyntaxSpan,
         /// Whether it is `!important`.
         important: bool,
-        /// The value tokens.
+        /// Value text split into tokens.
         tokens: SyntaxTokens<'a>,
     },
-    /// An at-rule.
+    /// A rule that starts with `@`.
     AtRule {
         /// Where it sits in the source.
         span: SyntaxSpan,
-        /// The kind.
+        /// Which at-rule it is.
         kind: SyntaxAtRule,
         /// Where the prelude sits.
         prelude_span: SyntaxSpan,
-        /// The value tokens.
+        /// Tokens of the prelude.
         tokens: SyntaxTokens<'a>,
         /// The body.
         block: Option<SyntaxBlock<'a>>,

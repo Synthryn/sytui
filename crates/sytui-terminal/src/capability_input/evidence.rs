@@ -1,3 +1,5 @@
+//! Construction of input capability evidence from probe replies and declarations.
+
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
 };

@@ -1,3 +1,5 @@
+//! Trusted graphics evidence, cell pixel size and Kitty cleanup for the native terminal.
+
 #[cfg(test)]
 use sytui_terminal::TerminalSize;
 use sytui_terminal::{
@@ -291,7 +293,7 @@ impl NativeTerminal {
         Ok(())
     }
 
-    /// Install Kitty evidence for the tmux opt-in route (D-42) from the user's
+    /// Install Kitty evidence for the tmux opt-in route from the user's
     /// declaration and the terminal's size report, without any probe: tmux
     /// forwards passthrough one way, so no reply could confirm it.
     pub(super) fn install_declared_graphics(&mut self) {

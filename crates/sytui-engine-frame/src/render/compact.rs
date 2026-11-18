@@ -1,3 +1,5 @@
+//! Compact 64-bit cell style encoding for colors and attributes lowered from retained host values.
+
 use super::{
     AnsiColor, AnsiColorDepth, AnsiStyle, PropertyValue, TextStyle, nearest_ansi16, nearest_ansi256,
 };
@@ -27,12 +29,24 @@ const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
 // Each compact color field is 25 bits: one tag bit distinguishes a full RGB
 // payload from the legacy ANSI16/ANSI256 code in the low nine bits.
 
+/// Terminal color packed into a compact cell representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CompactColor {
+    /// The terminal default color.
     Default,
+    /// An ANSI color index in the range 0..=15.
     Ansi16(u8),
+    /// An xterm color index in the range 0..=255.
     Ansi256(u8),
-    TrueColor { red: u8, green: u8, blue: u8 },
+    /// An RGB color.
+    TrueColor {
+        /// Red channel.
+        red: u8,
+        /// Green channel.
+        green: u8,
+        /// Blue channel.
+        blue: u8,
+    },
 }
 
 /// Pack an emphasis list and two compact colors into one compact text style.
@@ -260,6 +274,7 @@ pub fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     Some((red, green, blue, alpha))
 }
 
+/// Return the text of a text property value, or `None` for other kinds.
 #[must_use]
 pub fn property_text(value: &PropertyValue) -> Option<&str> {
     match value {
@@ -268,6 +283,7 @@ pub fn property_text(value: &PropertyValue) -> Option<&str> {
     }
 }
 
+/// Parse a CSS color string into a compact color, or `None` when unrecognised.
 pub fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();
     let named = normalized

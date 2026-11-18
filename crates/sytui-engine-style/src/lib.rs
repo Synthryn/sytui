@@ -1,4 +1,5 @@
 //! Style IR, catalog, registry, cascade, theme, value compiler, units, extensions, environment and motion.
+#![deny(missing_docs)]
 
 mod motion;
 mod motion_interpolation;

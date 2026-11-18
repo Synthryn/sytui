@@ -1,3 +1,5 @@
+//! Injected terminal IO and platform used when another host owns process stdio.
+
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};

@@ -1,3 +1,5 @@
+//! Confirmation, loss and release of terminal-resident images.
+
 use crate::kitty_probe::{release_kitty_runtime_image_id, retain_kitty_runtime_image_id};
 use crate::{GraphicsResourceKey, KittyQueryId};
 

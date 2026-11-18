@@ -19,7 +19,7 @@ pub struct ProgramEnvironment {
     pub dark: Option<bool>,
     /// `prefers-reduced-motion: reduce`.
     pub reduced_motion: Option<bool>,
-    /// `hover: hover`.
+    /// Whether the host can hover (`hover: hover`).
     pub hover_capable: Option<bool>,
     /// High-contrast preference and forced colors (`NO_COLOR`-style hosts that strip author
     /// palettes); drives `prefers-contrast: more` and `forced-colors: active`.
@@ -98,29 +98,43 @@ fn native_conditions() -> StyleConditionEngine {
 /// Evaluator state carried by the engine and cloned with each atomic candidate.
 #[derive(Clone, Debug)]
 pub struct ProgramEval {
+    /// Condition engine holding node evidence.
     pub conditions: StyleConditionEngine,
+    /// Whether the relationship topology changed since evidence was fed.
     pub topology_stale: bool,
+    /// Whether node evidence matches the retained tree.
     pub evidence_synced: bool,
+    /// Evidence last fed for each node.
     pub fed: BTreeMap<NodeId, ConditionNodeEvidence>,
+    /// Terminal environment the conditions evaluate against.
     pub environment: ProgramEnvironment,
+    /// Environment and viewport last fed to the condition engine.
     pub environment_fed: Option<(Option<u32>, ProgramEnvironment)>,
+    /// Container width in columns for each container node.
     pub container_columns: BTreeMap<NodeId, u32>,
+    /// Container width last fed for each container node.
     pub container_fed: BTreeMap<NodeId, u32>,
+    /// Condition outcomes by target.
     pub outcomes: BTreeMap<ConditionTarget, bool>,
+    /// Programs evaluated for each node.
     pub evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
     /// Owners with attached child/descendant-targeting programs; `true` when any targets all
     /// descendants rather than only children.
     pub targeting: BTreeMap<NodeId, bool>,
     /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
     pub inherited: BTreeMap<NodeId, InheritedPrograms>,
+    /// Theme scope last seen for each node.
     pub scope_seen: BTreeMap<NodeId, ThemeScopeId>,
     /// Custom properties each node's active programs declare, inherited by its descendants.
     pub custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
+    /// Nodes whose styles have been projected.
     pub projected: BTreeSet<NodeId>,
     /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
     pub motion: super::ProgramMotion,
     seen: BTreeSet<(u32, String)>,
+    /// Diagnostics reported so far.
     pub diagnostics: Vec<StyleDiagnostic>,
+    /// Evaluation counters.
     pub stats: ProgramStyleStats,
 }
 
@@ -172,6 +186,7 @@ impl ProgramEval {
         }
     }
 
+    /// Report a lowering refusal for a candidate class once per program and code.
     pub fn report_lowering(&mut self, handle: HostHandle, candidate: &str, diagnostic: Diagnostic) {
         // A refused property the limitations page lists reports under that page's id.
         let known = matches!(diagnostic.reason, Reason::UnsupportedProperty | Reason::RouteLimited)
@@ -222,6 +237,7 @@ impl ProgramEval {
         });
     }
 
+    /// Report a declaration that has no retained terminal style field.
     pub fn report_unretained(
         &mut self,
         handle: HostHandle,
@@ -242,6 +258,7 @@ impl ProgramEval {
         });
     }
 
+    /// Report a declaration that has no effect on a block container.
     pub fn report_no_effect(
         &mut self,
         handle: HostHandle,
@@ -261,6 +278,7 @@ impl ProgramEval {
         });
     }
 
+    /// Report an unsupported or malformed condition.
     pub fn report_condition(
         &mut self,
         handle: HostHandle,

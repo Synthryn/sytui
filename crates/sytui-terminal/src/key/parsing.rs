@@ -1,3 +1,5 @@
+//! The input parser: buffers, paste handling and timeout recovery state.
+
 use std::sync::Arc;
 
 use crate::{MouseEncoding, TerminalSignal, TerminalSize};

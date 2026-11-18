@@ -19,6 +19,7 @@ pub struct FrameWarning {
 }
 
 impl FrameWarning {
+    /// Create a warning from a stable code, source order and message.
     #[must_use]
     pub const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
         Self { code, source_order, message }
@@ -95,12 +96,15 @@ impl FramePipelineOptions {
 /// Paint is retained even when graphics are unavailable or exceed their budget.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FramePaintSnapshot {
+    /// Paint list shared with the retained frame.
     pub paint: std::sync::Arc<crate::PaintIR>,
+    /// Scratch bytes used while validating the paint list.
     pub validation_scratch: usize,
     geometry: Option<crate::PixelGeometryIdentity>,
 }
 
 impl FramePaintSnapshot {
+    /// Create a snapshot from paint, validation scratch and optional geometry identity.
     #[must_use]
     pub fn new(
         paint: crate::PaintIR,
@@ -122,6 +126,7 @@ impl FramePaintSnapshot {
         self.geometry.as_ref()
     }
 
+    /// Return the bytes of rich style storage the paint retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self) -> Option<usize> {
         self.paint.rich_style_bytes(crate::RichStyleMeasure::Resident)

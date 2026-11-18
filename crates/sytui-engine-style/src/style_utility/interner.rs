@@ -1,3 +1,5 @@
+//! Interning of utility token lists so repeated class lists share storage.
+
 use super::{
     Arc, ByteSpan, DelimiterFrame, HashMap, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH,
     MAX_UTILITY_INTERNED_LISTS, MAX_VARIANT_PREFIXES, ParsedUtilityList, UtilityParseError,

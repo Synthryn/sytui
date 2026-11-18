@@ -224,6 +224,7 @@ pub struct FrameProducerInspection {
 /// Per-engine opt-in diagnostic state.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameDiagnostics {
+    /// Phase timing recorder, when tracing is enabled.
     pub trace: Option<FramePhaseTrace>,
     inspection: Option<InspectionState>,
 }
@@ -235,12 +236,14 @@ struct InspectionState {
 }
 
 impl FrameDiagnostics {
+    /// Record entry into a frame phase when tracing is enabled.
     pub fn enter(&mut self, phase: FramePhase) {
         if let Some(trace) = self.trace.as_mut() {
             trace.enter(phase);
         }
     }
 
+    /// Enable or disable inspection, baselining layout counters when enabling.
     pub fn set_inspection(&mut self, enabled: bool, layout: LayoutWorkStats) {
         match (enabled, self.inspection.is_some()) {
             (true, false) => {
@@ -251,11 +254,13 @@ impl FrameDiagnostics {
         }
     }
 
+    /// Return whether inspection records are being produced.
     #[must_use]
     pub const fn inspection_enabled(&self) -> bool {
         self.inspection.is_some()
     }
 
+    /// Return the most recent producer inspection, if any.
     #[must_use]
     pub fn last_inspection(&self) -> Option<FrameProducerInspection> {
         self.inspection.and_then(|state| state.last)

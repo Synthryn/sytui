@@ -1,3 +1,5 @@
+//! Caret queries: matching a hit receipt to an input target and the displayed value.
+
 use super::input::native_hit_test_receipt;
 use super::types::{AppliedCommit, NativeHitTestWitness, parse_binding_id};
 use super::{BindingError, BindingResult, NativeHitTestReceipt, NativeInputTarget, NativeSession};

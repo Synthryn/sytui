@@ -29,7 +29,12 @@ pub enum MouseAction {
     /// Motion with no button transition.
     Motion,
     /// Wheel movement encoded in the button field: one step on one axis.
-    Wheel { delta: i8, delta_column: i8 },
+    Wheel {
+        /// Vertical steps; positive is down.
+        delta: i8,
+        /// Horizontal steps; positive is right.
+        delta_column: i8,
+    },
 }
 
 impl MouseAction {
@@ -47,7 +52,7 @@ impl MouseAction {
 /// Wire encoding used by one mouse report.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MouseEncoding {
-    /// Legacy six-byte X10 report.
+    /// Classic six-byte X10 report.
     X10,
     /// SGR report with cell coordinates (mode 1006).
     Sgr,
@@ -146,7 +151,7 @@ impl fmt::Display for RecordParseError {
 
 impl std::error::Error for RecordParseError {}
 
-/// Decode an SGR (1006) or legacy X10 mouse record.
+/// Decode an SGR (1006) or classic X10 mouse record.
 ///
 /// # Errors
 ///

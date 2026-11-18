@@ -1,3 +1,5 @@
+//! Layout state for editable input text, including the line that holds the cursor.
+
 use std::sync::Arc;
 
 use crate::{UnicodeClusterKind, UnicodeProfile};

@@ -1,3 +1,5 @@
+//! Fingerprints that bind readiness witnesses to the evidence they cover.
+
 use super::super::{
     MAX_READINESS_RECEIPTS, NativeAppliedCommit, NativeEvent, NativeFrameSnapshot,
     NativeGeometryMask, NativeGeometryRect, NativeGeometryTarget, NativeOutputChunkData,

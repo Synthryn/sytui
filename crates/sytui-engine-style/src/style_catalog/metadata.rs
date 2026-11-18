@@ -1,3 +1,5 @@
+//! Property families, invalidation classes, capability requirements and support metadata.
+
 use super::DirtyFlags;
 
 /// A closed family of `StyleIR` properties.

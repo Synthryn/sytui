@@ -183,7 +183,7 @@ impl StyleShadowValue {
     pub const fn offset_y(self) -> i32 {
         self.offset_y
     }
-    /// Blur radius.
+    /// How far the shadow edge is softened.
     #[must_use]
     pub const fn blur_radius(self) -> u32 {
         self.blur_radius

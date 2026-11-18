@@ -1,3 +1,5 @@
+//! The value compiler: utilities and sources compiled against the canonical catalog.
+
 use super::residency::{DeclarationBuffer, budget_error};
 use crate::RichStyleBudget;
 use std::sync::atomic::{AtomicU64, Ordering};

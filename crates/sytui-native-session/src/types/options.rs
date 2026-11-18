@@ -1,3 +1,5 @@
+//! Node-API option records: session options, commit context, overlays and scroll input.
+
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
@@ -23,10 +25,15 @@ pub struct NativeSessionOptions {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeOutputProfile {
+    /// Profile kind, such as `plain` or `ansi`.
     pub kind: String,
+    /// Profile name, when the kind has named variants.
     pub name: Option<String>,
+    /// Color depth the profile allows.
     pub color_depth: Option<String>,
+    /// Whether colors are suppressed.
     pub no_color: Option<bool>,
+    /// Whether OSC 8 hyperlinks are allowed.
     pub osc8: Option<bool>,
 }
 
@@ -34,7 +41,9 @@ pub struct NativeOutputProfile {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTextSelectionPoint {
+    /// Zero-based column.
     pub column: u32,
+    /// Zero-based row.
     pub row: u32,
 }
 
@@ -42,7 +51,9 @@ pub struct NativeTextSelectionPoint {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTextSelection {
+    /// Cell where the selection started.
     pub anchor: NativeTextSelectionPoint,
+    /// Cell where the selection currently ends.
     pub extent: NativeTextSelectionPoint,
 }
 
@@ -54,9 +65,13 @@ pub struct NativeTextSelection {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTerminalModes {
+    /// Whether the alternate screen is active.
     pub alternate_screen: bool,
+    /// Whether bracketed paste is enabled.
     pub bracketed_paste: bool,
+    /// Whether the cursor is shown.
     pub cursor: bool,
+    /// Whether mouse reporting is enabled.
     pub mouse: bool,
 }
 
@@ -64,14 +79,21 @@ pub struct NativeTerminalModes {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeCommitContext {
+    /// Session generation, as decimal text.
     pub session_generation: String,
+    /// Scene revision, as decimal text.
     pub scene_revision: String,
+    /// Root epoch, as decimal text.
     pub root_epoch: String,
+    /// Viewport width in columns.
     pub columns: u32,
+    /// Viewport height in rows.
     pub rows: u32,
     /// Public frame identity carried through native execution and output.
     pub frame: Option<String>,
+    /// Bindings from public nodes to native handles, in full or as a delta.
     pub target_bindings: Option<Vec<NativeTargetBinding>>,
+    /// Overlay placements for the frame.
     pub overlays: Option<Vec<NativeOverlay>>,
     /// Color depth selected by the owning host for this native frame.
     pub color_depth: Option<String>,
@@ -176,8 +198,11 @@ pub struct NativeScrollCommand {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTargetBinding {
+    /// Public node identifier, as decimal text.
     pub public_node: String,
+    /// Native node identifier, as decimal text.
     pub native_node: String,
+    /// Node generation, as decimal text.
     pub generation: String,
 }
 
@@ -187,13 +212,21 @@ pub struct NativeTargetBinding {
 pub struct NativeOverlay {
     /// Rectangle commands supply extents; retained commands supply only their root origin.
     pub kind: String,
+    /// Overlay identifier.
     pub id: String,
+    /// Public node identifier of the owner.
     pub owner: String,
+    /// Left edge in layout coordinates.
     pub x: i32,
+    /// Top edge in layout coordinates.
     pub y: i32,
+    /// Width in columns, for rectangle overlays.
     pub width: Option<u32>,
+    /// Height in rows, for rectangle overlays.
     pub height: Option<u32>,
+    /// Stacking order along the z axis.
     pub z_index: i32,
+    /// Whether a rectangle overlay is clipped to its owner.
     pub clip_to_owner: Option<bool>,
     /// Retained overlay root whose descendant clipping and scroll geometry remain authoritative.
     pub retained_root: Option<String>,

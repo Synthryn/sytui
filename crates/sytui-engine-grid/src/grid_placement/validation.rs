@@ -1,3 +1,5 @@
+//! Validation and axis resolution of grid placement items, tracks and named-area matrices.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{GridPlan, MAX_LAYOUT_DIMENSION};

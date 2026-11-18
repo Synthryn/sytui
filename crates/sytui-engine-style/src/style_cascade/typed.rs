@@ -1,3 +1,5 @@
+//! Typed cascade declarations, input and computed values.
+
 use super::{
     BTreeMap, CompiledStyleValue, MAX_STYLE_CASCADE_DECLARATIONS, MAX_STYLE_VALUE_SLOTS,
     StyleCascadeError, StyleCascadeLayer, StyleCascadePriority, StyleCascadeProvenance,

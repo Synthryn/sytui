@@ -1,3 +1,5 @@
+//! Rectangle helpers and scroll bounds for the layout solver.
+
 use super::context::SolveContext;
 use super::helpers::{
     clip_for_axes, intersect, is_visible, overflow_axes, scroll_axes, scrollbar_gutters,

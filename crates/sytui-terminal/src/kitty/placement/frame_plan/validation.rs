@@ -1,3 +1,5 @@
+//! Validation and output budgeting of Kitty frame plans.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,

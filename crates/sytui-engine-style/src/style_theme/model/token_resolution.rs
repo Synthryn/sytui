@@ -1,3 +1,5 @@
+//! Late-bound token resolution against one registry and theme.
+
 use super::budget::{self, ThemeAccounting, Unaccounted, unaccounted};
 use super::{
     MAX_STYLE_THEME_REFERENCE_DEPTH, StyleDependencySet, StylePropertyId, StyleTheme,

@@ -1,3 +1,5 @@
+//! Mouse mode acquisition, release and terminal restoration.
+
 use super::model::{
     ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_OUTPUT,
     RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError,

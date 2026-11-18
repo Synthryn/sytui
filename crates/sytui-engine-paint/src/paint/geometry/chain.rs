@@ -1,3 +1,5 @@
+//! Immutable, bounded chain of rectangular or rounded clips.
+
 use super::{
     MAX_PAINT_CLIPS, PaintClip, PaintClipChainBuilder, PaintClipId, PaintError, PaintLimits,
     PaintRect, admit_clip_entries,
@@ -241,7 +243,7 @@ impl PaintClipChain {
     ///
     /// # Errors
     ///
-    /// Returns an error when retained metadata no longer matches the bounded
+    /// Returns an error when retained metadata does not match the bounded
     /// entries. The private entries make this an invariant check for callers.
     pub fn validate(&self) -> Result<(), PaintError> {
         self.limits.validate()?;

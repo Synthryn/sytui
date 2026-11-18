@@ -1,3 +1,5 @@
+//! State transitions of the child VT model for each typed operation.
+
 use std::{borrow::Borrow, sync::Arc};
 
 use unicode_segmentation::UnicodeSegmentation;

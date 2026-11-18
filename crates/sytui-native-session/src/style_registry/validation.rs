@@ -1,3 +1,5 @@
+//! Parsing and validation of registry value types, initial values and error mapping.
+
 use napi::JsValue;
 use napi::bindgen_prelude::{Array, Buffer, Object, Uint8Array, Unknown, ValueType};
 use sytui_engine::{
@@ -86,7 +88,7 @@ pub(super) fn extension_error(error: &StyleExtensionError) -> napi::Error {
     )))
 }
 
-/// The `integer` value type.
+/// Parse the bounds of an integer schema.
 fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::integer(
         signed_decimal(
@@ -101,7 +103,7 @@ fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     .map_err(|error| registry_binding_error(&error))
 }
 
-/// The `fixed-point` value type.
+/// Parse the scale and raw bounds of a fixed-point schema.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::fixed_point(
@@ -119,7 +121,7 @@ fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> 
     .map_err(|error| registry_binding_error(&error))
 }
 
-/// The `fraction` value type.
+/// Parse the denominator and numerator bounds of a fraction schema.
 fn parse_fraction_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::fraction(
         unsigned_decimal(

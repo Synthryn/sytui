@@ -1,3 +1,5 @@
+//! Session construction and state accessors on the coordinator.
+
 #[cfg(test)]
 use super::super::BindingError;
 use super::super::{
@@ -13,6 +15,7 @@ use super::super::{
 use crate::config::SessionSettings;
 
 impl NativeSession {
+    /// Create a session attached to the physical terminal with automatic renderer selection.
     #[must_use]
     pub fn new_handle() -> Self {
         Self::with_event_limit_and_mode(
@@ -33,6 +36,7 @@ impl NativeSession {
         )
     }
 
+    /// Create a session without a terminal.
     #[must_use]
     pub fn new_headless_handle() -> Self {
         Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)

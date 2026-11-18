@@ -78,27 +78,27 @@ impl core::error::Error for StyleAuthoringError {}
 pub enum StyleAuthoringKind {
     /// A node style.
     Node,
-    /// A theme.
+    /// A theme scope style.
     Theme,
 }
 /// One decoded style-authoring value.
 #[derive(Clone, Debug)]
 pub enum StyleAuthoringValue<'a> {
-    /// A boolean.
+    /// A true or false value.
     Boolean(bool),
-    /// A number.
+    /// A floating-point value.
     Number(f64),
-    /// Text.
+    /// A UTF-8 string value.
     Text(&'a str),
-    /// A list.
+    /// An ordered list of values.
     List(StyleAuthoringList<'a>),
-    /// A record.
+    /// A set of named values.
     Record(StyleAuthoringRecord<'a>),
 }
 /// One key and value of a record.
 #[derive(Clone, Debug)]
 pub struct StyleAuthoringEntry<'a> {
-    /// The key.
+    /// Name of the entry within its record.
     pub key: &'a str,
     /// The value.
     pub value: StyleAuthoringValue<'a>,

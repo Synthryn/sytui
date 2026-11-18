@@ -1,3 +1,5 @@
+//! Condition engine: committed node evidence, topology and incremental invalidation.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;

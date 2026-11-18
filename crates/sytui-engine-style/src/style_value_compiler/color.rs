@@ -1,3 +1,5 @@
+//! Parsing of color values: hex, `rgb()`, xterm indexes and named colors.
+
 use crate::PaintColor;
 
 use super::parsing::{function_parts, parse_decimal, parse_integer, parse_scaled};

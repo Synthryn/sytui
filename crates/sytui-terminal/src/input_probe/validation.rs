@@ -1,3 +1,5 @@
+//! Construction and validation of input probes over optional input modes.
+
 use super::ids::{DEFAULT_INPUT_PROBE_DEADLINE_MS, InputProbeKind};
 use super::model::{InputModePriorState, InputProbe, InputProbeError, InputProbeState};
 use crate::{

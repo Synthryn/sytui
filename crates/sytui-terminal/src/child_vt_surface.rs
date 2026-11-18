@@ -292,11 +292,21 @@ pub enum ChildVtSurfaceError {
         state: ChildVtSurfaceState,
     },
     /// Input bytes exceeded the caller-owned handoff bound.
-    InputLimitExceeded { actual: usize, maximum: usize },
+    InputLimitExceeded {
+        /// Bytes supplied.
+        actual: usize,
+        /// Handoff bound.
+        maximum: usize,
+    },
     /// A region was empty, outside the child frame, or overflowed.
     InvalidRegion(ChildVtSurfaceRect),
     /// A region exceeded the configured copy bound.
-    RegionLimitExceeded { actual: usize, maximum: usize },
+    RegionLimitExceeded {
+        /// Cells requested.
+        actual: usize,
+        /// Copy bound.
+        maximum: usize,
+    },
     /// Checked region arithmetic overflowed.
     ArithmeticOverflow,
 }
@@ -490,7 +500,7 @@ impl ChildVtSurface {
     ///
     /// # Errors
     ///
-    /// Returns an error when the bridge is no longer running or the model
+    /// Returns an error when the bridge is not running or the model
     /// cannot admit the typed operations.
     pub fn feed(&mut self, bytes: &[u8]) -> Result<ChildVtSurfaceUpdate, ChildVtSurfaceError> {
         self.require_running(ChildVtSurfaceOperation::Feed)?;
@@ -506,7 +516,7 @@ impl ChildVtSurface {
     ///
     /// # Errors
     ///
-    /// Returns an error when the bridge is no longer running or the final
+    /// Returns an error when the bridge is not running or the final
     /// typed operations exceed model limits.
     pub fn finish(&mut self) -> Result<ChildVtSurfaceUpdate, ChildVtSurfaceError> {
         self.require_running(ChildVtSurfaceOperation::Finish)?;

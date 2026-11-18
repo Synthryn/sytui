@@ -1,3 +1,5 @@
+//! Motion policy, easing, repeat, fill, direction and play-state values.
+
 use std::str::FromStr;
 
 use super::scheduling::MotionCompiler;
@@ -61,9 +63,23 @@ pub enum MotionEasing {
     /// Jump to the final step.
     StepEnd,
     /// A cubic-bezier curve in signed basis points.
-    CubicBezier { x1: i16, y1: i16, x2: i16, y2: i16 },
+    CubicBezier {
+        /// First control point x, in signed basis points.
+        x1: i16,
+        /// First control point y, in signed basis points.
+        y1: i16,
+        /// Second control point x, in signed basis points.
+        x2: i16,
+        /// Second control point y, in signed basis points.
+        y2: i16,
+    },
     /// A bounded steps curve.
-    Steps { count: u16, start: bool },
+    Steps {
+        /// Number of steps.
+        count: u16,
+        /// Whether the jump happens at the start of each step.
+        start: bool,
+    },
 }
 
 impl MotionEasing {

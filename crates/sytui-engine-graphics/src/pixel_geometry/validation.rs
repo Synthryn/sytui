@@ -1,3 +1,5 @@
+//! Validation of pixel geometry witnesses, alignment evidence and projected placements.
+
 use std::fmt;
 
 use super::model::{
@@ -282,6 +284,7 @@ impl PixelGeometryError {
         Self { kind: PixelGeometryErrorKind::InvalidWitness, message: message.into() }
     }
 
+    /// Create an invalid-layout error.
     pub fn invalid(message: impl Into<String>) -> Self {
         Self { kind: PixelGeometryErrorKind::InvalidLayout, message: message.into() }
     }
@@ -290,6 +293,7 @@ impl PixelGeometryError {
         Self { kind: PixelGeometryErrorKind::ArithmeticOverflow, message: message.into() }
     }
 
+    /// Create a limit-exceeded error.
     pub fn limit(message: impl Into<String>) -> Self {
         Self { kind: PixelGeometryErrorKind::LimitExceeded, message: message.into() }
     }

@@ -1,3 +1,5 @@
+//! The worker loop: picks the next unit of work and executes terminal controls.
+
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},

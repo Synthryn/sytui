@@ -15,7 +15,7 @@ use super::validation::{
 /// Kind of a typed `StyleIR` property value.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleValueKind {
-    /// Boolean value.
+    /// A true or false value.
     Boolean,
     /// Signed integer value.
     Integer,
@@ -68,13 +68,39 @@ pub enum StyleValueType {
     /// A boolean schema.
     Boolean,
     /// A signed integer with inclusive bounds.
-    Integer { min: i64, max: i64 },
+    Integer {
+        /// Smallest allowed value.
+        min: i64,
+        /// Largest allowed value.
+        max: i64,
+    },
     /// A fixed-point raw integer with decimal `scale` and raw bounds.
-    FixedPoint { scale: u8, min_raw: i64, max_raw: i64 },
+    FixedPoint {
+        /// Decimal scale.
+        scale: u8,
+        /// Smallest allowed raw value.
+        min_raw: i64,
+        /// Largest allowed raw value.
+        max_raw: i64,
+    },
     /// A fraction with positive denominator and numerator bounds.
-    Fraction { max_denominator: u64, min_numerator: i64, max_numerator: i64 },
+    Fraction {
+        /// Largest allowed denominator.
+        max_denominator: u64,
+        /// Smallest allowed numerator.
+        min_numerator: i64,
+        /// Largest allowed numerator.
+        max_numerator: i64,
+    },
     /// A length constrained by canonical `StyleIR` layout limits.
-    Length { max_fixed: u32, max_percent: u32, max_flex_weight: u32 },
+    Length {
+        /// Largest fixed cell length.
+        max_fixed: u32,
+        /// Largest percentage.
+        max_percent: u32,
+        /// Largest flex weight.
+        max_flex_weight: u32,
+    },
     /// An RGBA color schema.
     Color,
     /// A terminal default, bounded theme-token, or explicit RGBA color schema.
@@ -84,11 +110,20 @@ pub enum StyleValueType {
     /// A nullable bounded shadow.
     Shadow,
     /// Text with a UTF-8 byte bound.
-    Text { max_bytes: u32 },
+    Text {
+        /// Largest allowed byte length.
+        max_bytes: u32,
+    },
     /// Opaque bytes with a byte bound.
-    Bytes { max_bytes: u32 },
+    Bytes {
+        /// Largest allowed byte length.
+        max_bytes: u32,
+    },
     /// A sorted, unique enum vocabulary.
-    Enum { values: Vec<String> },
+    Enum {
+        /// Allowed member spellings.
+        values: Vec<String>,
+    },
 }
 
 impl StyleValueType {
@@ -328,14 +363,24 @@ impl StyleValueType {
 /// Typed value used as a property initial value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StyleValue {
-    /// Boolean value.
+    /// A true or false value.
     Boolean(bool),
     /// Signed integer value.
     Integer(i64),
     /// Fixed-point raw value and decimal scale.
-    FixedPoint { raw: i64, scale: u8 },
+    FixedPoint {
+        /// Raw scaled integer.
+        raw: i64,
+        /// Decimal scale.
+        scale: u8,
+    },
     /// Fraction numerator and positive denominator.
-    Fraction { numerator: i64, denominator: u64 },
+    Fraction {
+        /// Dividend of the fraction.
+        numerator: i64,
+        /// Positive denominator.
+        denominator: u64,
+    },
     /// Existing bounded cell length.
     Length(LayoutLength),
     /// Existing RGBA paint color.

@@ -221,7 +221,12 @@ pub enum KittyProbeStatus {
     /// The exact KGP query succeeded.
     Supported(KittyProbeCapabilities),
     /// The terminal explicitly rejected the exact query.
-    Rejected { capabilities: KittyProbeCapabilities, message: String },
+    Rejected {
+        /// Capabilities known when the query was rejected.
+        capabilities: KittyProbeCapabilities,
+        /// Message the terminal returned.
+        message: String,
+    },
     /// The query produced no KGP reply before its deadline.
     Quiet(KittyProbeCapabilities),
     /// A correlated KGP reply was present but violated the reply contract.

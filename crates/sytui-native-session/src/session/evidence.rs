@@ -1,3 +1,5 @@
+//! Evidence the session exposes: snapshots, vector graphics evidence and commit waits.
+
 #[cfg(feature = "napi")]
 use super::Function;
 use super::input::native_hit_test_receipt;
@@ -494,6 +496,7 @@ impl NativeSession {
         }))
     }
 
+    /// Return how many times the session has woken the host.
     pub fn wake_count_handle(&self) -> u64 {
         self.wake_count.load(Ordering::Acquire)
     }

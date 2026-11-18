@@ -1,3 +1,5 @@
+//! Registration of extension properties, utilities and variants into a registry.
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::Revision;

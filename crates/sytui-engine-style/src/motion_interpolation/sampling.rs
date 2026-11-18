@@ -1,3 +1,5 @@
+//! Sampling of compiled transitions and keyframes at a point in time.
+
 use super::{
     curves::{ease_motion_progress, interpolate_style_value},
     model::{

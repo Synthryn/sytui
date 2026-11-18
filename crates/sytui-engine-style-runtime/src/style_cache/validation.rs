@@ -15,6 +15,7 @@ pub(super) fn activate_token(
     active
 }
 
+/// Return whether a variant prefix is active in a context, or `None` when it is unsupported.
 #[must_use]
 pub fn activate_prefix(
     catalog: &StyleCatalog,

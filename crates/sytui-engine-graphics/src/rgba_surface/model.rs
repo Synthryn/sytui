@@ -1,3 +1,5 @@
+//! RGBA surface model: limits, layout, rectangles, errors and the pixel buffer itself.
+
 use crate::PaintRect;
 pub(super) use crate::{
     MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,
@@ -77,9 +79,17 @@ pub enum RgbaSurfaceErrorKind {
 #[non_exhaustive]
 pub enum RgbaSurfaceError {
     /// A configured limit is zero or exceeds the hard bound.
-    InvalidLimit { limit: RgbaSurfaceLimit },
+    InvalidLimit {
+        /// Limit that was invalid.
+        limit: RgbaSurfaceLimit,
+    },
     /// A surface dimension is zero.
-    InvalidDimensions { width: u64, height: u64 },
+    InvalidDimensions {
+        /// Requested width.
+        width: u64,
+        /// Requested height.
+        height: u64,
+    },
     /// A surface dimension exceeds its configured bound.
     DimensionLimitExceeded {
         /// Dimension axis that exceeded the bound.
@@ -97,7 +107,10 @@ pub enum RgbaSurfaceError {
         maximum: usize,
     },
     /// A checked dimension, stride, byte, or memory operation overflowed.
-    ArithmeticOverflow { operation: RgbaSurfaceArithmetic },
+    ArithmeticOverflow {
+        /// Operation that overflowed.
+        operation: RgbaSurfaceArithmetic,
+    },
     /// A surface's pixel bytes exceed the configured byte bound.
     ByteLimitExceeded {
         /// Requested pixel bytes.
@@ -121,9 +134,9 @@ pub enum RgbaSurfaceError {
     CropOutOfBounds {
         /// Requested crop rectangle.
         rect: RgbaSurfaceRect,
-        /// Source width.
+        /// Width of the surface being cropped.
         source_width: u32,
-        /// Source height.
+        /// Height of the surface being cropped.
         source_height: u32,
     },
     /// A pixel coordinate is outside the source dimensions.

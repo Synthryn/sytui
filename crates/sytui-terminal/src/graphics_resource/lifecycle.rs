@@ -1,3 +1,5 @@
+//! Lifecycle of the graphics resource ledger: registration, retention and release.
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use super::{

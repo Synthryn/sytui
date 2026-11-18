@@ -453,7 +453,9 @@ pub fn clip_mask<'a>(
 /// One clip contributing to a raster coverage mask.
 #[derive(Clone, Copy, Debug)]
 pub enum RasterClipShape<'a> {
+    /// A rectangular clip.
     Rect(PaintRect),
+    /// A paint clip that may be rounded.
     Paint(&'a PaintClip),
 }
 

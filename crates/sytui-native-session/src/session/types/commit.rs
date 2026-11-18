@@ -1,3 +1,5 @@
+//! Commit context, output profile and the parsed evidence an admitted commit carries.
+
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_ROWS,
     LayoutOverlay, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
@@ -17,14 +19,20 @@ use sytui_terminal::CapabilityEvidence;
 mod parsing;
 pub(crate) use parsing::*;
 
+/// State of the pending input deadline for an incomplete sequence.
 #[derive(Debug, Clone, Copy)]
 pub struct InputDeadlineMetadata {
+    /// Whether a deadline is pending.
     pub pending: bool,
+    /// Generation of the deadline.
     pub generation: u64,
+    /// Time the deadline started.
     pub origin: u64,
+    /// Milliseconds until the deadline fires.
     pub timeout_ms: u32,
 }
 
+/// Admitted metadata of one commit: generations, viewport and the evidence bound to it.
 #[derive(Debug, Clone)]
 pub struct CommitContext {
     pub(crate) session_generation: u64,

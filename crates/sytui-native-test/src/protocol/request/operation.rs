@@ -1,3 +1,5 @@
+//! Parsing of requests and resolution of the operation each one names.
+
 use super::super::{HELPER_PROTOCOL_NAME, MAX_REQUEST_ID_BYTES, Map, Request, RequestError, Value};
 use super::{
     fields::{take_alias, take_string},

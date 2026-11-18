@@ -55,7 +55,7 @@ pub enum GraphicsBudgetLimit {
     Surfaces,
     /// Simultaneous uploads.
     InFlightUploads,
-    /// Damage regions.
+    /// Number of damaged regions in one frame.
     DamageRegions,
 }
 
@@ -85,7 +85,7 @@ pub enum GraphicsBudgetArithmetic {
     Pixels,
     /// Pixel count multiplied by bytes per pixel.
     DecodedBytes,
-    /// Aggregate decoded bytes.
+    /// Decoded bytes summed over every resource in the frame.
     AggregateDecodedBytes,
     /// Aggregate item count.
     Count,

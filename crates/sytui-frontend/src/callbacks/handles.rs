@@ -1,3 +1,5 @@
+//! Reservation and replacement handles that stage callback registrations before they commit.
+
 use super::{
     CallbackRegistry, CallbackRegistryError, CallbackState, CallbackToken, HostHandle, PhantomData,
     RefCell, SemanticEvent, SessionId, Weak, fmt,

@@ -1,3 +1,5 @@
+//! Runtime limits, defaults and the typed errors the runtime reports.
+
 use std::{
     collections::{BTreeMap, VecDeque},
     fmt,

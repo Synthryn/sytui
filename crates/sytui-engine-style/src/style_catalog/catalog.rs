@@ -1,3 +1,5 @@
+//! The canonical catalog of `StyleIR` properties, utilities and variants.
+
 use std::fmt::Write as _;
 
 use super::push_helpers::json_string;

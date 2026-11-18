@@ -1,3 +1,5 @@
+//! Paint node payloads: cell surfaces, borders, rectangles, gradients, shadows, images and text anchors.
+
 use super::{
     commands::PaintNode,
     geometry::{
@@ -489,6 +491,7 @@ pub struct Image {
     pub source: Option<PaintRect>,
     /// Bounded semantic summary used when pixels cannot be rendered.
     pub alt: Option<String>,
+    /// Decoded pixels backing the image, when already available.
     pub decoded: Option<std::sync::Arc<crate::DecodedImage>>,
     /// Scale with nearest-neighbour sampling (`image-rendering: pixelated`) instead of Lanczos.
     pub pixelated: bool,
@@ -528,7 +531,7 @@ impl Image {
         self
     }
 
-    /// Set opacity.
+    /// Return the surface with a different opacity from 0 (transparent) to 255 (opaque).
     #[must_use]
     pub const fn with_opacity(mut self, opacity: u8) -> Self {
         self.opacity = opacity;

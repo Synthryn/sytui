@@ -344,7 +344,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
         self.timelines.is_empty()
     }
 
-    /// Return the current session epoch.
+    /// Return the epoch that identifies the owning session.
     pub const fn session_epoch(&self) -> u64 {
         self.session_epoch
     }
@@ -424,7 +424,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
     ///
     /// # Errors
     ///
-    /// Returns an error when a resident deadline no longer matches its owner
+    /// Returns an error when a resident deadline does not match its owner
     /// or the engine rejects a due sample.
     pub fn poll(&mut self) -> Result<Vec<MotionFrame>, MotionOwnerError> {
         self.poll_with_limit(usize::MAX)
@@ -437,7 +437,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
     ///
     /// # Errors
     ///
-    /// Returns an error when a resident deadline no longer matches its owner
+    /// Returns an error when a resident deadline does not match its owner
     /// or the engine rejects a due sample.
     pub fn poll_with_limit(
         &mut self,

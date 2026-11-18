@@ -1,3 +1,5 @@
+//! Three-valued evaluation of one condition against committed evidence.
+
 use std::collections::BTreeSet;
 
 use sytui_protocol::NodeId;

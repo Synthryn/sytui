@@ -1,3 +1,5 @@
+//! Output of control sequences and frames through the native terminal.
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use sytui_terminal::{

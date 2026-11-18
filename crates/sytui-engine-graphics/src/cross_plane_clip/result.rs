@@ -1,3 +1,5 @@
+//! Result of resolving a source rectangle against a clip chain.
+
 use super::geometry::{
     edges_interaction, edges_layout, edges_paint, fingerprint_option_rect, fingerprint_rect,
     interaction_from_edges, intersect_edges, intersect_paint, layout_from_edges, paint_from_edges,

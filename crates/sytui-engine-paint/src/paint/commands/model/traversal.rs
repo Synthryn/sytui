@@ -1,3 +1,5 @@
+//! Iterators over paint nodes and over enter/leave events in canonical preorder.
+
 use std::{fmt, slice::Iter};
 
 use super::super::super::text::NativeTextSource;

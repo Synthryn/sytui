@@ -1,3 +1,5 @@
+//! Typed codec, limit and value errors with the categories they report.
+
 use core::fmt;
 
 use crate::Revision;
@@ -10,7 +12,7 @@ pub enum LimitKind {
     BatchBytes,
     /// Record count.
     Records,
-    /// Nesting depth.
+    /// Depth of nested records.
     NestingDepth,
     /// Text length.
     TextBytes,
@@ -61,11 +63,11 @@ pub enum ValueKind {
     SessionId,
     /// A node identifier.
     NodeId,
-    /// A node generation.
+    /// A generation counter that identifies one lifetime of a node.
     NodeGeneration,
     /// A transaction identifier.
     TransactionId,
-    /// A callback token.
+    /// A token that identifies a registered callback.
     CallbackToken,
     /// An event sequence number.
     EventSequence,
@@ -79,19 +81,19 @@ pub enum ValueKind {
     Viewport,
     /// A style program identifier.
     StyleProgramId,
-    /// A style slot owner.
+    /// The program or theme that owns a style slot.
     StyleSlotOwner,
     /// A style-parameter fraction denominator.
     StyleParameterDenominator,
     /// A style-parameter theme token.
     StyleParameterToken,
-    /// A paint color.
+    /// A color accepted by a style paint value.
     StylePaintColor,
-    /// A gradient.
+    /// A gradient accepted by a style paint value.
     StyleGradient,
     /// A gradient stop position.
     StyleGradientPosition,
-    /// A shadow geometry.
+    /// The offset, blur or spread of a shadow.
     StyleShadowGeometry,
 }
 

@@ -1,3 +1,5 @@
+//! Terminal placement bounds, limits and errors.
+
 use std::fmt;
 
 use crate::{

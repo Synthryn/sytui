@@ -1,3 +1,5 @@
+//! Text run model: styles, runs, source maps, selections and cursors.
+
 use super::validation::TextRunError;
 
 mod cells;
@@ -46,9 +48,13 @@ enum TextRunSource {
 /// A display-text replacement and its authoritative source range.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceMapRange {
+    /// Start of the replacement in display bytes.
     pub display_start: usize,
+    /// End of the replacement in display bytes.
     pub display_end: usize,
+    /// Start of the replaced range in source bytes.
     pub source_start: usize,
+    /// End of the replaced range in source bytes.
     pub source_end: usize,
 }
 
@@ -130,6 +136,7 @@ impl TextRun {
         })
     }
 
+    /// Return the run with a caller-supplied source owner attached.
     #[must_use]
     pub fn with_source_owner(mut self, owner: u64) -> Self {
         self.source_owner = Some(owner);
@@ -167,6 +174,7 @@ impl TextRun {
         self
     }
 
+    /// Return the source bytes the run maps back to.
     #[must_use]
     pub fn source_bytes(&self) -> &[u8] {
         match &self.source {
@@ -175,6 +183,7 @@ impl TextRun {
         }
     }
 
+    /// Append the run's identity-affecting fields to a cache key payload.
     pub fn append_cache_key(&self, payload: &mut Vec<u8>) {
         payload.push(u8::from(self.selectable));
         match self.source_owner {
@@ -229,6 +238,7 @@ impl TextRun {
         }
     }
 
+    /// Return the display-to-source ranges, or `None` when display equals source.
     #[must_use]
     pub fn source_map(&self) -> Option<&[SourceMapRange]> {
         match &self.source {
@@ -237,6 +247,7 @@ impl TextRun {
         }
     }
 
+    /// Return the caller-supplied source owner, if any.
     #[must_use]
     pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
@@ -353,6 +364,7 @@ impl GlyphId {
         self.0
     }
 
+    /// Return a glyph identity derived from this one and a new style.
     #[must_use]
     pub fn restyled(self, style: TextStyle) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;

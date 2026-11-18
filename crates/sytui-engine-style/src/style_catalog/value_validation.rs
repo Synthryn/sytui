@@ -1,3 +1,5 @@
+//! Validation of typed catalog values: paint text, transitions, animations and grid tracks.
+
 use super::{StyleRegistryError, StyleValue};
 
 pub(super) fn validate_paint_text(

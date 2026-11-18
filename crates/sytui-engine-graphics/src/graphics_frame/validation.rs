@@ -1,3 +1,5 @@
+//! Validation of graphics frame plans, placements and resource bytes.
+
 use crate::{GraphicsBudget, GraphicsBudgetError, PaintRect, PaintResourceKind, PaintResourceRef};
 
 use super::{

@@ -1,3 +1,5 @@
+//! Damage plan: which output plane a retained paint change affects.
+
 use super::damage::{CrossPlaneDamage, merge_cross_plane_damage};
 use super::damage_nodes::validate_damage_rect;
 use super::damage_planner::DamageAccumulators;

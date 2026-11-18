@@ -1,3 +1,5 @@
+//! Compilation and projection of rich style values with captured program evidence.
+
 use super::rich_residency::{rich_entry_storage, rich_map_bytes};
 use crate::StyleIR;
 use crate::{

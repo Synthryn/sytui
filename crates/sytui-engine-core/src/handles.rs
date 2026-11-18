@@ -1,3 +1,5 @@
+//! Generation-checked arena that issues and retires host handles for retained nodes.
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU64,

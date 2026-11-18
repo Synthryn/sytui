@@ -38,7 +38,7 @@ impl KittyFrameBridge {
     /// Bring the tinted text cells in line with the placeholder placements of this frame, each
     /// given with its paint order and lowered geometry; `resources` holds what they show.
     ///
-    /// Returns the bytes that put back every cell that is no longer tinted, bracketed for
+    /// Returns the bytes that put back every cell whose tint was removed, bracketed for
     /// writing before the frame's cell bytes, and the bytes that tint cells, for writing
     /// inside the placeholder cell bracket. A cell the frame's cell bytes may have written
     /// (`cells_changed`) is tinted again. An erased screen holds no tint to put back.

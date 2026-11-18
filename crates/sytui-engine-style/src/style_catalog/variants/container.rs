@@ -1,3 +1,5 @@
+//! Container-query variant definitions.
+
 use super::{
     CONTAINER_DEPENDENCIES, STATE_DEPENDENCIES, StyleCapabilityRequirement, StyleCatalogDependency,
     StyleContextGeneration, StyleContextUnknownPolicy, StyleVariantContract,

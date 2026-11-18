@@ -1,3 +1,5 @@
+//! Bounded probes and input handling on a terminal session.
+
 use super::model::{
     LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE, MAX_PROBE_INPUT_RECORD_BYTES,
     Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT,

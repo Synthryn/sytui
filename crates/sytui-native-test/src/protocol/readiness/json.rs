@@ -1,3 +1,5 @@
+//! JSON forms of readiness receipts, acknowledgements and worker completions.
+
 use super::super::{
     CommitAck, MAX_READINESS_RESIDENT_BYTES, NativeWorkerCompletionReceipt, ReadinessAckIdentity,
     ReadinessAckRequest, ReadinessProbe, ReadinessProbeReceipt, RequestError, Value, json,

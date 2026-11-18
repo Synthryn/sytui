@@ -52,7 +52,7 @@ pub(super) fn flex_weight(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
     one(key, LoweredValue::Number(weight))
 }
 
-/// `inline*` and `flow-root` have no inline formatting context in cells (D-30): each maps to
+/// `inline*` and `flow-root` have no inline formatting context in cells: each maps to
 /// its block-level equivalent.
 pub(super) const DISPLAY: &[(&str, &str)] = &[
     ("block", "block"),

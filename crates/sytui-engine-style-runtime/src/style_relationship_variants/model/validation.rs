@@ -1,3 +1,5 @@
+//! Validation of relationship limits, index mutations and the errors they raise.
+
 use super::{
     BTreeMap, BTreeSet, ByteSpan, IndexedNode, MAX_STYLE_RELATIONSHIP_DEPTH,
     MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT, MAX_STYLE_RELATIONSHIP_NODES,

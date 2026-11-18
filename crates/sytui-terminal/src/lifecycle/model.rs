@@ -1,3 +1,5 @@
+//! Terminal session lifecycle states, operations, write policy and errors.
+
 use core::fmt;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -299,7 +301,12 @@ pub enum SessionError {
     /// The bounded input record was not one supported key.
     Input(KeyParseError),
     /// A repaint exceeded its explicit byte or write-call budget.
-    WriteLimitExceeded { bytes: usize, writes: usize },
+    WriteLimitExceeded {
+        /// Bytes the repaint required.
+        bytes: usize,
+        /// Write calls the repaint required.
+        writes: usize,
+    },
     /// A repaint was cancelled after output had started.
     WriteCancelled,
     /// A capability probe exceeded its bounded resource policy.
@@ -309,9 +316,19 @@ pub enum SessionError {
     /// The bounded session input queue is full.
     InputQueueFull,
     /// One queued input record exceeds its resident-byte bound.
-    InputRecordTooLarge { bytes: usize, maximum: usize },
+    InputRecordTooLarge {
+        /// Record size.
+        bytes: usize,
+        /// Per-record bound.
+        maximum: usize,
+    },
     /// The total resident input-byte bound is exhausted.
-    InputQueueBytesFull { bytes: usize, maximum: usize },
+    InputQueueBytesFull {
+        /// Bytes resident in the queue.
+        bytes: usize,
+        /// Queue byte bound.
+        maximum: usize,
+    },
     /// A failed multi-chunk graphics transfer fenced this session's output.
     OutputFenced,
 }

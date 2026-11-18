@@ -1,3 +1,5 @@
+//! Public entry points that resolve clip chains and rectangle visibility across output planes.
+
 use super::chain::CrossPlaneClipChain;
 use super::damage::CrossPlaneDamage;
 use super::geometry::{
@@ -118,6 +120,7 @@ pub(crate) fn resolve_rect_visibility_with_metadata(
     })
 }
 
+/// Return the intersection of two layout rectangles, or `None` when they do not overlap.
 pub fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
     intersect_edges(edges_layout(left)?, edges_layout(right)?).and_then(layout_from_edges)
 }
@@ -164,6 +167,7 @@ pub fn intersect_interaction_rects(
     ))
 }
 
+/// Return whether a cell span lies fully inside the visible rectangle after offsetting by `origin`.
 #[must_use]
 pub fn cell_span_fits(
     visible: Option<PaintRect>,

@@ -1,3 +1,5 @@
+//! Encoding of semantic keys, text and paste into bytes a child terminal understands.
+
 use sytui_protocol::{KeyPhase, Modifiers};
 
 use crate::{
@@ -567,7 +569,7 @@ mod tests {
             events.into_iter().map(|record| record.event).collect()
         }
 
-        /// Shift, Alt and Control. A legacy report of Meta shares its bit with Kitty's super, so the
+        /// Shift, Alt and Control. A classic report of Meta shares its bit with Kitty's super, so the
         /// parser refuses it on purpose (`reject_ambiguous_kitty_super`).
         fn modifiers() -> impl Strategy<Value = Modifiers> {
             (0_u16..8).prop_map(|bits| Modifiers::new(bits).expect("legacy modifier bits"))

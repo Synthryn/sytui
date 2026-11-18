@@ -1,3 +1,5 @@
+//! Authored paint colors, gradients and shadows.
+
 use crate::{PaintColor, PaintPoint};
 use sytui_protocol::{MAX_STYLE_PAINT_DIMENSION, MAX_STYLE_PAINT_POSITION, MAX_STYLE_PAINT_STOPS};
 
@@ -7,7 +9,9 @@ use super::validation::{invalid_schema, limit_error, validate_token_name};
 /// Authored paint color; semantic identities survive until renderer projection.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StylePaintColor {
+    /// An explicit RGBA color.
     Rgba(PaintColor),
+    /// A semantic color resolved at renderer projection.
     Semantic(StyleSemanticColor),
 }
 
@@ -66,11 +70,13 @@ impl StyleGradientStop {
         Ok(Self { position, color })
     }
 
+    /// Return the stop position.
     #[must_use]
     pub const fn position(&self) -> u16 {
         self.position
     }
 
+    /// Return the stop color.
     #[must_use]
     pub const fn color(&self) -> &StylePaintColor {
         &self.color
@@ -115,6 +121,7 @@ impl StyleGradient {
         Ok(core::mem::replace(&mut stop.color, color))
     }
 
+    /// Return the gradient stops in order.
     #[must_use]
     pub fn stops(&self) -> &[StyleGradientStop] {
         &self.stops
@@ -167,26 +174,31 @@ impl StyleShadow {
         Ok(core::mem::replace(&mut self.color, color))
     }
 
+    /// Return the shadow offset.
     #[must_use]
     pub const fn offset(&self) -> PaintPoint {
         self.offset
     }
 
+    /// Return how far the shadow edge is softened.
     #[must_use]
     pub const fn blur_radius(&self) -> u32 {
         self.blur_radius
     }
 
+    /// Return the spread radius.
     #[must_use]
     pub const fn spread(&self) -> u32 {
         self.spread
     }
 
+    /// Return the shadow color.
     #[must_use]
     pub const fn color(&self) -> &StylePaintColor {
         &self.color
     }
 
+    /// Return the heap bytes the shadow owns.
     #[must_use]
     pub fn owned_capacity_bytes(&self) -> usize {
         self.color.owned_capacity_bytes()

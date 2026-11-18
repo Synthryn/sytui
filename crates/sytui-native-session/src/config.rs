@@ -38,6 +38,7 @@ impl Renderer {
 /// Settings the host passes when it creates a session.
 #[derive(Debug, Clone, Default)]
 pub struct SessionSettings {
+    /// Renderer the user chose.
     pub renderer: Renderer,
     /// `<level>[,file=<path>]`; unset or `off` disables diagnostics.
     pub log: Option<String>,

@@ -29,48 +29,69 @@ pub enum PathCommand {
 /// Interior winding rule.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathFillRule {
+    /// Fill pixels with a nonzero winding number.
     NonZero,
+    /// Fill pixels crossed an odd number of times.
     EvenOdd,
 }
 /// Stroke endpoint shape.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathCap {
+    /// Flat cut at the endpoint.
     Butt,
+    /// Semicircle past the endpoint.
     Round,
+    /// Square extension past the endpoint.
     Square,
 }
 /// Stroke corner shape.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PathJoin {
+    /// Sharp corner clipped by the miter limit.
     Miter,
+    /// Rounded corner.
     Round,
+    /// Flattened corner.
     Bevel,
 }
 /// A solid fill.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PathFill {
+    /// Fill color.
     pub color: PaintColor,
+    /// Winding rule.
     pub rule: PathFillRule,
 }
 /// Stroke dimensions use the same fixed-point units as coordinates. Miter
 /// limit is a dimensionless ratio encoded with 256 ticks per unit.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PathStroke {
+    /// Stroke color.
     pub color: PaintColor,
+    /// Stroke width.
     pub width: i32,
+    /// Endpoint shape.
     pub cap: PathCap,
+    /// Corner shape.
     pub join: PathJoin,
+    /// Miter limit ratio, 256 ticks per unit.
     pub miter_limit: i32,
 }
 /// One bounded vector shape. Fill is painted before stroke. Use an opacity
 /// group to apply opacity once to overlapping fill and stroke.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Path {
+    /// Reserved box in cells.
     pub bounds: PaintRect,
+    /// Drawing commands in order.
     pub commands: Vec<PathCommand>,
+    /// Optional fill.
     pub fill: Option<PathFill>,
+    /// Optional stroke.
     pub stroke: Option<PathStroke>,
+    /// Semantic summary used when pixels cannot be rendered.
     pub alt: Option<String>,
+    /// Metadata for the stacking resolver.
     pub stacking: StackingMetadata,
 }
 impl Path {

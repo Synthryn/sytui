@@ -1,3 +1,5 @@
+//! Lowering of retained nodes into paint nodes, including raster groups and opacity layers.
+
 use super::rich_nodes::RichPaintNodes;
 use crate::style_color::resolved_paint_color;
 use std::collections::BTreeMap;

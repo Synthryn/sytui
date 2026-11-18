@@ -1,3 +1,5 @@
+//! Validation of RGBA surface limits, layouts and rectangles.
+
 use std::fmt;
 
 use super::model::{

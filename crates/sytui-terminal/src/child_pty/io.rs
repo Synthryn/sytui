@@ -1,3 +1,5 @@
+//! Reader, writer and process traits for the child PTY, with bounded input and resize.
+
 use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -201,7 +203,7 @@ impl ChildPty {
     ///
     /// # Errors
     ///
-    /// Returns [`ChildPtyError::Closed`] when the child is no longer live,
+    /// Returns [`ChildPtyError::Closed`] when the child is not live,
     /// [`ChildPtyError::InputLimit`] when the record is oversized, or
     /// [`ChildPtyError::Write`] when the PTY rejects a write or flush.
     pub(crate) fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
@@ -325,7 +327,7 @@ impl ChildPty {
     ///
     /// # Errors
     ///
-    /// Returns [`ChildPtyError::Closed`] when the child is no longer live,
+    /// Returns [`ChildPtyError::Closed`] when the child is not live,
     /// [`ChildPtyError::InvalidDimensions`] when the request exceeds model
     /// bounds, [`ChildPtyError::Resize`] when the PTY ioctl fails, or
     /// [`ChildPtyError::Model`] when the model rejects the update.

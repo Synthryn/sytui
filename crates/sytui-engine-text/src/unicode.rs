@@ -239,6 +239,7 @@ pub struct UnicodeInputError {
 }
 
 impl UnicodeInputError {
+    /// Create an error reporting an input size against its bound.
     #[must_use]
     pub const fn new(actual: usize, maximum: usize) -> Self {
         Self { actual, maximum, profile_invalid: false }
