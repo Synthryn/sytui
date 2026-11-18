@@ -1,4 +1,11 @@
-import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  createElement,
+  Fragment,
+  useContext,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
@@ -17,15 +24,17 @@ import {
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
 /** A pending button keeps its label and width: the spinner turns in the left padding, over no text. */
-function pendingContent(label: ReactNode): ReactNode[] {
-  return [
+function pendingContent(label: ReactNode): ReactNode {
+  return createElement(
+    Fragment,
+    null,
     label,
     createElement(
       "div",
-      { key: "spinner", className: "absolute inset-y-0 left-0 flex items-center" },
+      { className: "absolute inset-y-0 left-0 flex items-center" },
       createElement("span", { className: "animate-spin" }, "◜"),
     ),
-  ];
+  );
 }
 
 export interface ButtonRenderProps extends RenderValues {

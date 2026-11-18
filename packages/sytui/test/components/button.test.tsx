@@ -1,5 +1,5 @@
 import { createElement as h, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button, ButtonContext } from "../../src/components/button/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
 import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
@@ -227,6 +227,19 @@ describe("Button", () => {
     await view.user.press(view.getByText("Saving", { exact: false }));
     expect(log).toEqual(["press"]);
     expect(getFocused()).not.toBeNull();
+  });
+
+  it("a pending button renders its spinner without a React warning", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const view = await mount(h(Button, { isPending: true }, "Saving"), {
+        styleEnvironment: { noColor: true },
+      });
+      view.getByText("Saving", { exact: false });
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("className, style and children replace the defaults and receive the render props", async () => {
