@@ -27,6 +27,7 @@ pub const MAX_VIEWPORT_DIMENSION: u16 = u16::MAX;
 
 /// The discriminant carried by an event record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EventKind {
     Key,
     Pointer,
@@ -230,6 +231,7 @@ impl Modifiers {
 
 /// Outcome of a command routed by the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CommandOutcome {
     Accepted,
     Rejected,
@@ -286,6 +288,7 @@ impl DiagnosticSeverity {
 
 /// Lifecycle result that does not carry a user callback or component key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LifecycleOutcome {
     OpenStarted,
     OpenCompleted,
@@ -323,6 +326,7 @@ impl LifecycleOutcome {
 
 /// One bounded event produced by terminal, retained-tree, or lifecycle work.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SemanticEvent {
     Key {
         sequence: EventSequence,

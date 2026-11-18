@@ -20,6 +20,7 @@ use crate::{
 
 /// Stable classifications for frame-plan lowering failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyFramePlanErrorKind {
     /// The neutral plan is malformed.
     InvalidInput,

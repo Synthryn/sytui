@@ -283,6 +283,7 @@ impl GridPlan {
 
 /// Stable classification for a grid admission or sizing failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GridErrorKind {
     /// A value or relationship is invalid.
     InvalidInput,
@@ -346,7 +347,7 @@ impl From<StyleUnitError> for GridError {
             StyleUnitErrorKind::LimitExceeded => Self::limit(error.message()),
             StyleUnitErrorKind::ArithmeticOverflow => Self::overflow(error.message()),
             StyleUnitErrorKind::UnsupportedUnit => Self::unsupported(error.message()),
-            StyleUnitErrorKind::InvalidValue | StyleUnitErrorKind::InvalidContext => {
+            StyleUnitErrorKind::InvalidValue | StyleUnitErrorKind::InvalidContext | _ => {
                 Self::invalid(error.message())
             }
         }

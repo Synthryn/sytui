@@ -75,6 +75,7 @@ pub struct ThemeRead {
 
 /// Stable failure codes for scope updates and lookups.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ThemeScopeError {
     /// A count, depth or size bound was exceeded.
     Limit,

@@ -42,6 +42,7 @@ pub const MAX_PAINT_PROMOTION_REASONS: usize = 5;
 
 /// Classification for paint admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PaintErrorKind {
     /// A value violates the paint schema.
     InvalidInput,

@@ -244,6 +244,7 @@ pub struct PixelGeometry {
 
 /// Classification for projection failures that cannot safely produce output.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PixelGeometryErrorKind {
     /// The terminal evidence is missing, declaration-only, mixed, or stale.
     InvalidWitness,

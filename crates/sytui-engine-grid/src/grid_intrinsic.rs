@@ -254,6 +254,7 @@ impl Default for GridIntrinsicLimits {
 
 /// Stable classification for an intrinsic grid failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GridIntrinsicErrorKind {
     /// An item, contribution, or relationship is invalid.
     InvalidInput,

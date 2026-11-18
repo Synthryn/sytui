@@ -7,6 +7,7 @@ pub const MOTION_PROGRESS_MAX: u16 = crate::MAX_MOTION_OFFSET;
 
 /// Stable classification for a failed interpolation or sample.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum MotionInterpolationErrorKind {
     /// Progress was outside the normalized motion domain.
     InvalidProgress,

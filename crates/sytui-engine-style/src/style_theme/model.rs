@@ -672,6 +672,7 @@ impl fmt::Display for StyleThemeDiagnostic {
 
 /// Classification for a malformed theme or declaration boundary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleThemeErrorKind {
     /// A namespace is malformed.
     InvalidNamespace,

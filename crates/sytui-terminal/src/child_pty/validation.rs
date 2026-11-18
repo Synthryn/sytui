@@ -231,6 +231,7 @@ impl ChildPtyExit {
 
 /// Errors observed by a child PTY owner.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildPtyError {
     /// The current target has no admitted child PTY implementation.
     UnsupportedPlatform {

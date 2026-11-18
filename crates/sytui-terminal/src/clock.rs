@@ -33,6 +33,7 @@ pub struct Deadline {
 
 /// Errors from bounded deadline admission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum DeadlineError {
     /// The scheduler's resident entry bound is exhausted.
     QueueFull,

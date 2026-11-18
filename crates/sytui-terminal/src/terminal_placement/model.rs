@@ -323,6 +323,7 @@ pub struct TerminalPlacementLedgerStats {
 
 /// Stable classification for placement failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalPlacementErrorKind {
     /// A configured bound is invalid.
     InvalidLimit,
@@ -350,6 +351,7 @@ pub enum TerminalPlacementErrorKind {
 
 /// Error returned by bounded terminal placement operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalPlacementError {
     /// A configured bound is invalid.
     InvalidLimit {

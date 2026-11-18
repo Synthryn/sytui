@@ -99,6 +99,7 @@ impl Default for TerminalImageResidencyLimits {
 
 /// A stable classification for residency failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalImageResidencyErrorKind {
     /// A configured bound is invalid.
     InvalidLimit,
@@ -124,6 +125,7 @@ pub enum TerminalImageResidencyErrorKind {
 
 /// Error returned by bounded terminal image residency operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalImageResidencyError {
     /// A configured bound is invalid.
     InvalidLimit {

@@ -21,6 +21,7 @@ pub struct ClipRect {
 
 /// Rejection returned by [`ClipRect::validate`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ClipRectError {
     /// The rectangle has an empty extent.
     Empty,

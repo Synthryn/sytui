@@ -10,6 +10,7 @@ pub const MAX_CONDITION_DEPTH: usize = 16;
 pub const MAX_CHILDREN: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ContractError {
     Limit,
     Value,

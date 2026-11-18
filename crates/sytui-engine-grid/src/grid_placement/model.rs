@@ -316,6 +316,7 @@ impl Default for GridPlacementLimits {
 
 /// Stable classification for placement admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GridPlacementErrorKind {
     /// A line, span, area, or overlap is invalid.
     InvalidInput,

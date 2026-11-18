@@ -57,6 +57,7 @@ pub enum ChildVtSurfaceOperation {
 
 /// Stable error category for the child-surface bridge contract.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildVtSurfaceErrorKind {
     /// Bridge limits or dimensions are not admitted.
     InvalidConfiguration,
@@ -277,6 +278,7 @@ impl ChildVtSurfaceUpdate {
 
 /// Errors returned by the ANSI-to-cell-surface bridge.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildVtSurfaceError {
     /// The bridge limits are invalid or exceed implementation caps.
     InvalidConfiguration,

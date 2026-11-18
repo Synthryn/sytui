@@ -2,6 +2,7 @@ use super::{ChildPtyError, HostHandle, TerminalSize, fmt};
 
 /// Errors returned while routing semantic input to a child PTY.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildPtyInputError {
     /// The child PTY rejected a write, resize, or lifecycle operation.
     Child(ChildPtyError),

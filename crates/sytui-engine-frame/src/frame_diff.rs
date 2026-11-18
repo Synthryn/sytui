@@ -158,6 +158,7 @@ impl FrameDiff {
 
 /// Errors returned by bounded frame diffing.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FrameDiffError {
     /// A source screen is invalid or exceeds the native bounds.
     Screen(ScreenBufferError),

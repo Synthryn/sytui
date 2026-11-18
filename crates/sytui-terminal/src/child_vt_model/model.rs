@@ -87,6 +87,7 @@ impl Default for ChildVtModelLimits {
 }
 /// Errors returned while constructing or mutating a bounded child model.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildVtModelError {
     /// A supplied limit set is zero or exceeds an implementation cap.
     InvalidConfiguration,

@@ -341,6 +341,7 @@ pub struct StyleCacheStats {
 
 /// Classification for a cache operation failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleCacheErrorKind {
     /// A cache budget is zero.
     InvalidBudget,
@@ -362,6 +363,7 @@ pub enum StyleCacheErrorKind {
 
 /// Error returned by bounded style-cache operations.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleCacheError {
     /// A cache budget is zero.
     InvalidBudget { entries: usize, weight: usize },

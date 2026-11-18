@@ -434,6 +434,7 @@ pub type EnhancedKeyboardProbeStart = KeyboardProbeStart;
 
 /// Errors returned by keyboard query parsing and negotiation.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KeyboardProbeError {
     /// The shared dispatcher rejected query admission.
     Coordination(ProbeCoordinationError),

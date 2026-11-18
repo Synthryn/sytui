@@ -10,6 +10,7 @@ use crate::{
 
 /// Classification for promotion-planner failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RasterPromotionErrorKind {
     /// Paint input or retained metadata is inconsistent.
     InvalidInput,

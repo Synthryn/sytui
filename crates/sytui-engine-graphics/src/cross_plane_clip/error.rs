@@ -25,6 +25,7 @@ static NEXT_CROSS_PLANE_SHAPE_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 /// Classification for cross-plane clip admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CrossPlaneClipErrorKind {
     /// A supplied rectangle or chain is malformed.
     InvalidInput,
@@ -60,6 +61,7 @@ impl CrossPlaneClipError {
             PaintErrorKind::InvalidGeometry => CrossPlaneClipErrorKind::InvalidGeometry,
             PaintErrorKind::LimitExceeded => CrossPlaneClipErrorKind::LimitExceeded,
             PaintErrorKind::ArithmeticOverflow => CrossPlaneClipErrorKind::ArithmeticOverflow,
+            _ => CrossPlaneClipErrorKind::InvalidInput,
         };
         Self::new(kind, error.message())
     }

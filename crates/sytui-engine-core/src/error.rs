@@ -2,6 +2,7 @@
 
 /// Classification for an engine operation failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum EngineErrorKind {
     /// The requested operation contains invalid input.
     InvalidInput,

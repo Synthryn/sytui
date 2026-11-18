@@ -12,6 +12,7 @@ use reader::Reader;
 type Result<T, E = StyleAuthoringError> = core::result::Result<T, E>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleAuthoringErrorKind {
     Magic,
     Revision,
@@ -26,6 +27,7 @@ pub enum StyleAuthoringErrorKind {
     Trailing,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct StyleAuthoringError {
     pub kind: StyleAuthoringErrorKind,
     pub offset: usize,

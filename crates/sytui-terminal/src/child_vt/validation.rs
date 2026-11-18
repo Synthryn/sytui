@@ -37,6 +37,7 @@ impl fmt::Display for ChildVtLimit {
 
 /// Errors returned when constructing a child VT parser.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildVtError {
     /// A supplied limit was zero, too large, or could not admit a sequence.
     InvalidConfiguration,

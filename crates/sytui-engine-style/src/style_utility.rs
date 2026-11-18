@@ -98,6 +98,7 @@ impl ByteSpan {
 
 /// Stable classification for lexical utility failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum UtilityParseErrorKind {
     /// The complete source exceeds the class-list bound.
     SourceTooLong,

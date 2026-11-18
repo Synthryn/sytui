@@ -151,6 +151,7 @@ impl Default for MotionLimits {
 
 /// Stable classification for a failed motion declaration.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum MotionCompileErrorKind {
     /// The declaration shape or value is malformed.
     InvalidValue,

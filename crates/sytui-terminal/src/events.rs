@@ -15,6 +15,7 @@ use crate::{
 
 /// Errors returned while assembling protocol events.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum EventAssemblyError {
     /// A terminal record could not be decoded.
     Record(RecordParseError),

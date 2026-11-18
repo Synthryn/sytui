@@ -55,6 +55,7 @@ pub enum GraphicsResourceArithmetic {
 
 /// Stable classification for resource failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsResourceErrorKind {
     /// A configured bound is invalid.
     InvalidLimit,
@@ -94,6 +95,7 @@ pub enum GraphicsResourceErrorKind {
 
 /// Error returned by bounded application graphics resource operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsResourceError {
     /// A configured bound is zero or exceeds the hard bound.
     InvalidLimit {

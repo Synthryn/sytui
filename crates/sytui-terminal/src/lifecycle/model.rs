@@ -193,6 +193,7 @@ impl RestoreIntent {
 
 /// Errors while opening a terminal session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum OpenError {
     /// The initial size query failed.
     Size(PlatformError),
@@ -280,6 +281,7 @@ pub enum RestoreOutcome {
 
 /// Errors from operations on an opened terminal session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SessionError {
     /// The operation is not valid in the current lifecycle state.
     InvalidState {

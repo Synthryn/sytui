@@ -439,6 +439,7 @@ impl StyleParameterInvalidation {
 
 /// Stable classification for parameter declaration/update failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleParameterErrorKind {
     /// A parameter identity belongs to another program.
     ProgramMismatch,

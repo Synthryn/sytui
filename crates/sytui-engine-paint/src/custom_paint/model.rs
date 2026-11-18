@@ -39,6 +39,7 @@ pub const MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES: usize = 1_048_576;
 
 /// Classification for custom paint admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CustomPaintErrorKind {
     /// The extension identity is empty, oversized, or contains unsafe bytes.
     InvalidIdentity,

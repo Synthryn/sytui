@@ -78,6 +78,7 @@ impl Default for LayoutLimits {
 
 /// Classification for layout-admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum LayoutErrorKind {
     /// The request violates the value contract.
     InvalidInput,

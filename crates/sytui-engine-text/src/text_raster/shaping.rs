@@ -24,6 +24,7 @@ pub struct FontFeature {
 
 /// Failure to shape a string.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ShapeError {
     /// Font resolution failed.
     Font(FontError),

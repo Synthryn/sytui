@@ -4,6 +4,7 @@ use crate::{TerminalCapabilities, TerminalSize};
 
 /// Errors returned by injected terminal byte IO.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalIoError {
     /// No input is currently available without blocking.
     WouldBlock,
@@ -16,6 +17,7 @@ pub enum TerminalIoError {
 
 /// Errors returned by injected terminal platform operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PlatformError {
     /// The requested mode or query is not supported by this platform.
     Unsupported,

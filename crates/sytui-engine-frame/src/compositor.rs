@@ -372,6 +372,7 @@ impl CompositeFrame {
 
 /// Errors returned while admitting or composing retained surfaces.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CompositorError {
     /// The viewport has invalid dimensions.
     Screen(ScreenBufferError),

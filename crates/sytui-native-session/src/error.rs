@@ -10,6 +10,7 @@ pub type BindingResult<T> = Result<T, BindingError>;
 
 /// Stable categories used when converting native failures to Node-API errors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum BindingErrorKind {
     /// The caller supplied an invalid argument or batch.
     InvalidInput,

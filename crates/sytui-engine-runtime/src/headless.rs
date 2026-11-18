@@ -14,6 +14,7 @@ pub type HeadlessFrame = CommittedFrame;
 
 /// Errors returned at the headless protocol/engine boundary.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum HeadlessError {
     /// Mutation bytes failed protocol decoding.
     Protocol(ProtocolError),

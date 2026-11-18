@@ -25,6 +25,7 @@ pub const MAX_STYLE_INSPECTION_DIAGNOSTICS: usize = 1_024;
 
 /// Stable classification for an inspection projection failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleInspectionErrorKind {
     /// The source projection is inconsistent or failed validation.
     InvalidInput,

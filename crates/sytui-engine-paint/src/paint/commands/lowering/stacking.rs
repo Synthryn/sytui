@@ -79,6 +79,7 @@ impl PaintOrderKey {
 
 /// Classification for paint-order analysis failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PaintOrderErrorKind {
     /// A requested linear representation cannot preserve a structural group.
     Unsupported,

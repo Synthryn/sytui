@@ -2,6 +2,7 @@ use super::{EngineError, ProtocolError, RuntimeError, SessionId, ValueError, Vie
 
 /// Errors returned by the authoring facade.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum UiError {
     /// The attached runtime session is stale or no longer open.
     Runtime(RuntimeError),

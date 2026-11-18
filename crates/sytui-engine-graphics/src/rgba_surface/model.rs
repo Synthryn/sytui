@@ -48,6 +48,7 @@ pub enum RgbaSurfaceArithmetic {
 
 /// Classification for bounded RGBA surface failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RgbaSurfaceErrorKind {
     /// The configured limits are invalid.
     InvalidLimits,
@@ -73,6 +74,7 @@ pub enum RgbaSurfaceErrorKind {
 
 /// Error returned by bounded RGBA surface operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RgbaSurfaceError {
     /// A configured limit is zero or exceeds the hard bound.
     InvalidLimit { limit: RgbaSurfaceLimit },

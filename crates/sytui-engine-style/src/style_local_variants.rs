@@ -414,6 +414,7 @@ impl StyleLocalVariantContext {
 
 /// Stable classification for local evidence admission failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleLocalVariantErrorKind {
     /// A context collection or component exceeded its bound.
     LimitExceeded,
@@ -421,6 +422,7 @@ pub enum StyleLocalVariantErrorKind {
 
 /// Error returned when local evidence cannot be admitted.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleLocalVariantError {
     /// A local bound was exceeded.
     LimitExceeded(String),

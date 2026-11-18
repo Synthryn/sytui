@@ -630,6 +630,7 @@ fn validate_name(name: &str, label: &str) -> Result<(), ResponsiveVariantError> 
 
 /// Stable responsive-variant error classification.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum ResponsiveVariantErrorKind {
     /// The variant input is malformed.
     InvalidInput,

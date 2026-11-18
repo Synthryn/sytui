@@ -290,6 +290,7 @@ pub struct InputFeedResult {
 
 /// Errors returned when one input record is not exactly one supported key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KeyParseError {
     Empty,
     TooLong,

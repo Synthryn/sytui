@@ -210,6 +210,7 @@ impl CommittedFrame {
 
 /// Errors returned before a committed frame outcome can be published.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FramePipelineError {
     /// The retained tree could not be traversed consistently.
     Engine(EngineError),

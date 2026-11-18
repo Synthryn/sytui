@@ -259,6 +259,7 @@ impl Default for CompositionCapabilities {
 
 /// Errors returned while merging composition capability evidence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CompositionCapabilityError {
     /// The candidate was recorded for another terminal session generation.
     StaleEvidence {

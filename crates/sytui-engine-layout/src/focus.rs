@@ -142,6 +142,7 @@ pub struct FocusScrollAdjustment {
 
 /// Classification for malformed or over-budget focus geometry.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FocusGeometryErrorKind {
     /// Input does not satisfy the native geometry contract.
     InvalidInput,

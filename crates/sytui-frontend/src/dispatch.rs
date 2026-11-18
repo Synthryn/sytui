@@ -21,6 +21,7 @@ pub type DispatchError = CallbackRegistryError;
 
 /// Result of routing one typed semantic event.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum DispatchOutcome {
     /// The event has no callback route (for example resize or an unbound key).
     Ignored { kind: EventKind, sequence: EventSequence },
@@ -409,7 +410,8 @@ impl SemanticDispatcher {
                 Some(CommandOutcome::Accepted) => report.commands_accepted += 1,
                 Some(CommandOutcome::Rejected) => report.commands_rejected += 1,
                 Some(CommandOutcome::Cancelled) => report.commands_cancelled += 1,
-                None => {}
+                // Unknown future outcomes are dispatched but not counted.
+                Some(_) | None => {}
             }
         }
         report.pending = self.callbacks.pending();

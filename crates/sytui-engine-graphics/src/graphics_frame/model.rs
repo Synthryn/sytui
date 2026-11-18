@@ -191,6 +191,7 @@ impl GraphicsFramePlacement {
 
 /// Classification for graphics frame plan admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsFramePlanErrorKind {
     /// A plan value violates the renderer-neutral contract.
     InvalidInput,
@@ -277,8 +278,7 @@ impl GraphicsFramePlanError {
     pub fn promotion(error: &crate::RasterPromotionError) -> Self {
         match error.kind() {
             crate::RasterPromotionErrorKind::LimitExceeded => Self::limit(error.message()),
-            crate::RasterPromotionErrorKind::InvalidInput
-            | crate::RasterPromotionErrorKind::PaintOrder => Self::invalid(error.message()),
+            _ => Self::invalid(error.message()),
         }
     }
 
@@ -332,9 +332,7 @@ impl From<PaintError> for GraphicsFramePlanError {
         match error.kind() {
             crate::PaintErrorKind::LimitExceeded => Self::limit(error.message()),
             crate::PaintErrorKind::ArithmeticOverflow => Self::arithmetic(error.message()),
-            crate::PaintErrorKind::InvalidInput
-            | crate::PaintErrorKind::InvalidGeometry
-            | crate::PaintErrorKind::InvalidResource => Self::invalid(error.message()),
+            _ => Self::invalid(error.message()),
         }
     }
 }

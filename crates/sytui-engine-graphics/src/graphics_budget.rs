@@ -96,6 +96,7 @@ pub enum GraphicsBudgetArithmetic {
 
 /// Stable classification for graphics budget failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsBudgetErrorKind {
     /// A configured budget is zero or exceeds its hard bound.
     InvalidLimit,
@@ -125,6 +126,7 @@ pub enum GraphicsBudgetErrorKind {
 
 /// Error returned when graphics work cannot be admitted under a budget.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsBudgetError {
     /// A configured bound is zero or exceeds the engine hard bound.
     InvalidLimit {

@@ -40,6 +40,7 @@ impl<'a> TextDelta<'a> {
 
 /// Errors returned before a text delta can be admitted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TextDeltaError {
     /// The source chunk exceeded the configured per-delta bound.
     SourceTooLarge { actual: usize, maximum: usize },

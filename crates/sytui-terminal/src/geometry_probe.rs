@@ -95,6 +95,7 @@ impl GeometryReport {
 
 /// Why a geometry reply could not be admitted as evidence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GeometryReportError {
     /// The payload was empty.
     Empty,
@@ -127,6 +128,7 @@ impl std::error::Error for GeometryReportError {}
 
 /// Errors returned while starting or consuming geometry queries.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GeometryProbeError {
     /// The supplied terminal cell viewport is unusable.
     InvalidSize(TerminalSize),

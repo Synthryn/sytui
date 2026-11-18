@@ -45,6 +45,7 @@ pub const INPUT_MOUSE_PIXEL: &str = "mouse.pixel";
 
 /// Error returned when evidence belongs to another input-capability session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum InputCapabilityError {
     /// A replacement record was captured in a different session generation.
     StaleGeneration {

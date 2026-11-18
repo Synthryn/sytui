@@ -19,10 +19,7 @@ pub(super) fn validate_output_bindings(
 pub(super) fn map_paint_error(kind: crate::PaintErrorKind, message: &str) -> StyleInspectionError {
     match kind {
         crate::PaintErrorKind::LimitExceeded => StyleInspectionError::limit(message),
-        crate::PaintErrorKind::InvalidInput
-        | crate::PaintErrorKind::InvalidGeometry
-        | crate::PaintErrorKind::InvalidResource
-        | crate::PaintErrorKind::ArithmeticOverflow => StyleInspectionError::invalid(message),
+        _ => StyleInspectionError::invalid(message),
     }
 }
 
@@ -32,8 +29,7 @@ pub(super) fn map_paint_order_error(
 ) -> StyleInspectionError {
     match kind {
         crate::PaintOrderErrorKind::LimitExceeded => StyleInspectionError::limit(message),
-        crate::PaintOrderErrorKind::Unsupported
-        | crate::PaintOrderErrorKind::ArithmeticOverflow => StyleInspectionError::invalid(message),
+        _ => StyleInspectionError::invalid(message),
     }
 }
 
@@ -43,7 +39,6 @@ pub(super) fn map_promotion_error(
 ) -> StyleInspectionError {
     match kind {
         crate::RasterPromotionErrorKind::LimitExceeded => StyleInspectionError::limit(message),
-        crate::RasterPromotionErrorKind::InvalidInput
-        | crate::RasterPromotionErrorKind::PaintOrder => StyleInspectionError::invalid(message),
+        _ => StyleInspectionError::invalid(message),
     }
 }

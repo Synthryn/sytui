@@ -258,6 +258,7 @@ pub(super) fn validate_name(name: Option<&str>, label: &str) -> Result<(), Conta
 
 /// Classification for query-runtime failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ContainerQueryErrorKind {
     /// The typed query input is malformed.
     InvalidInput,

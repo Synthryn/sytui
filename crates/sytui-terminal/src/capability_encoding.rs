@@ -491,6 +491,7 @@ pub enum DimensionAxis {
 
 /// A bounded graphics declaration or capability admission failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsPayloadError {
     /// The encoding is not recognized.
     UnknownEncoding,
@@ -610,6 +611,7 @@ impl std::error::Error for GraphicsPayloadError {}
 
 /// A malformed or stale capability observation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GraphicsCapabilityError {
     /// The encoding key is not recognized.
     UnknownEncoding,

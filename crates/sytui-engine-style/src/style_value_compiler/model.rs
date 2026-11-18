@@ -60,6 +60,7 @@ pub const MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES: usize = 128;
 
 /// Stable classification for typed utility compilation failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleValueCompileErrorKind {
     /// The utility body is not in the catalog vocabulary.
     UnknownUtility,

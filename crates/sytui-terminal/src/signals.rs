@@ -72,6 +72,7 @@ impl SignalPlan {
 
 /// Errors from invalid process-boundary transitions.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SignalError {
     /// A signal arrived after the owner closed.
     Closed,

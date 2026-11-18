@@ -23,6 +23,7 @@ pub(super) const MAX_WEIGHT: u16 = 900;
 
 /// Error from loading fonts or resolving a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FontError {
     /// A requested weight is outside 100-900.
     WeightOutOfRange(u16),

@@ -43,6 +43,7 @@ pub enum InputProbeEvent {
 
 /// Errors returned while constructing or driving an input capability probe.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum InputProbeError {
     /// The supplied coordinator limits are invalid.
     InvalidLimits,

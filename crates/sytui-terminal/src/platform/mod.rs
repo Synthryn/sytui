@@ -140,6 +140,7 @@ impl TerminalHandleCount {
 
 /// Reason a physical terminal could not be opened or restored.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TerminalAdapterError {
     /// Standard input and output are not attached to an interactive terminal.
     NotTerminal,

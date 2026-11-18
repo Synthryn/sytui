@@ -7,6 +7,7 @@ pub const MAX_CLIPBOARD_WRITE_BYTES: usize = 1_048_576;
 
 /// Clipboard text that cannot be encoded.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ClipboardWriteError {
     /// The text exceeds [`MAX_CLIPBOARD_WRITE_BYTES`].
     TooLarge,

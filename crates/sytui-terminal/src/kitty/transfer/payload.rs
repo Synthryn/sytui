@@ -29,6 +29,7 @@ pub enum KittyPayloadArithmetic {
 
 /// Stable classification for direct payload failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyPayloadErrorKind {
     /// The format is not a direct Kitty format.
     UnsupportedFormat,
@@ -58,6 +59,7 @@ pub enum KittyPayloadErrorKind {
 
 /// Error returned while constructing or admitting a direct Kitty payload.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyPayloadError {
     /// The format is not one of the three direct Kitty formats.
     UnsupportedFormat { format: KittyFormat },

@@ -196,6 +196,7 @@ pub enum ProbeEvent {
 
 /// Errors returned while admitting or polling asynchronous probes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ProbeCoordinationError {
     /// Existing bounded resource admission rejected the operation.
     Limits(ProbeLimitError),

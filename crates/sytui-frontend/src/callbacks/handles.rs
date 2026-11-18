@@ -307,6 +307,8 @@ pub(super) fn route(
         | SemanticEvent::Resize { .. }
         | SemanticEvent::Diagnostic { .. }
         | SemanticEvent::Lifecycle { .. } => (None, None),
+        // Future event kinds carry no callback until routed here explicitly.
+        _ => (None, None),
     };
     let Some(token) = token else { return Ok(None) };
     if let Some(target) = target {

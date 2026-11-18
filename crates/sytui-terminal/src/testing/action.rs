@@ -128,6 +128,7 @@ impl FakeTerminalAction {
 
 /// Errors from configuring or advancing a fake terminal peer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum FakeTerminalError {
     /// A configured bound is zero or below current residency.
     InvalidLimit,

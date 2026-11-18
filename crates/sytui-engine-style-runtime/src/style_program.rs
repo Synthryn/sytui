@@ -25,6 +25,7 @@ pub const MAX_STYLE_PROGRAMS: usize = 256;
 
 /// Failure returned while constructing a style program owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleProgramError {
     /// Source tokenization or typed utility compilation failed.
     Compiler(crate::StyleValueCompileError),

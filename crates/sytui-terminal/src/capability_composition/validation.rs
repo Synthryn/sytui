@@ -117,6 +117,7 @@ impl PlacementTextLayer {
 
 /// Error returned when a graphics resource identity is zero.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CompositionError {
     /// An identifier was zero.
     InvalidId,

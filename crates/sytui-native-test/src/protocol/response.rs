@@ -72,7 +72,7 @@ pub(crate) fn map_binding(error: BindingError) -> RequestError {
             Some(count.to_string()),
         ),
         BindingErrorKind::Unsupported => (ErrorCode::Unsupported, None, None),
-        BindingErrorKind::Internal => (ErrorCode::Internal, None, None),
+        BindingErrorKind::Internal | _ => (ErrorCode::Internal, None, None),
     };
     RequestError { code, message: error.message().to_owned(), expected, received, remedy: None }
 }

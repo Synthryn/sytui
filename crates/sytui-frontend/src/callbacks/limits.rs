@@ -80,6 +80,7 @@ impl Default for CallbackLimits {
 
 /// A callback key accepted by [`CallbackRegistry::register`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CallbackRegistration {
     /// Allocate a token without a retained-node target.
     Automatic,
@@ -124,6 +125,7 @@ impl From<HostHandle> for CallbackRegistration {
 
 /// Errors raised by callback registration or owner-thread dispatch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CallbackRegistryError {
     /// The registry no longer admits work.
     Closed,

@@ -658,6 +658,7 @@ impl IndexedNode {
 
 /// Stable relationship admission/error classification.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleRelationshipErrorKind {
     /// Utility tokenization failed.
     Tokenizer,
@@ -691,6 +692,7 @@ pub enum StyleRelationshipErrorKind {
 
 /// Error returned by relationship compilation and index updates.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleRelationshipError {
     /// Utility tokenization failed.
     Tokenizer(UtilityParseError),

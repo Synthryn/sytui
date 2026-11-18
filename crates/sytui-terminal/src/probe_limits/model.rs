@@ -88,6 +88,7 @@ impl fmt::Display for ProbeLimitKind {
 
 /// Errors returned before a probe resource can grow.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ProbeLimitError {
     /// A configured limit is zero or exceeds this implementation's hard cap.
     InvalidConfiguration {

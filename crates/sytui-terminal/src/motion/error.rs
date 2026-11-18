@@ -6,6 +6,7 @@ use crate::clock::DeadlineError;
 
 /// Errors returned by the native transition owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum MotionOwnerError {
     /// The owner has been closed.
     Closed,

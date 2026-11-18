@@ -2,6 +2,7 @@ use std::fmt;
 
 /// Errors returned while creating or merging cell-background profile evidence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyCellBackgroundProfileError {
     /// The context's profile label or geometry is invalid.
     InvalidContext,
@@ -38,6 +39,7 @@ pub type CellBackgroundProfileError = KittyCellBackgroundProfileError;
 
 /// Classification for Kitty stacking admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyStackingErrorKind {
     /// More than [`crate::MAX_KITTY_STACKING_ENTRIES`] entries were supplied.
     EntryLimitExceeded,
@@ -53,6 +55,7 @@ pub enum KittyStackingErrorKind {
 
 /// Error returned when stacking metadata cannot be represented safely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyStackingError {
     /// The bounded entry limit was exceeded.
     EntryLimitExceeded { actual: usize, maximum: usize },

@@ -219,6 +219,7 @@ pub(super) const NATIVE_CUSTOM_SURFACE_PROVENANCE: NativeCustomSurfaceProvenance
     NativeCustomSurfaceProvenance;
 /// Native custom-surface admission failure.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CustomSurfaceError {
     /// The request or semantic content violates a boundary invariant.
     InvalidInput(String),

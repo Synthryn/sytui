@@ -93,6 +93,7 @@ pub struct RenderCacheStats {
 
 /// Errors returned by cache construction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RenderCacheError {
     /// A zero entry or byte budget cannot admit any value.
     InvalidBudget { entries: usize, weight: usize },

@@ -205,6 +205,7 @@ impl StyleSemanticColor {
 
 /// Classification for a registry construction or decoding failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleRegistryErrorKind {
     /// A registry or requested revision cannot be consumed.
     IncompatibleRevision,

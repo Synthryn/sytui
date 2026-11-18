@@ -1,5 +1,6 @@
 /// Errors returned before a Kitty command writes any bytes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyCommandError {
     /// More fields were supplied than the command bound permits.
     TooManyFields { fields: usize, maximum: usize },

@@ -57,6 +57,7 @@ pub struct DecodedImage {
 
 /// Typed failures at the encoded-image trust boundary.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ImageDecodeError {
     /// Convert the source to PNG or baseline/progressive JPEG.
     UnsupportedFormat,

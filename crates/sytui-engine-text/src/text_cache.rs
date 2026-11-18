@@ -36,6 +36,7 @@ pub struct TextCacheStats {
 
 /// Errors returned by bounded cache operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TextCacheError {
     /// The cache budget is zero or otherwise invalid.
     InvalidBudget { entries: usize, weight: usize },

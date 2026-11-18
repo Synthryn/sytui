@@ -553,12 +553,7 @@ fn style_unit_error(kind: StyleUnitErrorKind, message: &str, key: &str) -> Layou
         StyleUnitErrorKind::LimitExceeded => {
             LayoutMappingError::limit(format!("style {key:?} {message}"))
         }
-        StyleUnitErrorKind::InvalidValue
-        | StyleUnitErrorKind::ArithmeticOverflow
-        | StyleUnitErrorKind::InvalidContext
-        | StyleUnitErrorKind::UnsupportedUnit => {
-            LayoutMappingError::invalid(format!("style {key:?} {message}"))
-        }
+        _ => LayoutMappingError::invalid(format!("style {key:?} {message}")),
     }
 }
 

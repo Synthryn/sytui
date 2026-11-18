@@ -26,6 +26,7 @@ pub const DEFAULT_RUNTIME_ROWS: u16 = 24;
 
 /// Classification for a direct-runtime failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RuntimeErrorKind {
     /// A domain or session handle is unknown or stale.
     InvalidHandle,
@@ -70,6 +71,7 @@ pub enum RuntimeIdentifierKind {
 
 /// Errors returned by the direct Rust runtime facade.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum RuntimeError {
     /// The supplied domain handle is not live.
     InvalidDomain(DomainHandle),

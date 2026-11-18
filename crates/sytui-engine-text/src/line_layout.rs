@@ -65,6 +65,7 @@ impl WrappedLine {
 
 /// Error returned by bounded line-layout operations.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum LineLayoutError {
     /// The retained text admission bound was exceeded.
     Input(UnicodeInputError),

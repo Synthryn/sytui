@@ -4,6 +4,7 @@ use crate::Revision;
 
 /// The bounded value category that rejected an input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LimitKind {
     BatchBytes,
     Records,
@@ -39,6 +40,7 @@ impl fmt::Display for LimitKind {
 
 /// The kind of value that failed a value-level invariant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ValueKind {
     Bytes,
     Text,
@@ -92,6 +94,7 @@ impl fmt::Display for ValueKind {
 
 /// A malformed mutation batch representation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CodecError {
     InvalidMagic,
     Truncated { offset: usize, needed: usize, remaining: usize },
@@ -141,6 +144,7 @@ impl core::error::Error for CodecError {}
 
 /// An input exceeded one of the protocol's explicit bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LimitError {
     Invalid { kind: LimitKind, maximum: u64 },
     Exceeded { kind: LimitKind, actual: u64, maximum: u64 },
@@ -163,6 +167,7 @@ impl core::error::Error for LimitError {}
 
 /// A bounded value violated a representation invariant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ValueError {
     Empty { kind: ValueKind },
     Zero { kind: ValueKind },
@@ -193,6 +198,7 @@ impl core::error::Error for ValueError {}
 /// of the diagnostic text attached by an engine.  Bindings can use the code
 /// when they need to branch on an error without parsing human-readable text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CellSurfaceErrorKind {
     /// The cell array or its dimensions have an invalid shape.
     InvalidShape,
@@ -271,6 +277,7 @@ impl core::error::Error for CellSurfaceError {}
 
 /// A revision string or compatibility check was invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RevisionError {
     Empty,
     InvalidFormat,
@@ -297,6 +304,7 @@ impl core::error::Error for RevisionError {}
 
 /// The common error type for validation at the protocol boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProtocolError {
     Limit(LimitError),
     Value(ValueError),

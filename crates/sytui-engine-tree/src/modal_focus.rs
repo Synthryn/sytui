@@ -16,6 +16,7 @@ const MAX_BYTES: usize = 1_048_576;
 
 /// Policy admission or native geometry failure.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ModalPolicyError {
     /// Malformed complete graph or retained state.
     InvalidInput,

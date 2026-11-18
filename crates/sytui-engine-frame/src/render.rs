@@ -217,6 +217,7 @@ impl Default for AnsiEncodeOptions {
 
 /// Errors returned while encoding a retained frame diff.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum AnsiEncodeError {
     /// The frame dimensions cannot be represented by [`AnsiFrame`].
     InvalidDimensions { columns: usize, rows: usize },

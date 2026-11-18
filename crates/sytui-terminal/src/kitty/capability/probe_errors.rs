@@ -1,5 +1,6 @@
 /// Errors returned by query construction and strict reply parsing.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyProbeError {
     /// The wire id was zero or otherwise invalid.
     InvalidId,

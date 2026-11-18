@@ -136,6 +136,7 @@ pub enum ConditionAttributeNamespace {
 
 /// Stable failure codes for evidence and engine operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ConditionError {
     /// A bound was exceeded.
     Limit,

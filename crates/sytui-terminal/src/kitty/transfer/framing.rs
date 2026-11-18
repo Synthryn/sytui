@@ -23,6 +23,7 @@ pub const MAX_KITTY_CHUNK_BYTES: usize = MAX_KITTY_BASE64_CHUNK_BYTES;
 
 /// A checked error from the Kitty base64 framing boundary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyFramingError {
     /// The transfer limits are invalid or cannot admit this payload.
     InvalidLimits { limits: TransferLimits },

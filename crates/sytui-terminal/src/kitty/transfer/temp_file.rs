@@ -26,6 +26,7 @@ static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 /// Why a temporary file could not be created.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum KittyTempFileError {
     /// An empty payload cannot back a file.
     Empty,

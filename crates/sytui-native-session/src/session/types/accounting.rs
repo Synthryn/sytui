@@ -128,6 +128,8 @@ pub(crate) fn add_protocol_event_allocated_bytes(
         ProtocolSemanticEvent::Pointer { .. }
         | ProtocolSemanticEvent::Resize { .. }
         | ProtocolSemanticEvent::Focus { .. } => {}
+        // Event kinds added to the protocol own no heap bytes until accounted here.
+        _ => {}
     }
     Ok(())
 }

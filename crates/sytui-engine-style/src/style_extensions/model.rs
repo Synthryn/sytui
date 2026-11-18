@@ -43,6 +43,7 @@ pub const MAX_STYLE_EXTENSION_BYTES: usize = 512 * 1_024;
 
 /// Stable classification for declarative extension admission failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleExtensionErrorKind {
     /// The namespace or identity is malformed.
     InvalidIdentity,

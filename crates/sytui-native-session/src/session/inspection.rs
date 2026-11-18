@@ -300,7 +300,7 @@ impl SessionState {
 fn refusal_of(error: sytui_engine::StyleInspectionError) -> Refusal {
     match error.kind() {
         sytui_engine::StyleInspectionErrorKind::LimitExceeded => Refusal::LimitExceeded,
-        sytui_engine::StyleInspectionErrorKind::InvalidInput => Refusal::Unavailable,
+        sytui_engine::StyleInspectionErrorKind::InvalidInput | _ => Refusal::Unavailable,
     }
 }
 

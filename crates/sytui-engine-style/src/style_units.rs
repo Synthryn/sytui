@@ -671,6 +671,7 @@ pub enum StyleUnresolved {
 
 /// Classification for typed-unit admission and resolution errors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleUnitErrorKind {
     /// The value or context violates the typed contract.
     InvalidValue,

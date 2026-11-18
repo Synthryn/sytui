@@ -2,6 +2,7 @@ use super::{StylePropertyId, fmt};
 
 /// Stable classification for cascade admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StyleCascadeErrorKind {
     /// A declaration names no canonical property.
     UnknownProperty,

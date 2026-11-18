@@ -41,6 +41,7 @@ pub(super) fn validate_dimensions(columns: usize, rows: usize) -> Result<(), Tex
 
 /// Errors returned by bounded text-run and cell-span operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum TextRunError {
     /// The supplied profile is not one of the canonical engine profiles.
     InvalidProfile,

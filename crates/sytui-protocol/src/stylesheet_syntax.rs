@@ -7,6 +7,7 @@ use core::fmt;
 use reader::Reader;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum StylesheetSyntaxErrorKind {
     Magic,
     Revision,
@@ -21,6 +22,7 @@ pub enum StylesheetSyntaxErrorKind {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct StylesheetSyntaxError {
     pub kind: StylesheetSyntaxErrorKind,
     pub offset: usize,

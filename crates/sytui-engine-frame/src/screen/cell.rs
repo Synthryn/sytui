@@ -240,6 +240,7 @@ impl ScreenGlyph {
 
 /// Errors returned by bounded screen operations.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ScreenBufferError {
     /// Screen dimensions are zero or exceed the native bounds.
     InvalidDimensions { columns: usize, rows: usize },

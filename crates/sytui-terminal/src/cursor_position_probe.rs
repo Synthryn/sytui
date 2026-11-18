@@ -109,6 +109,7 @@ pub fn parse_cursor_position_report(payload: &str) -> Option<(u16, u16)> {
 
 /// Errors returned while constructing a cursor-position probe.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CursorProbeError {
     /// The viewport cannot hold a challenge distinct from the home position.
     ViewportTooSmall(TerminalSize),
