@@ -20,6 +20,7 @@ import {
   TableBody,
   TableHeader,
 } from "../../src/components/table/index.ts";
+import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { boxes, boxOf, insideAndItems } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -213,5 +214,27 @@ describe("spacing scale", () => {
     expect(view.getByText("Notes").row).toBe(row?.row);
     const [checkbox] = boxes("checkbox").slice(1);
     expect(checkbox?.row).toBe(row?.row);
+  });
+
+  it("a grid list row and a tree row stay one row tall, the height the virtualizer windows by", async () => {
+    await mount(
+      column(
+        h(
+          GridList,
+          { "aria-label": "Notes" },
+          h(GridListItem, { id: "a" }, "Alpha"),
+          h(GridListItem, { id: "b" }, "Beta"),
+        ),
+        h(
+          Tree,
+          { "aria-label": "Files" },
+          h(TreeItem, { id: "x", textValue: "X" }, h(TreeItemContent, null, "X")),
+          h(TreeItem, { id: "y", textValue: "Y" }, h(TreeItemContent, null, "Y")),
+        ),
+      ),
+    );
+    const rows = [...boxes("row"), ...boxes("treeitem")];
+    expect(rows).toHaveLength(4);
+    expect(rows.map((row) => row.height)).toEqual([1, 1, 1, 1]);
   });
 });
