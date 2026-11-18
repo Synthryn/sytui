@@ -30,6 +30,24 @@ const KEYWORDS = new Set([
 const PATTERN =
   /(\/\/.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(>[^<>{}]+(?=<))|(\b\d+(?:\.\d+)?\b)|(\b[A-Z][A-Za-z0-9]*\b)|(\b[a-z][A-Za-z0-9]*\b)/gu;
 
+interface Captures {
+  readonly comment: string | undefined;
+  readonly string: string | undefined;
+  readonly jsxText: string | undefined;
+  readonly number: string | undefined;
+  readonly component: string | undefined;
+  readonly word: string | undefined;
+}
+
+function tokenKind(captures: Captures): CodeToken["kind"] {
+  if (captures.comment !== undefined) return "comment";
+  if (captures.string !== undefined) return "string";
+  if (captures.jsxText !== undefined) return "plain";
+  if (captures.number !== undefined) return "number";
+  if (captures.component !== undefined) return "tag";
+  return captures.word !== undefined && KEYWORDS.has(captures.word) ? "keyword" : "plain";
+}
+
 /** Splits one line of TypeScript or TSX into runs for display; it colours, it does not parse. */
 function highlightLine(line: string): readonly CodeToken[] {
   const tokens: CodeToken[] = [];
@@ -37,20 +55,7 @@ function highlightLine(line: string): readonly CodeToken[] {
   for (const match of line.matchAll(PATTERN)) {
     const [text, comment, string, jsxText, number, component, word] = match;
     if (match.index > last) tokens.push({ text: line.slice(last, match.index), kind: "plain" });
-    const kind: CodeToken["kind"] =
-      comment !== undefined
-        ? "comment"
-        : string !== undefined
-          ? "string"
-          : jsxText !== undefined
-            ? "plain"
-            : number !== undefined
-              ? "number"
-              : component !== undefined
-                ? "tag"
-                : word !== undefined && KEYWORDS.has(word)
-                  ? "keyword"
-                  : "plain";
+    const kind = tokenKind({ comment, string, jsxText, number, component, word });
     tokens.push({ text, kind });
     last = match.index + text.length;
   }

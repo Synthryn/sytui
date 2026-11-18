@@ -207,22 +207,39 @@ export function nativeOutputContext(
   });
 }
 
-export function nativeCommitContext(
-  artifacts: InputInteractionArtifactSnapshot | null | undefined,
-  preparedRoot: NativeRootCommit | null,
-  rootEpoch: bigint,
-  viewport: UIViewport,
-  targetBindings: readonly NativeTargetBinding[] | undefined,
-  styleEnvironment: StyleEnvironment,
-  profile: NativeOutputProfile | undefined,
-  capabilitySnapshot: NativeCapabilitySnapshot | undefined,
-  modes: NativeTerminalModes | undefined,
-  selection?: NativeTextSelection,
-  unicodeProfile?: UnicodeProfileId,
+export interface NativeCommitContextInput {
+  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly preparedRoot: NativeRootCommit | null;
+  readonly rootEpoch: bigint;
+  readonly viewport: UIViewport;
+  readonly targetBindings: readonly NativeTargetBinding[] | undefined;
+  readonly styleEnvironment: StyleEnvironment;
+  readonly profile: NativeOutputProfile | undefined;
+  readonly capabilitySnapshot: NativeCapabilitySnapshot | undefined;
+  readonly modes: NativeTerminalModes | undefined;
+  readonly selection?: NativeTextSelection | undefined;
+  readonly unicodeProfile?: UnicodeProfileId | undefined;
+  readonly revealFocus?: boolean;
+  readonly styleStates?: readonly NativeStyleStateEvidence[] | undefined;
+  readonly scroll?: NativeScrollInput | undefined;
+}
+
+export function nativeCommitContext({
+  artifacts,
+  preparedRoot,
+  rootEpoch,
+  viewport,
+  targetBindings,
+  styleEnvironment,
+  profile,
+  capabilitySnapshot,
+  modes,
+  selection,
+  unicodeProfile,
   revealFocus = false,
-  styleStates?: readonly NativeStyleStateEvidence[],
-  scroll?: NativeScrollInput,
-): NativeCommitContext {
+  styleStates,
+  scroll,
+}: NativeCommitContextInput): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
     styleStates ??

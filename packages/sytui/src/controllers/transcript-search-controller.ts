@@ -98,9 +98,9 @@ export class TranscriptSearchController extends ControllerBase<TranscriptSearchS
     const activeIndex = result.matches.length > 0 ? 0 : -1;
     const window = transcript.materialize(windowSize);
     super(
-      makeTranscriptSearchSnapshot(
+      makeTranscriptSearchSnapshot({
         source,
-        0n,
+        revision: 0n,
         query,
         caseSensitive,
         wholeWord,
@@ -111,7 +111,7 @@ export class TranscriptSearchController extends ControllerBase<TranscriptSearchS
         result,
         activeIndex,
         window,
-      ),
+      }),
     );
     this.#transcript = transcript;
     this.#maxMatches = maxMatches;
@@ -459,20 +459,20 @@ export class TranscriptSearchController extends ControllerBase<TranscriptSearchS
     const result = overrides.result ?? this.snapshot.result;
     const activeIndex = overrides.activeIndex ?? this.snapshot.activeIndex;
     return this.commit(
-      makeTranscriptSearchSnapshot(
+      makeTranscriptSearchSnapshot({
         source,
-        this.nextRevision(),
-        overrides.query ?? this.snapshot.query,
-        overrides.caseSensitive ?? this.snapshot.caseSensitive,
-        overrides.wholeWord ?? this.snapshot.wholeWord,
-        overrides.wrap ?? this.snapshot.wrap,
-        this.#maxMatches,
-        this.#maxScanBytes,
-        this.#windowSize,
+        revision: this.nextRevision(),
+        query: overrides.query ?? this.snapshot.query,
+        caseSensitive: overrides.caseSensitive ?? this.snapshot.caseSensitive,
+        wholeWord: overrides.wholeWord ?? this.snapshot.wholeWord,
+        wrap: overrides.wrap ?? this.snapshot.wrap,
+        maxMatches: this.#maxMatches,
+        maxScanBytes: this.#maxScanBytes,
+        windowSize: this.#windowSize,
         result,
         activeIndex,
-        overrides.window,
-      ),
+        window: overrides.window,
+      }),
     );
   }
 }

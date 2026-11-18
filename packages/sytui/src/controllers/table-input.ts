@@ -147,9 +147,9 @@ export function moveAxis(
   const enabled = items.flatMap((item, index) => (item.disabled === true ? [] : [index]));
   if (enabled.length === 0) return undefined;
   const position = enabled.indexOf(current);
-  const candidate =
-    (position < 0 ? (delta >= 0 ? -1 : enabled.length) : position) +
-    Math.max(-MAX_CONTROLLER_ITEMS, Math.min(MAX_CONTROLLER_ITEMS, delta));
+  let origin = position;
+  if (origin < 0) origin = delta >= 0 ? -1 : enabled.length;
+  const candidate = origin + Math.max(-MAX_CONTROLLER_ITEMS, Math.min(MAX_CONTROLLER_ITEMS, delta));
   return loop
     ? enabled[((candidate % enabled.length) + enabled.length) % enabled.length]
     : enabled[Math.min(Math.max(candidate, 0), enabled.length - 1)];
@@ -269,9 +269,7 @@ function rowTarget(
   const rowId = input.itemId ?? input.sourceId;
   const index =
     rowId === undefined
-      ? input.kind === "pointer" && input.row !== undefined
-        ? snapshot.viewport.rowOffset + input.row
-        : input.index
+      ? pointerOrInputIndex(input, snapshot)
       : snapshot.items.findIndex((item) => item.id === rowId);
   if (
     index === undefined ||
@@ -560,14 +558,7 @@ function selectionCommand(
     omitUndefined({
       kind: "select",
       target: tableTargetForCommand(input, snapshot),
-      targetType:
-        input.commandId === "table.select-row"
-          ? "row"
-          : input.commandId === "table.select-column"
-            ? "column"
-            : input.commandId === "table.select-cell"
-              ? "cell"
-              : undefined,
+      targetType: selectTargetType(input.commandId),
       toggle:
         input.commandId === "table.toggle" || input.commandId === "table.toggle-select" || toggle,
       extend: shift,
@@ -589,6 +580,33 @@ function moveCommand(
     : success({ kind: "move", rowDelta: row, columnDelta: column, extend, wrap: false, commandId });
 }
 
+type TableCommandInput = Extract<ControllerInput, { readonly kind: "command" }>;
+
+function commandRowIndex(input: TableCommandInput): number | undefined {
+  return input.commandId === "table.select-column" ? undefined : input.index;
+}
+
+function commandColumnIndex(input: TableCommandInput): number | undefined {
+  if (input.commandId === "table.select-column") return input.index ?? input.amount;
+  return input.commandId === "table.select-cell" ? input.amount : undefined;
+}
+
+function selectTargetType(commandId: string | undefined): "row" | "column" | "cell" | undefined {
+  if (commandId === "table.select-row") return "row";
+  if (commandId === "table.select-column") return "column";
+  return commandId === "table.select-cell" ? "cell" : undefined;
+}
+
+function pointerOrInputIndex(
+  input: Extract<ControllerInput, { readonly kind: "command" | "pointer" }>,
+  snapshot: TableSnapshot,
+): number | undefined {
+  if (input.kind === "pointer" && input.row !== undefined) {
+    return snapshot.viewport.rowOffset + input.row;
+  }
+  return input.index;
+}
+
 function tableTargetForCommand(
   input: Extract<ControllerInput, { readonly kind: "command" }>,
   snapshot: TableSnapshot,
@@ -597,18 +615,9 @@ function tableTargetForCommand(
   const stableColumn = tableColumnIdIndex(input.targetId, snapshot);
   const rowIndex =
     rowId === undefined
-      ? input.commandId === "table.select-column"
-        ? undefined
-        : input.index
+      ? commandRowIndex(input)
       : snapshot.items.findIndex((item) => item.id === rowId);
-  const columnIndex =
-    stableColumn !== undefined
-      ? stableColumn
-      : input.commandId === "table.select-column"
-        ? (input.index ?? input.amount)
-        : input.commandId === "table.select-cell"
-          ? input.amount
-          : undefined;
+  const columnIndex = stableColumn ?? commandColumnIndex(input);
   return {
     ...(rowIndex === undefined ? {} : { rowIndex }),
     ...(columnIndex === undefined ? {} : { columnIndex }),
@@ -701,19 +710,24 @@ export function resolveTarget(
 ): ControllerResult<{ readonly rowId: string; readonly columnId: string }> {
   const row =
     target.rowIndex === undefined
-      ? snapshot.activeCell === null
-        ? undefined
-        : snapshot.items.find((item) => item.id === snapshot.activeCell?.rowId)
+      ? activeItem(snapshot.items, snapshot.activeCell?.rowId)
       : snapshot.items[target.rowIndex];
   const column =
     target.columnIndex === undefined
-      ? snapshot.activeCell === null
-        ? undefined
-        : snapshot.columns.find((item) => item.id === snapshot.activeCell?.columnId)
+      ? activeItem(snapshot.columns, snapshot.activeCell?.columnId)
       : snapshot.columns[target.columnIndex];
-  return row === undefined || row.disabled === true
-    ? failure(invalidInput("table.select", "missing row", "an enabled row"))
-    : column === undefined || column.disabled === true
-      ? failure(invalidInput("table.select", "missing column", "an enabled column"))
-      : success({ rowId: row.id, columnId: column.id });
+  if (row === undefined || row.disabled === true) {
+    return failure(invalidInput("table.select", "missing row", "an enabled row"));
+  }
+  if (column === undefined || column.disabled === true) {
+    return failure(invalidInput("table.select", "missing column", "an enabled column"));
+  }
+  return success({ rowId: row.id, columnId: column.id });
+}
+
+function activeItem<Item extends { readonly id: string }>(
+  items: readonly Item[],
+  activeId: string | undefined,
+): Item | undefined {
+  return activeId === undefined ? undefined : items.find((item) => item.id === activeId);
 }

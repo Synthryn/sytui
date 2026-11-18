@@ -22,11 +22,12 @@ import {
   initialAnchorId,
   initialSelectedIds,
   nextNavigationIndex,
-  normalizeSelectedIds,
   retainedActiveId,
   retainedAnchorId,
   retainedIds,
   resolveTarget,
+  selectedIdsAfterItemsChange,
+  selectedIdsFromState,
   sameSnapshotContent,
   selectionRange,
   selectionSnapshot,
@@ -94,16 +95,12 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       );
       const retained = retainedIds(normalized, this.snapshot.selectedIds);
       const declared = declaredSelectedIds(normalized);
-      const selectedIds =
-        retained.length > 0
-          ? retained
-          : this.#selectionExplicit
-            ? Object.freeze([])
-            : declared.length > 0
-              ? declared
-              : activeId === null
-                ? Object.freeze([])
-                : Object.freeze([activeId]);
+      const selectedIds = selectedIdsAfterItemsChange(
+        retained,
+        this.#selectionExplicit,
+        declared,
+        activeId,
+      );
       const anchorId = retainedAnchorId(normalized, this.snapshot.selectionAnchorId, selectedIds);
       const next = selectionSnapshot(
         normalized,
@@ -148,24 +145,13 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         state.activeId === undefined
           ? retainedActiveId(normalized, this.snapshot.activeId, this.snapshot.activeIndex)
           : validateOptionalTargetId(normalized, state.activeId, "selection.set-items-and-state");
-      const selectedIds =
-        state.selectedIds !== undefined
-          ? normalizeSelectedIds(
-              normalized,
-              state.selectedIds,
-              this.snapshot.selectionMode,
-              "selection.set-items-and-state",
-            )
-          : state.selectedId === undefined
-            ? retainedIds(normalized, this.snapshot.selectedIds)
-            : state.selectedId === null
-              ? Object.freeze([])
-              : normalizeSelectedIds(
-                  normalized,
-                  [state.selectedId],
-                  this.snapshot.selectionMode,
-                  "selection.set-items-and-state",
-                );
+      const selectedIds = selectedIdsFromState(
+        normalized,
+        state,
+        this.snapshot.selectionMode,
+        retainedIds(normalized, this.snapshot.selectedIds),
+        "selection.set-items-and-state",
+      );
       const anchorId =
         state.selectionAnchorId === undefined
           ? retainedAnchorId(normalized, this.snapshot.selectionAnchorId, selectedIds)
@@ -248,24 +234,13 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         state.activeId === undefined
           ? this.snapshot.activeId
           : validateOptionalTargetId(this.snapshot.items, state.activeId, "selection.set-state");
-      const selectedIds =
-        state.selectedIds !== undefined
-          ? normalizeSelectedIds(
-              this.snapshot.items,
-              state.selectedIds,
-              this.snapshot.selectionMode,
-              "selection.set-state",
-            )
-          : state.selectedId === undefined
-            ? this.snapshot.selectedIds
-            : state.selectedId === null
-              ? Object.freeze([])
-              : normalizeSelectedIds(
-                  this.snapshot.items,
-                  [state.selectedId],
-                  this.snapshot.selectionMode,
-                  "selection.set-state",
-                );
+      const selectedIds = selectedIdsFromState(
+        this.snapshot.items,
+        state,
+        this.snapshot.selectionMode,
+        this.snapshot.selectedIds,
+        "selection.set-state",
+      );
       const anchorId =
         state.selectionAnchorId === undefined
           ? retainedAnchorId(this.snapshot.items, this.snapshot.selectionAnchorId, selectedIds)

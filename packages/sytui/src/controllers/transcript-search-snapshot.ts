@@ -22,20 +22,35 @@ export interface TranscriptSearchSnapshot extends ControllerSnapshot {
   readonly actions: readonly TranscriptActionDescriptor[];
 }
 
-export function makeTranscriptSearchSnapshot(
-  source: TranscriptSnapshot,
-  revision: bigint,
-  query: string,
-  caseSensitive: boolean,
-  wholeWord: boolean,
-  wrap: boolean,
-  maxMatches: number,
-  maxScanBytes: number,
-  windowSize: number,
-  result: TranscriptSearchResult,
-  activeIndex: number,
-  window: TranscriptWindow,
-): TranscriptSearchSnapshot {
+export interface TranscriptSearchSnapshotInput {
+  readonly source: TranscriptSnapshot;
+  readonly revision: bigint;
+  readonly query: string;
+  readonly caseSensitive: boolean;
+  readonly wholeWord: boolean;
+  readonly wrap: boolean;
+  readonly maxMatches: number;
+  readonly maxScanBytes: number;
+  readonly windowSize: number;
+  readonly result: TranscriptSearchResult;
+  readonly activeIndex: number;
+  readonly window: TranscriptWindow;
+}
+
+export function makeTranscriptSearchSnapshot({
+  source,
+  revision,
+  query,
+  caseSensitive,
+  wholeWord,
+  wrap,
+  maxMatches,
+  maxScanBytes,
+  windowSize,
+  result,
+  activeIndex,
+  window,
+}: TranscriptSearchSnapshotInput): TranscriptSearchSnapshot {
   const safeIndex = activeIndex >= 0 && activeIndex < result.matches.length ? activeIndex : -1;
   const activeMatch = safeIndex < 0 ? undefined : result.matches[safeIndex];
   return Object.freeze({

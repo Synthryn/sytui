@@ -88,7 +88,11 @@ export function mountCustomSurface<Slot>(
   );
   return createViewportElement(
     (context) =>
-      mountedSurfaceElement(surface, slot, capturedOptions, fallback, context.viewport, context),
+      mountedSurfaceElement(
+        { surface, options: capturedOptions, fallback, viewport: context.viewport },
+        slot,
+        context,
+      ),
     undefined,
     capturedOptions.key,
     placeholder,
@@ -195,14 +199,29 @@ function captureHitBindings(
   return Object.freeze(result);
 }
 
+type SurfaceViewport = Readonly<{ readonly columns: number; readonly rows: number }>;
+
+/** What every mounted-surface builder shares: the surface, its captured options and fallback. */
+interface MountContext<Slot> {
+  readonly surface: CustomSurface<Slot>;
+  readonly options: CapturedOptions;
+  readonly fallback: readonly UIElement[];
+  readonly viewport: SurfaceViewport;
+}
+
+/** The text identity of a mounted surface element. */
+interface SurfaceLabel {
+  readonly alt: string;
+  readonly protocol: string;
+  readonly accessibleText: string;
+}
+
 function mountedSurfaceElement<Slot>(
-  surface: CustomSurface<Slot>,
+  mount: MountContext<Slot>,
   slot: Slot,
-  options: CapturedOptions,
-  fallback: readonly UIElement[],
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
   context: RenderContext,
 ): UIElement {
+  const { surface, options, viewport } = mount;
   const renderOptions: CustomSurfaceRenderOptions = {
     columns: viewport.columns,
     rows: viewport.rows,
@@ -213,33 +232,22 @@ function mountedSurfaceElement<Slot>(
   const result = surface.render(slot, renderOptions);
   const rendered = result.ok ? result.value : null;
   if (rendered?.kind === "custom-surface-render") {
-    return mountedDescriptor(
-      surface,
-      options,
-      fallback,
-      rendered,
-      viewport,
-      nativeAdmissionFor(context),
-    );
+    return mountedDescriptor(mount, rendered, nativeAdmissionFor(context));
   }
-  if (rendered?.kind === "custom-surface") {
-    return mountedSnapshot(surface, options, fallback, rendered, viewport);
-  }
+  if (rendered?.kind === "custom-surface") return mountedSnapshot(mount, rendered);
   const fallbackResult = surface.fallback(renderOptions);
   const snapshot = fallbackResult.ok ? fallbackResult.value : null;
   return snapshot === null
-    ? mountedFallback(surface, options, fallback, surface.fallbackText, viewport)
-    : mountedSnapshot(surface, options, fallback, snapshot, viewport);
+    ? mountedFallback(mount, surface.fallbackText, viewport)
+    : mountedSnapshot(mount, snapshot);
 }
 
 function mountedDescriptor<Slot>(
-  surface: CustomSurface<Slot>,
-  options: CapturedOptions,
-  fallback: readonly UIElement[],
+  mount: MountContext<Slot>,
   descriptor: CustomSurfaceRenderDescriptor,
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
   authority: NativeSurfaceAdmission | undefined,
 ): UIElement {
+  const { options, fallback } = mount;
   if (authority !== undefined && options.nativeAdmission !== undefined) {
     throw new UIInputError("custom surface native admission cannot override renderer authority");
   }
@@ -250,49 +258,32 @@ function mountedDescriptor<Slot>(
     result = undefined;
   }
   if (result?.ok && result.value.status === "rendered") {
-    return mountedSnapshot(surface, options, fallback, result.value, viewport);
+    return mountedSnapshot(mount, result.value);
   }
   return customSurfaceElement(
     options,
-    descriptor.alt,
-    descriptor.protocol,
-    descriptor.context.fallbackText,
+    {
+      alt: descriptor.alt,
+      protocol: descriptor.protocol,
+      accessibleText: descriptor.context.fallbackText,
+    },
     fallbackOrText(fallback, descriptor.context.fallbackText),
     descriptor.context.viewport,
   );
 }
 
 function mountedSnapshot<Slot>(
-  surface: CustomSurface<Slot>,
-  options: CapturedOptions,
-  fallback: readonly UIElement[],
+  mount: MountContext<Slot>,
   snapshot: CustomSurfaceSnapshot,
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): UIElement {
   const entries = [
     ...snapshot.cells.map((entry) => ({ ...entry, absolute: true })),
     ...snapshot.runs.map((entry) => ({ ...entry, absolute: true })),
   ];
+  const surfaceViewport = { columns: snapshot.columns, rows: snapshot.rows };
   return snapshot.status === "rendered"
-    ? mountedEntries(
-        options,
-        snapshot.alt,
-        snapshot.protocol,
-        snapshot.accessibleText,
-        entries,
-        snapshot.origin,
-        snapshot.clip,
-        viewport,
-        { columns: snapshot.columns, rows: snapshot.rows },
-      )
-    : mountedFallback(
-        surface,
-        options,
-        fallback,
-        snapshot.accessibleText,
-        { columns: snapshot.columns, rows: snapshot.rows },
-        snapshot,
-      );
+    ? mountedEntries(mount, snapshot, entries, surfaceViewport)
+    : mountedFallback(mount, snapshot.accessibleText, surfaceViewport, snapshot);
 }
 
 type MountEntry = Readonly<{
@@ -308,40 +299,37 @@ type MountEntry = Readonly<{
 }>;
 
 function mountedEntries(
-  options: CapturedOptions,
-  alt: string,
-  protocol: string,
-  accessibleText: string,
+  { options, viewport }: Pick<MountContext<unknown>, "options" | "viewport">,
+  snapshot: Pick<CustomSurfaceSnapshot, "alt" | "protocol" | "accessibleText" | "origin" | "clip">,
   entries: readonly MountEntry[],
-  origin: CustomSurfacePoint,
-  clip: CustomSurfaceRect,
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-  surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  surfaceViewport: SurfaceViewport,
 ): UIElement {
   if (entries.length > MAX_MOUNT_ENTRIES) {
     throw new UIInputError("custom surface entries exceed the mount limit");
   }
+  const { origin, clip } = snapshot;
   const visible = entries.filter((entry) => visibleEntry(entry, origin, clip, viewport));
   const children =
     visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport);
-  return customSurfaceElement(options, alt, protocol, accessibleText, children, surfaceViewport);
+  return customSurfaceElement(options, snapshot, children, surfaceViewport);
 }
 
 function mountedFallback<Slot>(
-  surface: CustomSurface<Slot>,
-  options: CapturedOptions,
-  fallback: readonly UIElement[],
+  mount: MountContext<Slot>,
   text: string,
-  surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  surfaceViewport: SurfaceViewport,
   snapshot?: CustomSurfaceSnapshot,
 ): UIElement {
+  const { surface, options, fallback } = mount;
   const label = text.length > 0 ? text : surface.fallbackText;
   const children = fallbackOrText(fallback, label);
   return customSurfaceElement(
     options,
-    snapshot?.alt ?? surface.fallbackText,
-    snapshot?.protocol ?? surface.protocol,
-    label,
+    {
+      alt: snapshot?.alt ?? surface.fallbackText,
+      protocol: snapshot?.protocol ?? surface.protocol,
+      accessibleText: label,
+    },
     children,
     surfaceViewport,
   );
@@ -349,11 +337,9 @@ function mountedFallback<Slot>(
 
 function customSurfaceElement(
   options: CapturedOptions,
-  alt: string,
-  protocol: string,
-  accessibleText: string,
+  { alt, protocol, accessibleText }: SurfaceLabel,
   children: readonly UIElement[],
-  viewport?: Readonly<{ readonly columns: number; readonly rows: number }>,
+  viewport?: SurfaceViewport,
 ): UIElement {
   const semantics = customSemantics(options.semantics, alt, accessibleText);
   const props: Record<string, unknown> = {

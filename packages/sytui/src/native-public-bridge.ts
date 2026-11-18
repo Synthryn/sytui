@@ -336,25 +336,42 @@ async function disposeNativeBridge<State>(
   }
 }
 
-function createPublicNativeBridge<State>(
-  source: FrameSource<State>,
-  dimensions: TerminalDimensions,
-  trackedRoot: ReturnType<typeof trackNativeRoot>,
-  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
-  suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
-  updateNativePointerInputAdmission: (
+interface PublicNativeBridgeInput<State> {
+  readonly source: FrameSource<State>;
+  readonly dimensions: TerminalDimensions;
+  readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+  readonly assembled: NodeTerminalApp<State, PublicTypes.UIElement>;
+  readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: (
     admitted: boolean,
     admission?: PublicNativePointerAdmission | null,
-  ) => void,
-  consumeInterrupts: boolean,
-  theme: PublicTypes.SytuiTheme | undefined,
-  styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
-  nativeSession: PublicNativeSessionConfiguration,
-  nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
-  textSelection?: TextSelectionController,
-  onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void,
-  onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void,
-): NativeFacadeBridge<State> {
+  ) => void;
+  readonly consumeInterrupts: boolean;
+  readonly theme: PublicTypes.SytuiTheme | undefined;
+  readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
+  readonly nativeSession: PublicNativeSessionConfiguration;
+  readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
+  readonly textSelection?: TextSelectionController | undefined;
+  readonly onAcceptedAppliedCommit?: ((commit: NativeAppliedCommit | null) => void) | undefined;
+  readonly onAcceptedMotionCommit?: ((commit: NativeAppliedCommit) => void) | undefined;
+}
+
+function createPublicNativeBridge<State>({
+  source,
+  dimensions,
+  trackedRoot,
+  assembled,
+  suppressNativeResize,
+  setNativePointerInputAdmission: updateNativePointerInputAdmission,
+  consumeInterrupts,
+  theme,
+  styleEnvironment,
+  nativeSession,
+  nativeVectorGraphicsEvidence,
+  textSelection,
+  onAcceptedAppliedCommit,
+  onAcceptedMotionCommit,
+}: PublicNativeBridgeInput<State>): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
@@ -614,27 +631,27 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
 }> {
   let renderedBackend: NativeRenderBackend | null = null;
   let renderedReuploads: string | null = null;
-  const bridge = createPublicNativeBridge(
-    options.source,
-    options.dimensions,
-    options.trackedRoot,
-    options.assembled,
-    options.suppressNativeResize,
-    options.setNativePointerInputAdmission,
-    options.consumeInterrupts,
-    options.theme,
-    options.styleEnvironment,
-    resolvePublicNativeSession(options.nativeSession),
-    options.nativeVectorGraphicsEvidence,
-    options.textSelection,
-    (commit) => {
+  const bridge = createPublicNativeBridge({
+    source: options.source,
+    dimensions: options.dimensions,
+    trackedRoot: options.trackedRoot,
+    assembled: options.assembled,
+    suppressNativeResize: options.suppressNativeResize,
+    setNativePointerInputAdmission: options.setNativePointerInputAdmission,
+    consumeInterrupts: options.consumeInterrupts,
+    theme: options.theme,
+    styleEnvironment: options.styleEnvironment,
+    nativeSession: resolvePublicNativeSession(options.nativeSession),
+    nativeVectorGraphicsEvidence: options.nativeVectorGraphicsEvidence,
+    textSelection: options.textSelection,
+    onAcceptedAppliedCommit: (commit) => {
       // Seed from the presented startup frame, not its first later input receipt.
       if (commit !== null && renderedBackend === null)
         [renderedBackend, renderedReuploads] = startupBackend(bridge.session);
       options.onAcceptedAppliedCommit?.(commit);
     },
-    options.onAcceptedMotionCommit,
-  );
+    onAcceptedMotionCommit: options.onAcceptedMotionCommit,
+  });
   const pendingRefreshes = new Map<string, Promise<void>>();
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {

@@ -258,30 +258,30 @@ describe("native public facade bridge", () => {
       accessibility: Object.freeze({ ...artifacts.accessibility, focusedNodeId: "1" }),
     });
     const bindings = [{ publicNode: "1", nativeNode: "2", generation: "7" }];
-    const context = productionNativeCommitContext(
-      focused,
-      null,
-      1n,
-      { columns: 80, rows: 24 },
-      bindings,
-      {},
-      undefined,
-      undefined,
-      undefined,
-    );
+    const context = productionNativeCommitContext({
+      artifacts: focused,
+      preparedRoot: null,
+      rootEpoch: 1n,
+      viewport: { columns: 80, rows: 24 },
+      targetBindings: bindings,
+      styleEnvironment: {},
+      profile: undefined,
+      capabilitySnapshot: undefined,
+      modes: undefined,
+    });
     expect(context.styleStates).toEqual([{ node: "2", generation: "7", focus: true }]);
 
-    const cleared = productionNativeCommitContext(
-      artifacts,
-      null,
-      2n,
-      { columns: 80, rows: 24 },
-      bindings,
-      {},
-      undefined,
-      undefined,
-      undefined,
-    );
+    const cleared = productionNativeCommitContext({
+      artifacts: artifacts,
+      preparedRoot: null,
+      rootEpoch: 2n,
+      viewport: { columns: 80, rows: 24 },
+      targetBindings: bindings,
+      styleEnvironment: {},
+      profile: undefined,
+      capabilitySnapshot: undefined,
+      modes: undefined,
+    });
     expect(cleared.styleStates).toEqual([{ node: "2", generation: "7", focus: false }]);
   });
 

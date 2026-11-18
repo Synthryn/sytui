@@ -208,20 +208,20 @@ function reconcileDirectFrame<State>(
   const targetBindings = cache.bindings(artifacts, (node) => host.generationOf(node));
   const fullFrame = consumeFullFrame();
   const context = nativeContextWithBaseline(
-    nativeCommitContext(
+    nativeCommitContext({
       artifacts,
       preparedRoot,
-      options.rootEpoch(),
+      rootEpoch: options.rootEpoch(),
       viewport,
       targetBindings,
-      options.styleEnvironment,
-      options.profile,
-      options.capabilitySnapshot?.(),
-      options.modes,
-      options.selection?.(),
-      options.unicodeProfile,
-      takeFocusReveal(options.interaction, artifacts),
-      cache.styleStates(
+      styleEnvironment: options.styleEnvironment,
+      profile: options.profile,
+      capabilitySnapshot: options.capabilitySnapshot?.(),
+      modes: options.modes,
+      selection: options.selection?.(),
+      unicodeProfile: options.unicodeProfile,
+      revealFocus: takeFocusReveal(options.interaction, artifacts),
+      styleStates: cache.styleStates(
         targetBindings,
         artifacts,
         host.styleNodes(),
@@ -230,7 +230,7 @@ function reconcileDirectFrame<State>(
         host.defaultFocusTarget(),
       ),
       scroll,
-    ),
+    }),
     fullFrame,
   );
   const overlays = host.overlays();

@@ -51,21 +51,37 @@ function createSelectionKeyAsync(
   };
 }
 
-export function createPublicInteraction(
-  existingInteractionOptions: InputInteractionHostOptions | undefined,
-  interactionOptions: ReturnType<typeof createActionInteractionOptions>,
-  dimensions: TerminalDimensions,
-  configuredKeymap: SytuiCompiledKeymap | null,
-  onInterrupt: (signal: SytuiRunSignal) => void,
-  interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>,
-  onNativeResize: (columns: number, rows: number) => void,
-  onLifecycleInvalidate: () => void,
-  textSelection?: TextSelectionController,
-  onSelectionChange: (decision: SelectionInputDecision) => void = () => undefined,
-  customInteractionOptions: CustomInteractionHandlers | undefined = existingInteractionOptions,
+export interface PublicInteractionInput {
+  readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
+  readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
+  readonly dimensions: TerminalDimensions;
+  readonly configuredKeymap: SytuiCompiledKeymap | null;
+  readonly onInterrupt: (signal: SytuiRunSignal) => void;
+  readonly interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>;
+  readonly onNativeResize: (columns: number, rows: number) => void;
+  readonly onLifecycleInvalidate: () => void;
+  readonly textSelection?: TextSelectionController | undefined;
+  readonly onSelectionChange?: (decision: SelectionInputDecision) => void;
+  readonly customInteractionOptions?: CustomInteractionHandlers | undefined;
+  readonly initiallyAdmitted?: boolean;
+  readonly directKeys?: DirectInputHooks | undefined;
+}
+
+export function createPublicInteraction({
+  existingInteractionOptions,
+  interactionOptions,
+  dimensions,
+  configuredKeymap,
+  onInterrupt,
+  interactionLifecycle,
+  onNativeResize,
+  onLifecycleInvalidate,
+  textSelection,
+  onSelectionChange = () => undefined,
+  customInteractionOptions = existingInteractionOptions,
   initiallyAdmitted = true,
-  directKeys?: DirectInputHooks,
-): readonly [
+  directKeys,
+}: PublicInteractionInput): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
   (operation: () => Promise<void>) => Promise<void>,

@@ -499,22 +499,7 @@ export class StructuredToolPartController extends ControllerBase<StructuredToolP
         );
       }
     }
-    const result =
-      input.commandId === "tool-part.retry"
-        ? this.retry(id)
-        : input.commandId === "tool-part.cancel"
-          ? this.cancel(id)
-          : input.commandId === "tool-part.expand"
-            ? this.setExpanded(id, true)
-            : input.commandId === "tool-part.collapse"
-              ? this.setExpanded(id, false)
-              : failure<StructuredToolPartSnapshot>(
-                  invalidInput(
-                    "toolPart.dispatch",
-                    input.commandId,
-                    "tool-part.retry/cancel/expand/collapse",
-                  ),
-                );
+    const result = this.dispatchCommand(id, input.commandId);
     if (!result.ok) return result;
     return success({
       commandId: input.commandId,
@@ -526,6 +511,26 @@ export class StructuredToolPartController extends ControllerBase<StructuredToolP
 
   private nextAttemptToken(partId: string): string {
     return `attempt-${this.nextRevision().toString(36)}-${stablePartHash(partId)}`;
+  }
+
+  private dispatchCommand(
+    id: string,
+    commandId: string,
+  ): ControllerResult<StructuredToolPartSnapshot> {
+    switch (commandId) {
+      case "tool-part.retry":
+        return this.retry(id);
+      case "tool-part.cancel":
+        return this.cancel(id);
+      case "tool-part.expand":
+        return this.setExpanded(id, true);
+      case "tool-part.collapse":
+        return this.setExpanded(id, false);
+      default:
+        return failure(
+          invalidInput("toolPart.dispatch", commandId, "tool-part.retry/cancel/expand/collapse"),
+        );
+    }
   }
 
   private nextExpandedOrder(
@@ -620,48 +625,25 @@ function mergePart(
   patch: StructuredToolPartPatch,
   options: PartUpdateOptions = {},
 ): StructuredToolPart {
+  const attemptToken = options.attemptToken ?? current.attemptToken;
+  const title = patch.title ?? current.title;
+  const toolName = patch.toolName ?? current.toolName;
+  const parentCallId = patch.parentCallId ?? current.parentCallId;
+  const background = patch.background ?? current.background;
+  const expanded = patch.expanded ?? current.expanded;
+  const error = options.clearError ? undefined : (patch.error ?? current.error);
   const base = {
     id: current.id,
     messageId: current.messageId,
     callId: current.callId,
     status: patch.status ?? current.status,
-    ...(options.attemptToken === undefined
-      ? current.attemptToken === undefined
-        ? {}
-        : { attemptToken: current.attemptToken }
-      : { attemptToken: options.attemptToken }),
-    ...(patch.title === undefined
-      ? current.title === undefined
-        ? {}
-        : { title: current.title }
-      : { title: patch.title }),
-    ...(patch.toolName === undefined
-      ? current.toolName === undefined
-        ? {}
-        : { toolName: current.toolName }
-      : { toolName: patch.toolName }),
-    ...(patch.parentCallId === undefined
-      ? current.parentCallId === undefined
-        ? {}
-        : { parentCallId: current.parentCallId }
-      : { parentCallId: patch.parentCallId }),
-    ...(patch.background === undefined
-      ? current.background === undefined
-        ? {}
-        : { background: current.background }
-      : { background: patch.background }),
-    ...(patch.expanded === undefined
-      ? current.expanded === undefined
-        ? {}
-        : { expanded: current.expanded }
-      : { expanded: patch.expanded }),
-    ...(options.clearError
-      ? {}
-      : patch.error === undefined
-        ? current.error === undefined
-          ? {}
-          : { error: current.error }
-        : { error: patch.error }),
+    ...(attemptToken === undefined ? {} : { attemptToken }),
+    ...(title === undefined ? {} : { title }),
+    ...(toolName === undefined ? {} : { toolName }),
+    ...(parentCallId === undefined ? {} : { parentCallId }),
+    ...(background === undefined ? {} : { background }),
+    ...(expanded === undefined ? {} : { expanded }),
+    ...(error === undefined ? {} : { error }),
   };
   switch (current.kind) {
     case "input":
@@ -670,17 +652,15 @@ function mergePart(
       return { ...base, kind: "output", output: patch.output ?? current.output };
     case "error":
       return { ...base, kind: "error", error: patch.error ?? current.error };
-    case "progress":
+    case "progress": {
+      const detail = patch.detail ?? current.detail;
       return {
         ...base,
         kind: "progress",
         progress: patch.progress ?? current.progress,
-        ...(patch.detail === undefined
-          ? current.detail === undefined
-            ? {}
-            : { detail: current.detail }
-          : { detail: patch.detail }),
+        ...(detail === undefined ? {} : { detail }),
       };
+    }
     case "tool-hint":
       return { ...base, kind: "tool-hint", hint: patch.hint ?? current.hint };
     default:

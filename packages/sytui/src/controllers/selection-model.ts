@@ -18,6 +18,7 @@ import type {
   SelectionCommand,
   SelectionNavigationCommand,
   SelectionSnapshot,
+  SelectionState,
   SelectionTarget,
 } from "./selection.ts";
 
@@ -519,4 +520,33 @@ function pointerCommand(
     });
   }
   return failure(invalidInput("selection.pointer", input.gesture, "activate or scroll"));
+}
+
+/** Selected IDs after items change: kept IDs, else the explicit/declared/active fallbacks. */
+export function selectedIdsAfterItemsChange(
+  retained: readonly string[],
+  selectionExplicit: boolean,
+  declared: readonly string[],
+  activeId: string | null,
+): readonly string[] {
+  if (retained.length > 0) return retained;
+  if (selectionExplicit) return Object.freeze([]);
+  if (declared.length > 0) return declared;
+  return activeId === null ? Object.freeze([]) : Object.freeze([activeId]);
+}
+
+/** Selected IDs a controlled state update asks for; `fallback` applies when it names none. */
+export function selectedIdsFromState(
+  items: readonly ControllerItem[],
+  state: SelectionState,
+  mode: SelectionMode,
+  fallback: readonly string[],
+  operation: string,
+): readonly string[] {
+  if (state.selectedIds !== undefined) {
+    return normalizeSelectedIds(items, state.selectedIds, mode, operation);
+  }
+  if (state.selectedId === undefined) return fallback;
+  if (state.selectedId === null) return Object.freeze([]);
+  return normalizeSelectedIds(items, [state.selectedId], mode, operation);
 }

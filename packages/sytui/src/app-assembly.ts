@@ -284,21 +284,20 @@ export function createSytuiAppInteraction<State>(
     suppressNativeResize,
     setNativePointerInputAdmission,
     admitHostInputEvents,
-  ] = createPublicInteraction(
-    options.existingInteractionOptions,
+  ] = createPublicInteraction({
+    existingInteractionOptions: options.existingInteractionOptions,
     interactionOptions,
-    options.dimensions,
-    options.keymap,
-    options.lifecycle.requestClose,
-    options.interactionLifecycle,
-    options.onNativeResize,
-    options.invalidate,
-    options.textSelection,
-    selectionPaint.accept,
-    undefined,
-    options.initiallyAdmitted,
-    options.directKeys,
-  );
+    dimensions: options.dimensions,
+    configuredKeymap: options.keymap,
+    onInterrupt: options.lifecycle.requestClose,
+    interactionLifecycle: options.interactionLifecycle,
+    onNativeResize: options.onNativeResize,
+    onLifecycleInvalidate: options.invalidate,
+    textSelection: options.textSelection,
+    onSelectionChange: selectionPaint.accept,
+    initiallyAdmitted: options.initiallyAdmitted,
+    directKeys: options.directKeys,
+  });
   const bindingsSource = options.bindings;
   mirrorBoundInputFocusAfterInput(
     publicInteraction,

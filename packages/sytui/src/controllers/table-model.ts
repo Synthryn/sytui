@@ -41,16 +41,11 @@ export function tableSelectionOptions(options: TableControllerOptions): Selectio
       : (options.selectedIds ??
         options.selectedRowIds ??
         (selectedCells === undefined ? undefined : rowIds(selectedCells)));
-  const activeId =
-    options.activeCell !== undefined
-      ? (options.activeCell?.rowId ?? null)
-      : options.focusedCell !== undefined
-        ? (options.focusedCell?.rowId ?? null)
-        : (options.activeId ?? options.activeRowId);
+  const activeId = requestedActiveId(options);
   const anchorId =
-    options.selectionAnchorCell !== undefined
-      ? (options.selectionAnchorCell?.rowId ?? null)
-      : options.selectionAnchorId;
+    options.selectionAnchorCell === undefined
+      ? options.selectionAnchorId
+      : (options.selectionAnchorCell?.rowId ?? null);
   return {
     items,
     ...(activeId === undefined ? {} : { activeId }),
@@ -61,6 +56,12 @@ export function tableSelectionOptions(options: TableControllerOptions): Selectio
     ...(options.loop === undefined ? {} : { loop: options.loop }),
     ...(options.controlled === undefined ? {} : { controlled: options.controlled }),
   };
+}
+
+function requestedActiveId(options: TableControllerOptions): string | null | undefined {
+  if (options.activeCell !== undefined) return options.activeCell?.rowId ?? null;
+  if (options.focusedCell !== undefined) return options.focusedCell?.rowId ?? null;
+  return options.activeId ?? options.activeRowId;
 }
 
 export function normalizeTableRows(
@@ -188,7 +189,7 @@ export function initialActiveCell(
   columns: readonly TableColumnItem[],
   activeId: string | null,
 ): TableCellAddress | null {
-  const requested = options.activeCell !== undefined ? options.activeCell : options.focusedCell;
+  const requested = options.activeCell === undefined ? options.focusedCell : options.activeCell;
   if (requested !== undefined) {
     return requested === null ? null : requireInitialCell(requested, items, columns);
   }

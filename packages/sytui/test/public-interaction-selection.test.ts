@@ -48,19 +48,19 @@ function interactionFixture(
   readonly lifecycle: SytuiInteractionLifecycle;
 }> {
   const lifecycle = createSytuiInteractionLifecycle();
-  const [, dispatch] = createPublicInteraction(
-    undefined,
+  const [, dispatch] = createPublicInteraction({
+    existingInteractionOptions: undefined,
     interactionOptions,
-    { columns: 4, rows: 1 },
-    null,
-    () => undefined,
-    lifecycle,
-    () => undefined,
-    () => undefined,
+    dimensions: { columns: 4, rows: 1 },
+    configuredKeymap: null,
+    onInterrupt: () => undefined,
+    interactionLifecycle: lifecycle,
+    onNativeResize: () => undefined,
+    onLifecycleInvalidate: () => undefined,
     textSelection,
-    () => undefined,
-    customInteractionOptions ?? interactionOptions,
-  );
+    onSelectionChange: () => undefined,
+    customInteractionOptions: customInteractionOptions ?? interactionOptions,
+  });
   return Object.freeze({ dispatch, lifecycle });
 }
 
