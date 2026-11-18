@@ -74,6 +74,7 @@ import {
   buildPathAliases,
   encodeRustFlags,
   deterministicLinkerArguments,
+  cargoTargetLinkerEnvironment,
   homeDirectory,
   cargoHomeDirectory,
 } from "./build-native-config.mjs";

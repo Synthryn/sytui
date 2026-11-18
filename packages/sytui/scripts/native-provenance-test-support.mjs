@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve, win32 } from "node:path";
 import { tmpdir } from "node:os";
+import { nativeBuildInputPaths } from "./native-provenance.mjs";
 
 export const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 export const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
