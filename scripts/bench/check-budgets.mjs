@@ -124,6 +124,7 @@ export function evaluate(medians, budgets) {
 /** The scenarios of `--quick`: the PTY scenarios only (median of the configured runs), no frame bench. */
 export const QUICK_SCENARIOS = Object.freeze([
   "showcase-page",
+  "showcase-idle",
   "showcase-tab",
   "leaf-2000-direct",
   "leaf-2000-direct-frame",

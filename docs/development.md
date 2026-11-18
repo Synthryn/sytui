@@ -123,29 +123,31 @@ by role under [`scripts/`](../scripts/README.md):
 
 `pnpm run check:perf` (`scripts/bench/check-budgets.mjs`) enforces the Alpha performance
 budgets. It builds when outputs are missing, runs the PTY scenarios
-`leaf-2000-direct`, `showcase-page`, `showcase-tab` and `counter` (the bundled
+`leaf-2000-direct`, `showcase-page`, `showcase-idle`, `showcase-tab` and `counter` (the bundled
 `sytui` entry) three times each, takes the median of every metric, and runs the
 frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
 `scripts/bench/baseline.json`. It prints a table and exits 1 on any miss.
 
-| Metric                                                                   | Budget                                            |
-| ------------------------------------------------------------------------ | ------------------------------------------------- |
-| Keypress to first output byte (showcase page, tab)                       | p50 <= 33 ms, p95 <= 50 ms                        |
-| Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame)         | p95 <= 20 ms                                      |
-| Keypress to first output byte (`leaf-2000-direct`, `list-10k`)           | p50 <= 33 ms, p95 <= 50 ms                        |
-| List key update, 10,000 rows (`list-10k-frame`)                          | p95 <= 28 ms                                      |
-| Frame interval of a running transform transition                         | p95 <= 20 ms                                      |
-| Select arrow press, open list, back and forth (`select-spam`)            | p50 <= 80 ms, p95 <= 150 ms                       |
-| Colour area drag sweep (`colorarea-drag`), first byte; JS + native frame | p50 <= 50 ms, p95 <= 80 ms; frame p95 <= 70 ms    |
-| Shared element swap click (`shared-element-swap`), first byte; frame     | p50 <= 50 ms, p95 <= 75 ms; frame p95 <= 70 ms    |
-| Running transition on an ssh route (`animation-transition-slow-link`)    | frame interval p95 <= 70 ms; <= 160 frames in 6 s |
-| Cold start to first complete frame (Counter)                             | <= 300 ms                                         |
-| Cold start to first complete frame (showcase)                            | <= 392 ms                                         |
-| Cold mount to first frame (10,000-row list)                              | <= 571 ms                                         |
-| Idle CPU over 5 s after startup (Counter, showcase)                      | <= 1% (Counter), <= 2% (showcase)                 |
-| RSS after showcase start, peak over the scenario                         | <= 228 MB, <= 306 MB                              |
-| RSS peak (Counter, 10,000-row list)                                      | <= 150 MB, <= 230 MB                              |
-| Frame bench median/p95 per scenario                                      | <= baseline +25% (+50 us); bytes p95 +5%          |
+| Metric                                                                     | Budget                                              |
+| -------------------------------------------------------------------------- | --------------------------------------------------- |
+| Keypress to first output byte (showcase tab)                               | p50 <= 33 ms, p95 <= 50 ms                          |
+| Sidebar click to first output byte (showcase page; the whole page renders) | p50 <= 90 ms, p95 <= 130 ms                         |
+| Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame)           | p95 <= 20 ms                                        |
+| Keypress to first output byte (`leaf-2000-direct`, `list-10k`)             | p50 <= 33 ms, p95 <= 50 ms                          |
+| List key update, 10,000 rows (`list-10k-frame`)                            | p95 <= 28 ms                                        |
+| Frame interval of a running transform transition                           | p95 <= 20 ms                                        |
+| Select arrow press, open list, back and forth (`select-spam`)              | p50 <= 80 ms, p95 <= 150 ms                         |
+| Colour area drag sweep (`colorarea-drag`), first byte; JS + native frame   | p50 <= 50 ms, p95 <= 80 ms; frame p95 <= 70 ms      |
+| Shared element swap click (`shared-element-swap`), first byte; frame       | p50 <= 50 ms, p95 <= 75 ms; frame p95 <= 70 ms      |
+| Running transition on an ssh route (`animation-transition-slow-link`)      | frame interval p95 <= 70 ms; <= 160 frames in 6 s   |
+| Cold start to first complete frame (Counter)                               | <= 300 ms                                           |
+| Cold start to first complete frame (showcase)                              | <= 600 ms                                           |
+| Cold mount to first frame (10,000-row list)                                | <= 571 ms                                           |
+| Idle CPU over 5 s after startup (Counter, showcase)                        | <= 1% (Counter), <= 2% (showcase, nothing animated) |
+| Idle CPU, showcase Button page (pending spinner, 4 wakes a second)         | <= 8%                                               |
+| RSS after showcase start, peak over the scenario                           | <= 228 MB, <= 306 MB                                |
+| RSS peak (Counter, 10,000-row list)                                        | <= 150 MB, <= 230 MB                                |
+| Frame bench median/p95 per scenario                                        | <= baseline +25% (+50 us); bytes p95 +5%            |
 
 The interaction rows (`select-spam`, `colorarea-drag`, `shared-element-swap`, the ssh
 transition) were set on 2026-11-18 from three-run medians at a 1-minute load of about 10, so
@@ -153,6 +155,18 @@ they carry load margin rather than the quiet-machine margin below; tighten them 
 rule below on a quiet machine. On an ssh or Mosh route (`SSH_TTY`, `SSH_CONNECTION`,
 `SSH_CLIENT`, `MOSH_*`) transitions and animations are paced at 50 ms instead of 16 ms, which
 is why the ssh row budgets a frame count: about 100 frames in 6 s against 320.
+
+The showcase rows were re-based on 2026-11-18 after an A/B run of the commit that set them
+(727a5b607, rebuilt) against the current tree, same machine, same load, three alternating runs.
+Findings: (1) the `showcase-page` scenario had stopped clicking sidebar rows when the top bar
+moved them (rows 4 and 5 became 7 and 8), so it measured the time to the next spinner frame;
+it clicks the real rows again. (2) The Button page is now about twice the page it was (580-680
+nodes and 1,300-1,500 ops against 270-340 and 600-700), and a click no longer paints an early
+press frame, so first byte is the full page render: p50 61-70 ms at load 8-12 (was 24-25 ms for the
+small page). Per node the page costs less than before. (3) The default page shows a pending
+button whose spinner is a visible animation (4 wakes a second, about 13 ms each); a page with
+nothing animated idles at 0%, which the `showcase-idle` scenario holds to 2%. (4) Cold start
+grew with the default page (926 nodes against 684) and a 17.1 MB addon against 15.6 MB.
 
 ### Measuring and updating budgets
 

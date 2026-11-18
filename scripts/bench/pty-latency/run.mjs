@@ -2,7 +2,7 @@
 /**
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
- * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
+ * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
  *          |list-10k|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
@@ -50,11 +50,18 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: () => "\t",
   },
-  // Alternate the "Button" and "Link" sidebar rows (4 and 5) at 150x45.
+  // Alternate the "Button" and "Link" sidebar rows (7 and 8, under the top bar and the "Actions"
+  // heading) at 150x45. The Button page shows a pending button, whose spinner keeps turning.
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => click(index % 2 === 0 ? 4 : 5),
+    key: (index) => click(index % 2 === 0 ? 7 : 8),
+  },
+  // A page with nothing animated: what the showcase costs standing still. Tab moves focus.
+  "showcase-idle": {
+    command: ["showcase/dist/main.js", "link"],
+    ready: "SyTUI showcase",
+    key: () => "\t",
   },
   // Pointer parity with the keyboard scenarios: the wheel over the page (down, then back up),
   // and the pointer moving down the sidebar one row at a time (hover restyles a row).
@@ -72,7 +79,7 @@ const SCENARIOS = {
   "showcase-hover": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => `\x1b[<35;5;${4 + (index % 10)}M`,
+    key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
   // R-46 interaction scenarios. Key repeat: a held key arrives as bursts of one byte per repeat in a
   // single read, so each step types ten characters at once into the demo text field (focused by a click at 150x45).
@@ -167,7 +174,9 @@ const round = (summary) =>
 
 /** Process RSS (MB) and cumulative CPU seconds; `null` once the process is gone. */
 export function sampleProcess(pid) {
-  const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" });
+  const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], {
+    encoding: "utf8",
+  });
   const rssKb = Number.parseInt(ps.stdout, 10);
   if (!Number.isFinite(rssKb)) return null;
   return { rssMb: rssKb / 1024, cpuSeconds: cpuSeconds(pid) };
@@ -228,7 +237,12 @@ export function buildSteps(scenario, keys, idleSeconds = 0) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
     // A running animation never goes quiet, so its first step waits for the marker alone.
-    { at: 0, when: scenario.ready, quiet: scenario.animate === undefined ? 1 : 0, wait: 15 },
+    {
+      at: 0,
+      when: scenario.ready,
+      quiet: scenario.animate === undefined ? 1 : 0,
+      wait: 15,
+    },
     ...(idleSeconds > 0 ? [{ at: 0, idle: idleSeconds }] : []),
     ...(scenario.animate === undefined ? [] : [{ at: 0, hold: scenario.animate }]),
     ...Array.from({ length: scenario.animate === undefined ? keys : 0 }, (_, index) => ({
@@ -273,7 +287,12 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
     exited = true;
   });
   const sends = [];
-  const processSamples = { startup: null, end: null, max: 0, idleCpuPercent: null };
+  const processSamples = {
+    startup: null,
+    end: null,
+    max: 0,
+    idleCpuPercent: null,
+  };
   const record = (sample) => {
     if (sample !== null) processSamples.max = Math.max(processSamples.max, sample.rssMb);
     return sample;

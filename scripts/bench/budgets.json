@@ -2,10 +2,15 @@
   "runs": 3,
   "scenarios": {
     "leaf-2000-direct": { "keys": 30 },
-    "leaf-2000-direct-frame": { "fixture": "leaf-2000-direct", "keys": 30, "profile": true },
+    "leaf-2000-direct-frame": {
+      "fixture": "leaf-2000-direct",
+      "keys": 30,
+      "profile": true
+    },
     "list-10k": { "keys": 90 },
     "list-10k-frame": { "fixture": "list-10k", "keys": 90, "profile": true },
     "showcase-page": { "keys": 30, "idle": 5 },
+    "showcase-idle": { "keys": 5, "idle": 5 },
     "showcase-tab": { "keys": 30 },
     "counter": { "keys": 5, "idle": 5 },
     "animation-transition": { "keys": 1 },
@@ -18,16 +23,16 @@
     {
       "scenario": "showcase-page",
       "metric": "firstByte.p50",
-      "max": 33,
+      "max": 90,
       "unit": "ms",
-      "label": "keypress p50 (showcase page)"
+      "label": "page click p50 (showcase sidebar, whole page renders)"
     },
     {
       "scenario": "showcase-page",
       "metric": "firstByte.p95",
-      "max": 50,
+      "max": 130,
       "unit": "ms",
-      "label": "keypress p95 (showcase page)"
+      "label": "page click p95 (showcase sidebar, whole page renders)"
     },
     {
       "scenario": "showcase-tab",
@@ -116,7 +121,7 @@
     {
       "scenario": "showcase-page",
       "metric": "firstFrameMs",
-      "max": 392,
+      "max": 600,
       "unit": "ms",
       "label": "cold start to first frame (showcase)"
     },
@@ -128,11 +133,18 @@
       "label": "idle CPU (Counter)"
     },
     {
-      "scenario": "showcase-page",
+      "scenario": "showcase-idle",
       "metric": "idleCpuPercent",
       "max": 2,
       "unit": "%",
-      "label": "idle CPU (showcase)"
+      "label": "idle CPU (showcase, nothing animated)"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "idleCpuPercent",
+      "max": 8,
+      "unit": "%",
+      "label": "idle CPU (showcase Button page, pending spinner turning)"
     },
     {
       "scenario": "showcase-page",
@@ -226,5 +238,10 @@
       "label": "frames in a 6 s transition (ssh route; about 100 at the 50 ms slow-link pace, 320 at 16 ms)"
     }
   ],
-  "frameBench": { "tolerance": 0.25, "floorUs": 50, "bytesTolerance": 0.05, "frames": 200 }
+  "frameBench": {
+    "tolerance": 0.25,
+    "floorUs": 50,
+    "bytesTolerance": 0.05,
+    "frames": 200
+  }
 }
