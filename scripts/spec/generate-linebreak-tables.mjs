@@ -125,7 +125,7 @@ export function generateLineBreakTables(sourceBytes) {
       .join("");
     artifacts.set(
       outputPaths[index],
-      `// Generated from Unicode 17.0.0 LineBreak.txt (SHA-256\n// ${expectedSha256}).\n// Unicode, Inc. data; see spec/sytui/unicode/UNICODE-LICENSE.txt.\nuse super::break_types::BreakClass;\n\npub(super) const LINE_BREAK_RANGES_${index}: &[(u32, u32, BreakClass)] = &[\n${rows}];\n`,
+      `//! Line break classes of Unicode 17.0.0 code point ranges, part ${index}.\n// Generated from Unicode 17.0.0 LineBreak.txt (SHA-256\n// ${expectedSha256}).\n// Unicode, Inc. data; see spec/sytui/unicode/UNICODE-LICENSE.txt.\nuse super::break_types::BreakClass;\n\npub(super) const LINE_BREAK_RANGES_${index}: &[(u32, u32, BreakClass)] = &[\n${rows}];\n`,
     );
     offset += size;
   }

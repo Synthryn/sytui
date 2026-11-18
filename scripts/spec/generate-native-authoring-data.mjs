@@ -30,7 +30,7 @@ for (const name of [...names].toSorted()) {
   const literal = tailwindColorToTerminalLiteral(intent);
   if (literal !== null) palette.push(`    (${JSON.stringify(name)}, ${JSON.stringify(literal)}),`);
 }
-function numericTable(name, values) {
+function numericTable(name, values, doc) {
   const rows = Object.entries(values)
     .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([key, value]) => {
@@ -40,20 +40,36 @@ function numericTable(name, values) {
     });
   const declaration = `pub const ${name}: &[(&str, u32)] =`;
   const compact = `&[${rows.map((row) => row.trim().slice(0, -1)).join(", ")}];`;
-  if (declaration.length + compact.length + 1 <= 100) return `${declaration} ${compact}\n`;
-  if (compact.length + 4 <= 100) return `${declaration}\n    ${compact}\n`;
-  return `${declaration} &[\n${rows.join("\n")}\n];\n`;
+  const docLine = `/// ${doc}\n`;
+  if (declaration.length + compact.length + 1 <= 100)
+    return `${docLine}${declaration} ${compact}\n`;
+  if (compact.length + 4 <= 100) return `${docLine}${declaration}\n    ${compact}\n`;
+  return `${docLine}${declaration} &[\n${rows.join("\n")}\n];\n`;
 }
 const generated =
+  `//! Generated authoring data: palette literals, variant ranks, breakpoints and CSS color names.\n` +
   `// Generated from the first-party color and variant authoring data.\n` +
+  `/// Terminal color literal for each canonical palette color name.\n` +
   `pub const PALETTE: &[(&str, &str)] = &[\n${palette.join("\n")}\n];\n\n` +
-  numericTable("VARIANT_ORDER", TAILWIND_VARIANT_CASCADE_ORDER) +
+  numericTable(
+    "VARIANT_ORDER",
+    TAILWIND_VARIANT_CASCADE_ORDER,
+    "Cascade rank of each variant name.",
+  ) +
   "\n" +
-  numericTable("VIEWPORT_BREAKPOINTS", DEFAULT_STYLE_BREAKPOINTS) +
+  numericTable(
+    "VIEWPORT_BREAKPOINTS",
+    DEFAULT_STYLE_BREAKPOINTS,
+    "Minimum width of each viewport breakpoint name.",
+  ) +
   "\n" +
-  numericTable("CONTAINER_BREAKPOINTS", DEFAULT_STYLE_CONTAINER_BREAKPOINTS) +
+  numericTable(
+    "CONTAINER_BREAKPOINTS",
+    DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
+    "Minimum width of each container breakpoint name.",
+  ) +
   "\n" +
-  `pub const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_COLOR_NAMES]
+  `/// Sorted CSS named colors.\npub const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_COLOR_NAMES]
     .toSorted()
     .map((name) => `    ${JSON.stringify(name)},`)
     .join("\n")}\n];\n`;
