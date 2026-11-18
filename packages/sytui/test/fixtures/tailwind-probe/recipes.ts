@@ -158,7 +158,7 @@ function legacyProbe(row: Row, name: string): { probe: string; first: boolean; c
   // Colour filters need saturated content: a grey is a fixed point of grayscale/saturate.
   if (category === "Filters") probe += " bg-blue-600";
   // Shadows and rings paint outside the box: leave room for them.
-  if (/^(?:shadow|inset-shadow|ring)/u.test(name)) probe += " m-[32px]";
+  if (/^(?:shadow|inset-shadow|drop-shadow|ring)/u.test(name)) probe += " m-[32px]";
   if (channel !== "paint") probe += " bg-blue-600";
   return { probe: probe.trim(), first, channel };
 }

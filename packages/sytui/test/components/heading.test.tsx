@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Heading, HeadingContext } from "../../src/components/index.ts";
 import doc from "../../../../showcase/src/docs/heading/heading.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
+import { mountedInstances } from "./media-support.ts";
 import { mount } from "./support.ts";
 
 describe("Heading", () => {
@@ -22,6 +23,17 @@ describe("Heading", () => {
       role: "heading",
       name: "Settings",
     });
+  });
+
+  it("sizes each level from text-3xl (level 1) down to text-sm (level 6)", async () => {
+    const levels = [1, 2, 3, 4, 5, 6] as const;
+    await mount(
+      h("div", null, ...levels.map((level) => h(Heading, { key: level, level }, `Level ${level}`))),
+    );
+    const classes = mountedInstances()
+      .filter((instance) => instance.props["aria-level"] !== undefined)
+      .map((instance) => String(instance.props.className).split(" ").at(-1));
+    expect(classes).toEqual(["text-3xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-sm"]);
   });
 
   it("takes className and children as functions of the render values", async () => {

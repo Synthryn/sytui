@@ -99,7 +99,6 @@ const excluded: Readonly<Record<string, string>> = {
   "caret-blue-500": COMPONENT_DEPENDENT("caret-color"),
   "blur-sm": ROUTE_LIMITED("filter: blur()"),
   "backdrop-blur-md": ROUTE_LIMITED("backdrop-filter"),
-  "drop-shadow-md": ROUTE_LIMITED("filter: drop-shadow()"),
   "text-shadow-sm": ROUTE_LIMITED("text-shadow"),
   "mix-blend-multiply": ROUTE_LIMITED("mix-blend-mode"),
   isolate: ROUTE_LIMITED("isolation (only affects blending)"),

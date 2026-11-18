@@ -22,21 +22,21 @@ measured an effect.
 The cell route writes characters, foreground and background colours and text attributes into a
 grid. It has no pixels to blend, blur or place images in.
 
-| Id                                  | Utilities                                                                                    | Why                                                                                         |
-| ----------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_CELL_FILTER`           | `blur-*`, `drop-shadow-*`, `backdrop-blur-*` and other `filter` and `backdrop-filter` values | Filters operate on pixels; a cell has one colour per layer.                                 |
-| `SYTUI_LIMIT_CELL_BLEND`            | `mix-blend-*`, `isolate`                                                                     | Blending needs the pixels underneath; a cell holds only its own colours.                    |
-| `SYTUI_LIMIT_CELL_SHADOW_TEXT`      | `text-shadow-*`                                                                              | A glyph has no second colour layer to hold a shadow.                                        |
-| `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | `bg-[url(...)]`, image gradients beyond what cell colours express                            | Images need the graphics protocol. Use the Kitty route or an `Image` with a `cellFallback`. |
+| Id                                  | Utilities                                                                   | Why                                                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_CELL_FILTER`           | `blur-*`, `backdrop-blur-*` and other `filter` and `backdrop-filter` values | Filters operate on pixels; a cell has one colour per layer.                                                                            |
+| `SYTUI_LIMIT_CELL_BLEND`            | `mix-blend-*`, `isolate`                                                    | Blending needs the pixels underneath; a cell holds only its own colours.                                                               |
+| `SYTUI_LIMIT_CELL_SHADOW_TEXT`      | `text-shadow-*`                                                             | A glyph has no second colour layer to hold a shadow. The class has no effect on cells and raises no warning; the Kitty route draws it. |
+| `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | `bg-[url(...)]`, image gradients beyond what cell colours express           | Images need the graphics protocol. Use the Kitty route or an `Image` with a `cellFallback`.                                            |
 
 ## Design choices
 
-| Id                              | Behaviour                                                                                                                                                                                                            | Why                                                                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_CELL_QUANTIZATION` | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                     | One layout for both routes; a half-cell has no cell representation.                                                                                           |
-| `SYTUI_LIMIT_CELL_TEXT_STYLE`   | `text-sm`, `text-xl`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route. The terminal chooses the font. | Text in cells has the terminal's one font and one size. On the Kitty route `font-mono` works.                                                                 |
-| `SYTUI_LIMIT_HIT_TARGET`        | Checkbox, radio, switch, tag, menu item, tree row and quiet `sm` buttons reserve a 48 x 48 CSS px hit target as transparent padding; a filled `sm` button is compact and not expanded.                               | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixel lengths resolve against the measured cell size, rounded up. |
-| `SYTUI_LIMIT_HIT_OVERLAP`       | A hit target cannot overlap its neighbour.                                                                                                                                                                           | The engine clips a child's hit region to its owner's box; a hit slop larger than the layout box needs an engine primitive.                                    |
+| Id                              | Behaviour                                                                                                                                                                                                                                                             | Why                                                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_CELL_QUANTIZATION` | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                                                                      | One layout for both routes; a half-cell has no cell representation.                                                                                           |
+| `SYTUI_LIMIT_CELL_TEXT_STYLE`   | `text-xs` to `text-9xl`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route: no text size changes layout or drawing there. The terminal chooses the font. | Text in cells has the terminal's one font and one size. On the Kitty route `font-mono` and the text sizes work (see Text sizes below).                        |
+| `SYTUI_LIMIT_HIT_TARGET`        | Checkbox, radio, switch, tag, menu item, tree row and quiet `sm` buttons reserve a 48 x 48 CSS px hit target as transparent padding; a filled `sm` button is compact and not expanded.                                                                                | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixel lengths resolve against the measured cell size, rounded up. |
+| `SYTUI_LIMIT_HIT_OVERLAP`       | A hit target cannot overlap its neighbour.                                                                                                                                                                                                                            | The engine clips a child's hit region to its owner's box; a hit slop larger than the layout box needs an engine primitive.                                    |
 
 ### Cell size
 
@@ -47,13 +47,12 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 
 ## Engine gaps (possible on the Kitty route, not built)
 
-| Id                                   | Utilities                                                                                     | State                                                                                                                                                                                   |
-| ------------------------------------ | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_ENGINE_TRANSFORM`       | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`              | `translate-*` and `scale-*` work on the Kitty route; the others are rejected. Transforms are not executed on the cell route.                                                            |
-| `SYTUI_LIMIT_ENGINE_EFFECTS`         | `mix-blend-*`, `drop-shadow-*`, `text-shadow-*`, `blur-*`, `backdrop-blur-*`, `bg-[url(...)]` | Rejected on the Kitty route today; they need the pixel compositor.                                                                                                                      |
-| `SYTUI_LIMIT_ENGINE_MOTION_STARTING` | `starting:*`                                                                                  | Rejected on the cell route.                                                                                                                                                             |
-| `SYTUI_LIMIT_ENGINE_TEXT_SIZE`       | Text size utilities on the Kitty route                                                        | Sizes scale from the terminal's cell pixel size; row pitch and the column grid do not change, so a glyph larger than the base size does not fit a row sized for the base.               |
-| `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`    | Virtualized lists                                                                             | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`). The input parser takes about 250 wheel reports per read. |
+| Id                                   | Utilities                                                                        | State                                                                                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_ENGINE_TRANSFORM`       | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*` | `translate-*` and `scale-*` work on the Kitty route; the others are rejected. Transforms are not executed on the cell route.                                                            |
+| `SYTUI_LIMIT_ENGINE_EFFECTS`         | `mix-blend-*`, `blur-*`, `backdrop-blur-*`, `bg-[url(...)]`                      | Rejected on the Kitty route today; they need the pixel compositor.                                                                                                                      |
+| `SYTUI_LIMIT_ENGINE_MOTION_STARTING` | `starting:*`                                                                     | Rejected on the cell route.                                                                                                                                                             |
+| `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`    | Virtualized lists                                                                | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`). The input parser takes about 250 wheel reports per read. |
 
 ## Unknown
 
@@ -116,6 +115,37 @@ cell text over the plot's margins on both routes and the cell plot leaves its
 own legend out. `Chart` does not know the route: it emits one description and
 the engine draws the canvas or the cell plot. `mode="table"`, `mode="rows"` and
 an authored `cellFallback` are text only and carry no margin labels.
+
+### Text sizes
+
+- Cell route (HARD): cells have one glyph size, so no size from `text-xs` to `text-9xl`
+  changes layout or drawing. Every character is one column and every line one row; a heading
+  with `text-3xl` is the same box as one without.
+- Kitty route: the column grid and the row pitch never change for `text-xs` to `text-xl`;
+  only the glyphs do. Their height, in cell heights, comes from the terminal's own cell size:
+  `px / 16` up to base (xs 0.75, sm 0.875, base 1) and `1 + 0.05 * (px - 16)` above it (lg 1.1,
+  xl 1.2), so `xl` stays inside its row. Each glyph is centred in its own cell. Base is the
+  cell's monospace text and is not promoted to pixels.
+- `text-2xl` and larger take whole rows: 2xl 2 rows, 3xl 3 ... 9xl 9 rows (the 24, 30, 36, 48,
+  60, 72, 96 and 128 px steps), in the sans face, at the shaped width. This reconciles "xs to
+  2xl" with "the same row": 2xl is the first size that cannot fit one row.
+- `Heading` levels 1 to 6 carry `text-3xl` to `text-sm`.
+- Hit testing, selection and carets follow the layout box, which contains the glyphs.
+- A `font-size` that needs geometry to resolve (`%`, `vw`, `vh`) is dropped.
+
+### Shadows
+
+- `shadow-*` (box shadow): a blurred, offset layer under the box on the Kitty route, clipped by
+  its radius; hit testing ignores it. On the cell route it is quantised to whole cells (the box
+  moved by its offset, at least one cell when the offset is not zero, minus the box, at no less
+  than 25% alpha).
+- `drop-shadow-*` (DESIGN, approximation): lowered to a box-shadow layer after the box's own
+  shadows (at most five layers in all). The engine has no alpha silhouette to cast from, so the
+  shadow follows the element's box, not the shape of what it paints. Spread and `inset` are not
+  valid in `drop-shadow()`. Cells get the same quantised approximation.
+- `text-shadow-*` (Kitty route): the first layer is drawn as a crisp copy of the glyphs at its
+  offset; blur and further layers are not drawn. A glyph shadow promotes the text to pixels.
+  The cell route ignores it (HARD, `SYTUI_LIMIT_CELL_SHADOW_TEXT`).
 
 ### Private incubation
 
