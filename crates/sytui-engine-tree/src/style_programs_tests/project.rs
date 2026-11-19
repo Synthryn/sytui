@@ -309,7 +309,9 @@ fn inline_origin_precedes_selector_specificity_but_not_importance() {
 #[test]
 fn font_size_and_family_project_onto_the_display_size_and_the_bundled_face() {
     // Tailwind: text-xl 20px, text-2xl 24px, text-3xl 30px, text-9xl 128px.
-    for (pixels, cells) in [(16.0, 1), (20.0, 1), (24.0, 2), (30.0, 3), (47.0, 4), (128.0, 9)] {
+    for (pixels, cells) in
+        [(16.0, 1), (18.0, 2), (20.0, 2), (24.0, 2), (30.0, 3), (47.0, 4), (128.0, 9)]
+    {
         let projection = project_winners([declaration("font-size", px(pixels))].iter());
         assert_eq!(
             projection.styles.get("fontSize"),
@@ -317,10 +319,16 @@ fn font_size_and_family_project_onto_the_display_size_and_the_bundled_face() {
             "{pixels}px"
         );
     }
-    // One-row sizes keep their pixel size for the pixel route; base and display sizes do not.
-    for (pixels, retained) in
-        [(12.0, Some(12)), (14.0, Some(14)), (16.0, None), (20.0, Some(20)), (24.0, None)]
-    {
+    // Sizes below text-2xl keep their pixel size for the pixel route; base and the whole-row
+    // steps do not.
+    for (pixels, retained) in [
+        (12.0, Some(12)),
+        (14.0, Some(14)),
+        (16.0, None),
+        (18.0, Some(18)),
+        (20.0, Some(20)),
+        (24.0, None),
+    ] {
         let projection = project_winners([declaration("font-size", px(pixels))].iter());
         assert_eq!(
             projection.styles.get("fontPx"),
@@ -410,7 +418,7 @@ fn font_sizes_in_rem_and_resolvable_functions_resolve_and_the_rest_warn() {
     // 1.5rem is 24px by lowering: text-2xl, two rows.
     let projection = project_winners([declaration("font-size", px(24.0))].iter());
     assert_eq!(projection.styles.get("fontSize"), Some(&PropertyValue::Integer(2)));
-    // min(20px, 30px) is 20px and max(12px, 14px) is 14px: one-row sizes keep their pixels.
+    // min(20px, 30px) is 20px and max(12px, 14px) is 14px: sizes below text-2xl keep their pixels.
     for (expr, wanted) in [
         (LengthExpr::Min(vec![sum(20.0, |_| {}), sum(30.0, |_| {})]), 20),
         (LengthExpr::Max(vec![sum(12.0, |_| {}), sum(14.0, |_| {})]), 14),

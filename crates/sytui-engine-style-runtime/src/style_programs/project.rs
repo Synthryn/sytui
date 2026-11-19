@@ -181,22 +181,24 @@ fn font_size_px(value: &LoweredValue) -> Option<f64> {
     resolve(expr).filter(|px| px.is_finite())
 }
 
-/// Display size in whole cells of a font size: the retained text is drawn that many rows
-/// tall, and anything below `text-2xl` stays in one cell (its glyph size is `fontPx`).
+/// Display size in whole cells of a font size: the retained text reserves that many rows and
+/// columns per character. Anything above base takes at least two, because one row cannot hold a
+/// glyph visibly taller than base with its ink unclipped; `text-2xl` and up take their step.
 fn font_size_cells(px: f64) -> i64 {
-    let steps = (2..).zip(DISPLAY_SIZE_STEPS).take_while(|(_, step)| px >= *step);
-    steps.last().map_or(1, |(cells, _)| cells)
+    let steps = (3..).zip(&DISPLAY_SIZE_STEPS[1..]).take_while(|(_, step)| px >= **step);
+    let steps = steps.last().map_or(0, |(cells, _)| cells);
+    if px.round() > 16.0 { steps.max(2) } else { 1 }
 }
 
-/// Whole pixels of a one-row font size that is not the base size, the glyph size the pixel
-/// route scales from the cell; `None` for base and display sizes.
-fn one_row_font_px(px: f64) -> Option<i64> {
+/// Whole pixels of a font size below `text-2xl` that is not the base size, the glyph size the
+/// pixel route scales from the cell; `None` for base and display sizes.
+fn scaled_font_px(px: f64) -> Option<i64> {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "clamped to the one-row pixel range before the cast"
+        reason = "clamped to the scaled pixel range before the cast"
     )]
     let whole = px.clamp(1.0, 23.0).round() as i64;
-    (font_size_cells(px) == 1 && whole != 16).then_some(whole)
+    (px < DISPLAY_SIZE_STEPS[0] && whole != 16).then_some(whole)
 }
 
 /// The bundled face a `font-family` list names: its first generic family decides, since the
@@ -580,7 +582,7 @@ impl<'a> Projector<'a> {
             }),
             LoweredValue::Length(_) if key == "font-size" => {
                 let px = font_size_px(&declaration.value);
-                if let Some(whole) = px.and_then(one_row_font_px) {
+                if let Some(whole) = px.and_then(scaled_font_px) {
                     self.out.styles.insert("fontPx".to_owned(), PropertyValue::Integer(whole));
                 }
                 Retention::Pair(

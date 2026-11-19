@@ -192,28 +192,25 @@ pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
 
 /// CSS pixels of base text (`text-base`, and text with no size), drawn at the cell's own size.
 const BASE_FONT_PX: f32 = 16.0;
-/// Glyph growth per CSS pixel above base: `text-xl` (20px) is 1.14x, which the ink of a face
-/// fitted to the cell keeps inside the row down to a 16x33 cell; the painter caps it further.
-const GLYPH_GROWTH_PER_PX: f32 = 0.035;
+/// CSS pixels of glyph growth that add one cell height above base: `text-lg` (18px) is 1.25,
+/// `text-xl` (20px) 1.5 and `text-2xl` (24px) 2, the same line as the whole-row steps.
+const GLYPH_PX_PER_CELL: f32 = 8.0;
 
-/// Height of the glyphs a node's text draws, in cell heights, on the pixel route. Display
-/// sizes (`text-2xl` and up) are whole cells; `text-xs` to `text-xl` stay inside one row and
-/// scale from the cell: `px / 16` below base, then a fixed growth that never exceeds the row.
+/// Height of the glyphs a node's text draws, in cell heights, on the pixel route. `text-xs` to
+/// `text-sm` are below one row; above base the glyph grows by a cell height per 8px, inside the
+/// `display_size` rows and columns layout reserved for it (a face's ink fills a row, so no size
+/// above base is distinct and unclipped within one). `text-2xl` and up fill their whole rows.
 pub(crate) fn glyph_scale(styles: &BTreeMap<String, PropertyValue>) -> f32 {
-    let size = display_size(styles);
-    if size > 1 {
-        return f32::from(u8::try_from(size).unwrap_or(1));
-    }
     match styles.get("fontPx") {
         Some(PropertyValue::Integer(px)) => {
             let px = f32::from(u8::try_from((*px).clamp(1, 23)).unwrap_or(1));
             if px <= BASE_FONT_PX {
                 px / BASE_FONT_PX
             } else {
-                1.0 + (px - BASE_FONT_PX) * GLYPH_GROWTH_PER_PX
+                1.0 + (px - BASE_FONT_PX) / GLYPH_PX_PER_CELL
             }
         }
-        _ => 1.0,
+        _ => f32::from(u8::try_from(display_size(styles)).unwrap_or(1)),
     }
 }
 
@@ -291,13 +288,13 @@ mod tests {
             scale(1, Some(12)),
             scale(1, Some(14)),
             scale(1, None),
-            scale(1, Some(18)),
-            scale(1, Some(20)),
+            scale(2, Some(18)),
+            scale(2, Some(20)),
             scale(2, None),
         ];
         assert!(scales.windows(2).all(|pair| pair[0] < pair[1]), "{scales:?}");
         assert!((scales[2] - 1.0).abs() < f32::EPSILON);
-        // Up to xl the glyph stays inside the row it shares with the cell grid.
-        assert!(scales[4] <= 1.25, "{scales:?}");
+        // Every size above base keeps its glyph inside the rows layout reserved for it.
+        assert!(scales[3..].iter().all(|glyph| *glyph <= 2.0), "{scales:?}");
     }
 }

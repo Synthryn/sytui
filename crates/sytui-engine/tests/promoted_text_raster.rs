@@ -520,16 +520,13 @@ fn on_the_cell_route_a_display_size_still_reserves_a_column_per_character() {
 }
 
 /// The Tailwind sizes as `(class, fontSize cells, fontPx)`; `fontPx` is retained only for
-/// one-row sizes other than base.
-/// A realistic terminal cell: the strictly-larger-glyph check needs headroom a toy 8x16 cell lacks.
-const REAL: (u32, u32) = (10, 22);
-
+/// sizes below `text-2xl` other than base.
 const SIZES: [(&str, i64, Option<i64>); 6] = [
     ("text-xs", 1, Some(12)),
     ("text-sm", 1, Some(14)),
     ("text-base", 1, None),
-    ("text-lg", 1, Some(18)),
-    ("text-xl", 1, Some(20)),
+    ("text-lg", 2, Some(18)),
+    ("text-xl", 2, Some(20)),
     ("text-2xl", 2, None),
 ];
 
@@ -591,54 +588,52 @@ fn on_the_cell_route_every_text_size_paints_the_same_cells_and_no_pixels() {
     }
 }
 
-#[test]
-fn on_the_pixel_route_text_sizes_keep_the_row_up_to_xl_and_draw_strictly_larger_glyphs() {
-    let mut inks = Vec::new();
-    for (class, cells, px) in SIZES {
-        let mut engine = sized("Hello", cells, px, true);
-        engine
-            .set_cell_pixel_metrics(Some(PixelDimensions::try_new(REAL.0, REAL.1).expect("cell")));
-        let (width, height) = card_cells(&mut engine);
-        if cells == 1 {
-            assert_eq!((width, height), (5, 1), "{class}: row and column grid are unchanged");
-        }
-        let Some(_) = px.or((cells > 1).then_some(0)) else { continue };
-        let frame = frame_at(&mut engine, REAL);
-        let (left, top, right, bottom) =
-            ink_box(text_surface(&frame)).expect("the surface draws the label");
-        assert!(bottom <= height * REAL.1 && right <= width * REAL.0, "{class}: ink clips");
-        inks.push((class, (bottom - top, right - left)));
-    }
-    // text-base is plain cell text and has no surface; the other five are pixels.
-    for pair in inks.windows(2) {
-        let [(smaller, a), (larger, b)] = pair else { unreachable!() };
-        // Glyphs sit on the fixed column grid, so the ink width may tie; the height may not.
-        assert!(b.0 > a.0 && b.1 >= a.1, "{larger} {b:?} is not larger than {smaller} {a:?}");
-    }
-    assert_eq!(inks.len(), 5);
+/// Terminal cell heights in pixels, with the width a typical 10x22 face implies.
+const CELL_HEIGHTS: [u32; 7] = [14, 16, 18, 20, 22, 26, 33];
+
+fn cell_of(height: u32) -> (u32, u32) {
+    ((height * 10 / 22).max(6), height)
 }
 
 #[test]
-fn one_row_text_sizes_keep_ascenders_and_descenders_inside_the_row_at_every_cell_size() {
-    // Real terminals: 10x22 .. 17x37, including a Retina 16x33 cell.
-    for cell in [(8, 16), (10, 22), (14, 30), (16, 33), (17, 37)] {
-        for (class, cells, px) in SIZES.into_iter().filter(|&(_, cells, _)| cells == 1) {
-            let Some(px) = px else { continue };
-            let mut engine = sized("Heading gyp", cells, Some(px), true);
+fn every_text_size_draws_a_distinct_glyph_height_with_its_ink_inside_its_box_at_every_cell_height()
+{
+    for height in CELL_HEIGHTS {
+        let cell = cell_of(height);
+        let mut inks = Vec::new();
+        for (class, cells, px) in SIZES {
+            let mut engine = sized("Egyp Hj(){}[]|/@", cells, px, true);
             engine.set_cell_pixel_metrics(Some(
                 PixelDimensions::try_new(cell.0, cell.1).expect("cell"),
             ));
-            let (width, height) = card_cells(&mut engine);
-            assert_eq!(height, 1, "{class}: one row");
+            let (width, rows) = card_cells(&mut engine);
+            assert_eq!(rows, u32::try_from(cells).expect("cells"), "{class} at {cell:?}: rows");
+            // text-base is the cell's own text and draws no surface to measure.
+            if px.is_none() && cells == 1 {
+                continue;
+            }
             let frame = frame_at(&mut engine, cell);
-            let (_, top, right, bottom) =
+            let (left, top, right, bottom) =
                 ink_box(text_surface(&frame)).expect("the surface draws the label");
             assert!(
-                bottom < height * cell.1 && right <= width * cell.0,
-                "{class} at {cell:?}: ink {top}..{bottom} clips the {}px row",
-                height * cell.1
+                bottom <= rows * cell.1 && right <= width * cell.0,
+                "{class} at {cell:?}: ink {left},{top}..{right},{bottom} clips the {width}x{rows} box"
             );
+            inks.push((class, bottom - top));
         }
+        for pair in inks.windows(2) {
+            let [(smaller, a), (larger, b)] = pair else { unreachable!() };
+            assert!(b > a, "{larger} ({b}px) is not taller than {smaller} ({a}px) at {cell:?}");
+        }
+        assert_eq!(inks.len(), 5, "xs, sm, lg, xl and 2xl are pixels");
+    }
+}
+
+#[test]
+fn text_xs_to_text_base_keep_one_row_and_the_column_grid() {
+    for (class, cells, px) in SIZES.into_iter().filter(|&(_, cells, _)| cells == 1) {
+        let mut engine = sized("Hello", cells, px, true);
+        assert_eq!(card_cells(&mut engine), (5, 1), "{class}");
     }
 }
 

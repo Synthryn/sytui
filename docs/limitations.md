@@ -156,17 +156,18 @@ an authored `cellFallback` are text only and carry no margin labels.
 - Cell route (HARD): cells have one glyph size, so no size from `text-xs` to `text-9xl`
   changes layout or drawing. Every character is one column and every line one row; a heading
   with `text-3xl` is the same box as one without.
-- Kitty route: the column grid and the row pitch never change for `text-xs` to `text-xl`;
-  only the glyphs do. Their height, in cell heights, comes from the terminal's own cell size:
-  `px / 16` up to base (xs 0.75, sm 0.875, base 1) and `1 + 0.035 * (px - 16)` above it (lg
-  1.07, xl 1.14). A grown glyph is also capped so the ink of the face, descenders included,
-  fits the row with one pixel to spare, and the ink is centred in its own cell. On a cell under
-  about 22 px tall that cap is reached before `lg`, so `lg` and `xl` draw at the same height
-  there; both stay larger than base. Base is the cell's monospace text and is not promoted to
-  pixels.
+- Kitty route: `text-xs`, `text-sm` and `text-base` stay in one row on the column grid; their
+  glyphs are 0.75, 0.875 and 1 cell heights, taken from the terminal's own cell size
+  (`px / 16`). One row cannot hold a glyph visibly taller than base with its descenders
+  unclipped, because a face's ink already fills the cell. So above base the size takes whole
+  rows: `text-lg` (18px) and `text-xl` (20px) reserve 2 rows, like `text-2xl`, and draw glyphs
+  1.25 and 1.5 cell heights tall (`1 + (px - 16) / 8`), centred in them, in the sans face at the
+  shaped width. Every step from xs to 2xl therefore draws a distinct glyph height at every cell
+  size, with all of its ink inside the box layout reserved. Base is the cell's monospace text
+  and is not promoted to pixels.
 - `text-2xl` and larger take whole rows: 2xl 2 rows, 3xl 3 ... 9xl 9 rows (the 24, 30, 36, 48,
-  60, 72, 96 and 128 px steps), in the sans face, at the shaped width. This reconciles "xs to
-  2xl" with "the same row": 2xl is the first size that cannot fit one row.
+  60, 72, 96 and 128 px steps), in the sans face, at the shaped width. Glyphs of 2xl fill their rows; lg and xl
+  leave the rest of their rows empty.
 - `Heading` levels 1 to 6 carry `text-3xl` to `text-sm`.
 - Hit testing, selection and carets follow the layout box, which contains the glyphs.
 - A `font-size` that needs geometry to resolve (`%`, `vw`, `vh`) is dropped.

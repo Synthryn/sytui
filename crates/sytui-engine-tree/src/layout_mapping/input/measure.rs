@@ -1,7 +1,7 @@
 use super::{
     BTreeMap, Basis, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize, MEASURE_HEIGHT,
     MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue, RetainedNode,
-    StyleResolutionContext, StyleUnitAxis, display_size, lowered, measurement_token,
+    StyleResolutionContext, StyleUnitAxis, display_size, glyph_scale, lowered, measurement_token,
     proportional_display_request, text_cells, text_of,
 };
 
@@ -98,7 +98,7 @@ impl LayoutMapper {
         let (fonts, cell) = self.display_fonts.as_ref()?;
         let request = proportional_display_request(node)?;
         // A face the shaper refuses is also refused at paint, which then draws nothing.
-        fonts.borrow_mut().display_cells(text, &request, display_size(&node.styles), *cell).ok()
+        fonts.borrow_mut().display_cells(text, &request, glyph_scale(&node.styles), *cell).ok()
     }
 
     pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {
