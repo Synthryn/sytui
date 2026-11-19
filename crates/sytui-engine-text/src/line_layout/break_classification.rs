@@ -25,58 +25,85 @@ pub(super) fn classify_boundaries(clusters: &[UnicodeCluster]) -> Vec<LineBreakO
         .collect()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "Unicode line-break rule precedence is intentionally kept in one ordered dispatcher"
-)]
+/// The two clusters around one boundary and everything the rules read about them.
+struct Boundary<'a> {
+    left: &'a UnicodeCluster,
+    right: &'a UnicodeCluster,
+    left_index: usize,
+    previous: BreakClass,
+    next: BreakClass,
+    previous_info: BreakInfo,
+    next_info: BreakInfo,
+    context: &'a BreakContext,
+}
+
+/// Rules apply in this order; the first one that decides the boundary wins.
 fn classify_boundary(
     clusters: &[UnicodeCluster],
     left_index: usize,
     context: &BreakContext,
 ) -> LineBreakOpportunity {
-    let Some(left) = clusters.get(left_index) else {
-        return LineBreakOpportunity::Prohibited;
-    };
-    let Some(right) = clusters.get(left_index + 1) else {
+    let (Some(left), Some(right)) = (clusters.get(left_index), clusters.get(left_index + 1)) else {
         return LineBreakOpportunity::Prohibited;
     };
     let previous_info = context.infos[left_index];
     let next_info = context.infos[left_index + 1];
-    let previous = previous_info.resolved;
-    let next = next_info.resolved;
+    let boundary = Boundary {
+        left,
+        right,
+        left_index,
+        previous: previous_info.resolved,
+        next: next_info.resolved,
+        previous_info,
+        next_info,
+        context,
+    };
+    hard_break_rules(&boundary)
+        .or_else(|| non_tailorable_rules(&boundary))
+        .or_else(|| punctuation_rules(&boundary))
+        .or_else(|| word_and_numeric_rules(&boundary))
+        .or_else(|| script_rules(&boundary))
+        .unwrap_or(LineBreakOpportunity::Allowed)
+}
 
-    // LB4-LB6: hard breaks are resolved before any other rule.
+/// LB4-LB6: hard breaks are resolved before any other rule.
+fn hard_break_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity> {
+    let Boundary { left, right, previous, next, previous_info, next_info, .. } = *boundary;
     if previous == BreakClass::CR && next == BreakClass::LF {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if is_mandatory_class(previous) {
-        return LineBreakOpportunity::Mandatory;
+        return Some(LineBreakOpportunity::Mandatory);
     }
     if is_mandatory_class(next) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if is_marked_space(right) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
 
     // LB28a also applies when a Brahmic base and its virama/visual-form mark
     // are folded into one grapheme cluster by the renderer. Preserve the
     // no-break boundary using the code points inside the clusters.
     if is_brahmic_cluster_boundary(left, right, previous, next, previous_info, next_info) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
+    None
+}
 
-    // LB7-LB12a: explicit spaces, zero-width controls, combining marks, and
-    // non-breaking characters are non-tailorable.
+/// LB7-LB12a: explicit spaces, zero-width controls, combining marks, and
+/// non-breaking characters are non-tailorable.
+fn non_tailorable_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity> {
+    let Boundary { left_index, previous, next, previous_info, next_info, context, .. } = *boundary;
     if matches!(next, BreakClass::SP | BreakClass::ZW) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::ZW || context.previous_non_space[left_index] == Some(BreakClass::ZW)
     {
-        return LineBreakOpportunity::Allowed;
+        return Some(LineBreakOpportunity::Allowed);
     }
     if previous_info.original == BreakClass::Zwj {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if (matches!(next_info.original, BreakClass::CM | BreakClass::Zwj)
         || (next_info.original == BreakClass::SA && is_mark_category(next_info.code_point)))
@@ -90,58 +117,72 @@ fn classify_boundary(
                 | BreakClass::ZW
         )
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::WJ || next == BreakClass::WJ || previous == BreakClass::GL {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if next == BreakClass::GL
         && !matches!(previous, BreakClass::SP | BreakClass::BA | BreakClass::HY | BreakClass::HH)
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
+    None
+}
 
-    // LB13-LB18: punctuation and spaces. These rules deliberately precede
-    // the ordinary space rule so that spaces cannot permit a break before a
-    // closing mark, nonstarter, or fixed-width break-after character.
+/// LB13-LB18: punctuation and spaces. These rules deliberately precede
+/// the ordinary space rule so that spaces cannot permit a break before a
+/// closing mark, nonstarter, or fixed-width break-after character.
+fn punctuation_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity> {
+    let Boundary { left_index, previous, next, next_info, context, .. } = *boundary;
     if matches!(next, BreakClass::CL | BreakClass::CP | BreakClass::EX | BreakClass::SY) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if context.previous_non_space[left_index] == Some(BreakClass::OP) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if is_initial_quote(next_info, context, left_index, previous) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if is_final_quote(next_info, context, left_index) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if next == BreakClass::IS {
-        return if previous == BreakClass::SP
-            && context.infos.get(left_index + 2).is_some_and(|info| info.resolved == BreakClass::NU)
-        {
-            LineBreakOpportunity::Allowed
-        } else {
-            LineBreakOpportunity::Prohibited
-        };
+        return Some(
+            if previous == BreakClass::SP
+                && context
+                    .infos
+                    .get(left_index + 2)
+                    .is_some_and(|info| info.resolved == BreakClass::NU)
+            {
+                LineBreakOpportunity::Allowed
+            } else {
+                LineBreakOpportunity::Prohibited
+            },
+        );
     }
     if is_before_nonstarter(context, left_index, next)
         || is_between_double_hyphen(context, left_index, next)
         || is_after_initial_quote(context, left_index)
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::SP {
-        return LineBreakOpportunity::Allowed;
+        return Some(LineBreakOpportunity::Allowed);
     }
     if is_unresolved_quote_boundary(context, left_index, previous, next) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::CB || next == BreakClass::CB {
-        return LineBreakOpportunity::Allowed;
+        return Some(LineBreakOpportunity::Allowed);
     }
+    None
+}
 
-    // LB20a-LB25: punctuation, letters, and numeric expressions.
+/// LB20a-LB25 punctuation, letters and numeric expressions, then LB26-LB29: Korean syllable
+/// blocks, alphabetic words, Brahmic syllables, and infix punctuation.
+fn word_and_numeric_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity> {
+    let Boundary { left, left_index, previous, next, context, .. } = *boundary;
     if is_word_initial_hyphen(context, left_index, previous, next)
         || matches!(next, BreakClass::BA | BreakClass::HH | BreakClass::HY | BreakClass::NS)
         || previous == BreakClass::BB
@@ -150,11 +191,8 @@ fn classify_boundary(
         || next == BreakClass::IN
         || is_numeric_boundary(context, left_index, previous, next)
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
-
-    // LB26-LB29: Korean syllable blocks, alphabetic words, Brahmic syllables,
-    // and infix punctuation.
     if is_hangul_boundary(previous, next)
         || (is_hangul(previous) && next == BreakClass::PO)
         || (previous == BreakClass::PR && is_hangul(next))
@@ -163,35 +201,39 @@ fn classify_boundary(
             && !(previous == BreakClass::AP && has_brahmic_start_after_first(left)))
         || (previous == BreakClass::IS && is_word(next))
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
+    None
+}
 
-    // LB30: retain the UAX East_Asian_Width distinction instead of using a
-    // script-range approximation for fullwidth opening and closing marks.
+/// LB30: retain the UAX `East_Asian_Width` distinction instead of using a
+/// script-range approximation for fullwidth opening and closing marks.
+fn script_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity> {
+    let Boundary { left, right, left_index, previous, next, previous_info, context, .. } =
+        *boundary;
     if is_letter_or_number(previous)
         && next == BreakClass::OP
         && !is_east_asian(context.infos[left_index + 1].code_point)
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::CP
         && is_letter_or_number(next)
         && !is_east_asian(previous_info.code_point)
     {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
     if previous == BreakClass::RI && next == BreakClass::RI {
-        return if context.regional_indicator_run[left_index].is_multiple_of(2) {
+        return Some(if context.regional_indicator_run[left_index].is_multiple_of(2) {
             LineBreakOpportunity::Allowed
         } else {
             LineBreakOpportunity::Prohibited
-        };
+        });
     }
     if is_emoji_modifier_boundary(left, right, previous, next) {
-        return LineBreakOpportunity::Prohibited;
+        return Some(LineBreakOpportunity::Prohibited);
     }
-
-    LineBreakOpportunity::Allowed
+    None
 }
 
 fn build_break_context(clusters: &[UnicodeCluster]) -> BreakContext {
