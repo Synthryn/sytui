@@ -8,7 +8,6 @@
 //
 // `covers` is text that must appear in the `check:serial` script or `ci.yml`, which is how
 // scripts/check/check-tiers.test.mjs proves a step is really part of the CI tier it claims.
-// An `advisory` step is reported but never fails its tier; each one names the task that removes it.
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -209,25 +208,19 @@ export function runTier(
       id: entry.id,
       tier: entry.tier,
       ok,
-      advisory: entry.advisory === true,
       seconds,
     });
     if (ok) continue;
-    if (entry.advisory === true) {
-      log(`check:${tier}: ${entry.id} failed (advisory, not blocking)`);
-    } else {
-      log(`check:${tier}: ${entry.id} failed`);
-      if (!keepGoing) break;
-    }
+    log(`check:${tier}: ${entry.id} failed`);
+    if (!keepGoing) break;
   }
   const table = results.map(
-    ({ id, ok, seconds, advisory }) =>
-      `${ok ? "ok  " : advisory ? "warn" : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
+    ({ id, ok, seconds }) => `${ok ? "ok  " : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
   );
   log(`check:${tier}\n${table.join("\n")}`);
   const total = results.reduce((sum, { seconds }) => sum + seconds, 0);
   log(`check:${tier}: ${total.toFixed(1)}s total`);
-  const failed = results.some(({ ok, advisory }) => !ok && !advisory);
+  const failed = results.some(({ ok }) => !ok);
   return { status: failed ? 1 : 0, results };
 }
 
@@ -236,7 +229,7 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   try {
     if (flags.includes("--list")) {
       for (const entry of tierSteps(tier)) {
-        console.log(`${entry.tier}\t${entry.id}${entry.advisory ? "\t(advisory)" : ""}`);
+        console.log(`${entry.tier}\t${entry.id}`);
       }
     } else {
       process.exitCode = runTier(tier, { keepGoing: flags.includes("--keep-going") }).status;

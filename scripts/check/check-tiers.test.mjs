@@ -8,7 +8,6 @@ import { TIER_NAMES, runTier, tierSteps } from "./check-tiers.mjs";
 const ROOT = join(import.meta.dirname, "../..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const ci = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-const BLOCKING_ID = (entry) => entry.advisory !== true;
 
 /** A spawn that fails the call at `failIndex` (argv repeats across steps) and records every call. */
 function fakeSpawn(failIndex) {
@@ -74,21 +73,16 @@ void test("each warn-only check blocks the tier it belongs to", () => {
   assert.equal(tierOf("rust-docs"), "light");
 });
 
-void test("a failing blocking step fails its tier and every tier above it", () => {
+void test("a failing step fails its tier and every tier above it", () => {
   for (const tier of TIER_NAMES) {
     const steps = tierSteps(tier);
     assert.ok(steps.length > 0);
     for (const [index, entry] of steps.entries()) {
       const { calls, spawn } = fakeSpawn(index);
       const { status, results } = runTier(tier, { ...quiet, spawn });
-      if (BLOCKING_ID(entry)) {
-        assert.equal(status, 1, `${tier}: ${entry.id} must fail the tier`);
-        assert.equal(calls.length, index + 1, `${tier}: ${entry.id} stops the run`);
-        assert.equal(results.at(-1).ok, false);
-      } else {
-        assert.equal(status, 0, `${tier}: advisory ${entry.id} must not fail the tier`);
-        assert.equal(calls.length, steps.length);
-      }
+      assert.equal(status, 1, `${tier}: ${entry.id} must fail the tier`);
+      assert.equal(calls.length, index + 1, `${tier}: ${entry.id} stops the run`);
+      assert.equal(results.at(-1).ok, false);
     }
   }
 });
@@ -103,15 +97,6 @@ void test("--keep-going runs every step and still fails", () => {
 void test("a step that cannot start fails the tier", () => {
   const { status } = runTier("light", { ...quiet, spawn: () => ({ error: new Error("ENOENT") }) });
   assert.equal(status, 1);
-});
-
-void test("no step is advisory", () => {
-  assert.deepEqual(
-    tierSteps("heavy")
-      .filter((entry) => entry.advisory === true)
-      .map(({ id }) => id),
-    [],
-  );
 });
 
 void test("--list names every step and rejects an unknown tier", () => {

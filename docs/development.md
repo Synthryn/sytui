@@ -30,9 +30,9 @@ by role under [`scripts/`](../scripts/README.md):
   `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
   a task. The steps
   are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in
-  the CI gate, that every blocking step fails its tier, and that the tiers nest. Clippy runs the
-  workspace lint set, pedantic included, with warnings denied. Only the AddressSanitizer corpus (the
-  CI runner lacks the memory for it) is advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
+  the CI gate, that every step fails its tier, and that the tiers nest. Clippy runs the
+  workspace lint set, pedantic included, with warnings denied. Timing-sensitive tests listed in
+  `scripts/check/quarantine.json` are
   outside every tier; `pnpm run test:quarantine` runs them and the nightly `Quarantine` workflow
   reports them until they are deterministic.
 - `pnpm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
