@@ -72,6 +72,8 @@ describe("native motion clock", () => {
       expect(middle).not.toBe(resting);
       expect(middle).not.toBe(end);
       expect(end).not.toBe(resting);
+      await user.advanceTime(300);
+      expect(sample()).toBeNull();
     });
   });
 
