@@ -100,6 +100,7 @@ function ownMessage(value: unknown): string | null {
       ? descriptor.value
       : null;
   } catch {
+    // A throwing descriptor trap means there is no readable message.
     return null;
   }
 }

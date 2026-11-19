@@ -131,6 +131,7 @@ function isNativeSliceCommitSubmission(value: unknown): value is NativeSliceComm
     if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
     return isNativeUint8Array(value.bytes);
   } catch {
+    // A throwing accessor means the value is not a valid submission.
     return false;
   }
 }
@@ -150,6 +151,7 @@ function isNativeSliceRecoveryEnvelope(value: NativeSliceCommitRecovery): value 
       isNativeSliceCommitSubmission(value.submission)
     );
   } catch {
+    // A throwing accessor means the value is not a recovery submission.
     return false;
   }
 }
@@ -158,6 +160,7 @@ export function isFullFrameSubmission(submission: NativeSliceCommitSubmission): 
   try {
     return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
   } catch {
+    // A throwing context getter is not a full-frame submission.
     return false;
   }
 }

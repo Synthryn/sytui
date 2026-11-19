@@ -231,6 +231,7 @@ function nativeSshColorProofMatches(
       graphics.resizeGeneration === observation.resizeGeneration
     );
   } catch {
+    // Unreadable graphics evidence cannot match the witness; fail closed.
     return false;
   }
 }

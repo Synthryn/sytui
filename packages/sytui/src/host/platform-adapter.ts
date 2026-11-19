@@ -389,6 +389,7 @@ export function readStreamDimensions(value: unknown): TerminalDimensions | null 
     if (!isPositiveDimension(columns) || !isPositiveDimension(rows)) return null;
     return Object.freeze({ columns, rows });
   } catch {
+    // A throwing getter means the size is unreadable.
     return null;
   }
 }

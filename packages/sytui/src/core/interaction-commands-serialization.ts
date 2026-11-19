@@ -221,6 +221,7 @@ export function captureCommandDefinition(
       }),
     );
   } catch {
+    // A throwing accessor makes the command unserializable.
     return invalidCommandSnapshot();
   }
 }

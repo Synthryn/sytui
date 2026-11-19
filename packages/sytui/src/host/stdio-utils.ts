@@ -168,6 +168,7 @@ export function streamIsTTY(stream: StdioInputStream | StdioOutputStream): boole
   try {
     return stream.isTTY === true;
   } catch {
+    // A throwing getter on a hostile stream counts as not a TTY.
     return false;
   }
 }
@@ -176,6 +177,7 @@ export function streamIsRaw(stream: StdioInputStream): boolean {
   try {
     return stream.isRaw === true;
   } catch {
+    // A throwing getter on a hostile stream counts as not raw.
     return false;
   }
 }

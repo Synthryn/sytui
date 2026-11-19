@@ -63,6 +63,7 @@ export class SytuiAppError extends Error implements SytuiError {
         rawRemedy = optionsOrCode.remedy;
         rawCause = optionsOrCode.cause;
       } catch {
+        // Throwing accessors make the options unreadable; fall through to the defaults.
         code = undefined;
         rawMessage = undefined;
         rawRemedy = undefined;
@@ -213,6 +214,7 @@ function sanitizeCause(value: unknown, fallback: string): string {
       return sanitizeDiagnostic(value.message, fallback);
     }
   } catch {
+    // A hostile error whose message throws is reported with the fallback text.
     return fallback;
   }
   return fallback;

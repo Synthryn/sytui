@@ -187,6 +187,7 @@ export class NativeRecoveryFence<TReason> {
         retainedGraphBytes,
       });
     } catch {
+      // A submission that cannot be snapshotted within bounds is rejected rather than queued.
       return false;
     }
     this.#queuedSubmissions.push(queued);
@@ -239,6 +240,7 @@ export class NativeRecoveryFence<TReason> {
       this.#inputGroups.add(group);
       this.#inputAdmissionCount += snapshot.batch.events.length;
     } catch {
+      // An input group that cannot be snapshotted within bounds is rejected rather than queued.
       return false;
     }
     this.#markInputsPending();
@@ -291,6 +293,7 @@ export class NativeRecoveryFence<TReason> {
       }
       this.#inputAdmissionCount += snapshot.records.length;
     } catch {
+      // Input records that cannot be snapshotted within bounds are rejected rather than queued.
       return false;
     }
     this.#markInputsPending();

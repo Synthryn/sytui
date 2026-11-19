@@ -303,6 +303,7 @@ function isHeadlessProvenance(value: unknown): boolean {
   try {
     return Reflect.get(value, "headless") === true;
   } catch {
+    // A throwing getter means the value is not headless provenance.
     return false;
   }
 }
@@ -569,6 +570,7 @@ function sessionRenderDimensions(
     }
     return Object.freeze({ columns, rows });
   } catch {
+    // A throwing getter means the size is unreadable.
     return null;
   }
 }

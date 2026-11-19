@@ -51,6 +51,7 @@ export function isAbortSignal(value: unknown): value is AbortSignal {
       typeof candidate.removeEventListener === "function"
     );
   } catch {
+    // A throwing accessor means the value is not an AbortSignal.
     return false;
   }
 }
@@ -61,6 +62,7 @@ export function isPromiseLike<Value = unknown>(value: unknown): value is Promise
   try {
     return typeof Reflect.get(value, "then") === "function";
   } catch {
+    // A throwing `then` getter means the value is not thenable.
     return false;
   }
 }

@@ -81,6 +81,7 @@ export function validatePublicClipboardCapability(
       route,
     };
   } catch {
+    // A throwing accessor means the clipboard adapter is not usable.
     return null;
   }
 }
@@ -164,6 +165,7 @@ function validateClipboardResult<Value>(
       ? null
       : Object.freeze({ ok: false as const, error: validatedError });
   } catch {
+    // A throwing accessor means there is no readable public error.
     return null;
   }
 }

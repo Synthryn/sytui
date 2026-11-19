@@ -82,6 +82,7 @@ function ownCallableMethod(
     const candidate: unknown = descriptor.value;
     return isCallable(candidate) ? candidate : undefined;
   } catch {
+    // A throwing descriptor trap means there is no usable method.
     return undefined;
   }
 }

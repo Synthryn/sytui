@@ -62,6 +62,7 @@ export function readEditorTimeout(value: unknown): SytuiAdapterResult<number> {
     }
     return success(value);
   } catch {
+    // Hostile or non-numeric input; the typed failure below carries the remedy.
     return adapterFailure(
       "SYTUI_EDITOR_TIMEOUT_INVALID",
       "sytui external editor timeout is invalid",
@@ -86,6 +87,7 @@ export function readEditorHandoffOptions(
       Object.freeze({ ...(signal === undefined ? {} : { signal }), timeoutMs: timeout.value }),
     );
   } catch {
+    // A throwing accessor means the options object is malformed.
     return malformed("editor handoff options");
   }
 }
@@ -153,6 +155,7 @@ export function readAbortSignalOption(
     if (signal !== undefined && !isAbortSignal(signal)) return malformed(`${subject} signal`);
     return success(signal);
   } catch {
+    // A throwing accessor means the options object is malformed.
     return malformed(subject);
   }
 }
@@ -183,6 +186,7 @@ export function readEditorRequest(value: unknown): SytuiAdapterResult<SytuiExter
       }),
     );
   } catch {
+    // A throwing accessor or getter means the request is malformed.
     return invalidEditorRequest();
   }
 }
@@ -220,6 +224,7 @@ function readEditorCompletion(
     });
     return success(completion);
   } catch {
+    // A throwing accessor means the completion is malformed.
     return malformed("editor completion");
   }
 }

@@ -213,6 +213,7 @@ export function cutTextInput(
   try {
     accepted = writer(context.snapshot.selectedText) === true;
   } catch {
+    // A throwing host writer is reported as invalid input; its error is host-controlled.
     return failure(
       invalidInput("input.cut", "clipboard writer threw", "a non-throwing clipboard writer"),
     );

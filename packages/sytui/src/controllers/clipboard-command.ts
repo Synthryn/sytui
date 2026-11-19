@@ -191,6 +191,7 @@ async function invokeClipboard<Value>(
   try {
     deadline = validateTimeout(timeoutMs);
   } catch {
+    // A non-numeric or out-of-range timeout is invalid input; the failure below names the allowed range.
     return clipboardFailure(
       "clipboard-invalid-input",
       operationName,
@@ -282,6 +283,7 @@ function createSafeCancellation<Value>(
   try {
     return success(createCancellation(signal, timeoutMs, operation, controller, state));
   } catch {
+    // A non-subscribable signal is invalid input; the failure below reports it.
     controller.abort();
     return clipboardFailure(
       "clipboard-invalid-input",

@@ -117,6 +117,7 @@ function declaredModalBoundary(
       const target = targets.get(hinted.toString(10)) ?? dispatcher.getTarget(hinted);
       return target?.layer === "modal" ? hinted : null;
     } catch {
+      // A malformed modal scope hint authorizes no target.
       return null;
     }
   }

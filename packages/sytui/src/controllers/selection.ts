@@ -200,6 +200,7 @@ export class TabsController extends SelectionController {
     try {
       normalized = validateItems(items);
     } catch {
+      // Invalid items are validated and reported by the base implementation.
       return super.setItems(items);
     }
     const activeId = retainedActiveId(

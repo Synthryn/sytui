@@ -112,6 +112,7 @@ export function createSytuiFailureDiagnostic(
       remedy,
     });
   } catch {
+    // A hostile error that throws while being read yields no diagnostic.
     return null;
   }
 }
@@ -128,6 +129,7 @@ function readPublicError(value: unknown): SytuiError | null {
     });
     return isSytuiError(snapshot) ? snapshot : null;
   } catch {
+    // A hostile error that throws while being read yields no public snapshot.
     return null;
   }
 }
@@ -156,6 +158,7 @@ function componentName(value: unknown): string | null {
     if (typeof value === "string") return safeIdentifier(value);
     return null;
   } catch {
+    // A throwing name getter yields no label.
     return null;
   }
 }
@@ -170,6 +173,7 @@ function componentAncestry(value: readonly unknown[] | undefined): readonly stri
       if (label !== null) labels.push(label);
     }
   } catch {
+    // A throwing ancestry accessor yields no labels.
     return Object.freeze([]);
   }
   return Object.freeze(labels);
@@ -252,6 +256,7 @@ export function isSytuiFailureDiagnostic(value: unknown): value is SytuiFailureD
       TEXT_ENCODER.encode(JSON.stringify(value)).byteLength <= MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES
     );
   } catch {
+    // An unreadable or unserializable diagnostic is not a valid diagnostic.
     return false;
   }
 }

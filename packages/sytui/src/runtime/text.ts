@@ -41,6 +41,7 @@ export function safeErrorName(cause: unknown): string {
     try {
       descriptor = Object.getOwnPropertyDescriptor(current, "name");
     } catch {
+      // A throwing descriptor trap yields the generic name.
       return "Error";
     }
     if (descriptor !== undefined) {
@@ -52,6 +53,7 @@ export function safeErrorName(cause: unknown): string {
     try {
       current = Reflect.getPrototypeOf(current);
     } catch {
+      // A throwing prototype trap yields the generic name.
       return "Error";
     }
   }

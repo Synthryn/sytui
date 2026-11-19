@@ -135,6 +135,7 @@ function readClosedArray(value: unknown, maximumLength: number): readonly unknow
     }
     return Object.freeze(entries);
   } catch {
+    // A throwing accessor means the entries are unreadable.
     return null;
   }
 }

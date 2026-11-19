@@ -377,6 +377,7 @@ function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
       OBJECT_PROTOTYPE_IS_PROTOTYPE_OF(value, UINT8_ARRAY_PROTOTYPE)
     );
   } catch {
+    // A throwing intrinsic read means the value is not a genuine Uint8Array.
     return false;
   }
 }
@@ -387,6 +388,7 @@ function intrinsicByteLength(value: Uint8Array): number | null {
     const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
     return typeof byteLength === "number" && NUMBER_IS_SAFE_INTEGER(byteLength) ? byteLength : null;
   } catch {
+    // A throwing intrinsic getter means the length is unreadable.
     return null;
   }
 }
@@ -398,6 +400,7 @@ function isPlainRecord(value: unknown): value is object {
     const prototype = REFLECT_GET_PROTOTYPE_OF(value);
     return prototype === OBJECT_PROTOTYPE || prototype === null;
   } catch {
+    // A throwing prototype read means the value is not plain data.
     return false;
   }
 }
@@ -435,6 +438,7 @@ function hasExactDataKeys(
     }
     return true;
   } catch {
+    // A throwing descriptor trap means the value is not a plain data object.
     return false;
   }
 }
@@ -452,6 +456,7 @@ function readDataProperty(value: object, key: string): unknown {
     }
     return descriptor.value;
   } catch {
+    // A throwing descriptor trap means the property is not a readable data property.
     return MISSING_DATA_PROPERTY;
   }
 }

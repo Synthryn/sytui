@@ -455,6 +455,7 @@ function inputRecordsMatchAttestation(
         bytes.toString("utf8") === `${descriptor.sha256}  ${descriptor.path}\n`
       );
     } catch {
+      // Any read failure means the checksum sidecar does not verify; fail closed.
       return false;
     }
   };

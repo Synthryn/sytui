@@ -45,6 +45,7 @@ export function takeNativeFacadeFailureRejection(
   try {
     rejection = getRejection();
   } catch {
+    // An unreadable rejection hook means there is nothing to settle.
     return null;
   }
   try {
@@ -74,6 +75,7 @@ function isNativeCommitAdmissionObserverError(value: unknown): boolean {
   try {
     return "name" in value && value.name === "NativeCommitAdmissionObserverError";
   } catch {
+    // A throwing name getter is not the observer error.
     return false;
   }
 }

@@ -29,6 +29,7 @@ export function isNativeCommitAdmissionError(value: unknown): value is NativeCom
   try {
     return value instanceof NativeCommitAdmissionError;
   } catch {
+    // A hostile proxy trap that throws is not an admission error.
     return false;
   }
 }
@@ -527,6 +528,7 @@ function isFullFrameSubmission(submission: NativeCommitSubmission | Uint8Array):
   try {
     return !isNativeUint8Array(submission) && submission.context?.fullFrame === true;
   } catch {
+    // A throwing context getter is not a full-frame submission.
     return false;
   }
 }

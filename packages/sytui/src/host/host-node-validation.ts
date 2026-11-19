@@ -664,6 +664,7 @@ function readClosedArray(value: unknown, maximumLength: number): ClosedArrayRead
     }
     return Object.freeze({ kind: "accepted", values: Object.freeze(values) });
   } catch {
+    // A throwing accessor or trap marks the input invalid.
     return Object.freeze({ kind: "invalid" });
   }
 }

@@ -76,6 +76,7 @@ function unwrapSingleSourceCleanup(value: unknown): unknown {
     }
     return value.errors[0];
   } catch {
+    // An unreadable aggregate is reported as is.
     return value;
   }
 }

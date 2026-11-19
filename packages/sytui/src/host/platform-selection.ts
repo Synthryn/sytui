@@ -355,6 +355,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
       conptyBuild: properties.get("conptyBuild"),
     };
   } catch {
+    // A throwing accessor makes the selection unreadable.
     return null;
   }
 }
@@ -440,6 +441,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     }
     return Object.freeze(parsed);
   } catch {
+    // A throwing accessor makes the capabilities unreadable.
     return null;
   }
 }

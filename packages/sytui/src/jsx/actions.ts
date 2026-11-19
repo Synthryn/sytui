@@ -699,6 +699,7 @@ function describeCause(cause: unknown): string {
       return sanitizeSytuiReceiptText(cause.stack ?? cause.message, 65_536);
     }
   } catch {
+    // A throwing stack getter on a hostile error is reported as unreadable.
     return "<unreadable error>";
   }
   return `<${safeErrorName(cause)}>`;

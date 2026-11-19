@@ -35,6 +35,7 @@ export function readEnvironmentValue(key: string): unknown {
     const descriptor = Object.getOwnPropertyDescriptor(process.env, key);
     return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
   } catch {
+    // A hostile environment object that throws is treated as an unset key.
     return undefined;
   }
 }

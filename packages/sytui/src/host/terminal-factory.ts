@@ -183,6 +183,7 @@ function hasRawMode(input: StdioInputStream): boolean {
   try {
     return typeof input.setRawMode === "function";
   } catch {
+    // A throwing getter on a hostile stream means raw mode is unavailable.
     return false;
   }
 }
@@ -269,6 +270,7 @@ function resolveHostEnvironment(
         : { term: configuredTerm ?? ambient.term }),
     });
   } catch {
+    // Unreadable environment options fall back to the conservative environment.
     return conservativeHostEnvironment(ambient);
   }
 }
@@ -410,6 +412,7 @@ function readRouteHint(value: unknown): PlatformRouteHint | undefined {
       descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : undefined;
     return isPlatformRouteHint(route) ? route : undefined;
   } catch {
+    // A throwing descriptor trap means there is no route hint.
     return undefined;
   }
 }

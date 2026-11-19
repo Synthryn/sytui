@@ -458,6 +458,7 @@ function isValidContext(
     if (typeof context.userGesture !== "boolean") return false;
     return context.route === null || isRouteIdentity(context.route);
   } catch {
+    // A throwing accessor makes the context invalid.
     return false;
   }
 }
@@ -476,6 +477,7 @@ function isRouteIdentity(value: unknown): value is RouteClipboardIdentity {
       BigInt(routeGeneration) <= UINT64_MAX
     );
   } catch {
+    // A non-numeric generation is not a valid route identity.
     return false;
   }
 }

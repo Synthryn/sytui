@@ -58,6 +58,7 @@ export async function runSytuiTransaction<Value>(
     rollback = options.rollback;
     externalSignal = options.signal;
   } catch {
+    // A throwing accessor makes the options unreadable; fail with the typed result.
     return adapterFailure(
       "SYTUI_TRANSACTION_INPUT_INVALID",
       "sytui transaction options are unreadable",

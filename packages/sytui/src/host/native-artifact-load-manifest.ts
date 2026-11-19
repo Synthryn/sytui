@@ -22,6 +22,7 @@ export function nativeFileFingerprint(path: string, optional = false): string | 
       .map(String)
       .join(":");
   } catch {
+    // An unreadable artifact has no fingerprint; the loader treats null as "do not trust".
     return null;
   }
 }
@@ -61,6 +62,7 @@ function nativeBindingAdmissionFingerprints(
           .join(":"),
       );
     } catch {
+      // An unreadable artifact leaves the manifest without fingerprints; the loader re-verifies.
       return { fingerprints: null, symlinkPath: null };
     }
   }

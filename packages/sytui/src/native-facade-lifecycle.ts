@@ -359,6 +359,7 @@ function containsFailureValue(value: unknown, target: unknown, seen: Set<object>
     }
     return "cause" in value && containsFailureValue(value.cause, target, seen);
   } catch {
+    // An unreadable error graph does not contain the target.
     return false;
   }
 }

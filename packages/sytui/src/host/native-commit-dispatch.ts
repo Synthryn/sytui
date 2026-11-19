@@ -20,6 +20,7 @@ export function isNativePreAdmissionDesyncRejection(
   try {
     return error.message === NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
   } catch {
+    // A throwing message getter on a hostile error is not the desync rejection.
     return false;
   }
 }

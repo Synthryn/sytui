@@ -48,6 +48,7 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
     const prototype = Reflect.getPrototypeOf(value);
     return prototype === Object.prototype || prototype === null;
   } catch {
+    // A throwing prototype trap means the value is not a plain record.
     return false;
   }
 }
@@ -99,6 +100,7 @@ export function safeTokenFactory(factory: () => string): unknown {
   try {
     return factory();
   } catch {
+    // A throwing factory is a documented signal to fall back to the generated token.
     return undefined;
   }
 }
@@ -154,6 +156,7 @@ export function normalizeApprovalRequest(
       }),
     );
   } catch {
+    // A throwing accessor makes the request malformed.
     return malformedApprovalRequest();
   }
 }

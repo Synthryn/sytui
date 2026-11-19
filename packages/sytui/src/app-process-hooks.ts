@@ -82,6 +82,7 @@ function isOwnedProcessHooks(value: SytuiProcessHooks): value is SytuiOwnedProce
       typeof value.rethrow === "function"
     );
   } catch {
+    // A hostile hooks object that throws on read is not a valid hooks object.
     return false;
   }
 }

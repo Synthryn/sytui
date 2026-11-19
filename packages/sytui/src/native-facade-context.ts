@@ -175,6 +175,7 @@ function compareNativeTransactions(left: string, right: string): -1 | 0 | 1 | nu
     const rightValue = BigInt(right);
     return leftValue === rightValue ? 0 : leftValue > rightValue ? 1 : -1;
   } catch {
+    // A non-numeric transaction id has no ordering.
     return null;
   }
 }

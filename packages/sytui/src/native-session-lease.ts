@@ -18,6 +18,7 @@ function isSessionDisposed(session: Pick<NativeSessionHandle, "isDisposed"> | nu
   try {
     return session.isDisposed();
   } catch {
+    // An unreadable session state is treated as not disposed so teardown still runs.
     return false;
   }
 }
@@ -147,6 +148,7 @@ export function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | n
   try {
     return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
   } catch {
+    // An unreadable status is "not confirmed".
     return false;
   }
 }

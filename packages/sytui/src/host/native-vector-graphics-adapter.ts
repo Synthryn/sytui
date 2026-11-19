@@ -87,6 +87,7 @@ function nativePropertyDescriptor(
     }
     return { kind: "absent" };
   } catch {
+    // A throwing trap is reported as an invalid lookup so the caller rejects the adapter.
     return { kind: "invalid" };
   }
 }
@@ -171,6 +172,7 @@ function exactDataRecord(value: unknown, expected: readonly string[]): value is 
       })
     );
   } catch {
+    // A throwing descriptor trap means the value lacks the expected data fields.
     return false;
   }
 }
@@ -180,6 +182,7 @@ function ownValue(value: object, key: string): unknown {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
   } catch {
+    // A throwing descriptor trap means the field is absent.
     return undefined;
   }
 }

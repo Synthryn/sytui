@@ -282,6 +282,7 @@ export class DocumentEditorInputController {
     try {
       if (writer(copied.value) !== true) return success(this.#snapshot);
     } catch {
+      // A throwing host writer is reported as invalid input; its error is host-controlled.
       return failure(
         documentError(
           "invalid-input",

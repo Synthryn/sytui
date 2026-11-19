@@ -352,6 +352,7 @@ function adaptSerializedPublicError(value: unknown): SytuiAppError | null {
     if (origin !== undefined) CELL_OPACITY_NATIVE_ORIGINS.set(adapted, origin);
     return adapted;
   } catch {
+    // A hostile error that throws while being read cannot be adapted; the caller treats null as "not adaptable".
     return null;
   }
 }
@@ -400,6 +401,7 @@ function isTrustedTerminalAppError(value: unknown): value is TerminalAppError {
     // caller cannot promote a structural lookalike into a trusted summary.
     return isOwnedTerminalAppError(value);
   } catch {
+    // A hostile proxy that throws is not a trusted app error.
     return false;
   }
 }
@@ -408,6 +410,7 @@ function isTrustedNativeLoaderError(value: unknown): value is NativeLoaderError 
   try {
     return isOwnedNativeLoaderError(value);
   } catch {
+    // A hostile proxy that throws is not a trusted loader error.
     return false;
   }
 }
@@ -420,6 +423,7 @@ export function isAggregateError(value: unknown): value is AggregateError {
   try {
     return value instanceof AggregateError;
   } catch {
+    // A hostile proxy trap that throws is not an AggregateError.
     return false;
   }
 }
@@ -443,11 +447,13 @@ function readAggregateMembers(
       try {
         values.push(errors[index]);
       } catch {
+        // A throwing element getter ends the read; the partial values are reported as invalid.
         return { values: Object.freeze(values), total: length, valid: false };
       }
     }
     return Object.freeze({ values: Object.freeze(values), total: length, valid: true });
   } catch {
+    // A throwing `errors` accessor yields an empty, invalid member list.
     return { values: [], total: 0, valid: false };
   }
 }
@@ -458,6 +464,7 @@ function readOwnString(value: object, key: string): string | null {
     if (descriptor === undefined || !("value" in descriptor)) return null;
     return typeof descriptor.value === "string" ? descriptor.value : null;
   } catch {
+    // A throwing descriptor trap means there is no readable own string.
     return null;
   }
 }

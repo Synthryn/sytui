@@ -74,6 +74,7 @@ export function normalizeRoute(route: unknown): ClipboardRoute | null {
     if (BigInt(routeGeneration) > UINT64_MAX) return null;
     return Object.freeze({ routeId, routeGeneration });
   } catch {
+    // A non-numeric route generation is not a valid route identity.
     return null;
   }
 }
@@ -160,6 +161,7 @@ export function normalizeOperationOptions(
       }),
     );
   } catch {
+    // A throwing accessor makes the options malformed; the failure below reports it.
     return clipboardFailure(
       "clipboard-invalid-input",
       operation,
@@ -177,6 +179,7 @@ export function readSignalState(
   try {
     return success(signal?.aborted === true);
   } catch {
+    // A throwing `aborted` getter makes the signal malformed; the failure below reports it.
     return clipboardFailure(
       "clipboard-invalid-input",
       operation,
@@ -248,6 +251,7 @@ function isPlainDataRecord(value: unknown): value is Record<string, unknown> {
       Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null
     );
   } catch {
+    // A throwing prototype trap means the value is not plain data.
     return false;
   }
 }

@@ -103,6 +103,7 @@ function pendingCommitIndex(
       return pendingCommitQueue.length === 0 ? -1 : 0;
     return pendingCommitQueue.findIndex((pending) => matchesPendingCommit(pending, submission));
   } catch {
+    // An unreadable submission matches no pending commit.
     return -1;
   }
 }
@@ -173,6 +174,7 @@ function isAbortedRootSubmission(
       abortedRootEpochs?.has(submission.context.rootEpoch) === true
     );
   } catch {
+    // An unreadable submission is not from an aborted root epoch.
     return false;
   }
 }

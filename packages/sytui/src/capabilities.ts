@@ -115,6 +115,7 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
       boundWitness = witness;
       return true;
     } catch {
+      // A throwing witness binder cannot prove image support; fail closed.
       boundWitness = null;
       return false;
     }
@@ -155,6 +156,7 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
         evidence.epoch === witness.epoch;
       return imageCapabilityRecord(witness, supported);
     } catch {
+      // Unreadable evidence cannot prove image support; fail closed.
       return imageCapabilityRecord(witness, false);
     }
   };
