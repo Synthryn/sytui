@@ -74,6 +74,15 @@ fn lower_one(
     vars: &mut Vars<'_>,
     declaration: &Declaration<'_>,
 ) -> Result<super::props::Fields, Fail> {
+    // An image needs the graphics protocol; the tokenizer has no unquoted `url(...)` form.
+    if declaration.property.eq_ignore_ascii_case("background-image")
+        && declaration.value.to_ascii_lowercase().contains("url(")
+    {
+        return Err(Fail {
+            reason: Reason::RouteLimited,
+            detail: "background-image: url() needs the graphics protocol".to_owned(),
+        });
+    }
     let tokens = vars.substitute(tokenize(declaration.value)?)?;
     if let [Tok::Ident(word)] = tokens.as_slice()
         && CSS_WIDE.contains(&word.as_str())

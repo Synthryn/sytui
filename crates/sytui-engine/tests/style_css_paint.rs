@@ -643,6 +643,9 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
         );
     }
     assert_eq!(lower(&[("isolation", "isolate")]).diagnostics.len(), 0);
+    let set = lower(&[("background-image", "url(/x.png)")]);
+    assert!(set.declarations.is_empty());
+    assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited);
     // `allow-discrete` is not executed, so it is reported; the initial `normal` is not.
     let set = lower(&[("transition-behavior", "allow-discrete")]);
     assert!(set.declarations.is_empty());

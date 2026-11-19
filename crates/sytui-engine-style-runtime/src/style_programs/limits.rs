@@ -107,6 +107,16 @@ const TRANSITION_BEHAVIOR: Limit = dropped(limit(
     "ENGINE",
     "transition-behavior is accepted and dropped: a discrete property switches at once on both routes",
 ));
+const IMAGE_BACKGROUND: Limit = dropped(limit(
+    "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
+    "HARD",
+    "images need the graphics protocol; use the Kitty route or an Image with a cell fallback",
+));
+const NO_TERMINAL_FEATURE: Limit = dropped(limit(
+    "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
+    "HARD",
+    "SVG masks and print stylesheets have no counterpart in a terminal",
+));
 const CURSOR: Limit = dropped(limit(
     "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
     "ENGINE",
@@ -126,6 +136,8 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
         "mix-blend-mode" | "isolation" => &BLEND,
         "transform" | "rotate" | "transform-origin" | "perspective" => &TRANSFORM,
         "transition-behavior" => &TRANSITION_BEHAVIOR,
+        "background-image" => &IMAGE_BACKGROUND,
+        "mask-type" => &NO_TERMINAL_FEATURE,
         "cursor" => &CURSOR,
         "text-decoration-thickness" | "text-decoration-color" | "text-underline-offset" => {
             &DECORATION
@@ -164,7 +176,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 14] = [
+    const ALL: [&Limit; 16] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -179,6 +191,8 @@ mod tests {
         &DECORATION,
         &CARET_COLOR,
         &TRANSITION_BEHAVIOR,
+        &IMAGE_BACKGROUND,
+        &NO_TERMINAL_FEATURE,
     ];
 
     #[test]
@@ -206,6 +220,8 @@ mod tests {
         assert_eq!(for_property("filter"), Some(&FILTER));
         assert_eq!(for_property("float"), Some(&WEB_LAYOUT));
         assert_eq!(for_property("transition-behavior"), Some(&TRANSITION_BEHAVIOR));
+        assert_eq!(for_property("background-image"), Some(&IMAGE_BACKGROUND));
+        assert_eq!(for_property("mask-type"), Some(&NO_TERMINAL_FEATURE));
         assert_eq!(for_property("color"), None);
     }
 
