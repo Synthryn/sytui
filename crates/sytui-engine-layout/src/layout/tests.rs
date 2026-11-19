@@ -187,6 +187,36 @@ fn absolute_descendants_use_the_nearest_positioned_padding_box() {
 }
 
 #[test]
+fn absolute_child_without_insets_sits_at_its_static_parent_origin() {
+    let mut absolute = LayoutNode::new(3);
+    absolute.position = LayoutPosition::Absolute;
+    absolute.width = LayoutLength::fixed(0);
+    absolute.height = LayoutLength::fixed(0);
+
+    let mut item = LayoutNode::new(4);
+    item.width = LayoutLength::fixed(6);
+    item.height = LayoutLength::fixed(2);
+
+    let mut parent = LayoutNode::new(2);
+    parent.direction = LayoutAxis::Column;
+    parent.set_children(vec![item, absolute]);
+
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(10);
+    root.padding.left = 3;
+    root.padding.top = 4;
+    root.push_child(parent);
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
+        .expect("static parent layout should solve");
+    assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 4, width: 17, height: 2 });
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 3, y: 4, width: 6, height: 2 });
+    assert_eq!(result.placements[3].rect, LayoutRect { x: 3, y: 4, width: 0, height: 0 });
+}
+
+#[test]
 fn intrinsic_cache_index_preserves_lru_and_invalidation() {
     let limits = IntrinsicMeasurementLimits::new(2, 8, 8, 8).expect("cache limits");
     let mut cache = IntrinsicMeasurementCache::with_limits(limits).expect("cache");

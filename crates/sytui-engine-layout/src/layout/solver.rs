@@ -723,6 +723,27 @@ impl LayoutTree {
         self.run(node, available, cache)
     }
 
+    /// Where the runtime parent of an absolutely positioned node sits inside the node's containing
+    /// block. The runtime places such a node relative to its containing block's border box, which is
+    /// the parent's only when the parent is positioned.
+    fn containing_block_offset(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+        let mut offset = Point::ZERO;
+        if Self::runtime(self.tree.style(node))?.position != Position::Absolute {
+            return Ok(offset);
+        }
+        let mut ancestor = self.tree.parent(node);
+        while let Some(current) = ancestor {
+            if Self::runtime(self.tree.style(current))?.position != Position::Static {
+                break;
+            }
+            let location = Self::runtime(self.tree.layout(current))?.location;
+            offset.x += location.x;
+            offset.y += location.y;
+            ancestor = self.tree.parent(current);
+        }
+        Ok(offset)
+    }
+
     /// Solved border box of a mirrored node relative to its runtime parent.
     pub(crate) fn solved(&self, id: u64) -> Result<SolvedBox, LayoutError> {
         let entry = self
@@ -730,9 +751,10 @@ impl LayoutTree {
             .get(&id)
             .ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))?;
         let layout: &Layout = Self::runtime(self.tree.layout(entry.node))?;
+        let origin = self.containing_block_offset(entry.node)?;
         Ok(SolvedBox {
-            x: cells(layout.location.x),
-            y: cells(layout.location.y),
+            x: cells(layout.location.x - origin.x),
+            y: cells(layout.location.y - origin.y),
             width: cells(layout.size.width),
             height: cells(layout.size.height),
             margin: [
