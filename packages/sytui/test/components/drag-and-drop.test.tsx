@@ -72,6 +72,22 @@ function Reorderable(props: {
   return listBox({ "aria-label": "Fruit", items: order, dragAndDropHooks });
 }
 
+/** A two-item list under two lines of text: the order line changes with the drop, as in an app's header. */
+function Headed(): ReactElement {
+  const [order, setOrder] = useState(entries(["Alpha", "Beta"]));
+  const { dragAndDropHooks } = useDragAndDrop({
+    getItems: (keys) => dataOf(keys, order),
+    onReorder: (event) => setOrder(moved(order, event.keys, event.target)),
+  });
+  return h(
+    "view",
+    { className: "flex flex-col gap-1 p-1" },
+    h("text", null, `Order ${order.map((entry) => entry.name).join("/")}`),
+    h("text", null, "Ready"),
+    listBox({ "aria-label": "Tasks", items: order, dragAndDropHooks }),
+  );
+}
+
 /** The text of the live status the drag announces with. */
 const spoken = (view: Mounted): string =>
   view
@@ -221,6 +237,21 @@ describe("drag and drop", () => {
     await view.user.keyboard("{Enter}");
     expect(names(view, "option")).toEqual(["Banana", "Apple", "Cherry", "Date", "Elderberry"]);
     expect(spoken(view)).toBe("Dropped Apple.");
+  });
+
+  it("shows every item after a keyboard drop: the live status sits at the list's origin, not past its end", async () => {
+    const view = await mount(h(Headed), { columns: 20, rows: 12, painted: true });
+    await view.user.keyboard(FOCUS_FIRST);
+    await view.user.keyboard("{Enter}");
+    await view.user.keyboard("{ArrowDown}");
+    await view.user.keyboard("{Enter}");
+    expect(
+      view
+        .frame()
+        .split("\n")
+        .slice(-2)
+        .map((line) => line.trim()),
+    ).toEqual(["Beta", "Alpha"]);
   });
 
   it("Escape cancels a keyboard drag", async () => {
