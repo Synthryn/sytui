@@ -497,6 +497,7 @@ mod tests {
     use std::io::Read;
     use std::time::{Duration, Instant};
 
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
     use rustix::fs::{Mode, OFlags, fcntl_setfl, open};
     use rustix::io::Errno;
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
@@ -517,15 +518,25 @@ mod tests {
             open(&slave_name, OFlags::RDWR | OFlags::NOCTTY | OFlags::NONBLOCK, Mode::empty())?;
         fcntl_setfl(&master, OFlags::NONBLOCK)?;
 
-        let chunk = [b'x'; 4096];
+        // Linux moves queued pty output to the reader side asynchronously, so one EAGAIN does
+        // not mean the queue stays full: keep writing until the slave stays unwritable for a
+        // while, down to single bytes so no room is left for the control sequence.
         let mut filled = 0_usize;
-        loop {
-            match rustix::io::write(&slave, &chunk) {
-                Ok(count) => filled += count,
-                Err(Errno::AGAIN) => break,
-                Err(error) => return Err(error.into()),
+        for chunk in [&[b'x'; 4096][..], b"x"] {
+            loop {
+                match rustix::io::write(&slave, chunk) {
+                    Ok(count) => filled += count,
+                    Err(Errno::AGAIN) => {
+                        let mut descriptors = [PollFd::new(&slave, PollFlags::OUT)];
+                        let quiet = Timespec { tv_sec: 0, tv_nsec: 200_000_000 };
+                        if poll(&mut descriptors, Some(&quiet))? == 0 {
+                            break;
+                        }
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+                assert!(filled < 16 * 1024 * 1024, "the terminal output queue never filled");
             }
-            assert!(filled < 16 * 1024 * 1024, "the terminal output queue never filled");
         }
 
         let started = Instant::now();
