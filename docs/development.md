@@ -31,10 +31,9 @@ by role under [`scripts/`](../scripts/README.md):
   a task. The steps
   are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in
   the CI gate, that every step fails its tier, and that the tiers nest. Clippy runs the
-  workspace lint set, pedantic included, with warnings denied. Timing-sensitive tests listed in
-  `scripts/check/quarantine.json` are
-  outside every tier; `pnpm run test:quarantine` runs them and the nightly `Quarantine` workflow
-  reports them until they are deterministic.
+  workspace lint set, pedantic included, with warnings denied. No list exempts a test from
+  the tiers: fix a timing-sensitive test with an injected clock or deadline polling on observable
+  output instead of quarantining it.
 - `pnpm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
   relative link and heading anchor, and runs `zensical build --strict` (install Zensical with
   `uv tool install zensical`). `pnpm run docs:reference:check` verifies that the environment-variable
