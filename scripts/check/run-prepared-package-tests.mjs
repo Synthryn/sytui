@@ -19,10 +19,27 @@ function runPnpm(args, cwd, env = process.env) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+/**
+ * The `pnpm` commands a root script chains with `&&`. Running them from here, rather than through
+ * `pnpm run <script>`, drops one pnpm process tree (about 25 tasks) that would otherwise stay alive
+ * above the test runner inside a container with a tight process limit.
+ */
+function rootScriptCommands(root, script) {
+  const { scripts } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+  const body = scripts?.[script];
+  if (typeof body !== "string") throw new Error(`root script ${script} is missing`);
+  return body.split(" && ").map((command) => {
+    const [program, ...args] = command.split(" ");
+    if (program !== "pnpm") throw new Error(`root script ${script} may only chain pnpm commands`);
+    return args;
+  });
+}
+
 /** Verifies prepared outputs before and after the root test script runs. */
 export function runRootTests(script = "test", { root = ROOT, run = runPnpm } = {}) {
   assertPreparedOutputs(root);
-  run(["run", script], root, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
+  const env = { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" };
+  for (const args of rootScriptCommands(root, script)) run(args, root, env);
   assertPreparedOutputs(root);
 }
 

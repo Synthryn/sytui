@@ -540,20 +540,31 @@ void test("a first build in a fresh checkout copies the package notices before f
 void test("root prepared tests verify package identity before and after the assertions", () => {
   const root = fixture();
   try {
-    let runs = 0;
+    write(
+      root,
+      "package.json",
+      '{"scripts":{"test":"pnpm run first && pnpm --filter=demo run --if-present second","other":"node x.js"}}\n',
+    );
+    const runs = [];
     assert.throws(
-      () => runRootTests("test", { root, run: () => (runs += 1) }),
+      () => runRootTests("test", { root, run: (args) => runs.push(args) }),
       /prepared output marker is missing/u,
     );
-    assert.equal(runs, 0);
+    assert.deepEqual(runs, []);
 
     buildAndRecordPackages({
       root,
       execute: (plan) => emitFixtureOutputs(root, plan),
       stage: () => {},
     });
-    runRootTests("test", { root, run: () => (runs += 1) });
-    assert.equal(runs, 1);
+    runRootTests("test", { root, run: (args) => runs.push(args) });
+    // Each chained command runs directly: no `pnpm run test` process stays above them.
+    assert.deepEqual(runs, [
+      ["run", "first"],
+      ["--filter=demo", "run", "--if-present", "second"],
+    ]);
+    assert.throws(() => runRootTests("other", { root, run: () => undefined }), /only chain pnpm/u);
+    assert.throws(() => runRootTests("absent", { root, run: () => undefined }), /is missing/u);
 
     assert.throws(
       () =>
