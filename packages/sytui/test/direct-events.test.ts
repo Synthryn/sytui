@@ -316,6 +316,29 @@ describe("direct hover and focus", () => {
     fixture.events.syncFocus();
     expect(log).toEqual(["a:blur", "b:focus", "b:blur"]);
   });
+
+  it("keeps a focus move made ahead of a commit that still shows the old focus", () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    const ref = createRef<DirectHandle>();
+    const watched = (id: string) => ({
+      id,
+      onPress: () => undefined,
+      onFocus: trace(log, `${id}:focus`),
+      onBlur: trace(log, `${id}:blur`),
+    });
+    fixture.render(h("view", null, h("view", watched("a"))));
+    fixture.root.render(
+      h("view", null, h("view", watched("a")), h("view", { ...watched("b"), ref })),
+    );
+    const created = defined(fixture.root.take(), "the commit that creates b").handles;
+    // The host refuses the request until a publication lists b: the frame that creates it still shows a.
+    ref.current?.focus();
+    fixture.events.focusAhead(defined(created.get("b"), "b").node);
+    log.length = 0;
+    fixture.events.syncFocus();
+    expect(log).toEqual([]);
+  });
 });
 
 describe("direct interaction snapshot", () => {

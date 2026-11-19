@@ -291,6 +291,8 @@ class Events implements DirectInputHooks {
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   #focused: bigint | null;
+  /** The node a publication is about to focus, until a commit settles it. */
+  #ahead: bigint | null = null;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
@@ -464,14 +466,23 @@ class Events implements DirectInputHooks {
     this.#onStyleNodes?.();
   }
 
-  syncFocus = (): void => this.#moveFocus(this.#graph.focusedNode());
+  syncFocus = (): void => {
+    // A commit built before the request was made still shows the old focus; moving back would undo
+    // the move for good, since its `onFocus` already ran.
+    if (this.#ahead !== null && this.#graph.pendingFocusTarget() === this.#ahead) return;
+    this.#ahead = null;
+    this.#moveFocus(this.#graph.focusedNode());
+  };
 
   /**
    * Publication will focus `node` (the frame is styled for it): its `onFocus` runs now, so the
    * state it sets joins the first frame instead of a second one, and the publication finds the
    * move already delivered.
    */
-  focusAhead = (node: bigint): void => this.#moveFocus(node);
+  focusAhead = (node: bigint): void => {
+    this.#ahead = node;
+    this.#moveFocus(node);
+  };
 
   #moveFocus(now: bigint | null): void {
     if (now === this.#focused) return;
