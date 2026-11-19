@@ -110,6 +110,8 @@ const NOT_RAISED: Readonly<Record<string, string>> = {
   SYTUI_LIMIT_HIT_TARGET: "component behaviour, no declaration",
   SYTUI_LIMIT_HIT_OVERLAP: "component behaviour, no declaration",
   SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS: "list behaviour, no declaration",
+  SYTUI_LIMIT_ENGINE_EFFECTS:
+    "the same declarations as CELL_FILTER and CELL_BLEND, which name them",
   SYTUI_LIMIT_ENGINE_TEXT_STYLE: "the same declarations as CELL_TEXT_STYLE, which names them",
   SYTUI_LIMIT_UNKNOWN_STATE_PROBE: "a probe limit, not a class",
   SYTUI_LIMIT_UNKNOWN_CARET_EDGE: "an untested caret position, no declaration",

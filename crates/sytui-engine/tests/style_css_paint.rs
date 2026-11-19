@@ -566,7 +566,7 @@ fn gradient_rejections() {
     for (css, reason) in [
         ("repeating-conic-gradient(red, blue)", Reason::UnsupportedValue),
         ("repeating-linear-gradient(red, blue 10%)", Reason::UnsupportedValue),
-        ("url(\"a.png\")", Reason::UnsupportedValue),
+        ("url(\"a.png\")", Reason::RouteLimited),
         ("linear-gradient(red)", Reason::InvalidValue),
         ("linear-gradient(red, blue 10px)", Reason::UnsupportedValue),
         ("linear-gradient(red, 30%, blue)", Reason::UnsupportedValue),
@@ -644,11 +644,11 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     }
     assert_eq!(lower(&[("isolation", "isolate")]).diagnostics.len(), 0);
     let set = lower(&[("background-image", "url(/x.png)")]);
-    assert!(set.declarations.is_empty());
+    assert!(set.declarations.is_empty(), "dropped");
     assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited);
     // `allow-discrete` is not executed, so it is reported; the initial `normal` is not.
     let set = lower(&[("transition-behavior", "allow-discrete")]);
-    assert!(set.declarations.is_empty());
+    assert!(set.declarations.is_empty(), "dropped");
     assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited);
     assert_eq!(set.diagnostics[0].property, "transition-behavior");
     let set = lower(&[("transition-behavior", "normal")]);

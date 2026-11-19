@@ -756,6 +756,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "images need the graphics protocol; use the Kitty route or an Image with a cell fallback",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
@@ -767,6 +774,13 @@
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
     "message": "line height and letter spacing are fixed by the terminal's cell grid and change nothing",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_DESIGN_CARET_COLOR",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "the cell route keeps the terminal's own cursor colour; the Kitty route sets it while an input is focused",
     "remedy": ""
   },
   {
@@ -812,10 +826,24 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "transition-behavior is accepted and dropped: a discrete property switches at once on both routes",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
     "message": "a browser layout or scroll feature the engine does not build; the declaration is dropped",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "SVG masks and print stylesheets have no counterpart in a terminal",
     "remedy": ""
   },
   {

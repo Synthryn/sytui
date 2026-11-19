@@ -20,7 +20,14 @@ id and cause (visible with `SYTUI_LOG=warn`). A refused class keeps the code of 
 `SYTUI_STYLE_NOT_RETAINED`) and its reason leads with the id. A class that is kept but cannot show
 on a route (`text-shadow-*`, `drop-shadow-*`, `leading-*`, `tracking-*`, `fill-*`, `accent-*`) uses
 the id as its code. Production logs none of these, and `strictUtilities` still refuses the refused
-ones. Text sizes and `font-mono` raise nothing: the Kitty route draws them.
+ones. Text sizes and `font-mono` raise nothing: the Kitty route draws them. Four more classes
+stay quiet because they lose nothing a warning could name: `isolate` still forms a stacking
+context (only its blending part is lost, and `mix-blend-*` warns), `snap-mandatory` only sets
+a variable that `snap-x` and `snap-y` read and warn about, `supports-*` is a condition the engine
+evaluates, and `animate-[name_...]` plays once the app defines the keyframes. A class under a
+condition (`hover:rotate-45`) warns when its condition first holds, because the engine reads
+declarations only for programs that apply. `inert` is not a utility and gets the
+unknown-class warning.
 The [Tailwind support](tailwind-support.md) table lists, per utility, whether each route
 measured an effect.
 
