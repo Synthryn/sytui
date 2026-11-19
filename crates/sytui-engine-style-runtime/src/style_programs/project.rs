@@ -439,6 +439,11 @@ impl<'a> Projector<'a> {
     fn add_grouped(&mut self, declaration: &LoweredDeclaration) -> bool {
         let key = declaration.key;
         if key.starts_with("transition-") || key == "animation" {
+            if let LoweredValue::Text(animation) = &declaration.value
+                && !super::motion::plays_from_a_class(animation)
+            {
+                self.out.limits.push((declaration.program_id, key, &limits::CUSTOM_KEYFRAMES));
+            }
             self.out.motion.push((key, declaration.value.clone()));
             return true;
         }
@@ -527,7 +532,11 @@ impl<'a> Projector<'a> {
         let key = declaration.key;
         match &declaration.value {
             LoweredValue::Keyword(word) => self.retain_keyword(key, word),
-            LoweredValue::Text(value) => Retention::Pair(match key {
+            LoweredValue::Text(value) => {
+                if matches!(key, "translate" | "scale") {
+                    self.out.limits.push((declaration.program_id, key, &limits::CELL_TRANSFORM));
+                }
+                Retention::Pair(match key {
                 "font-family" => text(font_family(value)).map(|value| ("fontFamily", value)),
                 "aspect-ratio"
                 | "grid-template-columns"
@@ -543,7 +552,8 @@ impl<'a> Projector<'a> {
                 | "translate"
                 | "scale" => text(value).map(|retained| (key, retained)),
                 _ => None,
-            }),
+                })
+            }
             LoweredValue::Integer(value) => Retention::Pair(match key {
                 "order" | "z-index" | "line-clamp" => Some((key, PropertyValue::Integer(*value))),
                 "font-weight" => {

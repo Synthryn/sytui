@@ -43,6 +43,23 @@ enum Keyframes {
     Bounce,
 }
 
+impl Keyframes {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "spin" => Self::Spin,
+            "ping" => Self::Ping,
+            "pulse" => Self::Pulse,
+            "bounce" => Self::Bounce,
+            _ => return None,
+        })
+    }
+}
+
+/// Whether an `animation` declaration (`name|duration|...`) names a keyframe set that plays.
+pub(super) fn plays_from_a_class(animation: &str) -> bool {
+    animation.split('|').next().and_then(Keyframes::named).is_some()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Declared {
     /// CSS names; `all` matches every transitioned property.
@@ -174,13 +191,7 @@ impl Declared {
 
     fn animation(text: &str) -> Option<(Keyframes, MotionTiming)> {
         let mut parts = text.split('|');
-        let kind = match parts.next()? {
-            "spin" => Keyframes::Spin,
-            "ping" => Keyframes::Ping,
-            "pulse" => Keyframes::Pulse,
-            "bounce" => Keyframes::Bounce,
-            _ => return None,
-        };
+        let kind = Keyframes::named(parts.next()?)?;
         let duration = parts.next()?.parse().ok()?;
         let curve = easing(parts.next()?)?;
         let iterations: u32 = parts.next()?.parse().ok()?;

@@ -77,6 +77,16 @@ pub(crate) const CARET_COLOR: Limit = cell_only(limit(
     "DESIGN",
     "the cell route keeps the terminal's own cursor colour; the Kitty route sets it while an input is focused",
 ));
+pub(crate) const CELL_TRANSFORM: Limit = cell_only(limit(
+    "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+    "DESIGN",
+    "translate and scale move and resize a box by pixels; the cell route keeps the layout box, so they change nothing there, with or without a transition",
+));
+pub(crate) const CUSTOM_KEYFRAMES: Limit = limit(
+    "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
+    "ENGINE",
+    "a class plays only the animations spin, ping, pulse and bounce; any other animation name has no keyframes the style engine reads and plays nothing on either route",
+);
 const FILTER: Limit = dropped(limit(
     "SYTUI_LIMIT_CELL_FILTER",
     "HARD",
@@ -176,7 +186,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 16] = [
+    const ALL: [&Limit; 18] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -193,6 +203,8 @@ mod tests {
         &TRANSITION_BEHAVIOR,
         &IMAGE_BACKGROUND,
         &NO_TERMINAL_FEATURE,
+        &CELL_TRANSFORM,
+        &CUSTOM_KEYFRAMES,
     ];
 
     #[test]
@@ -206,11 +218,11 @@ mod tests {
 
     #[test]
     fn shadow_advice_is_for_the_cell_route_and_other_limits_apply_everywhere() {
-        for shadow in [&SHADOW_DROP, &SHADOW_TEXT] {
+        for shadow in [&SHADOW_DROP, &SHADOW_TEXT, &CELL_TRANSFORM] {
             assert!(shadow.reported_on(false), "{}", shadow.id);
             assert!(!shadow.reported_on(true), "{}", shadow.id);
         }
-        for limit in [&FILTER, &BLEND, &TRANSFORM, &FONT_SIZE_UNIT] {
+        for limit in [&FILTER, &BLEND, &TRANSFORM, &FONT_SIZE_UNIT, &CUSTOM_KEYFRAMES] {
             assert!(limit.reported_on(true) && limit.reported_on(false), "{}", limit.id);
         }
     }
