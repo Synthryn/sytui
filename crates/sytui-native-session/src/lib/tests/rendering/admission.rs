@@ -84,7 +84,11 @@ fn native_node_capacity_failure_preserves_typed_limit_and_count() {
     assert_eq!(error.code(), "SYTUI_NAPI_NODE_LIMIT_EXCEEDED");
     assert!(error.message().contains("node limit 65536 exceeded: count 65537"));
     assert_eq!(session.pending_output_handle().expect("no partial output"), 0);
-    session.dispose_handle().expect("dispose");
+    // Releasing 65,537 retained nodes can outlast the 100 ms production shutdown
+    // bound in unoptimized sanitizer builds; this test covers admission, not teardown.
+    crate::session::with_test_shutdown_timeout(crate::test_wait::WORKER_WAIT, || {
+        session.dispose_handle().expect("dispose");
+    });
 }
 
 #[test]
