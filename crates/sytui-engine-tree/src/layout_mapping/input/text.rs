@@ -192,8 +192,9 @@ pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
 
 /// CSS pixels of base text (`text-base`, and text with no size), drawn at the cell's own size.
 const BASE_FONT_PX: f32 = 16.0;
-/// Glyph growth per CSS pixel above base: `text-xl` (20px) stays 1.2x so its ink fits the row.
-const GLYPH_GROWTH_PER_PX: f32 = 0.05;
+/// Glyph growth per CSS pixel above base: `text-xl` (20px) is 1.14x, which the ink of a face
+/// fitted to the cell keeps inside the row down to a 16x33 cell; the painter caps it further.
+const GLYPH_GROWTH_PER_PX: f32 = 0.035;
 
 /// Height of the glyphs a node's text draws, in cell heights, on the pixel route. Display
 /// sizes (`text-2xl` and up) are whole cells; `text-xs` to `text-xl` stay inside one row and

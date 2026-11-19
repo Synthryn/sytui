@@ -24,7 +24,7 @@ use crate::{
     FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,
     NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
     PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason, ShapeError,
-    TextFrame, rasterize,
+    ShapedText, TextFrame, rasterize,
 };
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
@@ -96,6 +96,79 @@ impl TextFonts {
 /// Whether a glyph scale leaves text at its cell size (scales are exactly 1.0 or a computed ratio).
 fn is_unit_scale(scale: f32) -> bool {
     (scale - 1.0).abs() < f32::EPSILON
+}
+
+/// Glyphs with the tallest ascender and deepest descender of the Latin alphabet.
+const INK_PROBE: &str = "Hdgjpqy";
+/// Device pixels kept clear of a row's edges for anti-aliasing.
+const INK_ROW_MARGIN: f32 = 1.0;
+
+fn shape_text(
+    system: &mut FontSystem,
+    text: &str,
+    request: &FontRequest,
+    size: f32,
+) -> Result<ShapedText, FramePipelineError> {
+    system
+        .shape(text, request, size, &[])
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.to_string())))
+}
+
+/// A glyph drawn larger than the cell must still keep its tallest ascender and deepest
+/// descender inside the row, so `scale` is capped by the face's real ink. Returns the scale and
+/// the unscaled ink `(above, below)` the baseline, when `scale` grows the glyph.
+fn capped_growth(
+    system: &mut FontSystem,
+    atlas: &mut GlyphAtlas,
+    request: &FontRequest,
+    unscaled: f32,
+    scale: f32,
+    device_scale: f32,
+    cell_height: i64,
+) -> Result<(f32, Option<(f32, f32)>), FramePipelineError> {
+    if scale <= 1.0 {
+        return Ok((scale, None));
+    }
+    let probe = shape_text(system, INK_PROBE, request, unscaled)?;
+    let Some((above, below)) = ink_rows(atlas, &probe, device_scale) else {
+        return Ok((scale, None));
+    };
+    let room = f32::saturating_from(cell_height) - INK_ROW_MARGIN;
+    Ok((scale.min(room / (above + below)), Some((above, below))))
+}
+
+/// The alphabetic baseline of a one-cell-high line at `top`: the ink is centred when it was
+/// measured (grown glyphs), else the line box.
+fn baseline_y(
+    top: i64,
+    cell_height: i64,
+    shaped: &ShapedText,
+    ink_fit: Option<(f32, f32)>,
+    scale: f32,
+    device_scale: f32,
+) -> f32 {
+    let (top, height) = (f32::saturating_from(top), f32::saturating_from(cell_height));
+    if let Some((above, below)) = ink_fit {
+        return top + (height - (above + below) * scale) / 2.0 + above * scale;
+    }
+    top + (height - (shaped.ascent() + shaped.descent()) * device_scale) / 2.0
+        + shaped.ascent() * device_scale
+}
+
+/// Device pixels of ink `(above, below)` the baseline of `shaped`, or `None` when it draws none.
+fn ink_rows(atlas: &mut GlyphAtlas, shaped: &ShapedText, device_scale: f32) -> Option<(f32, f32)> {
+    let image = rasterize(atlas, shaped, [255; 4], device_scale)?;
+    let width = usize::try_from(image.width).ok()?;
+    let mut rows = image
+        .rgba
+        .chunks_exact(width * 4)
+        .map(|row| row.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
+    let first = rows.clone().position(|ink| ink)?;
+    let last = rows.rposition(|ink| ink)?;
+    let top = f32::saturating_from(image.origin_y.saturating_add(i32::try_from(first).ok()?));
+    let bottom =
+        f32::saturating_from(image.origin_y.saturating_add(i32::try_from(last).ok()?)) + 1.0;
+    Some((-top, bottom))
 }
 
 /// The size at which a non-monospace face's line height fills `nominal`.
@@ -482,22 +555,27 @@ impl<'a> TextRaster<'a> {
         // own cells at the scaled size, instead of a run squeezed back to its cells' width.
         let scale = if paint.size == 1 { glyph_scale(&node.styles) } else { 1.0 };
         for run in if is_unit_scale(scale) { runs(&frame) } else { cell_runs(&frame) } {
-            let shape = |system: &mut FontSystem, size: f32| {
-                system.shape(&run.text, &paint.request, size, &[]).map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })
-            };
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
             // height to the cell box.
-            let mut fitted = if let Some(size) = mono_size {
+            let unscaled = if let Some(size) = mono_size {
                 size
             } else {
                 fitted_size(system, &paint.request, nominal, &run.text).map_err(|error| {
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
                 })?
-            } * scale;
-            let mut shaped = shape(system, fitted)?;
+            };
+            let (scale, ink_fit) = capped_growth(
+                system,
+                atlas,
+                &paint.request,
+                unscaled,
+                scale,
+                device_scale,
+                cell_height,
+            )?;
+            let mut fitted = unscaled * scale;
+            let mut shaped = shape_text(system, &run.text, &paint.request, fitted)?;
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
@@ -518,10 +596,10 @@ impl<'a> TextRaster<'a> {
             }
             if wide > room && room > 0.0 {
                 fitted *= room / wide;
-                shaped = shape(system, fitted)?;
+                shaped = shape_text(system, &run.text, &paint.request, fitted)?;
             }
-            let row = i64::try_from(run.row).unwrap_or(0);
-            let top = i64::from(anchor.bounds.y) + row * cell_height;
+            let top =
+                i64::from(anchor.bounds.y) + i64::try_from(run.row).unwrap_or(0) * cell_height;
             if let Some(fill) = paint.fill {
                 let width = i64::try_from(run.width).unwrap_or(0) * cell_width;
                 fill_run_cells(canvas, fill, (left, top, width, cell_height), mask)?;
@@ -529,11 +607,7 @@ impl<'a> TextRaster<'a> {
             let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
                 continue;
             };
-            let baseline = f32::saturating_from(top)
-                + (f32::saturating_from(cell_height)
-                    - (shaped.ascent() + shaped.descent()) * device_scale)
-                    / 2.0
-                + shaped.ascent() * device_scale;
+            let baseline = baseline_y(top, cell_height, &shaped, ink_fit, scale, device_scale);
             let x = i32::try_from(left + inset).unwrap_or(i32::MAX);
             let y = i32::saturating_from(baseline.round());
             let offset = |logical: i32| {

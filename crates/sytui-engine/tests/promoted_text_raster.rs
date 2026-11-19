@@ -80,6 +80,10 @@ fn white() -> (&'static str, PropertyValue) {
 }
 
 fn frame(engine: &mut Engine) -> CommittedFrame {
+    frame_at(engine, CELL)
+}
+
+fn frame_at(engine: &mut Engine, cell: (u32, u32)) -> CommittedFrame {
     let layout = engine
         .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
         .expect("layout");
@@ -93,8 +97,8 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
         generation.clone(),
-        observed(CELL.0, CELL.1),
-        observed(u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1),
+        observed(cell.0, cell.1),
+        observed(u32::from(COLUMNS) * cell.0, u32::from(ROWS) * cell.1),
     )
     .expect("witness");
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
@@ -517,6 +521,9 @@ fn on_the_cell_route_a_display_size_still_reserves_a_column_per_character() {
 
 /// The Tailwind sizes as `(class, fontSize cells, fontPx)`; `fontPx` is retained only for
 /// one-row sizes other than base.
+/// A realistic terminal cell: the strictly-larger-glyph check needs headroom a toy 8x16 cell lacks.
+const REAL: (u32, u32) = (10, 22);
+
 const SIZES: [(&str, i64, Option<i64>); 6] = [
     ("text-xs", 1, Some(12)),
     ("text-sm", 1, Some(14)),
@@ -589,15 +596,17 @@ fn on_the_pixel_route_text_sizes_keep_the_row_up_to_xl_and_draw_strictly_larger_
     let mut inks = Vec::new();
     for (class, cells, px) in SIZES {
         let mut engine = sized("Hello", cells, px, true);
+        engine
+            .set_cell_pixel_metrics(Some(PixelDimensions::try_new(REAL.0, REAL.1).expect("cell")));
         let (width, height) = card_cells(&mut engine);
         if cells == 1 {
             assert_eq!((width, height), (5, 1), "{class}: row and column grid are unchanged");
         }
         let Some(_) = px.or((cells > 1).then_some(0)) else { continue };
-        let frame = frame(&mut engine);
+        let frame = frame_at(&mut engine, REAL);
         let (left, top, right, bottom) =
             ink_box(text_surface(&frame)).expect("the surface draws the label");
-        assert!(bottom <= height * CELL.1 && right <= width * CELL.0, "{class}: ink clips");
+        assert!(bottom <= height * REAL.1 && right <= width * REAL.0, "{class}: ink clips");
         inks.push((class, (bottom - top, right - left)));
     }
     // text-base is plain cell text and has no surface; the other five are pixels.
@@ -607,6 +616,30 @@ fn on_the_pixel_route_text_sizes_keep_the_row_up_to_xl_and_draw_strictly_larger_
         assert!(b.0 > a.0 && b.1 >= a.1, "{larger} {b:?} is not larger than {smaller} {a:?}");
     }
     assert_eq!(inks.len(), 5);
+}
+
+#[test]
+fn one_row_text_sizes_keep_ascenders_and_descenders_inside_the_row_at_every_cell_size() {
+    // Real terminals: 10x22 .. 17x37, including a Retina 16x33 cell.
+    for cell in [(8, 16), (10, 22), (14, 30), (16, 33), (17, 37)] {
+        for (class, cells, px) in SIZES.into_iter().filter(|&(_, cells, _)| cells == 1) {
+            let Some(px) = px else { continue };
+            let mut engine = sized("Heading gyp", cells, Some(px), true);
+            engine.set_cell_pixel_metrics(Some(
+                PixelDimensions::try_new(cell.0, cell.1).expect("cell"),
+            ));
+            let (width, height) = card_cells(&mut engine);
+            assert_eq!(height, 1, "{class}: one row");
+            let frame = frame_at(&mut engine, cell);
+            let (_, top, right, bottom) =
+                ink_box(text_surface(&frame)).expect("the surface draws the label");
+            assert!(
+                bottom < height * cell.1 && right <= width * cell.0,
+                "{class} at {cell:?}: ink {top}..{bottom} clips the {}px row",
+                height * cell.1
+            );
+        }
+    }
 }
 
 /// The card with a Tailwind elevation-scale shadow: `(offset y, blur)` logical pixels.
