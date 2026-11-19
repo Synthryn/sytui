@@ -22,6 +22,10 @@ const CONDITION_LIMITS: readonly (readonly [RegExp, string])[] = [
     "SYTUI_LIMIT_ENGINE_NTH_CHILD (ENGINE): only first:, last:, odd: and even: match by position",
   ],
   [
+    /^@media print/u,
+    "SYTUI_LIMIT_NO_TERMINAL_FEATURE (HARD): print stylesheets have no counterpart in a terminal",
+  ],
+  [
     /^@starting-style/u,
     "SYTUI_LIMIT_ENGINE_MOTION_STARTING (ENGINE): starting styles are rejected on the cell route",
   ],
