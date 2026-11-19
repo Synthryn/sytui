@@ -12,8 +12,8 @@ use crate::{
 
 use super::CHILD_PTY_POLL_INTERVAL;
 use super::io::{
-    ChildPtyKiller, ChildPtyParts, ChildPtyReaderControl, ChildPtyResizer, ChildPtySpawner,
-    ReaderControl, decrement_buffered, read_child_pty, spawn_child_pty_task,
+    ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
+    ChildPtySpawner, ReaderControl, decrement_buffered, read_child_pty, spawn_child_pty_task,
 };
 #[cfg(unix)]
 use super::process::PosixChildPtySpawner;
@@ -29,6 +29,71 @@ use super::validation::{
 };
 #[cfg(test)]
 use super::{TEST_CONSTRUCTION_SERIAL_HELD, hold_test_construction_serial};
+
+type ProcessSlot = Arc<std::sync::Mutex<Option<Box<dyn ChildPtyProcess>>>>;
+
+fn wait_for_child(
+    process_slot: &ProcessSlot,
+    sender: &mpsc::SyncSender<ChildPtyEvent>,
+    child_active: &AtomicBool,
+    exit_slot: &std::sync::Mutex<Option<ChildPtyExit>>,
+) {
+    let process = process_slot.lock().ok().and_then(|mut slot| slot.take());
+    let Some(mut process) = process else {
+        child_active.store(false, Ordering::Release);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver may already be gone; its side owns the outcome"
+        )]
+        let _ = sender.send(ChildPtyEvent::ProcessFailed(io::ErrorKind::InvalidData));
+        return;
+    };
+    let event = loop {
+        match process.try_wait() {
+            Ok(Some(exit)) => {
+                {
+                    let mut slot =
+                        exit_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    *slot = Some(exit);
+                };
+                break ChildPtyEvent::Exited(exit);
+            }
+            Ok(None) => thread::park_timeout(CHILD_PTY_POLL_INTERVAL),
+            Err(error) => break ChildPtyEvent::ProcessFailed(error.kind()),
+        }
+    };
+    child_active.store(false, Ordering::Release);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
+    let _ = sender.send(event);
+}
+
+/// Reclaim the process after the waiter task failed to start and return the construction error.
+fn abandon_unspawned_waiter(
+    process_slot: &ProcessSlot,
+    permit: &mut ConstructionPermit,
+) -> ChildPtyError {
+    let process = match process_slot.lock() {
+        Ok(mut slot) => slot.take(),
+        Err(poisoned) => poisoned.into_inner().take(),
+    };
+    let Some(process) = process else {
+        return ChildPtyError::Cleanup("process-slot");
+    };
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; cleanup is best effort"
+    )]
+    let _ = process.killer().kill();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+    )]
+    let _ = spawn_process_cleanup(process, "waiter-task", permit);
+    ChildPtyError::Cleanup("waiter-task")
+}
 
 static NEXT_CHILD_PTY_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
@@ -138,10 +203,6 @@ impl ChildPty {
         Self::from_parts(options, parser, model, parts, &mut permit)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Resource acquisition keeps the reader and waiter ownership paths together."
-    )]
     fn from_parts(
         options: ChildPtyOptions,
         parser: ChildVtParser,
@@ -169,55 +230,9 @@ impl ChildPty {
         let waiter_active = Arc::clone(&child_active);
         let waiter_exit_slot = Arc::clone(&exit_slot);
         let Ok(waiter_task) = spawn_child_pty_task("sytui-child-pty-wait", move || {
-            let process = waiter_slot.lock().ok().and_then(|mut slot| slot.take());
-            let Some(mut process) = process else {
-                waiter_active.store(false, Ordering::Release);
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the receiver may already be gone; its side owns the outcome"
-                )]
-                let _ =
-                    waiter_sender.send(ChildPtyEvent::ProcessFailed(io::ErrorKind::InvalidData));
-                return;
-            };
-            let event = loop {
-                match process.try_wait() {
-                    Ok(Some(exit)) => {
-                        {
-                            let mut slot = waiter_exit_slot
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner);
-                            *slot = Some(exit);
-                        };
-                        break ChildPtyEvent::Exited(exit);
-                    }
-                    Ok(None) => thread::park_timeout(CHILD_PTY_POLL_INTERVAL),
-                    Err(error) => break ChildPtyEvent::ProcessFailed(error.kind()),
-                }
-            };
-            waiter_active.store(false, Ordering::Release);
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the receiver may already be gone; its side owns the outcome"
-            )]
-            let _ = waiter_sender.send(event);
+            wait_for_child(&waiter_slot, &waiter_sender, &waiter_active, &waiter_exit_slot);
         }) else {
-            let process = match process_slot.lock() {
-                Ok(mut slot) => slot.take(),
-                Err(poisoned) => poisoned.into_inner().take(),
-            }
-            .ok_or(ChildPtyError::Cleanup("process-slot"))?;
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the child may already have exited; cleanup is best effort"
-            )]
-            let _ = process.killer().kill();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-            )]
-            let _ = spawn_process_cleanup(process, "waiter-task", permit);
-            return Err(ChildPtyError::Cleanup("waiter-task"));
+            return Err(abandon_unspawned_waiter(&process_slot, permit));
         };
 
         let reader_control = ReaderControl {

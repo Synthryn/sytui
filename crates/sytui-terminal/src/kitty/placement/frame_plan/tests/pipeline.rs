@@ -1,4 +1,5 @@
 use super::*;
+use crate::KittyFrameEnvelope;
 
 const LOCAL_COLUMNS: u16 = 16;
 const LOCAL_ROWS: u32 = 2;
@@ -327,12 +328,17 @@ fn local_apc_frames(bytes: &[u8]) -> (Vec<u8>, Vec<&[u8]>) {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "This one contract test traces the complete retained-to-Kitty pipeline."
-)]
 fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     let viewport = LayoutViewport { columns: u32::from(LOCAL_COLUMNS), rows: LOCAL_ROWS };
+    assert_native_hover_emits_no_graphics(viewport);
+    let mut raster = Engine::new();
+    let plans = raster_plans(&mut raster, viewport);
+    let (hover_envelope, text_proof, graphics_proof) =
+        raster_hover_envelope(&mut raster, viewport, &plans);
+    assert_repeat_envelope_matches(viewport, &plans, &text_proof, &graphics_proof, &hover_envelope);
+}
+
+fn assert_native_hover_emits_no_graphics(viewport: LayoutViewport) {
     let mut native = Engine::new();
     native.apply_batch(&local_scene()).expect("native scene");
     let native_layout = native.layout(viewport).expect("native layout");
@@ -402,8 +408,19 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     let (native_prefix, native_frames) = local_apc_frames(native_envelope.as_bytes());
     assert_eq!(native_prefix, native_frame.ansi().bytes());
     assert_eq!(native_frames, [] as [&[u8]; 0]);
+}
 
-    let mut raster = Engine::new();
+struct RasterPlans {
+    old_bounds: PaintRect,
+    new_bounds: PaintRect,
+    image_old: PaintResourceRef,
+    old_surface: RgbaSurface,
+    new_surface: RgbaSurface,
+    old_plan: GraphicsFramePlan,
+    new_plan: GraphicsFramePlan,
+}
+
+fn raster_plans(raster: &mut Engine, viewport: LayoutViewport) -> RasterPlans {
     raster.apply_batch(&local_scene()).expect("raster scene");
     let raster_layout = raster.layout(viewport).expect("raster layout");
     let pixels = PixelGeometry::from_observed(
@@ -482,11 +499,19 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     assert_eq!(new_plan.resources()[0].rgba(), new_surface.data());
     assert_eq!(old_plan.promotion().expect("old promotion").promotions()[0].bounds(), old_bounds);
     assert_eq!(new_plan.promotion().expect("new promotion").promotions()[0].bounds(), new_bounds);
+    RasterPlans { old_bounds, new_bounds, image_old, old_surface, new_surface, old_plan, new_plan }
+}
 
+fn raster_hover_envelope(
+    raster: &mut Engine,
+    viewport: LayoutViewport,
+    plans: &RasterPlans,
+) -> (KittyFrameEnvelope, TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
+    let RasterPlans { new_bounds, old_surface, new_surface, old_plan, new_plan, .. } = plans;
     // Cells come from the retained frame; the hand-authored plan exercises the Kitty adapter.
     let mut raster_output = raster.commit_frame(LOCAL_COLUMNS).expect("raster baseline frame");
     assert!(old_plan.placements()[0].is_visible());
-    let old_kitty = local_kitty_plan(&old_plan);
+    let old_kitty = local_kitty_plan(old_plan);
     let (text_proof, graphics_proof) = local_proof(&old_kitty.geometry);
     let (bridge, initial_envelope) = KittyFrameBridge::new()
         .prepare(raster_output.ansi().bytes(), &old_kitty, Some(&text_proof), Some(&graphics_proof))
@@ -527,7 +552,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
             .any(|operation| { matches!(operation, sytui_engine::DiffOperation::ReplaceStyle(_)) })
     );
     assert_ne!(raster_output.ansi().bytes(), []);
-    let new_kitty = local_kitty_plan(&new_plan);
+    let new_kitty = local_kitty_plan(new_plan);
     let (next_bridge, hover_envelope) = bridge
         .prepare(raster_output.ansi().bytes(), &new_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("hover raster envelope");
@@ -556,8 +581,20 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         .expect("unchanged hover envelope");
     assert_eq!(repeat_envelope.as_bytes(), []);
     assert!(next_bridge.has_state());
-    assert_eq!(new_bounds.x + i32::try_from(new_bounds.width).expect("effect width"), 22);
 
+    assert_eq!(new_bounds.x + i32::try_from(new_bounds.width).expect("effect width"), 22);
+    (hover_envelope, text_proof, graphics_proof)
+}
+
+fn assert_repeat_envelope_matches(
+    viewport: LayoutViewport,
+    plans: &RasterPlans,
+    text_proof: &TerminalTextGeometryCapabilities,
+    graphics_proof: &KittyProbeCapabilities,
+    hover_envelope: &KittyFrameEnvelope,
+) {
+    let old_bounds = plans.old_bounds;
+    let image_old = plans.image_old;
     let mut repeat_raster = Engine::new();
     repeat_raster.apply_batch(&local_scene()).expect("repeat raster scene");
     let repeat_layout = repeat_raster.layout(viewport).expect("repeat raster layout");
@@ -574,7 +611,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         old_bounds,
         local_paint(old_bounds, 2, PaintResourceRef::native_text(92, 1).expect("repeat text")),
         image_old,
-        &old_surface,
+        &plans.old_surface,
         &[old_bounds],
     );
     let repeat_baseline = repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat baseline frame");
@@ -583,20 +620,20 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         .prepare(
             repeat_baseline.ansi().bytes(),
             &repeat_kitty_baseline,
-            Some(&text_proof),
-            Some(&graphics_proof),
+            Some(text_proof),
+            Some(graphics_proof),
         )
         .expect("repeat baseline envelope");
     repeat_raster.apply_batch(&local_update(2, LOCAL_RASTER, "blue")).expect("repeat hover");
     repeat_raster.layout(viewport).expect("repeat hover layout");
     let repeat_output = repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat hover frame");
-    let repeat_kitty = local_kitty_plan(&new_plan);
+    let repeat_kitty = local_kitty_plan(&plans.new_plan);
     let (_, repeat_envelope) = repeat_bridge
         .prepare(
             repeat_output.ansi().bytes(),
             &repeat_kitty,
-            Some(&text_proof),
-            Some(&graphics_proof),
+            Some(text_proof),
+            Some(graphics_proof),
         )
         .expect("repeat hover envelope");
     assert_eq!(hover_envelope.as_bytes(), repeat_envelope.as_bytes());

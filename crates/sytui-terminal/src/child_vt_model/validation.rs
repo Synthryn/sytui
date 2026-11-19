@@ -42,199 +42,30 @@ impl ChildVtModelLimits {
 }
 
 impl ChildVtModel {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The admission pass keeps every bounded operation case explicit before mutation."
-    )]
     pub(super) fn preflight(
         &self,
         operations: &[ChildVtOperation],
     ) -> Result<(), ChildVtModelError> {
-        let mut styles = self.styles.as_ref().clone();
-        let mut active = self.active;
-        let mut primary_style = self.primary.style;
-        let mut alternate_style = self.alternate.style;
-        let mut modes = self.modes.clone();
-        let mut cursors = [
-            AdmissionCursor {
-                row: self.primary.cursor_row,
-                column: self.primary.cursor_column,
-                wrap_pending: self.primary.wrap_pending,
-            },
-            AdmissionCursor {
-                row: self.alternate.cursor_row,
-                column: self.alternate.cursor_column,
-                wrap_pending: self.alternate.wrap_pending,
-            },
-        ];
-        let mut saved_cursors = [
-            self.primary.saved_cursor.as_ref().map(|saved| (saved.row, saved.column)),
-            self.alternate.saved_cursor.as_ref().map(|saved| (saved.row, saved.column)),
-        ];
-        let mut additional_bytes = 0usize;
-        let mut potential_scroll_rows =
-            [self.primary.scrollback.len(), self.alternate.scrollback.len()];
-        let mut potential_cells = self.retained_cells;
-        let mut potential_scroll_bytes = 0usize;
-        let mut newline_mode = self.mode(false, 20);
+        let mut state = Admission::new(self);
         for operation in operations {
-            match operation {
-                ChildVtOperation::Text(text) => {
-                    if text.len() > MAX_CHILD_VT_TEXT_BYTES {
-                        return Err(ChildVtModelError::TextLimitExceeded {
-                            actual: text.len(),
-                            maximum: MAX_CHILD_VT_TEXT_BYTES,
-                        });
-                    }
-                    for grapheme in text.graphemes(true) {
-                        if grapheme.len() > MAX_GRAPHEME_BYTES {
-                            return Err(ChildVtModelError::ByteLimitExceeded {
-                                actual: grapheme.len(),
-                                maximum: MAX_GRAPHEME_BYTES,
-                            });
-                        }
-                    }
-                    additional_bytes = additional_bytes.saturating_add(text_payload_bytes(text));
-                    let (cells, bytes) = self.potential_text(
-                        text,
-                        active,
-                        &mut cursors[screen_index(active)],
-                        &mut potential_scroll_rows,
-                        newline_mode,
-                    );
-                    potential_cells = potential_cells.saturating_add(cells);
-                    potential_scroll_bytes = potential_scroll_bytes.saturating_add(bytes);
-                }
-                ChildVtOperation::Control(control) => {
-                    if matches!(
-                        control,
-                        ChildVtControl::LineFeed
-                            | ChildVtControl::VerticalTab
-                            | ChildVtControl::FormFeed
-                    ) {
-                        let (cells, bytes) = self.potential_control(
-                            *control,
-                            active,
-                            &mut cursors[screen_index(active)],
-                            &mut potential_scroll_rows,
-                            newline_mode,
-                        );
-                        potential_cells = potential_cells.saturating_add(cells);
-                        potential_scroll_bytes = potential_scroll_bytes.saturating_add(bytes);
-                    } else {
-                        self.potential_control(
-                            *control,
-                            active,
-                            &mut cursors[screen_index(active)],
-                            &mut potential_scroll_rows,
-                            newline_mode,
-                        );
-                    }
-                }
-                ChildVtOperation::Style(style) => {
-                    if style.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
-                        return Err(ChildVtModelError::StyleParametersExceeded {
-                            actual: style.params.len(),
-                            maximum: MAX_CHILD_VT_STYLE_PARAMS,
-                        });
-                    }
-                    let current = if matches!(active, ChildVtScreenKind::Primary) {
-                        styles[primary_style.0].clone()
-                    } else {
-                        styles[alternate_style.0].clone()
-                    };
-                    let next = merge_style(&current, &style.params);
-                    if next.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
-                        return Err(ChildVtModelError::StyleParametersExceeded {
-                            actual: next.params.len(),
-                            maximum: MAX_CHILD_VT_STYLE_PARAMS,
-                        });
-                    }
-                    let id = intern_style(&mut styles, next, self.limits.max_styles)?;
-                    if matches!(active, ChildVtScreenKind::Primary) {
-                        primary_style = id;
-                    } else {
-                        alternate_style = id;
-                    }
-                }
-                ChildVtOperation::Mode(mode) => {
-                    validate_mode(*mode)?;
-                    if !modes
-                        .iter()
-                        .any(|entry| entry.private == mode.private && entry.mode == mode.mode)
-                    {
-                        modes.push(*mode);
-                        if modes.len() > MAX_CHILD_VT_MODES {
-                            return Err(ChildVtModelError::ModeLimitExceeded {
-                                actual: modes.len(),
-                                maximum: MAX_CHILD_VT_MODES,
-                            });
-                        }
-                    }
-                }
-                ChildVtOperation::AlternateScreen { enabled } => {
-                    active = if *enabled {
-                        ChildVtScreenKind::Alternate
-                    } else {
-                        ChildVtScreenKind::Primary
-                    };
-                    if *enabled {
-                        alternate_style = ChildVtStyleId(0);
-                        potential_scroll_rows[1] = 0;
-                        cursors[1] = AdmissionCursor { row: 0, column: 0, wrap_pending: false };
-                        saved_cursors[1] = None;
-                    }
-                }
-                ChildVtOperation::Cursor(cursor) => {
-                    let index = screen_index(active);
-                    let (cells, bytes) = self.potential_cursor(
-                        *cursor,
-                        &mut cursors[index],
-                        &mut saved_cursors[index],
-                        active,
-                        &mut potential_scroll_rows,
-                    );
-                    potential_cells = potential_cells.saturating_add(cells);
-                    potential_scroll_bytes = potential_scroll_bytes.saturating_add(bytes);
-                }
-                ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
-                    potential_scroll_rows[screen_index(active)] = 0;
-                }
-                ChildVtOperation::Erase(_) => {}
-                ChildVtOperation::Reset => {
-                    styles.clear();
-                    styles.push(default_style());
-                    primary_style = ChildVtStyleId(0);
-                    alternate_style = ChildVtStyleId(0);
-                    potential_scroll_rows = [0, 0];
-                    potential_cells = self.columns().saturating_mul(self.rows()).saturating_mul(2);
-                    modes.clear();
-                    active = ChildVtScreenKind::Primary;
-                    cursors = [
-                        AdmissionCursor { row: 0, column: 0, wrap_pending: false },
-                        AdmissionCursor { row: 0, column: 0, wrap_pending: false },
-                    ];
-                    saved_cursors = [None, None];
-                    newline_mode = false;
-                }
-            }
+            self.admit_operation(&mut state, operation)?;
             if let ChildVtOperation::Mode(mode) = operation
                 && !mode.private
                 && mode.mode == 20
             {
-                newline_mode = mode.enabled;
+                state.newline_mode = mode.enabled;
             }
         }
-        if potential_cells > self.limits.max_cells {
+        if state.potential_cells > self.limits.max_cells {
             return Err(ChildVtModelError::CellLimitExceeded {
-                actual: potential_cells,
+                actual: state.potential_cells,
                 maximum: self.limits.max_cells,
             });
         }
         let actual = self
             .retained_bytes
-            .saturating_add(additional_bytes)
-            .saturating_add(potential_scroll_bytes);
+            .saturating_add(state.additional_bytes)
+            .saturating_add(state.potential_scroll_bytes);
         if actual > self.limits.max_bytes {
             return Err(ChildVtModelError::ByteLimitExceeded {
                 actual,
@@ -242,6 +73,142 @@ impl ChildVtModel {
             });
         }
         Ok(())
+    }
+
+    fn admit_operation(
+        &self,
+        state: &mut Admission,
+        operation: &ChildVtOperation,
+    ) -> Result<(), ChildVtModelError> {
+        match operation {
+            ChildVtOperation::Text(text) => self.admit_text(state, text)?,
+            ChildVtOperation::Control(control) => self.admit_control(state, *control),
+            ChildVtOperation::Style(style) => self.admit_style(state, style)?,
+            ChildVtOperation::Mode(mode) => admit_mode(state, *mode)?,
+            ChildVtOperation::AlternateScreen { enabled } => {
+                state.active = if *enabled {
+                    ChildVtScreenKind::Alternate
+                } else {
+                    ChildVtScreenKind::Primary
+                };
+                if *enabled {
+                    state.alternate_style = ChildVtStyleId(0);
+                    state.potential_scroll_rows[1] = 0;
+                    state.cursors[1] = AdmissionCursor { row: 0, column: 0, wrap_pending: false };
+                    state.saved_cursors[1] = None;
+                }
+            }
+            ChildVtOperation::Cursor(cursor) => {
+                let index = screen_index(state.active);
+                let (cells, bytes) = self.potential_cursor(
+                    *cursor,
+                    &mut state.cursors[index],
+                    &mut state.saved_cursors[index],
+                    state.active,
+                    &mut state.potential_scroll_rows,
+                );
+                state.add_potential(cells, bytes);
+            }
+            ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
+                state.potential_scroll_rows[screen_index(state.active)] = 0;
+            }
+            ChildVtOperation::Erase(_) => {}
+            ChildVtOperation::Reset => self.admit_reset(state),
+        }
+        Ok(())
+    }
+
+    fn admit_text(&self, state: &mut Admission, text: &str) -> Result<(), ChildVtModelError> {
+        if text.len() > MAX_CHILD_VT_TEXT_BYTES {
+            return Err(ChildVtModelError::TextLimitExceeded {
+                actual: text.len(),
+                maximum: MAX_CHILD_VT_TEXT_BYTES,
+            });
+        }
+        for grapheme in text.graphemes(true) {
+            if grapheme.len() > MAX_GRAPHEME_BYTES {
+                return Err(ChildVtModelError::ByteLimitExceeded {
+                    actual: grapheme.len(),
+                    maximum: MAX_GRAPHEME_BYTES,
+                });
+            }
+        }
+        state.additional_bytes = state.additional_bytes.saturating_add(text_payload_bytes(text));
+        let (cells, bytes) = self.potential_text(
+            text,
+            state.active,
+            &mut state.cursors[screen_index(state.active)],
+            &mut state.potential_scroll_rows,
+            state.newline_mode,
+        );
+        state.add_potential(cells, bytes);
+        Ok(())
+    }
+
+    fn admit_control(&self, state: &mut Admission, control: ChildVtControl) {
+        let (cells, bytes) = self.potential_control(
+            control,
+            state.active,
+            &mut state.cursors[screen_index(state.active)],
+            &mut state.potential_scroll_rows,
+            state.newline_mode,
+        );
+        if matches!(
+            control,
+            ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed
+        ) {
+            state.add_potential(cells, bytes);
+        }
+    }
+
+    fn admit_style(
+        &self,
+        state: &mut Admission,
+        style: &ChildVtStyle,
+    ) -> Result<(), ChildVtModelError> {
+        if style.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
+            return Err(ChildVtModelError::StyleParametersExceeded {
+                actual: style.params.len(),
+                maximum: MAX_CHILD_VT_STYLE_PARAMS,
+            });
+        }
+        let primary = matches!(state.active, ChildVtScreenKind::Primary);
+        let current = if primary {
+            state.styles[state.primary_style.0].clone()
+        } else {
+            state.styles[state.alternate_style.0].clone()
+        };
+        let next = merge_style(&current, &style.params);
+        if next.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
+            return Err(ChildVtModelError::StyleParametersExceeded {
+                actual: next.params.len(),
+                maximum: MAX_CHILD_VT_STYLE_PARAMS,
+            });
+        }
+        let id = intern_style(&mut state.styles, next, self.limits.max_styles)?;
+        if primary {
+            state.primary_style = id;
+        } else {
+            state.alternate_style = id;
+        }
+        Ok(())
+    }
+
+    fn admit_reset(&self, state: &mut Admission) {
+        state.styles.clear();
+        state.styles.push(default_style());
+        state.primary_style = ChildVtStyleId(0);
+        state.alternate_style = ChildVtStyleId(0);
+        state.potential_scroll_rows = [0, 0];
+        state.potential_cells = self.columns().saturating_mul(self.rows()).saturating_mul(2);
+        state.modes.clear();
+        state.active = ChildVtScreenKind::Primary;
+        state.cursors = [
+            AdmissionCursor { row: 0, column: 0, wrap_pending: false },
+            AdmissionCursor { row: 0, column: 0, wrap_pending: false },
+        ];
+        state.saved_cursors = [None, None];
+        state.newline_mode = false;
     }
 
     fn potential_text(
@@ -539,6 +506,77 @@ fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {
     } else {
         Err(ChildVtModelError::UnsupportedMode { private: mode.private, mode: mode.mode })
     }
+}
+
+/// Mutable shadow state the admission pass advances while it simulates the operations.
+struct Admission {
+    styles: Vec<ChildVtStyle>,
+    active: ChildVtScreenKind,
+    primary_style: ChildVtStyleId,
+    alternate_style: ChildVtStyleId,
+    modes: Vec<ChildVtMode>,
+    cursors: [AdmissionCursor; 2],
+    saved_cursors: [Option<(usize, usize)>; 2],
+    additional_bytes: usize,
+    potential_scroll_rows: [usize; 2],
+    potential_cells: usize,
+    potential_scroll_bytes: usize,
+    newline_mode: bool,
+}
+
+impl Admission {
+    fn new(model: &ChildVtModel) -> Self {
+        Self {
+            styles: model.styles.as_ref().clone(),
+            active: model.active,
+            primary_style: model.primary.style,
+            alternate_style: model.alternate.style,
+            modes: model.modes.clone(),
+            cursors: [
+                AdmissionCursor {
+                    row: model.primary.cursor_row,
+                    column: model.primary.cursor_column,
+                    wrap_pending: model.primary.wrap_pending,
+                },
+                AdmissionCursor {
+                    row: model.alternate.cursor_row,
+                    column: model.alternate.cursor_column,
+                    wrap_pending: model.alternate.wrap_pending,
+                },
+            ],
+            saved_cursors: [
+                model.primary.saved_cursor.as_ref().map(|saved| (saved.row, saved.column)),
+                model.alternate.saved_cursor.as_ref().map(|saved| (saved.row, saved.column)),
+            ],
+            additional_bytes: 0,
+            potential_scroll_rows: [
+                model.primary.scrollback.len(),
+                model.alternate.scrollback.len(),
+            ],
+            potential_cells: model.retained_cells,
+            potential_scroll_bytes: 0,
+            newline_mode: model.mode(false, 20),
+        }
+    }
+
+    fn add_potential(&mut self, cells: usize, bytes: usize) {
+        self.potential_cells = self.potential_cells.saturating_add(cells);
+        self.potential_scroll_bytes = self.potential_scroll_bytes.saturating_add(bytes);
+    }
+}
+
+fn admit_mode(state: &mut Admission, mode: ChildVtMode) -> Result<(), ChildVtModelError> {
+    validate_mode(mode)?;
+    if !state.modes.iter().any(|entry| entry.private == mode.private && entry.mode == mode.mode) {
+        state.modes.push(mode);
+        if state.modes.len() > MAX_CHILD_VT_MODES {
+            return Err(ChildVtModelError::ModeLimitExceeded {
+                actual: state.modes.len(),
+                maximum: MAX_CHILD_VT_MODES,
+            });
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn intern_style(

@@ -131,125 +131,77 @@ impl KittyCaptureArtifact {
         self
     }
 
-    #[expect(clippy::too_many_lines, reason = "each capture feature has an explicit predicate")]
     pub(super) fn state(&self, feature: KittyFeature) -> FixtureState {
         if !self.binding.is_valid() {
             return FixtureState::Unknown;
         }
+        let binding = &self.binding;
         match feature {
-            KittyFeature::Query => self.query.resolve(&self.binding),
-            KittyFeature::Da1 => {
-                if self.da1_payload == "62;52;" {
-                    self.da1.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
-            }
+            KittyFeature::Query => self.query.resolve(binding),
+            KittyFeature::Da1 => when(self.da1_payload == "62;52;", || self.da1.resolve(binding)),
             KittyFeature::Formats => {
                 let states = self
                     .formats
                     .iter()
                     .zip([KittyFormat::Rgb, KittyFormat::Rgba])
-                    .map(|(format, expected)| format.resolve(&self.binding, expected))
+                    .map(|(format, expected)| format.resolve(binding, expected))
                     .collect::<Vec<_>>();
                 all_states(&states)
             }
-            KittyFeature::Zlib => {
-                if self.zlib_compression == GraphicsCompression::Zlib {
-                    self.zlib.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
-            }
+            KittyFeature::Zlib => when(self.zlib_compression == GraphicsCompression::Zlib, || {
+                self.zlib.resolve(binding)
+            }),
             KittyFeature::Chunking => {
-                if self.chunk_count > 1 && self.chunk_markers {
-                    self.chunking.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
+                when(self.chunk_count > 1 && self.chunk_markers, || self.chunking.resolve(binding))
             }
             KittyFeature::Ids => {
-                if command_trace_valid(&self.commands, &self.binding) {
-                    FixtureState::Supported
-                } else {
-                    FixtureState::Unknown
-                }
+                when(command_trace_valid(&self.commands, binding), || FixtureState::Supported)
             }
             KittyFeature::Placements => {
-                if self.placement_ids == [1, 2] {
-                    self.placement.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
+                when(self.placement_ids == [1, 2], || self.placement.resolve(binding))
             }
             KittyFeature::Crop => {
-                if self.crop == sytui_terminal::CropRect::new(2, 1, 10, 6) {
-                    self.crop_evidence.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
+                when(self.crop == sytui_terminal::CropRect::new(2, 1, 10, 6), || {
+                    self.crop_evidence.resolve(binding)
+                })
             }
             KittyFeature::Offset => {
-                if self.offset == (3, 2) {
-                    self.offset_evidence.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
+                when(self.offset == (3, 2), || self.offset_evidence.resolve(binding))
             }
-            KittyFeature::Alpha => {
-                if self.alpha == [0, 128, 255]
-                    && self.formats[1].resolve(&self.binding, KittyFormat::Rgba)
-                        == FixtureState::Supported
-                {
-                    self.alpha_evidence.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
-            }
+            KittyFeature::Alpha => when(
+                self.alpha == [0, 128, 255]
+                    && self.formats[1].resolve(binding, KittyFormat::Rgba)
+                        == FixtureState::Supported,
+                || self.alpha_evidence.resolve(binding),
+            ),
             KittyFeature::SignedZ => {
-                if self.signed_z == [-1, 1] {
-                    self.signed_z_evidence.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
+                when(self.signed_z == [-1, 1], || self.signed_z_evidence.resolve(binding))
             }
-            KittyFeature::Cleanup => {
-                if self.cleanup_scope == [(1, 1), (1, 2)]
+            KittyFeature::Cleanup => when(
+                self.cleanup_scope == [(1, 1), (1, 2)]
                     && self.cleanup_image == 1
-                    && cleanup_trace_valid(&self.commands, &self.binding)
-                {
-                    self.cleanup.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
-            }
-            KittyFeature::Resize => {
-                if self.resize_before == self.binding.window
+                    && cleanup_trace_valid(&self.commands, binding),
+                || self.cleanup.resolve(binding),
+            ),
+            KittyFeature::Resize => when(
+                self.resize_before == binding.window
                     && self.resize_before != self.resize_after
                     && self.resize_after.is_valid()
                     && self.resize_after.height == self.resize_before.height
-                    && self.resize_evidence.resolve(&self.binding) == FixtureState::Supported
-                {
-                    FixtureState::Supported
-                } else {
-                    FixtureState::Unknown
-                }
-            }
-            KittyFeature::Movement => {
-                if command_trace_valid(&self.commands, &self.binding)
+                    && self.resize_evidence.resolve(binding) == FixtureState::Supported,
+                || FixtureState::Supported,
+            ),
+            KittyFeature::Movement => when(
+                command_trace_valid(&self.commands, binding)
                     && self
                         .commands
                         .iter()
                         .filter(|command| command.kind == CommandKind::Put)
                         .count()
                         >= 3
-                    && self.movement_destination == sytui_protocol::ClipRect::new(100, 200, 13, 9)
-                {
-                    self.movement.resolve(&self.binding)
-                } else {
-                    FixtureState::Unknown
-                }
-            }
+                    && self.movement_destination == sytui_protocol::ClipRect::new(100, 200, 13, 9),
+                || self.movement.resolve(binding),
+            ),
         }
     }
 
@@ -260,6 +212,11 @@ impl KittyCaptureArtifact {
             KittyCertification::PhysicalUnavailable
         }
     }
+}
+
+/// The evidence state when every predicate of the feature holds, otherwise unknown.
+fn when(predicates_hold: bool, state: impl FnOnce() -> FixtureState) -> FixtureState {
+    if predicates_hold { state() } else { FixtureState::Unknown }
 }
 
 impl CommandObservation {

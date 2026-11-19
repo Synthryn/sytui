@@ -19,15 +19,43 @@ use crate::kitty_geometry::assemble_kitty_geometry;
 use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
-    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement,
-    KittyField, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities, KittyStackingBounds,
-    KittyStackingEntry, KittyStackingKind, KittyTransferFrame, TerminalImageResidency,
-    TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
-    TransferLimits,
+    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCommand,
+    KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities,
+    KittyStackingBounds, KittyStackingEntry, KittyStackingKey, KittyStackingKind,
+    KittyStackingPlan, KittyTransferFrame, TerminalImageResidency, TerminalPlacementGeometry,
+    TerminalPlacementSpec, TerminalTextGeometryCapabilities, TransferLimits,
 };
 use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
 mod placements;
+
+/// Per-frame inputs and decisions shared by the steps that build a supported frame.
+struct SupportedFrame<'a> {
+    plan: &'a KittyFramePlan,
+    geometry: &'a TerminalTextGeometryCapabilities,
+    graphics: &'a KittyProbeCapabilities,
+    allow_in_place_update: bool,
+    cells_changed: bool,
+    clears_screen: bool,
+}
+
+/// Resources admitted for one frame, keyed by application id and generation.
+struct StagedResources<'p> {
+    resident: BTreeSet<(u64, u64)>,
+    desired: BTreeMap<(u64, u64), &'p KittyFrameResource>,
+    images: BTreeMap<(u64, u64), TerminalImageResidency>,
+}
+
+type DesiredPlacements =
+    BTreeMap<u64, (KittyFramePlacement, TerminalImageResidency, KittyCropResult)>;
+
+/// Commands and cell bytes produced while placing the frame's images in paint order.
+#[derive(Default)]
+struct PlacedImages {
+    commands: Vec<(KittyStackingKey, Vec<u8>, KittyCommand)>,
+    placeholder_cells: Vec<(KittyStackingKey, Vec<u8>)>,
+    tint_sources: Vec<(KittyStackingKey, KittyCropResult, KittyFramePlacement)>,
+}
 
 impl KittyFrameBridge {
     /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made or the
@@ -52,10 +80,6 @@ impl KittyFrameBridge {
 }
 
 impl KittyFrameBridge {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The bounded candidate builder keeps resource, crop, placement, and envelope ordering atomic."
-    )]
     pub(super) fn prepare_supported(
         &mut self,
         cell_bytes: &[u8],
@@ -97,9 +121,67 @@ impl KittyFrameBridge {
         // An erase already emptied the cells earlier placements held.
         let rects_before =
             if placeholder && !clears_screen { self.placeholder_rects() } else { Vec::new() };
-        let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
-        let mut desired_resource_ids = std::collections::BTreeSet::new();
-        let resident_resource_keys = self.admit_frame_resources(plan);
+        let frame = SupportedFrame {
+            plan,
+            geometry,
+            graphics,
+            allow_in_place_update,
+            cells_changed,
+            clears_screen,
+        };
+
+        let staged = self.stage_resources(plan, uploads, &mut envelope)?;
+        let (desired, stacking) = self.plan_placements(&frame, &staged, &mut envelope)?;
+        let mut placed = self.place_images(&frame, &desired, &stacking, &mut envelope)?;
+        envelope =
+            self.upload_transfers(&frame, &staged, uploads, maximum_encoded_bytes, envelope)?;
+
+        placed.commands.sort_by_key(|(key, _, _)| *key);
+        let has_placements = !placed.commands.is_empty() && !placeholder;
+        if clears_screen {
+            self.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        if has_placements {
+            // Absolute CSI positioning changes the cursor.  DECSC/DECRC
+            // brackets the batch while C=1 suppresses Kitty's own movement.
+            envelope.push_graphics(KITTY_CURSOR_SAVE);
+        }
+        for (_, cursor, command) in placed.commands {
+            envelope.push_graphics(cursor);
+            envelope.push_command(&command).map_err(|error| {
+                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+            })?;
+        }
+        if has_placements {
+            envelope.push_graphics(KITTY_CURSOR_RESTORE);
+        }
+        let desired_resource_keys = staged
+            .images
+            .values()
+            .map(|image| resource_identity(image.resource()))
+            .collect::<BTreeSet<_>>();
+        self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
+        let (untint, tint) =
+            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
+        envelope.push_cells_after_graphics(untint);
+        if cells_changed && !clears_screen {
+            envelope.push_cells_after_graphics(cell_bytes);
+            self.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
+        Ok(envelope)
+    }
+
+    /// Admit the frame's resources, retire the ones it no longer names, and upload the rest.
+    fn stage_resources<'p>(
+        &mut self,
+        plan: &'p KittyFramePlan,
+        uploads: Option<&KittyPreparedUploads>,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<StagedResources<'p>, KittyFramePlanError> {
+        let mut desired = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
+        let mut desired_resource_ids = BTreeSet::new();
+        let resident = self.admit_frame_resources(plan);
         for resource in &plan.resources {
             if !desired_resource_ids.insert(resource.id) {
                 return Err(KittyFramePlanError::new(
@@ -107,32 +189,39 @@ impl KittyFrameBridge {
                     "Kitty frame resource identities must be unique per application id",
                 ));
             }
-            if resident_resource_keys.contains(&(resource.id, resource.generation)) {
-                desired_resources.insert((resource.id, resource.generation), resource);
+            if resident.contains(&(resource.id, resource.generation)) {
+                desired.insert((resource.id, resource.generation), resource);
             }
         }
-        self.retire_missing_resources(&desired_resources, &mut envelope)?;
-        let mut resource_images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
-        for ((id, generation), resource) in &desired_resources {
+        self.retire_missing_resources(&desired, envelope)?;
+        let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
+        for ((id, generation), resource) in &desired {
             let hash = uploads.and_then(|uploads| uploads.hash((*id, *generation)));
             let key = self.admit_resource(*id, *generation, resource, hash)?;
             let image = self.images.upload(key, KittyFormat::Rgba).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::LimitExceeded, error.to_string())
             })?;
-            resource_images.insert((*id, *generation), image);
+            images.insert((*id, *generation), image);
         }
+        Ok(StagedResources { resident, desired, images })
+    }
 
-        let mut desired =
-            BTreeMap::<u64, (KittyFramePlacement, TerminalImageResidency, KittyCropResult)>::new();
+    /// Lower the visible placements, then rebind or delete the placements that changed.
+    fn plan_placements(
+        &mut self,
+        frame: &SupportedFrame<'_>,
+        staged: &StagedResources<'_>,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<(DesiredPlacements, KittyStackingPlan), KittyFramePlanError> {
+        let mut desired = DesiredPlacements::new();
         let mut stack_entries = Vec::new();
-        for placement in &plan.placements {
+        for placement in &frame.plan.placements {
             let Some(visible) = placement.visible_destination else { continue };
-            if !resident_resource_keys
-                .contains(&(placement.resource_id, placement.resource_generation))
-            {
+            if !staged.resident.contains(&(placement.resource_id, placement.resource_generation)) {
                 continue;
             }
-            let image = resource_images
+            let image = staged
+                .images
                 .get(&(placement.resource_id, placement.resource_generation))
                 .copied()
                 .ok_or_else(|| {
@@ -141,7 +230,8 @@ impl KittyFrameBridge {
                         "Kitty frame placement references an unknown resource generation",
                     )
                 })?;
-            let resource = desired_resources
+            let resource = staged
+                .desired
                 .get(&(placement.resource_id, placement.resource_generation))
                 .copied()
                 .ok_or_else(|| {
@@ -150,7 +240,7 @@ impl KittyFrameBridge {
                         "Kitty frame placement resource disappeared",
                     )
                 })?;
-            let result = lower_plan_placement(plan, placement, resource, geometry)?;
+            let result = lower_plan_placement(frame.plan, placement, resource, frame.geometry)?;
             let entry = KittyStackingEntry::from_stacking(
                 placement.id,
                 KittyStackingKind::Image,
@@ -182,25 +272,28 @@ impl KittyFrameBridge {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
 
-        if allow_in_place_update {
-            self.rebind_placements(&desired, &mut envelope)?;
+        if frame.allow_in_place_update {
+            self.rebind_placements(&desired, envelope)?;
         }
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
-                self.delete_current(id, &mut envelope)?;
+                self.delete_current(id, envelope)?;
             }
         }
+        Ok((desired, stacking))
+    }
 
-        let mut transfer_images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
-        for ((id, generation), image) in &resource_images {
-            if !image.is_confirmed() {
-                transfer_images.insert((*id, *generation), *image);
-            }
-        }
-        let mut placement_commands = Vec::new();
-        let mut placeholder_cells = Vec::new();
-        let mut tint_sources = Vec::new();
+    /// Upsert every desired placement in paint order and build its Kitty command.
+    fn place_images(
+        &mut self,
+        frame: &SupportedFrame<'_>,
+        desired: &DesiredPlacements,
+        stacking: &KittyStackingPlan,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<PlacedImages, KittyFramePlanError> {
+        let placeholder = self.placement_mode.is_placeholder();
+        let mut placed = PlacedImages::default();
         for entry in stacking.entries() {
             let Some((placement, image, result)) = desired.get(&entry.identity).copied() else {
                 continue;
@@ -212,15 +305,15 @@ impl KittyFrameBridge {
                 image,
                 result,
                 entry.effective_z_index(),
-                allow_in_place_update,
-                &mut envelope,
+                frame.allow_in_place_update,
+                envelope,
             )?;
             let mut command = assemble_kitty_geometry(
                 token,
                 result,
-                geometry,
-                Some(graphics),
-                plan.geometry.session_generation,
+                frame.geometry,
+                Some(frame.graphics),
+                frame.plan.geometry.session_generation,
             )
             .map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
@@ -249,8 +342,8 @@ impl KittyFrameBridge {
             }
             self.placement_geometry.insert(placement.id, result);
             if placeholder {
-                tint_sources.push((entry.key(), result, placement));
-                if changed || cells_changed {
+                placed.tint_sources.push((entry.key(), result, placement));
+                if changed || frame.cells_changed {
                     let cells = PlaceholderRect::of(result.footprint)
                         .and_then(|rect| {
                             encode_placeholder_cells(
@@ -265,22 +358,37 @@ impl KittyFrameBridge {
                         })?;
                     // Every cell of the footprint may hold text of its own.
                     if !cells.is_empty() {
-                        placeholder_cells.push((entry.key(), cells));
+                        placed.placeholder_cells.push((entry.key(), cells));
                     }
                 }
-                if changed || clears_screen {
-                    placement_commands.push((entry.key(), Vec::new(), command));
+                if changed || frame.clears_screen {
+                    placed.commands.push((entry.key(), Vec::new(), command));
                 }
-            } else if changed || clears_screen {
+            } else if changed || frame.clears_screen {
                 let cursor = absolute_cursor_position(result.footprint)?;
-                placement_commands.push((entry.key(), cursor, command));
+                placed.commands.push((entry.key(), cursor, command));
             }
         }
+        Ok(placed)
+    }
 
+    /// Transfer every image the terminal has not confirmed yet, within the upload budget.
+    fn upload_transfers(
+        &mut self,
+        frame: &SupportedFrame<'_>,
+        staged: &StagedResources<'_>,
+        uploads: Option<&KittyPreparedUploads>,
+        maximum_encoded_bytes: usize,
+        mut envelope: KittyFrameEnvelope,
+    ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {
+        let graphics = frame.graphics;
         let mut upload_slots = KittyUploadSlots::default();
         let mut encoded_upload_bytes = 0_usize;
-        for ((id, generation), image) in transfer_images {
-            let resource = desired_resources.get(&(id, generation)).copied().ok_or_else(|| {
+        for (&(id, generation), &image) in &staged.images {
+            if image.is_confirmed() {
+                continue;
+            }
+            let resource = staged.desired.get(&(id, generation)).copied().ok_or_else(|| {
                 KittyFramePlanError::new(
                     KittyFramePlanErrorKind::StaleGeneration,
                     "Kitty transfer resource disappeared",
@@ -334,38 +442,6 @@ impl KittyFrameBridge {
                 )
             })?;
         }
-        placement_commands.sort_by_key(|(key, _, _)| *key);
-        let has_placements = !placement_commands.is_empty() && !placeholder;
-        if clears_screen {
-            self.last_cell_bytes = Some(cell_bytes.to_vec());
-        }
-        if has_placements {
-            // Absolute CSI positioning changes the cursor.  DECSC/DECRC
-            // brackets the batch while C=1 suppresses Kitty's own movement.
-            envelope.push_graphics(KITTY_CURSOR_SAVE);
-        }
-        for (_, cursor, command) in placement_commands {
-            envelope.push_graphics(cursor);
-            envelope.push_command(&command).map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?;
-        }
-        if has_placements {
-            envelope.push_graphics(KITTY_CURSOR_RESTORE);
-        }
-        let desired_resource_keys = resource_images
-            .values()
-            .map(|image| resource_identity(image.resource()))
-            .collect::<BTreeSet<_>>();
-        self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
-        let (untint, tint) =
-            self.retint(tint_sources, &desired_resources, cells_changed, clears_screen);
-        envelope.push_cells_after_graphics(untint);
-        if cells_changed && !clears_screen {
-            envelope.push_cells_after_graphics(cell_bytes);
-            self.last_cell_bytes = Some(cell_bytes.to_vec());
-        }
-        self.push_placeholder_cells(&mut envelope, &rects_before, placeholder_cells, tint);
         Ok(envelope)
     }
 

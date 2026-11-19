@@ -35,10 +35,6 @@ fn plain_ssh_transfer_only_admits_in_band_media() -> Result<(), Box<dyn Error>> 
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "The scripted constrained-link trace covers cache reuse, policy fallback, function priority, and cleanup."
-)]
 fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<(), Box<dyn Error>> {
     let profile = RemoteLinkProfile::constrained();
     assert!(profile.is_valid());
@@ -126,15 +122,7 @@ fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<()
     assert!(function_frame.len() <= profile.function_bytes);
     assert!(function_frame.as_bytes().windows(4).any(|window| window == b"t=d,"));
     assert!(function_frame.as_bytes().ends_with(b"function\n"));
-    let before_function = sink.stats();
-    write_envelope(&mut session, &function_frame)?;
-    let function_stats = sink.stats();
-    let function_bytes = function_stats.bytes.saturating_sub(before_function.bytes);
-    let function_delay =
-        function_stats.virtual_delay_ms.saturating_sub(before_function.virtual_delay_ms);
-    assert!(function_bytes <= profile.function_bytes);
-    assert!(function_delay <= profile.function_deadline_ms);
-    assert!(function_delay <= profile.virtual_delay_ms(function_frame.len()));
+    write_function_frame_within_budget(&mut session, &sink, &function_frame, profile)?;
     bridge = function_bridge;
 
     let (clean_bridge, cleanup) =
@@ -146,32 +134,11 @@ fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<()
     assert!(!bridge.has_state());
     session.close()?;
 
-    let output = trace.output();
-    assert!(ordered_markers(
-        &output,
-        &[b"remote-start\n", b"decorative-motion\n", b"decorative-upload\n", b"function\n",],
-    ));
-    assert_eq!(count_bytes(&output, b"t=d,"), 4);
-    assert!(count_bytes(&output, b"a=p,") >= 4);
-    assert!(count_bytes(&output, b"a=d,") >= 3);
-    let stats = sink.stats();
-    assert!(stats.writes > 0);
-    assert!(stats.bytes <= profile.function_bytes.saturating_mul(8));
-    assert!(stats.virtual_delay_ms <= profile.function_deadline_ms.saturating_mul(8));
-    assert!(trace.writes().iter().all(|write| write.len() <= profile.bytes_per_write));
-    assert!(!output.windows(4).any(|window| window == b"t=f,"));
-    assert!(!output.windows(4).any(|window| window == b"t=t,"));
-    assert!(!output.windows(4).any(|window| window == b"t=s,"));
-    assert!(!output.windows(4).any(|window| window == b"/tmp"));
-    assert!(!output.windows(5).any(|window| window == b"TOKEN"));
+    assert_constrained_trace_output(&trace, &sink, profile);
     Ok(())
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "One deterministic remote scene trace covers startup, reuse, interaction, resize, fallback, and teardown."
-)]
 fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
 -> Result<(), Box<dyn Error>> {
     let trace = RemoteTrace::with_input(b"remote-feed");
@@ -194,22 +161,7 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     let initial_output = trace.output();
     assert_eq!(trace.writes().len(), 1);
     assert_eq!(trace.flushes(), 1);
-    assert!(initial_output.windows(4).any(|window| window == b"t=d,"));
-    for selector in [b"t=f,".as_slice(), b"t=t,".as_slice(), b"t=s,".as_slice()] {
-        assert!(!initial_output.windows(selector.len()).any(|window| window == selector));
-    }
-    assert!(initial_output.ends_with(b"SSH\n"));
-    let mut expected_initial = Vec::new();
-    expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/wAA/w==\x1b\\");
-    expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=2,m=0;AP8A/w==\x1b\\");
-    expected_initial.extend_from_slice(
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-2\x1b\\",
-    );
-    expected_initial.extend_from_slice(
-        b"\x1b[1;2H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8",
-    );
-    expected_initial.extend_from_slice(b"SSH\n");
-    assert_eq!(initial_output, expected_initial);
+    assert_initial_frame_bytes(&initial_output);
     assert_eq!(bridge.residency_count(), 2);
     assert_eq!(bridge.placement_count(), 2);
 
@@ -246,42 +198,21 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     bridge = resized_bridge;
     assert_eq!(bridge.residency_count(), 2);
 
-    let rejected = KittyProbeCapabilities::rejected(
-        ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
-        TransferRouteEvidence::new(TransferRoute::Ssh, evidence(resized_session_generation, 3)),
-    );
-    let (_, probe_fallback) =
-        bridge.prepare(b"probe-fallback\n", &resized, Some(&text_after_resize), Some(&rejected))?;
-    assert_eq!(probe_fallback.as_bytes(), b"probe-fallback\n");
-    assert!(!probe_fallback.has_graphics());
-    let (clean_bridge, cleanup) = bridge.prepare_cleanup_for_generation(
-        b"probe-fallback\n",
-        usize::MAX,
-        &ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
+    bridge = prepare_probe_fallback_cleanup(
+        &mut session,
+        &bridge,
+        &resized,
+        &text_after_resize,
+        resized_session_generation,
     )?;
-    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
-    assert!(cleanup.as_bytes().ends_with(b"probe-fallback\n"));
-    write_envelope(&mut session, &cleanup)?;
-    bridge = clean_bridge;
 
-    let bandwidth_error = bridge
-        .prepare_with_budget(
-            b"bandwidth-fallback\n",
-            &resized,
-            Some(&text_after_resize),
-            Some(&resized_graphics),
-            b"bandwidth-fallback\n".len(),
-        )
-        .expect_err("bandwidth preflight must reject the oversized scene");
-    assert_eq!(bandwidth_error.kind(), sytui_terminal::KittyFramePlanErrorKind::LimitExceeded);
-    let (fallback_bridge, bandwidth_fallback) = bridge.prepare_cleanup_for_generation(
-        b"bandwidth-fallback\n",
-        b"bandwidth-fallback\n".len(),
-        &ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
+    bridge = prepare_bandwidth_fallback(
+        &bridge,
+        &resized,
+        &text_after_resize,
+        &resized_graphics,
+        resized_session_generation,
     )?;
-    assert_eq!(bandwidth_fallback.as_bytes(), b"bandwidth-fallback\n");
-    assert!(!bandwidth_fallback.has_graphics());
-    bridge = fallback_bridge;
 
     let (restored_bridge, restored_frame) = bridge.prepare(
         b"restored\n",
@@ -304,6 +235,132 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     assert_eq!(bridge.placement_count(), 0);
     session.close()?;
 
+    assert_scene_trace_output(&trace);
+    Ok(())
+}
+
+fn assert_constrained_trace_output(
+    trace: &RemoteTrace,
+    sink: &ConstrainedRemoteSink,
+    profile: RemoteLinkProfile,
+) {
+    let output = trace.output();
+    assert!(ordered_markers(
+        &output,
+        &[b"remote-start\n", b"decorative-motion\n", b"decorative-upload\n", b"function\n",],
+    ));
+    assert_eq!(count_bytes(&output, b"t=d,"), 4);
+    assert!(count_bytes(&output, b"a=p,") >= 4);
+    assert!(count_bytes(&output, b"a=d,") >= 3);
+    let stats = sink.stats();
+    assert!(stats.writes > 0);
+    assert!(stats.bytes <= profile.function_bytes.saturating_mul(8));
+    assert!(stats.virtual_delay_ms <= profile.function_deadline_ms.saturating_mul(8));
+    assert!(trace.writes().iter().all(|write| write.len() <= profile.bytes_per_write));
+    assert!(!output.windows(4).any(|window| window == b"t=f,"));
+    assert!(!output.windows(4).any(|window| window == b"t=t,"));
+    assert!(!output.windows(4).any(|window| window == b"t=s,"));
+    assert!(!output.windows(4).any(|window| window == b"/tmp"));
+    assert!(!output.windows(5).any(|window| window == b"TOKEN"));
+}
+
+/// Write one function frame and assert the link bytes and virtual delay stay inside the policy.
+fn write_function_frame_within_budget<IO: TerminalIo, PLATFORM: TerminalPlatform>(
+    session: &mut TerminalSession<IO, PLATFORM>,
+    sink: &ConstrainedRemoteSink,
+    function_frame: &sytui_terminal::KittyFrameEnvelope,
+    profile: RemoteLinkProfile,
+) -> Result<(), Box<dyn Error>> {
+    let before_function = sink.stats();
+    write_envelope(session, function_frame)?;
+    let function_stats = sink.stats();
+    let function_bytes = function_stats.bytes.saturating_sub(before_function.bytes);
+    let function_delay =
+        function_stats.virtual_delay_ms.saturating_sub(before_function.virtual_delay_ms);
+    assert!(function_bytes <= profile.function_bytes);
+    assert!(function_delay <= profile.function_deadline_ms);
+    assert!(function_delay <= profile.virtual_delay_ms(function_frame.len()));
+    Ok(())
+}
+
+/// The exact in-band wire bytes of the first two-image scene frame.
+fn assert_initial_frame_bytes(initial_output: &[u8]) {
+    assert!(initial_output.windows(4).any(|window| window == b"t=d,"));
+    for selector in [b"t=f,".as_slice(), b"t=t,".as_slice(), b"t=s,".as_slice()] {
+        assert!(!initial_output.windows(selector.len()).any(|window| window == selector));
+    }
+    assert!(initial_output.ends_with(b"SSH\n"));
+    let mut expected_initial = Vec::new();
+    expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/wAA/w==\x1b\\");
+    expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=2,m=0;AP8A/w==\x1b\\");
+    expected_initial.extend_from_slice(
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-2\x1b\\",
+    );
+    expected_initial.extend_from_slice(
+        b"\x1b[1;2H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8",
+    );
+    expected_initial.extend_from_slice(b"SSH\n");
+    assert_eq!(initial_output, expected_initial);
+}
+
+/// An oversized scene must fail the bandwidth preflight and fall back to cell-only output.
+fn prepare_bandwidth_fallback(
+    bridge: &KittyFrameBridge,
+    resized: &KittyFramePlan,
+    text: &TerminalTextGeometryCapabilities,
+    graphics: &KittyProbeCapabilities,
+    session_generation: u64,
+) -> Result<KittyFrameBridge, Box<dyn Error>> {
+    let Err(bandwidth_error) = bridge.prepare_with_budget(
+        b"bandwidth-fallback\n",
+        resized,
+        Some(text),
+        Some(graphics),
+        b"bandwidth-fallback\n".len(),
+    ) else {
+        return Err(
+            std::io::Error::other("bandwidth preflight must reject the oversized scene").into()
+        );
+    };
+    assert_eq!(bandwidth_error.kind(), sytui_terminal::KittyFramePlanErrorKind::LimitExceeded);
+    let (fallback_bridge, bandwidth_fallback) = bridge.prepare_cleanup_for_generation(
+        b"bandwidth-fallback\n",
+        b"bandwidth-fallback\n".len(),
+        &ProbeGeneration::new(session_generation, ROUTE_GENERATION)?,
+    )?;
+    assert_eq!(bandwidth_fallback.as_bytes(), b"bandwidth-fallback\n");
+    assert!(!bandwidth_fallback.has_graphics());
+    Ok(fallback_bridge)
+}
+
+/// A rejected probe must leave cells only; the cleanup frame then clears the resident images.
+fn prepare_probe_fallback_cleanup<IO: TerminalIo, PLATFORM: TerminalPlatform>(
+    session: &mut TerminalSession<IO, PLATFORM>,
+    bridge: &KittyFrameBridge,
+    resized: &KittyFramePlan,
+    text: &TerminalTextGeometryCapabilities,
+    session_generation: u64,
+) -> Result<KittyFrameBridge, Box<dyn Error>> {
+    let rejected = KittyProbeCapabilities::rejected(
+        ProbeGeneration::new(session_generation, ROUTE_GENERATION)?,
+        TransferRouteEvidence::new(TransferRoute::Ssh, evidence(session_generation, 3)),
+    );
+    let (_, probe_fallback) =
+        bridge.prepare(b"probe-fallback\n", resized, Some(text), Some(&rejected))?;
+    assert_eq!(probe_fallback.as_bytes(), b"probe-fallback\n");
+    assert!(!probe_fallback.has_graphics());
+    let (clean_bridge, cleanup) = bridge.prepare_cleanup_for_generation(
+        b"probe-fallback\n",
+        usize::MAX,
+        &ProbeGeneration::new(session_generation, ROUTE_GENERATION)?,
+    )?;
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(cleanup.as_bytes().ends_with(b"probe-fallback\n"));
+    write_envelope(session, &cleanup)?;
+    Ok(clean_bridge)
+}
+
+fn assert_scene_trace_output(trace: &RemoteTrace) {
     let output = trace.output();
     assert!(output.windows(4).any(|window| window == b"t=d,"));
     assert!(!output.windows(4).any(|window| window == b"t=f,"));
@@ -311,5 +368,4 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     assert!(!output.windows(4).any(|window| window == b"t=s,"));
     assert!(!output.windows(4).any(|window| window == b"/tmp"));
     assert!(trace.flushes() >= 3);
-    Ok(())
 }

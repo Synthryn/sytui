@@ -4,6 +4,7 @@ use sytui_protocol::Modifiers;
 
 use crate::{KeyboardProtocol, MouseEvent, TerminalSize};
 
+use super::encoding::ParsedCsi;
 use super::model::{
     CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode, InputEvent,
     InputParserError, InputParserState, InputReplyKind, InputStringKind, Key, KeyEvent,
@@ -16,10 +17,6 @@ use super::{
 };
 
 impl InputParser {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "CSI dispatch keeps the preserved terminal grammar in one bounded decision point"
-    )]
     pub(super) fn finish_csi(
         &mut self,
         final_byte: char,
@@ -94,6 +91,101 @@ impl InputParser {
             self.emit(events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             return true;
         }
+        self.finish_csi_input(final_byte, &parsed, &raw, events);
+        true
+    }
+
+    fn finish_csi_input(
+        &mut self,
+        final_byte: char,
+        parsed: &ParsedCsi,
+        raw: &str,
+        events: &mut Vec<TerminalInputEvent>,
+    ) {
+        if self.finish_csi_mouse_or_tilde(final_byte, parsed, events) {
+            return;
+        }
+        if final_byte == 'E'
+            && parsed.private_marker.is_none()
+            && parsed.parameters == [Some(1)]
+            && parsed.subparameters == [vec![Some(1)]]
+        {
+            self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
+            return;
+        }
+        if final_byte == 'u' && parsed.private_marker.is_none() {
+            if let Some(text) = kitty_text_only(parsed) {
+                self.emit(events, InputEvent::Text(text));
+                return;
+            }
+            if let Some(key) = kitty_key(parsed) {
+                self.emit_key(events, key);
+                return;
+            }
+        }
+        // Kitty keyboard capability replies use the private `?` marker and
+        // carry the active enhancement flags as a decimal payload. Keep the
+        // marker out of the payload so the shared probe matcher can correlate
+        // the reply without mistaking it for a key report.
+        if final_byte == 'u' && parsed.private_marker == Some('?') {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("u"),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return;
+        }
+        if let Some(key) = csi_key(final_byte)
+            && parsed.subparameters.first().is_none_or(|field| field.len() == 1)
+            && parsed.subparameters.len() <= 2
+            && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
+        {
+            let previous = key == Key::Tab
+                && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
+            let key = if previous { Key::Previous } else { key };
+            let modifiers = if previous { without_shift(modifiers) } else { modifiers };
+            self.emit_key(
+                events,
+                KeyEvent {
+                    key,
+                    modifiers,
+                    protocol: KeyboardProtocol::Classic,
+                    phase,
+                    shifted_key: None,
+                    base_layout_key: None,
+                    text: None,
+                },
+            );
+            return;
+        }
+        if matches!(final_byte, 'c' | 'n' | 'R')
+            && parsed.subparameters.iter().all(|field| field.len() == 1)
+        {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: final_byte.to_string(),
+                    payload: parsed
+                        .private_marker
+                        .map_or_else(|| raw.to_owned(), |_| raw.chars().skip(1).collect()),
+                },
+            );
+            return;
+        }
+        self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
+    }
+
+    /// Handle mouse reports and `~`-final sequences; `false` leaves the sequence undecided.
+    fn finish_csi_mouse_or_tilde(
+        &mut self,
+        final_byte: char,
+        parsed: &ParsedCsi,
+        events: &mut Vec<TerminalInputEvent>,
+    ) -> bool {
         if final_byte == 'M' || final_byte == 'm' {
             if parsed.parameters.is_empty() && parsed.private_marker.is_none() && final_byte == 'M'
             {
@@ -133,13 +225,13 @@ impl InputParser {
                 self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
                 return true;
             }
-            if let Some(key) = modify_other_keys(&parsed) {
+            if let Some(key) = modify_other_keys(parsed) {
                 self.emit_key(events, key);
                 return true;
             }
             if let Some(number) = parsed.parameters.first().copied().flatten()
                 && let Some(key) = tilde_key(number)
-                && let Some((modifiers, phase)) = csi_modifiers(&parsed, true)
+                && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
             {
                 self.emit_key(
                     events,
@@ -156,79 +248,7 @@ impl InputParser {
                 return true;
             }
         }
-        if final_byte == 'E'
-            && parsed.private_marker.is_none()
-            && parsed.parameters == [Some(1)]
-            && parsed.subparameters == [vec![Some(1)]]
-        {
-            self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
-            return true;
-        }
-        if final_byte == 'u' && parsed.private_marker.is_none() {
-            if let Some(text) = kitty_text_only(&parsed) {
-                self.emit(events, InputEvent::Text(text));
-                return true;
-            }
-            if let Some(key) = kitty_key(&parsed) {
-                self.emit_key(events, key);
-                return true;
-            }
-        }
-        // Kitty keyboard capability replies use the private `?` marker and
-        // carry the active enhancement flags as a decimal payload. Keep the
-        // marker out of the payload so the shared probe matcher can correlate
-        // the reply without mistaking it for a key report.
-        if final_byte == 'u' && parsed.private_marker == Some('?') {
-            self.emit(
-                events,
-                InputEvent::Reply {
-                    kind: InputReplyKind::Csi,
-                    command: String::from("u"),
-                    payload: raw.chars().skip(1).collect(),
-                },
-            );
-            return true;
-        }
-        if let Some(key) = csi_key(final_byte)
-            && parsed.subparameters.first().is_none_or(|field| field.len() == 1)
-            && parsed.subparameters.len() <= 2
-            && let Some((modifiers, phase)) = csi_modifiers(&parsed, true)
-        {
-            let previous = key == Key::Tab
-                && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
-            let key = if previous { Key::Previous } else { key };
-            let modifiers = if previous { without_shift(modifiers) } else { modifiers };
-            self.emit_key(
-                events,
-                KeyEvent {
-                    key,
-                    modifiers,
-                    protocol: KeyboardProtocol::Classic,
-                    phase,
-                    shifted_key: None,
-                    base_layout_key: None,
-                    text: None,
-                },
-            );
-            return true;
-        }
-        if matches!(final_byte, 'c' | 'n' | 'R')
-            && parsed.subparameters.iter().all(|field| field.len() == 1)
-        {
-            self.emit(
-                events,
-                InputEvent::Reply {
-                    kind: InputReplyKind::Csi,
-                    command: final_byte.to_string(),
-                    payload: parsed
-                        .private_marker
-                        .map_or(raw.clone(), |_| raw.chars().skip(1).collect()),
-                },
-            );
-            return true;
-        }
-        self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
-        true
+        false
     }
 
     pub(super) fn finish_string(&mut self, events: &mut Vec<TerminalInputEvent>) {
