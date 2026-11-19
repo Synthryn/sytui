@@ -3,10 +3,105 @@ use super::{
     align_to_cells, context_clip_until, graphics_node_bounds, promotion_context_admitted,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One preflight pass accounts all retained raster surfaces before allocation."
-)]
+fn budget_error(error: crate::GraphicsBudgetError) -> FramePipelineError {
+    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+}
+
+/// Running totals of every surface the retained raster work will allocate.
+#[derive(Default)]
+struct RasterTotals {
+    pixels: usize,
+    bytes: usize,
+    work: usize,
+    scratch_surfaces: usize,
+}
+
+impl RasterTotals {
+    /// Charges one `width` by `height` surface and returns its pixel count.
+    fn charge_surface(
+        &mut self,
+        budget: GraphicsBudget,
+        width: u32,
+        height: u32,
+    ) -> Result<usize, FramePipelineError> {
+        let surface_pixels = budget.check_dimensions(width, height).map_err(budget_error)?;
+        self.pixels = checked_graphics_add(
+            self.pixels,
+            surface_pixels,
+            crate::GraphicsBudgetArithmetic::Pixels,
+        )?;
+        self.bytes = checked_graphics_add(
+            self.bytes,
+            surface_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                budget_error(crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                })
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        Ok(surface_pixels)
+    }
+
+    fn add_work(&mut self, work: usize) -> Result<(), FramePipelineError> {
+        self.work = checked_graphics_add(self.work, work, crate::GraphicsBudgetArithmetic::Count)?;
+        Ok(())
+    }
+
+    /// One scratch surface per clipped direct-group entry.
+    fn charge_scratch(
+        &mut self,
+        budget: GraphicsBudget,
+        width: u32,
+        height: u32,
+    ) -> Result<(), FramePipelineError> {
+        let scratch_pixels = budget.check_dimensions(width, height).map_err(budget_error)?;
+        self.scratch_surfaces =
+            checked_graphics_add(self.scratch_surfaces, 1, crate::GraphicsBudgetArithmetic::Count)?;
+        self.pixels = checked_graphics_add(
+            self.pixels,
+            scratch_pixels,
+            crate::GraphicsBudgetArithmetic::Pixels,
+        )?;
+        self.bytes = checked_graphics_add(
+            self.bytes,
+            scratch_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                budget_error(crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                })
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        self.add_work(scratch_pixels)
+    }
+
+    fn check_totals(&self, budget: GraphicsBudget, count: usize) -> Result<(), FramePipelineError> {
+        let total_surfaces = checked_graphics_add(
+            count,
+            self.scratch_surfaces,
+            crate::GraphicsBudgetArithmetic::Count,
+        )?;
+        budget.check_surfaces(total_surfaces).map_err(budget_error)?;
+        budget.check_decoded_bytes(self.bytes).map_err(budget_error)?;
+        budget.check_pixels(self.pixels).map_err(budget_error)?;
+        if self.pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
+            return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+                "retained raster pixel count exceeds the promotion bound",
+            )));
+        }
+        if self.bytes > crate::MAX_RASTER_PROMOTION_BYTES {
+            return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+                "retained raster byte count exceeds the promotion bound",
+            )));
+        }
+        if self.work > crate::MAX_RASTER_PROMOTION_WORK {
+            return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+                "retained raster work exceeds the promotion bound",
+            )));
+        }
+        Ok(())
+    }
+}
+
 pub(super) fn preflight_raster_work(
     promotion: &crate::RasterPromotionPlan,
     order: &PaintOrder<'_>,
@@ -21,42 +116,17 @@ pub(super) fn preflight_raster_work(
         .filter(|context| promotion_context_admitted(context, promotion, order, text))
         .collect::<Vec<_>>();
     let count = promoted.len().checked_add(direct_groups.len()).ok_or_else(|| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-            crate::GraphicsBudgetError::ArithmeticOverflow {
-                operation: crate::GraphicsBudgetArithmetic::Count,
-            },
-        ))
+        budget_error(crate::GraphicsBudgetError::ArithmeticOverflow {
+            operation: crate::GraphicsBudgetArithmetic::Count,
+        })
     })?;
-    budget.check_resources(count).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    budget.check_placements(count).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    let mut pixels = 0_usize;
-    let mut bytes = 0_usize;
-    let mut work = 0_usize;
-    let mut scratch_surfaces = 0_usize;
+    budget.check_resources(count).map_err(budget_error)?;
+    budget.check_placements(count).map_err(budget_error)?;
+    let mut totals = RasterTotals::default();
     // Budget the cell-padded surfaces that are actually allocated.
     for context in promoted {
         let bounds = align_to_cells(context.bounds(), cell)?;
-        let context_pixels =
-            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-            })?;
-        pixels =
-            checked_graphics_add(pixels, context_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
-        bytes = checked_graphics_add(
-            bytes,
-            context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
-                    },
-                ))
-            })?,
-            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
-        )?;
+        let context_pixels = totals.charge_surface(budget, bounds.width, bounds.height)?;
         let context_work = surface_work(
             context_pixels,
             order
@@ -65,87 +135,22 @@ pub(super) fn preflight_raster_work(
                 .filter(|entry| context.source_orders().contains(&entry.source_order))
                 .map(|entry| entry.node),
         )?;
-        work = checked_graphics_add(work, context_work, crate::GraphicsBudgetArithmetic::Count)?;
+        totals.add_work(context_work)?;
     }
     for group in direct_groups {
         let bounds = align_to_cells(group.bounds, cell)?;
-        let entry_pixels =
-            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-            })?;
-        pixels =
-            checked_graphics_add(pixels, entry_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
-        bytes = checked_graphics_add(
-            bytes,
-            entry_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
-                    },
-                ))
-            })?,
-            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
-        )?;
+        let entry_pixels = totals.charge_surface(budget, bounds.width, bounds.height)?;
         let group_work = surface_work(entry_pixels, group.entries.iter().map(|entry| entry.node))?;
-        work = checked_graphics_add(work, group_work, crate::GraphicsBudgetArithmetic::Count)?;
+        totals.add_work(group_work)?;
         for entry in &group.entries {
             if context_clip_until(order, entry.context, Some(group.context))?.is_none() {
                 continue;
             }
             let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
-            let scratch_pixels =
-                budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
-                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-                })?;
-            scratch_surfaces =
-                checked_graphics_add(scratch_surfaces, 1, crate::GraphicsBudgetArithmetic::Count)?;
-            pixels = checked_graphics_add(
-                pixels,
-                scratch_pixels,
-                crate::GraphicsBudgetArithmetic::Pixels,
-            )?;
-            bytes = checked_graphics_add(
-                bytes,
-                scratch_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                        crate::GraphicsBudgetError::ArithmeticOverflow {
-                            operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
-                        },
-                    ))
-                })?,
-                crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
-            )?;
-            work =
-                checked_graphics_add(work, scratch_pixels, crate::GraphicsBudgetArithmetic::Count)?;
+            totals.charge_scratch(budget, bounds.width, bounds.height)?;
         }
     }
-    let total_surfaces =
-        checked_graphics_add(count, scratch_surfaces, crate::GraphicsBudgetArithmetic::Count)?;
-    budget.check_surfaces(total_surfaces).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    budget.check_decoded_bytes(bytes).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    budget.check_pixels(pixels).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster pixel count exceeds the promotion bound",
-        )));
-    }
-    if bytes > crate::MAX_RASTER_PROMOTION_BYTES {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster byte count exceeds the promotion bound",
-        )));
-    }
-    if work > crate::MAX_RASTER_PROMOTION_WORK {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster work exceeds the promotion bound",
-        )));
-    }
-    Ok(())
+    totals.check_totals(budget, count)
 }
 
 /// Work to raster one surface: clearing it once plus each node's own area.

@@ -1,23 +1,19 @@
 //! Derivation of the graphics plan and retained paint for one presented revision.
 
-use super::rich_nodes::{RichPaintNodes, validation_scratch, with_rich_scratch};
+use super::rich_nodes::{RichPaintNodes, with_rich_scratch};
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;
 
-use super::corner_split::{cell_filled_boxes, holes, inside_orders, split_group};
-use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
+use super::corner_split::{cell_filled_boxes, split_group};
 use super::lowering::{
-    build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
-    effective_context_opacity, opacity_owner_context, opacity_path,
+    build_paint_nodes, context_clip_until, context_has_raster_output, effective_context_opacity,
+    opacity_owner_context, opacity_path,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, Shared, contains_rect,
-    intersect_rect, paint_rect, union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, contains_rect, paint_rect, union_rect,
 };
-use super::raster_cache::RasterOutput;
-use super::raster_key::raster_key;
-use super::rasterize::{Candidate, RasterResources, Source, resolve};
+use super::rasterize::{RasterResources, resolve};
 use super::text::TextRaster;
 use super::validation::{
     computed_style, inherited_background, inherits_background, is_hidden, style_clip,
@@ -25,24 +21,22 @@ use super::validation::{
 use crate::SHADOW_KEYS;
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::{
-    EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
-    GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,
-    RasterPromotionContext, RasterPromotionProfile,
+    EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlan, LayoutResult,
+    PaintNode, PaintOrder, PaintRect, PixelGeometry, RasterPromotionContext,
+    RasterPromotionProfile,
 };
 
 mod direct_groups;
 mod preflight;
+mod surfaces;
 pub(super) use direct_groups::context_is_descendant;
-use direct_groups::{
-    direct_group_opacity_coverage, direct_raster_groups, opacity_orders_covered_by_context,
-};
 use preflight::preflight_raster_work;
+use surfaces::{
+    direct_groups_within_budget, finish_with_damage, place_rasters, raster_candidates,
+    rasterized_contexts,
+};
 
 /// Build a graphics artifact under an explicit renderer-neutral budget.
-#[expect(
-    clippy::too_many_lines,
-    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
-)]
 pub(crate) fn derive_graphics_plan_with_budget(
     snapshot: &crate::FramePaintSnapshot,
     geometry: &PixelGeometry,
@@ -69,7 +63,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
             FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
         })
     })?;
-    let painter = painter_positions(&order);
     let promoted_source_orders = promotion
         .promotions()
         .iter()
@@ -77,128 +70,32 @@ pub(crate) fn derive_graphics_plan_with_budget(
         .collect::<BTreeSet<_>>();
     let cell = geometry.identity().cell_dimensions();
     let (direct_graphics, cell_interiors) = if profile.raster.is_supported() {
-        let split = direct_raster_groups(
+        direct_groups_within_budget(
             &order,
             &promotion,
             &promoted_source_orders,
             resources.text,
-            (geometry, true),
-        )?;
-        // Splitting trades pixels for placements; a frame the split would push
-        // past its budget keeps whole groups.
-        let count = promotion.promotions().len().saturating_add(split.0.len());
-        if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
-            direct_raster_groups(
-                &order,
-                &promotion,
-                &promoted_source_orders,
-                resources.text,
-                (geometry, false),
-            )?
-        } else {
-            split
-        }
+            (geometry, budget),
+        )?
     } else {
         (Vec::new(), Vec::new())
     };
     if profile.raster.is_supported() {
         preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, resources.text)?;
     }
-    // Identity first: every group is addressed by its content before any
-    // pixel work, and only content the cache has not seen is rasterized.
-    let mut candidates = Vec::new();
-    if profile.raster.is_supported() {
-        for context in promotion.promotions() {
-            // A context is atomic at the graphics boundary.  If any native
-            // text in its source span fell back, retaining only the graphical
-            // subset would reorder or hide the exact cell fallback.
-            if context.source_orders().iter().any(|source_order| {
-                promotion
-                    .fallbacks()
-                    .iter()
-                    .any(|fallback| fallback.source_order() == *source_order)
-            }) {
-                continue;
-            }
-            if !context_has_raster_output(context, &order, resources.text) {
-                continue;
-            }
-            let bounds = align_to_cells(context.bounds(), cell)?;
-            let holes = holes(&direct_graphics, &order, context.context(), bounds);
-            let key = raster_key(
-                context_entries(context, &order),
-                context.context(),
-                bounds,
-                &order,
-                Some(resources.text),
-                cell,
-                Shared { corner: false, holes: &holes },
-            );
-            candidates.push(Candidate { source: Source::Context(context), bounds, key, holes });
-        }
-        for group in &direct_graphics {
-            let bounds = align_to_cells(group.bounds, cell)?;
-            let holes = holes(&direct_graphics, &order, group.context, bounds);
-            let key = raster_key(
-                group.drawn(&order).iter(),
-                group.context,
-                bounds,
-                &order,
-                Some(resources.text),
-                cell,
-                Shared { corner: !group.inside.is_empty(), holes: &holes },
-            );
-            candidates.push(Candidate { source: Source::Group(group), bounds, key, holes });
-        }
-    }
+    let candidates = if profile.raster.is_supported() {
+        raster_candidates(&promotion, &order, &direct_graphics, resources.text, cell)?
+    } else {
+        Vec::new()
+    };
     let outputs = resolve(&candidates, &order, budget, resources)?;
-    let device = paint_rect(geometry.device_bounds());
-    let mut raster_items = Vec::new();
-    for (candidate, output) in candidates.iter().zip(outputs) {
-        let RasterOutput::Surface(resource) = output else { continue };
-        let visible =
-            context_visible_bounds(&order, candidate.source.context(), candidate.bounds, device)?;
-        let bounds = candidate.bounds;
-        raster_items.push(match candidate.source {
-            Source::Context(context) => RasterizedContext {
-                source_order: context.source_order(),
-                painter_position: first_painter_position(
-                    &painter,
-                    context.source_orders().iter().copied(),
-                ),
-                visible,
-                opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
-                text_orders: drawn_text_orders(context, &order, resources.text),
-                placement_orders: context_entries(context, &order)
-                    .map(|entry| entry.node.stacking().order)
-                    .collect(),
-                bounds,
-                resource,
-                inside: [Vec::new(), Vec::new(), Vec::new()],
-            },
-            Source::Group(group) => RasterizedContext {
-                source_order: group.source_order,
-                painter_position: first_painter_position(
-                    &painter,
-                    group.entries.iter().map(|entry| entry.source_order),
-                ),
-                visible,
-                opacity_orders: direct_group_opacity_coverage(group, &promotion, &order),
-                text_orders: Vec::new(),
-                placement_orders: group
-                    .entries
-                    .iter()
-                    .map(|entry| entry.node.stacking().order)
-                    .collect(),
-                bounds,
-                resource,
-                inside: inside_orders(group, &order, resources.text),
-            },
-        });
-    }
-    // Surfaces stack in the painter order of the nodes they own, so a nested
-    // context never sorts below base content an ancestor layer sits above.
-    raster_items.sort_by_key(|item| (item.painter_position, item.source_order));
+    let raster_items = rasterized_contexts(
+        &candidates,
+        outputs,
+        &order,
+        &promotion,
+        (geometry, &*resources.text),
+    )?;
 
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
@@ -213,104 +110,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
     })?
     .with_revision(revision);
 
-    let mut inside = Vec::new();
-    for (rank, item) in raster_items.into_iter().enumerate() {
-        let source_order = item.source_order;
-        let opacity_orders = item.opacity_orders;
-        let text_orders = item.text_orders;
-        let placement_id = u64::try_from(source_order)
-            .ok()
-            .and_then(|value| value.checked_add(1))
-            .unwrap_or(u64::MAX);
-        // Resources are content-addressed: a surface that only moves keeps its
-        // identity, so the terminal re-places it instead of uploading it again,
-        // and identical surfaces share one upload.
-        let bounds = item.bounds;
-        let reference = item.resource.resource();
-        plan.push_resource(item.resource).map_err(FramePipelineError::Graphics)?;
-        // The surface covers its whole destination; the terminal adapter
-        // derives the source crop for the visible part itself.
-        let placement = GraphicsFramePlacement::new(placement_id, reference, bounds)
-            .with_visible_destination(item.visible)
-            .with_z_index(i32::try_from(rank).unwrap_or(i32::MAX))
-            .with_source_order(source_order);
-        plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
-        for order in item.placement_orders {
-            // A box split into several surfaces is covered while any of them shows.
-            if !plan.has_raster_coverage(order) {
-                plan.record_raster_coverage(order, source_order);
-            }
-        }
-        for opacity_order in opacity_orders {
-            plan.record_opacity_raster_coverage(opacity_order, source_order);
-        }
-        for text_order in text_orders {
-            plan.record_text_raster_coverage(text_order, source_order);
-        }
-        if item.visible.is_some() {
-            inside.push((source_order, item.inside));
-        }
-    }
-    // A corner surface covers the paint it draws for a surface its block left nothing of.
-    for (source_order, [placements, opacities, texts]) in inside {
-        for order in placements {
-            if !plan.has_raster_coverage(order) {
-                plan.record_raster_coverage(order, source_order);
-            }
-        }
-        for order in opacities {
-            if !plan.has_opacity_raster_coverage(order) {
-                plan.record_opacity_raster_coverage(order, source_order);
-            }
-        }
-        for order in texts {
-            if !plan.has_text_raster_coverage(order) {
-                plan.record_text_raster_coverage(order, source_order);
-            }
-        }
-    }
-
-    for (order, interior) in cell_interiors {
-        plan.record_cell_interior(order, interior);
-    }
-
-    let previous_paint = previous.and_then(GraphicsFramePlan::paint);
-    let damage_scratch =
-        if rich_budget.is_some() { scratch.max(validation_scratch(previous_paint)?) } else { 0 };
-    let scene_damage = with_rich_scratch(rich_budget, damage_scratch, || {
-        crate::plan_cross_plane_damage(previous_paint, plan.paint()).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-        })
-    })?;
-    let viewport = paint_rect(geometry.device_bounds());
-    // Effects such as shadows may extend placements past the screen edge;
-    // damage only covers what the terminal can show.
-    let mut damage: Vec<PaintRect> = damage_regions(previous, &plan)
-        .into_iter()
-        .filter_map(|region| intersect_rect(region, viewport))
-        .collect();
-    let placement_bounds = placement_damage_bounds(previous, &plan);
-    for category in [
-        scene_damage.raster(),
-        scene_damage.effect_outset(),
-        scene_damage.placement(),
-        scene_damage.cleanup(),
-    ] {
-        damage.extend(category.regions().iter().filter_map(|region| {
-            let region = intersect_rect(*region, viewport)?;
-            match placement_bounds {
-                Some(bounds) => intersect_rect(region, bounds),
-                None => Some(region),
-            }
-        }));
-    }
-    let damage = coalesce_damage(damage);
-    plan.set_damage(damage).map_err(FramePipelineError::Graphics)?;
-    plan = plan.with_damage_plan(scene_damage);
-    with_rich_scratch(rich_budget, scratch, || {
-        plan.validate().map_err(FramePipelineError::Graphics)
-    })?;
-    Ok(plan)
+    place_rasters(&mut plan, raster_items, cell_interiors)?;
+    finish_with_damage(plan, previous, geometry, rich_budget, scratch)
 }
 
 /// Everything one placement's paint record is derived from.

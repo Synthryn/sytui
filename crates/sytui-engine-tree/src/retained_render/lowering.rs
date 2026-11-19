@@ -1,31 +1,26 @@
 //! Lowering of retained nodes into paint nodes, including raster groups and opacity layers.
 
 use super::rich_nodes::RichPaintNodes;
-use crate::style_color::resolved_paint_color;
 use std::collections::BTreeMap;
 
-use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
+use sytui_protocol::PropertyValue;
 
-use super::model::{DirectRasterGroup, PlacementPaint, Shared, contains_rect, intersect_rect};
+use super::model::{DirectRasterGroup, PlacementPaint, Shared, intersect_rect};
 use super::text::TextRaster;
-use super::validation::{end_point, gradient_line};
 use crate::StyleIR;
 use crate::{
-    EngineError, FramePipelineError, GradientStop, GraphicsBudget, NativeTextSource, PaintClip,
-    PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
-    RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
+    EngineError, FramePipelineError, GraphicsBudget, NativeTextSource, PaintNode, PaintOrder,
+    PaintRect, RasterPromotionContext, RgbaSurface, StackingMetadata,
 };
 use crate::{RasterCanvas, RasterClipShape};
 
 mod border;
 mod context;
+mod node_paint;
 pub(super) use border::*;
 pub(super) use context::*;
+use node_paint::NodePaint;
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One retained placement keeps its paint order and child contexts atomic."
-)]
 pub(super) fn build_paint_nodes(
     state: &crate::EngineState,
     records: &[PlacementPaint],
@@ -45,257 +40,27 @@ pub(super) fn build_paint_nodes(
         ))
     })?;
     let bounds = record.bounds;
-    let content_bounds = record.content_bounds;
-    let style = &record.style;
-    let scale = record.scale;
-    let radii = device_radii(style, bounds, scale);
+    let radii = device_radii(&record.style, bounds, record.scale);
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
-    let stacking = StackingMetadata::new(record.levels.own, order, false);
-    let content = StackingMetadata::new(record.levels.content, order, false);
-    let hidden = record.hidden;
-    // The shadows paint outside the node's rounded content clip but inside its opacity group,
-    // as CSS composites box-shadow with the element. An inset shadow paints over the
-    // background and under the border and content. The first layer is the topmost.
-    let (cell_width, cell_height) =
-        state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
-    let layer = |shadow: StyleShadowValue, inset: bool| {
-        let color = match shadow.color() {
-            // `currentcolor` is the node's own text colour; the terminal's own foreground has
-            // no RGB to composite.
-            StylePaintColor::TerminalDefault => {
-                let foreground = style.paint().foreground();
-                if foreground.alpha == 0 {
-                    return None;
-                }
-                foreground
-            }
-            color => resolved_paint_color(color),
-        };
-        // A cell paint list is in cells: the shadow's authored pixels become whole cells
-        // here (D-05), so the cell backend never sees a length that rounds to nothing.
-        let (offset, blur, spread) = if record.pixel {
-            (
-                PaintPoint::new(
-                    scale.signed_px(shadow.offset_x()),
-                    scale.signed_px(shadow.offset_y()),
-                ),
-                scale.px(shadow.blur_radius()),
-                scale.px(shadow.spread()),
-            )
-        } else {
-            (
-                PaintPoint::new(
-                    cells_of(i64::from(shadow.offset_x()), cell_width),
-                    cells_of(i64::from(shadow.offset_y()), cell_height),
-                ),
-                cells_of(i64::from(shadow.blur_radius()), cell_height).unsigned_abs(),
-                cells_of(i64::from(shadow.spread()), cell_height).unsigned_abs(),
-            )
-        };
-        Some(PaintNode::Shadow(
-            crate::Shadow::new(bounds, offset, blur, spread, color)
-                .with_radii(radii)
-                .with_inset(inset)
-                .with_stacking(stacking),
-        ))
+    let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
+    let paint = NodePaint {
+        state,
+        record,
+        node,
+        radii,
+        stacking: StackingMetadata::new(record.levels.own, order, false),
+        content: StackingMetadata::new(record.levels.content, order, false),
+        cell,
     };
-    // Bottom layer first: each later node paints over the one before it.
-    let (mut outer, mut inner) = (Vec::new(), Vec::new());
-    // Cells cannot draw a ring (a spread with no blur or offset) around a box
-    // without covering its neighbours, so the box wears it on its own two edges.
-    let mut cell_ring = None;
-    if !hidden {
-        let first = style.paint().shadow().map(|shadow| (shadow, style.paint().shadow_inset()));
-        for (shadow, inset) in first.into_iter().chain(super::validation::extra_shadows(node)).rev()
-        {
-            let ring = !inset
-                && shadow.spread() != 0
-                && shadow.blur_radius() == 0
-                && shadow.offset_x() == 0
-                && shadow.offset_y() == 0;
-            if ring && !record.pixel {
-                cell_ring = match shadow.color() {
-                    StylePaintColor::TerminalDefault => Some(style.paint().foreground()),
-                    color => Some(resolved_paint_color(color)),
-                }
-                .filter(|color| color.alpha != 0);
-                continue;
-            }
-            if let Some(node) = layer(shadow, inset) {
-                if inset { inner.push(node) } else { outer.push(node) }
-            }
-        }
-    }
+    let (outer, inner, cell_ring) = paint.shadow_layers();
     let mut body = RichPaintNodes::new();
-    if let Some(gradient) = style.paint().gradient().filter(|_| !hidden) {
-        let (start, end) = match style.paint().gradient_direction() {
-            Some(direction) => gradient_line(bounds, direction),
-            None => (
-                PaintPoint::new(bounds.x, bounds.y),
-                end_point(bounds, "gradient", "graphics paint")?,
-            ),
-        };
-        let bytes =
-            gradient.stops().len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(
-                || {
-                    FramePipelineError::Engine(EngineError::invalid_input(
-                        "rich paint stop storage overflowed",
-                    ))
-                },
-            )?;
-        crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
-        let gradient = PaintNode::Gradient(
-            crate::Gradient::new(
-                bounds,
-                start,
-                end,
-                gradient
-                    .stops()
-                    .iter()
-                    .map(|stop| {
-                        GradientStop::new(stop.position(), resolved_paint_color(stop.color()))
-                    })
-                    .collect(),
-            )
-            .with_shape(style.paint().gradient_shape()),
-        )
-        .with_stacking(stacking);
-        body.push(gradient, rich_budget)?;
-    } else if !hidden
-        && (style.paint().background().alpha != 0
-            || style.paint().background().palette == Some(crate::PaletteColor::Default))
-    {
-        // An explicit `default` has no RGBA to paint, but cell renderers
-        // still clear what lies beneath it with the terminal's background.
-        // Cells cannot sit off the layout box, so a transformed flat box is a surface:
-        // a rounded rect without arcs.
-        let background = if radii.is_zero() && !record.transformed {
-            PaintNode::rect(bounds, style.paint().background())
-        } else {
-            PaintNode::RoundedRect(
-                crate::RoundedRect::new(bounds, 0, style.paint().background()).with_radii(radii),
-            )
-        };
-        body.push(background.with_stacking(stacking), rich_budget)?;
-    }
+    paint.push_fill(&mut body, rich_budget)?;
     for inset_shadow in inner {
         body.push(inset_shadow, rich_budget)?;
     }
-    let ascii_lines = matches!(
-        node.styles.get("glyphProfile"),
-        Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
-    );
-    if let (Some(color), Ok(last), Ok(bottom)) = (
-        cell_ring,
-        i32::try_from(bounds.width.saturating_sub(1)),
-        i32::try_from(bounds.height.saturating_sub(1)),
-    ) && bounds.width >= 2
-    {
-        // A one-row box has no row to spare: the text would be the line.
-        let mut edges = vec![
-            (crate::BorderEdge::Left, PaintRect::new(bounds.x, bounds.y, 1, bounds.height)),
-            (
-                crate::BorderEdge::Right,
-                PaintRect::new(bounds.x.saturating_add(last), bounds.y, 1, bounds.height),
-            ),
-        ];
-        if bounds.height >= 3 {
-            edges.extend([
-                (crate::BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
-                (
-                    crate::BorderEdge::Bottom,
-                    PaintRect::new(bounds.x, bounds.y.saturating_add(bottom), bounds.width, 1),
-                ),
-            ]);
-        }
-        for (side, rect) in edges {
-            let mut edge = crate::Rect::new(rect, color).with_border_edge(side);
-            if ascii_lines {
-                edge = edge.with_ascii_lines();
-            }
-            body.push(PaintNode::Rect(edge).with_stacking(stacking), rich_budget)?;
-        }
-    }
-    let line_styles = border_line_styles(node);
-    for border in
-        border_nodes(style, bounds, stacking, scale, ascii_lines, line_styles, record.transformed)
-    {
-        if !hidden {
-            body.push(border, rich_budget)?;
-        }
-    }
-    if !hidden && !record.pixel {
-        for outline in
-            outline_nodes(node, style, bounds, stacking, ascii_lines, (cell_width, cell_height))
-        {
-            body.push(outline, rich_budget)?;
-        }
-    }
-    if !hidden {
-        if let Some(image) = super::image_producer::produce(state, record, node, content) {
-            body.push(image, rich_budget)?;
-        }
-        if let Some(custom) = &node.custom_paint {
-            if !contains_rect(content_bounds, custom.bounds()) {
-                return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                    "custom paint bounds exceed the assigned layout bounds",
-                )));
-            }
-            body.push(PaintNode::custom(custom.clone().with_stacking(content)), rich_budget)?;
-        }
-        super::canvas_producer::append(state, record, content, &mut body, rich_budget)?;
-        super::icon_producer::append(state, record, content, &mut body, rich_budget)?;
-    }
-    if let Some(text) = text_for_node(node).filter(|_| !hidden) {
-        // A focused empty input still anchors its caret.
-        let focused_input = node.kind == crate::NodeKind::Text
-            && matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
-        if (!text.is_empty() || focused_input)
-            && content_bounds.width != 0
-            && content_bounds.height != 0
-        {
-            let source = state
-                .native_text_sources
-                .get_or_build(record.node_id, || native_text_source(node, text))?;
-            let resource = PaintResourceRef::native_text(
-                node.handle.node().get(),
-                node.handle.generation().get(),
-            )
-            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-            let mut anchor = PaintNode::native_text_with_source(
-                resource,
-                content_bounds,
-                source.as_ref().clone(),
-            )
-            .with_native_text_policy(style.text())
-            .with_stacking(content);
-            let display = super::text::has_display_typography(node);
-            // An arc of this box or of a rounded ancestor cuts the text box.
-            let cut = record.pixel
-                && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))
-                    || arcs
-                        .iter()
-                        .any(|(clip, radii)| !crate::arcs_clear_of(*clip, *radii, content_bounds)));
-            // Cells sit on the layout box: the text of a box a transform moved is pixels,
-            // drawn where the box is.
-            let moved = record.pixel && record.transformed;
-            if display || cut || moved {
-                // Cells cannot draw the authored weight, family or size, nor
-                // clip a glyph along an arc. The text is its own stacking
-                // context, so only its own box becomes pixels and everything
-                // around it stays cells.
-                anchor = anchor
-                    .with_stacking(StackingMetadata::isolated(content.z_index, content.order));
-            }
-            if display {
-                anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);
-            }
-            if moved {
-                anchor = anchor.with_promotion_reason(RasterPromotionReason::Transform);
-            }
-            body.push(anchor, rich_budget)?;
-        }
-    }
+    paint.push_decorations(cell_ring, &mut body, rich_budget)?;
+    paint.push_content(&mut body, rich_budget)?;
+    paint.push_text(arcs, &mut body, rich_budget)?;
     if let Some(child_indices) = children.get(&record.placement.id) {
         if !radii.is_zero() {
             arcs.push((bounds, radii));
@@ -313,53 +78,7 @@ pub(super) fn build_paint_nodes(
     if body.nodes.is_empty() && outer.is_empty() {
         return Ok(RichPaintNodes::new());
     }
-    let body = if radii.is_zero() || body.nodes.is_empty() {
-        body
-    } else {
-        let scratch = if body.rich {
-            // Single-clip validation's depth scratch dies before the immutable clip is allocated.
-            let bytes =
-                core::mem::size_of::<PaintClip>() + core::mem::size_of::<Option<PaintRect>>();
-            crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
-            core::mem::size_of::<Option<PaintRect>>() + core::mem::size_of::<usize>()
-        } else {
-            0
-        };
-        let clip = PaintClipChain::from_clip(PaintClip::rounded_rect_corners(bounds, radii))
-            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-        body.wrap(
-            |nodes| PaintNode::clip_chain(clip, nodes).with_stacking(stacking),
-            scratch,
-            rich_budget,
-        )?
-    };
-    let body = if outer.is_empty() {
-        body
-    } else {
-        let mut with_shadows = RichPaintNodes::new();
-        for shadow in outer {
-            with_shadows.push(shadow, rich_budget)?;
-        }
-        with_shadows.extend(body, rich_budget)?;
-        with_shadows
-    };
-    let body = if style.paint().opacity().value() == u8::MAX {
-        body
-    } else {
-        body.wrap(
-            |nodes| {
-                PaintNode::opacity_group(bounds, style.paint().opacity().value(), nodes)
-                    .with_stacking(stacking)
-            },
-            0,
-            rich_budget,
-        )?
-    };
-    if let Some(clip) = record.clip {
-        body.wrap(|nodes| PaintNode::clip(clip, nodes).with_stacking(stacking), 0, rich_budget)
-    } else {
-        Ok(body)
-    }
+    paint.compose(body, outer, rich_budget)
 }
 
 pub(super) fn raster_graphics_group(

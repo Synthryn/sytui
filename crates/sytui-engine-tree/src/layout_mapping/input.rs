@@ -9,10 +9,11 @@ use std::sync::Arc;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutLength, LayoutMargin,
-    LayoutNode, LayoutOverflowWrap, LayoutPosition, LayoutPositionInsets, LayoutSize, LayoutText,
-    LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace,
-    LayoutWordBreak, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutLength,
+    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
+    LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
+    LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
+    PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::{
     MAX_UNICODE_INPUT_BYTES, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
@@ -32,8 +33,10 @@ use crate::MappingBase;
 
 mod keys;
 mod measure;
+mod style_lowering;
 mod text;
 pub(super) use keys::*;
+use style_lowering::StyleLowering;
 pub(crate) use text::*;
 
 const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
@@ -362,11 +365,6 @@ impl LayoutMapper {
         )
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The retained style vocabulary stays in one deterministic lowering match."
-    )]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn map_styles_for_parent_with_context(
         &self,
         styles: &BTreeMap<String, PropertyValue>,
@@ -375,350 +373,20 @@ impl LayoutMapper {
         context: &StyleResolutionContext,
         containing_available: bool,
     ) -> Result<(), LayoutMappingError> {
-        let mut inset = None;
-        let mut inset_inline = None;
-        let mut inset_block = None;
-        let mut top = None;
-        let mut right = None;
-        let mut bottom = None;
-        let mut left = None;
-        let mut border = None;
-        let mut border_top = None;
-        let mut border_right = None;
-        let mut border_bottom = None;
-        let mut border_left = None;
-        let mut overflow = None;
-        let mut overflow_x = None;
-        let mut overflow_y = None;
-        let mut gap = None;
-        let mut content_width = false;
-        let mut row_gap = None;
-        let mut column_gap = None;
-        let mut policy = LayoutTextPolicy::default();
+        let mut low = StyleLowering::new(context, parent_axis, containing_available);
         for (key, value) in styles {
-            match key.as_str() {
-                STYLE_POSITION => node.position = parse_position(value)?,
-                STYLE_INSET => inset = Some(self.inset(value, key, context, StyleUnitAxis::Width, containing_available)?),
-                STYLE_INSET_INLINE | "insetInline" => {
-                    inset_inline = Some(self.inset(value, key, context, StyleUnitAxis::Width, containing_available)?);
-                }
-                STYLE_INSET_BLOCK | "insetBlock" => {
-                    inset_block = Some(self.inset(value, key, context, StyleUnitAxis::Height, containing_available)?);
-                }
-                STYLE_TOP => top = Some(self.inset(value, key, context, StyleUnitAxis::Height, containing_available)?),
-                STYLE_RIGHT => right = Some(self.inset(value, key, context, StyleUnitAxis::Width, containing_available)?),
-                STYLE_BOTTOM => bottom = Some(self.inset(value, key, context, StyleUnitAxis::Height, containing_available)?),
-                STYLE_LEFT => left = Some(self.inset(value, key, context, StyleUnitAxis::Width, containing_available)?),
-                STYLE_DIRECTION => node.direction = parse_direction(value)?,
-                STYLE_FLEX_DIRECTION | "flexDirection" => {
-                    let (direction, reverse) = parse_flex_direction(value)?;
-                    node.direction = direction;
-                    node.reverse = reverse;
-                }
-                STYLE_FLEX_WRAP | "flexWrap" => {
-                    let (wrap, reverse) = parse_flex_wrap(value)?;
-                    node.wrap = wrap;
-                    node.wrap_reverse = reverse;
-                }
-                STYLE_FLEX_GROW | "flexGrow" => node.flex_grow = Self::flex_weight(value, key)?,
-                STYLE_FLEX_SHRINK | "flexShrink" => {
-                    node.flex_shrink = Self::flex_weight(value, key)?;
-                }
-                STYLE_FLEX_BASIS | "flexBasis" => {
-                    node.flex_basis = self.flex_basis(
-                        value,
-                        key,
-                        context,
-                        containing_available,
-                        if parent_axis == LayoutAxis::Row {
-                            StyleUnitAxis::Width
-                        } else {
-                            StyleUnitAxis::Height
-                        },
-                    )?;
-                }
-                STYLE_GAP => gap = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?),
-                STYLE_ROW_GAP | "rowGap" => row_gap = Some(self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?),
-                STYLE_COLUMN_GAP | "columnGap" => {
-                    column_gap = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?);
-                }
-                STYLE_HEIGHT => {
-                    node.height = self.length(
-                        value,
-                        key,
-                        parent_axis == LayoutAxis::Column,
-                        context,
-                        containing_available,
-                        StyleUnitAxis::Height,
-                    )?;
-                }
-                STYLE_MIN_HEIGHT | "min-height" => {
-                    (node.min_height, node.percent_bounds.min_height) = self.bound(value, key, context, StyleUnitAxis::Height, containing_available)?;
-                }
-                STYLE_MAX_HEIGHT | "max-height" => {
-                    (node.max_height, node.percent_bounds.max_height) = self.bound(value, key, context, StyleUnitAxis::Height, containing_available)?;
-                }
-                STYLE_MIN_WIDTH | "min-width" => {
-                    (node.min_width, node.percent_bounds.min_width) = self.bound(value, key, context, StyleUnitAxis::Width, containing_available)?;
-                }
-                STYLE_MAX_WIDTH | "max-width" => {
-                    (node.max_width, node.percent_bounds.max_width) = self.bound(value, key, context, StyleUnitAxis::Width, containing_available)?;
-                }
-                STYLE_OVERFLOW => overflow = Some(parse_overflow(value)?),
-                STYLE_OVERFLOW_X | "overflowX" => overflow_x = Some(parse_overflow(value)?),
-                STYLE_OVERFLOW_Y | "overflowY" => overflow_y = Some(parse_overflow(value)?),
-                STYLE_SCROLLBAR_WIDTH | "scrollbar-width" => {
-                    node.scrollbar_width = self.dimension(value, key)?;
-                }
-                STYLE_PADDING => node.padding = uniform_insets(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?),
-                STYLE_PADDING_TOP | "paddingTop" => {
-                    node.padding.top = self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?;
-                }
-                STYLE_PADDING_RIGHT | "paddingRight" => {
-                    node.padding.right = self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?;
-                }
-                STYLE_PADDING_BOTTOM | "paddingBottom" => {
-                    node.padding.bottom = self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?;
-                }
-                STYLE_PADDING_LEFT | "paddingLeft" => {
-                    node.padding.left = self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?;
-                }
-                STYLE_PADDING_INLINE | "paddingInline" => {
-                    let value = self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?;
-                    node.padding.left = value;
-                    node.padding.right = value;
-                }
-                STYLE_PADDING_BLOCK | "paddingBlock" => {
-                    let value = self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?;
-                    node.padding.top = value;
-                    node.padding.bottom = value;
-                }
-                STYLE_BORDER_WIDTH | STYLE_BORDER_WIDTH_CLASS => {
-                    border = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?);
-                }
-                STYLE_BORDER_TOP_WIDTH | STYLE_BORDER_TOP_WIDTH_CLASS => {
-                    border_top = Some(self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?);
-                }
-                STYLE_BORDER_RIGHT_WIDTH | STYLE_BORDER_RIGHT_WIDTH_CLASS => {
-                    border_right = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?);
-                }
-                STYLE_BORDER_BOTTOM_WIDTH | STYLE_BORDER_BOTTOM_WIDTH_CLASS => {
-                    border_bottom = Some(self.cells(value, key, context, StyleUnitAxis::Height, containing_available)?);
-                }
-                STYLE_BORDER_LEFT_WIDTH | STYLE_BORDER_LEFT_WIDTH_CLASS => {
-                    border_left = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?);
-                }
-                STYLE_WIDTH => {
-                    content_width = parent_axis == LayoutAxis::Column
-                        && matches!(
-                            value,
-                            PropertyValue::Text(text)
-                                if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
-                        );
-                    node.width = self.length(
-                        value,
-                        key,
-                        parent_axis == LayoutAxis::Row,
-                        context,
-                        containing_available,
-                        StyleUnitAxis::Width,
-                    )?;
-                }
-                STYLE_MARGIN | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
-                    let (axis, sides): (_, &[usize]) = match key.as_str() {
-                        "margin-top" => (StyleUnitAxis::Height, &[0]),
-                        "margin-right" => (StyleUnitAxis::Width, &[1]),
-                        "margin-bottom" => (StyleUnitAxis::Height, &[2]),
-                        "margin-left" => (StyleUnitAxis::Width, &[3]),
-                        _ => (StyleUnitAxis::Width, &[0, 1, 2, 3]),
-                    };
-                    let side = self.margin_side(value, key, context, axis, containing_available)?;
-                    for index in sides {
-                        set_margin(node, *index, side);
-                    }
-                }
-                "display" => node.display = parse_display(value)?,
-                "box-sizing" => node.content_box = parse_box_sizing(value)?,
-                "order" => {
-                    let PropertyValue::Integer(order) = value else {
-                        return Err(LayoutMappingError::invalid("style \"order\" expects an integer"));
-                    };
-                    node.order = i32::try_from(*order).map_err(|_| {
-                        LayoutMappingError::limit("style \"order\" is outside the 32-bit range")
-                    })?;
-                }
-                "grid-template-columns" => {
-                    node.grid.columns = Self::tracks(value, key, context, StyleUnitAxis::Width, containing_available, false)?;
-                }
-                "grid-template-rows" => {
-                    node.grid.rows = Self::tracks(value, key, context, StyleUnitAxis::Height, containing_available, false)?;
-                }
-                "grid-auto-columns" => {
-                    node.grid.auto_columns = Self::tracks(value, key, context, StyleUnitAxis::Width, containing_available, true)?;
-                }
-                "grid-auto-rows" => {
-                    node.grid.auto_rows = Self::tracks(value, key, context, StyleUnitAxis::Height, containing_available, true)?;
-                }
-                "grid-auto-flow" => node.grid.flow = lowered::parse_flow(text_of(value, key)?)?,
-                "grid-column-start" | "grid-column-end" | "grid-row-start" | "grid-row-end" => {
-                    lowered::set_line(&mut node.grid_area, key, lowered::parse_line(text_of(value, key)?)?);
-                }
-                "justify-items" => node.justify_items = parse_align(value)?,
-                "justify-self" => node.justify_self = parse_align_self(value)?,
-                key if apply_text_policy(&mut policy, key, value)? => {}
-                STYLE_JUSTIFY | STYLE_JUSTIFY_CONTENT | "justifyContent" => {
-                    node.justify = parse_justify(value)?;
-                }
-                STYLE_ALIGN | STYLE_ALIGN_ITEMS | "alignItems" => {
-                    node.align = parse_align(value)?;
-                }
-                STYLE_ALIGN_CONTENT | "alignContent" => {
-                    node.align_content = parse_align_content(value)?;
-                }
-                STYLE_ALIGN_SELF | "alignSelf" => node.align_self = parse_align_self(value)?,
-                "textAlign" | "text-align" => {
-                    parse_text_align(value)?;
-                }
-                "aspect-ratio" => {
-                    node.aspect_ratio = lowered::aspect_ratio(text_of(value, key)?, context)?;
-                }
-                STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
-                "background"
-                | "border"
-                // Line styles and outlines are painted only; they reserve no layout space.
-                | "border-style"
-                | "border-top-style"
-                | "border-right-style"
-                | "border-bottom-style"
-                | "border-left-style"
-                | "outline-style"
-                | "outline-width"
-                | "outline-offset"
-                | "outline-color"
-                | "caret-color"
-                | "borderWidthsExplicit"
-                | "emphasis"
-                | "foreground"
-                | "disabled"
-                | "focusable"
-                | "glyphProfile"
-                | "pointerEvents"
-                | "pointer-events"
-                // Rich paint keys are consumed by the retained graphics
-                // lowerer after layout; they do not affect cell geometry.
-                | "gradient"
-                | "gradientDirection"
-                | "gradientShape"
-                | "shadowInset"
-                | "filter"
-                | "opacity"
-                | "translate"
-                | "scale"
-                // Painted by the stacking and visibility passes, not placed here.
-                | "z-index"
-                | "isolation"
-                | "visibility"
-                | "radius"
-                | "radiusTopLeft"
-                | "radiusTopRight"
-                | "radiusBottomRight"
-                | "radiusBottomLeft"
-                | "shadow"
-                | "shadow-layer-1"
-                | "shadow-layer-1-inset"
-                | "shadow-layer-2"
-                | "shadow-layer-2-inset"
-                | "shadow-layer-3"
-                | "shadow-layer-3-inset"
-                | "shadow-layer-4"
-                | "shadow-layer-4-inset"
-                // Authored typography is painted, not placed; a display
-                // size scales the text measurement instead.
-                | "fontWeight"
-                | "fontFamily"
-                | "fontSize"
-                | "fontPx"
-                | "textShadow"
-                | "textPolicy" => {}
-                _ => {
-                    return Err(LayoutMappingError::invalid(format!(
-                        "unknown retained layout style key {key:?}"
-                    )));
-                }
+            let key = key.as_str();
+            let handled = self.lower_placement_key(key, value, node, &mut low)?
+                || self.lower_size_key(key, value, node, &mut low)?
+                || self.lower_box_key(key, value, node, &mut low)?
+                || Self::lower_grid_key(key, value, node, &mut low)?
+                || Self::lower_alignment_key(key, value, node, &low)?;
+            if !handled {
+                return Err(LayoutMappingError::invalid(format!(
+                    "unknown retained layout style key {key:?}"
+                )));
             }
         }
-        if let Some(value) = inset {
-            node.inset =
-                LayoutPositionInsets { top: value, right: value, bottom: value, left: value };
-        }
-        if let Some(value) = inset_inline {
-            node.inset.left = value;
-            node.inset.right = value;
-        }
-        if let Some(value) = inset_block {
-            node.inset.top = value;
-            node.inset.bottom = value;
-        }
-        if let Some(value) = top {
-            node.inset.top = value;
-        }
-        if let Some(value) = right {
-            node.inset.right = value;
-        }
-        if let Some(value) = bottom {
-            node.inset.bottom = value;
-        }
-        if let Some(value) = left {
-            node.inset.left = value;
-        }
-        if let Some(value) = border {
-            node.border = uniform_insets(value);
-        }
-        if let Some(value) = border_top {
-            node.border.top = value;
-        }
-        if let Some(value) = border_right {
-            node.border.right = value;
-        }
-        if let Some(value) = border_bottom {
-            node.border.bottom = value;
-        }
-        if let Some(value) = border_left {
-            node.border.left = value;
-        }
-        // A content-sized width is not `auto`: in a column it does not stretch
-        // across the container, as in CSS.
-        if content_width && node.align_self.is_none() {
-            node.align_self = Some(LayoutAlign::Start);
-        }
-        if row_gap.is_some() || column_gap.is_some() {
-            let shorthand = gap.unwrap_or(node.gap);
-            node.gap = 0;
-            node.row_gap = row_gap.unwrap_or(shorthand);
-            node.column_gap = column_gap.unwrap_or(shorthand);
-        } else if let Some(gap) = gap {
-            node.gap = gap;
-        }
-        if let Some(value) = overflow {
-            node.overflow = value;
-        }
-        node.overflow_x = overflow_x;
-        node.overflow_y = overflow_y;
-        node.text = policy.is_authored().then(|| LayoutText {
-            content: Arc::from(""),
-            policy,
-            size: self.layout_size(styles),
-        });
-        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width)
-            && minimum > maximum
-        {
-            return Err(LayoutMappingError::invalid("minimum width cannot exceed maximum width"));
-        }
-        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height)
-            && minimum > maximum
-        {
-            return Err(LayoutMappingError::invalid("minimum height cannot exceed maximum height"));
-        }
-        Ok(())
+        self.finish_styles(styles, node, &low)
     }
 }
