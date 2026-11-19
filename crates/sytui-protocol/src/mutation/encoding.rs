@@ -200,88 +200,56 @@ fn text_size(value: &BoundedText) -> usize {
     U32_BYTES + value.len()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The closed mutation codec keeps operation tags and field order together."
-)]
 fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), ProtocolError> {
     match operation {
         Mutation::CreateRoot { handle } => {
-            bytes.push(MUTATION_TAG_CREATE_ROOT);
-            put_handle(bytes, *handle);
+            put_tagged_handles(bytes, MUTATION_TAG_CREATE_ROOT, &[*handle]);
         }
         Mutation::CreateView { handle, parent } => {
-            bytes.push(MUTATION_TAG_CREATE_VIEW);
-            put_handle(bytes, *handle);
-            put_handle(bytes, *parent);
+            put_tagged_handles(bytes, MUTATION_TAG_CREATE_VIEW, &[*handle, *parent]);
         }
         Mutation::CreateText { handle, parent, text } => {
-            bytes.push(MUTATION_TAG_CREATE_TEXT);
-            put_handle(bytes, *handle);
-            put_handle(bytes, *parent);
+            put_tagged_handles(bytes, MUTATION_TAG_CREATE_TEXT, &[*handle, *parent]);
             put_text(bytes, text)?;
         }
         Mutation::SetText { handle, text } => {
-            bytes.push(MUTATION_TAG_SET_TEXT);
-            put_handle(bytes, *handle);
-            put_text(bytes, text)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_SET_TEXT, *handle, text)?;
         }
         Mutation::Append { parent, child } => {
-            bytes.push(MUTATION_TAG_APPEND);
-            put_handle(bytes, *parent);
-            put_handle(bytes, *child);
+            put_tagged_handles(bytes, MUTATION_TAG_APPEND, &[*parent, *child]);
         }
         Mutation::CallbackToken { handle, token } => {
-            bytes.push(MUTATION_TAG_CALLBACK_TOKEN);
-            put_handle(bytes, *handle);
+            put_tagged_handles(bytes, MUTATION_TAG_CALLBACK_TOKEN, &[*handle]);
             put_u64(bytes, token.get());
         }
         Mutation::Remove { parent, child } => {
-            bytes.push(MUTATION_TAG_REMOVE);
-            put_handle(bytes, *parent);
-            put_handle(bytes, *child);
+            put_tagged_handles(bytes, MUTATION_TAG_REMOVE, &[*parent, *child]);
         }
-        Mutation::Delete { handle } => {
-            bytes.push(MUTATION_TAG_DELETE);
-            put_handle(bytes, *handle);
-        }
+        Mutation::Delete { handle } => put_tagged_handles(bytes, MUTATION_TAG_DELETE, &[*handle]),
         Mutation::InsertBefore { parent, child, before } => {
-            bytes.push(MUTATION_TAG_INSERT_BEFORE);
-            put_handle(bytes, *parent);
-            put_handle(bytes, *child);
-            put_handle(bytes, *before);
+            put_tagged_handles(bytes, MUTATION_TAG_INSERT_BEFORE, &[*parent, *child, *before]);
         }
         Mutation::SetProperty { handle, name, value } => {
-            bytes.push(MUTATION_TAG_SET_PROPERTY);
-            put_handle(bytes, *handle);
-            put_text(bytes, name)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_SET_PROPERTY, *handle, name)?;
             put_property_value(bytes, value)?;
         }
         Mutation::RemoveProperty { handle, name } => {
-            bytes.push(MUTATION_TAG_REMOVE_PROPERTY);
-            put_handle(bytes, *handle);
-            put_text(bytes, name)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_REMOVE_PROPERTY, *handle, name)?;
         }
         Mutation::SetStyle { handle, name, value } => {
-            bytes.push(MUTATION_TAG_SET_STYLE);
-            put_handle(bytes, *handle);
-            put_text(bytes, name)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_SET_STYLE, *handle, name)?;
             put_property_value(bytes, value)?;
         }
         Mutation::RemoveStyle { handle, name } => {
-            bytes.push(MUTATION_TAG_REMOVE_STYLE);
-            put_handle(bytes, *handle);
-            put_text(bytes, name)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_REMOVE_STYLE, *handle, name)?;
         }
         Mutation::InsertText { handle, offset, text } => {
-            bytes.push(MUTATION_TAG_INSERT_TEXT);
-            put_handle(bytes, *handle);
+            put_tagged_handles(bytes, MUTATION_TAG_INSERT_TEXT, &[*handle]);
             put_u32(bytes, *offset);
             put_text(bytes, text)?;
         }
         Mutation::DeleteText { handle, offset, length } => {
-            bytes.push(MUTATION_TAG_DELETE_TEXT);
-            put_handle(bytes, *handle);
+            put_tagged_handles(bytes, MUTATION_TAG_DELETE_TEXT, &[*handle]);
             put_u32(bytes, *offset);
             put_u32(bytes, *length);
         }
@@ -291,13 +259,10 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_style_parameter_value(bytes, value)?;
         }
         Mutation::SetStyleClasses { handle, source } => {
-            bytes.push(MUTATION_TAG_SET_STYLE_CLASSES);
-            put_handle(bytes, *handle);
-            put_text(bytes, source)?;
+            put_tagged_handle_text(bytes, MUTATION_TAG_SET_STYLE_CLASSES, *handle, source)?;
         }
         Mutation::SetStyleAuthoring { handle, source } => {
-            bytes.push(MUTATION_TAG_SET_STYLE_AUTHORING);
-            put_handle(bytes, *handle);
+            put_tagged_handles(bytes, MUTATION_TAG_SET_STYLE_AUTHORING, &[*handle]);
             super::authoring::encode(bytes, source.as_ref())?;
         }
         Mutation::SetStyleAuthoringTheme { session, source, light, ascii } => {
@@ -307,15 +272,8 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             super::authoring::encode(bytes, source.as_ref())?;
         }
         Mutation::SetCustomPaint { handle, value } => {
-            bytes.push(MUTATION_TAG_SET_CUSTOM_PAINT);
-            put_handle(bytes, *handle);
-            match value {
-                Some(value) => {
-                    bytes.push(1);
-                    crate::custom_paint::encode_value(bytes, value)?;
-                }
-                None => bytes.push(0),
-            }
+            put_tagged_handles(bytes, MUTATION_TAG_SET_CUSTOM_PAINT, &[*handle]);
+            put_custom_paint(bytes, value.as_ref())?;
         }
         Mutation::RegisterPrograms { .. }
         | Mutation::AttachPrograms { .. }
@@ -326,6 +284,37 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
         }
+    }
+    Ok(())
+}
+
+fn put_tagged_handles(bytes: &mut Vec<u8>, tag: u8, handles: &[HostHandle]) {
+    bytes.push(tag);
+    for handle in handles {
+        put_handle(bytes, *handle);
+    }
+}
+
+fn put_tagged_handle_text(
+    bytes: &mut Vec<u8>,
+    tag: u8,
+    handle: HostHandle,
+    text: &BoundedText,
+) -> Result<(), ProtocolError> {
+    put_tagged_handles(bytes, tag, &[handle]);
+    put_text(bytes, text)
+}
+
+fn put_custom_paint(
+    bytes: &mut Vec<u8>,
+    value: Option<&CustomPaintNodeValue>,
+) -> Result<(), ProtocolError> {
+    match value {
+        Some(value) => {
+            bytes.push(1);
+            crate::custom_paint::encode_value(bytes, value)?;
+        }
+        None => bytes.push(0),
     }
     Ok(())
 }

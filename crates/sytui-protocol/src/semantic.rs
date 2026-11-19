@@ -409,14 +409,12 @@ impl SemanticRole {
 
     /// Return the canonical role-specific state and live policy.
     #[must_use]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The closed role policy stays in one exhaustive match so new roles cannot inherit an accidental default."
-    )]
     pub const fn policy(self) -> SemanticRolePolicy {
         let unsupported = SemanticStateSupport::Unsupported;
         let optional = SemanticStateSupport::Optional;
         let required = SemanticStateSupport::Required;
+        let checked_state = Some(SemanticStateKey::Checked);
+        let selected_state = Some(SemanticStateKey::Selected);
         match self {
             Self::Alert => base_policy(self, SemanticLive::Assertive),
             Self::Log | Self::Status => base_policy(self, SemanticLive::Polite),
@@ -442,87 +440,31 @@ impl SemanticRole {
             | Self::AlertDialog
             | Self::Navigation => base_policy(self, SemanticLive::Off),
             Self::Link => state_policy(self, None, unsupported, optional, unsupported, unsupported),
-            Self::MenuItemCheckbox | Self::MenuItemRadio => state_policy(
-                self,
-                Some(SemanticStateKey::Checked),
-                required,
-                optional,
-                unsupported,
-                unsupported,
-            ),
+            Self::MenuItemCheckbox | Self::MenuItemRadio | Self::Checkbox | Self::Switch => {
+                state_policy(self, checked_state, required, optional, unsupported, unsupported)
+            }
             Self::Button | Self::MenuItem => {
                 state_policy(self, None, unsupported, optional, optional, optional)
             }
-            Self::Checkbox | Self::Switch => SemanticRolePolicy::new(
-                self,
-                Some(SemanticStateKey::Checked),
-                required,
-                optional,
-                unsupported,
-                unsupported,
-                SemanticLive::Off,
-            ),
-            Self::Cell | Self::Gridcell => SemanticRolePolicy::new(
-                self,
-                Some(SemanticStateKey::Selected),
-                unsupported,
-                optional,
-                unsupported,
-                optional,
-                SemanticLive::Off,
-            ),
-            Self::Combobox => SemanticRolePolicy::new(
-                self,
-                None,
-                unsupported,
-                optional,
-                required,
-                unsupported,
-                SemanticLive::Off,
-            ),
-            Self::Listbox => SemanticRolePolicy::new(
-                self,
-                None,
-                unsupported,
-                optional,
-                optional,
-                unsupported,
-                SemanticLive::Off,
-            ),
-            Self::ListItem => SemanticRolePolicy::new(
-                self,
-                Some(SemanticStateKey::Selected),
-                unsupported,
-                unsupported,
-                unsupported,
-                optional,
-                SemanticLive::Off,
-            ),
-            Self::Option | Self::Tab => state_policy(
-                self,
-                Some(SemanticStateKey::Selected),
-                unsupported,
-                optional,
-                unsupported,
-                required,
-            ),
-            Self::Radio => SemanticRolePolicy::new(
-                self,
-                Some(SemanticStateKey::Checked),
-                required,
-                optional,
-                unsupported,
-                optional,
-                SemanticLive::Off,
-            ),
-            Self::Row | Self::TreeItem => state_policy(
-                self,
-                Some(SemanticStateKey::Selected),
-                unsupported,
-                optional,
-                optional,
-                optional,
-            ),
+            Self::Cell | Self::Gridcell => {
+                state_policy(self, selected_state, unsupported, optional, unsupported, optional)
+            }
+            Self::Combobox => {
+                state_policy(self, None, unsupported, optional, required, unsupported)
+            }
+            Self::Listbox => state_policy(self, None, unsupported, optional, optional, unsupported),
+            Self::ListItem => {
+                state_policy(self, selected_state, unsupported, unsupported, unsupported, optional)
+            }
+            Self::Option | Self::Tab => {
+                state_policy(self, selected_state, unsupported, optional, unsupported, required)
+            }
+            Self::Radio => {
+                state_policy(self, checked_state, required, optional, unsupported, optional)
+            }
+            Self::Row | Self::TreeItem => {
+                state_policy(self, selected_state, unsupported, optional, optional, optional)
+            }
             Self::Textbox
             | Self::Searchbox
             | Self::Slider
@@ -660,12 +602,17 @@ impl SemanticRolePolicy {
 
 /// Support for the optional state fields added at accessibility 0.7 and 0.8. They are
 /// accepted wherever ARIA defines the matching attribute and never required.
-#[expect(
-    clippy::too_many_lines,
-    reason = "Each optional field lists its admitted roles in one exhaustive match."
-)]
 const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> SemanticStateSupport {
-    let supported = match key {
+    if form_state_supported(role, key) || structure_state_supported(role, key) {
+        SemanticStateSupport::Optional
+    } else {
+        SemanticStateSupport::Unsupported
+    }
+}
+
+/// Whether the role admits an optional field-style state (pressed, invalid, read-only, required).
+const fn form_state_supported(role: SemanticRole, key: SemanticStateKey) -> bool {
+    match key {
         SemanticStateKey::Pressed => matches!(role, SemanticRole::Button),
         SemanticStateKey::Invalid => matches!(
             role,
@@ -706,6 +653,25 @@ const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> Semantic
                 | SemanticRole::Switch
                 | SemanticRole::Textbox
         ),
+        SemanticStateKey::Checked
+        | SemanticStateKey::Disabled
+        | SemanticStateKey::Expanded
+        | SemanticStateKey::Selected
+        | SemanticStateKey::ActiveDescendant
+        | SemanticStateKey::Current
+        | SemanticStateKey::Level
+        | SemanticStateKey::Modal
+        | SemanticStateKey::Multiselectable
+        | SemanticStateKey::Orientation
+        | SemanticStateKey::PosInSet
+        | SemanticStateKey::SetSize
+        | SemanticStateKey::Sort => false,
+    }
+}
+
+/// Whether the role admits an optional structure-style state (active descendant, level, sort, ...).
+const fn structure_state_supported(role: SemanticRole, key: SemanticStateKey) -> bool {
+    match key {
         SemanticStateKey::ActiveDescendant => matches!(
             role,
             SemanticRole::Application
@@ -777,9 +743,12 @@ const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> Semantic
         SemanticStateKey::Checked
         | SemanticStateKey::Disabled
         | SemanticStateKey::Expanded
-        | SemanticStateKey::Selected => false,
-    };
-    if supported { SemanticStateSupport::Optional } else { SemanticStateSupport::Unsupported }
+        | SemanticStateKey::Selected
+        | SemanticStateKey::Pressed
+        | SemanticStateKey::Invalid
+        | SemanticStateKey::ReadOnly
+        | SemanticStateKey::Required => false,
+    }
 }
 
 #[cfg(test)]

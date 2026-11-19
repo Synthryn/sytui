@@ -350,10 +350,6 @@ pub(super) struct ScannedOperation {
 /// The decoder runs this pass before reserving the operation vector. Besides
 /// making malformed frames fail atomically, it keeps attacker-controlled
 /// length prefixes away from `Vec` and `String` allocation.
-#[expect(
-    clippy::too_many_lines,
-    reason = "The scanner mirrors the closed mutation operation grammar before allocation."
-)]
 pub(super) fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
@@ -361,10 +357,80 @@ pub(super) fn scan_operation(
 ) -> Result<ScannedOperation, ProtocolError> {
     let maximum_text_bytes = limits.max_text_bytes();
     let tag = take(bytes, cursor, 1)?[0];
-    let mut transaction = None;
-    let mut rich_queue_bytes = 0;
-    let mut rich_wire_bytes = 0;
-    let mut media_bytes = 0;
+    let mut scanned = ScannedOperation {
+        text_bytes: 0,
+        media_bytes: 0,
+        rich_queue_bytes: 0,
+        rich_wire_bytes: 0,
+        transaction: None,
+    };
+    match tag {
+        MUTATION_TAG_SET_PROPERTY | MUTATION_TAG_SET_STYLE => {
+            scan_handle(bytes, cursor)?;
+            let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
+            if name_bytes == 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            let (value_bytes, value_media_bytes, rich_bytes, wire_bytes) =
+                scan_property_value(bytes, cursor, limits, tag)?;
+            scanned.media_bytes = value_media_bytes;
+            scanned.rich_queue_bytes = rich_bytes;
+            scanned.rich_wire_bytes = wire_bytes;
+            scanned.text_bytes =
+                name_bytes.checked_add(value_bytes).ok_or(CodecError::LengthOverflow)?;
+        }
+        MUTATION_TAG_SET_STYLE_PARAMETER => {
+            let parameter = read_style_parameter_id(bytes, cursor)?;
+            parameter.validate()?;
+            scanned.text_bytes = scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?;
+        }
+        MUTATION_TAG_SET_STYLE_AUTHORING => {
+            scan_handle(bytes, cursor)?;
+            (scanned.rich_queue_bytes, scanned.rich_wire_bytes) =
+                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Node, tag)?;
+        }
+        MUTATION_TAG_SET_STYLE_AUTHORING_THEME => {
+            SessionId::new(read_u64(bytes, cursor)?)?;
+            let flags = take(bytes, cursor, 1)?[0];
+            if flags > 3 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            (scanned.rich_queue_bytes, scanned.rich_wire_bytes) =
+                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Theme, tag)?;
+            if scanned.rich_wire_bytes == 0 && flags != 0 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+        }
+        MUTATION_TAG_SET_CUSTOM_PAINT => {
+            scan_handle(bytes, cursor)?;
+            scanned.text_bytes = match take(bytes, cursor, 1)?[0] {
+                0 => 0,
+                1 => crate::custom_paint::scan_value(bytes, cursor, maximum_text_bytes)?,
+                tag => return Err(CodecError::InvalidOperation { tag }.into()),
+            };
+        }
+        MUTATION_TAG_REGISTER_PROGRAMS
+        | MUTATION_TAG_ATTACH_PROGRAMS
+        | MUTATION_TAG_RETIRE_PROGRAMS
+        | MUTATION_TAG_SET_THEME_SCOPE
+        | MUTATION_TAG_REMOVE_THEME_SCOPE => {
+            scanned.text_bytes = super::programs::scan(bytes, cursor, maximum_text_bytes, tag)?;
+        }
+        MUTATION_TAG_COMMIT => {
+            scanned.transaction = Some(TransactionId::new(read_u64(bytes, cursor)?)?);
+        }
+        _ => scanned.text_bytes = scan_tree_operation(bytes, cursor, tag, maximum_text_bytes)?,
+    }
+    Ok(scanned)
+}
+
+/// Scan the node-tree, text and name-only operations; an unknown tag is rejected here.
+fn scan_tree_operation(
+    bytes: &[u8],
+    cursor: &mut usize,
+    tag: u8,
+    maximum_text_bytes: u32,
+) -> Result<usize, ProtocolError> {
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT | MUTATION_TAG_DELETE => {
             scan_handle(bytes, cursor)?;
@@ -406,19 +472,6 @@ pub(super) fn scan_operation(
             }
             0
         }
-        MUTATION_TAG_SET_PROPERTY | MUTATION_TAG_SET_STYLE => {
-            scan_handle(bytes, cursor)?;
-            let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
-            if name_bytes == 0 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            let (value_bytes, value_media_bytes, rich_bytes, wire_bytes) =
-                scan_property_value(bytes, cursor, limits, tag)?;
-            media_bytes = value_media_bytes;
-            rich_queue_bytes = rich_bytes;
-            rich_wire_bytes = wire_bytes;
-            name_bytes.checked_add(value_bytes).ok_or(CodecError::LengthOverflow)?
-        }
         MUTATION_TAG_REMOVE_PROPERTY | MUTATION_TAG_REMOVE_STYLE => {
             scan_handle(bytes, cursor)?;
             let name_bytes = scan_text(bytes, cursor, maximum_text_bytes)?;
@@ -444,52 +497,9 @@ pub(super) fn scan_operation(
             }
             0
         }
-        MUTATION_TAG_SET_STYLE_PARAMETER => {
-            let parameter = read_style_parameter_id(bytes, cursor)?;
-            parameter.validate()?;
-            scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?
-        }
-        MUTATION_TAG_SET_STYLE_AUTHORING => {
-            scan_handle(bytes, cursor)?;
-            (rich_queue_bytes, rich_wire_bytes) =
-                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Node, tag)?;
-            0
-        }
-        MUTATION_TAG_SET_STYLE_AUTHORING_THEME => {
-            SessionId::new(read_u64(bytes, cursor)?)?;
-            let flags = take(bytes, cursor, 1)?[0];
-            if flags > 3 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            (rich_queue_bytes, rich_wire_bytes) =
-                super::authoring::scan(bytes, cursor, crate::StyleAuthoringKind::Theme, tag)?;
-            if rich_wire_bytes == 0 && flags != 0 {
-                return Err(CodecError::InvalidOperation { tag }.into());
-            }
-            0
-        }
-        MUTATION_TAG_SET_CUSTOM_PAINT => {
-            scan_handle(bytes, cursor)?;
-            match take(bytes, cursor, 1)?[0] {
-                0 => 0,
-                1 => crate::custom_paint::scan_value(bytes, cursor, maximum_text_bytes)?,
-                tag => return Err(CodecError::InvalidOperation { tag }.into()),
-            }
-        }
-        MUTATION_TAG_REGISTER_PROGRAMS
-        | MUTATION_TAG_ATTACH_PROGRAMS
-        | MUTATION_TAG_RETIRE_PROGRAMS
-        | MUTATION_TAG_SET_THEME_SCOPE
-        | MUTATION_TAG_REMOVE_THEME_SCOPE => {
-            super::programs::scan(bytes, cursor, maximum_text_bytes, tag)?
-        }
-        MUTATION_TAG_COMMIT => {
-            transaction = Some(TransactionId::new(read_u64(bytes, cursor)?)?);
-            0
-        }
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
-    Ok(ScannedOperation { text_bytes, media_bytes, rich_queue_bytes, rich_wire_bytes, transaction })
+    Ok(text_bytes)
 }
 
 fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
