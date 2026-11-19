@@ -30,8 +30,8 @@ export function h(
 }
 
 /** The value, or a failed lookup as an error. */
-export function defined<Value>(value: Value | undefined, what: string): Value {
-  if (value === undefined) throw new Error(`${what} is missing`);
+export function defined<Value>(value: Value | null | undefined, what: string): Value {
+  if (value === undefined || value === null) throw new Error(`${what} is missing`);
   return value;
 }
 
