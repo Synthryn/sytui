@@ -13,6 +13,21 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
     assert_manifest_vector(root, &document, &catalog, &metadata);
 }
 
+#[test]
+fn utility_inventory_rows_close_their_properties_array() {
+    let metadata = StyleCatalog::try_canonical()
+        .expect("canonical catalog")
+        .frontend_metadata()
+        .expect("frontend metadata");
+    let rows: Vec<&str> = metadata.lines().filter(|line| line.starts_with("  { utility: ")).collect();
+    assert_ne!(rows.len(), 0, "no utility rows emitted");
+    for row in rows {
+        assert_eq!(row.matches('[').count(), row.matches(']').count(), "{row}");
+        assert!(row.contains("], values: ["), "{row}");
+    }
+    assert!(metadata.contains("[number][\"properties\"][number]"));
+}
+
 fn assert_metadata_names(metadata: &str) {
     assert!(metadata.contains("STYLE_CATALOG_PROPERTIES"));
     assert!(metadata.contains("STYLE_CATALOG_REVISION"));
@@ -66,7 +81,7 @@ fn assert_manifest_header(root: &BTreeMap<String, JsonValue>) {
         "catalog manifest",
     );
     assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-    assert_eq!(manifest_string(root, "revision"), "0.20");
+    assert_eq!(manifest_string(root, "revision"), "0.21");
     assert_eq!(manifest_string(root, "registryRevision"), "0.5");
     assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
     assert_eq!(
@@ -301,7 +316,7 @@ fn assert_manifest_vector(
         "catalog golden vector",
     );
     assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-    assert_eq!(manifest_string(vector, "catalogRevision"), "0.20");
+    assert_eq!(manifest_string(vector, "catalogRevision"), "0.21");
     assert_eq!(manifest_string(vector, "registryRevision"), "0.5");
     assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
     let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

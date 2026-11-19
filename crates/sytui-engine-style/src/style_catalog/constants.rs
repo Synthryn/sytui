@@ -9,14 +9,14 @@ pub const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 20);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 21);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 207;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "bafbec171e9738ccb7f5d8662e5eda57ea4e0a9db9d58fecce13021a7b719fe9";
+    "3137358ed42668dc51ceb195893defe6b6091f2686e531ab7221a4d2ca82d486";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[

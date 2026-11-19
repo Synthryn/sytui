@@ -436,7 +436,7 @@ impl StyleCatalog {
                     .collect::<Vec<_>>()
                     .join(", "),
             );
-            output.push_str(", values: [");
+            output.push_str("], values: [");
             output.push_str(
                 &contract
                     .values()
@@ -449,7 +449,7 @@ impl StyleCatalog {
         }
         output.push_str("] as const;\n");
         output.push_str("export type StyleCatalogUtilityName = typeof STYLE_UTILITY_INVENTORY[number][\"utility\"];\n");
-        output.push_str("export type StyleCatalogUtilityProperty = typeof STYLE_UTILITY_INVENTORY[number][\"property\"];\n");
+        output.push_str("export type StyleCatalogUtilityProperty = typeof STYLE_UTILITY_INVENTORY[number][\"properties\"][number];\n");
         output.push_str("export type StyleCatalogUtilityValue = typeof STYLE_UTILITY_INVENTORY[number][\"values\"][number];\n");
     }
 
