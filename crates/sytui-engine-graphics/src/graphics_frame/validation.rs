@@ -34,10 +34,6 @@ impl GraphicsFramePlan {
     /// # Errors
     ///
     /// Returns an error when any nested plan item is invalid or inconsistent.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Complete graphics-plan validation keeps all ownership and budget checks atomic."
-    )]
     pub fn validate(&self) -> Result<(), GraphicsFramePlanError> {
         self.budget.validate().map_err(GraphicsFramePlanError::budget)?;
         match (&self.geometry, &self.pixel_geometry) {
@@ -60,6 +56,16 @@ impl GraphicsFramePlan {
                 "graphics frame cell fallback contains graphical plan data",
             ));
         }
+        self.validate_paint()?;
+        self.validate_resource_accounting()?;
+        for placement in &self.placements {
+            self.validate_placement(placement)?;
+        }
+        self.validate_coverage()
+    }
+
+    /// The attached paint, and the byte accounting of its promotion analysis.
+    fn validate_paint(&self) -> Result<(), GraphicsFramePlanError> {
         if let Some(paint) = &self.paint {
             paint.validate()?;
             let promotion = self.promotion.as_ref().ok_or_else(|| {
@@ -81,6 +87,11 @@ impl GraphicsFramePlan {
                 ));
             }
         }
+        Ok(())
+    }
+
+    /// Resource identities, counts and bytes against the budget and the recorded totals.
+    fn validate_resource_accounting(&self) -> Result<(), GraphicsFramePlanError> {
         let mut resources = Vec::new();
         let mut resource_bytes = 0_usize;
         self.budget
@@ -124,12 +135,11 @@ impl GraphicsFramePlan {
             })
         })?;
         self.budget.check_decoded_bytes(total_bytes).map_err(GraphicsFramePlanError::budget)?;
-        self.budget
-            .check_damage_regions(self.damage.len())
-            .map_err(GraphicsFramePlanError::budget)?;
-        for placement in &self.placements {
-            self.validate_placement(placement)?;
-        }
+        self.budget.check_damage_regions(self.damage.len()).map_err(GraphicsFramePlanError::budget)
+    }
+
+    /// Opacity and text coverage must name a visible raster placement; damage must be valid.
+    fn validate_coverage(&self) -> Result<(), GraphicsFramePlanError> {
         if self
             .opacity_raster_coverage
             .keys()
