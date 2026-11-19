@@ -184,7 +184,6 @@ const TEXT_WRAP: &[(&str, &str)] =
 /// Lower one declaration. `Ok(vec![])` is returned only for a consumed property with nothing to
 /// retain: the documented `-webkit-box-orient: vertical` companion and the neutral values of
 /// the route-limited effects (`mix-blend-mode: normal`, ...).
-#[expect(clippy::too_many_lines, reason = "one flat property table")]
 pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
     if let Some((family, targets)) = box_property(property) {
         return box_lower(family, targets, tokens);
@@ -192,6 +191,12 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
     if let Some(fields) = radius(property, tokens) {
         return fields;
     }
+    lower_flex_grid(property, tokens)
+}
+
+/// Display, flex, alignment, gap and grid properties; any other property falls through the
+/// groups below, which end in the unsupported-property error.
+fn lower_flex_grid(property: &str, tokens: &[Tok]) -> Res<Fields> {
     match property {
         "display" => kw("display", tokens, DISPLAY),
         "box-sizing" => kw(
@@ -273,6 +278,13 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "grid-row-start" => one("grid-row-start", LoweredValue::Text(parse_placement(tokens)?)),
         "grid-row-end" => one("grid-row-end", LoweredValue::Text(parse_placement(tokens)?)),
         "aspect-ratio" => one("aspect-ratio", LoweredValue::Text(aspect_ratio(tokens)?)),
+        _ => lower_box(property, tokens),
+    }
+}
+
+/// Sizes, position, stacking and overflow properties.
+fn lower_box(property: &str, tokens: &[Tok]) -> Res<Fields> {
+    match property {
         "width" | "inline-size" => length("width", tokens, SIZE),
         "height" | "block-size" => length("height", tokens, SIZE),
         "min-width" | "min-inline-size" => length("min-width", tokens, SIZE),
@@ -294,19 +306,16 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             [Tok::Ident(auto)] if auto == "auto" => one("z-index", LoweredValue::Keyword("auto")),
             _ => one("z-index", LoweredValue::Integer(integer(tokens, -MAX_Z_INDEX, MAX_Z_INDEX)?)),
         },
-        "overflow" => {
-            let (x, y) = match tokens {
-                [one] => (one, one),
-                [x, y] => (x, y),
-                _ => return invalid("overflow takes one or two keywords"),
-            };
-            Ok(vec![
-                ("overflow-x", LoweredValue::Keyword(overflow_value(std::slice::from_ref(x))?)),
-                ("overflow-y", LoweredValue::Keyword(overflow_value(std::slice::from_ref(y))?)),
-            ])
-        }
+        "overflow" => overflow_pair(tokens),
         "overflow-x" => one("overflow-x", LoweredValue::Keyword(overflow_value(tokens)?)),
         "overflow-y" => one("overflow-y", LoweredValue::Keyword(overflow_value(tokens)?)),
+        _ => lower_text(property, tokens),
+    }
+}
+
+/// Text and typography properties, plus pointer events and visibility.
+fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
+    match property {
         "pointer-events" => kw("pointer-events", tokens, &[("auto", "auto"), ("none", "none")]),
         "visibility" => kw("visibility", tokens, &[("visible", "visible"), ("hidden", "hidden")]),
         "text-overflow" => {
@@ -391,6 +400,13 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             tokens,
             &[("normal", "normal"), ("break-all", "break-all"), ("keep-all", "keep-all")],
         ),
+        _ => lower_paint(property, tokens),
+    }
+}
+
+/// Colour, background, shadow, opacity and container properties.
+fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
+    match property {
         "color" => one("color", LoweredValue::Color(parse_color(tokens)?)),
         "background-color" => one("background-color", LoweredValue::Color(parse_color(tokens)?)),
         "fill" => auto_color("fill", tokens),
@@ -417,19 +433,19 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             [Tok::Ident(_)] => one("container-name", LoweredValue::Keyword("none")),
             _ => unsupported("container-name takes one identifier"),
         },
+        _ => lower_motion(property, tokens),
+    }
+}
+
+/// Transitions, animation, transforms and the route-limited effects.
+fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
+    match property {
         "transition-property" => transition_property(tokens),
         "transition-duration" => {
             one("transition-duration", LoweredValue::Integer(time_ms(tokens)?))
         }
         "transition-delay" => one("transition-delay", LoweredValue::Integer(time_ms(tokens)?)),
-        "transition-timing-function" => {
-            let groups = split_commas(tokens);
-            let Some(first) = groups.first() else {
-                return invalid("expected a timing function");
-            };
-            one("transition-timing-function", LoweredValue::Text(timing_text(first)?))
-        }
-        // `normal` is the initial behaviour; `allow-discrete` is not executed on either route.
+        "transition-timing-function" => timing_function(tokens),
         "transition-behavior" => route_limited(
             tokens.iter().all(|token| {
                 matches!(token, Tok::Ident(word) if word == "normal") || matches!(token, Tok::Comma)
@@ -455,6 +471,26 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             format!("property `{other}` is outside the C3.1 lowering set"),
         ),
     }
+}
+
+fn overflow_pair(tokens: &[Tok]) -> Res<Fields> {
+    let (x, y) = match tokens {
+        [one] => (one, one),
+        [x, y] => (x, y),
+        _ => return invalid("overflow takes one or two keywords"),
+    };
+    Ok(vec![
+        ("overflow-x", LoweredValue::Keyword(overflow_value(std::slice::from_ref(x))?)),
+        ("overflow-y", LoweredValue::Keyword(overflow_value(std::slice::from_ref(y))?)),
+    ])
+}
+
+fn timing_function(tokens: &[Tok]) -> Res<Fields> {
+    let groups = split_commas(tokens);
+    let Some(first) = groups.first() else {
+        return invalid("expected a timing function");
+    };
+    one("transition-timing-function", LoweredValue::Text(timing_text(first)?))
 }
 
 /// `none`, or a value `var()` emptied (invalid at computed-value time, so the initial value).
