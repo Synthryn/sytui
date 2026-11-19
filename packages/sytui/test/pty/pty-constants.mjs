@@ -14,5 +14,4 @@ export const CURSOR_HIDE = "\u001b[?25l";
 export const CURSOR_SHOW = "\u001b[?25h";
 export const FRAME_END = "\u001b[?2026l";
 export const TIMEOUT_MS = 8_000;
-export const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 export const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";

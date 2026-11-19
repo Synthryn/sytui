@@ -52,7 +52,6 @@ import {
   CURSOR_SHOW,
   FRAME_END,
   TIMEOUT_MS,
-  NODE_PTY_PROBE_TIMEOUT_MS,
   NODE_PTY_PROBE_OUTPUT,
 } from "./pty-constants.mjs";
 import {
@@ -771,11 +770,9 @@ async function loadNodePty() {
       const finish = (value) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timeout);
         if (!value && !exited) probe.kill();
         resolve(value);
       };
-      const timeout = setTimeout(() => finish(false), NODE_PTY_PROBE_TIMEOUT_MS);
       probe.onData((chunk) => {
         output += chunk;
         if (exited && output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);
@@ -809,10 +806,11 @@ function runWithNodePty(module, scenario) {
     let resumeAltBaseline = 0;
     let resumeFrameBaseline = 0;
     let resumeSent = false;
-    let resumeTimer = null;
     const screen = createTerminalModel(80, 24);
+    let finished = false;
     const settle = once((result) => {
-      clearPtyTimers(resumeTimer === null ? [timeout] : [timeout, resumeTimer]);
+      finished = true;
+      clearPtyTimers([timeout]);
       completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
     });
     const timeout = setTimeout(() => {
@@ -832,20 +830,15 @@ function runWithNodePty(module, scenario) {
         terminal.write("\r");
       } else if (phase === "enter" && visible.includes("keyboard enter")) {
         if (scenario.mode === "job-control") {
-          phase = "suspend-pending";
-          setTimeout(() => {
-            if (phase !== "suspend-pending") return;
-            resumeAltBaseline = countOccurrences(output, ALT_SCREEN_SETUP);
-            resumeFrameBaseline = countOccurrences(output, FRAME_END);
-            phase = "suspended";
-            void terminal.stopApp();
-            resumeTimer = setTimeout(() => {
-              resumeTimer = null;
-              if (phase !== "suspended") return;
-              resumeSent = true;
-              void terminal.continueApp();
-            }, 200);
-          }, 25);
+          resumeAltBaseline = countOccurrences(output, ALT_SCREEN_SETUP);
+          resumeFrameBaseline = countOccurrences(output, FRAME_END);
+          phase = "suspended";
+          void (async () => {
+            await terminal.stopApp();
+            if (phase !== "suspended") return;
+            resumeSent = true;
+            await terminal.continueApp();
+          })();
         } else {
           phase = "second-resize";
           terminal.resize(20, 30);
@@ -879,7 +872,11 @@ function runWithNodePty(module, scenario) {
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
-      setTimeout(() => settle({ signal, status: exitCode }), 5);
+      const drained = () => {
+        if (output.includes(ALT_SCREEN_TEARDOWN)) settle({ signal, status: exitCode });
+        else if (!finished) setImmediate(drained);
+      };
+      drained();
     });
   });
 }
