@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::{LayoutResult, LayoutSize, MAX_LAYOUT_DIMENSION};
+use crate::{LayoutPlacement, LayoutResult, LayoutSize, MAX_LAYOUT_DIMENSION};
 
 use super::model::{
     ContainerIdentity, ContainerQuery, ContainerQueryContainer, ContainerQueryLimits,
-    ContainerQueryPredicate, ContainerQueryTarget,
+    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryTarget,
 };
 use super::parsing::{
     LayoutIdentity, ancestors_of, layout_identity, placements_by_id, resolve_target,
@@ -387,10 +387,6 @@ impl ContainerQueryRuntime {
     /// # Errors
     ///
     /// Returns an error when input identities, bounds, placements, or generations are invalid.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Admission, target resolution, and deterministic dependency construction stay together."
-    )]
     pub fn evaluate(
         &self,
         layout: &LayoutResult,
@@ -419,112 +415,17 @@ impl ContainerQueryRuntime {
             )));
         }
         let placements = placements_by_id(layout)?;
-        let mut measured = BTreeMap::new();
-        let mut measurements = BTreeMap::new();
-        for container in containers {
-            container.validate()?;
-            let placement = placements.get(&container.identity.node_id).ok_or_else(|| {
-                ContainerQueryError::missing(format!(
-                    "query container {} is absent from the solved layout",
-                    container.identity.node_id
-                ))
-            })?;
-            let measurement = container.measure_placement(placement)?;
-            if measurement.inner_size.width > MAX_LAYOUT_DIMENSION
-                || measurement.inner_size.height > MAX_LAYOUT_DIMENSION
-            {
-                return Err(ContainerQueryError::limit(
-                    "query container inner dimensions exceed the layout bound",
-                ));
-            }
-            if measured.insert(measurement.identity, measurement.clone()).is_some() {
-                return Err(ContainerQueryError::invalid(format!(
-                    "query container {} is duplicated",
-                    measurement.identity.node_id
-                )));
-            }
-            measurements.insert(measurement.identity, measurement.inner_size);
-        }
-        let mut ordered_queries = BTreeMap::new();
-        for query in queries {
-            query.validate(self.limits)?;
-            if ordered_queries.insert(query.id, query).is_some() {
-                return Err(ContainerQueryError::invalid(format!(
-                    "container query {} is duplicated",
-                    query.id
-                )));
-            }
-        }
-        let mut dependencies = ContainerQueryDependencies::default();
-        let mut active_predicates = BTreeMap::new();
-        let mut unresolved_queries = BTreeSet::new();
-        for query in ordered_queries.values() {
-            dependencies.insert_query(query);
-            let consumer = placements.get(&query.consumer.node_id).ok_or_else(|| {
-                ContainerQueryError::missing(format!(
-                    "query consumer {} is absent from the solved layout",
-                    query.consumer.node_id
-                ))
-            })?;
-            if consumer.is_overlay {
-                return Err(ContainerQueryError::invalid(
-                    "overlays cannot consume container queries",
-                ));
-            }
-            if consumer.generation != query.consumer.generation {
-                return Err(ContainerQueryError::stale(format!(
-                    "query consumer {} has generation {}, expected {}",
-                    query.consumer.node_id, consumer.generation, query.consumer.generation
-                )));
-            }
-            let ancestors = ancestors_of(consumer, &placements)?;
-            let resolution = resolve_target(&query.target, &ancestors, &measured);
-            for ancestor in &resolution.inspected {
-                dependencies.insert(ContainerQueryDependency {
-                    query_id: query.id,
-                    consumer: query.consumer,
-                    container: *ancestor,
-                    kind: ContainerQueryDependencyKind::Nesting,
-                });
-                if matches!(query.target, ContainerQueryTarget::Named(_)) {
-                    dependencies.insert(ContainerQueryDependency {
-                        query_id: query.id,
-                        consumer: query.consumer,
-                        container: *ancestor,
-                        kind: ContainerQueryDependencyKind::Name,
-                    });
-                }
-            }
-            let Some(target) = resolution.selected else {
-                unresolved_queries.insert(query.id);
-                continue;
-            };
-            dependencies.insert(ContainerQueryDependency {
-                query_id: query.id,
-                consumer: query.consumer,
-                container: target,
-                kind: ContainerQueryDependencyKind::Size,
-            });
-            dependencies.insert(ContainerQueryDependency {
-                query_id: query.id,
-                consumer: query.consumer,
-                container: target,
-                kind: ContainerQueryDependencyKind::Generation,
-            });
-            let size = measured.get(&target).map(|measurement| measurement.inner_size).ok_or_else(
-                || ContainerQueryError::missing("resolved query container measurement is missing"),
-            )?;
-            let predicates: BTreeSet<_> = query.predicates.iter().copied().collect();
-            if query.predicates.iter().all(|predicate| predicate.matches(size)) {
-                active_predicates.insert(query.id, predicates);
-            }
+        let (measured, measurements) = measure_containers(containers, &placements)?;
+        let mut outcome = QueryOutcome::default();
+        for query in queries_by_id(queries, self.limits)?.values() {
+            outcome.record(query, &placements, &measured)?;
         }
         Ok(ContainerQueryEvaluation {
             generation,
             measurements,
-            active_predicates,
-            dependencies,
-            unresolved_queries,
+            active_predicates: outcome.active_predicates,
+            dependencies: outcome.dependencies,
+            unresolved_queries: outcome.unresolved_queries,
         })
     }
 
@@ -670,5 +571,137 @@ impl ContainerQueryRuntime {
 impl Default for ContainerQueryRuntime {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+type Placements<'a> = BTreeMap<u64, &'a LayoutPlacement>;
+type Measured = BTreeMap<ContainerIdentity, ContainerQueryMeasurement>;
+
+/// Measures every container's inner viewport; a container may appear once.
+fn measure_containers(
+    containers: &[ContainerQueryContainer],
+    placements: &Placements<'_>,
+) -> Result<(Measured, BTreeMap<ContainerIdentity, LayoutSize>), ContainerQueryError> {
+    let mut measured = BTreeMap::new();
+    let mut measurements = BTreeMap::new();
+    for container in containers {
+        container.validate()?;
+        let placement = placements.get(&container.identity.node_id).ok_or_else(|| {
+            ContainerQueryError::missing(format!(
+                "query container {} is absent from the solved layout",
+                container.identity.node_id
+            ))
+        })?;
+        let measurement = container.measure_placement(placement)?;
+        if measurement.inner_size.width > MAX_LAYOUT_DIMENSION
+            || measurement.inner_size.height > MAX_LAYOUT_DIMENSION
+        {
+            return Err(ContainerQueryError::limit(
+                "query container inner dimensions exceed the layout bound",
+            ));
+        }
+        if measured.insert(measurement.identity, measurement.clone()).is_some() {
+            return Err(ContainerQueryError::invalid(format!(
+                "query container {} is duplicated",
+                measurement.identity.node_id
+            )));
+        }
+        measurements.insert(measurement.identity, measurement.inner_size);
+    }
+    Ok((measured, measurements))
+}
+
+/// The validated queries by id; an id may appear once.
+fn queries_by_id(
+    queries: &[ContainerQuery],
+    limits: ContainerQueryLimits,
+) -> Result<BTreeMap<u64, &ContainerQuery>, ContainerQueryError> {
+    let mut ordered_queries = BTreeMap::new();
+    for query in queries {
+        query.validate(limits)?;
+        if ordered_queries.insert(query.id, query).is_some() {
+            return Err(ContainerQueryError::invalid(format!(
+                "container query {} is duplicated",
+                query.id
+            )));
+        }
+    }
+    Ok(ordered_queries)
+}
+
+/// What the queries resolved to, accumulated query by query in id order.
+#[derive(Default)]
+struct QueryOutcome {
+    dependencies: ContainerQueryDependencies,
+    active_predicates: BTreeMap<u64, BTreeSet<ContainerQueryPredicate>>,
+    unresolved_queries: BTreeSet<u64>,
+}
+
+impl QueryOutcome {
+    fn record(
+        &mut self,
+        query: &ContainerQuery,
+        placements: &Placements<'_>,
+        measured: &Measured,
+    ) -> Result<(), ContainerQueryError> {
+        self.dependencies.insert_query(query);
+        let consumer = placements.get(&query.consumer.node_id).ok_or_else(|| {
+            ContainerQueryError::missing(format!(
+                "query consumer {} is absent from the solved layout",
+                query.consumer.node_id
+            ))
+        })?;
+        if consumer.is_overlay {
+            return Err(ContainerQueryError::invalid("overlays cannot consume container queries"));
+        }
+        if consumer.generation != query.consumer.generation {
+            return Err(ContainerQueryError::stale(format!(
+                "query consumer {} has generation {}, expected {}",
+                query.consumer.node_id, consumer.generation, query.consumer.generation
+            )));
+        }
+        let ancestors = ancestors_of(consumer, placements)?;
+        let resolution = resolve_target(&query.target, &ancestors, measured);
+        for ancestor in &resolution.inspected {
+            self.dependencies.insert(ContainerQueryDependency {
+                query_id: query.id,
+                consumer: query.consumer,
+                container: *ancestor,
+                kind: ContainerQueryDependencyKind::Nesting,
+            });
+            if matches!(query.target, ContainerQueryTarget::Named(_)) {
+                self.dependencies.insert(ContainerQueryDependency {
+                    query_id: query.id,
+                    consumer: query.consumer,
+                    container: *ancestor,
+                    kind: ContainerQueryDependencyKind::Name,
+                });
+            }
+        }
+        let Some(target) = resolution.selected else {
+            self.unresolved_queries.insert(query.id);
+            return Ok(());
+        };
+        self.dependencies.insert(ContainerQueryDependency {
+            query_id: query.id,
+            consumer: query.consumer,
+            container: target,
+            kind: ContainerQueryDependencyKind::Size,
+        });
+        self.dependencies.insert(ContainerQueryDependency {
+            query_id: query.id,
+            consumer: query.consumer,
+            container: target,
+            kind: ContainerQueryDependencyKind::Generation,
+        });
+        let size =
+            measured.get(&target).map(|measurement| measurement.inner_size).ok_or_else(|| {
+                ContainerQueryError::missing("resolved query container measurement is missing")
+            })?;
+        let predicates: BTreeSet<_> = query.predicates.iter().copied().collect();
+        if query.predicates.iter().all(|predicate| predicate.matches(size)) {
+            self.active_predicates.insert(query.id, predicates);
+        }
+        Ok(())
     }
 }
