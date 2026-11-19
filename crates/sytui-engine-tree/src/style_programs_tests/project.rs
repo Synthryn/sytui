@@ -376,12 +376,12 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
         limit_ids(&[declaration("caret-color", LoweredValue::Color(rgba(0xff, 0x88, 0x00, 255)))]),
         ["SYTUI_LIMIT_DESIGN_CARET_COLOR"]
     );
-    assert!(
+    assert_eq!(
         limit_ids(&[declaration(
             "caret-color",
             LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX })
-        )])
-        .is_empty()
+        )]),
+        Vec::<&str>::new()
     );
     let viewport = LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
         vw: 5.0,
