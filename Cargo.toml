@@ -149,8 +149,9 @@ feature-policy = "opt-in"
 
 [profile.asan]
 inherits = "dev"
-# Level 0 keeps the engine compile under the ASan CI job's memory limit.
-opt-level = 0
+# Level 1 shrinks the instrumented test binaries: at level 0 linking them needs
+# more than 8 GiB, at level 1 the whole run peaks near 5 GiB.
+opt-level = 1
 debug = 0
 incremental = false
 codegen-units = 4

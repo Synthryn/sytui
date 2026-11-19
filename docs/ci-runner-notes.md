@@ -16,8 +16,8 @@ processes to finish within their combined 60-second and 30-second deadlines.
 Forgejo's runner guest has 18 GiB RAM and two capacity-one runners, with an
 8 GiB per-job ceiling. The `check` and `light` containers request 4096 MiB with
 `--memory=4096m --memory-swap=4096m`: TypeScript checking peaks near 2.3 GiB and
-was killed under the former 2176 MiB and 1536 MiB limits. The blocking ASan job requests 6144 MiB: the engine outgrew the former
-limit for an instrumented build, and the 8 GiB ceiling leaves room. Private release validation retains 2176 MiB; other jobs
+was killed under the former 2176 MiB and 1536 MiB limits. The blocking ASan job requests 6144 MiB: its profile builds at
+`opt-level = 1`, which peaks near 5 GiB, while `opt-level = 0` test binaries need more than 8 GiB to link. Private release validation retains 2176 MiB; other jobs
 retain 1536 MiB, so the check OOM does not justify raising every job. Equal memory and memory-swap values disable
 container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
 
