@@ -105,12 +105,12 @@ void test("a step that cannot start fails the tier", () => {
   assert.equal(status, 1);
 });
 
-void test("only the named tools are advisory", () => {
+void test("no step is advisory", () => {
   assert.deepEqual(
     tierSteps("heavy")
       .filter((entry) => entry.advisory === true)
       .map(({ id }) => id),
-    ["rust-sanitizer"],
+    [],
   );
 });
 

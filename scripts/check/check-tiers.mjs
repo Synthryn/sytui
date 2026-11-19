@@ -138,8 +138,6 @@ const OWN_STEPS = {
         "pack:install:${{ matrix.runtime }}",
       ),
     ]),
-    // The ASan corpus does not fit the CI runner's memory yet, so CI marks the job
-    // `continue-on-error`; it stays advisory here for the same reason.
     step(
       "rust-sanitizer",
       [
@@ -162,7 +160,6 @@ const OWN_STEPS = {
       ],
       "cargo-dev.mjs +nightly-2026-09-21 test",
       {
-        advisory: true,
         env: {
           ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
           RUSTFLAGS:
