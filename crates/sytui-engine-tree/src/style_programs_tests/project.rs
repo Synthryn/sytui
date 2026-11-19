@@ -372,6 +372,17 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
         limit_ids(&[declaration("accent-color", px(1.0))]),
         ["SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"]
     );
+    assert_eq!(
+        limit_ids(&[declaration("caret-color", LoweredValue::Color(rgba(0xff, 0x88, 0x00, 255)))]),
+        ["SYTUI_LIMIT_DESIGN_CARET_COLOR"]
+    );
+    assert!(
+        limit_ids(&[declaration(
+            "caret-color",
+            LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX })
+        )])
+        .is_empty()
+    );
     let viewport = LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
         vw: 5.0,
         ..LengthSum::default()

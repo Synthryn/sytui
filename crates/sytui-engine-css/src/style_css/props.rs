@@ -429,8 +429,13 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             };
             one("transition-timing-function", LoweredValue::Text(timing_text(first)?))
         }
-        // Discrete behaviour changes nothing for the interpolated colour and opacity tracks.
-        "transition-behavior" => Ok(Vec::new()),
+        // `normal` is the initial behaviour; `allow-discrete` is not executed on either route.
+        "transition-behavior" => route_limited(
+            tokens.iter().all(|token| {
+                matches!(token, Tok::Ident(word) if word == "normal") || matches!(token, Tok::Comma)
+            }),
+            "transition-behavior: allow-discrete is accepted and dropped",
+        ),
         "animation" => animation(tokens),
         "translate" => one("translate", super::transform::translate(tokens)?),
         "scale" => one("scale", super::transform::scale(tokens)?),

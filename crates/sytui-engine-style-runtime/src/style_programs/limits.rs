@@ -72,6 +72,11 @@ pub(crate) const COLOR_UTILITY: Limit = limit(
     "UNKNOWN",
     "fill and accent colours only reach components that read them; on a plain element they change nothing",
 );
+pub(crate) const CARET_COLOR: Limit = cell_only(limit(
+    "SYTUI_LIMIT_DESIGN_CARET_COLOR",
+    "DESIGN",
+    "the cell route keeps the terminal's own cursor colour; the Kitty route sets it while an input is focused",
+));
 const FILTER: Limit = dropped(limit(
     "SYTUI_LIMIT_CELL_FILTER",
     "HARD",
@@ -97,6 +102,11 @@ const WEB_HINT: Limit = limit(
     "DESIGN",
     "a hint for a browser engine or its form-control chrome; SyTUI components own that behaviour",
 );
+const TRANSITION_BEHAVIOR: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
+    "ENGINE",
+    "transition-behavior is accepted and dropped: a discrete property switches at once on both routes",
+));
 const CURSOR: Limit = dropped(limit(
     "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
     "ENGINE",
@@ -115,6 +125,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
         "filter" | "backdrop-filter" | "-webkit-backdrop-filter" => &FILTER,
         "mix-blend-mode" | "isolation" => &BLEND,
         "transform" | "rotate" | "transform-origin" | "perspective" => &TRANSFORM,
+        "transition-behavior" => &TRANSITION_BEHAVIOR,
         "cursor" => &CURSOR,
         "text-decoration-thickness" | "text-decoration-color" | "text-underline-offset" => {
             &DECORATION
@@ -153,7 +164,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 12] = [
+    const ALL: [&Limit; 14] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -166,6 +177,8 @@ mod tests {
         &WEB_HINT,
         &CURSOR,
         &DECORATION,
+        &CARET_COLOR,
+        &TRANSITION_BEHAVIOR,
     ];
 
     #[test]
@@ -192,6 +205,7 @@ mod tests {
     fn a_refused_property_maps_to_its_limitation() {
         assert_eq!(for_property("filter"), Some(&FILTER));
         assert_eq!(for_property("float"), Some(&WEB_LAYOUT));
+        assert_eq!(for_property("transition-behavior"), Some(&TRANSITION_BEHAVIOR));
         assert_eq!(for_property("color"), None);
     }
 
