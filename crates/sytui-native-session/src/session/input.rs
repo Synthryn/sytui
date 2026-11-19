@@ -65,10 +65,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Input admission keeps parser cloning, byte accounting, and authority invalidation atomic."
-    )]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn feed_input_with_admission_handle(&self, bytes: &[u8]) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
@@ -79,107 +75,7 @@ impl NativeSession {
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let (event_count, should_wake, admission_id) = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-            if state.disposed {
-                return Err(BindingError::invalid_state("native session is already disposed"));
-            }
-            state.ensure_worker_available()?;
-            state.ensure_output_synchronized()?;
-            let input_limit = state.input_parser.limits().max_input_bytes;
-            if bytes.len() > input_limit {
-                return Err(BindingError::invalid_input(
-                    "terminal input exceeds the bounded parser feed size",
-                ));
-            }
-            let mut parser = state.input_parser.clone();
-            let mut assembler = state.assembler()?.clone();
-            let timestamp = state.next_input_timestamp;
-            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
-                BindingError::internal("native input timestamp sequence exhausted")
-            })?;
-            let session_generation = parser.session_generation();
-            let route_generation = parser.route_generation().to_owned();
-            // The parser stops early when one chunk fills its event budget or it discards a
-            // malformed sequence, and hands back what it did not read: keep feeding that.
-            let mut parsed_events = Vec::new();
-            let mut offsets = Vec::new();
-            let mut unread = bytes;
-            while !unread.is_empty() {
-                let (parsed, chunk_offsets) = parser.feed_with_generation_and_offsets(
-                    unread,
-                    timestamp,
-                    session_generation,
-                    &route_generation,
-                );
-                parsed_events.extend(parsed.events);
-                offsets.extend(chunk_offsets);
-                if parsed.accepted_bytes == 0 || parsed.accepted_bytes > unread.len() {
-                    return Err(BindingError::invalid_input(
-                        "terminal input was refused by the bounded parser",
-                    ));
-                }
-                unread = &unread[parsed.accepted_bytes..];
-            }
-            coalesce_pointer_motion(&mut parsed_events, &mut offsets);
-            let events = assemble_input(parsed_events, offsets, &mut assembler)?;
-            let terminal_input_invalidates_graphics = !events.is_empty();
-            let next_deadline_generation =
-                state.input_deadline_generation.checked_add(1).ok_or_else(|| {
-                    BindingError::internal("native input deadline generation exhausted")
-                })?;
-            let event_count = events.len();
-            if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
-            }
-            let (applied_transaction, applied_context, context_allocated_bytes) =
-                state.applied_input_context()?;
-            let pending_bytes = pending_input_records_resident_bytes(&events)?;
-            let next_pending_work_bytes = state.checked_pending_input_total(
-                pending_bytes,
-                &applied_context,
-                context_allocated_bytes,
-            )?;
-            let (admission_id, next_admission) = if events.is_empty() {
-                (None, None)
-            } else {
-                let admission_id = state.next_input_admission;
-                let next_admission = admission_id.checked_add(1).ok_or_else(|| {
-                    BindingError::internal("native input admission sequence exhausted")
-                })?;
-                (Some(admission_id), Some(next_admission))
-            };
-            let mut pending_inputs = pending_inputs_from_records(
-                events,
-                admission_id.unwrap_or(0),
-                applied_transaction,
-                &applied_context,
-                context_allocated_bytes,
-            )?;
-            let was_empty = !state.has_pending_work();
-            state.input_parser = parser;
-            state.assembler = Some(assembler);
-            state.next_input_timestamp = next_timestamp;
-            state.input_deadline_generation = next_deadline_generation;
-            if terminal_input_invalidates_graphics {
-                // Input may carry a correlated negative probe reply; republish after worker correlation.
-                state.native_graphics_evidence = None;
-            }
-            if let Some(admission_id) = admission_id {
-                for pending in &mut pending_inputs {
-                    pending.admission_id = admission_id;
-                }
-                state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
-                state.pending_work_bytes = next_pending_work_bytes;
-                state.next_input_admission = next_admission.ok_or_else(|| {
-                    BindingError::internal("native input admission sequence was missing")
-                })?;
-            }
-            (event_count, was_empty && event_count > 0, admission_id)
-        };
+        let (event_count, should_wake, admission_id) = self.admit_input_bytes(bytes)?;
         self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -233,10 +129,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Resize admission keeps parser cloning, byte accounting, and viewport publication atomic."
-    )]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
         let columns = u16::try_from(columns)
@@ -250,89 +142,7 @@ impl NativeSession {
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let should_wake = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-            if state.disposed {
-                return Err(BindingError::invalid_state("native session is already disposed"));
-            }
-            state.ensure_worker_available()?;
-            state.ensure_output_synchronized()?;
-            if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
-            }
-            let timestamp = state.next_input_timestamp;
-            let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
-                BindingError::internal("native input timestamp sequence exhausted")
-            })?;
-            let mut parser = state.input_parser.clone();
-            let mut assembler = state.assembler()?.clone();
-            let records = parser.resize(columns, rows, timestamp);
-            let offsets = vec![None; records.len()];
-            let mut events = assemble_input(records, offsets, &mut assembler)?;
-            let next_deadline_generation =
-                state.input_deadline_generation.checked_add(1).ok_or_else(|| {
-                    BindingError::internal("native input deadline generation exhausted")
-                })?;
-            let Some(event) = events.pop() else {
-                return Err(BindingError::internal(
-                    "native resize parser did not produce one protocol event",
-                ));
-            };
-            if !events.is_empty() {
-                return Err(BindingError::internal(
-                    "native resize parser produced multiple protocol events",
-                ));
-            }
-            let sequence = match event.protocol_event.as_ref() {
-                Some(ProtocolSemanticEvent::Resize { sequence, .. }) => sequence.get(),
-                _ => {
-                    return Err(BindingError::internal(
-                        "native resize parser produced a non-resize event",
-                    ));
-                }
-            };
-            let (applied_transaction, applied_context, context_allocated_bytes) =
-                state.applied_input_context()?;
-            let admission_id = state.next_input_admission;
-            let next_admission = admission_id.checked_add(1).ok_or_else(|| {
-                BindingError::internal("native input admission sequence exhausted")
-            })?;
-            let resident_bytes =
-                pending_input_resident_bytes(event.protocol_event.as_ref(), &event.record)?;
-            let next_pending_work_bytes = state.checked_pending_input_total(
-                resident_bytes,
-                &applied_context,
-                context_allocated_bytes,
-            )?;
-            let pending = PendingInput {
-                protocol_event: event.protocol_event,
-                record: event.record,
-                input_offset: event.input_offset,
-                sequence: event.sequence,
-                target: None,
-                hit_test: None,
-                admission_id,
-                transaction: applied_transaction,
-                context: applied_context,
-                context_bytes: context_allocated_bytes,
-                resident_bytes,
-            };
-            let was_empty = !state.has_pending_work();
-            state.frame_columns = columns;
-            state.frame_rows = rows;
-            state.native_graphics_evidence = None;
-            state.input_parser = parser;
-            state.assembler = Some(assembler);
-            state.next_input_timestamp = next_timestamp;
-            state.input_deadline_generation = next_deadline_generation;
-            state.next_input_admission = next_admission;
-            state.work.push_back(PendingWork::Resize { columns, rows, pending });
-            state.pending_work_bytes = next_pending_work_bytes;
-            (was_empty, sequence)
-        };
+        let should_wake = self.admit_resize(columns, rows)?;
         self.worker.notify();
         if should_wake.0 {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -344,6 +154,194 @@ impl NativeSession {
             sequence: should_wake.1.to_string(),
             woke: should_wake.0,
         })
+    }
+
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+    fn admit_input_bytes(&self, bytes: &[u8]) -> BindingResult<(usize, bool, Option<u64>)> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        state.ensure_output_synchronized()?;
+        let input_limit = state.input_parser.limits().max_input_bytes;
+        if bytes.len() > input_limit {
+            return Err(BindingError::invalid_input(
+                "terminal input exceeds the bounded parser feed size",
+            ));
+        }
+        let mut parser = state.input_parser.clone();
+        let mut assembler = state.assembler()?.clone();
+        let timestamp = state.next_input_timestamp;
+        let next_timestamp = timestamp
+            .checked_add(1)
+            .ok_or_else(|| BindingError::internal("native input timestamp sequence exhausted"))?;
+        let session_generation = parser.session_generation();
+        let route_generation = parser.route_generation().to_owned();
+        // The parser stops early when one chunk fills its event budget or it discards a
+        // malformed sequence, and hands back what it did not read: keep feeding that.
+        let mut parsed_events = Vec::new();
+        let mut offsets = Vec::new();
+        let mut unread = bytes;
+        while !unread.is_empty() {
+            let (parsed, chunk_offsets) = parser.feed_with_generation_and_offsets(
+                unread,
+                timestamp,
+                session_generation,
+                &route_generation,
+            );
+            parsed_events.extend(parsed.events);
+            offsets.extend(chunk_offsets);
+            if parsed.accepted_bytes == 0 || parsed.accepted_bytes > unread.len() {
+                return Err(BindingError::invalid_input(
+                    "terminal input was refused by the bounded parser",
+                ));
+            }
+            unread = &unread[parsed.accepted_bytes..];
+        }
+        coalesce_pointer_motion(&mut parsed_events, &mut offsets);
+        let events = assemble_input(parsed_events, offsets, &mut assembler)?;
+        let terminal_input_invalidates_graphics = !events.is_empty();
+        let next_deadline_generation = state
+            .input_deadline_generation
+            .checked_add(1)
+            .ok_or_else(|| BindingError::internal("native input deadline generation exhausted"))?;
+        let event_count = events.len();
+        if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
+            return Err(BindingError::invalid_state("native session event queue is full"));
+        }
+        let (applied_transaction, applied_context, context_allocated_bytes) =
+            state.applied_input_context()?;
+        let pending_bytes = pending_input_records_resident_bytes(&events)?;
+        let next_pending_work_bytes = state.checked_pending_input_total(
+            pending_bytes,
+            &applied_context,
+            context_allocated_bytes,
+        )?;
+        let (admission_id, next_admission) = if events.is_empty() {
+            (None, None)
+        } else {
+            let admission_id = state.next_input_admission;
+            let next_admission = admission_id.checked_add(1).ok_or_else(|| {
+                BindingError::internal("native input admission sequence exhausted")
+            })?;
+            (Some(admission_id), Some(next_admission))
+        };
+        let mut pending_inputs = pending_inputs_from_records(
+            events,
+            admission_id.unwrap_or(0),
+            applied_transaction,
+            &applied_context,
+            context_allocated_bytes,
+        )?;
+        let was_empty = !state.has_pending_work();
+        state.input_parser = parser;
+        state.assembler = Some(assembler);
+        state.next_input_timestamp = next_timestamp;
+        state.input_deadline_generation = next_deadline_generation;
+        if terminal_input_invalidates_graphics {
+            // Input may carry a correlated negative probe reply; republish after worker correlation.
+            state.native_graphics_evidence = None;
+        }
+        if let Some(admission_id) = admission_id {
+            for pending in &mut pending_inputs {
+                pending.admission_id = admission_id;
+            }
+            state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
+            state.pending_work_bytes = next_pending_work_bytes;
+            state.next_input_admission = next_admission.ok_or_else(|| {
+                BindingError::internal("native input admission sequence was missing")
+            })?;
+        }
+        Ok((event_count, was_empty && event_count > 0, admission_id))
+    }
+
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+    fn admit_resize(&self, columns: u16, rows: u16) -> BindingResult<(bool, u64)> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        state.ensure_output_synchronized()?;
+        if state.pending_work_len() >= state.event_limit {
+            return Err(BindingError::invalid_state("native session event queue is full"));
+        }
+        let timestamp = state.next_input_timestamp;
+        let next_timestamp = timestamp
+            .checked_add(1)
+            .ok_or_else(|| BindingError::internal("native input timestamp sequence exhausted"))?;
+        let mut parser = state.input_parser.clone();
+        let mut assembler = state.assembler()?.clone();
+        let records = parser.resize(columns, rows, timestamp);
+        let offsets = vec![None; records.len()];
+        let mut events = assemble_input(records, offsets, &mut assembler)?;
+        let next_deadline_generation = state
+            .input_deadline_generation
+            .checked_add(1)
+            .ok_or_else(|| BindingError::internal("native input deadline generation exhausted"))?;
+        let Some(event) = events.pop() else {
+            return Err(BindingError::internal(
+                "native resize parser did not produce one protocol event",
+            ));
+        };
+        if !events.is_empty() {
+            return Err(BindingError::internal(
+                "native resize parser produced multiple protocol events",
+            ));
+        }
+        let sequence = match event.protocol_event.as_ref() {
+            Some(ProtocolSemanticEvent::Resize { sequence, .. }) => sequence.get(),
+            _ => {
+                return Err(BindingError::internal(
+                    "native resize parser produced a non-resize event",
+                ));
+            }
+        };
+        let (applied_transaction, applied_context, context_allocated_bytes) =
+            state.applied_input_context()?;
+        let admission_id = state.next_input_admission;
+        let next_admission = admission_id
+            .checked_add(1)
+            .ok_or_else(|| BindingError::internal("native input admission sequence exhausted"))?;
+        let resident_bytes =
+            pending_input_resident_bytes(event.protocol_event.as_ref(), &event.record)?;
+        let next_pending_work_bytes = state.checked_pending_input_total(
+            resident_bytes,
+            &applied_context,
+            context_allocated_bytes,
+        )?;
+        let pending = PendingInput {
+            protocol_event: event.protocol_event,
+            record: event.record,
+            input_offset: event.input_offset,
+            sequence: event.sequence,
+            target: None,
+            hit_test: None,
+            admission_id,
+            transaction: applied_transaction,
+            context: applied_context,
+            context_bytes: context_allocated_bytes,
+            resident_bytes,
+        };
+        let was_empty = !state.has_pending_work();
+        state.frame_columns = columns;
+        state.frame_rows = rows;
+        state.native_graphics_evidence = None;
+        state.input_parser = parser;
+        state.assembler = Some(assembler);
+        state.next_input_timestamp = next_timestamp;
+        state.input_deadline_generation = next_deadline_generation;
+        state.next_input_admission = next_admission;
+        state.work.push_back(PendingWork::Resize { columns, rows, pending });
+        state.pending_work_bytes = next_pending_work_bytes;
+        Ok((was_empty, sequence))
     }
 
     /// # Errors

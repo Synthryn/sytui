@@ -70,10 +70,6 @@ fn recovery_successor_batch_refreshes_later_input_provenance_and_targets() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "Stale successor assertions keep output, runtime, and recovery evidence together."
-)]
 fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() {
     let render_delay_hook = crate::RenderDelayHook::new();
     render_delay_hook.armed.store(false, Ordering::Release);
@@ -108,6 +104,12 @@ fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() 
     assert_eq!(session.pending_output_handle().expect("failed output is drained"), 0);
 
     output_failure_hook.armed.store(false, Ordering::Release);
+    assert_linked_recovery_restores_targets(&session);
+    assert_stale_successor_cancelled_after_recovery(&session);
+    assert_next_commit_uses_recovered_engine(&session);
+}
+
+fn assert_linked_recovery_restores_targets(session: &NativeSession) {
     let mut recovery_context = full_frame_context("4", "1", 40, 10);
     recovery_context.target_bindings = Some(vec![
         crate::NativeTargetBinding {
@@ -123,14 +125,14 @@ fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() 
     ]);
     session
         .commit_with_context_handle(&recovery_child_batch(4), recovery_context)
-        .expect("linked recovery accepted");
+        .assert_value("linked recovery accepted");
 
-    let recovery = drain_ready_events(&session, 1);
+    let recovery = drain_ready_events(session, 1);
     assert_eq!(recovery[0].transaction, "4");
     let applied = session
         .last_applied_commit_handle()
-        .expect("recovered commit witness")
-        .expect("recovered commit");
+        .assert_value("recovered commit witness")
+        .assert_value("recovered commit");
     assert_eq!(applied.transaction, "4");
     assert_eq!(applied.scene_revision, "4");
     assert_eq!(applied.geometry.witness.transaction, "4");
@@ -140,51 +142,57 @@ fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() 
         .placements
         .iter()
         .find(|placement| placement.node == "9003")
-        .expect("recovered target geometry");
+        .assert_value("recovered target geometry");
     assert_eq!(recovered_target.generation, "2");
-    assert_eq!(session.last_frame_revision_handle().expect("recovery revision"), Some(2));
-    let recovery_output = session.drain_output_handle(u32::MAX).expect("recovery output");
+    assert_eq!(session.last_frame_revision_handle().assert_value("recovery revision"), Some(2));
+    let recovery_output = session.drain_output_handle(u32::MAX).assert_value("recovery output");
     assert!(
         String::from_utf8_lossy(&recovery_output).contains("recover"),
         "recovery should emit the recovered frame"
     );
+}
 
-    wait_for_ready_events(&session);
-    let stale_error = session.drain_events_handle(1).expect_err("stale successor is cancelled");
+fn assert_stale_successor_cancelled_after_recovery(session: &NativeSession) {
+    wait_for_ready_events(session);
+    let stale_error = session.drain_events_handle(1).assert_error("stale successor is cancelled");
     assert_eq!(stale_error.kind(), BindingErrorKind::InvalidState);
     assert_eq!(
         stale_error.message(),
         "native commit is stale after a newer commit was applied; submit a new commit"
     );
     assert_eq!(
-        session.failed_commit_transaction_handle().expect("stale transaction witness"),
+        session.failed_commit_transaction_handle().assert_value("stale transaction witness"),
         Some(String::from("3"))
     );
-    assert_eq!(session.last_frame_revision_handle().expect("stale revision"), Some(2));
-    assert_eq!(session.pending_output_handle().expect("stale output is absent"), 0);
+    assert_eq!(session.last_frame_revision_handle().assert_value("stale revision"), Some(2));
+    assert_eq!(session.pending_output_handle().assert_value("stale output is absent"), 0);
 
-    session.feed_input_handle(b"\x1b[<0;2;1M").expect("input admitted after stale cancellation");
-    let input = drain_ready_input(&session, 1);
+    session
+        .feed_input_handle(b"\x1b[<0;2;1M")
+        .assert_value("input admitted after stale cancellation");
+    let input = drain_ready_input(session, 1);
     assert_eq!(input.events[0].kind, "mouse");
-    let target = input.events[0].target.as_ref().expect("recovered runtime target");
+    let target = input.events[0].target.as_ref().assert_value("recovered runtime target");
     assert_eq!(target.node, "9001");
     assert_eq!(target.generation, "1");
+}
 
+fn assert_next_commit_uses_recovered_engine(session: &NativeSession) {
     let mut next_context = full_frame_context("5", "1", 40, 10);
     next_context.full_frame = None;
     next_context.recovery_of_transaction = None;
     session
         .commit_with_context_handle(&update_child_batch(5), next_context)
-        .expect("next commit uses the recovered engine");
-    let next = drain_ready_events(&session, 1);
+        .assert_value("next commit uses the recovered engine");
+    let next = drain_ready_events(session, 1);
     assert_eq!(next[0].transaction, "5");
     let applied = session
         .last_applied_commit_handle()
-        .expect("next commit witness")
-        .expect("next commit applied");
+        .assert_value("next commit witness")
+        .assert_value("next commit applied");
     assert_eq!(applied.transaction, "5");
     assert_eq!(applied.scene_revision, "5");
-    assert_eq!(session.last_frame_revision_handle().expect("next revision"), Some(3));
-    let next_output = session.drain_output_handle(u32::MAX).expect("next output");
+    assert_eq!(session.last_frame_revision_handle().assert_value("next revision"), Some(3));
+    let next_output = session.drain_output_handle(u32::MAX).assert_value("next output");
     assert!(String::from_utf8_lossy(&next_output).contains("updated"));
 }

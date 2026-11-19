@@ -453,124 +453,130 @@ pub(super) fn bounded_interleaving(sequence: usize) -> [InterleavingOperation; 5
     })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The deterministic interleaving oracle keeps each state transition visible in one test."
-)]
-pub(super) fn run_bounded_interleaving(sequence: usize) {
-    let session = NativeSession::with_event_limit(3);
-    let wake_a = Arc::new(AtomicU64::new(0));
-    let wake_b = Arc::new(AtomicU64::new(0));
-    session
-        .replace_test_wake_handler(Arc::clone(&wake_a))
-        .assert_value("initial test wake handler");
+struct InterleavingOracle {
+    session: NativeSession,
+    wake_a: Arc<AtomicU64>,
+    wake_b: Arc<AtomicU64>,
+    disposed: bool,
+    pending: Vec<u64>,
+    expected_wakes: u64,
+    expected_handler: usize,
+    expected_handler_wakes: [u64; 2],
+}
 
-    let mut disposed = false;
-    let mut pending = Vec::new();
-    let mut expected_wakes = 0;
-    let mut expected_handler = 0;
-    let mut expected_handler_wakes = [0_u64, 0_u64];
+impl InterleavingOracle {
+    fn new() -> Self {
+        let session = NativeSession::with_event_limit(3);
+        let wake_a = Arc::new(AtomicU64::new(0));
+        let wake_b = Arc::new(AtomicU64::new(0));
+        session
+            .replace_test_wake_handler(Arc::clone(&wake_a))
+            .assert_value("initial test wake handler");
+        Self {
+            session,
+            wake_a,
+            wake_b,
+            disposed: false,
+            pending: Vec::new(),
+            expected_wakes: 0,
+            expected_handler: 0,
+            expected_handler_wakes: [0_u64, 0_u64],
+        }
+    }
 
-    for (step, operation) in bounded_interleaving(sequence).into_iter().enumerate() {
-        match operation {
-            InterleavingOperation::Commit => {
-                let transaction = sequence as u64 * 5 + step as u64 + 1;
-                let result = session.commit_handle(&batch(transaction));
-                if disposed {
-                    assert_eq!(
-                        result.assert_error("disposed commit must fail").kind(),
-                        BindingErrorKind::InvalidState
-                    );
-                } else if pending.len() == 3 {
-                    assert_eq!(
-                        result.assert_error("full queue commit must fail").kind(),
-                        BindingErrorKind::InvalidState
-                    );
-                } else {
-                    let acknowledgement = result.assert_value("commit accepted");
-                    let woke = pending.is_empty();
-                    assert!(acknowledgement.accepted);
-                    assert_eq!(acknowledgement.transaction, transaction.to_string());
-                    assert_eq!(
-                        usize::try_from(acknowledgement.queued).unwrap_or(usize::MAX),
-                        pending.len() + 1
-                    );
-                    assert_eq!(acknowledgement.woke, woke);
-                    pending.push(transaction);
-                    if woke {
-                        expected_wakes += 1;
-                        expected_handler_wakes[expected_handler] += 1;
-                    }
-                }
-            }
-            InterleavingOperation::Drain => {
-                let maximum = u32::try_from(step % 3).unwrap_or(0);
-                if disposed {
-                    let result = session.drain_events_handle(maximum);
-                    assert_eq!(
-                        result.assert_error("disposed drain must fail").kind(),
-                        BindingErrorKind::InvalidState
-                    );
-                } else {
-                    let count = usize::try_from(maximum).unwrap_or(usize::MAX).min(pending.len());
-                    if count > 0 {
-                        wait_for_ready_events_count(&session, count);
-                    }
-                    let mut events =
-                        session.drain_events_handle(maximum).assert_value("drain accepted");
-                    assert_eq!(events.len(), count);
-                    for expected_transaction in pending.drain(..count) {
-                        let event = events.remove(0);
-                        assert_eq!(event.transaction, expected_transaction.to_string());
-                        assert_eq!(event.node_count, 0);
-                    }
-                }
-            }
-            InterleavingOperation::ReplaceA | InterleavingOperation::ReplaceB => {
-                let replacement = match operation {
-                    InterleavingOperation::ReplaceA => Arc::clone(&wake_a),
-                    InterleavingOperation::ReplaceB => Arc::clone(&wake_b),
-                    InterleavingOperation::Commit
-                    | InterleavingOperation::Drain
-                    | InterleavingOperation::Dispose => unreachable!(),
-                };
-                let replacement_index = match operation {
-                    InterleavingOperation::ReplaceA => 0,
-                    InterleavingOperation::ReplaceB => 1,
-                    InterleavingOperation::Commit
-                    | InterleavingOperation::Drain
-                    | InterleavingOperation::Dispose => unreachable!(),
-                };
-                let result = session.replace_test_wake_handler(replacement);
-                if disposed {
-                    assert_eq!(
-                        result.assert_error("disposed replacement must fail").kind(),
-                        BindingErrorKind::InvalidState
-                    );
-                } else {
-                    result.assert_value("wake handler replacement");
-                    expected_handler = replacement_index;
-                    if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
-                        expected_handler_wakes[expected_handler] += 1;
-                    }
-                }
-            }
-            InterleavingOperation::Dispose => {
-                if disposed {
-                    session.dispose_handle().assert_value("repeated dispose is a no-op");
-                } else {
-                    dispose_with_retry(&session);
-                    disposed = true;
-                    pending.clear();
-                    expected_wakes = 0;
-                }
+    fn commit(&mut self, transaction: u64) {
+        let result = self.session.commit_handle(&batch(transaction));
+        if self.disposed {
+            assert_eq!(
+                result.assert_error("disposed commit must fail").kind(),
+                BindingErrorKind::InvalidState
+            );
+        } else if self.pending.len() == 3 {
+            assert_eq!(
+                result.assert_error("full queue commit must fail").kind(),
+                BindingErrorKind::InvalidState
+            );
+        } else {
+            let acknowledgement = result.assert_value("commit accepted");
+            let woke = self.pending.is_empty();
+            assert!(acknowledgement.accepted);
+            assert_eq!(acknowledgement.transaction, transaction.to_string());
+            assert_eq!(
+                usize::try_from(acknowledgement.queued).unwrap_or(usize::MAX),
+                self.pending.len() + 1
+            );
+            assert_eq!(acknowledgement.woke, woke);
+            self.pending.push(transaction);
+            if woke {
+                self.expected_wakes += 1;
+                self.expected_handler_wakes[self.expected_handler] += 1;
             }
         }
+    }
 
-        if disposed {
-            assert_eq!(session.wake_count_handle(), 0);
+    fn drain(&mut self, step: usize) {
+        let maximum = u32::try_from(step % 3).unwrap_or(0);
+        if self.disposed {
+            let result = self.session.drain_events_handle(maximum);
             assert_eq!(
-                session
+                result.assert_error("disposed drain must fail").kind(),
+                BindingErrorKind::InvalidState
+            );
+        } else {
+            let count = usize::try_from(maximum).unwrap_or(usize::MAX).min(self.pending.len());
+            if count > 0 {
+                wait_for_ready_events_count(&self.session, count);
+            }
+            let mut events =
+                self.session.drain_events_handle(maximum).assert_value("drain accepted");
+            assert_eq!(events.len(), count);
+            for expected_transaction in self.pending.drain(..count) {
+                let event = events.remove(0);
+                assert_eq!(event.transaction, expected_transaction.to_string());
+                assert_eq!(event.node_count, 0);
+            }
+        }
+    }
+
+    fn replace(&mut self, operation: InterleavingOperation) {
+        let (replacement, replacement_index) = match operation {
+            InterleavingOperation::ReplaceA => (Arc::clone(&self.wake_a), 0),
+            InterleavingOperation::ReplaceB => (Arc::clone(&self.wake_b), 1),
+            InterleavingOperation::Commit
+            | InterleavingOperation::Drain
+            | InterleavingOperation::Dispose => unreachable!(),
+        };
+        let result = self.session.replace_test_wake_handler(replacement);
+        if self.disposed {
+            assert_eq!(
+                result.assert_error("disposed replacement must fail").kind(),
+                BindingErrorKind::InvalidState
+            );
+        } else {
+            result.assert_value("wake handler replacement");
+            self.expected_handler = replacement_index;
+            if self.session.pending_ready_events_handle().assert_value("ready event query") > 0 {
+                self.expected_handler_wakes[self.expected_handler] += 1;
+            }
+        }
+    }
+
+    fn dispose(&mut self) {
+        if self.disposed {
+            self.session.dispose_handle().assert_value("repeated dispose is a no-op");
+        } else {
+            dispose_with_retry(&self.session);
+            self.disposed = true;
+            self.pending.clear();
+            self.expected_wakes = 0;
+        }
+    }
+
+    fn check_state(&self) {
+        if self.disposed {
+            assert_eq!(self.session.wake_count_handle(), 0);
+            assert_eq!(
+                self.session
                     .pending_events_handle()
                     .assert_error("disposed pending query must fail")
                     .kind(),
@@ -578,13 +584,30 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
             );
         } else {
             assert_eq!(
-                session.pending_events_handle().assert_value("pending query"),
-                pending.len()
+                self.session.pending_events_handle().assert_value("pending query"),
+                self.pending.len()
             );
-            assert_eq!(session.wake_count_handle(), expected_wakes);
+            assert_eq!(self.session.wake_count_handle(), self.expected_wakes);
         }
-        assert!(wake_a.load(Ordering::Acquire) >= expected_handler_wakes[0]);
-        assert!(wake_b.load(Ordering::Acquire) >= expected_handler_wakes[1]);
+        assert!(self.wake_a.load(Ordering::Acquire) >= self.expected_handler_wakes[0]);
+        assert!(self.wake_b.load(Ordering::Acquire) >= self.expected_handler_wakes[1]);
+    }
+}
+
+pub(super) fn run_bounded_interleaving(sequence: usize) {
+    let mut oracle = InterleavingOracle::new();
+    for (step, operation) in bounded_interleaving(sequence).into_iter().enumerate() {
+        match operation {
+            InterleavingOperation::Commit => {
+                oracle.commit(sequence as u64 * 5 + step as u64 + 1);
+            }
+            InterleavingOperation::Drain => oracle.drain(step),
+            InterleavingOperation::ReplaceA | InterleavingOperation::ReplaceB => {
+                oracle.replace(operation);
+            }
+            InterleavingOperation::Dispose => oracle.dispose(),
+        }
+        oracle.check_state();
     }
 }
 

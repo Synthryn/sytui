@@ -159,11 +159,6 @@ impl CommitContext {
         ViewportSnapshot { columns: self.columns, rows: self.rows }
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Commit context validation keeps all bounded witness fields together."
-    )]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn from_context(
         context: NativeCommitContext,
         base: &ContextBase,
@@ -179,152 +174,16 @@ impl CommitContext {
                 .with_source(&cause)
             })
         };
-        let columns = u16::try_from(context.columns)
-            .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
-        let rows = u16::try_from(context.rows)
-            .map_err(|_| BindingError::invalid_input("commit context rows are out of range"))?;
-        if columns == 0 || rows == 0 {
-            return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
-        }
+        let (columns, rows) = parse_context_dimensions(context.columns, context.rows)?;
         let selection = context.selection.map(|value| parse_text_selection(value, columns, rows));
-        let frame = match context.frame {
-            Some(value) if value.is_empty() => {
-                return Err(BindingError::invalid_input(
-                    "commit context frame must be non-empty when provided",
-                ));
-            }
-            Some(value) => Some(value),
-            None => None,
-        };
-        let delta_base = delta
-            .as_ref()
-            .and_then(|delta| delta.base_serial.as_deref())
-            .map(|value| parse_binding_id(value, "commit context delta base serial", false))
-            .transpose()?;
-        let serial = delta
-            .as_ref()
-            .map(|delta| parse_binding_id(&delta.serial, "commit context delta serial", false))
-            .transpose()?;
-        let removed = |names: Option<&Vec<String>>, label: &str, allow_zero: bool| {
-            names.map_or_else(
-                || Ok(Vec::new()),
-                |names| names.iter().map(|id| parse_binding_id(id, label, allow_zero)).collect(),
-            )
-        };
-        let removed_targets: Vec<u64> = removed(
-            delta.as_ref().and_then(|delta| delta.removed_target_bindings.as_ref()),
-            "removed public target node",
-            true,
+        let frame = non_empty_context_frame(context.frame)?;
+        let (target_bindings, style_states, serial) = resolve_context_evidence(
+            delta.as_ref(),
+            context.target_bindings,
+            context.style_states,
+            base,
         )?;
-        let removed_styles: Vec<u64> = removed(
-            delta.as_ref().and_then(|delta| delta.removed_style_states.as_ref()),
-            "removed style state node",
-            false,
-        )?;
-        if delta_base.is_none() && (!removed_targets.is_empty() || !removed_styles.is_empty()) {
-            return Err(BindingError::invalid_input(
-                "commit context removals require a delta base serial",
-            ));
-        }
-        if delta_base.is_some_and(|expected| base.serial != Some(expected)) {
-            return Err(BindingError::invalid_state(
-                "commit context delta does not apply to the last admitted context",
-            ));
-        }
-        let target_bindings = context.target_bindings.unwrap_or_default();
-        if target_bindings.len() > MAX_TARGET_BINDINGS {
-            return Err(BindingError::invalid_input(
-                "commit context target bindings exceed the bounded target limit",
-            ));
-        }
-        let mut public_nodes = std::collections::BTreeSet::new();
-        let mut native_nodes = std::collections::BTreeSet::new();
-        let target_bindings = target_bindings
-            .into_iter()
-            .map(|binding| {
-                let public_node =
-                    parse_binding_id(&binding.public_node, "public target node", true)?;
-                let native_node =
-                    parse_binding_id(&binding.native_node, "native target node", false)?;
-                let generation = parse_binding_id(&binding.generation, "target generation", false)?;
-                if !public_nodes.insert(public_node) {
-                    return Err(BindingError::invalid_input(
-                        "commit context target bindings contain duplicate public nodes",
-                    ));
-                }
-                if !native_nodes.insert(native_node) {
-                    return Err(BindingError::invalid_input(
-                        "commit context target bindings contain duplicate native nodes",
-                    ));
-                }
-                Ok(TargetBinding { public_node, native_node, generation })
-            })
-            .collect::<BindingResult<Vec<_>>>()?;
-        let (target_bindings, style_states) = if delta_base.is_some() {
-            let style_states = parse_style_states(context.style_states)?;
-            let targets = merge_keyed(
-                &base.target_bindings,
-                |binding| binding.public_node,
-                target_bindings,
-                &removed_targets,
-                "target binding",
-            )?;
-            let mut native_nodes = std::collections::HashSet::with_capacity(targets.len());
-            if !targets.iter().all(|binding| native_nodes.insert(binding.native_node)) {
-                return Err(BindingError::invalid_input(
-                    "commit context target bindings contain duplicate native nodes",
-                ));
-            }
-            let styles = merge_keyed(
-                &base.style_states,
-                |(identity, _)| identity.id,
-                style_states,
-                &removed_styles,
-                "style state",
-            )?;
-            (targets, styles)
-        } else {
-            (target_bindings, parse_style_states(context.style_states)?)
-        };
-        if target_bindings.len() > MAX_TARGET_BINDINGS {
-            return Err(BindingError::invalid_input(
-                "commit context target bindings exceed the bounded target limit",
-            ));
-        }
-        if style_states.len() > MAX_TARGET_BINDINGS {
-            return Err(BindingError::invalid_input(
-                "commit context style state evidence exceeds the bounded node limit",
-            ));
-        }
-        let overlays = context.overlays.unwrap_or_default();
-        if overlays.len() > MAX_TARGET_BINDINGS {
-            return Err(BindingError::invalid_input(
-                "commit context overlays exceed the bounded overlay limit",
-            ));
-        }
-        let mut overlay_ids = std::collections::BTreeSet::new();
-        let mut overlay_backdrops = BTreeSet::new();
-        let overlays = overlays
-            .into_iter()
-            .map(|input| {
-                let backdrop = input.backdrop.unwrap_or(false);
-                let overlay = parse_layout_overlay(&input)?;
-                if !overlay_ids.insert(overlay.id) {
-                    return Err(BindingError::invalid_input(
-                        "commit context overlays contain duplicate IDs",
-                    ));
-                }
-                if backdrop {
-                    if overlay.z_index < 0 {
-                        return Err(BindingError::invalid_input(
-                            "commit context backdrop stacking z-index must be non-negative",
-                        ));
-                    }
-                    overlay_backdrops.insert(overlay.id);
-                }
-                Ok(overlay)
-            })
-            .collect::<BindingResult<Vec<_>>>()?;
+        let (overlays, overlay_backdrops) = parse_context_overlays(context.overlays)?;
         let color_depth = context.color_depth.map(|value| parse_color_depth(&value)).transpose()?;
         let no_color = context.no_color.unwrap_or(false)
             || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
@@ -497,6 +356,176 @@ fn merge_keyed<T: Clone>(
     }
     merged.extend(slots.into_iter().flatten());
     Ok(merged)
+}
+
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn parse_context_dimensions(columns: u32, rows: u32) -> BindingResult<(u16, u16)> {
+    let columns = u16::try_from(columns)
+        .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
+    let rows = u16::try_from(rows)
+        .map_err(|_| BindingError::invalid_input("commit context rows are out of range"))?;
+    if columns == 0 || rows == 0 {
+        return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
+    }
+    Ok((columns, rows))
+}
+
+fn non_empty_context_frame(frame: Option<String>) -> BindingResult<Option<String>> {
+    match frame {
+        Some(value) if value.is_empty() => {
+            Err(BindingError::invalid_input("commit context frame must be non-empty when provided"))
+        }
+        other => Ok(other),
+    }
+}
+
+type ContextEvidence =
+    (Vec<TargetBinding>, Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>, Option<u64>);
+
+fn resolve_context_evidence(
+    delta: Option<&crate::NativeCommitContextDelta>,
+    target_bindings: Option<Vec<crate::NativeTargetBinding>>,
+    style_states: Option<Vec<NativeStyleStateEvidence>>,
+    base: &ContextBase,
+) -> BindingResult<ContextEvidence> {
+    let delta_base = delta
+        .and_then(|delta| delta.base_serial.as_deref())
+        .map(|value| parse_binding_id(value, "commit context delta base serial", false))
+        .transpose()?;
+    let serial = delta
+        .map(|delta| parse_binding_id(&delta.serial, "commit context delta serial", false))
+        .transpose()?;
+    let removed = |names: Option<&Vec<String>>, label: &str, allow_zero: bool| {
+        names.map_or_else(
+            || Ok(Vec::new()),
+            |names| names.iter().map(|id| parse_binding_id(id, label, allow_zero)).collect(),
+        )
+    };
+    let removed_targets: Vec<u64> = removed(
+        delta.and_then(|delta| delta.removed_target_bindings.as_ref()),
+        "removed public target node",
+        true,
+    )?;
+    let removed_styles: Vec<u64> = removed(
+        delta.and_then(|delta| delta.removed_style_states.as_ref()),
+        "removed style state node",
+        false,
+    )?;
+    if delta_base.is_none() && (!removed_targets.is_empty() || !removed_styles.is_empty()) {
+        return Err(BindingError::invalid_input(
+            "commit context removals require a delta base serial",
+        ));
+    }
+    if delta_base.is_some_and(|expected| base.serial != Some(expected)) {
+        return Err(BindingError::invalid_state(
+            "commit context delta does not apply to the last admitted context",
+        ));
+    }
+    let target_bindings = parse_context_target_bindings(target_bindings)?;
+    let (target_bindings, style_states) = if delta_base.is_some() {
+        let style_states = parse_style_states(style_states)?;
+        let targets = merge_keyed(
+            &base.target_bindings,
+            |binding| binding.public_node,
+            target_bindings,
+            &removed_targets,
+            "target binding",
+        )?;
+        let mut native_nodes = std::collections::HashSet::with_capacity(targets.len());
+        if !targets.iter().all(|binding| native_nodes.insert(binding.native_node)) {
+            return Err(BindingError::invalid_input(
+                "commit context target bindings contain duplicate native nodes",
+            ));
+        }
+        let styles = merge_keyed(
+            &base.style_states,
+            |(identity, _)| identity.id,
+            style_states,
+            &removed_styles,
+            "style state",
+        )?;
+        (targets, styles)
+    } else {
+        (target_bindings, parse_style_states(style_states)?)
+    };
+    if target_bindings.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context target bindings exceed the bounded target limit",
+        ));
+    }
+    if style_states.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context style state evidence exceeds the bounded node limit",
+        ));
+    }
+    Ok((target_bindings, style_states, serial))
+}
+
+fn parse_context_target_bindings(
+    target_bindings: Option<Vec<crate::NativeTargetBinding>>,
+) -> BindingResult<Vec<TargetBinding>> {
+    let target_bindings = target_bindings.unwrap_or_default();
+    if target_bindings.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context target bindings exceed the bounded target limit",
+        ));
+    }
+    let mut public_nodes = std::collections::BTreeSet::new();
+    let mut native_nodes = std::collections::BTreeSet::new();
+    target_bindings
+        .into_iter()
+        .map(|binding| {
+            let public_node = parse_binding_id(&binding.public_node, "public target node", true)?;
+            let native_node = parse_binding_id(&binding.native_node, "native target node", false)?;
+            let generation = parse_binding_id(&binding.generation, "target generation", false)?;
+            if !public_nodes.insert(public_node) {
+                return Err(BindingError::invalid_input(
+                    "commit context target bindings contain duplicate public nodes",
+                ));
+            }
+            if !native_nodes.insert(native_node) {
+                return Err(BindingError::invalid_input(
+                    "commit context target bindings contain duplicate native nodes",
+                ));
+            }
+            Ok(TargetBinding { public_node, native_node, generation })
+        })
+        .collect::<BindingResult<Vec<_>>>()
+}
+
+fn parse_context_overlays(
+    overlays: Option<Vec<crate::NativeOverlay>>,
+) -> BindingResult<(Vec<LayoutOverlay>, BTreeSet<u64>)> {
+    let overlays = overlays.unwrap_or_default();
+    if overlays.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context overlays exceed the bounded overlay limit",
+        ));
+    }
+    let mut overlay_ids = std::collections::BTreeSet::new();
+    let mut overlay_backdrops = BTreeSet::new();
+    let overlays = overlays
+        .into_iter()
+        .map(|input| {
+            let backdrop = input.backdrop.unwrap_or(false);
+            let overlay = parse_layout_overlay(&input)?;
+            if !overlay_ids.insert(overlay.id) {
+                return Err(BindingError::invalid_input(
+                    "commit context overlays contain duplicate IDs",
+                ));
+            }
+            if backdrop {
+                if overlay.z_index < 0 {
+                    return Err(BindingError::invalid_input(
+                        "commit context backdrop stacking z-index must be non-negative",
+                    ));
+                }
+                overlay_backdrops.insert(overlay.id);
+            }
+            Ok(overlay)
+        })
+        .collect::<BindingResult<Vec<_>>>()?;
+    Ok((overlays, overlay_backdrops))
 }
 
 fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOverlay> {

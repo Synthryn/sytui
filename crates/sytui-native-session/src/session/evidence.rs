@@ -193,27 +193,9 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Mask replacement keeps witness, resident-byte, and hit-map updates atomic."
-    )]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn set_hit_test_masks_handle(&self, masks: &[NativeHitTestMask]) -> BindingResult<bool> {
-        if masks.len() > MAX_TARGET_BINDINGS {
-            return Err(BindingError::invalid_input(
-                "native rounded hit mask evidence exceeds the bounded node limit",
-            ));
-        }
-        let total_bytes = masks.iter().try_fold(0usize, |total, mask| {
-            total.checked_add(mask.mask.data.len()).ok_or_else(|| {
-                BindingError::invalid_input("native rounded hit mask evidence size overflowed")
-            })
-        })?;
-        if total_bytes > MAX_NATIVE_TEST_HIT_MASK_BYTES {
-            return Err(BindingError::invalid_input(
-                "native rounded hit mask evidence exceeds its byte limit",
-            ));
-        }
+        validate_hit_mask_evidence_bounds(masks)?;
         let mut state = self
             .state
             .lock()
@@ -295,20 +277,12 @@ impl NativeSession {
         // completion. Keep the queued snapshot charged and add the new copy;
         // after the completion drains, `take_completed_front` leaves exactly
         // the new retained charge.
-        let next_completed_bytes = if applied_shared_by_completion {
-            completed_event_bytes.checked_add(next_applied_bytes).ok_or_else(|| {
-                BindingError::internal("native completed event resident-byte accounting overflowed")
-            })?
-        } else {
-            let without_previous = completed_event_bytes
-                .checked_sub(applied.applied_resident_bytes)
-                .ok_or_else(|| {
-                    BindingError::internal("native applied resident-byte accounting underflowed")
-                })?;
-            without_previous.checked_add(next_applied_bytes).ok_or_else(|| {
-                BindingError::internal("native completed event resident-byte accounting overflowed")
-            })?
-        };
+        let next_completed_bytes = next_completed_event_bytes(
+            completed_event_bytes,
+            applied.applied_resident_bytes,
+            next_applied_bytes,
+            applied_shared_by_completion,
+        )?;
         if next_completed_bytes > maximum_output {
             return Err(BindingError::invalid_state(
                 "native rounded hit mask evidence exceeds the resident byte limit",
@@ -712,6 +686,46 @@ enum CommitWaitDecision {
     Ready,
     Pending,
     TimedOut,
+}
+
+fn validate_hit_mask_evidence_bounds(masks: &[NativeHitTestMask]) -> BindingResult<()> {
+    if masks.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "native rounded hit mask evidence exceeds the bounded node limit",
+        ));
+    }
+    let total_bytes = masks.iter().try_fold(0usize, |total, mask| {
+        total.checked_add(mask.mask.data.len()).ok_or_else(|| {
+            BindingError::invalid_input("native rounded hit mask evidence size overflowed")
+        })
+    })?;
+    if total_bytes > MAX_NATIVE_TEST_HIT_MASK_BYTES {
+        return Err(BindingError::invalid_input(
+            "native rounded hit mask evidence exceeds its byte limit",
+        ));
+    }
+    Ok(())
+}
+
+fn next_completed_event_bytes(
+    completed_event_bytes: usize,
+    previous_applied_bytes: usize,
+    next_applied_bytes: usize,
+    applied_shared_by_completion: bool,
+) -> BindingResult<usize> {
+    if applied_shared_by_completion {
+        completed_event_bytes.checked_add(next_applied_bytes).ok_or_else(|| {
+            BindingError::internal("native completed event resident-byte accounting overflowed")
+        })
+    } else {
+        let without_previous =
+            completed_event_bytes.checked_sub(previous_applied_bytes).ok_or_else(|| {
+                BindingError::internal("native applied resident-byte accounting underflowed")
+            })?;
+        without_previous.checked_add(next_applied_bytes).ok_or_else(|| {
+            BindingError::internal("native completed event resident-byte accounting overflowed")
+        })
+    }
 }
 
 fn commit_wait_decision(

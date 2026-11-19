@@ -29,14 +29,6 @@ use super::outcome::{
 use super::runtime::WorkerRuntime;
 use crate::{BindingError, BindingResult};
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The worker loop anchors the first-commit graphics hold to a real monotonic instant."
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "Worker scheduling keeps authority, queue selection, and execution ordering together."
-)]
 pub(crate) fn worker_loop(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -47,230 +39,275 @@ pub(crate) fn worker_loop(
     let mut first_commit = true;
     let mut first_probe_deadline = None;
     loop {
-        let work = {
-            let mut guard = crate::lock::lock(state);
-            loop {
-                if guard.disposed
-                    || guard.worker_failure.is_some()
-                    || cancel.load(Ordering::Acquire)
-                {
-                    return;
-                }
-                let work = if guard.output_desynchronized {
-                    guard
-                        .work
-                        .iter()
-                        .position(|work| {
-                            matches!(
-                                work,
-                                PendingWork::Commit(pending)
-                                    if pending.recovery_for.is_some()
-                            )
-                        })
-                        .and_then(|index| guard.work.remove(index))
-                } else {
-                    let wait_for_graphics = first_commit
-                        && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-                        && first_commit_waits_for_graphics(
-                            &runtime.terminal,
-                            &mut first_probe_deadline,
-                            Instant::now(),
-                        );
-                    match gate_commit_on_cursor_proof(
-                        &guard.work,
-                        &runtime.terminal,
-                        wait_for_graphics,
-                    ) {
-                        CursorGate::Run => guard.work.pop_front(),
-                        CursorGate::Prefer(index) => guard.work.remove(index),
-                        CursorGate::Wait => {
-                            let Ok((next_guard, _)) = signal.wait_timeout(guard, CURSOR_WAIT_SLICE)
-                            else {
-                                return;
-                            };
-                            drop(next_guard);
-                            if runtime.terminal.poll_probe_deadlines().is_err() {
-                                runtime.terminal.disable_graphics_probes();
-                            }
-                            guard = crate::lock::lock(state);
-                            continue;
-                        }
-                    }
-                };
-                if let Some(work) = work {
-                    guard.in_flight_work = Some(match &work {
-                        PendingWork::Commit(pending) => InFlightWork::Commit {
-                            transaction: pending.transaction,
-                            resident_bytes: pending.resident_bytes,
-                            published: false,
-                        },
-                        PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                            InFlightWork::Input {
-                                identity: InFlightInputIdentity::from_pending(pending),
-                                published: false,
-                                retain_pending: false,
-                            }
-                        }
-                        PendingWork::HostRouteBinding { resident_bytes, .. } => {
-                            InFlightWork::HostRouteBinding { resident_bytes: *resident_bytes }
-                        }
-                        PendingWork::TerminalControl { completion, resident_bytes, .. } => {
-                            InFlightWork::TerminalControl {
-                                completion: completion.clone(),
-                                resident_bytes: *resident_bytes,
-                            }
-                        }
-                    });
-                    guard.in_flight = guard.in_flight.saturating_add(1);
-                    match work {
-                        PendingWork::Commit(_) => {
-                            first_commit = false;
-                            guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
-                        }
-                        PendingWork::Input(_) | PendingWork::Resize { .. } => {
-                            guard.in_flight_input = guard.in_flight_input.saturating_add(1);
-                        }
-                        PendingWork::HostRouteBinding { .. }
-                        | PendingWork::TerminalControl { .. } => {}
-                    }
-                    break work;
-                }
-                let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
-                let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
-                let blink_wait = if guard.output_desynchronized {
-                    None
-                } else {
-                    super::caret_blink::wait(&runtime)
-                };
-                if let Some(wait) =
-                    reply_deadline.into_iter().chain(deferred_wait).chain(blink_wait).min()
-                {
-                    let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
-                        return;
-                    };
-                    guard = next_guard;
-                    if wait_result.timed_out() {
-                        drop(guard);
-                        if reply_deadline == Some(wait) {
-                            if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
-                                publish_worker_outcome(
-                                    state,
-                                    signal,
-                                    notifier,
-                                    WorkerOutcome::Startup { error },
-                                );
-                                return;
-                            }
-                            refresh_native_graphics_evidence(state, &runtime);
-                        }
-                        if deferred_wait == Some(wait) {
-                            execute_deferred_uploads(state, signal, notifier, &mut runtime, cancel);
-                        }
-                        if blink_wait == Some(wait) {
-                            super::caret_blink::flip(&mut runtime, cancel);
-                        }
-                        guard = crate::lock::lock(state);
-                    }
-                } else {
-                    guard = match signal.wait(guard) {
-                        Ok(guard) => guard,
-                        Err(_) => return,
-                    };
-                }
-            }
+        let Some(work) = next_work(
+            state,
+            signal,
+            notifier,
+            &mut runtime,
+            cancel,
+            &mut first_commit,
+            &mut first_probe_deadline,
+        ) else {
+            return;
         };
-
-        #[cfg(test)]
-        let operation_kind = match &work {
-            PendingWork::Commit(_) => WorkerOperationKind::Commit,
-            PendingWork::Input(_) => WorkerOperationKind::Input,
-            PendingWork::Resize { .. } => WorkerOperationKind::Resize,
-            PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
-            PendingWork::TerminalControl { command, .. } => control_kind(command),
-        };
-        if let PendingWork::TerminalControl { command, completion, resident_bytes } = &work {
-            execute_terminal_control(
-                state,
-                signal,
-                notifier,
-                &mut runtime,
-                cancel,
-                command,
-                completion,
-                *resident_bytes,
-            );
-            continue;
-        }
-        let route_binding_bytes = match &work {
-            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
-            _ => None,
-        };
-        #[cfg(test)]
-        notifier.pause_worker_before_execution(operation_kind);
-        match work {
-            PendingWork::Commit(pending) => {
-                execute_commit(state, signal, notifier, &mut runtime, pending, cancel);
-            }
-            PendingWork::Input(pending) => {
-                execute_input(state, signal, notifier, &mut runtime, pending);
-            }
-            PendingWork::Resize { pending, columns, rows } => {
-                runtime.deferred_uploads = None;
-                execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
-            }
-            PendingWork::HostRouteBinding { witness, generation, .. } => {
-                #[cfg(test)]
-                notifier.panic_worker_at(operation_kind, WorkerPanicPoint::BeforePublication);
-                if let Err(error) = runtime.terminal.bind_host_route_witness(witness, &generation) {
-                    {
-                        let mut guard = crate::lock::lock(state);
-                        if let Some(resident_bytes) = route_binding_bytes {
-                            finish_host_route_binding(&mut guard, resident_bytes);
-                        }
-                        guard.in_flight_work = None;
-                    };
-                    publish_worker_outcome(
-                        state,
-                        signal,
-                        notifier,
-                        WorkerOutcome::Startup { error },
-                    );
-                    return;
-                }
-                publish_terminal_observation(state, &runtime);
-            }
-            PendingWork::TerminalControl { completion, resident_bytes, .. } => {
-                let error = BindingError::internal(
-                    "native mouse mode command entered the pixel authority path",
-                );
-                {
-                    let mut guard = crate::lock::lock(state);
-                    finish_terminal_control(&mut guard, resident_bytes);
-                    guard.in_flight_work = None;
-                    guard.worker_failure = Some(error.clone());
-                };
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the receiver may already be gone; its side owns the outcome"
-                )]
-                let _ = completion.send(Err(error));
-                continue;
-            }
-        }
-        refresh_native_graphics_evidence(state, &runtime);
-        if route_binding_bytes.is_some() {
-            #[cfg(test)]
-            notifier.panic_worker_at(operation_kind, WorkerPanicPoint::AfterPublication);
-            {
-                let mut guard = crate::lock::lock(state);
-                if let Some(resident_bytes) = route_binding_bytes {
-                    finish_host_route_binding(&mut guard, resident_bytes);
-                }
-                guard.in_flight_work = None;
-            };
-            signal.notify_all();
+        if !run_work(state, signal, notifier, &mut runtime, cancel, work) {
+            return;
         }
     }
+}
+
+/// The queue holds no work that may run until a graphics reply or its deadline arrives.
+struct CursorWait;
+
+/// Blocks until a unit of work is queued and marks it in flight; `None` ends the worker.
+fn next_work(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
+    first_commit: &mut bool,
+    first_probe_deadline: &mut Option<Instant>,
+) -> Option<PendingWork> {
+    let mut guard = crate::lock::lock(state);
+    loop {
+        if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
+            return None;
+        }
+        match pick_work(&mut guard, runtime, *first_commit, first_probe_deadline) {
+            Ok(Some(work)) => {
+                register_in_flight(&mut guard, &work, first_commit);
+                return Some(work);
+            }
+            Err(CursorWait) => {
+                let Ok((next_guard, _)) = signal.wait_timeout(guard, CURSOR_WAIT_SLICE) else {
+                    return None;
+                };
+                drop(next_guard);
+                if runtime.terminal.poll_probe_deadlines().is_err() {
+                    runtime.terminal.disable_graphics_probes();
+                }
+                guard = crate::lock::lock(state);
+            }
+            Ok(None) => {
+                guard = wait_for_idle_work(guard, state, signal, notifier, runtime, cancel)?;
+            }
+        }
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The worker loop anchors the first-commit graphics hold to a real monotonic instant."
+)]
+fn pick_work(
+    guard: &mut SessionState,
+    runtime: &WorkerRuntime,
+    first_commit: bool,
+    first_probe_deadline: &mut Option<Instant>,
+) -> Result<Option<PendingWork>, CursorWait> {
+    let work = if guard.output_desynchronized {
+        guard
+            .work
+            .iter()
+            .position(|work| {
+                matches!(
+                    work,
+                    PendingWork::Commit(pending)
+                        if pending.recovery_for.is_some()
+                )
+            })
+            .and_then(|index| guard.work.remove(index))
+    } else {
+        let wait_for_graphics = first_commit
+            && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
+            && first_commit_waits_for_graphics(
+                &runtime.terminal,
+                first_probe_deadline,
+                Instant::now(),
+            );
+        match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
+            CursorGate::Run => guard.work.pop_front(),
+            CursorGate::Prefer(index) => guard.work.remove(index),
+            CursorGate::Wait => return Err(CursorWait),
+        }
+    };
+    Ok(work)
+}
+
+fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit: &mut bool) {
+    guard.in_flight_work = Some(match work {
+        PendingWork::Commit(pending) => InFlightWork::Commit {
+            transaction: pending.transaction,
+            resident_bytes: pending.resident_bytes,
+            published: false,
+        },
+        PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => InFlightWork::Input {
+            identity: InFlightInputIdentity::from_pending(pending),
+            published: false,
+            retain_pending: false,
+        },
+        PendingWork::HostRouteBinding { resident_bytes, .. } => {
+            InFlightWork::HostRouteBinding { resident_bytes: *resident_bytes }
+        }
+        PendingWork::TerminalControl { completion, resident_bytes, .. } => {
+            InFlightWork::TerminalControl {
+                completion: completion.clone(),
+                resident_bytes: *resident_bytes,
+            }
+        }
+    });
+    guard.in_flight = guard.in_flight.saturating_add(1);
+    match work {
+        PendingWork::Commit(_) => {
+            *first_commit = false;
+            guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
+        }
+        PendingWork::Input(_) | PendingWork::Resize { .. } => {
+            guard.in_flight_input = guard.in_flight_input.saturating_add(1);
+        }
+        PendingWork::HostRouteBinding { .. } | PendingWork::TerminalControl { .. } => {}
+    }
+}
+
+/// Waits on the nearest timed duty (reply poll, deferred upload, caret blink) or for a
+/// notification, running the duty that came due; `None` ends the worker.
+fn wait_for_idle_work<'a>(
+    guard: std::sync::MutexGuard<'a, SessionState>,
+    state: &'a Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
+) -> Option<std::sync::MutexGuard<'a, SessionState>> {
+    let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
+    let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
+    let blink_wait =
+        if guard.output_desynchronized { None } else { super::caret_blink::wait(runtime) };
+    let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).chain(blink_wait).min() else {
+        return signal.wait(guard).ok();
+    };
+    let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
+        return None;
+    };
+    if !wait_result.timed_out() {
+        return Some(next_guard);
+    }
+    drop(next_guard);
+    if reply_deadline == Some(wait) {
+        if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
+            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+            return None;
+        }
+        refresh_native_graphics_evidence(state, runtime);
+    }
+    if deferred_wait == Some(wait) {
+        execute_deferred_uploads(state, signal, notifier, runtime, cancel);
+    }
+    if blink_wait == Some(wait) {
+        super::caret_blink::flip(runtime, cancel);
+    }
+    Some(crate::lock::lock(state))
+}
+
+/// Executes one unit of work; `false` ends the worker.
+fn run_work(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
+    work: PendingWork,
+) -> bool {
+    #[cfg(test)]
+    let operation_kind = match &work {
+        PendingWork::Commit(_) => WorkerOperationKind::Commit,
+        PendingWork::Input(_) => WorkerOperationKind::Input,
+        PendingWork::Resize { .. } => WorkerOperationKind::Resize,
+        PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
+        PendingWork::TerminalControl { command, .. } => control_kind(command),
+    };
+    if let PendingWork::TerminalControl { command, completion, resident_bytes } = &work {
+        execute_terminal_control(
+            state,
+            signal,
+            notifier,
+            runtime,
+            cancel,
+            command,
+            completion,
+            *resident_bytes,
+        );
+        return true;
+    }
+    let route_binding_bytes = match &work {
+        PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
+        _ => None,
+    };
+    #[cfg(test)]
+    notifier.pause_worker_before_execution(operation_kind);
+    match work {
+        PendingWork::Commit(pending) => {
+            execute_commit(state, signal, notifier, runtime, pending, cancel);
+        }
+        PendingWork::Input(pending) => {
+            execute_input(state, signal, notifier, runtime, pending);
+        }
+        PendingWork::Resize { pending, columns, rows } => {
+            runtime.deferred_uploads = None;
+            execute_resize(state, signal, notifier, runtime, pending, columns, rows);
+        }
+        PendingWork::HostRouteBinding { witness, generation, .. } => {
+            #[cfg(test)]
+            notifier.panic_worker_at(operation_kind, WorkerPanicPoint::BeforePublication);
+            if let Err(error) = runtime.terminal.bind_host_route_witness(witness, &generation) {
+                finish_route_binding(state, route_binding_bytes);
+                publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+                return false;
+            }
+            publish_terminal_observation(state, runtime);
+        }
+        PendingWork::TerminalControl { completion, resident_bytes, .. } => {
+            fail_misrouted_terminal_control(state, &completion, resident_bytes);
+            return true;
+        }
+    }
+    refresh_native_graphics_evidence(state, runtime);
+    if route_binding_bytes.is_some() {
+        #[cfg(test)]
+        notifier.panic_worker_at(operation_kind, WorkerPanicPoint::AfterPublication);
+        finish_route_binding(state, route_binding_bytes);
+        signal.notify_all();
+    }
+    true
+}
+
+fn finish_route_binding(state: &Arc<Mutex<SessionState>>, route_binding_bytes: Option<usize>) {
+    let mut guard = crate::lock::lock(state);
+    if let Some(resident_bytes) = route_binding_bytes {
+        finish_host_route_binding(&mut guard, resident_bytes);
+    }
+    guard.in_flight_work = None;
+}
+
+fn fail_misrouted_terminal_control(
+    state: &Arc<Mutex<SessionState>>,
+    completion: &std::sync::mpsc::SyncSender<BindingResult<()>>,
+    resident_bytes: usize,
+) {
+    let error =
+        BindingError::internal("native mouse mode command entered the pixel authority path");
+    {
+        let mut guard = crate::lock::lock(state);
+        finish_terminal_control(&mut guard, resident_bytes);
+        guard.in_flight_work = None;
+        guard.worker_failure = Some(error.clone());
+    };
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
+    let _ = completion.send(Err(error));
 }
 
 #[cfg(test)]

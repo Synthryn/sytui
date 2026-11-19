@@ -220,10 +220,6 @@ fn output_queue_backpressure_recovers_after_the_stalled_record_drains() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "Recovery ordering assertions keep the terminal and completion transitions visible."
-)]
 fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames() {
     let render_delay_hook = crate::RenderDelayHook::new();
     render_delay_hook.armed.store(false, Ordering::Release);
@@ -242,35 +238,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
     session.commit_handle(&child_batch(2)).expect("failing commit accepted");
     render_delay_hook.entered.wait();
     session
-        .commit_with_context_handle(
-            &update_child_batch(3),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("3"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: Some(true),
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
-        )
+        .commit_with_context_handle(&update_child_batch(3), recovery_context("3", None))
         .expect("queued full frame accepted before failure");
     render_delay_hook.release.wait();
 
@@ -282,32 +250,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
     let wrong_recovery = session
         .commit_with_context_handle(
             &child_batch(4),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: Some(true),
-                recovery_of_transaction: Some(String::from("999")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
+            recovery_context("4", Some(String::from("999"))),
         )
         .expect_err("recovery must name the failed transaction");
     assert_eq!(
@@ -318,35 +261,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
     );
 
     session
-        .commit_with_context_handle(
-            &child_batch(4),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: Some(true),
-                recovery_of_transaction: Some(String::from("2")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
-        )
+        .commit_with_context_handle(&child_batch(4), recovery_context("4", Some(String::from("2"))))
         .expect("linked recovery accepted");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
     session.drain_output_handle(u32::MAX).expect("recovery output");
@@ -435,4 +350,14 @@ fn output_failure_keeps_queued_controls_behind_the_recovery_barrier() {
             && admission.root_epoch == "1"
     }));
     assert_eq!(session.feed_input_handle(b"y").expect("input resumes after recovery"), 1);
+}
+
+fn recovery_context(
+    scene_revision: &str,
+    recovery_of: Option<String>,
+) -> crate::NativeCommitContext {
+    crate::NativeCommitContext {
+        recovery_of_transaction: recovery_of,
+        ..full_frame_context(scene_revision, "0", 80, 24)
+    }
 }

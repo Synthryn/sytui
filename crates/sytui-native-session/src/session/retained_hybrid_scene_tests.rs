@@ -448,14 +448,18 @@ fn drained_parser_operations_release_every_admitted_pending_work_byte() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "One production scene trace intentionally exercises every retained output phase."
-)]
 fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     let session = NativeSession::with_event_limit_and_trusted_graphics(32);
+    let initial_resource_ids = assert_hybrid_scene_initial_frame(&session);
+    assert_hybrid_scene_movement_and_idle(&session, &initial_resource_ids);
+    let panel = assert_hybrid_scene_modal_dismissal(&session);
+    assert_hybrid_scene_reflow_and_forced_cells(&session, panel);
+    assert_hybrid_scene_output_failure_recovery();
+}
+
+fn assert_hybrid_scene_initial_frame(session: &NativeSession) -> Vec<u64> {
     session.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("initial resize");
-    wait_for_ready_input(&session);
+    wait_for_ready_input(session);
 
     let initial_batch = initial_scene(1);
     session
@@ -464,7 +468,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
             context(1, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), false, None),
         )
         .expect("initial commit admission");
-    let initial_event = wait_for_ready_commit(&session);
+    let initial_event = wait_for_ready_commit(session);
     let initial_applied = initial_event[0].applied.as_ref().expect("initial applied commit");
     assert_eq!(initial_applied.transaction, "1");
     assert_eq!((initial_applied.columns, initial_applied.rows), (INITIAL_COLUMNS, INITIAL_ROWS));
@@ -528,18 +532,21 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert_eq!(initial_graphics[0].get(0..3), Some(b"\x1b_G".as_slice()));
     assert!(initial_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
     assert_eq!(initial_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
-    let initial_resource_ids = graphics_resource_ids(&session);
+    let initial_resource_ids = graphics_resource_ids(session);
     assert_eq!(initial_resource_ids.len(), 1);
-    assert_eq!(pointer_target(&session, 3, 4), "6");
-    assert_eq!(pointer_target(&session, 1, 4), "5");
+    assert_eq!(pointer_target(session, 3, 4), "6");
+    assert_eq!(pointer_target(session, 1, 4), "5");
+    initial_resource_ids
+}
 
+fn assert_hybrid_scene_movement_and_idle(session: &NativeSession, initial_resource_ids: &[u64]) {
     session
         .commit_with_context_handle(
             &update_scene(2, 2, true),
             context(2, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 3), false, None),
         )
         .expect("movement commit admission");
-    let movement_event = wait_for_ready_commit(&session);
+    let movement_event = wait_for_ready_commit(session);
     let movement_applied = movement_event[0].applied.as_ref().expect("movement applied commit");
     let movement_label = movement_applied
         .geometry
@@ -574,7 +581,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert!(movement_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
     assert!(!movement_cells.is_empty(), "movement repaints the cells");
     // Resources are content-addressed: scrolled content is a new resource.
-    let movement_resource_ids = graphics_resource_ids(&session);
+    let movement_resource_ids = graphics_resource_ids(session);
     assert_eq!(movement_resource_ids.len(), initial_resource_ids.len());
 
     session
@@ -583,18 +590,21 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
             context(3, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 3), false, None),
         )
         .expect("cached idle admission");
-    let idle_event = wait_for_ready_commit(&session);
+    let idle_event = wait_for_ready_commit(session);
     assert!(idle_event[0].applied.is_some());
     assert_eq!(session.drain_output_handle(u32::MAX).expect("idle output"), [] as [u8; 0]);
-    assert_eq!(graphics_resource_ids(&session), movement_resource_ids);
+    assert_eq!(graphics_resource_ids(session), movement_resource_ids);
+}
 
+/// Returns the image id that shows the panel placement.
+fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     session
         .commit_with_context_handle(
             &update_scene(4, 2, true),
             context(4, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (true, 3), false, None),
         )
         .expect("modal dismissal admission");
-    let dismissed_event = wait_for_ready_commit(&session);
+    let dismissed_event = wait_for_ready_commit(session);
     let dismissed_applied = dismissed_event[0].applied.as_ref().expect("dismissed applied commit");
     assert!(
         dismissed_applied
@@ -653,17 +663,20 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     ];
     // Old image out first, both uploads next, placements last.
     assert_eq!(dismissed_graphics[upload_end..], placements);
-    assert_eq!(pointer_target(&session, 1, 1), "4");
+    assert_eq!(pointer_target(session, 1, 1), "4");
+    panel
+}
 
+fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u32) {
     session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
-    wait_for_ready_input(&session);
+    wait_for_ready_input(session);
     session
         .commit_with_context_handle(
             &update_scene(5, 0, false),
             context(5, 9, (REFLOW_COLUMNS, REFLOW_ROWS), (false, 2), false, None),
         )
         .expect("reflow commit admission");
-    let reflow_event = wait_for_ready_commit(&session);
+    let reflow_event = wait_for_ready_commit(session);
     let reflow_applied = reflow_event[0].applied.as_ref().expect("reflow applied commit");
     assert_eq!((reflow_applied.columns, reflow_applied.rows), (REFLOW_COLUMNS, REFLOW_ROWS));
     let reflow_output = session.drain_output_handle(u32::MAX).expect("reflow output");
@@ -693,7 +706,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
             context(6, 9, (REFLOW_COLUMNS, REFLOW_ROWS), (true, 2), false, None),
         )
         .expect("forced cell commit admission");
-    let forced_event = wait_for_ready_commit(&session);
+    let forced_event = wait_for_ready_commit(session);
     assert!(forced_event[0].applied.is_some());
     let forced_output = session.drain_output_handle(u32::MAX).expect("forced cell output");
     let (forced_graphics, forced_cells) = split_output(&forced_output);
@@ -711,7 +724,9 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert_eq!(forced_plan.placements(), []);
     // Clearing the previous viewport-sized root surface damages its full extent.
     assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
+}
 
+fn assert_hybrid_scene_output_failure_recovery() {
     let failure_hook = std::sync::Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
     let failed = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
         32,
