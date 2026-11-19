@@ -72,7 +72,8 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
       "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
     "test:pty":
       "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:pty-harness",
-    "test:pty-harness": "node --test --test-concurrency=1 test/pty/owned-pty-guardian.test.mjs",
+    "test:pty-harness":
+      "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
       "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
