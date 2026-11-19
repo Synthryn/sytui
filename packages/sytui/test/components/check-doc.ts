@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { API, SignatureKind } from "typescript/unstable/sync";
-import { expect } from "vitest";
+import { API, type Project, SignatureKind } from "typescript/unstable/sync";
+import { afterAll, expect } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import {
   DEMO_REGION,
@@ -51,30 +51,43 @@ function emitted(): Set<string> {
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 
+let compiler: { api: API; project: Project } | undefined;
+
+/** One compiler server per test file, closed when the file ends: each `new API` spawns a native process with dozens of threads, so a pids-limited container cannot afford one per doc check nor one kept alive in every worker. */
+function sharedProject(): Project {
+  if (compiler === undefined) {
+    const api = new API({ cwd: PACKAGE });
+    afterAll(() => {
+      api.close();
+      compiler = undefined;
+    });
+    const project = api.updateSnapshot({ openProject: "tsconfig.json" }).getProjects()[0];
+    if (project === undefined) {
+      api.close();
+      throw new Error("tsconfig.json opened no project");
+    }
+    compiler = { api, project };
+  }
+  return compiler.project;
+}
+
 /**
  * Every prop of the component `name` exported from `file`, resolved through the type of its first
  * parameter (TypeScript's checker), so inherited props (`className`, `children`) count and nothing
  * needs redeclaring.
  */
 export function declaredProps(file: string, name: string): ReadonlySet<string> {
-  const api = new API({ cwd: PACKAGE });
-  try {
-    const project = api.updateSnapshot({ openProject: "tsconfig.json" }).getProjects()[0];
-    if (project === undefined) throw new Error("tsconfig.json opened no project");
-    const { checker, program } = project;
-    const source = program.getSourceFile(file);
-    const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
-    const exported = module === undefined ? [] : checker.getExportsOfModule(module);
-    const component = exported.find((symbol) => symbol.name === name);
-    const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
-    const [signature] =
-      type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
-    const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
-    if (props === undefined) throw new Error(`${file} does not export a component ${name}`);
-    return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
-  } finally {
-    api.close();
-  }
+  const { checker, program } = sharedProject();
+  const source = program.getSourceFile(file);
+  const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+  const exported = module === undefined ? [] : checker.getExportsOfModule(module);
+  const component = exported.find((symbol) => symbol.name === name);
+  const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
+  const [signature] =
+    type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
+  const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
+  if (props === undefined) throw new Error(`${file} does not export a component ${name}`);
+  return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
 }
 
 /** The only button on screen; null when there is none or several (a query for one throws on several). */
