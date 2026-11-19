@@ -4,7 +4,7 @@
 // it changes, so the last write is the cell's current style).
 import assert from "node:assert/strict";
 import { render, type RenderResult } from "../../../src/testing.ts";
-import { HOVER_COLOR, HOVER_FADE, motionScene } from "./motion-scene.ts";
+import { HOVER_COLOR, HOVER_FADE, motionScene, WIGGLE_THEME } from "./motion-scene.ts";
 import type { Environment } from "./recipes.ts";
 
 const ESC = String.fromCharCode(27);
@@ -25,6 +25,7 @@ async function timeline(
   const mounted: RenderResult = await render(motionScene(classes), {
     columns: 80,
     rows: 24,
+    tailwind: { theme: WIGGLE_THEME },
     ...(options.environment === undefined ? {} : { styleEnvironment: options.environment }),
   });
   try {
@@ -136,6 +137,7 @@ export const motionVerifiers: Readonly<Record<string, Verifier>> = {
   "animate-pulse": plays("animate-pulse"),
   "animate-ping": plays("animate-ping"),
   "animate-bounce": plays("animate-bounce"),
+  "animate-[wiggle_1s_ease-in-out_infinite]": plays("animate-[wiggle_1s_ease-in-out_infinite]"),
   "transition-discrete": discreteTransition,
   "motion-reduce:transition-none": reducedTransition,
   "motion-safe:animate-spin": async (take) => {

@@ -110,6 +110,7 @@ const TRANSFORM = "SYTUI_LIMIT_ENGINE_TRANSFORM";
 const PSEUDO = "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS";
 const COLOUR = "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES";
 const TEXT_STYLE = "SYTUI_LIMIT_CELL_TEXT_STYLE";
+const CELL_TRANSFORM = "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM";
 export const limitIds: Readonly<Record<string, string>> = {
   "columns-2": WEB_LAYOUT,
   "float-right": WEB_LAYOUT,
@@ -131,6 +132,13 @@ export const limitIds: Readonly<Record<string, string>> = {
   "nth-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_CHILD",
   inert: "SYTUI_LIMIT_UNKNOWN_FAMILIES",
   "supports-[display:grid]:flex": "SYTUI_LIMIT_UNKNOWN_FAMILIES",
+  "translate-x-2": CELL_TRANSFORM,
+  "-translate-x-2": CELL_TRANSFORM,
+  "translate-y-1": CELL_TRANSFORM,
+  "scale-105": CELL_TRANSFORM,
+  "hover:scale-105": CELL_TRANSFORM,
+  "active:scale-95": CELL_TRANSFORM,
+  "animate-[wiggle_1s_ease-in-out_infinite]": "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
   "rotate-45": TRANSFORM,
   "skew-x-3": TRANSFORM,
   "origin-center": TRANSFORM,

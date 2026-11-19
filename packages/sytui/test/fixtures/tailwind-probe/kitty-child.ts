@@ -12,7 +12,7 @@ import { createDirectAppAssembly } from "../../../src/direct-app-assembly.ts";
 import type { SytuiApp } from "../../../src/facade-types.ts";
 import { createSourceApp } from "../../../src/host-app.ts";
 import { inventory } from "./inventory.ts";
-import { motionScene } from "./motion-scene.ts";
+import { motionScene, WIGGLE_THEME } from "./motion-scene.ts";
 import { recipe, type Environment } from "./recipes.ts";
 
 /** The key the peer types after scripted input: once it arrives, the input before it was handled. */
@@ -84,7 +84,9 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
     return () => listeners.delete(listener);
   };
   const Root = (): ReactElement => sceneElement(useSyncExternalStore(subscribe, () => current));
-  const assembly = createDirectAppAssembly({});
+  const assembly = createDirectAppAssembly(
+    scene.motion ? { tailwind: { theme: WIGGLE_THEME } } : {},
+  );
   await assembly.ready;
   const app = createSourceApp({
     ...(environment === null ? {} : { render: { styleEnvironment: environment } }),

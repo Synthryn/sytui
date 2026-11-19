@@ -20,7 +20,6 @@ the pixels of the placed images. Rows marked `works` are held by a regression te
 - `no effect`: the class is accepted and the output equals the control. With a note on the cell
   route it is a known no-op by design, recorded rather than measured.
 - `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.
-- `not probed`: the route does not measure the row; the note says why.
 - `n/a`: no terminal has the feature.
 
 Every row that is not `works` names its cause, from the cause names on the
@@ -37,8 +36,8 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 148 works, 8 approximate, 1 partial, 21 no effect, 16 rejected, 13 not probed, 2 n/a.
-- Kitty route: 163 works, 4 approximate, 2 partial, 11 no effect, 26 rejected, 1 not probed, 2 n/a.
+- Cell route: 148 works, 8 approximate, 1 partial, 28 no effect, 22 rejected, 2 n/a.
+- Kitty route: 163 works, 4 approximate, 2 partial, 12 no effect, 26 rejected, 2 n/a.
 
 ## Spacing
 
@@ -111,7 +110,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `z-10` | works | works |  |  |
 | `fixed` | works | works |  |  |
 | `sticky` | works | works |  |  |
-| `translate-x-2` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `translate-x-2` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
 | `isolate` | no effect | no effect | HARD `SYTUI_LIMIT_CELL_BLEND` | Cell: isolation (only affects blending) has no cell representation. |
 
 ## Display/overflow
@@ -224,15 +223,15 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `scale-105` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `hover:scale-105` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `rotate-45` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `translate-y-1` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `skew-x-3` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `origin-center` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `transform-gpu` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `perspective-normal` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
-| `rotate-x-12` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `scale-105` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `hover:scale-105` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `rotate-45` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
+| `translate-y-1` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `skew-x-3` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
+| `origin-center` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
+| `transform-gpu` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
+| `perspective-normal` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
+| `rotate-x-12` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
 
 ## Transitions
 
@@ -257,7 +256,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `animate-pulse` | works | works |  |  |
 | `animate-bounce` | works | works |  |  |
 | `animate-ping` | works | works |  |  |
-| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` | The probe scene defines no keyframes for a custom animation name. |
+| `animate-[wiggle_1s_ease-in-out_infinite]` | no effect | no effect | ENGINE `SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES` |  |
 
 ## State variants
 
@@ -266,7 +265,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `hover:bg-blue-500` | works | works |  |  |
 | `focus:ring-2` | works | works |  |  |
 | `focus-visible:outline` | works | works |  |  |
-| `active:scale-95` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `active:scale-95` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
 | `disabled:opacity-50` | works | works |  |  |
 | `aria-selected:bg-blue-500` | works | works |  |  |
 | `data-[state=open]:block` | works | works |  |  |
@@ -323,7 +322,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | --- | --- | --- | --- | --- |
 | `!p-4` | works | works |  |  |
 | `p-4!` | works | works |  |  |
-| `-translate-x-2` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
+| `-translate-x-2` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
 | `*:p-2` | works | works |  |  |
 | `**:text-sm` | no effect | partial | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` | Cell: font-size is accepted without effect on the cell route. |
 

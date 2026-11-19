@@ -142,7 +142,7 @@
   "animate-pulse": "works",
   "animate-bounce": "works",
   "animate-ping": "works",
-  "animate-[wiggle_1s_ease-in-out_infinite]": "deferred",
+  "animate-[wiggle_1s_ease-in-out_infinite]": "no effect",
   "hover:bg-blue-500": "works",
   "focus:ring-2": "works",
   "focus-visible:outline": "works",

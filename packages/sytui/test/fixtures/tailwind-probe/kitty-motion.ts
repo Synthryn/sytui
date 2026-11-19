@@ -143,8 +143,15 @@ const plays =
         "the animation to change the frame",
         expectPlaying ? DEADLINE_MS : SILENCE_MS,
       );
-      if (expectPlaying) await watch;
-      else {
+      if (expectPlaying) {
+        // A missed deadline is a finding about the row (no effect), not a failure of the probe.
+        await watch.catch((cause: unknown) => {
+          if (cause instanceof Error && /did not happen/u.test(cause.message)) {
+            assert.fail(cause.message);
+          }
+          throw cause;
+        });
+      } else {
         await assert.rejects(watch, /did not happen/u, "the animation stays still");
         assert.equal(terminal.framesSince(mark), 0, "nothing is written under reduced motion");
       }
@@ -195,6 +202,11 @@ export const kittyMotionVerifiers: Readonly<Record<string, KittyMotionVerifier>>
   "animate-pulse": plays("animate-pulse", null, true),
   "animate-ping": plays("animate-ping", null, true),
   "animate-bounce": plays("animate-bounce", null, true),
+  "animate-[wiggle_1s_ease-in-out_infinite]": plays(
+    "animate-[wiggle_1s_ease-in-out_infinite]",
+    null,
+    true,
+  ),
   "transition-discrete": discreteTransition,
   "motion-reduce:transition-none": reducedTransition,
   "motion-safe:animate-spin": async (context) => {

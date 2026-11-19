@@ -61,7 +61,7 @@ pnpm exec vitest run test/tailwind-probe-matrix.test.tsx test/tailwind-probe-kit
 `tailwind-probe-matrix.test.tsx` (cell route, `baseline.json`) and `tailwind-probe-kitty.test.tsx`
 (Kitty route, `baseline-kitty.json`) are the regression locks: every row a baseline records as
 `works` must keep passing. A baseline maps each probed row to its verdict (`works`, `partial`,
-`no effect`, `rejected`, `deferred`). After a fix lands, record both with
+`no effect`, `rejected`). After a fix lands, record both with
 `SYTUI_TEST_PROBE_UPDATE_BASELINE=1`, then regenerate `docs/tailwind-support.md` with
 `tsx scripts/build/generate-tailwind-support.mjs`.
 

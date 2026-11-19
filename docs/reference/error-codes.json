@@ -784,6 +784,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "translate and scale move and resize a box by pixels; the cell route keeps the layout box, so they change nothing there, with or without a transition",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
@@ -795,6 +802,13 @@
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
     "message": "a hint for a browser engine or its form-control chrome; SyTUI components own that behaviour",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a class plays only the animations spin, ping, pulse and bounce; any other animation name has no keyframes the style engine reads and plays nothing on either route",
     "remedy": ""
   },
   {

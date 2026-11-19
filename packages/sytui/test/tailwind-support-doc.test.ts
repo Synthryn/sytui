@@ -31,13 +31,13 @@ describe("Tailwind support table", () => {
         row("rotate-45"),
         row("print:hidden", "No print context.", "No print context."),
       ],
-      { "a|b": "works", "rotate-45": "deferred" },
+      { "a|b": "works", "rotate-45": "no effect" },
       { "a|b": "partial", "text-sm": "works", "rotate-45": "rejected" },
     );
     expect(rows.map(({ cell, kitty, note }) => [cell, kitty, note])).toEqual([
       ["works", "partial", ""],
       ["no effect", "works", "Cell: font-size is accepted without effect on the cell route."],
-      ["not probed", "rejected", "Cell: Transforms are not executed on this route yet."],
+      ["no effect", "rejected", ""],
       ["n/a", "n/a", "No print context."],
     ]);
     const table = renderSupport(rows).split("\n");
@@ -45,7 +45,7 @@ describe("Tailwind support table", () => {
       "| `a\\|b` | works | partial | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |",
     );
     expect(table).toContain(
-      "| `rotate-45` | not probed | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |",
+      "| `rotate-45` | no effect | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |",
     );
   });
 

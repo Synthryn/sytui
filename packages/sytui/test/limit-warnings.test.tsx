@@ -70,6 +70,11 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "blur-sm": "SYTUI_LIMIT_CELL_FILTER",
   "backdrop-blur-md": "SYTUI_LIMIT_CELL_FILTER",
   "mix-blend-multiply": "SYTUI_LIMIT_CELL_BLEND",
+  "translate-x-2": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+  "-translate-x-2": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+  "translate-y-1": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+  "scale-105": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
+  "animate-[wiggle_1s_ease-in-out_infinite]": "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
   "rotate-45": "SYTUI_LIMIT_ENGINE_TRANSFORM",
   "skew-x-3": "SYTUI_LIMIT_ENGINE_TRANSFORM",
   "columns-2": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
@@ -128,8 +133,6 @@ const QUIET: Readonly<Record<string, string>> = {
   isolate: "kept: it forms a stacking context; only its blending part is lost",
   "snap-mandatory": "declares a variable only; snap-x and snap-y, which read it, warn",
   "supports-[display:grid]:flex": "a condition the engine evaluates; nothing is dropped",
-  "animate-[wiggle_1s_ease-in-out_infinite]": "plays when the app defines the keyframes",
-  "scale-105": "translate and scale are executed as motion",
   "hover:rotate-45": "a conditional program is lowered, and warns, once its condition holds",
 };
 
@@ -167,7 +170,19 @@ describe("limitation warnings", () => {
   });
 
   it("stays quiet about sizes the Kitty route draws and classes that work", async () => {
-    expect(await warningsFor(["text-sm", "text-xl", "font-mono", "p-4", "rounded-lg"])).toEqual([]);
+    expect(
+      await warningsFor([
+        "text-sm",
+        "text-xl",
+        "font-mono",
+        "p-4",
+        "rounded-lg",
+        "animate-spin",
+        "animate-pulse",
+        "animate-ping",
+        "animate-bounce",
+      ]),
+    ).toEqual([]);
   });
 
   it("is silent in production, where strict mode still refuses a dropped class", async () => {

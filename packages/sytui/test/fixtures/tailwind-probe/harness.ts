@@ -20,9 +20,9 @@ export type RouteName = "cell" | "kitty";
 /**
  * What the probe found for a row. `partial`: the effect shows, but the inactive state differs
  * from the control or a live switch does not come back. `rejected`: the compiler or the engine
- * refuses the class. `deferred`: the route does not execute the row yet.
+ * refuses the class.
  */
-export type Verdict = "works" | "partial" | "no effect" | "rejected" | "deferred";
+export type Verdict = "works" | "partial" | "no effect" | "rejected";
 
 /** A probe finding other than `works`, with the verdict the baseline records for the row. */
 class Finding extends Error {
@@ -91,8 +91,9 @@ const C8_FAMILIES: Readonly<Record<string, true>> = {
   Animations: true,
 };
 // D-29 scopes by feature, not by inventory category: these rows exercise transforms,
-// transitions or animations through another family's variant or property. Rows with a
-// `motionVerifiers` entry execute on the native motion clock and leave the deferred set.
+// transitions or animations through another family's variant or property. Every row is measured;
+// the scope only keeps the rows the C3 gate leaves out apart. Rows with a `motionVerifiers`
+// entry execute on the native motion clock and count in C3.
 const C8_ROWS: Readonly<Record<string, true>> = {
   "translate-x-2": true,
   "-translate-x-2": true,
@@ -169,11 +170,7 @@ function cellRoute(): Route {
           throw new Finding("no effect", cause instanceof Error ? cause.message : String(cause));
         });
       }
-      return isC8(row)
-        ? Promise.reject(
-            new Finding("deferred", "C8-deferred motion/transform execution; not browser-only"),
-          )
-        : null;
+      return null;
     },
     open: async (_row, spec, classes, on) => {
       const state = on ? "on" : "off";
@@ -245,10 +242,7 @@ async function kittyRoute(): Promise<Route> {
           throw new Finding("no effect", cause.message);
         });
       }
-      // Motion rows without a verifier (a discrete transition, custom keyframes) wait for the engine.
-      return row.category === "Transitions" || row.category === "Animations"
-        ? Promise.reject(new Finding("deferred", "motion execution is not built; not browser-only"))
-        : null;
+      return null;
     },
     open: async (row, spec, classes, on) => {
       const state = on ? "on" : "off";

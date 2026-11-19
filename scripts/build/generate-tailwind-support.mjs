@@ -13,7 +13,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const FIXTURES = join(ROOT, "packages/sytui/test/fixtures/tailwind-probe");
 const OUTPUT = join(ROOT, "docs/tailwind-support.md");
 
-const NOT_PROBED = "not probed";
 const MEASURED = ["works", "approximate", "partial", "no effect", "rejected"];
 
 /** The state and note of a row a route leaves out, from the reason the inventory records. */
@@ -23,17 +22,10 @@ function excludedState(reason) {
   return ["n/a", note];
 }
 
-/** Why a row the route does not execute yet is not probed. */
-const deferredNote = (className) =>
-  className.startsWith("animate-[")
-    ? "The probe scene defines no keyframes for a custom animation name."
-    : "Transforms are not executed on this route yet.";
-
 /** A measured `works` that the fidelity table says a route only approximates is `approximate`. */
 function routeState(className, exclusion, verdicts, approximation) {
   if (exclusion !== null) return excludedState(exclusion);
   const verdict = verdicts[className];
-  if (verdict === "deferred") return [NOT_PROBED, deferredNote(className)];
   if (!MEASURED.includes(verdict)) {
     throw new Error(`no recorded verdict for ${className}: record the probe baseline again`);
   }
@@ -47,7 +39,6 @@ function routeState(className, exclusion, verdicts, approximation) {
 // never ships without a cause.
 /** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
 const CAUSES = [
-  [(c, r, note) => note.startsWith("Transforms "), "ENGINE", "SYTUI_LIMIT_ENGINE_TRANSFORM"],
   [(c) => /^print:|^\[mask-type:/u.test(c), "HARD", "SYTUI_LIMIT_NO_TERMINAL_FEATURE"],
   [(c, r) => r === "cell" && /^(?:blur|backdrop-blur)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_FILTER"],
   [(c, r) => r === "cell" && /^(?:mix-blend|isolate)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_BLEND"],
@@ -76,8 +67,6 @@ const CAUSES = [
   ],
   [(c) => /^(?:fill|accent|caret)-/u.test(c), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"],
   [(c, r, note, state) => state === "partial", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_STATE_PROBE"],
-  // A row the probe skips says in its note where it is verified instead.
-  [(c, r, note, state) => state === "not probed", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_FAMILIES"],
   // Every stand-in in the fidelity table comes from drawing in whole cells.
   [(c, r, note, state) => state === "approximate", "DESIGN", "SYTUI_LIMIT_CELL_QUANTIZATION"],
 ];
@@ -153,9 +142,7 @@ export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []
 export function renderSupport(rows) {
   const count = (route, state) => rows.filter((row) => row[route] === state).length;
   const totals = (route) =>
-    [...MEASURED, NOT_PROBED, "n/a"]
-      .map((state) => `${String(count(route, state))} ${state}`)
-      .join(", ");
+    [...MEASURED, "n/a"].map((state) => `${String(count(route, state))} ${state}`).join(", ");
   const lines = [
     "# Tailwind support by route",
     "",
@@ -179,7 +166,6 @@ export function renderSupport(rows) {
     "- `no effect`: the class is accepted and the output equals the control. With a note on the cell",
     "  route it is a known no-op by design, recorded rather than measured.",
     "- `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.",
-    "- `not probed`: the route does not measure the row; the note says why.",
     "- `n/a`: no terminal has the feature.",
     "",
     "Every row that is not `works` names its cause, from the cause names on the",
