@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { configuredWorkerBudget } from "../scripts/check/vitest-worker-budget.mjs";
 
 const builtOutput = (specifier: string): string => new URL(specifier, import.meta.url).pathname;
 
@@ -21,6 +22,7 @@ export default defineConfig({
   },
   test: {
     include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
+    maxWorkers: configuredWorkerBudget(),
     testTimeout: 30_000,
   },
 });
