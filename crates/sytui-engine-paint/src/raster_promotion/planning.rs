@@ -93,7 +93,6 @@ impl RasterPromotionPlanner {
     ///
     /// Returns a bounded planning error when paint admission, stacking, the
     /// marker, or bounded promotion work cannot be represented.
-    #[expect(clippy::too_many_lines, reason = "one pass keeps promotion decisions deterministic")]
     pub fn plan_with_modal_marker(
         &self,
         paint: &PaintIR,
@@ -112,14 +111,39 @@ impl RasterPromotionPlanner {
         let mut budget = PlanBudget::new(self.limits);
         let analysis = PlannerAnalysis::new(paint, order, &mut budget)?;
         let protected = analysis.protected_constraints(&mut budget)?;
-        let mut requests = Vec::new();
         let mut fallbacks = Vec::new();
+        let requests = self.text_requests(&analysis, modal, &mut budget, &mut fallbacks)?;
 
+        let requests = coalesce_requests(&analysis.order, requests, &mut budget)?;
+        let contexts =
+            self.promoted_contexts(&analysis, requests, &protected, &mut budget, &mut fallbacks)?;
+        budget.work(fallbacks.len())?;
+        fallbacks
+            .sort_by_key(|fallback| (fallback.source_order, fallback.context, fallback.reason));
+        if contexts.len() > MAX_RASTER_PROMOTION_CONTEXTS
+            || fallbacks.len() > MAX_RASTER_PROMOTION_TEXT
+        {
+            return Err(RasterPromotionError::limit(
+                "raster promotion plan exceeds its bounded context or text limit",
+            ));
+        }
+        Ok(RasterPromotionPlan { contexts, fallbacks })
+    }
+
+    /// One request per native text anchor that needs raster, or the fallback recorded for it.
+    fn text_requests(
+        &self,
+        analysis: &PlannerAnalysis<'_>,
+        modal: &RasterPromotionModalMarker,
+        budget: &mut PlanBudget,
+        fallbacks: &mut Vec<RasterPromotionFallback>,
+    ) -> Result<Vec<PromotionRequest>, RasterPromotionError> {
+        let mut requests = Vec::new();
         for entry in analysis.order.entries() {
             budget.work(1)?;
             let PaintNode::NativeTextAnchor(anchor) = entry.node else { continue };
             let (reasons, target) =
-                analysis.text_requirement(*entry, self.profile, modal, &mut budget)?;
+                analysis.text_requirement(*entry, self.profile, modal, budget)?;
             if reasons.is_empty() {
                 continue;
             }
@@ -161,19 +185,29 @@ impl RasterPromotionPlanner {
                 }],
             });
         }
+        Ok(requests)
+    }
 
-        let requests = coalesce_requests(&analysis.order, requests, &mut budget)?;
+    /// Promotes each request unless a protected constraint or the profile forces its texts
+    /// back to cells; those fallbacks are recorded.
+    fn promoted_contexts(
+        &self,
+        analysis: &PlannerAnalysis<'_>,
+        requests: Vec<PromotionRequest>,
+        protected: &[ProtectedConstraint],
+        budget: &mut PlanBudget,
+        fallbacks: &mut Vec<RasterPromotionFallback>,
+    ) -> Result<Vec<RasterPromotionContext>, RasterPromotionError> {
         let mut contexts = Vec::new();
         for request in requests {
             budget.work(1)?;
             let context = analysis.order.context(request.context).ok_or_else(|| {
                 RasterPromotionError::order("promotion request references a missing context")
             })?;
-            let bounds =
-                analysis.context_bounds(request.context, &mut budget)?.ok_or_else(|| {
-                    RasterPromotionError::invalid("promoted context has no visible paint bounds")
-                })?;
-            if analysis.has_protected_conflict(request.context, bounds, &protected, &mut budget)? {
+            let bounds = analysis.context_bounds(request.context, budget)?.ok_or_else(|| {
+                RasterPromotionError::invalid("promoted context has no visible paint bounds")
+            })?;
+            if analysis.has_protected_conflict(request.context, bounds, protected, budget)? {
                 for text in &request.texts {
                     fallbacks.push(RasterPromotionFallback {
                         context: request.context,
@@ -209,20 +243,10 @@ impl RasterPromotionPlanner {
                 bounds,
                 reasons: request.reasons,
                 texts: request.texts,
-                source_orders: analysis.context_source_orders(request.context, &mut budget)?,
+                source_orders: analysis.context_source_orders(request.context, budget)?,
             });
         }
-        budget.work(fallbacks.len())?;
-        fallbacks
-            .sort_by_key(|fallback| (fallback.source_order, fallback.context, fallback.reason));
-        if contexts.len() > MAX_RASTER_PROMOTION_CONTEXTS
-            || fallbacks.len() > MAX_RASTER_PROMOTION_TEXT
-        {
-            return Err(RasterPromotionError::limit(
-                "raster promotion plan exceeds its bounded context or text limit",
-            ));
-        }
-        Ok(RasterPromotionPlan { contexts, fallbacks })
+        Ok(contexts)
     }
 }
 

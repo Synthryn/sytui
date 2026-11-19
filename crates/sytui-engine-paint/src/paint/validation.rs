@@ -11,18 +11,20 @@ use super::{
     PAINT_DEBUG_TRUNCATION_MARKER,
     commands::PaintNode,
     geometry::{PaintClip, PaintClipShape, PaintPoint, PaintRect, PaintTransform},
-    text::{NativeTextSource, PaintTextRange, RasterPromotionMetadata},
+    text::{NativeTextSource, PaintTextRange},
     types::{
-        MAX_GRADIENT_POSITION, MAX_PAINT_CLIPS, MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_TEXT_BYTES,
-        MAX_PAINT_TEXT_LIST_BYTES, MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES,
-        MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT, PaintError, PaintErrorKind,
-        PaintLimits, PaintResourceKind, PaintResourceRef, ResourceIdentity, validate_resource,
+        MAX_PAINT_CLIPS, MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_LIST_BYTES,
+        MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES, MAX_PAINT_TEXT_RANGES,
+        MAX_PAINT_TRANSFORM_COMPONENT, PaintError, PaintErrorKind, PaintLimits, PaintResourceKind,
+        PaintResourceRef, ResourceIdentity, validate_resource,
     },
 };
 
+mod admission;
 mod geometry;
+use admission::{AdmissionState, admit};
 pub(super) use geometry::validate_transform;
-use geometry::{intersect_bounds, shadow_bounds, transform_rect, transform_rect_optional};
+use geometry::{intersect_bounds, transform_rect_optional};
 
 fn custom_paint_error(error: &CustomPaintError) -> PaintError {
     let kind = match error.kind() {
@@ -214,10 +216,6 @@ pub(super) fn validate_native_text_source(source: &NativeTextSource) -> Result<(
 }
 
 #[expect(
-    clippy::too_many_lines,
-    reason = "one depth-first traversal keeps validation, counts, resources, and bounds atomic"
-)]
-#[expect(
     clippy::too_many_arguments,
     reason = "one depth-first traversal keeps all admission counters and registries atomic"
 )]
@@ -233,262 +231,16 @@ pub(super) fn admit_node(
     custom_registrations: &mut BTreeMap<CustomPaintId, CustomPaintRegistration>,
     custom_authorities: &mut BTreeMap<CustomPaintId, CustomPaintAuthority>,
 ) -> Result<Option<PaintRect>, PaintError> {
-    if depth > limits.max_depth {
-        return Err(PaintError::limit(format!(
-            "paint nesting depth {depth} exceeds maximum {}",
-            limits.max_depth
-        )));
-    }
-    *node_count = node_count
-        .checked_add(1)
-        .ok_or_else(|| PaintError::overflow("paint node count overflowed"))?;
-    if *node_count > limits.max_nodes {
-        return Err(PaintError::limit(format!(
-            "paint list has {} nodes; maximum is {}",
-            *node_count, limits.max_nodes
-        )));
-    }
-    let dimension = limits.max_dimension;
-    match node {
-        PaintNode::Path(value) => {
-            validate_rect(value.bounds, dimension, "path bounds")?;
-            value.validate()?;
-            Ok(Some(value.bounds))
-        }
-        PaintNode::Custom(value) => {
-            value.validate().map_err(|error| custom_paint_error(&error))?;
-            let Some(authority) = value.authority() else {
-                return Err(PaintError::invalid("custom paint registry authority is missing"));
-            };
-            validate_rect(value.bounds(), dimension, "custom paint bounds")?;
-            if let Some(clip) = value.clip() {
-                validate_rect(clip, dimension, "custom paint clip")?;
-            }
-            validate_rect(value.damage(), dimension, "custom paint damage")?;
-            let usage = custom_usage.add_node(value).map_err(|error| custom_paint_error(&error))?;
-            if let Some(previous) = custom_registrations.get(value.id()) {
-                if previous != value.registration() {
-                    return Err(custom_paint_error(&CustomPaintError::conflicting_registration(
-                        format!(
-                            "custom paint identity {} has conflicting registration schemas",
-                            value.id()
-                        ),
-                    )));
-                }
-                if custom_authorities.get(value.id()).copied() != Some(authority) {
-                    return Err(custom_paint_error(&CustomPaintError::conflicting_registration(
-                        format!(
-                            "custom paint identity {} has a conflicting registry authority",
-                            value.id()
-                        ),
-                    )));
-                }
-            } else {
-                custom_registrations.insert(value.id().clone(), value.registration().clone());
-                custom_authorities.insert(value.id().clone(), authority);
-            }
-            *custom_usage = usage;
-            Ok(value.visible_bounds())
-        }
-        PaintNode::NativeTextAnchor(value) => {
-            admit_resource(value.resource, PaintResourceKind::NativeText, resources)?;
-            validate_rect(value.bounds, dimension, "native text bounds")?;
-            validate_coordinate(value.baseline, dimension, "native text baseline")?;
-            if value.policy.requires_native()
-                && value.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
-            {
-                return Err(PaintError::invalid(
-                    "native-required text cannot carry raster promotion metadata",
-                ));
-            }
-            if value.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
-                && value.source.is_none()
-            {
-                return Err(PaintError::invalid(
-                    "raster-promoted text requires semantic source metadata",
-                ));
-            }
-            if let Some(source) = &value.source {
-                validate_native_text_source(source)?;
-                text_budget.add_source(value.resource, source)?;
-            }
-            if let Some(promotion) = &value.promotion {
-                promotion.validate()?;
-            }
-            Ok(Some(value.bounds))
-        }
-        PaintNode::CellSurface(value) => {
-            admit_resource(value.resource, PaintResourceKind::CellSurface, resources)?;
-            validate_rect(value.bounds, dimension, "cell surface bounds")?;
-            Ok(Some(value.bounds))
-        }
-        PaintNode::Rect(value) => {
-            validate_rect(value.bounds, dimension, "rect bounds")?;
-            Ok(Some(value.bounds))
-        }
-        PaintNode::RoundedRect(value) => {
-            validate_rect(value.bounds, dimension, "rounded rect bounds")?;
-            let max_radius = value.bounds.width.min(value.bounds.height) / 2;
-            if value.radii.max() > max_radius {
-                return Err(PaintError::geometry(format!(
-                    "rounded rect radius {} exceeds maximum {max_radius}",
-                    value.radii.max()
-                )));
-            }
-            Ok(Some(value.bounds))
-        }
-        PaintNode::Gradient(value) => {
-            validate_rect(value.bounds, dimension, "gradient bounds")?;
-            validate_point(value.start, dimension, "gradient start")?;
-            validate_point(value.end, dimension, "gradient end")?;
-            if value.stops.is_empty() {
-                return Err(PaintError::invalid("gradient must contain at least one stop"));
-            }
-            if value.stops.len() > MAX_PAINT_GRADIENT_STOPS {
-                return Err(PaintError::limit(format!(
-                    "gradient has {} stops; maximum is {}",
-                    value.stops.len(),
-                    MAX_PAINT_GRADIENT_STOPS
-                )));
-            }
-            let mut previous = 0;
-            for (index, stop) in value.stops.iter().enumerate() {
-                if stop.position > MAX_GRADIENT_POSITION {
-                    return Err(PaintError::invalid(format!(
-                        "gradient stop {index} has position {} outside 0..={MAX_GRADIENT_POSITION}",
-                        stop.position
-                    )));
-                }
-                if index > 0 && stop.position < previous {
-                    return Err(PaintError::invalid("gradient stops must be ordered"));
-                }
-                previous = stop.position;
-            }
-            Ok(Some(value.bounds))
-        }
-        PaintNode::Shadow(value) => {
-            validate_rect(value.bounds, dimension, "shadow bounds")?;
-            validate_point(value.offset, dimension, "shadow offset")?;
-            if value.inset {
-                // An inset shadow paints only inside its own shape.
-                return Ok(Some(value.bounds));
-            }
-            shadow_bounds(value.bounds, value.offset, value.blur_radius, value.spread, dimension)
-                .map(Some)
-        }
-        PaintNode::Image(value) => {
-            admit_resource(value.resource, PaintResourceKind::Image, resources)?;
-            validate_rect(value.bounds, dimension, "image bounds")?;
-            if value.alt.as_ref().is_some_and(|alt| alt.len() > 16_384) {
-                return Err(PaintError::limit("image summary exceeds 16384 bytes"));
-            }
-            if let Some(source) = value.source {
-                validate_rect(source, dimension, "image source bounds")?;
-                if source.x < 0 || source.y < 0 {
-                    return Err(PaintError::geometry("image source origin must not be negative"));
-                }
-            }
-            Ok(Some(value.bounds))
-        }
-        PaintNode::Clip(value) => {
-            validate_rect(value.rect, dimension, "clip bounds")?;
-            let mut output = None;
-            for child in &value.children {
-                let child_output = admit_node(
-                    child,
-                    limits,
-                    depth.saturating_add(1),
-                    node_count,
-                    clip_count,
-                    resources,
-                    text_budget,
-                    custom_usage,
-                    custom_registrations,
-                    custom_authorities,
-                )?;
-                output = union_bounds(output, child_output, dimension, "clip output")?;
-            }
-            intersect_bounds(output, Some(value.rect), dimension, "clip output")
-        }
-        PaintNode::ClipChain(value) => {
-            *clip_count = clip_count
-                .checked_add(value.chain.len())
-                .ok_or_else(|| PaintError::overflow("paint clip count overflowed"))?;
-            if *clip_count > MAX_PAINT_CLIPS {
-                return Err(PaintError::limit(format!(
-                    "paint list has {} clip entries; maximum is {}",
-                    *clip_count, MAX_PAINT_CLIPS
-                )));
-            }
-            let clip_bounds = value.chain.effective_bounds_for_limits(*limits)?;
-            let mut output = None;
-            for child in &value.children {
-                let child_output = admit_node(
-                    child,
-                    limits,
-                    depth.saturating_add(1),
-                    node_count,
-                    clip_count,
-                    resources,
-                    text_budget,
-                    custom_usage,
-                    custom_registrations,
-                    custom_authorities,
-                )?;
-                output = union_bounds(output, child_output, dimension, "clip chain output")?;
-            }
-            if value.chain.is_unbounded() {
-                Ok(output)
-            } else {
-                intersect_bounds(output, clip_bounds, dimension, "clip chain output")
-            }
-        }
-        PaintNode::Transform(value) => {
-            validate_rect(value.bounds, dimension, "transform bounds")?;
-            validate_transform(value.transform, dimension)?;
-            let mut output = Some(value.bounds);
-            for child in &value.children {
-                let child_output = admit_node(
-                    child,
-                    limits,
-                    depth.saturating_add(1),
-                    node_count,
-                    clip_count,
-                    resources,
-                    text_budget,
-                    custom_usage,
-                    custom_registrations,
-                    custom_authorities,
-                )?;
-                output = union_bounds(output, child_output, dimension, "transform input")?;
-            }
-            output
-                .map(|bounds| {
-                    transform_rect(bounds, value.transform, dimension, "transform output")
-                })
-                .transpose()
-        }
-        PaintNode::OpacityGroup(value) => {
-            validate_rect(value.bounds, dimension, "opacity group bounds")?;
-            let mut output = Some(value.bounds);
-            for child in &value.children {
-                let child_output = admit_node(
-                    child,
-                    limits,
-                    depth.saturating_add(1),
-                    node_count,
-                    clip_count,
-                    resources,
-                    text_budget,
-                    custom_usage,
-                    custom_registrations,
-                    custom_authorities,
-                )?;
-                output = union_bounds(output, child_output, dimension, "opacity group output")?;
-            }
-            Ok(output)
-        }
-    }
+    let mut state = AdmissionState {
+        node_count,
+        clip_count,
+        resources,
+        text_budget,
+        custom_usage,
+        custom_registrations,
+        custom_authorities,
+    };
+    admit(node, limits, depth, &mut state)
 }
 
 pub(super) type ClipAdmission = (Vec<Option<PaintRect>>, Option<PaintRect>, usize);
