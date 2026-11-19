@@ -64,7 +64,10 @@ const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
-    stageNativePackages();
+    const [command] = process.argv.slice(2);
+    if (command === "notices") syncPackageNotices();
+    else if (command === undefined) stageNativePackages();
+    else throw new Error(`unknown command: ${command}`);
   } catch (error) {
     process.stderr.write(
       `native packages: ${error instanceof Error ? error.message : String(error)}\n`,
