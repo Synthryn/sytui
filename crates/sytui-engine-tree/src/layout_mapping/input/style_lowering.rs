@@ -1,3 +1,5 @@
+//! Lowers a node's style map into layout properties, one key group at a time.
+
 use super::{
     Arc, BTreeMap, LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
     LayoutMappingError, LayoutNode, LayoutOverflow, LayoutPositionInsets, LayoutText,

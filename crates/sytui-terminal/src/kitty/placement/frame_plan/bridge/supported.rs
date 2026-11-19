@@ -172,7 +172,7 @@ impl KittyFrameBridge {
         Ok(envelope)
     }
 
-    /// Admit the frame's resources, retire the ones it no longer names, and upload the rest.
+    /// Admit the frame's resources, retire the ones it does not name, and upload the rest.
     fn stage_resources<'p>(
         &mut self,
         plan: &'p KittyFramePlan,
