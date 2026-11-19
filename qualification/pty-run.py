@@ -217,6 +217,9 @@ def csi_reply(prefix, params, dollar, final):
         reply(b"\x1b[%d;%dR" % tuple(cursor))
 
 
+CARET_BLINK = re.compile(rb"(?:\x1b\[\?25[lh]|\x1b\[\d+;\d+H)+")
+
+
 def step_ready(step, now):
     if step["at"] > now:
         return False
@@ -274,8 +277,11 @@ with open(options.transcript, "wb") as transcript:
             break
         if not data:
             break
-        last_output = time.monotonic() - start
-        output_since_step += 1
+        # A focused caret blinks by hiding and re-showing the cursor twice a second; that is not
+        # a frame, so it neither breaks a quiet period nor counts as output for a step.
+        if not CARET_BLINK.fullmatch(data):
+            last_output = time.monotonic() - start
+            output_since_step += 1
         window = tail + data
         for pattern, compiled in patterns.items():
             if pattern not in seen and compiled.search(window):
