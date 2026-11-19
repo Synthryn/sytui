@@ -27,3 +27,6 @@ __pycache__/
 packages/sytui/LICENSE
 packages/sytui/THIRD-PARTY-NOTICES
 /undefined
+
+# Temporary tsconfig written while enumerating prepared build inputs.
+.prepared-inputs-*

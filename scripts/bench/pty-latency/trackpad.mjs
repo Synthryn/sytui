@@ -11,7 +11,7 @@
  * frame is written after the limit was reached.
  */
 // The patterns match terminal control sequences on purpose.
-/* oxlint-disable no-control-regex */
+/* oxlint-disable no-control-regex -- the probes match raw terminal escape sequences */
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";

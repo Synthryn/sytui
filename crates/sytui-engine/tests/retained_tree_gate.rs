@@ -1,9 +1,9 @@
 use sytui_engine::Engine;
 use sytui_protocol::{MutationBatch, TransactionId};
 
-// These vectors are emitted by HostIdentityReconciler for a root with one
-// keyed text child, then a text-only update. Keeping both frames here proves
-// that the TS identity table and Rust retained storage share the same bytes.
+// Two recorded host frames: a root with one keyed text child, then a
+// text-only update. Replaying both proves that Rust retained storage accepts
+// the exact bytes the TS host emits.
 const TS_INITIAL_FRAME: &str = "5359544d000007000400010100000000000000010000000000000001000000000000000301000000000000000200000000000000020000000000000001000000000000000100000000000000010000000000000005000000726561647905010000000000000001000000000000000100000000000000010000000000000002000000000000000200000000000000070100000000000000";
 const TS_UPDATE_FRAME: &str = "5359544d000007000200040100000000000000020000000000000002000000000000000700000075706461746564070200000000000000";
 

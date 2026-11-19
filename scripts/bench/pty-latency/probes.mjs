@@ -1,7 +1,7 @@
 /** Terminal-probe replies for the PTY latency harness, ported from pty-run-timed.py. */
 
 // The patterns match terminal control sequences on purpose.
-/* oxlint-disable no-control-regex */
+/* oxlint-disable no-control-regex -- the probes match raw terminal escape sequences */
 const CSI = /\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])/gu;
 const KITTY = /\x1b_G([^\x1b]*)\x1b\\/gu;
 const OSC = /\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)/gu;
