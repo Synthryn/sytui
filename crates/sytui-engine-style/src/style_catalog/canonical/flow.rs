@@ -5,11 +5,13 @@ use super::super::{
     StylePropertyFamily, StyleValue, push_enum, push_integer, push_length, push_position_length,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The canonical flow family keeps its closed property rows ordered."
-)]
 pub(super) fn add(builder: &mut CatalogBuilder) {
+    add_flow_rows(builder);
+    add_flex_rows(builder);
+    add_position_rows(builder);
+}
+
+fn add_flow_rows(builder: &mut CatalogBuilder) {
     // Flow and positioning.
     push_enum(
         builder,
@@ -63,6 +65,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
+}
+
+fn add_flex_rows(builder: &mut CatalogBuilder) {
     push_length(
         builder,
         "flex-basis",
@@ -133,6 +138,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
+}
+
+fn add_position_rows(builder: &mut CatalogBuilder) {
     push_enum(
         builder,
         "align-self",

@@ -6,7 +6,7 @@ use super::interpolation::{CompiledMotionProperty, MotionPropertyMode, concrete_
 use super::model::{
     AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
     CompiledMotionTimeline, CompiledMotionValue, CompiledTransition, KeyframeSet,
-    MotionDeclarations, TransitionDeclaration,
+    MotionDeclarations, MotionKeyframe, TransitionDeclaration,
 };
 use super::timing::MotionPolicy;
 use super::validation::{
@@ -111,10 +111,6 @@ impl<'a> MotionCompiler<'a> {
     ///
     /// Returns an error when names, offsets, values, or declaration bounds are
     /// invalid.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The keyframe admission path validates each bounded declaration before publishing."
-    )]
     pub fn compile_keyframes(
         &self,
         declaration: &KeyframeSet,
@@ -130,7 +126,6 @@ impl<'a> MotionCompiler<'a> {
         }
 
         let mut frames = Vec::with_capacity(declaration.frames().len());
-        let mut properties: Vec<CompiledMotionProperty> = Vec::new();
         let mut diagnostics = Vec::new();
         let mut previous_offset = None;
         let mut total_declarations = 0_usize;
@@ -159,42 +154,62 @@ impl<'a> MotionCompiler<'a> {
             if frame.declarations().len() > self.limits.max_properties {
                 return Err(MotionCompileError::limit("motion keyframe property limit exceeded"));
             }
-            let mut compiled = Vec::with_capacity(frame.declarations().len());
-            for declaration in frame.declarations() {
-                let property = self.resolve_property(declaration.property())?;
-                if compiled
-                    .iter()
-                    .any(|item: &CompiledMotionValue| item.property.id() == property.id)
-                {
-                    return Err(MotionCompileError::new(
-                        MotionCompileErrorKind::Duplicate,
-                        Some(property.id),
-                        Some(property.name),
-                        "motion keyframe property occurs more than once at one offset",
-                    ));
-                }
-                let entry = self.catalog.get(property.id).ok_or_else(|| {
-                    MotionCompileError::new(
-                        MotionCompileErrorKind::UnknownProperty,
-                        Some(property.id),
-                        Some(property.name.clone()),
-                        "motion property disappeared from the style catalog",
-                    )
-                })?;
-                entry.validate_value(declaration.value()).map_err(|error| {
-                    MotionCompileError::new(
-                        MotionCompileErrorKind::InvalidValue,
-                        Some(property.id),
-                        Some(property.name.clone()),
-                        error.to_string(),
-                    )
-                })?;
-                compiled.push(CompiledMotionValue { property, value: declaration.value().clone() });
-            }
+            let compiled = self.compile_frame_declarations(frame)?;
             frames.push(CompiledMotionKeyframe { offset: frame.offset(), declarations: compiled });
         }
 
-        for frame in &frames {
+        let mut properties = self.collect_keyframe_properties(&frames)?;
+        self.apply_keyframe_modes(&mut frames, &mut properties, &mut diagnostics);
+        Ok(CompiledKeyframes {
+            name: declaration.name().to_owned(),
+            frames,
+            properties,
+            diagnostics,
+        })
+    }
+
+    fn compile_frame_declarations(
+        &self,
+        frame: &MotionKeyframe,
+    ) -> Result<Vec<CompiledMotionValue>, MotionCompileError> {
+        let mut compiled = Vec::with_capacity(frame.declarations().len());
+        for declaration in frame.declarations() {
+            let property = self.resolve_property(declaration.property())?;
+            if compiled.iter().any(|item: &CompiledMotionValue| item.property.id() == property.id) {
+                return Err(MotionCompileError::new(
+                    MotionCompileErrorKind::Duplicate,
+                    Some(property.id),
+                    Some(property.name),
+                    "motion keyframe property occurs more than once at one offset",
+                ));
+            }
+            let entry = self.catalog.get(property.id).ok_or_else(|| {
+                MotionCompileError::new(
+                    MotionCompileErrorKind::UnknownProperty,
+                    Some(property.id),
+                    Some(property.name.clone()),
+                    "motion property disappeared from the style catalog",
+                )
+            })?;
+            entry.validate_value(declaration.value()).map_err(|error| {
+                MotionCompileError::new(
+                    MotionCompileErrorKind::InvalidValue,
+                    Some(property.id),
+                    Some(property.name.clone()),
+                    error.to_string(),
+                )
+            })?;
+            compiled.push(CompiledMotionValue { property, value: declaration.value().clone() });
+        }
+        Ok(compiled)
+    }
+
+    fn collect_keyframe_properties(
+        &self,
+        frames: &[CompiledMotionKeyframe],
+    ) -> Result<Vec<CompiledMotionProperty>, MotionCompileError> {
+        let mut properties: Vec<CompiledMotionProperty> = Vec::new();
+        for frame in frames {
             for value in &frame.declarations {
                 if !properties.iter().any(|item| item.id == value.property.id) {
                     if properties.len() >= self.limits.max_properties {
@@ -206,7 +221,16 @@ impl<'a> MotionCompiler<'a> {
                 }
             }
         }
-        for property in &mut properties {
+        Ok(properties)
+    }
+
+    fn apply_keyframe_modes(
+        &self,
+        frames: &mut [CompiledMotionKeyframe],
+        properties: &mut [CompiledMotionProperty],
+        diagnostics: &mut Vec<MotionDiagnostic>,
+    ) {
+        for property in properties {
             let property_id = property.id;
             let values = frames
                 .iter()
@@ -217,9 +241,9 @@ impl<'a> MotionCompiler<'a> {
             let mode = concrete_mode(property, &values);
             property.mode = mode;
             if mode == MotionPropertyMode::Discrete {
-                self.record_keyframe_diagnostic(property, &values, &mut diagnostics);
+                self.record_keyframe_diagnostic(property, &values, diagnostics);
             }
-            for frame in &mut frames {
+            for frame in &mut *frames {
                 for value in &mut frame.declarations {
                     if value.property.id == property_id {
                         value.property.mode = mode;
@@ -227,12 +251,6 @@ impl<'a> MotionCompiler<'a> {
                 }
             }
         }
-        Ok(CompiledKeyframes {
-            name: declaration.name().to_owned(),
-            frames,
-            properties,
-            diagnostics,
-        })
     }
 
     /// Compile an animation declaration against a named keyframe set.

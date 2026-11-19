@@ -4,11 +4,12 @@ use super::super::{
     unsupported_integer, unsupported_text,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The unsupported catalog family keeps its diagnostic rows ordered."
-)]
 pub(super) fn add(builder: &mut CatalogBuilder) {
+    add_document_rows(builder);
+    add_browser_rows(builder);
+}
+
+fn add_document_rows(builder: &mut CatalogBuilder) {
     // Browser/document semantics are represented, but never silently
     // approximated. They remain useful to diagnostics and compiler tools.
     unsupported_enum(
@@ -85,6 +86,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::Inherited,
         StyleFallbackCategory::EnhancedCell,
     );
+}
+
+fn add_browser_rows(builder: &mut CatalogBuilder) {
     for name in ["font-feature-settings", "font-variant"] {
         unsupported_text(
             builder,

@@ -1,12 +1,19 @@
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "The closed manifest test keeps every catalog compatibility field in one audit."
-)]
 fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry() {
     let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
     let metadata = catalog.frontend_metadata().expect("frontend metadata");
     assert_eq!(metadata, catalog.frontend_metadata().expect("repeat metadata"));
+    assert_metadata_names(&metadata);
+    let document = JsonParser::new(MANIFEST).parse();
+    let root = manifest_object(&document, "catalog manifest");
+    assert_manifest_header(root);
+    assert_manifest_vocabularies(root);
+    assert_manifest_entries(root, &catalog);
+    assert_manifest_inventories(root);
+    assert_manifest_vector(root, &document, &catalog, &metadata);
+}
+
+fn assert_metadata_names(metadata: &str) {
     assert!(metadata.contains("STYLE_CATALOG_PROPERTIES"));
     assert!(metadata.contains("STYLE_CATALOG_REVISION"));
     assert!(metadata.contains("STYLE_CATALOG_MANIFEST_DIGEST"));
@@ -25,9 +32,9 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
     assert!(metadata.contains("StyleCatalogUtilityValue"));
     assert!(metadata.contains("unsupportedReason: string"));
     assert!(metadata.contains("degradationReason: string"));
+}
 
-    let document = JsonParser::new(MANIFEST).parse();
-    let root = manifest_object(&document, "catalog manifest");
+fn assert_manifest_header(root: &BTreeMap<String, JsonValue>) {
     exact_keys(
         root,
         &[
@@ -72,6 +79,9 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
         manifest_string(root, "unsupportedPolicy"),
         "browser/document properties are retained as explicit unsupported entries with no invalidation"
     );
+}
+
+fn assert_manifest_vocabularies(root: &BTreeMap<String, JsonValue>) {
     assert_eq!(
         manifest_string_array(manifest_field(root, "families"), "families"),
         vec![
@@ -148,6 +158,9 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
         manifest_string_array(manifest_field(root, "generationScopes"), "generation scopes"),
         vec!["static", "frame", "viewport", "container", "capability-profile", "route-session"]
     );
+}
+
+fn assert_manifest_entries(root: &BTreeMap<String, JsonValue>, catalog: &StyleCatalog) {
     assert_eq!(
         manifest_number(manifest_field(root, "entryCount").as_u64()),
         manifest_number(catalog.len() as u64)
@@ -213,6 +226,9 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
         .collect::<Vec<_>>();
     assert_eq!(lock, expected_lock, "manifest ID/name lock differs");
 
+}
+
+fn assert_manifest_inventories(root: &BTreeMap<String, JsonValue>) {
     let utilities = manifest_field(root, "utilityInventory")
         .as_array()
         .iter()
@@ -259,6 +275,14 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
     }
     assert_eq!(variants.len(), expected_variants.len(), "manifest variant inventory count differs");
 
+}
+
+fn assert_manifest_vector(
+    root: &BTreeMap<String, JsonValue>,
+    document: &JsonValue,
+    catalog: &StyleCatalog,
+    metadata: &str,
+) {
     let vector = manifest_field(root, "vectors").as_array();
     assert_eq!(vector.len(), 1);
     let vector = manifest_object(&vector[0], "catalog golden vector");
@@ -290,7 +314,7 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
     let manifest_digest = manifest_string(root, "manifestDigest");
     assert_eq!(manifest_digest, STYLE_CATALOG_MANIFEST_DIGEST);
     assert_eq!(
-        sha256_hex(canonical_json(&manifest_digest_payload(&document)).as_bytes()),
+        sha256_hex(canonical_json(&manifest_digest_payload(document)).as_bytes()),
         manifest_digest
     );
 }

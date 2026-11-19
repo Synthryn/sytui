@@ -1,10 +1,6 @@
 use super::*;
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "The closed-schema manifest test keeps every contract field in one audit."
-)]
 fn frontend_metadata_is_deterministic_and_manifest_bound() {
     let registry = golden_registry();
     let metadata = registry.frontend_metadata().expect("metadata");
@@ -14,8 +10,22 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     assert!(metadata.contains("kind: \"fixed-point\""));
     assert!(metadata.contains("kind: \"fraction\""));
     let parsed = manifest();
+    assert_manifest_header(&parsed);
+    let root = object(&parsed, "StyleIR registry manifest");
+    let binary = root.get("binary").expect("binary manifest");
+    let binary_object = object(binary, "binary manifest");
+    assert_binary_layout(binary, binary_object);
+    assert_binary_tag_vocabularies(binary_object);
+    assert_binary_dependency_tags(binary_object);
+    assert_binary_value_type_order(binary_object);
+    assert_binary_initial_value_order(binary_object);
+    assert_frontend_manifest(root);
+    assert_golden_vector(root, &registry, &metadata);
+}
+
+fn assert_manifest_header(parsed: &JsonValue) {
     exact_keys(
-        &parsed,
+        parsed,
         &[
             "binary",
             "contractId",
@@ -29,18 +39,22 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         ],
         "StyleIR registry manifest",
     );
-    let root = object(&parsed, "StyleIR registry manifest");
+    let root = object(parsed, "StyleIR registry manifest");
     assert_eq!(string_field(root, "contractId"), "sytui.style-registry");
     assert_eq!(string_field(root, "revision"), "0.5");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), STYLE_REGISTRY_MANIFEST_DIGEST);
     assert_eq!(
-        sha256_hex(canonical_json(&without_manifest_digest(&parsed)).as_bytes()),
+        sha256_hex(canonical_json(&without_manifest_digest(parsed)).as_bytes()),
         STYLE_REGISTRY_MANIFEST_DIGEST
     );
+}
 
-    let binary = root.get("binary").expect("binary manifest");
+fn assert_binary_layout(
+    binary: &JsonValue,
+    binary_object: &std::collections::BTreeMap<String, JsonValue>,
+) {
     exact_keys(
         binary,
         &[
@@ -66,7 +80,6 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         ],
         "binary manifest",
     );
-    let binary_object = object(binary, "binary manifest");
     assert_eq!(string_field(binary_object, "magic"), "SYRG");
     assert_eq!(string_field(binary_object, "endianness"), "little");
     assert_eq!(
@@ -93,6 +106,9 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
             "generation:u8"
         ]
     );
+}
+
+fn assert_binary_tag_vocabularies(binary_object: &std::collections::BTreeMap<String, JsonValue>) {
     let tags = binary_object.get("valueTypeTags").expect("value type tags");
     exact_keys(
         tags,
@@ -161,6 +177,9 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     let access_tag_object = object(access_tags, "access tags");
     assert_eq!(number_field(access_tag_object, "authorable"), 0);
     assert_eq!(number_field(access_tag_object, "context-only"), 1);
+}
+
+fn assert_binary_dependency_tags(binary_object: &std::collections::BTreeMap<String, JsonValue>) {
     let dependency_tags = binary_object.get("dependencyTags").expect("dependency tags");
     exact_keys(
         dependency_tags,
@@ -222,6 +241,9 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     ] {
         assert_eq!(number_field(fallback_tag_object, name), expected);
     }
+}
+
+fn assert_binary_value_type_order(binary_object: &std::collections::BTreeMap<String, JsonValue>) {
     let value_type_order = binary_object.get("valueTypeOrder").expect("value type order");
     exact_keys(
         value_type_order,
@@ -258,6 +280,11 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     ] {
         assert_eq!(string_array(&value_type_order_object[name], "value type fields"), fields);
     }
+}
+
+fn assert_binary_initial_value_order(
+    binary_object: &std::collections::BTreeMap<String, JsonValue>,
+) {
     let initial_value_order = binary_object.get("initialValueOrder").expect("initial value order");
     exact_keys(
         initial_value_order,
@@ -325,6 +352,9 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     let ordering_object = object(ordering, "ordering");
     assert_eq!(string_field(ordering_object, "entries"), "ascending id");
     assert_eq!(string_field(ordering_object, "ranges"), "ascending start then end");
+}
+
+fn assert_frontend_manifest(root: &std::collections::BTreeMap<String, JsonValue>) {
     let frontend = root.get("frontend").expect("frontend manifest");
     exact_keys(
         frontend,
@@ -346,7 +376,13 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         string_field(semantics_object, "fraction"),
         "value = numerator / denominator; denominator must be positive u64"
     );
+}
 
+fn assert_golden_vector(
+    root: &std::collections::BTreeMap<String, JsonValue>,
+    registry: &StyleRegistry,
+    metadata: &str,
+) {
     let vectors = root["vectors"].as_array().expect("manifest vectors");
     assert_eq!(vectors.len(), 1);
     let vector = &vectors[0];
@@ -373,7 +409,7 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     assert_eq!(sha256_hex(&frontend_bytes), string_field(vector_object, "frontendMetadataSha256"));
     assert_eq!(binary_bytes, registry.canonical_bytes().expect("golden bytes"));
     assert_eq!(frontend_bytes, metadata.as_bytes());
-    assert_eq!(StyleRegistry::from_bytes(&binary_bytes).expect("golden decode"), registry);
+    assert_eq!(StyleRegistry::from_bytes(&binary_bytes).expect("golden decode"), *registry);
 }
 
 #[test]

@@ -16,10 +16,6 @@ impl StyleIR {
     /// # Errors
     ///
     /// Returns [`StyleError`] when the input or the current state is rejected.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The canonical retained-style mapping keeps all accepted property spellings together."
-    )]
     pub fn retained_styles_observed<'value>(
         &self,
         catalog: &StyleCatalog,
@@ -41,176 +37,32 @@ impl StyleIR {
                     entry.name(),
                 ))
             })?;
-            let value = match entry.name() {
-                "background-gradient" => {
-                    PropertyValue::Gradient(super::super::rich::retained_gradient(
-                        self.paint.gradient.as_ref(),
-                        color_depth,
-                    )?)
+            if matches!(
+                entry.name(),
+                "font-weight"
+                    | "font-style"
+                    | "text-decoration"
+                    | "text-intensity"
+                    | "text-inverse"
+            ) {
+                let value = Self::computed_value(&computed, property, entry.name())?;
+                has_emphasis = true;
+                if entry.name() == "font-weight" {
+                    out.insert(
+                        retained_name,
+                        retained_extra_value(entry.name(), value)?,
+                        &super::super::lowering::computed(property),
+                    );
                 }
-                "box-shadow" => PropertyValue::Shadow(super::super::rich::retained_shadow(
-                    self.paint.shadow,
-                    color_depth,
-                )?),
-                "direction" => PropertyValue::Text(retained_text(match self.layout.direction {
-                    LayoutAxis::Column => "column",
-                    LayoutAxis::Row => "row",
-                })?),
-                "width" => PropertyValue::Text(retained_length(
-                    self.typed_width
-                        .as_ref()
-                        .and_then(StyleLength::layout_length)
-                        .unwrap_or(self.layout.width),
-                )?),
-                "height" => PropertyValue::Text(retained_length(
-                    self.typed_height
-                        .as_ref()
-                        .and_then(StyleLength::layout_length)
-                        .unwrap_or(self.layout.height),
-                )?),
-                "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
-                "padding" | "padding-top" | "padding-right" | "padding-bottom" | "padding-left"
-                | "padding-inline" | "padding-block" => {
-                    retained_border_width(computed(property), entry.name())?
+                if let Some(kind) = Self::emphasis_kind(entry.name(), value) {
+                    emphasis.push((kind, property));
                 }
-                "justify-content" => {
-                    PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
-                }
-                "align-items" => PropertyValue::Text(retained_text(align_text(self.layout.align))?),
-                "text-align" => PropertyValue::Text(retained_text(self.text_align.text())?),
-                "overflow" => PropertyValue::Text(retained_text(match self.overflow {
-                    LayoutOverflow::Clip => "clip",
-                    LayoutOverflow::Hidden => "hidden",
-                    LayoutOverflow::Scroll => "scroll",
-                    LayoutOverflow::Visible => "visible",
-                })?),
-                "color" => PropertyValue::Text(retained_background_color(
-                    self.paint.foreground,
-                    computed(property),
-                )?),
-                "background-color" => PropertyValue::Text(retained_background_color(
-                    self.paint.background,
-                    computed(property),
-                )?),
-                "border-color" => PropertyValue::Text(retained_background_color(
-                    self.paint.border.color,
-                    computed(property),
-                )?),
-                "border-width" => retained_border_width(computed(property), entry.name())?,
-                "border-top-width" => {
-                    PropertyValue::Integer(i64::from(self.paint.border.widths.top))
-                }
-                "border-right-width" => {
-                    PropertyValue::Integer(i64::from(self.paint.border.widths.right))
-                }
-                "border-bottom-width" => {
-                    PropertyValue::Integer(i64::from(self.paint.border.widths.bottom))
-                }
-                "border-left-width" => {
-                    PropertyValue::Integer(i64::from(self.paint.border.widths.left))
-                }
-                "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
-                "border-top-left-radius"
-                | "border-top-right-radius"
-                | "border-bottom-right-radius"
-                | "border-bottom-left-radius" => {
-                    let value = computed(property).ok_or_else(|| {
-                        StyleError::invalid(format!(
-                            "style property {} has no computed value",
-                            entry.name()
-                        ))
-                    })?;
-                    let corner = retained_extra_value(entry.name(), value)?;
-                    // A corner equal to the shared radius is not an override.
-                    if corner == PropertyValue::Integer(i64::from(self.paint.radius)) {
-                        continue;
-                    }
-                    corner
-                }
-                // Stops are composed into one gradient once every property is seen.
-                "gradient-from-color" | "gradient-via-color" | "gradient-to-color" => continue,
-                "background-gradient-direction"
-                | "background-gradient-shape"
-                | "box-shadow-inset" => {
-                    let value = computed(property).ok_or_else(|| {
-                        StyleError::invalid(format!(
-                            "style property {} has no computed value",
-                            entry.name()
-                        ))
-                    })?;
-                    let value = retained_extra_value(entry.name(), value)?;
-                    // Only an inset shadow carries the flag, and only a radial
-                    // gradient carries its shape; linear is the absent default.
-                    if value == PropertyValue::Bool(false)
-                        || (entry.name() == "background-gradient-shape"
-                            && value == PropertyValue::Text(retained_text("linear")?))
-                    {
-                        continue;
-                    }
-                    value
-                }
-                "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
-                "flex-grow" | "flex-shrink" | "flex-basis" | "overflow-x" | "overflow-y"
-                | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
-                | "glyph-profile" | "font-weight" | "font-family" | "font-size" | "font-style"
-                | "text-decoration" | "text-overflow" | "text-intensity" | "text-inverse"
-                | "disabled" | "focusable" => {
-                    let value = computed(property).ok_or_else(|| {
-                        StyleError::invalid(format!(
-                            "style property {} has no computed value",
-                            entry.name()
-                        ))
-                    })?;
-                    if matches!(
-                        entry.name(),
-                        "font-weight"
-                            | "font-style"
-                            | "text-decoration"
-                            | "text-intensity"
-                            | "text-inverse"
-                    ) {
-                        has_emphasis = true;
-                        if entry.name() == "font-weight" {
-                            out.insert(
-                                retained_name,
-                                retained_extra_value(entry.name(), value)?,
-                                &super::super::lowering::computed(property),
-                            );
-                        }
-                        let Some(value) = (match (entry.name(), value) {
-                            // Cells have no weights between normal and bold:
-                            // semibold and heavier degrade to bold.
-                            ("font-weight", StyleValue::Integer(weight)) if *weight >= 600 => {
-                                Some("bold")
-                            }
-                            ("text-intensity", StyleValue::Enum(value)) if value == "dim" => {
-                                Some("dim")
-                            }
-                            ("text-inverse", StyleValue::Enum(value)) if value == "inverse" => {
-                                Some("inverse")
-                            }
-                            ("font-style", StyleValue::Enum(value)) if value == "italic" => {
-                                Some("italic")
-                            }
-                            ("text-decoration", StyleValue::Enum(value))
-                                if value == "underline" =>
-                            {
-                                Some("underline")
-                            }
-                            _ => None,
-                        }) else {
-                            continue;
-                        };
-                        emphasis.push((value, property));
-                        continue;
-                    }
-                    retained_extra_value(entry.name(), value)?
-                }
-                name => {
-                    return Err(StyleError::invalid(format!(
-                        "style property {name} has no retained host representation"
-                    )));
-                }
+                continue;
+            }
+            let Some(value) =
+                self.retained_value(entry.name(), property, &computed, color_depth)?
+            else {
+                continue;
             };
             let attribution = out.attribute_main(entry.name(), property);
             out.insert(retained_name, value, &attribution);
@@ -239,21 +91,7 @@ impl StyleIR {
             })
         });
         if has_border_width {
-            out.insert(
-                "borderWidthsExplicit",
-                PropertyValue::Bool(true),
-                &super::super::lowering::Attribution::unknown(),
-            );
-            let widths = self.paint().border().widths();
-            for (name, value, field) in [
-                ("borderTopWidth", widths.top, LoweredField::BorderTop),
-                ("borderRightWidth", widths.right, LoweredField::BorderRight),
-                ("borderBottomWidth", widths.bottom, LoweredField::BorderBottom),
-                ("borderLeftWidth", widths.left, LoweredField::BorderLeft),
-            ] {
-                let attribution = out.attribute_field(field, StyleAssignmentCause::Computed);
-                out.insert(name, PropertyValue::Integer(i64::from(value)), &attribution);
-            }
+            self.insert_explicit_border_widths(&mut out);
         }
 
         if has_emphasis {
@@ -273,6 +111,226 @@ impl StyleIR {
             );
         }
         Ok(out.into_styles())
+    }
+
+    fn unretained(name: &str) -> StyleError {
+        StyleError::invalid(format!("style property {name} has no retained host representation"))
+    }
+
+    fn computed_value<'value>(
+        computed: &impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+        property: StylePropertyId,
+        name: &str,
+    ) -> Result<&'value StyleValue, StyleError> {
+        computed(property).ok_or_else(|| {
+            StyleError::invalid(format!("style property {name} has no computed value"))
+        })
+    }
+
+    fn emphasis_kind(name: &str, value: &StyleValue) -> Option<&'static str> {
+        match (name, value) {
+            // Cells have no weights between normal and bold:
+            // semibold and heavier degrade to bold.
+            ("font-weight", StyleValue::Integer(weight)) if *weight >= 600 => Some("bold"),
+            ("text-intensity", StyleValue::Enum(value)) if value == "dim" => Some("dim"),
+            ("text-inverse", StyleValue::Enum(value)) if value == "inverse" => Some("inverse"),
+            ("font-style", StyleValue::Enum(value)) if value == "italic" => Some("italic"),
+            ("text-decoration", StyleValue::Enum(value)) if value == "underline" => {
+                Some("underline")
+            }
+            _ => None,
+        }
+    }
+
+    fn insert_explicit_border_widths(&self, out: &mut super::super::lowering::Lowering<'_>) {
+        out.insert(
+            "borderWidthsExplicit",
+            PropertyValue::Bool(true),
+            &super::super::lowering::Attribution::unknown(),
+        );
+        let widths = self.paint().border().widths();
+        for (name, value, field) in [
+            ("borderTopWidth", widths.top, LoweredField::BorderTop),
+            ("borderRightWidth", widths.right, LoweredField::BorderRight),
+            ("borderBottomWidth", widths.bottom, LoweredField::BorderBottom),
+            ("borderLeftWidth", widths.left, LoweredField::BorderLeft),
+        ] {
+            let attribution = out.attribute_field(field, StyleAssignmentCause::Computed);
+            out.insert(name, PropertyValue::Integer(i64::from(value)), &attribution);
+        }
+    }
+
+    /// Route one non-emphasis property to its retained value; `None` omits the key.
+    fn retained_value<'value>(
+        &self,
+        name: &str,
+        property: StylePropertyId,
+        computed: &impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+        color_depth: crate::StyleColorDepth,
+    ) -> Result<Option<PropertyValue>, StyleError> {
+        match name {
+            "direction" | "width" | "height" | "gap" | "padding" | "padding-top"
+            | "padding-right" | "padding-bottom" | "padding-left" | "padding-inline"
+            | "padding-block" | "justify-content" | "align-items" | "text-align" | "overflow" => {
+                self.retained_layout_value(name, property, computed).map(Some)
+            }
+            "background-gradient"
+            | "box-shadow"
+            | "color"
+            | "background-color"
+            | "border-color"
+            | "border-width"
+            | "border-top-width"
+            | "border-right-width"
+            | "border-bottom-width"
+            | "border-left-width"
+            | "border-radius"
+            | "opacity" => {
+                self.retained_paint_value(name, property, computed, color_depth).map(Some)
+            }
+            "border-top-left-radius"
+            | "border-top-right-radius"
+            | "border-bottom-right-radius"
+            | "border-bottom-left-radius"
+            | "gradient-from-color"
+            | "gradient-via-color"
+            | "gradient-to-color"
+            | "background-gradient-direction"
+            | "background-gradient-shape"
+            | "box-shadow-inset" => self.retained_override_value(name, property, computed),
+            "flex-grow" | "flex-shrink" | "flex-basis" | "overflow-x" | "overflow-y"
+            | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
+            | "glyph-profile" | "font-family" | "font-size" | "text-overflow" | "disabled"
+            | "focusable" => {
+                retained_extra_value(name, Self::computed_value(computed, property, name)?)
+                    .map(Some)
+            }
+            name => Err(Self::unretained(name)),
+        }
+    }
+
+    fn retained_layout_value<'value>(
+        &self,
+        name: &str,
+        property: StylePropertyId,
+        computed: &impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+    ) -> Result<PropertyValue, StyleError> {
+        Ok(match name {
+            "direction" => PropertyValue::Text(retained_text(match self.layout.direction {
+                LayoutAxis::Column => "column",
+                LayoutAxis::Row => "row",
+            })?),
+            "width" => PropertyValue::Text(retained_length(
+                self.typed_width
+                    .as_ref()
+                    .and_then(StyleLength::layout_length)
+                    .unwrap_or(self.layout.width),
+            )?),
+            "height" => PropertyValue::Text(retained_length(
+                self.typed_height
+                    .as_ref()
+                    .and_then(StyleLength::layout_length)
+                    .unwrap_or(self.layout.height),
+            )?),
+            "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
+            "padding" | "padding-top" | "padding-right" | "padding-bottom" | "padding-left"
+            | "padding-inline" | "padding-block" => {
+                retained_border_width(computed(property), name)?
+            }
+            "justify-content" => {
+                PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
+            }
+            "align-items" => PropertyValue::Text(retained_text(align_text(self.layout.align))?),
+            "text-align" => PropertyValue::Text(retained_text(self.text_align.text())?),
+            "overflow" => PropertyValue::Text(retained_text(match self.overflow {
+                LayoutOverflow::Clip => "clip",
+                LayoutOverflow::Hidden => "hidden",
+                LayoutOverflow::Scroll => "scroll",
+                LayoutOverflow::Visible => "visible",
+            })?),
+            name => return Err(Self::unretained(name)),
+        })
+    }
+
+    fn retained_paint_value<'value>(
+        &self,
+        name: &str,
+        property: StylePropertyId,
+        computed: &impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+        color_depth: crate::StyleColorDepth,
+    ) -> Result<PropertyValue, StyleError> {
+        Ok(match name {
+            "background-gradient" => PropertyValue::Gradient(
+                super::super::rich::retained_gradient(self.paint.gradient.as_ref(), color_depth)?,
+            ),
+            "box-shadow" => PropertyValue::Shadow(super::super::rich::retained_shadow(
+                self.paint.shadow,
+                color_depth,
+            )?),
+            "color" => PropertyValue::Text(retained_background_color(
+                self.paint.foreground,
+                computed(property),
+            )?),
+            "background-color" => PropertyValue::Text(retained_background_color(
+                self.paint.background,
+                computed(property),
+            )?),
+            "border-color" => PropertyValue::Text(retained_background_color(
+                self.paint.border.color,
+                computed(property),
+            )?),
+            "border-width" => retained_border_width(computed(property), name)?,
+            "border-top-width" => PropertyValue::Integer(i64::from(self.paint.border.widths.top)),
+            "border-right-width" => {
+                PropertyValue::Integer(i64::from(self.paint.border.widths.right))
+            }
+            "border-bottom-width" => {
+                PropertyValue::Integer(i64::from(self.paint.border.widths.bottom))
+            }
+            "border-left-width" => PropertyValue::Integer(i64::from(self.paint.border.widths.left)),
+            "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
+            "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
+            name => return Err(Self::unretained(name)),
+        })
+    }
+
+    /// Properties that are omitted when they restate a default or are composed elsewhere.
+    fn retained_override_value<'value>(
+        &self,
+        name: &str,
+        property: StylePropertyId,
+        computed: &impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+    ) -> Result<Option<PropertyValue>, StyleError> {
+        match name {
+            "border-top-left-radius"
+            | "border-top-right-radius"
+            | "border-bottom-right-radius"
+            | "border-bottom-left-radius" => {
+                let value = Self::computed_value(computed, property, name)?;
+                let corner = retained_extra_value(name, value)?;
+                // A corner equal to the shared radius is not an override.
+                if corner == PropertyValue::Integer(i64::from(self.paint.radius)) {
+                    return Ok(None);
+                }
+                Ok(Some(corner))
+            }
+            // Stops are composed into one gradient once every property is seen.
+            "gradient-from-color" | "gradient-via-color" | "gradient-to-color" => Ok(None),
+            "background-gradient-direction" | "background-gradient-shape" | "box-shadow-inset" => {
+                let value = Self::computed_value(computed, property, name)?;
+                let value = retained_extra_value(name, value)?;
+                // Only an inset shadow carries the flag, and only a radial
+                // gradient carries its shape; linear is the absent default.
+                if value == PropertyValue::Bool(false)
+                    || (name == "background-gradient-shape"
+                        && value == PropertyValue::Text(retained_text("linear")?))
+                {
+                    return Ok(None);
+                }
+                Ok(Some(value))
+            }
+            name => Err(Self::unretained(name)),
+        }
     }
 
     /// Return layout references.

@@ -4,11 +4,12 @@ use super::super::{
     push_text, unsupported_enum, unsupported_integer, unsupported_text,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The canonical motion family keeps its closed property rows ordered."
-)]
 pub(super) fn add(builder: &mut CatalogBuilder) {
+    add_declaration_rows(builder);
+    add_playback_rows(builder);
+}
+
+fn add_declaration_rows(builder: &mut CatalogBuilder) {
     // Motion contracts are bounded declarations.  S09 owns interpolation
     // and clock policy; this catalog only admits their typed inputs.
     unsupported_text(
@@ -61,6 +62,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         0,
         "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
     );
+}
+
+fn add_playback_rows(builder: &mut CatalogBuilder) {
     unsupported_enum(
         builder,
         "animation-timing-function",

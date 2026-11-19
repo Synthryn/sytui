@@ -301,10 +301,6 @@ impl StyleCatalog {
     ///
     /// Returns an error when registry validation or the generated metadata
     /// budget fails.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The generated declaration keeps every closed metadata field in one deterministic block."
-    )]
     pub fn frontend_metadata(&self) -> Result<String, StyleRegistryError> {
         self.validate()?;
         let mut output = self.registry.frontend_metadata()?;
@@ -325,6 +321,19 @@ impl StyleCatalog {
             output,
             "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
         );
+        Self::push_type_declarations(&mut output);
+        self.push_property_rows(&mut output);
+        Self::push_utility_inventory(&mut output);
+        Self::push_variant_inventory(&mut output);
+        if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
+            return Err(StyleRegistryError::new_for_catalog(
+                "generated style catalog metadata exceeds its byte budget",
+            ));
+        }
+        Ok(output)
+    }
+
+    fn push_type_declarations(output: &mut String) {
         output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\" | \"paint\" | \"interaction\" | \"responsive\" | \"capability\" | \"route\" | \"motion\";\n");
         output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"paint-semantics-hit-test\" | \"layout-text-paint\" | \"layout-text-paint-semantics-hit-test\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
@@ -349,6 +358,9 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly name: string; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string; readonly richOutcome: StyleCatalogRichOutcome; readonly cellOutcome: StyleCatalogCellOutcome; readonly degradationCode: StyleCatalogDegradationCode; readonly access: StyleCatalogAccess; readonly dependency: StyleCatalogDependency; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly semanticColor?: StyleCatalogSemanticColor } & StyleCatalogSupport;\n");
         output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly properties: readonly string[]; readonly values: readonly string[] }\n");
         output.push_str("export interface StyleVariantContract { readonly prefix: string; readonly property: string; readonly dependency: StyleCatalogDependency; readonly requiredCapability: StyleCatalogCapability; readonly exactTier: boolean; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly supported: boolean; readonly supportReason?: string; readonly dependencies: readonly string[] }\n");
+    }
+
+    fn push_property_rows(&self, output: &mut String) {
         output.push_str("export const STYLE_CATALOG_PROPERTIES = [\n");
         for entry in &self.entries {
             output.push_str("  { id: ");
@@ -408,6 +420,9 @@ impl StyleCatalog {
         output.push_str("] as const;\n");
         output.push_str("export type StyleCatalogPropertyId = typeof STYLE_CATALOG_PROPERTIES[number][\"id\"];\n");
         output.push_str("export type StyleCatalogPropertyName = typeof STYLE_CATALOG_PROPERTIES[number][\"name\"];\n");
+    }
+
+    fn push_utility_inventory(output: &mut String) {
         output.push_str("export const STYLE_UTILITY_INVENTORY = [\n");
         for contract in STYLE_UTILITY_INVENTORY {
             output.push_str("  { utility: ");
@@ -436,6 +451,9 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogUtilityName = typeof STYLE_UTILITY_INVENTORY[number][\"utility\"];\n");
         output.push_str("export type StyleCatalogUtilityProperty = typeof STYLE_UTILITY_INVENTORY[number][\"property\"];\n");
         output.push_str("export type StyleCatalogUtilityValue = typeof STYLE_UTILITY_INVENTORY[number][\"values\"][number];\n");
+    }
+
+    fn push_variant_inventory(output: &mut String) {
         output.push_str("export const STYLE_VARIANT_INVENTORY = [\n");
         for variant in STYLE_VARIANT_INVENTORY {
             output.push_str("  { prefix: ");
@@ -471,11 +489,5 @@ impl StyleCatalog {
         }
         output.push_str("] as const;\n");
         output.push_str("export type StyleVariantPrefix = typeof STYLE_VARIANT_INVENTORY[number][\"prefix\"];\n");
-        if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
-            return Err(StyleRegistryError::new_for_catalog(
-                "generated style catalog metadata exceeds its byte budget",
-            ));
-        }
-        Ok(output)
     }
 }

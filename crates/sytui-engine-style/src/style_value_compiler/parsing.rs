@@ -20,10 +20,6 @@ use super::{
 };
 
 impl StyleValueCompiler<'_> {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The schema match keeps every canonical value kind in one admission boundary."
-    )]
     pub(super) fn parse_value(
         &mut self,
         entry: &StyleCatalogEntry,
@@ -91,18 +87,34 @@ impl StyleValueCompiler<'_> {
             }
         }
 
+        Self::parse_static(entry, value, source)
+    }
+
+    fn invalid_value(
+        entry: &StyleCatalogEntry,
+        source: ByteSpan,
+        value: &str,
+        detail: impl Into<String>,
+    ) -> StyleValueCompileError {
+        compile_error(
+            StyleValueCompileErrorKind::InvalidValue,
+            source,
+            Some(entry.id()),
+            value,
+            detail,
+        )
+    }
+
+    fn parse_static(
+        entry: &StyleCatalogEntry,
+        value: &str,
+        source: ByteSpan,
+    ) -> Result<CompiledStyleValue, StyleValueCompileError> {
         let parsed = match entry.value_type() {
             StyleValueType::Gradient if value == "none" => StyleValue::Gradient(None),
             StyleValueType::Shadow if value == "none" => StyleValue::Shadow(None),
-            StyleValueType::Shadow => super::rich::parse_shadow(value).map_err(|detail| {
-                compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    source,
-                    Some(entry.id()),
-                    value,
-                    detail,
-                )
-            })?,
+            StyleValueType::Shadow => super::rich::parse_shadow(value)
+                .map_err(|detail| Self::invalid_value(entry, source, value, detail))?,
             StyleValueType::Gradient => {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
@@ -116,115 +128,42 @@ impl StyleValueCompiler<'_> {
                 "true" => StyleValue::Boolean(true),
                 "false" => StyleValue::Boolean(false),
                 _ => {
-                    return Err(compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
+                    return Err(Self::invalid_value(
+                        entry,
                         source,
-                        Some(entry.id()),
                         value,
                         "boolean values must be true or false",
                     ));
                 }
             },
-            StyleValueType::Integer { .. } => {
-                StyleValue::Integer(parse_integer(value).map_err(|detail| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        detail,
-                    )
-                })?)
-            }
+            StyleValueType::Integer { .. } => StyleValue::Integer(
+                parse_integer(value)
+                    .map_err(|detail| Self::invalid_value(entry, source, value, detail))?,
+            ),
             StyleValueType::FixedPoint { scale, .. } => {
                 let raw_value = if entry.name() == "opacity" {
                     parse_opacity(value, *scale)
                 } else {
                     parse_scaled(value, *scale)
                 }
-                .map_err(|detail| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        detail,
-                    )
-                })?;
+                .map_err(|detail| Self::invalid_value(entry, source, value, detail))?;
                 StyleValue::fixed_point(raw_value, *scale)
             }
             StyleValueType::Fraction { .. } => {
-                let (numerator, denominator) = parse_fraction(value).map_err(|detail| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        detail,
-                    )
-                })?;
+                let (numerator, denominator) = parse_fraction(value)
+                    .map_err(|detail| Self::invalid_value(entry, source, value, detail))?;
                 StyleValue::fraction(numerator, denominator)
             }
             StyleValueType::Length { .. } => {
-                let length = parse_length(value).map_err(|detail| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        detail,
-                    )
-                })?;
+                let length = parse_length(value)
+                    .map_err(|detail| Self::invalid_value(entry, source, value, detail))?;
                 return Self::finish_length(entry, length, source, value);
             }
-            StyleValueType::Color => StyleValue::Color(parse_color(value).map_err(|detail| {
-                compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    source,
-                    Some(entry.id()),
-                    value,
-                    detail,
-                )
-            })?),
-            StyleValueType::SemanticColor => {
-                if value.eq_ignore_ascii_case("default") {
-                    StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)
-                } else if entry.name() == "background-color"
-                    && value.eq_ignore_ascii_case("inherit")
-                {
-                    // CSS `inherit` resolves against the parent at paint time, not a theme token.
-                    StyleValue::SemanticColor(StyleSemanticColor::Token(
-                        crate::style_catalog::CSS_INHERIT_BACKGROUND.to_owned(),
-                    ))
-                } else if let Some(identity) = crate::style_registry::terminal_color_identity(value)
-                {
-                    StyleValue::SemanticColor(identity)
-                } else if ["ansi16:", "ansi16-", "ansi256:", "ansi256-"].iter().any(|prefix| {
-                    value
-                        .get(..prefix.len())
-                        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
-                }) {
-                    return Err(compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        "terminal palette color must use a named ansi16 slot or canonical index in 0..=255",
-                    ));
-                } else if let Ok(color) = parse_color(value) {
-                    StyleValue::Color(color)
-                } else if is_color_reference(value) {
-                    StyleValue::SemanticColor(StyleSemanticColor::Token(value.to_owned()))
-                } else {
-                    return Err(compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        "semantic colors require a terminal color, token, or default",
-                    ));
-                }
-            }
+            StyleValueType::Color => StyleValue::Color(
+                parse_color(value)
+                    .map_err(|detail| Self::invalid_value(entry, source, value, detail))?,
+            ),
+            StyleValueType::SemanticColor => Self::parse_semantic_color(entry, value, source)?,
             StyleValueType::Text { .. } => {
                 let validation = match entry.name() {
                     "background-gradient-direction" => {
@@ -233,15 +172,7 @@ impl StyleValueCompiler<'_> {
                     "background-gradient-shape" => super::rich::validate_gradient_shape(value),
                     _ => Ok(()),
                 };
-                validation.map_err(|detail| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        source,
-                        Some(entry.id()),
-                        value,
-                        detail,
-                    )
-                })?;
+                validation.map_err(|detail| Self::invalid_value(entry, source, value, detail))?;
                 StyleValue::text(value)
             }
             StyleValueType::Bytes { .. } => {
@@ -269,16 +200,47 @@ impl StyleValueCompiler<'_> {
                 )
             })?;
         }
-        entry.validate_value(&parsed).map_err(|error| {
-            compile_error(
-                StyleValueCompileErrorKind::InvalidValue,
-                source,
-                Some(entry.id()),
-                value,
-                error.to_string(),
-            )
-        })?;
+        entry
+            .validate_value(&parsed)
+            .map_err(|error| Self::invalid_value(entry, source, value, error.to_string()))?;
         Ok(CompiledStyleValue::Static(parsed))
+    }
+
+    fn parse_semantic_color(
+        entry: &StyleCatalogEntry,
+        value: &str,
+        source: ByteSpan,
+    ) -> Result<StyleValue, StyleValueCompileError> {
+        if value.eq_ignore_ascii_case("default") {
+            Ok(StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault))
+        } else if entry.name() == "background-color" && value.eq_ignore_ascii_case("inherit") {
+            // CSS `inherit` resolves against the parent at paint time, not a theme token.
+            Ok(StyleValue::SemanticColor(StyleSemanticColor::Token(
+                crate::style_catalog::CSS_INHERIT_BACKGROUND.to_owned(),
+            )))
+        } else if let Some(identity) = crate::style_registry::terminal_color_identity(value) {
+            Ok(StyleValue::SemanticColor(identity))
+        } else if ["ansi16:", "ansi16-", "ansi256:", "ansi256-"].iter().any(|prefix| {
+            value.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+        }) {
+            Err(Self::invalid_value(
+                entry,
+                source,
+                value,
+                "terminal palette color must use a named ansi16 slot or canonical index in 0..=255",
+            ))
+        } else if let Ok(color) = parse_color(value) {
+            Ok(StyleValue::Color(color))
+        } else if is_color_reference(value) {
+            Ok(StyleValue::SemanticColor(StyleSemanticColor::Token(value.to_owned())))
+        } else {
+            Err(Self::invalid_value(
+                entry,
+                source,
+                value,
+                "semantic colors require a terminal color, token, or default",
+            ))
+        }
     }
 
     fn finish_length(

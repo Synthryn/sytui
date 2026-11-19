@@ -647,15 +647,6 @@
             .collect()
     }
 
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "SHA-256 compression uses standard state lanes."
-    )]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "The test-only digest keeps manifest verification hermetic."
-    )]
-    fn sha256_hex(value: &[u8]) -> String {
         const INITIAL: [u32; 8] = [
             0x6a09_e667,
             0xbb67_ae85,
@@ -732,6 +723,11 @@
             0xbef9_a3f7,
             0xc671_78f2,
         ];
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "SHA-256 compression uses standard state lanes."
+    )]
+    fn sha256_hex(value: &[u8]) -> String {
         let bit_length = u64::try_from(value.len()).unwrap_or(u64::MAX / 8).saturating_mul(8);
         let mut padded = value.to_vec();
         padded.push(0x80);

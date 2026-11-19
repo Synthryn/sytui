@@ -4,11 +4,12 @@ use super::super::{
     unsupported_fraction,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The canonical sizing family keeps its closed property rows ordered."
-)]
 pub(super) fn add(builder: &mut CatalogBuilder) {
+    add_leading_rows(builder);
+    add_trailing_rows(builder);
+}
+
+fn add_leading_rows(builder: &mut CatalogBuilder) {
     // Sizing.
     push_length(
         builder,
@@ -73,6 +74,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
+}
+
+fn add_trailing_rows(builder: &mut CatalogBuilder) {
     push_length(
         builder,
         "block-size",

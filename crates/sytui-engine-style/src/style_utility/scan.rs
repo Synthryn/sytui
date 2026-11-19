@@ -21,10 +21,64 @@ pub(super) struct DelimiterFrame {
     content_start: usize,
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One scanner pass keeps delimiter, escape, and span state deterministic."
-)]
+fn skip_escape(
+    source: &str,
+    escape_start: usize,
+    width: usize,
+    top_level: bool,
+) -> Result<usize, UtilityParseError> {
+    let cursor = escape_start + width;
+    if cursor == source.len() {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::DanglingEscape,
+            ByteSpan::from_ordered(escape_start, cursor),
+        ));
+    }
+    let (escaped, escaped_width) = next_char(source, cursor);
+    if escaped.is_control() {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::ControlCharacter,
+            ByteSpan::from_ordered(cursor, cursor + escaped_width),
+        ));
+    }
+    if top_level && !escaped.is_ascii() && !is_class_whitespace(escaped) {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::NonAsciiIdentifier,
+            ByteSpan::from_ordered(cursor, cursor + escaped_width),
+        ));
+    }
+    Ok(cursor + escaped_width)
+}
+
+fn close_delimiter(
+    source: &str,
+    stack: &mut Vec<DelimiterFrame>,
+    cursor: usize,
+    character: char,
+    width: usize,
+) -> Result<(), UtilityParseError> {
+    let Some(frame) = stack.pop() else {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::UnmatchedClosingDelimiter,
+            ByteSpan::from_ordered(cursor, cursor + width),
+        ));
+    };
+    let expected = if frame.opener == b'[' { b']' } else { b')' };
+    if character as u8 != expected {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::UnmatchedClosingDelimiter,
+            ByteSpan::from_ordered(cursor, cursor + width),
+        ));
+    }
+    if source[frame.content_start..cursor].chars().all(is_class_whitespace) {
+        return Err(UtilityParseError::new(
+            UtilityParseErrorKind::EmptyArbitraryValue,
+            ByteSpan::from_ordered(frame.offset, cursor + width),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, UtilityParseError> {
     let bytes = source.as_bytes();
     let mut cursor = start;
@@ -50,28 +104,7 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
             ));
         }
         if character == '\\' {
-            let escape_start = cursor;
-            cursor += width;
-            if cursor == bytes.len() {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::DanglingEscape,
-                    ByteSpan::from_ordered(escape_start, cursor),
-                ));
-            }
-            let (escaped, escaped_width) = next_char(source, cursor);
-            if escaped.is_control() {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::ControlCharacter,
-                    ByteSpan::from_ordered(cursor, cursor + escaped_width),
-                ));
-            }
-            if stack.is_empty() && !escaped.is_ascii() && !is_class_whitespace(escaped) {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::NonAsciiIdentifier,
-                    ByteSpan::from_ordered(cursor, cursor + escaped_width),
-                ));
-            }
-            cursor += escaped_width;
+            cursor = skip_escape(source, cursor, width, stack.is_empty())?;
             continue;
         }
 
@@ -94,25 +127,7 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
             continue;
         }
         if character == b']' as char || character == b')' as char {
-            let Some(frame) = stack.pop() else {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::UnmatchedClosingDelimiter,
-                    ByteSpan::from_ordered(cursor, cursor + width),
-                ));
-            };
-            let expected = if frame.opener == b'[' { b']' } else { b')' };
-            if character as u8 != expected {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::UnmatchedClosingDelimiter,
-                    ByteSpan::from_ordered(cursor, cursor + width),
-                ));
-            }
-            if source[frame.content_start..cursor].chars().all(is_class_whitespace) {
-                return Err(UtilityParseError::new(
-                    UtilityParseErrorKind::EmptyArbitraryValue,
-                    ByteSpan::from_ordered(frame.offset, cursor + width),
-                ));
-            }
+            close_delimiter(source, &mut stack, cursor, character, width)?;
             cursor += width;
             continue;
         }
@@ -158,6 +173,18 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
         cursor += width;
     }
 
+    finish_scan(source, start, cursor, &stack, &separators, separator_count, body_start)
+}
+
+fn finish_scan(
+    source: &str,
+    start: usize,
+    cursor: usize,
+    stack: &[DelimiterFrame],
+    separators: &[ByteSpan; MAX_VARIANT_PREFIXES],
+    separator_count: usize,
+    body_start: usize,
+) -> Result<TokenScan, UtilityParseError> {
     if let Some(frame) = stack.last() {
         return Err(UtilityParseError::new(
             UtilityParseErrorKind::UnclosedDelimiter,
@@ -186,7 +213,7 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
     for separator in separators.iter().take(separator_count) {
         validate_prefix(source, *separator)?;
     }
-    Ok(TokenScan { end, body_start, separators, separator_count })
+    Ok(TokenScan { end, body_start, separators: *separators, separator_count })
 }
 
 pub(super) fn build_token(source: &Arc<str>, start: usize, scan: &TokenScan) -> UtilityToken {

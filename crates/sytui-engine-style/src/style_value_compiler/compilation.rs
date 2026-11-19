@@ -2,6 +2,7 @@
 
 use super::residency::{DeclarationBuffer, budget_error};
 use crate::RichStyleBudget;
+use crate::style_extensions::ResolvedStyleUtility;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{
@@ -273,10 +274,6 @@ impl<'a> StyleValueCompiler<'a> {
         self.compile_list(&parsed)
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "Utility aliases, arbitrary properties, and canonical compound expansion share one admission path."
-    )]
     fn compile_token_expanded(
         &mut self,
         token: &UtilityToken,
@@ -295,7 +292,7 @@ impl<'a> StyleValueCompiler<'a> {
                 .map_err(|error| extension_error(&error, token.body_span(), None, &body))?
         {
             self.validate_variants(token, alias_origin_span)?;
-            if let Some(expansion) = resolved.expansion {
+            if let Some(expansion) = &resolved.expansion {
                 if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
                     || stack.iter().any(|item| item == &body)
                 {
@@ -310,7 +307,7 @@ impl<'a> StyleValueCompiler<'a> {
                 // Synthetic expansion variants report at the source alias.
                 let alias_origin_span = alias_origin_span.unwrap_or(token.span());
                 stack.push(body);
-                let parsed = crate::tokenize_utility_list(&expansion).map_err(|error| {
+                let parsed = crate::tokenize_utility_list(expansion).map_err(|error| {
                     compile_error(
                         StyleValueCompileErrorKind::Tokenizer,
                         token.body_span(),
@@ -320,16 +317,7 @@ impl<'a> StyleValueCompiler<'a> {
                     )
                 })?;
                 for child in parsed.iter() {
-                    let source = prefixed_source(token, child);
-                    let child = crate::parse_utility_token(&source).map_err(|error| {
-                        compile_error(
-                            StyleValueCompileErrorKind::Tokenizer,
-                            token.body_span(),
-                            None,
-                            source.clone(),
-                            error.to_string(),
-                        )
-                    })?;
+                    let child = parse_alias_child(token, child)?;
                     self.compile_token_expanded(
                         &child,
                         stack,
@@ -342,219 +330,25 @@ impl<'a> StyleValueCompiler<'a> {
                 stack.pop();
                 return Ok(());
             }
-            let property = resolved.property.ok_or_else(|| {
-                compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    token.body_span(),
-                    None,
-                    body.clone(),
-                    "custom utility property mapping is missing",
-                )
-            })?;
-            let value = resolved.value.ok_or_else(|| {
-                compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    token.body_span(),
-                    Some(property),
-                    body.clone(),
-                    "custom utility value is missing",
-                )
-            })?;
-            self.push_property_declarations(
+            return self.compile_resolved_property(
                 token,
-                property,
-                &value,
+                &resolved,
+                &body,
                 expand_compounds,
                 declarations,
                 budget,
-            )?;
-            return Ok(());
+            );
         }
         self.validate_variants(token, alias_origin_span)?;
-        if let Some(property) = unsupported_utility_property(&body) {
-            return Err(compile_error(
-                StyleValueCompileErrorKind::UnsupportedProperty,
-                token.body_span(),
-                None,
-                property,
-                "utility has no retained terminal-cell semantics",
-            ));
-        }
-        if !self.catalog.utility_contracts().iter().any(|contract| contract.utility() == body)
-            && let Some(property) = super::rich::unsupported_rich_utility(&body)
+        self.reject_unsupported_utility(token, &body)?;
+        if self.compile_arbitrary_property(token, &body, expand_compounds, declarations, budget)?
+            || self.compile_compound_utility(token, &body, declarations, budget)?
         {
-            return Err(compile_error(
-                StyleValueCompileErrorKind::UnsupportedProperty,
-                token.body_span(),
-                None,
-                property,
-                "utility has no drawable rich paint semantics",
-            ));
-        }
-        if body.starts_with('[')
-            && body.ends_with(']')
-            && let Some((property, value)) = split_property_pair(&body[1..body.len() - 1])
-        {
-            if property == "visibility" {
-                return Err(compile_error(
-                    StyleValueCompileErrorKind::UnsupportedProperty,
-                    token.body_span(),
-                    None,
-                    property,
-                    "visibility has no retained terminal-cell semantics",
-                ));
-            }
-            if let Some(entry) = self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property) {
-                self.push_property_declarations(
-                    token,
-                    entry.id(),
-                    value,
-                    expand_compounds,
-                    declarations,
-                    budget,
-                )?;
-                return Ok(());
-            }
-        }
-        let mut compound_contract = None;
-        for contract in self.catalog.utility_contracts().iter().copied() {
-            if contract.properties().len() <= 1 {
-                continue;
-            }
-            if contract.utility() == body {
-                compound_contract = Some(contract);
-                break;
-            }
-            if compound_contract.is_none()
-                && utility_pattern_value(contract.utility(), &body).is_some()
-            {
-                compound_contract = Some(contract);
-            }
-        }
-        if let Some(contract) = compound_contract {
-            let exact = contract.utility() == body;
-            let raws: Vec<&str> = if exact && contract.values().len() == contract.properties().len()
-            {
-                contract.values().to_vec()
-            } else if exact {
-                contract
-                    .values()
-                    .first()
-                    .map_or_else(Vec::new, |raw| vec![*raw; contract.properties().len()])
-            } else {
-                // The captured value feeds every property whose contract value is
-                // empty; a non-empty contract value is a fixed companion value.
-                let fixed = (contract.values().len() == contract.properties().len())
-                    .then(|| contract.values());
-                utility_pattern_value(contract.utility(), &body).map_or_else(
-                    Vec::new,
-                    |(_, raw)| {
-                        (0..contract.properties().len())
-                            .map(|index| {
-                                fixed
-                                    .and_then(|values| values.get(index).copied())
-                                    .filter(|value| !value.is_empty())
-                                    .unwrap_or(raw)
-                            })
-                            .collect()
-                    },
-                )
-            };
-            let values = contract
-                .properties()
-                .iter()
-                .zip(&raws)
-                .map(|(property, raw)| {
-                    let mut value = utility_value(property, raw)?.into_owned();
-                    // `-bg-linear-45` reverses a bare numeric angle, as in Tailwind.
-                    if contract.utility().starts_with('-')
-                        && *property == "background-gradient-direction"
-                        && raw.bytes().all(|byte| byte.is_ascii_digit())
-                    {
-                        value.insert(0, '-');
-                    }
-                    Some(value)
-                })
-                .collect::<Option<Vec<_>>>()
-                .filter(|values| values.len() == contract.properties().len())
-                .ok_or_else(|| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        token.body_span(),
-                        None,
-                        body.clone(),
-                        "compound utility requires one bounded value",
-                    )
-                })?;
-            let expected_properties = contract
-                .properties()
-                .iter()
-                .map(|property| {
-                    self.catalog
-                        .get_by_name(crate::STYLE_CORE_NAMESPACE, property)
-                        .map(StyleCatalogEntry::id)
-                })
-                .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    compile_error(
-                        StyleValueCompileErrorKind::UnknownProperty,
-                        token.body_span(),
-                        None,
-                        body.clone(),
-                        "compound utility property is absent from the style catalog",
-                    )
-                })?;
-            let mut compound = DeclarationBuffer::new(contract.properties().len());
-            for (property, value) in expected_properties.iter().copied().zip(&values) {
-                let entry = self.entry(token, property)?;
-                let value = self.parse_value(entry, value, token.body_span())?;
-                compound
-                    .push(entry.id(), value, token, budget)
-                    .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
-            }
-            if compound.values.len() != expected_properties.len()
-                || compound
-                    .values
-                    .iter()
-                    .map(CompiledStyleDeclaration::property)
-                    .ne(expected_properties.iter().copied())
-            {
-                return Err(compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    token.body_span(),
-                    None,
-                    body,
-                    "compound utility emitted properties outside its catalog contract",
-                ));
-            }
-            declarations
-                .extend(compound, budget)
-                .map_err(|error| budget_error(&error, token.span(), None))?;
             return Ok(());
         }
         if expand_compounds && body == "truncate" {
             self.validate_variants(token, alias_origin_span)?;
-            for (name, raw) in [
-                ("overflow", "clip"),
-                ("overflow-x", "clip"),
-                ("overflow-y", "clip"),
-                ("text-overflow", "ellipsis"),
-            ] {
-                let entry = self
-                    .catalog
-                    .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
-                    .ok_or_else(|| {
-                        compile_error(
-                            StyleValueCompileErrorKind::UnknownProperty,
-                            token.body_span(),
-                            None,
-                            name,
-                            "truncate target is absent from the style catalog",
-                        )
-                    })?;
-                self.push_compiled_declaration(entry, raw, token, declarations, budget)?;
-            }
-            return Ok(());
+            return self.compile_truncate(token, declarations, budget);
         }
 
         let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
@@ -580,6 +374,235 @@ impl<'a> StyleValueCompiler<'a> {
             declarations,
             budget,
         )?;
+        Ok(())
+    }
+
+    fn compile_resolved_property(
+        &mut self,
+        token: &UtilityToken,
+        resolved: &ResolvedStyleUtility,
+        body: &str,
+        expand_compounds: bool,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<(), StyleValueCompileError> {
+        let property = resolved.property.ok_or_else(|| {
+            compile_error(
+                StyleValueCompileErrorKind::InvalidValue,
+                token.body_span(),
+                None,
+                body,
+                "custom utility property mapping is missing",
+            )
+        })?;
+        let value = resolved.value.as_deref().ok_or_else(|| {
+            compile_error(
+                StyleValueCompileErrorKind::InvalidValue,
+                token.body_span(),
+                Some(property),
+                body,
+                "custom utility value is missing",
+            )
+        })?;
+        self.push_property_declarations(
+            token,
+            property,
+            value,
+            expand_compounds,
+            declarations,
+            budget,
+        )
+    }
+
+    fn reject_unsupported_utility(
+        &self,
+        token: &UtilityToken,
+        body: &str,
+    ) -> Result<(), StyleValueCompileError> {
+        if let Some(property) = unsupported_utility_property(body) {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::UnsupportedProperty,
+                token.body_span(),
+                None,
+                property,
+                "utility has no retained terminal-cell semantics",
+            ));
+        }
+        if !self.catalog.utility_contracts().iter().any(|contract| contract.utility() == body)
+            && let Some(property) = super::rich::unsupported_rich_utility(body)
+        {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::UnsupportedProperty,
+                token.body_span(),
+                None,
+                property,
+                "utility has no drawable rich paint semantics",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Compile a `[property:value]` utility; `false` means the body is not one.
+    fn compile_arbitrary_property(
+        &mut self,
+        token: &UtilityToken,
+        body: &str,
+        expand_compounds: bool,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<bool, StyleValueCompileError> {
+        if body.starts_with('[')
+            && body.ends_with(']')
+            && let Some((property, value)) = split_property_pair(&body[1..body.len() - 1])
+        {
+            if property == "visibility" {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    token.body_span(),
+                    None,
+                    property,
+                    "visibility has no retained terminal-cell semantics",
+                ));
+            }
+            if let Some(entry) = self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property) {
+                self.push_property_declarations(
+                    token,
+                    entry.id(),
+                    value,
+                    expand_compounds,
+                    declarations,
+                    budget,
+                )?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Compile a multi-property catalog utility; `false` means no contract matches.
+    fn compile_compound_utility(
+        &mut self,
+        token: &UtilityToken,
+        body: &str,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<bool, StyleValueCompileError> {
+        let mut compound_contract = None;
+        for contract in self.catalog.utility_contracts().iter().copied() {
+            if contract.properties().len() <= 1 {
+                continue;
+            }
+            if contract.utility() == body {
+                compound_contract = Some(contract);
+                break;
+            }
+            if compound_contract.is_none()
+                && utility_pattern_value(contract.utility(), body).is_some()
+            {
+                compound_contract = Some(contract);
+            }
+        }
+        let Some(contract) = compound_contract else {
+            return Ok(false);
+        };
+        let raws = compound_raw_values(contract, body);
+        let values = contract
+            .properties()
+            .iter()
+            .zip(&raws)
+            .map(|(property, raw)| {
+                let mut value = utility_value(property, raw)?.into_owned();
+                // `-bg-linear-45` reverses a bare numeric angle, as in Tailwind.
+                if contract.utility().starts_with('-')
+                    && *property == "background-gradient-direction"
+                    && raw.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    value.insert(0, '-');
+                }
+                Some(value)
+            })
+            .collect::<Option<Vec<_>>>()
+            .filter(|values| values.len() == contract.properties().len())
+            .ok_or_else(|| {
+                compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    token.body_span(),
+                    None,
+                    body,
+                    "compound utility requires one bounded value",
+                )
+            })?;
+        let expected_properties = contract
+            .properties()
+            .iter()
+            .map(|property| {
+                self.catalog
+                    .get_by_name(crate::STYLE_CORE_NAMESPACE, property)
+                    .map(StyleCatalogEntry::id)
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                compile_error(
+                    StyleValueCompileErrorKind::UnknownProperty,
+                    token.body_span(),
+                    None,
+                    body,
+                    "compound utility property is absent from the style catalog",
+                )
+            })?;
+        let mut compound = DeclarationBuffer::new(contract.properties().len());
+        for (property, value) in expected_properties.iter().copied().zip(&values) {
+            let entry = self.entry(token, property)?;
+            let value = self.parse_value(entry, value, token.body_span())?;
+            compound
+                .push(entry.id(), value, token, budget)
+                .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
+        }
+        if compound.values.len() != expected_properties.len()
+            || compound
+                .values
+                .iter()
+                .map(CompiledStyleDeclaration::property)
+                .ne(expected_properties.iter().copied())
+        {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::InvalidValue,
+                token.body_span(),
+                None,
+                body,
+                "compound utility emitted properties outside its catalog contract",
+            ));
+        }
+        declarations
+            .extend(compound, budget)
+            .map_err(|error| budget_error(&error, token.span(), None))?;
+        Ok(true)
+    }
+
+    fn compile_truncate(
+        &mut self,
+        token: &UtilityToken,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<(), StyleValueCompileError> {
+        for (name, raw) in [
+            ("overflow", "clip"),
+            ("overflow-x", "clip"),
+            ("overflow-y", "clip"),
+            ("text-overflow", "ellipsis"),
+        ] {
+            let entry =
+                self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name).ok_or_else(|| {
+                    compile_error(
+                        StyleValueCompileErrorKind::UnknownProperty,
+                        token.body_span(),
+                        None,
+                        name,
+                        "truncate target is absent from the style catalog",
+                    )
+                })?;
+            self.push_compiled_declaration(entry, raw, token, declarations, budget)?;
+        }
         Ok(())
     }
 
@@ -630,6 +653,49 @@ impl<'a> StyleValueCompiler<'a> {
             .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
         Ok(())
     }
+}
+
+fn compound_raw_values(contract: crate::StyleUtilityContract, body: &str) -> Vec<&str> {
+    let exact = contract.utility() == body;
+    if exact && contract.values().len() == contract.properties().len() {
+        contract.values().to_vec()
+    } else if exact {
+        contract
+            .values()
+            .first()
+            .map_or_else(Vec::new, |raw| vec![*raw; contract.properties().len()])
+    } else {
+        // The captured value feeds every property whose contract value is
+        // empty; a non-empty contract value is a fixed companion value.
+        let fixed =
+            (contract.values().len() == contract.properties().len()).then(|| contract.values());
+        utility_pattern_value(contract.utility(), body).map_or_else(Vec::new, |(_, raw)| {
+            (0..contract.properties().len())
+                .map(|index| {
+                    fixed
+                        .and_then(|values| values.get(index).copied())
+                        .filter(|value| !value.is_empty())
+                        .unwrap_or(raw)
+                })
+                .collect()
+        })
+    }
+}
+
+fn parse_alias_child(
+    token: &UtilityToken,
+    child: &UtilityToken,
+) -> Result<UtilityToken, StyleValueCompileError> {
+    let source = prefixed_source(token, child);
+    crate::parse_utility_token(&source).map_err(|error| {
+        compile_error(
+            StyleValueCompileErrorKind::Tokenizer,
+            token.body_span(),
+            None,
+            source.clone(),
+            error.to_string(),
+        )
+    })
 }
 
 /// Compile one token with a fresh slot table.

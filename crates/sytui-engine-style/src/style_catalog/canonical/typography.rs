@@ -3,11 +3,12 @@ use super::super::{
     StylePropertyFamily, StyleValue, push_enum, push_fixed_point, push_integer,
 };
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The canonical typography family keeps its closed property rows ordered."
-)]
 pub(super) fn add(builder: &mut CatalogBuilder) {
+    add_font_rows(builder);
+    add_text_rows(builder);
+}
+
+fn add_font_rows(builder: &mut CatalogBuilder) {
     // Authored typography: weight is the CSS 100-900 scale and size is an
     // integral multiple of the terminal cell. Cells degrade weight >= 600 to
     // bold, italic to SGR italic, and render family and size at 1x.
@@ -65,6 +66,9 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::Inherited,
         StyleFallbackCategory::Cell,
     );
+}
+
+fn add_text_rows(builder: &mut CatalogBuilder) {
     push_enum(
         builder,
         "text-wrap",
