@@ -80,9 +80,6 @@ const BROWSER_ONLY_MASK = "mask-type applies to SVG <mask> elements, which termi
 // without effect, so no cell can ever show them; they leave the C3 denominator.
 const CELL_NO_OP = (property: string): string =>
   `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
-// D-31: icon fill, form-control accent and caret colours are verified with the C5 components.
-const COMPONENT_DEPENDENT = (property: string): string =>
-  `D-31 component-dependent: ${property} is verified with the components that use it.`;
 // D-32: effects with no cell representation leave the cell matrix; the Kitty route probes them.
 const ROUTE_LIMITED = (property: string): string =>
   `D-32 cell route-limited: ${property} has no cell representation.`;
@@ -96,9 +93,6 @@ const excluded: Readonly<Record<string, string>> = {
   "font-mono": CELL_NO_OP("font-family"),
   "tracking-wide": CELL_NO_OP("letter-spacing"),
   "leading-tight": CELL_NO_OP("line-height"),
-  "fill-current": COMPONENT_DEPENDENT("fill"),
-  "accent-pink-500": COMPONENT_DEPENDENT("accent-color"),
-  "caret-blue-500": COMPONENT_DEPENDENT("caret-color"),
   "blur-sm": ROUTE_LIMITED("filter: blur()"),
   "backdrop-blur-md": ROUTE_LIMITED("backdrop-filter"),
   "text-shadow-sm": ROUTE_LIMITED("text-shadow"),
@@ -106,8 +100,6 @@ const excluded: Readonly<Record<string, string>> = {
   isolate: ROUTE_LIMITED("isolation (only affects blending)"),
   "bg-[url(/x.png)]": ROUTE_LIMITED("background-image: url() (images)"),
   "[mask-type:luminance]": BROWSER_ONLY_MASK,
-  // Hit testing is not visible in a frame; test/native-input-hit-authority.test.ts verifies it.
-  "pointer-events-none": COMPONENT_DEPENDENT("pointer-events (hit testing)"),
 };
 
 // The limitation (docs/limitations.md) behind a row that is not `works`. The development warning
@@ -157,7 +149,8 @@ export const limitIds: Readonly<Record<string, string>> = {
   "tracking-wide": TEXT_STYLE,
   "fill-current": COLOUR,
   "accent-pink-500": COLOUR,
-  "caret-blue-500": COLOUR,
+  "caret-blue-500": "SYTUI_LIMIT_DESIGN_CARET_COLOR",
+  "transition-discrete": "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
 };
 
 /** Why the Kitty probe leaves a row out: only a row no terminal has stays out. */

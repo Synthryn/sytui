@@ -1,7 +1,7 @@
 // One fixture per eligible inventory row. A recipe says how to build a scene that can actually
 // observe the utility (what the candidate lands on, what contrasting control to compare with,
 // how a variant's condition is switched on) and in which evidence channel the effect shows.
-import { createElement as h, type ReactElement } from "react";
+import { createElement as h, useState, type ReactElement } from "react";
 import type { RenderOptions, RenderResult } from "../../../src/testing.ts";
 import type { inventory } from "./inventory.ts";
 
@@ -264,6 +264,29 @@ const ACTS: Readonly<Record<string, NonNullable<Variant["act"]>>> = {
   "active:scale-95": press,
 };
 
+/** A press on `overlay` lands on it, or on the element below when the overlay is not hit. */
+function PressTarget(props: { readonly overlay: string }): ReactElement {
+  const [pressed, setPressed] = useState("none");
+  return h(
+    "view",
+    { className: "relative w-[160px] h-[64px]" },
+    h(
+      "view",
+      { key: "below", onPress: () => setPressed("below"), className: "w-[160px] h-[64px]" },
+      h("text", null, `pressed:${pressed}`),
+    ),
+    h("view", {
+      key: "overlay",
+      onPress: () => setPressed("overlay"),
+      className: `absolute top-0 left-0 w-[160px] h-[64px] ${props.overlay}`,
+    }),
+  );
+}
+const click: NonNullable<Variant["act"]> = async (mounted) => {
+  await mounted.user.pointer({ column: 1, row: 1, action: "down" });
+  await mounted.user.pointer({ column: 1, row: 1, action: "up" });
+};
+
 /** Scenes that need more than a probe with three children. */
 const standardOf = (probe: string, extra: Partial<Standard> = {}): Scene =>
   standard({ probe, ...extra });
@@ -347,6 +370,11 @@ function custom(row: Row): { scene: Scene; control?: string } | null {
             ),
           ),
         control: "relative",
+      };
+    case "pointer-events-none":
+      return {
+        scene: (classes) => h(PressTarget, { overlay: classes }),
+        control: "pointer-events-auto",
       };
     case "fill-current":
       return {
@@ -476,9 +504,11 @@ export function recipe(row: Row): Recipe {
   const channelFixed: Channel | undefined =
     row.className === "z-10" || /^(?:fill|accent|caret)-/u.test(name)
       ? "paint"
-      : row.className === "sticky" || name.startsWith("overflow-")
+      : row.className === "pointer-events-none"
         ? "text"
-        : undefined;
+        : row.className === "sticky" || name.startsWith("overflow-")
+          ? "text"
+          : undefined;
   const variantEvidence: Channel = isVariant
     ? /(?:hidden|block|flex|grid|p-|mt-|border$)/u.test(name) &&
       !/(?:opacity|bg-|text-|outline|ring)/u.test(name)
@@ -515,6 +545,7 @@ export function recipe(row: Row): Recipe {
   // `sticky` needs the scrolled state; it is static otherwise.
   if (row.className === "sticky") variant = { act: scrolled };
   if (row.className === "pointer-coarse:p-4") variant = { activeOnly: true };
+  if (row.className === "pointer-events-none") variant = { activeOnly: true, act: click };
   const inner = scene;
   return {
     channel,

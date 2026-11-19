@@ -37,8 +37,8 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 147 works, 8 approximate, 1 partial, 17 no effect, 16 rejected, 18 not probed, 2 n/a.
-- Kitty route: 161 works, 4 approximate, 2 partial, 8 no effect, 26 rejected, 6 not probed, 2 n/a.
+- Cell route: 148 works, 8 approximate, 1 partial, 21 no effect, 16 rejected, 13 not probed, 2 n/a.
+- Kitty route: 163 works, 4 approximate, 2 partial, 11 no effect, 26 rejected, 1 not probed, 2 n/a.
 
 ## Spacing
 
@@ -162,9 +162,9 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `bg-(--accent)` | works | works |  |  |
 | `bg-transparent` | works | works |  |  |
 | `text-current` | works | works |  |  |
-| `fill-current` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | fill is verified with the components that use it. |
-| `accent-pink-500` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | accent-color is verified with the components that use it. |
-| `caret-blue-500` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | caret-color is verified with the components that use it. |
+| `fill-current` | no effect | no effect | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` |  |
+| `accent-pink-500` | no effect | no effect | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` |  |
+| `caret-blue-500` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CARET_COLOR` |  |
 
 ## Borders/radius
 
@@ -246,7 +246,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `delay-100` | works | works |  |  |
 | `ease-in-out` | works | works |  |  |
 | `ease-[cubic-bezier(0.4,0,0.2,1)]` | works | works |  |  |
-| `transition-discrete` | not probed | not probed | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Transforms are not executed on this route yet. |
+| `transition-discrete` | no effect | no effect | ENGINE `SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR` |  |
 | `starting:opacity-0` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_MOTION_STARTING` |  |
 
 ## Animations
@@ -257,7 +257,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `animate-pulse` | works | works |  |  |
 | `animate-bounce` | works | works |  |  |
 | `animate-ping` | works | works |  |  |
-| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Transforms are not executed on this route yet. |
+| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` | The probe scene defines no keyframes for a custom animation name. |
 
 ## State variants
 
@@ -337,7 +337,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `snap-x` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `snap-mandatory` | no effect | no effect | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `select-none` | no effect | no effect | DESIGN `SYTUI_LIMIT_DESIGN_WEB_HINT` |  |
-| `pointer-events-none` | not probed | not probed | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` | pointer-events (hit testing) is verified with the components that use it. |
+| `pointer-events-none` | works | works |  |  |
 | `list-disc` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `decoration-2` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TEXT_DECORATION` |  |
 | `supports-[display:grid]:flex` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` |  |

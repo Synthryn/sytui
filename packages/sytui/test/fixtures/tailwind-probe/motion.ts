@@ -87,6 +87,16 @@ const plays =
     assert.equal(new Set(samples).size > 1, expectPlaying, `animation plays: ${expectPlaying}`);
   };
 
+/** `transition-discrete` lets a discrete property (border style) switch midway, not at once. */
+const discreteTransition: Verifier = async (take) => {
+  const classes = "border border-dashed hover:border-solid transition-all duration-200 ease-linear";
+  const steps = [100, 200];
+  const plain = await timeline(classes, steps, { hover: true }, take);
+  const discrete = await timeline(`${classes} transition-discrete`, steps, { hover: true }, take);
+  assert.notEqual(discrete[1], plain[1], "a discrete change differs midway from the instant one");
+  assert.equal(discrete[2], plain[2], "both settle on the same frame");
+};
+
 /** `motion-reduce:transition-none`: a transition runs normally and is skipped under reduced motion. */
 const reducedTransition: Verifier = async (take) => {
   const classes = `${HOVER_COLOR} transition-colors duration-200 ease-linear motion-reduce:transition-none`;
@@ -126,6 +136,7 @@ export const motionVerifiers: Readonly<Record<string, Verifier>> = {
   "animate-pulse": plays("animate-pulse"),
   "animate-ping": plays("animate-ping"),
   "animate-bounce": plays("animate-bounce"),
+  "transition-discrete": discreteTransition,
   "motion-reduce:transition-none": reducedTransition,
   "motion-safe:animate-spin": async (take) => {
     await plays("motion-safe:animate-spin", { reducedMotion: false })(take);

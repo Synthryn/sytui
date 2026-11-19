@@ -20,15 +20,20 @@ const MEASURED = ["works", "approximate", "partial", "no effect", "rejected"];
 function excludedState(reason) {
   const note = reason.replace(/^D-\d+ [^:]+: /u, "");
   if (/cell (?:no-op|route-limited)/u.test(reason)) return ["no effect", note];
-  if (/component-dependent|^Motion /u.test(reason)) return [NOT_PROBED, note];
   return ["n/a", note];
 }
+
+/** Why a row the route does not execute yet is not probed. */
+const deferredNote = (className) =>
+  className.startsWith("animate-[")
+    ? "The probe scene defines no keyframes for a custom animation name."
+    : "Transforms are not executed on this route yet.";
 
 /** A measured `works` that the fidelity table says a route only approximates is `approximate`. */
 function routeState(className, exclusion, verdicts, approximation) {
   if (exclusion !== null) return excludedState(exclusion);
   const verdict = verdicts[className];
-  if (verdict === "deferred") return [NOT_PROBED, "Transforms are not executed on this route yet."];
+  if (verdict === "deferred") return [NOT_PROBED, deferredNote(className)];
   if (!MEASURED.includes(verdict)) {
     throw new Error(`no recorded verdict for ${className}: record the probe baseline again`);
   }

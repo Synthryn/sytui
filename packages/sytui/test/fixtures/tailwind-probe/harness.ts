@@ -101,6 +101,8 @@ const C8_ROWS: Readonly<Record<string, true>> = {
 const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
   (row.category in C8_FAMILIES || row.className in C8_ROWS) && !(row.className in motionVerifiers);
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
+// OSC 12 sets the terminal's cursor colour, OSC 112 resets it: the caret colour is only written there.
+const CURSOR_COLOR = new RegExp(`${String.fromCharCode(27)}\\](?:12;#[0-9a-f]{6}|112)`, "gu");
 const DEFAULT_SIZE: readonly [number, number] = [80, 24];
 
 /** The cell route: a headless native session whose admitted cell frame is read back. */
@@ -142,9 +144,11 @@ function cellRoute(): Route {
       })
       .join("");
     const geometry = frame.spans.map((span) => [span.text, span.column, span.row, span.width]);
-    const sgr = [...new Set(takeOutput().match(SGR) ?? [])];
+    const output = takeOutput();
+    const sgr = [...new Set(output.match(SGR) ?? [])];
+    const caret = output.match(CURSOR_COLOR)?.at(-1) ?? null;
     return {
-      shape: JSON.stringify([frame.columns, partition, geometry]),
+      shape: JSON.stringify([frame.columns, partition, geometry, caret]),
       sgr,
       summary: {
         text,

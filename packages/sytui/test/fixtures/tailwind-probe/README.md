@@ -11,11 +11,15 @@ The "Other families" category after them (T-58) adds the families the audit did 
 other row, so a class the engine accepts without effect shows as `no effect` and a refused one as
 `rejected`. `fidelity.ts` grades the twenty most used classes as `exact` or `approximate`.
 
+Rows with an effect outside the cell grid are measured through structured output: `pointer-events-none`
+presses an overlay on top of a pressable element and compares which of the two handled the press
+(`recipes.ts`, `PressTarget`); `caret-*` compares the OSC 12 cursor colour the frame writes
+(`harness.ts` and `kitty-terminal.mjs` add it to the evidence); `transition-discrete` samples a
+border-style change over time like the other motion rows.
+
 ## Exclusions (frozen before any measurement, rationale in `inventory.ts`)
 
 - `print:hidden`: browser-only (no print-document rendering context in a terminal).
-- `pointer-events-none`: hit testing leaves no mark in a frame; `test/native-input-hit-authority.test.ts`
-  verifies it.
 - D-30 cell no-ops, accepted without effect so no cell can show them: `text-sm`, `text-xl`,
   `text-[length:var(--size)]`, `**:text-sm` (font-size), `font-mono` (font-family),
   `tracking-wide` (letter-spacing), `leading-tight` (line-height).
@@ -77,8 +81,7 @@ like a Kitty terminal, so the application draws on the pixel route. Evidence is 
 would show: the cell grid with its attributes and every placed image with a digest of its pixels.
 The verification steps are the cell route's, with three differences:
 
-- the cell-route no-ops and route-limited rows are probed; rows no terminal has and
-  component-dependent rows stay out;
+- the cell-route no-ops and route-limited rows are probed; rows no terminal has stay out;
 - transitions and animations run on wall time, so `kitty-motion.ts` polls the terminal until a
   condition holds (deadline polling, no fixed sleeps) and asserts only what wall time cannot
   falsify: a transition spans more frames than the instant change and ends on its frame, `delay-*`

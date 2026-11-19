@@ -35,6 +35,8 @@ const TOKEN = new RegExp(
   "gu",
 );
 
+const CURSOR_COLOR = new RegExp(`${ESC}\\](?:12;#[0-9a-f]{6}|112)`, "gu");
+
 const ATTRIBUTES = new Map([
   [1, { bold: true }],
   [2, { dim: true }],
@@ -197,9 +199,11 @@ function evidenceOf(text, size) {
   if (cells.unmodelled.length > 0)
     throw new Error(`cell model: unmodelled ${cells.unmodelled.join(", ")}`);
   const images = placedImages(text);
+  // OSC 12 sets the cursor colour and OSC 112 resets it: the last one is the colour the caret has.
+  const caret = text.match(CURSOR_COLOR)?.at(-1) ?? null;
   const visible = cells.rows.map((line) => line.trimEnd());
   return {
-    shape: JSON.stringify([size.columns, cells.rows, cells.styles, images]),
+    shape: JSON.stringify([size.columns, cells.rows, cells.styles, images, caret]),
     summary: {
       text: visible.join("\n").trimEnd(),
       styleGroups: new Set(cells.styles.flat().map(([, style]) => style)).size,

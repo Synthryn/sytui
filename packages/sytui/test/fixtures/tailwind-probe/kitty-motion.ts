@@ -151,6 +151,22 @@ const plays =
     });
   };
 
+/** `transition-discrete` holds a discrete change (border style) back until midway through. */
+const discreteTransition: KittyMotionVerifier = async (context) => {
+  const change = "border border-dashed hover:border-solid";
+  const control = await instant(context, change);
+  const run = await hovered(
+    context,
+    `${change} transition-all duration-200 ease-linear transition-discrete`,
+    null,
+    control.final,
+  );
+  assert.ok(
+    run.began >= 100 - TIMER_SLACK_MS,
+    `the discrete change began after ${String(run.began)} ms, not before 100`,
+  );
+};
+
 /** `motion-reduce:transition-none`: runs normally, and is instant under reduced motion. */
 const reducedTransition: KittyMotionVerifier = async (context) => {
   const classes = `${HOVER_COLOR} transition-colors duration-200 ease-linear motion-reduce:transition-none`;
@@ -179,6 +195,7 @@ export const kittyMotionVerifiers: Readonly<Record<string, KittyMotionVerifier>>
   "animate-pulse": plays("animate-pulse", null, true),
   "animate-ping": plays("animate-ping", null, true),
   "animate-bounce": plays("animate-bounce", null, true),
+  "transition-discrete": discreteTransition,
   "motion-reduce:transition-none": reducedTransition,
   "motion-safe:animate-spin": async (context) => {
     await plays("motion-safe:animate-spin", { reducedMotion: false }, true)(context);
