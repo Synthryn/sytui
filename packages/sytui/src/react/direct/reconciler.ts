@@ -31,6 +31,15 @@ const createReconciler = requireCommonJs("react-reconciler") as typeof ReactReco
 const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } = requireCommonJs(
   "react-reconciler/constants.js",
 ) as typeof ReconcilerConstants;
+/**
+ * Every `createReconciler` call chains its own transition hook onto this shared slot and never
+ * unlinks it, so each reconciler (and the root its host config closes over) would live as long as
+ * the process. A root restores the slot when it is released last-in-first-out.
+ */
+const reactSharedInternals = Reflect.get(
+  requireCommonJs("react") as object,
+  "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE",
+) as { S: unknown };
 
 type Props = Readonly<Record<string, unknown>>;
 type DirectHostConfig = ReactReconciler.HostConfig<
@@ -119,6 +128,8 @@ export interface DirectRoot extends DirectCommitSource {
   flushSync(action: () => void): void;
   /** Unmounts the React tree, emitting its removals. `dispose` is the terminal path. */
   unmount(): void;
+  /** Detaches the reconciler from React's shared transition hook once the root is done; the root renders nothing after. */
+  release(): void;
   /** Sets the text of an uncontrolled `input` (no `value` prop) after a host edit; a controlled input ignores it. */
   setInputValue(instance: DirectInstance, value: string): void;
   /** Publishes the caret of a host-edited `input` as the native `input*` properties and asks for the frame that shows it. */
@@ -311,12 +322,14 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
+  const outerTransitionHook = reactSharedInternals.S;
   const reconciler = createReconciler(
     createHostConfig(sink, gate, deferred, () => {
       if (!sink.pending) return;
       for (const listener of listeners) listener();
     }),
   );
+  const ownTransitionHook = reactSharedInternals.S;
   const candidate: unknown = reconciler.createContainer(
     sink.root,
     ConcurrentRoot,
@@ -403,6 +416,10 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     take() {
       settle();
       return sink.take();
+    },
+    release(): void {
+      if (reactSharedInternals.S === ownTransitionHook)
+        reactSharedInternals.S = outerTransitionHook;
     },
     dispose() {
       listeners.clear();

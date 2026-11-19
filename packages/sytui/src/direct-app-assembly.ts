@@ -330,6 +330,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     try {
       root.unmount();
     } finally {
+      root.release();
       env.dispose();
     }
   };
