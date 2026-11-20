@@ -153,6 +153,8 @@ export function createReleaseEnvironment(
       GIT_CONFIG_VALUE_1: "",
       HOME: homeDirectory,
       USERPROFILE: homeDirectory,
+      // Test helpers run Python; bytecode beside them would dirty the source the gate keeps clean.
+      PYTHONDONTWRITEBYTECODE: "1",
       LC_ALL: "C",
       LANG: "C",
       TZ: "UTC",
