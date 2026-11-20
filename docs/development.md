@@ -23,7 +23,7 @@ the change, then run `pnpm run check` before opening a change for review.
 
 Root commands live in [`package.json`](../package.json); this map groups common
 routes rather than duplicating the manifest. The scripts behind them are grouped
-by role under [`scripts/`](../scripts/README.md):
+by role under `scripts/` (see [Repository scripts](development/scripts.md)):
 
 - `pnpm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
   runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
