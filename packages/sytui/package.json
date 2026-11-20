@@ -20,11 +20,6 @@
     "native-artifacts.json",
     "native-provenance-schema.json",
     "README.md",
-    "docs/api.md",
-    "docs/product-guide.md",
-    "docs/migration-guide.md",
-    "docs/quickstart.md",
-    "STABILITY.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES"
   ],

@@ -1,4 +1,4 @@
-# Built by `pnpm run docs:build`, which stages docs/ and packages/sytui/docs/ into dist/docs-site/docs.
+# Built by `pnpm run docs:build`, which stages docs/ into dist/docs-site/docs.
 [project]
 site_name = "SyTUI"
 site_description = "Web-style terminal applications with React, Tailwind and a Rust engine."
@@ -104,6 +104,7 @@ nav = [
   { "Reference" = [
     { "Environment variables" = "reference/environment.md" },
     { "Error codes" = "reference/error-codes.md" },
+    { "Stability" = "reference/stability.md" },
   ] },
   { "Development" = [
     { "Development" = "development.md" },

@@ -60,12 +60,6 @@ const LEGAL_ASSETS = Object.freeze([
     canonicalPath: join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"),
   }),
 ]);
-const DOCUMENTATION_ASSETS = Object.freeze([
-  "docs/api.md",
-  "docs/migration-guide.md",
-  "docs/quickstart.md",
-  "STABILITY.md",
-]);
 const REACT_TYPE_PACKAGE_NAME = "@types/react";
 
 function readManifest(directory) {
@@ -342,13 +336,6 @@ export function assertPackedArchive(
     ...nativeFiles,
   ]) {
     if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
-  }
-  if (DOCUMENTATION_ASSETS.some((documentation) => sourceManifest.files.includes(documentation))) {
-    for (const documentation of DOCUMENTATION_ASSETS) {
-      if (!files.has(`package/${documentation}`)) {
-        throw new Error(`packed ${name} is missing documentation ${documentation}`);
-      }
-    }
   }
   if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
     throw new Error(`packed ${name} includes source files`);

@@ -116,10 +116,7 @@ void test("parses one destination and rejects extra options", () => {
 });
 
 void test("documents the bootstrap command instead of the manual archive loop", () => {
-  const document = readFileSync(
-    join(import.meta.dirname, "../../packages/sytui/docs/quickstart.md"),
-    "utf8",
-  );
+  const document = readFileSync(join(import.meta.dirname, "../../docs/getting-started.md"), "utf8");
   assert.match(document, /pnpm run bootstrap \.\/hello-sytui/u);
   assert.match(document, /pnpm run bootstrap \.\/my-terminal-app/u);
   assert.doesNotMatch(document, /for package in/u);

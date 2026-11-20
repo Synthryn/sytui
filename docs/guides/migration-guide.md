@@ -7,8 +7,8 @@ replace one view and one interaction path at a time.
 This guide is the complete migration path for the current supported contract.
 The package set is private incubation software: every package is `0.0.0` and
 is consumed from local packed archives rather than a registry. Start with the
-[quickstart](./quickstart.md), then use the [API guide](./api.md) and the
-[support matrix](../STABILITY.md) for the detailed contracts.
+[getting started](../getting-started.md), then use the [API guide](api.md) and the
+[support matrix](../reference/stability.md) for the detailed contracts.
 
 ## The target boundary
 
@@ -109,7 +109,7 @@ For a non-interactive pipe, `TERM=dumb`, or a route without proved optional
 capabilities, SyTUI deliberately uses a control-free degraded profile. That is
 a supported fallback, not an interactive PTY promise. Keep labels and state
 visible so an application remains useful in the plain profile. Read the
-[route matrix](../STABILITY.md#terminal-route-matrix) before depending on
+[route matrix](../reference/stability.md#terminal-route-matrix) before depending on
 mouse, bracketed paste, hyperlinks, graphics, or emulator-specific controls.
 
 The packed checks are the reproducible installation proof:

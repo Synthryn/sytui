@@ -55,7 +55,7 @@ qualification optional. The complete native catalog retains Windows, ARM and
 musl implementations without claiming that every cell is shipped or qualified.
 WSL2 is the intended Windows development route, not a Windows integration claim.
 The per-platform and per-terminal evidence (built, tested, receipt) is in
-[Platforms](../../docs/platforms.md).
+[Platforms](../platforms.md).
 Release readiness requires named current-source native and installed-consumer
 receipts for the selected target; historical route evidence does not qualify a
 new artifact cohort.

@@ -333,7 +333,7 @@ class DevRunner {
   }
 }
 
-/** Runs the app, rebuilds on source changes and restarts it; see `packages/sytui/docs/quickstart.md`. */
+/** Runs the app, rebuilds on source changes and restarts it; see the getting-started page of the documentation site. */
 export function runDev(options: SytuiDevOptions): SytuiDevSession {
   const runner = new DevRunner(options);
   runner.begin();

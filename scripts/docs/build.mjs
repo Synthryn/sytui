@@ -12,19 +12,9 @@ import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const STAGE = "dist/docs-site/docs";
 
-/** Repo-relative source of each page that is not `docs/<name>` itself, keyed by site path. */
-const PACKAGE_PAGES = Object.freeze({
-  "getting-started.md": "packages/sytui/docs/quickstart.md",
-  "guides/product-guide.md": "packages/sytui/docs/product-guide.md",
-  "guides/api.md": "packages/sytui/docs/api.md",
-  "guides/migration-guide.md": "packages/sytui/docs/migration-guide.md",
-});
-
-/** Site path of each repo-relative Markdown source. */
+/** Site path of each repo-relative Markdown source: `docs/<path>` stages as `<path>`. */
 export function siteMap(docsFiles) {
-  const map = new Map(docsFiles.map((name) => [`docs/${name}`, name]));
-  for (const [site, source] of Object.entries(PACKAGE_PAGES)) map.set(source, site);
-  return map;
+  return new Map(docsFiles.map((name) => [`docs/${name}`, name]));
 }
 
 const LINK = /(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/gu;
@@ -99,7 +89,9 @@ export function brokenLinks(pages) {
 }
 
 function listDocs() {
-  return readdirSync(join(ROOT, "docs")).filter((name) => name.endsWith(".md"));
+  return readdirSync(join(ROOT, "docs"), { recursive: true }).filter((name) =>
+    name.endsWith(".md"),
+  );
 }
 
 async function stagePages() {

@@ -155,10 +155,10 @@ In development (`NODE_ENV` is not `production`) a class Tailwind compiles to not
 the `group` and `peer` markers, is logged once per element and token as `SYTUI_STYLE_UNKNOWN_CLASS`
 (visible with `SYTUI_LOG=warn`), naming the token and the element. Production neither warns nor
 throws for it. A class a route cannot honour (`float-right`, `blur-sm`, `text-[5vw]`) is logged the
-same way with a `SYTUI_LIMIT_*` id and its cause; [Limitations](../../../docs/limitations.md)
+same way with a `SYTUI_LIMIT_*` id and its cause; [Limitations](limitations.md)
 explains each id.
 
-[Tailwind support](../../../docs/tailwind-support.md) lists, utility by utility and for each route (cells
+[Tailwind support](tailwind-support.md) lists, utility by utility and for each route (cells
 and Kitty pixels), what works, what has no effect and what is rejected.
 
 ## Components
@@ -252,11 +252,11 @@ Motion runs on the native clock, which only moves when you call
 
 ## Next steps
 
-- Migrating an existing app? Follow the [migration guide](./migration-guide.md).
-- Read [the public API guide](./api.md) for lifecycle, source, and component usage.
-- Read the package [support matrix](../STABILITY.md) before relying on a terminal route.
-- To change SyTUI itself, see [development](../../../docs/development.md) and
-  [architecture](../../../docs/architecture.md).
+- Migrating an existing app? Follow the [migration guide](guides/migration-guide.md).
+- Read [the public API guide](guides/api.md) for lifecycle, source, and component usage.
+- Read the [support matrix](reference/stability.md) before relying on a terminal route.
+- To change SyTUI itself, see [development](development.md) and
+  [architecture](architecture.md).
 
 ## Packaging layout
 

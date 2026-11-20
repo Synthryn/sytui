@@ -22,5 +22,5 @@ per route.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
 - [Advanced options](guides/api.md#advanced-options): route knobs, SSH session hosting and
   custom surfaces. Getting started never needs them.
-- The showcase is the live component documentation: from a checkout, `pnpm run showcase`.
+- The showcase is the live demo of every component: from a checkout, `pnpm run showcase`.
 - [Development](development.md), [architecture](architecture.md), [release](release.md).

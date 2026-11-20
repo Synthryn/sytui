@@ -19,9 +19,9 @@ void test("extractFence returns the first block of a language after the heading"
   assert.throws(() => extractFence(markdown, "## Here\n", "json"), /no json block/u);
 });
 
-void test("the quickstart sample still splits into an importable App and its run entry", () => {
+void test("the getting-started sample still splits into an importable App and its run entry", () => {
   const main = extractFence(
-    readFileSync(join(ROOT, "packages/sytui/docs/quickstart.md"), "utf8"),
+    readFileSync(join(ROOT, "docs/getting-started.md"), "utf8"),
     "## A first app\n",
     "tsx",
   );

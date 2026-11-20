@@ -11,10 +11,10 @@ const SKIP_MARKER = "<!-- docs-example: skip -->";
 
 export const DOCUMENTS = Object.freeze([
   "packages/sytui/README.md",
-  "packages/sytui/docs/api.md",
-  "packages/sytui/docs/migration-guide.md",
-  "packages/sytui/docs/product-guide.md",
-  "packages/sytui/docs/quickstart.md",
+  "docs/getting-started.md",
+  "docs/guides/api.md",
+  "docs/guides/migration-guide.md",
+  "docs/guides/product-guide.md",
 ]);
 
 /** The `ts`/`tsx` fenced blocks of one Markdown source, with the line each starts on. */

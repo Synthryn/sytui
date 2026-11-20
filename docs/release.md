@@ -27,7 +27,7 @@ node packages/sytui/scripts/native-provenance.mjs --verify-cell linux-x64-gnu
 ```
 
 Only `linux-x64-gnu` is produced by CI. Other platforms build from a checkout
-(see `packages/sytui/docs/quickstart.md`).
+(see `docs/getting-started.md`).
 
 ## Publish
 

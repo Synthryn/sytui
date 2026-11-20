@@ -635,20 +635,6 @@ test("preserves release metadata in the packed manifest without publishing it", 
     assert.equal(packedManifest.private, true);
     assert.equal(packedManifest.version, "0.0.0");
     assert.deepEqual(packedManifest.engines, sourceManifest.engines);
-    assert.equal(sourceManifest.files.includes("STABILITY.md"), true);
-    assert.equal(packedFiles.includes("package/STABILITY.md"), true);
-    for (const documentation of [
-      "docs/api.md",
-      "docs/product-guide.md",
-      "docs/migration-guide.md",
-      "docs/quickstart.md",
-    ]) {
-      assert.equal(
-        packedFiles.includes(`package/${documentation}`),
-        true,
-        `packed package must include ${documentation}`,
-      );
-    }
     assert.equal(
       packedFiles.includes("package/release-metadata.json"),
       false,

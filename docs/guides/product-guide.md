@@ -2,10 +2,10 @@
 
 This guide covers the shipped components and the product seams that are useful
 in an application. Application code imports from `sytui`; test code imports
-`render` from `sytui/testing`. The [API guide](./api.md) documents the facade
-and the [stability matrix](../STABILITY.md) defines the current incubation
+`render` from `sytui/testing`. The [API guide](api.md) documents the facade
+and the [stability matrix](../reference/stability.md) defines the current incubation
 boundary. Set the project's JSX options once as shown in the
-[facade README](../README.md); these examples need no per-file runtime comments.
+[package README](../../packages/sytui/README.md); these examples need no per-file runtime comments.
 
 The showcase (`pnpm run showcase` from a checkout) is the per-component
 reference: every component has a page with live demos, props, keyboard map and
@@ -256,7 +256,7 @@ await run(
 Set `loading` or `error` on an `Image` to show its pending and failed states.
 GIF, WebP and payloads above the wire limit are refused with a clear error, and
 a source that fails to decode degrades to the same fallback. Force a backend
-(an [advanced option](./api.md#route-and-rendering-knobs); `auto` is right for most apps)
+(an [advanced option](api.md#route-and-rendering-knobs); `auto` is right for most apps)
 with the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`) in
 `sytui.config.ts` or `run`'s options; `auto` detects the terminal. A `Chart`
 (`label`, `points` or `series`, `width`) is one plot: pixels on a graphics
@@ -319,7 +319,7 @@ checked, disabled, expanded and selected states, their relationships and
 live-region policy. Every interactive surface needs a stable accessible name
 (`aria-label`, or a `Label` child) and a route reachable by keyboard and by
 pointer where pointer input is supported. The
-[closed accessibility schema](../../../spec/sytui/schemas/accessibility.schema.json)
+[closed accessibility schema](../../spec/sytui/schemas/accessibility.schema.json)
 defines the wire fields and limits.
 
 For an element that has no component, HTML tags accept `aria-label` and a `role`:

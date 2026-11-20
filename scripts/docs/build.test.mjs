@@ -4,17 +4,17 @@ import { brokenLinks, rewriteLinks, siteMap, slug } from "./build.mjs";
 import { checkErrorCodes, loadErrorCodes, scanErrorCodes } from "./error-codes.mjs";
 import { loadNotes, scanEnvironment } from "./reference.mjs";
 
-const map = siteMap(["architecture.md", "development.md"]);
+const map = siteMap(["architecture.md", "development.md", "getting-started.md", "guides/api.md"]);
 
 void test("links between sources become site-relative; links out of the site become text", () => {
   const text =
-    "[a](../../../docs/development.md#set-up) [p](../package.json) [x](https://x.dev)\n```\n[k](../k.md)\n```";
+    "[a](development.md#set-up) [p](../package.json) [x](https://x.dev)\n```\n[k](../k.md)\n```";
   assert.equal(
-    rewriteLinks(text, "packages/sytui/docs/quickstart.md", map),
+    rewriteLinks(text, "docs/getting-started.md", map),
     "[a](development.md#set-up) p [x](https://x.dev)\n```\n[k](../k.md)\n```",
   );
   assert.equal(
-    rewriteLinks("[g](./quickstart.md)", "packages/sytui/docs/api.md", map),
+    rewriteLinks("[g](../getting-started.md)", "docs/guides/api.md", map),
     "[g](../getting-started.md)",
   );
 });

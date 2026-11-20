@@ -128,7 +128,7 @@ behaviour: `Button`, `Menu`, `Dialog` and the rest are built from these tags.
 `sytui` exports React Aria-shaped components: `Button`, `ToggleButton`,
 `TextField`, `TextArea`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`,
 `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more (see the
-[product guide](./product-guide.md)). Each has default classes built on the
+[product guide](product-guide.md)). Each has default classes built on the
 theme tokens below, which are always declared, so a component is styled with no
 configuration; a string `className` replaces the defaults of that part. State
 is exposed as `data-*` attributes and render props, and input arrives through
@@ -514,7 +514,7 @@ passes the element and the theme to `run`. The generated test uses `render` and
 `user` from `sytui/testing` and exercises role/name queries, keyboard and
 pointer routes, and 120x24/80x24/40x18/20x18 resizes. A `sytui.config.ts`
 documents the project settings (see Configuration). Use the archive installation
-procedure in the [quickstart](./quickstart.md) for a runnable app while the
+procedure in the [getting started](../getting-started.md) page for a runnable app while the
 package is private.
 
 ## Advanced options
@@ -547,17 +547,17 @@ SyTUI chooses between the Kitty (pixel) route and the cell route by itself, from
 answers, and a web-style app never needs to pick one. These settings override that choice or turn
 on diagnostics; keep them out of application code unless you are debugging a terminal.
 
-| Knob                       | Where                                       | What it does                                                                                                                                                        |
-| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `renderer`                 | `run()` option, `sytui.config.ts`           | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                           |
-| `SYTUI_RENDERER`           | environment                                 | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                |
-| `SYTUI_GRAPHICS=kitty`     | environment                                 | Declares that the terminal behind tmux shows Kitty graphics; see [tmux](./quickstart.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
-| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`       | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                              |
-| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment              | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                       |
-| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render` | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../../../docs/limitations.md).                                            |
-| `scrollFeel`               | `sytui/testing` `render` and `run` options  | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.        |
+| Knob                       | Where                                       | What it does                                                                                                                                                              |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderer`                 | `run()` option, `sytui.config.ts`           | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                 |
+| `SYTUI_RENDERER`           | environment                                 | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                      |
+| `SYTUI_GRAPHICS=kitty`     | environment                                 | Declares that the terminal behind tmux shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
+| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`       | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                    |
+| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment              | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                             |
+| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render` | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../limitations.md).                                                             |
+| `scrollFeel`               | `sytui/testing` `render` and `run` options  | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.              |
 
-Every environment variable is listed in the [environment reference](../../../docs/reference/environment.md).
+Every environment variable is listed in the [environment reference](../reference/environment.md).
 
 `SytuiResourceProfile` contains the terminal budgets enforced by this facade:
 `outputBytes`, `terminalOperations` and `writeBoundaries`. Runtime, extension

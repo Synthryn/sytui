@@ -206,13 +206,9 @@ export function checkConsumer(archives) {
         `${natives.map(({ name }) => name).join(", ") || "none packed"}`,
     );
   }
-  const gettingStarted = readFileSync(join(ROOT, "packages/sytui/docs/quickstart.md"), "utf8");
+  const gettingStarted = readFileSync(join(ROOT, "docs/getting-started.md"), "utf8");
   const main = extractFence(gettingStarted, "## A first app\n", "tsx");
-  const readmeTest = extractFence(
-    readFileSync(join(ROOT, "packages/sytui/README.md"), "utf8"),
-    "## Testing\n",
-    "tsx",
-  );
+  const readmeTest = extractFence(gettingStarted, "## Test your app\n", "tsx");
   const project = mkdtempSync(join(tmpdir(), "sytui-clean-consumer-"));
   let succeeded = false;
   try {

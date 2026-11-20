@@ -34,7 +34,7 @@ by role under [`scripts/`](../scripts/README.md):
   workspace lint set, pedantic included, with warnings denied. No list exempts a test from
   the tiers: fix a timing-sensitive test with an injected clock or deadline polling on observable
   output instead of quarantining it.
-- `pnpm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
+- `pnpm run docs:build` stages `docs/` into `dist/docs-site`, checks every
   relative link and heading anchor, and runs `zensical build --strict` (install Zensical with
   `uv tool install zensical`). `pnpm run docs:reference:check` verifies that the environment-variable
   and error-code references match the source (`pnpm run docs:reference:write` regenerates

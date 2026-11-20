@@ -13,10 +13,9 @@ yarn add react sytui
 bun add react sytui
 ```
 
-Alpha builds come from the private Forgejo registry; the
-[getting started](./docs/quickstart.md) page covers the `.npmrc` setup and the
-supported platforms. In `tsconfig.json`, set `"jsx": "react-jsx"` and
-`"jsxImportSource": "sytui"`.
+Alpha builds come from the private Forgejo registry (`.npmrc` setup and supported
+platforms are on the getting-started page). In `tsconfig.json`, set
+`"jsx": "react-jsx"` and `"jsxImportSource": "sytui"`.
 
 ## Example
 
@@ -28,10 +27,5 @@ await run(<span className="font-bold text-primary">hello</span>).waitUntilExit()
 
 ## Documentation
 
-- [Getting started](./docs/quickstart.md): install, a first app, tests.
-- [Product guide](./docs/product-guide.md): components, forms, overlays, diagnostics and profiling.
-- [API guide](./docs/api.md): lifecycle, Tailwind styling, themes, configuration, testing, starter generator.
-- [Migration guide](./docs/migration-guide.md): moving an existing terminal UI, runtime and artifact support.
-- [Stability and handoff matrix](./STABILITY.md)
-
-The full site builds from a checkout with `pnpm run docs:build`.
+Documentation lives in `docs/` in the repository and builds into a site with
+`pnpm run docs:build`.
