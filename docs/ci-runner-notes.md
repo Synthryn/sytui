@@ -14,10 +14,10 @@ The runtime setup teardown test allows its bounded child Vitest and Python
 processes to finish within their combined 60-second and 30-second deadlines.
 
 Forgejo's runner guest has 18 GiB RAM and two capacity-one runners, with an
-8 GiB per-job ceiling. The `check` and `light` containers request 4096 MiB with
+8 GiB per-job ceiling. The `check`, `light` and private release validation containers request 4096 MiB with
 `--memory=4096m --memory-swap=4096m`: TypeScript checking peaks near 2.3 GiB and
 was killed under the former 2176 MiB and 1536 MiB limits. The blocking ASan job requests 6144 MiB: its profile builds at
-`opt-level = 1`, which peaks near 5 GiB, while `opt-level = 0` test binaries need more than 8 GiB to link. Private release validation retains 2176 MiB; other jobs
+`opt-level = 1`, which peaks near 5 GiB, while `opt-level = 0` test binaries need more than 8 GiB to link. Native artifact builds retain 2176 MiB; other jobs
 retain 1536 MiB, so the check OOM does not justify raising every job. Equal memory and memory-swap values disable
 container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
 
