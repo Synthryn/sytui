@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { isRecord } from "../runtime/guards.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";
 
 /**
@@ -21,7 +22,8 @@ export function nativeTrustRoot(
     manifestPath = realpathSync(createRequire(resolveFrom).resolve(`${name}/package.json`));
   } catch (error: unknown) {
     // An uninstalled package (or one without a package.json export) means workspace development.
-    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    // Bun throws a ResolveMessage here, which is not an Error instance.
+    const code = isRecord(error) ? error.code : undefined;
     if (
       code === "MODULE_NOT_FOUND" ||
       code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
