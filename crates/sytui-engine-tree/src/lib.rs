@@ -21,12 +21,10 @@ use sytui_engine_core::{
     vector_bytes,
 };
 use sytui_engine_css::style_css;
-#[cfg(test)]
-use sytui_engine_frame::*;
 use sytui_engine_frame::{
-    AnsiColor, AnsiColorDepth, AnsiStyleTable, COMPACT_STYLE_MARKER, CommittedFrame, CompactColor,
-    CompositeClip, CompositeFrame, Fade, FrameDiagnostics, FramePaintSnapshot, FramePhase,
-    FramePhaseTrace, FramePipelineError, FramePipelineOptions, FrameProducerInspection,
+    AnsiColor, AnsiColorDepth, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CommittedFrame,
+    CompactColor, CompositeClip, CompositeFrame, Fade, FrameDiagnostics, FramePaintSnapshot,
+    FramePhase, FramePhaseTrace, FramePipelineError, FramePipelineOptions, FrameProducerInspection,
     FrameWarning, HitRegion, HitTestIndex, HitTestResult, MAX_SCREEN_MEMORY_BYTES, PaintSurface,
     RasterCanvas, RasterClipShape, RenderCache, RenderCacheKey, RenderCacheStats, Veil,
     VisualLayer, clip_mask, compact_color, compact_palette_style, compact_reverse_style,
@@ -61,11 +59,11 @@ use sytui_engine_layout::{
     LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
     LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
-    LayoutWorkStats, MAX_FOCUS_DEPTH, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_NODES, MappingBase,
-    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollCommand, ScrollFeel, ScrollRevealMove,
-    ScrollRowRequest, geometry_eligible, paint_text, validate_owners, validate_placement,
-    validate_target,
+    LayoutWorkStats, LineMeasure, MAX_FOCUS_DEPTH, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_NODES,
+    MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollCommand, ScrollFeel,
+    ScrollRevealMove, ScrollRowRequest, TextMeasure, geometry_eligible, paint_text,
+    validate_owners, validate_placement, validate_target,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -109,11 +107,11 @@ use sytui_engine_style_runtime::{
 };
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
-    ImageDecodeError, ImageDecodeLimits, MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_UNICODE_INPUT_BYTES,
-    ShapeError, ShapedText, SourceMapRange, TextAlign, TextCell, TextCursor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
-    UnicodeClusterKind, UnicodeProfile, decode_image, default_unicode_profile, rasterize,
-    segment_utf8, try_segment_utf8, validate_unicode_profile,
+    ImageDecodeError, ImageDecodeLimits, MAX_LINE_COLUMNS, MAX_TEXT_CELLS, MAX_TEXT_ROWS,
+    MAX_UNICODE_INPUT_BYTES, ShapeError, ShapedText, SourceMapRange, TextAlign, TextCell,
+    TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
+    TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image, default_unicode_profile,
+    rasterize, segment_utf8, try_segment_utf8, validate_unicode_profile,
 };
 
 pub use modal_focus::{

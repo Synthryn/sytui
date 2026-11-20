@@ -381,6 +381,8 @@ fn page_under_scrim(background: bool) -> Engine {
         Mutation::CreateView { handle: scrim, parent: root },
         label(page, &"X".repeat(usize::from(COLUMNS) * usize::from(ROWS))),
         style(page, "foreground", text(PAGE_TEXT)),
+        // Cell text: the page text stays in the cells under the scrim.
+        style(page, "fontFamily", text("mono")),
         style(scrim, "background", text("#00000080")),
         Mutation::Append { parent: root, child: page },
         Mutation::Append { parent: root, child: scrim },

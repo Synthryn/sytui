@@ -44,4 +44,6 @@ pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::RasterCacheStats;
 pub(crate) use rasterize::RasterResources;
 pub(crate) use stacking::box_levels;
-pub(crate) use text::{TextFonts, TextRaster, font_request};
+pub(crate) use text::{
+    LineStyle, ProportionalText, TextFonts, TextRaster, approximates_colors, font_request,
+};

@@ -11,7 +11,7 @@ use sytui_protocol::PropertyValue;
 use crate::{CompositeFrame, EngineError, EngineState, GraphicsFramePlan, NodeKind};
 use crate::{FramePipelineError, FramePipelineOptions, FrameWarning};
 pub(crate) use cell_text::{
-    CellSidecar, build_cell_sidecar, text_frame_for_node, text_run_for_node,
+    CellSidecar, build_cell_sidecar, has_source_text, text_frame_for_node, text_run_for_node,
 };
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
@@ -42,6 +42,7 @@ pub(crate) fn build_composite(
     layer: CellLayer<'_>,
     cell_paint: &crate::PaintIR,
     sidecar: Option<CellSidecar>,
+    proportional: Option<&crate::retained_render::ProportionalText>,
 ) -> Result<CompositeFrame, FramePipelineError> {
     let _span = crate::Span::start(crate::Stage::CellBackend);
     if options.columns == 0 {
@@ -67,7 +68,7 @@ pub(crate) fn build_composite(
     // The graphics layer lays out the same text when it draws promoted text.
     let mut sidecar = match sidecar {
         Some(sidecar) => sidecar,
-        None => cell_text::build_cell_sidecar(state, options, &layout)?,
+        None => cell_text::build_cell_sidecar(state, options, &layout, proportional)?,
     };
     let empty_interiors = std::collections::BTreeMap::new();
     let interiors = match layer {

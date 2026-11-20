@@ -1,0 +1,195 @@
+//! Cell geometry of proportional text.
+//!
+//! A frame laid out one cell per grapheme is the source of truth for source
+//! maps, selection and cursor offsets. [`TextFrame::proportional`] re-seats
+//! those graphemes on the cells their shaped advances cover, so hit testing,
+//! selection, copy and the cursor follow the glyphs a raster surface draws.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use sytui_engine_core::SaturatingFrom;
+
+use super::TextAlign;
+use super::model::{CellGrid, CellSpan, TextFrame};
+use super::validation::{TextRunError, validate_dimensions};
+
+/// Shapes one row's text and gives the position in cells of each byte offset; see
+/// [`TextFrame::proportional`].
+type Positions<'a> = &'a mut dyn FnMut(&str, &[usize]) -> Option<Vec<f32>>;
+
+impl TextFrame {
+    /// Re-seat every row's graphemes by their shaped positions.
+    ///
+    /// `positions(text, offsets)` shapes one row's `text` on a single line and returns, in
+    /// cells from the line start, the position of each byte offset in `offsets` (ascending,
+    /// the first 0 and the last `text.len()`). `None`, or positions that run backwards (a
+    /// reordered line), keep the row's cells as they were.
+    ///
+    /// A grapheme owns the cells from where its start rounds to up to where the next one's does;
+    /// graphemes that start in the same cell share one span, so every cell of a row belongs to
+    /// exactly one span. A row wider than
+    /// `columns` is scaled down to fit, as the glyphs are drawn. `row_scale` stretches rows
+    /// that are several cells tall.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the new frame exceeds the cell bounds.
+    pub fn proportional(
+        &self,
+        columns: usize,
+        row_scale: usize,
+        alignment: TextAlign,
+        positions: Positions<'_>,
+    ) -> Result<Self, TextRunError> {
+        let row_scale = row_scale.max(1);
+        let rows = self.rows.saturating_mul(row_scale);
+        validate_dimensions(columns, rows)?;
+        let mut by_row: Vec<Vec<&CellSpan>> = vec![Vec::new(); self.rows];
+        for span in self.spans.iter() {
+            by_row[span.row].push(span);
+        }
+        let mut spans = Vec::with_capacity(self.spans.len());
+        let mut cursor = self.cursor;
+        for (row, row_spans) in by_row.iter_mut().enumerate() {
+            row_spans.sort_by_key(|span| span.column);
+            let placed = Row::new(row_spans, columns, positions);
+            let offset = placed
+                .as_ref()
+                .map_or(0, |placed| alignment_offset(alignment, columns, placed.total));
+            if let Some(placed) = placed {
+                placed.append(row_spans, row * row_scale, offset, &mut spans);
+                if let Some(location) = cursor.filter(|cursor| cursor.row == row) {
+                    let column = placed.cursor_column(row_spans, location.column) + offset;
+                    cursor = Some(location.translated(row * row_scale, column.min(columns - 1)));
+                }
+            } else {
+                for span in row_spans.iter().filter(|span| span.column < columns) {
+                    let mut moved = (*span).clone();
+                    moved.row = row * row_scale;
+                    moved.width = moved.width.min(columns - moved.column);
+                    spans.push(moved);
+                }
+                if let Some(location) = cursor.filter(|cursor| cursor.row == row) {
+                    cursor = Some(
+                        location.translated(row * row_scale, location.column.min(columns - 1)),
+                    );
+                }
+            }
+        }
+        let mut grid = CellGrid::new(columns, rows)?;
+        for span in &spans {
+            grid.write_span(span)?;
+        }
+        Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
+    }
+}
+
+fn alignment_offset(alignment: TextAlign, columns: usize, total: usize) -> usize {
+    let free = columns.saturating_sub(total);
+    match alignment {
+        TextAlign::Start => 0,
+        TextAlign::Center => free / 2,
+        TextAlign::End => free,
+    }
+}
+
+/// One row's graphemes grouped onto cells.
+struct Row {
+    /// Cells the row covers.
+    total: usize,
+    /// First cell of each group and the spans it holds.
+    groups: Vec<(usize, Range<usize>)>,
+    /// Position of every span boundary, in cells.
+    positions: Vec<f32>,
+}
+
+impl Row {
+    fn new(spans: &[&CellSpan], columns: usize, positions: Positions<'_>) -> Option<Self> {
+        if spans.is_empty() {
+            return None;
+        }
+        let mut text = String::new();
+        let mut offsets = Vec::with_capacity(spans.len() + 1);
+        offsets.push(0);
+        for span in spans {
+            text.push_str(&span.text);
+            offsets.push(text.len());
+        }
+        let mut positions = positions(&text, &offsets)?;
+        if positions.len() != spans.len() + 1 || positions.windows(2).any(|pair| pair[1] < pair[0])
+        {
+            return None;
+        }
+        let end = positions.last().copied().unwrap_or(0.0);
+        let columns_f = f32::saturating_from(columns);
+        let scale = if end > columns_f { columns_f / end } else { 1.0 };
+        for position in &mut positions {
+            *position *= scale;
+        }
+        // A hair of slack keeps an exact multiple of a cell from rounding up a whole cell.
+        let mut total =
+            usize::saturating_from(f64::from(end * scale - 1e-3).ceil().max(1.0)).min(columns);
+        let mut groups: Vec<(usize, Range<usize>)> = Vec::new();
+        for (index, span) in spans.iter().enumerate() {
+            let cell = rounded(positions[index]).min(total - 1);
+            let Some((start, members)) = groups.last_mut() else {
+                groups.push((0, index..index + 1));
+                continue;
+            };
+            if cell <= *start && joins(spans[members.start], span) {
+                members.end = index + 1;
+                continue;
+            }
+            let next = cell.max(*start + 1);
+            if next >= columns {
+                members.end = index + 1;
+            } else {
+                groups.push((next, index..index + 1));
+            }
+        }
+        if let Some((last, _)) = groups.last() {
+            total = total.max(last + 1);
+        }
+        Some(Self { total, groups, positions })
+    }
+
+    fn append(&self, spans: &[&CellSpan], row: usize, offset: usize, out: &mut Vec<CellSpan>) {
+        for (index, (start, members)) in self.groups.iter().enumerate() {
+            let end = self.groups.get(index + 1).map_or(self.total, |next| next.0);
+            let held = &spans[members.clone()];
+            let mut merged = held[0].clone();
+            merged.row = row;
+            merged.column = start + offset;
+            merged.width = end - start;
+            if let Some(last) = held.last() {
+                merged.source_end = last.source_end;
+                merged.source_utf16_end = last.source_utf16_end;
+            }
+            if held.len() > 1 {
+                merged.text = held.iter().map(|span| &*span.text).collect::<String>().into();
+                merged.selected = held.iter().any(|span| span.selected);
+                merged.cursor = held.iter().any(|span| span.cursor);
+            }
+            out.push(merged);
+        }
+    }
+
+    /// The cell a cursor placed on the unit column `column` of `spans` belongs on.
+    fn cursor_column(&self, spans: &[&CellSpan], column: usize) -> usize {
+        let boundary = spans.iter().position(|span| span.column >= column).unwrap_or(spans.len());
+        rounded(self.positions[boundary])
+    }
+}
+
+/// The cell a position in cells rounds to.
+fn rounded(position: f32) -> usize {
+    usize::saturating_from(f64::from(position + 0.5).floor())
+}
+
+fn joins(first: &CellSpan, next: &CellSpan) -> bool {
+    first.style == next.style
+        && first.selectable == next.selectable
+        && first.source_tracked == next.source_tracked
+        && first.source_owner == next.source_owner
+}

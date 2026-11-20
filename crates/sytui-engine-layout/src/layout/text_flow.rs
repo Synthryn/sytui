@@ -6,12 +6,14 @@
 
 use std::borrow::Cow;
 
+use sytui_engine_core::SaturatingFrom;
+
 use crate::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
 use crate::{UnicodeProfile, default_unicode_profile, segment_utf8};
 
 use super::style::{
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
-    LayoutWordBreak,
+    LayoutWordBreak, TextMeasure,
 };
 
 fn profile() -> UnicodeProfile {
@@ -24,6 +26,40 @@ pub(crate) fn cells(text: &str) -> usize {
         return text.len();
     }
     segment_utf8(text.as_bytes(), profile()).clusters().iter().map(|cluster| cluster.width).sum()
+}
+
+/// Width of `text` on one line, in cells: a column per grapheme, or the shaped advance of
+/// proportional text.
+fn advance(text: &str, measure: Option<&TextMeasure>) -> f32 {
+    measure.map_or_else(|| f32::saturating_from(cells(text)), |measure| measure.0.advance(text))
+}
+
+/// Whole cells `text` takes on one line; a hair of slack keeps an exact multiple of a cell
+/// from rounding up a whole extra cell.
+fn width(text: &str, measure: Option<&TextMeasure>) -> usize {
+    match measure {
+        None => cells(text),
+        Some(_) if text.is_empty() => 0,
+        Some(measure) => {
+            usize::saturating_from(f64::from(measure.0.advance(text) - 1e-3).ceil().max(1.0))
+        }
+    }
+}
+
+/// The longest prefix of `line`, cut at a grapheme boundary, that takes at most `columns` cells.
+fn fitting_prefix(line: &str, columns: usize, measure: Option<&TextMeasure>) -> usize {
+    let Some(measure) = measure else {
+        return hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), profile())
+            .map_or(0, |head| head.len());
+    };
+    let ends: Vec<usize> = segment_utf8(line.as_bytes(), profile())
+        .clusters()
+        .iter()
+        .map(|cluster| cluster.source_end)
+        .collect();
+    // Widths grow with the prefix, so the widest prefix that fits is a binary search.
+    let count = ends.partition_point(|end| width(&line[..*end], Some(measure)) <= columns);
+    count.checked_sub(1).map_or(0, |index| ends[index])
 }
 
 fn wraps(policy: &LayoutTextPolicy) -> bool {
@@ -62,17 +98,17 @@ fn logical_lines(text: &str, white_space: LayoutWhiteSpace) -> Vec<String> {
 }
 
 /// Cut `line` into pieces of at most `columns` cells at any grapheme boundary.
-fn chunk_cells(line: &str, columns: usize) -> Vec<String> {
+fn chunk_cells(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
     let mut rest = line;
     let mut out = Vec::new();
     while !rest.is_empty() {
-        let mut head = hard_bound(rest, columns, profile()).unwrap_or_default();
-        if head.is_empty() {
+        let mut head = fitting_prefix(rest, columns, measure);
+        if head == 0 {
             // A glyph wider than the box still advances one cluster.
-            head = rest.chars().next().map_or_default(String::from);
+            head = rest.chars().next().map_or(0, char::len_utf8);
         }
-        rest = &rest[head.len()..];
-        out.push(head);
+        out.push(rest[..head].to_owned());
+        rest = &rest[head..];
     }
     if out.is_empty() {
         out.push(String::new());
@@ -81,41 +117,63 @@ fn chunk_cells(line: &str, columns: usize) -> Vec<String> {
 }
 
 /// Greedy whitespace wrapping where an over-long word overflows its own line.
-fn words_overflow(line: &str, columns: usize) -> Vec<String> {
+fn words_overflow(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
+    let mut used = 0.0_f32;
     for word in line.split_inclusive(' ') {
         let trimmed = word.trim_end_matches(' ');
-        if !current.is_empty() && cells(&current) + cells(trimmed) > columns {
+        let trimmed_advance = advance(trimmed, measure);
+        if !current.is_empty() && used + trimmed_advance > f32::saturating_from(columns) + 1e-3 {
             lines.push(current.trim_end_matches(' ').to_owned());
             current = String::new();
+            used = 0.0;
         }
         current.push_str(word);
+        used += advance(word, measure);
     }
     lines.push(current.trim_end_matches(' ').to_owned());
     lines
 }
 
-fn wrap_line(line: &str, columns: usize, policy: &LayoutTextPolicy) -> Vec<String> {
-    if cells(line) <= columns {
+fn wrap_line(
+    line: &str,
+    columns: usize,
+    policy: &LayoutTextPolicy,
+    measure: Option<&TextMeasure>,
+) -> Vec<String> {
+    if width(line, measure) <= columns {
         return vec![line.to_owned()];
     }
     if policy.word_break == LayoutWordBreak::BreakAll
         || policy.overflow_wrap == LayoutOverflowWrap::Anywhere
     {
-        return chunk_cells(line, columns);
+        return chunk_cells(line, columns, measure);
     }
     if policy.overflow_wrap == LayoutOverflowWrap::Normal {
-        return words_overflow(line, columns);
+        return words_overflow(line, columns, measure);
+    }
+    if measure.is_some() {
+        // A word wider than the box breaks only once nothing else fits.
+        return words_overflow(line, columns, measure)
+            .into_iter()
+            .flat_map(|word_line| {
+                if width(&word_line, measure) > columns {
+                    chunk_cells(&word_line, columns, measure)
+                } else {
+                    vec![word_line]
+                }
+            })
+            .collect();
     }
     match wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), profile()) {
         Ok(lines) => lines.into_iter().map(|wrapped| wrapped.text).collect(),
-        Err(_) => chunk_cells(line, columns),
+        Err(_) => chunk_cells(line, columns, measure),
     }
 }
 
-fn longest_word(text: &str) -> usize {
-    text.split_whitespace().map(cells).max().unwrap_or(0)
+fn longest_word(text: &str, measure: Option<&TextMeasure>) -> usize {
+    text.split_whitespace().map(|word| width(word, measure)).max().unwrap_or(0)
 }
 
 /// `text` after `text-transform`; borrowed when the policy leaves it unchanged.
@@ -145,50 +203,66 @@ fn transformed<'a>(text: &'a str, policy: &LayoutTextPolicy) -> Cow<'a, str> {
 /// Unclipped display lines when `columns` are available. `columns == 0` asks
 /// for the min-content layout (every break opportunity taken).
 #[must_use]
-pub(crate) fn flow_lines(text: &str, policy: &LayoutTextPolicy, columns: usize) -> Vec<String> {
+pub(crate) fn flow_lines(
+    text: &str,
+    policy: &LayoutTextPolicy,
+    columns: usize,
+    measure: Option<&TextMeasure>,
+) -> Vec<String> {
     let text = transformed(text, policy);
     let text = text.as_ref();
     let logical = logical_lines(text, policy.white_space);
     if !wraps(policy) {
         return logical;
     }
-    let columns = if columns == 0 { longest_word(text).max(1) } else { columns };
+    let columns = if columns == 0 { longest_word(text, measure).max(1) } else { columns };
     let mut lines = Vec::new();
     for line in &logical {
-        lines.extend(wrap_line(line, columns, policy));
+        lines.extend(wrap_line(line, columns, policy, measure));
     }
     lines
 }
 
 /// Measured `(width, height)` in cells; `line-clamp` bounds the height.
 #[must_use]
-pub(crate) fn measure(text: &str, policy: &LayoutTextPolicy, columns: usize) -> (usize, usize) {
-    let lines = flow_lines(text, policy, columns);
-    let width = lines.iter().map(|line| cells(line)).max().unwrap_or(0);
+pub(crate) fn measure(
+    text: &str,
+    policy: &LayoutTextPolicy,
+    columns: usize,
+    measure: Option<&TextMeasure>,
+) -> (usize, usize) {
+    let lines = flow_lines(text, policy, columns, measure);
+    let width = lines.iter().map(|line| width(line, measure)).max().unwrap_or(0);
     let height = policy
         .line_clamp
         .map_or(lines.len(), |clamp| lines.len().min(usize::try_from(clamp).unwrap_or(usize::MAX)));
     (width, height)
 }
 
-fn clip(line: &str, columns: usize) -> String {
-    if cells(line) <= columns {
+fn clip(line: &str, columns: usize, measure: Option<&TextMeasure>) -> String {
+    if width(line, measure) <= columns {
         return line.to_owned();
     }
-    hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), profile()).unwrap_or_default()
+    line[..fitting_prefix(line, columns, measure)].to_owned()
 }
 
 /// Cut `line` to `columns` cells and end it with `marker`; `force` appends the
 /// marker even when the line already fits (a clamped line with hidden rows below).
-fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
-    if !force && cells(line) <= columns {
+fn ellipsize(
+    line: &str,
+    columns: usize,
+    marker: &str,
+    force: bool,
+    measure: Option<&TextMeasure>,
+) -> String {
+    if !force && width(line, measure) <= columns {
         return line.to_owned();
     }
-    let marker_width = cells(marker);
+    let marker_width = width(marker, measure);
     if marker_width > columns {
-        return clip(line, columns);
+        return clip(line, columns, measure);
     }
-    let prefix = clip(line.trim_end(), columns - marker_width);
+    let prefix = clip(line.trim_end(), columns - marker_width, measure);
     format!("{prefix}{marker}")
 }
 
@@ -196,11 +270,18 @@ fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
 ///
 /// It is `flow_lines` clipped to `columns`, with
 /// `truncate` and `line-clamp` ellipses. Joined by `\n`, every row fits, and the
-/// row count equals the height `measure` reports.
+/// row count equals the height `measure` reports. `measure` is the width of
+/// proportional text; `None` counts a column per grapheme.
 #[must_use]
-pub fn paint_text(text: &str, policy: &LayoutTextPolicy, columns: usize, ascii: bool) -> String {
-    let marker = if ascii { "..." } else { "…" };
-    let mut lines = flow_lines(text, policy, columns);
+pub fn paint_text(
+    text: &str,
+    policy: &LayoutTextPolicy,
+    columns: usize,
+    ascii: bool,
+    text_measure: Option<&TextMeasure>,
+) -> String {
+    let marker = if ascii { "..." } else { "\u{2026}" };
+    let mut lines = flow_lines(text, policy, columns, text_measure);
     let clamp = policy.line_clamp.map(|rows| usize::try_from(rows).unwrap_or(usize::MAX));
     let hidden_rows = clamp.is_some_and(|rows| lines.len() > rows);
     if let Some(rows) = clamp {
@@ -213,9 +294,9 @@ pub fn paint_text(text: &str, policy: &LayoutTextPolicy, columns: usize, ascii: 
         .map(|(index, line)| {
             let is_last = index == last;
             if policy.truncate || (clamp.is_some() && is_last) {
-                ellipsize(line, columns, marker, hidden_rows && is_last)
+                ellipsize(line, columns, marker, hidden_rows && is_last, text_measure)
             } else {
-                clip(line, columns)
+                clip(line, columns, text_measure)
             }
         })
         .collect::<Vec<_>>()

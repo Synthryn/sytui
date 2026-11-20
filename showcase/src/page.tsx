@@ -90,7 +90,7 @@ function Rich({ text, className = PROSE }: { text: string; className?: string })
             part === "" ? null : part.length > 1 && part.startsWith("`") && part.endsWith("`") ? (
               <span
                 key={at}
-                className="whitespace-pre bg-secondary text-secondary-foreground rounded-md px-1"
+                className="font-mono whitespace-pre bg-secondary text-secondary-foreground rounded-md px-1"
               >
                 {part.slice(1, -1)}
               </span>
@@ -132,10 +132,10 @@ function Code({ source }: { source: string }): ReactElement {
       {rows.map((tokens, row) => (
         <div key={row} className="flex flex-row">
           {tokens.length === 0 ? (
-            <span> </span>
+            <span className="font-mono"> </span>
           ) : (
             tokens.map((token, at) => (
-              <span key={at} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
+              <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
                 {token.text}
               </span>
             ))

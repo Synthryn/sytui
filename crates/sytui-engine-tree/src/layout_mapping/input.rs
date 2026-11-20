@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{NodeId, PropertyValue};
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::node::{NodeKind, RetainedNode};
@@ -118,13 +119,13 @@ impl LayoutMapper {
         measurements: &BTreeMap<NodeId, LayoutSize>,
         context: MappingContext,
         node_count: &mut usize,
-        prior: Option<(&MappingReuse, &[Arc<LayoutNode>], bool)>,
-    ) -> Result<Vec<Arc<LayoutNode>>, LayoutMappingError> {
+        prior: Option<(&MappingReuse, &[Rc<LayoutNode>], bool)>,
+    ) -> Result<Vec<Rc<LayoutNode>>, LayoutMappingError> {
         let mut children = Vec::with_capacity(ids.len());
         for (index, id) in ids.iter().enumerate() {
             let previous = prior.and_then(|(reuse, siblings, same_context)| {
                 let generation = state.nodes.get(id)?.handle.generation().get();
-                let matches = |sibling: &&Arc<LayoutNode>| {
+                let matches = |sibling: &&Rc<LayoutNode>| {
                     sibling.id == id.get() && sibling.generation == generation
                 };
                 let sibling = siblings
@@ -153,13 +154,13 @@ impl LayoutMapper {
         context: MappingContext,
         node_count: &mut usize,
         previous: Option<PriorMapping<'_>>,
-    ) -> Result<Arc<LayoutNode>, LayoutMappingError> {
+    ) -> Result<Rc<LayoutNode>, LayoutMappingError> {
         let id_value = id.get();
         if let Some(previous) = &previous
             && previous.same_context
             && !previous.reuse.touched.contains(&id_value)
         {
-            return Ok(Arc::clone(previous.node));
+            return Ok(Rc::clone(previous.node));
         }
         if context.depth >= self.limits.max_depth {
             return Err(LayoutMappingError::limit(format!(
@@ -253,7 +254,7 @@ impl LayoutMapper {
                 (previous.reuse, (&*previous.node.children), children_same_context)
             }),
         )?;
-        Ok(Arc::new(node))
+        Ok(Rc::new(node))
     }
 
     /// Lower one retained node's own inputs; children are mapped by the caller.
@@ -312,8 +313,13 @@ impl LayoutMapper {
             node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
         }
         node.text = match node.text.take() {
-            Some(authored) if retained.children.is_empty() => Self::node_text(retained)
-                .map(|content| LayoutText { content: Arc::from(content), ..authored }),
+            Some(authored) if retained.children.is_empty() => {
+                Self::node_text(retained).map(|content| LayoutText {
+                    content: Arc::from(content),
+                    measure: self.text_measure(retained),
+                    ..authored
+                })
+            }
             _ => None,
         };
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);

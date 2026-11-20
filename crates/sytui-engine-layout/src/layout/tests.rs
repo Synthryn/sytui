@@ -51,7 +51,7 @@ fn structural_change_rebuilds_path_and_range_metadata() {
         Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
 
     let mut changed = collision_request(1);
-    changed.root.children[0] = Arc::new(LayoutNode::new(3));
+    changed.root.children[0] = std::rc::Rc::new(LayoutNode::new(3));
     let actual = adapter
         .solve_incremental(&changed, &mut cache, &[1, 3])
         .expect("structural layout should solve");
@@ -266,4 +266,74 @@ fn dirty_leaf_with_only_a_new_content_revision_returns_the_retained_result_witho
     let actual = adapter.solve_incremental(&resized, &mut cache, &[2]).expect("resized layout");
     assert_eq!(actual, LayoutAdapter::new().solve(&resized).expect("fresh layout"));
     assert_eq!(cache.stats().no_op_solves, before.no_op_solves + 1);
+}
+
+/// A narrow `i`, a double-width `W` and a column for everything else, like a proportional face.
+#[derive(Debug)]
+struct Proportional;
+
+impl LineMeasure for Proportional {
+    fn advance(&self, text: &str) -> f32 {
+        text.chars()
+            .map(|character| match character {
+                'i' => 0.4,
+                'W' => 2.0,
+                _ => 1.0,
+            })
+            .sum()
+    }
+
+    fn key(&self) -> u64 {
+        1
+    }
+}
+
+fn shaped() -> TextMeasure {
+    TextMeasure(std::rc::Rc::new(Proportional))
+}
+
+fn wrapping() -> LayoutTextPolicy {
+    LayoutTextPolicy { white_space: LayoutWhiteSpace::Normal, ..LayoutTextPolicy::default() }
+}
+
+#[test]
+fn shaped_text_reserves_its_advance_rounded_up_and_not_a_column_per_character() {
+    let measure = shaped();
+    let policy = LayoutTextPolicy::default();
+    // Eight narrow letters are 3.2 cells: four columns, and a row of capitals is wider than it counts.
+    assert_eq!(text_flow::measure("iiiiiiii", &policy, 0, Some(&measure)), (4, 1));
+    assert_eq!(text_flow::measure("iiiiiiii", &policy, 0, None), (8, 1));
+    assert_eq!(text_flow::measure("WWW", &policy, 0, Some(&measure)), (6, 1));
+    // 4.4 cells take five; an exact two cells take two, not a whole extra cell.
+    assert_eq!(text_flow::measure("WWi", &policy, 0, Some(&measure)).0, 5);
+    assert_eq!(text_flow::measure("iiiii", &policy, 0, Some(&measure)).0, 2);
+}
+
+#[test]
+fn lines_break_where_the_shaped_widths_stop_fitting() {
+    let measure = shaped();
+    let policy = wrapping();
+    // Six two-letter words are 0.8 cells each: three fit a four column line, not one.
+    let narrow = "ii ii ii ii ii ii";
+    assert_eq!(text_flow::flow_lines(narrow, &policy, 4, Some(&measure)).len(), 3);
+    assert_eq!(text_flow::flow_lines(narrow, &policy, 4, None).len(), 6);
+    // Seven characters fit eight columns by count, but two capital words need thirteen cells.
+    let wide = "WWW WWW";
+    assert_eq!(text_flow::flow_lines(wide, &policy, 8, None), ["WWW WWW"]);
+    assert_eq!(text_flow::flow_lines(wide, &policy, 8, Some(&measure)), ["WWW", "WWW"]);
+    // A word wider than the box breaks only when nothing else fits, at a grapheme boundary.
+    let lines = text_flow::flow_lines("WWWWW", &policy, 4, Some(&measure));
+    assert_eq!(lines, ["WW", "WW", "W"]);
+}
+
+#[test]
+fn truncation_and_clamping_cut_by_shaped_width() {
+    let measure = shaped();
+    let truncate = LayoutTextPolicy { truncate: true, ..LayoutTextPolicy::default() };
+    // Five columns: two capitals (four cells) and the one-cell ellipsis.
+    assert_eq!(paint_text("WWWWWW", &truncate, 5, false, Some(&measure)), "WW\u{2026}");
+    // Narrow letters keep all of their characters in the same five columns.
+    assert_eq!(paint_text("iiiiiiiiii", &truncate, 5, false, Some(&measure)), "iiiiiiiiii");
+    let clamp = LayoutTextPolicy { line_clamp: Some(1), ..wrapping() };
+    assert_eq!(paint_text("WW WW WW", &clamp, 6, false, Some(&measure)), "WW\u{2026}");
 }

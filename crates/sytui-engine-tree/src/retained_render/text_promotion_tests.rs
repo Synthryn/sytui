@@ -67,8 +67,11 @@ fn card(heading_style: (&str, i64), card_style: Option<(&str, i64)>) -> Committe
     }
     mutations.extend(line(3, 2, "Title"));
     mutations.push(style(3, heading_style.0, PropertyValue::Integer(heading_style.1)));
+    // The plain lines are cell text: the default family is the sans, which is pixels.
     mutations.extend(line(4, 2, "first line"));
+    mutations.push(word(4, "fontFamily", "mono"));
     mutations.extend(line(5, 2, "second line"));
+    mutations.push(word(5, "fontFamily", "mono"));
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     let mut engine = Engine::new();
     engine

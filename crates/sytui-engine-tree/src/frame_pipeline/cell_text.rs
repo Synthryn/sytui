@@ -13,11 +13,17 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
 use crate::SourceMapRange;
+use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
+use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, PaintSurface, TextAlign,
-    TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
-    TextSelection, TextStyle, UnicodeProfile,
+    TextCell, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle,
+    UnicodeProfile,
 };
+
+mod input;
+
+use input::{input_layout_options, input_viewport};
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
@@ -44,10 +50,13 @@ impl CellSidecar {
     }
 }
 
+/// `proportional` carries the fonts and device cell on the pixel route, where text in a
+/// proportional face is laid out by its shaped widths.
 pub(crate) fn build_cell_sidecar(
     state: &EngineState,
     options: &FramePipelineOptions,
     layout: &LayoutResult,
+    proportional: Option<&ProportionalText>,
 ) -> Result<CellSidecar, FramePipelineError> {
     let clip_chain = crate::CrossPlaneClipChain::new();
     let visibilities = clip_chain
@@ -105,12 +114,18 @@ pub(crate) fn build_cell_sidecar(
                     &overlay_plans,
                     &mut overlay_frames,
                     &mut materialized_frame_bytes,
-                    metadata_bytes,
+                    (metadata_bytes, proportional),
                 )
             })
             .transpose()?
         } else {
-            text_frame_for_node(node, placement, visibility.is_some(), options.profile)?
+            text_frame_for_node(
+                node,
+                placement,
+                visibility.is_some(),
+                options.profile,
+                proportional,
+            )?
         };
         if let Some(frame) = frame {
             sidecar.text.insert(order, frame);
@@ -125,6 +140,7 @@ pub(crate) fn text_frame_for_node(
     placement: &crate::LayoutPlacement,
     visible: bool,
     profile: UnicodeProfile,
+    proportional: Option<&ProportionalText>,
 ) -> Result<Option<TextFrame>, FramePipelineError> {
     let Some(text) = visible
         .then(|| {
@@ -150,17 +166,26 @@ pub(crate) fn text_frame_for_node(
             "layout placement width cannot be represented by the frame pipeline",
         ))
     })?;
-    let painted = painted_flow_text(node, text, width)?;
+    let height = usize::try_from(placement.content_rect.height).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "layout placement height cannot be represented by the frame pipeline",
+        ))
+    })?;
+    if let Some(proportional) = proportional
+        && let Some(request) = proportional_request(node)
+    {
+        let shape = ProportionalShape {
+            proportional,
+            style: LineStyle::new(request, glyph_scale(&node.styles)),
+        };
+        return shape.frame(node, text, (width, height), profile, None).map(Some);
+    }
+    let painted = painted_flow_text(node, text, width, None)?;
     let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
-        let height = usize::try_from(placement.content_rect.height).map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "input placement height cannot be represented by the frame pipeline",
-            ))
-        })?;
         buffer.layout_with_input_viewport(
             width,
             height,
@@ -175,19 +200,88 @@ pub(crate) fn text_frame_for_node(
     Ok(Some(frame))
 }
 
-/// Text rewritten by the authored flow policy layout measured (clip, ellipsis,
-/// line-clamp); `None` keeps the node text. Source-mapped text and inputs paint
-/// unchanged because rewriting would detach their source offsets.
+/// Whether the node displays text other than its source, so the display text cannot be
+/// rewritten or re-seated without detaching its source offsets.
+pub(crate) fn has_source_text(node: &crate::node::RetainedNode) -> bool {
+    node.properties.contains_key(NATIVE_SOURCE_TEXT)
+        || node.properties.contains_key(NATIVE_SOURCE_MAP)
+}
+
+/// One node's proportional text: its shaped face and the fonts that shape it.
+struct ProportionalShape<'a> {
+    proportional: &'a ProportionalText,
+    style: LineStyle,
+}
+
+impl ProportionalShape<'_> {
+    /// Lay `text` out on the pixel route: lines break where shaped widths run out, each line is
+    /// laid one grapheme per cell, then re-seated on the cells its glyphs cover.
+    /// `(width, height)` is the box in cells; `row_limit` bounds an overlay's rows.
+    fn frame(
+        &self,
+        node: &crate::node::RetainedNode,
+        text: &str,
+        (width, height): (usize, usize),
+        profile: UnicodeProfile,
+        row_limit: Option<usize>,
+    ) -> Result<TextFrame, FramePipelineError> {
+        let measure = self.proportional.measure(&self.style);
+        let painted = painted_flow_text(node, text, width, Some(&measure))?;
+        let shown = painted.as_deref().unwrap_or(text);
+        let run = text_run_for_node(node, shown)?;
+        let buffer = TextRunBuffer::new(&[run], profile)?;
+        let alignment = text_alignment(node)?;
+        let options = if row_limit.is_some() {
+            TextLayoutOptions::default()
+        } else {
+            input_layout_options(node, text, buffer.source_length())?
+        };
+        let unit = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
+            buffer.layout_with_input_viewport(
+                width,
+                height,
+                top_line,
+                left_column,
+                wrap,
+                options,
+            )?
+        } else {
+            // Lines are already broken by shaped width; one grapheme per cell must not wrap them.
+            let wide = crate::layout_mapping::text_cells(shown).map_or(width, |(widest, _)| widest);
+            let wide = wide.max(width).min(crate::MAX_LINE_COLUMNS);
+            match row_limit {
+                Some(rows) => buffer.layout_with_row_limit_and_alignment(
+                    wide,
+                    options,
+                    rows,
+                    TextAlign::Start,
+                )?,
+                None => buffer.layout_with_alignment(wide, options, TextAlign::Start)?,
+            }
+        };
+        let rows_per_line = usize::try_from(display_size(&node.styles)).unwrap_or(1);
+        Ok(unit.proportional(width, rows_per_line, alignment, &mut |row, offsets| {
+            self.proportional.boundary_cells(row, offsets, &self.style)
+        })?)
+    }
+
+    /// What a frame laid out here depends on besides the node and its width.
+    fn key(&self) -> u64 {
+        self.proportional.key(&self.style)
+    }
+}
+
+/// Text rewritten by the flow policy layout measured (clip, ellipsis, line-clamp, and for
+/// proportional text the line breaks too); `None` keeps the node text. Source-mapped text and
+/// inputs paint unchanged because rewriting would detach their source offsets.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn painted_flow_text(
     node: &crate::node::RetainedNode,
     text: &str,
     width: usize,
+    proportional: Option<&crate::TextMeasure>,
 ) -> Result<Option<String>, FramePipelineError> {
-    if node.properties.contains_key(NATIVE_SOURCE_TEXT)
-        || node.properties.contains_key(NATIVE_SOURCE_MAP)
-        || input_viewport(node)?.is_some()
-    {
+    if has_source_text(node) || input_viewport(node)?.is_some() {
         return Ok(None);
     }
     let policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
@@ -197,7 +291,10 @@ fn painted_flow_text(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    Ok(policy.is_authored().then(|| crate::paint_text(text, &policy, width, ascii)))
+    // Unit text keeps its measured intrinsic size until a flow property is authored; the
+    // widths of proportional text always come from the flow, which breaks lines like a page.
+    Ok((policy.is_authored() || proportional.is_some())
+        .then(|| crate::paint_text(text, &policy, width, ascii, proportional)))
 }
 
 /// Lay out one overlay's text, reusing an identical overlay's frame and
@@ -211,10 +308,20 @@ fn overlay_text_frame(
     overlay_plans: &BTreeMap<OverlayPaintKey, OverlayPaintPlan>,
     overlay_frames: &mut BTreeMap<OverlayPaintKey, TextFrame>,
     materialized_frame_bytes: &mut usize,
-    metadata_bytes: usize,
+    (metadata_bytes, proportional): (usize, Option<&ProportionalText>),
 ) -> Result<TextFrame, FramePipelineError> {
-    let key = overlay_paint_key(node, placement, profile)?;
-    let plan = overlay_plans.get(&key).ok_or_else(|| {
+    let shape = proportional.and_then(|proportional| {
+        proportional_request(node).map(|request| ProportionalShape {
+            proportional,
+            style: LineStyle::new(request, glyph_scale(&node.styles)),
+        })
+    });
+    let plan_key = overlay_paint_key(node, placement, profile)?;
+    let key = OverlayPaintKey {
+        proportional: shape.as_ref().map_or(0, ProportionalShape::key),
+        ..plan_key
+    };
+    let plan = overlay_plans.get(&plan_key).ok_or_else(|| {
         FramePipelineError::Engine(EngineError::internal(
             "overlay paint plan disappeared during frame build",
         ))
@@ -222,14 +329,19 @@ fn overlay_text_frame(
     if let Some(frame) = overlay_frames.get(&key) {
         Ok(frame.clone())
     } else {
-        let run = text_run_for_node(node, text)?;
-        let buffer = TextRunBuffer::new(&[run], profile)?;
-        let frame = buffer.layout_with_row_limit_and_alignment(
-            plan.width,
-            TextLayoutOptions::default(),
-            plan.max_rows,
-            key.alignment,
-        )?;
+        let frame = if let Some(shape) = &shape {
+            let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
+            shape.frame(node, text, (plan.width, height), profile, Some(plan.max_rows))?
+        } else {
+            let run = text_run_for_node(node, text)?;
+            let buffer = TextRunBuffer::new(&[run], profile)?;
+            buffer.layout_with_row_limit_and_alignment(
+                plan.width,
+                TextLayoutOptions::default(),
+                plan.max_rows,
+                key.alignment,
+            )?
+        };
         *materialized_frame_bytes =
             materialized_frame_bytes.checked_add(frame.memory_bytes()).ok_or_else(|| {
                 FramePipelineError::Engine(EngineError::invalid_input(
@@ -263,6 +375,8 @@ struct OverlayPaintKey {
     width: usize,
     profile_id: &'static str,
     alignment: TextAlign,
+    /// The face and cell proportional text was laid out in; 0 for unit text.
+    proportional: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -318,6 +432,7 @@ fn plan_overlay_paint(
             width,
             profile_id: profile.id,
             alignment: text_alignment(node)?,
+            proportional: 0,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
             width,
@@ -508,6 +623,7 @@ fn overlay_paint_key(
         width,
         profile_id: profile.id,
         alignment: text_alignment(node)?,
+        proportional: 0,
     })
 }
 
@@ -662,91 +778,4 @@ fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError>
 
 fn invalid_source_map_error() -> FramePipelineError {
     FramePipelineError::Text(TextRunError::InvalidSourceMap)
-}
-
-fn input_layout_options(
-    node: &crate::node::RetainedNode,
-    text: &str,
-    source_length: usize,
-) -> Result<TextLayoutOptions, FramePipelineError> {
-    let selection_start = input_offset(node, "inputSelectionStart", source_length)?;
-    let selection_end = input_offset(node, "inputSelectionEnd", source_length)?;
-    let selection = match (selection_start, selection_end) {
-        (Some(start), Some(end)) => Some(TextSelection::new(start, end)?),
-        _ => None,
-    };
-    let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
-    let cursor = if focused {
-        let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
-        Some(TextCursor::new(offset, crate::CursorShape::Bar, true).with_color(caret_color(node)))
-    } else {
-        None
-    };
-    if node.properties.contains_key("value") && text.len() != source_length {
-        return Err(FramePipelineError::Engine(EngineError::internal(
-            "input text source length changed during native materialization",
-        )));
-    }
-    Ok(TextLayoutOptions { selection, cursor })
-}
-
-/// The authored `caret-color` as RGB. Only a retained `truecolor:rrggbb[aa]` counts: `auto` and
-/// `currentcolor` retain nothing and leave the terminal's own cursor colour alone.
-fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
-    let PropertyValue::Text(value) = node.styles.get("caret-color")? else { return None };
-    let hex = value.as_str().strip_prefix("truecolor:")?;
-    let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
-    Some([channel(0)?, channel(2)?, channel(4)?])
-}
-
-fn input_viewport(
-    node: &crate::node::RetainedNode,
-) -> Result<Option<(usize, usize, bool)>, FramePipelineError> {
-    let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
-    let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
-    match (top_line, left_column) {
-        (None, None) => Ok(None),
-        (Some(top_line), Some(left_column)) => {
-            let wrap = match node.properties.get("inputWrap") {
-                None => false,
-                Some(PropertyValue::Bool(value)) => *value,
-                Some(_) => {
-                    return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                        "inputWrap must be a boolean",
-                    )));
-                }
-            };
-            Ok(Some((top_line, left_column, wrap)))
-        }
-        _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
-            "input viewport requires both top-line and left-column offsets",
-        ))),
-    }
-}
-
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn input_offset(
-    node: &crate::node::RetainedNode,
-    name: &str,
-    source_length: usize,
-) -> Result<Option<usize>, FramePipelineError> {
-    let Some(value) = node.properties.get(name) else {
-        return Ok(None);
-    };
-    let PropertyValue::Integer(value) = value else {
-        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
-            "{name} must be a non-negative integer"
-        ))));
-    };
-    let value = usize::try_from(*value).map_err(|_| {
-        FramePipelineError::Engine(EngineError::invalid_input(format!(
-            "{name} must be a non-negative integer"
-        )))
-    })?;
-    if value > source_length {
-        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
-            "{name} exceeds the input source length"
-        ))));
-    }
-    Ok(Some(value))
 }

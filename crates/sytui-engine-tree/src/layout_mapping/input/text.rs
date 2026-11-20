@@ -167,17 +167,18 @@ pub(crate) fn text_policy(
     Ok(policy)
 }
 
-/// The face of display-size text a raster surface draws in a proportional
-/// font, whose reserved width is its shaped ink and not one column per
-/// character. `None` for one-cell text, for the cell grid's monospace, and for
-/// text with authored flow (wrapping, clamping), whose layout still counts
-/// columns.
-pub(crate) fn proportional_display_request(node: &RetainedNode) -> Option<crate::FontRequest> {
-    if display_size(&node.styles) < 2 || text_policy(&node.styles).ok()?.is_authored() {
+/// The face a node's text is drawn in as proportional pixel text on the pixel route, whose
+/// reserved width is its shaped advance and not one column per character.
+///
+/// `None` where cells draw it: `font-mono` text, text carrying a separate source text or map,
+/// text in the terminal's default foreground or reverse video, whose colors only the
+/// terminal resolves exactly, and text of terminal graphics such as bars and marks.
+pub(crate) fn proportional_request(node: &RetainedNode) -> Option<crate::FontRequest> {
+    let style = crate::AnsiStyleTable::new().get(crate::node_compact::compact_style_for_node(node));
+    if crate::retained_render::approximates_colors(&style) {
         return None;
     }
-    let style = crate::AnsiStyleTable::new().get(crate::node_compact::compact_style_for_node(node));
-    let request = crate::retained_render::font_request(node, style.bold, style.italic);
+    let request = crate::retained_render::font_request(node, &style);
     (request.family != crate::FontFamily::Mono).then_some(request)
 }
 

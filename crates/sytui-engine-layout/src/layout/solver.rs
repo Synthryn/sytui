@@ -7,7 +7,7 @@
 //! leaves are measured through [`IntrinsicMeasurementCache`] so measurement keeps
 //! the injected entry, weight, visit and depth budgets.
 
-use std::sync::Arc;
+use std::rc::Rc;
 
 use taffy::geometry::Point;
 use taffy::prelude::{
@@ -62,7 +62,7 @@ struct Entry {
     epoch: u64,
     /// The shared request leaf this entry mirrors; the same allocation under the same parent
     /// context and depth needs no re-lowering.
-    source: Option<Arc<LayoutNode>>,
+    source: Option<Rc<LayoutNode>>,
     parent: ParentContext,
     depth: usize,
 }
@@ -399,6 +399,7 @@ fn shape_code(leaf: &Leaf) -> u64 {
         mix(u64::try_from(text.content.len()).unwrap_or(u64::MAX));
         mix(super::helpers::policy_code(&text.policy));
         mix(u64::from(text.size));
+        mix(text.measure.as_ref().map_or(0, |measure| measure.0.key()));
     }
     hash
 }
@@ -434,13 +435,17 @@ impl Measure<'_> {
                 AvailableSpace::MinContent => Some(0),
                 AvailableSpace::MaxContent => None,
             });
-            // A display size lays text out as if each cell were `size` cells.
+            // A display size lays text out as if each cell were `size` cells; proportional text
+            // is measured in layout cells already and only its rows are `size` tall.
             let size = text.size.max(1);
-            let columns = width.map_or(usize::MAX, |width| width / size as usize);
-            let (width, height) = text_flow::measure(&text.content, &text.policy, columns);
-            let cells =
-                |value: usize| u32::try_from(value).unwrap_or(u32::MAX).saturating_mul(size);
-            LayoutSize { width: cells(width), height: cells(height) }
+            let scale = if text.measure.is_some() { 1 } else { size };
+            let columns = width.map_or(usize::MAX, |width| width / scale as usize);
+            let (width, height) =
+                text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
+            let cells = |value: usize, scale: u32| {
+                u32::try_from(value).unwrap_or(u32::MAX).saturating_mul(scale)
+            };
+            LayoutSize { width: cells(width, scale), height: cells(height, size) }
         } else {
             leaf.intrinsic.unwrap_or_default()
         };
@@ -555,7 +560,7 @@ impl LayoutTree {
     fn sync_node(
         &mut self,
         node: &LayoutNode,
-        shared: Option<&Arc<LayoutNode>>,
+        shared: Option<&Rc<LayoutNode>>,
         parent: ParentContext,
         depth: usize,
         root: Option<LayoutViewport>,
@@ -566,13 +571,13 @@ impl LayoutTree {
             && let Some(entry) = self.entries.get_mut(&node.id).filter(|entry| {
                 entry.parent == parent
                     && entry.depth == depth
-                    && entry.source.as_ref().is_some_and(|source| Arc::ptr_eq(source, shared))
+                    && entry.source.as_ref().is_some_and(|source| Rc::ptr_eq(source, shared))
             })
         {
             entry.epoch = self.epoch;
             return Ok(entry.node);
         }
-        let mut order: Vec<&Arc<LayoutNode>> = node.children.iter().collect();
+        let mut order: Vec<&Rc<LayoutNode>> = node.children.iter().collect();
         if order.iter().any(|child| child.order != 0) {
             order.sort_by_key(|child| child.order);
         }

@@ -301,7 +301,9 @@ impl NodePaint<'_> {
             PaintNode::native_text_with_source(resource, content_bounds, source.as_ref().clone())
                 .with_native_text_policy(record.style.text())
                 .with_stacking(content);
-        let display = super::super::text::has_display_typography(node);
+        // Every sans text is drawn as pixels on the pixel route.
+        let display = super::super::text::has_display_typography(node)
+            || (record.pixel && crate::layout_mapping::proportional_request(node).is_some());
         // An arc of this box or of a rounded ancestor cuts the text box.
         let cut = record.pixel
             && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))

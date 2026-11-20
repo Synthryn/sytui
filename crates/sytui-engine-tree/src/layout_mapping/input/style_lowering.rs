@@ -517,6 +517,7 @@ impl LayoutMapper {
             content: Arc::from(""),
             policy,
             size: self.layout_size(styles),
+            measure: None,
         });
         if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width)
             && minimum > maximum

@@ -113,7 +113,7 @@ fn nearest_and_named_targets_follow_nested_ancestor_order() {
             .iter()
             .any(|edge| edge.query_id == 2 && edge.container.node_id == 1)
     );
-    std::sync::Arc::make_mut(&mut root.children[0]).width = LayoutLength::fixed(3);
+    std::rc::Rc::make_mut(&mut root.children[0]).width = LayoutLength::fixed(3);
     let changed = layout(root, 10, 1);
     let changed_eval = runtime
         .evaluate(&changed, &containers, &queries, 1)

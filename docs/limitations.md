@@ -21,7 +21,7 @@ id and cause (visible with `SYTUI_LOG=warn`). A refused class keeps the code of 
 on a route (`text-shadow-*`, `drop-shadow-*`, `leading-*`, `tracking-*`, `fill-*`, `accent-*`, `translate-*`,
 `scale-*` on the cell route, a custom `animate-[name_...]`) uses
 the id as its code. Production logs none of these, and `strictUtilities` still refuses the refused
-ones. Text sizes and `font-mono` raise nothing: the Kitty route draws them. Three more classes
+ones. Text sizes, `font-sans` and `font-mono` raise nothing: the Kitty route draws them. Three more classes
 stay quiet because they lose nothing a warning could name: `isolate` still forms a stacking
 context (only its blending part is lost, and `mix-blend-*` warns), `snap-mandatory` only sets
 a variable that `snap-x` and `snap-y` read and warn about, and `supports-*` is a condition the
@@ -47,16 +47,16 @@ grid. It has no pixels to blend, blur or place images in.
 
 ## Design choices
 
-| Id                                  | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SYTUI_LIMIT_CELL_QUANTIZATION`     | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                                                                                                                                                                                                                             | One layout for both routes; a half-cell has no cell representation.                                                                                                                                                                                                                       |
-| `SYTUI_LIMIT_CELL_TEXT_STYLE`       | `text-xs` to `text-9xl`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route: no text size changes layout or drawing there. The terminal chooses the font.                                                                                                                                                        | Text in cells has the terminal's one font and one size. On the Kitty route `font-mono` and the text sizes work (see Text sizes below).                                                                                                                                                    |
-| `SYTUI_LIMIT_HIT_TARGET`            | Checkbox, radio, switch, every button (tree and disclosure arrows, tag remove, combo box and stepper buttons), tree, list and grid rows reach the pointer through a 48 x 48 CSS px engine hit slop around their drawn size; tags and menu items draw 48 px tall. A slop is clipped to its parent's visible rectangle, so rows that tile their parent gain width, not height, and a neighbour's visible bounds win the click. | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixels convert to whole cells with the measured cell size (8 x 16 on the cell route), rounded up.                                                                                             |
-| `SYTUI_LIMIT_HIT_OVERLAP`           | A hit slop never reaches past its parent's visible rectangle or into a neighbour's visible bounds.                                                                                                                                                                                                                                                                                                                           | The engine resolves visible bounds first and slop second, and clips slop to the parent, so a row that tiles its parent gains no height.                                                                                                                                                   |
-| `SYTUI_LIMIT_DESIGN_SHADOW_DROP`    | `drop-shadow-*`                                                                                                                                                                                                                                                                                                                                                                                                              | The engine has no alpha silhouette to cast from, so the shadow is a box-shadow layer that follows the element's box, not the shape of what it paints. Both routes approximate it; the development warning is raised on the cell route only.                                               |
-| `SYTUI_LIMIT_DESIGN_CARET_COLOR`    | `caret-*`                                                                                                                                                                                                                                                                                                                                                                                                                    | The Kitty route sets the terminal's cursor colour (OSC 12) while an input is focused; the cell route keeps the terminal's own cursor colour, so the class has no effect there.                                                                                                            |
-| `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` | `translate-*`, `scale-*`                                                                                                                                                                                                                                                                                                                                                                                                     | The Kitty route moves and resizes the box by pixels (text follows the box centre); the cell route keeps the layout box, so the classes change nothing there, with or without a `transition-transform`. Measured on both routes; the development warning is raised on the cell route only. |
-| `SYTUI_LIMIT_DESIGN_WEB_HINT`       | `appearance-*`, `resize`, `select-none`, `touch-*`, `will-change-*`                                                                                                                                                                                                                                                                                                                                                          | Hints for a browser engine or its form-control chrome. SyTUI components own control appearance, and text selection is the `selectable` prop. The class is accepted and does nothing.                                                                                                      |
+| Id                                  | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_CELL_QUANTIZATION`     | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                                                                                                                                                                                                                             | One layout for both routes; a half-cell has no cell representation.                                                                                                                                                                                                                                                                   |
+| `SYTUI_LIMIT_CELL_TEXT_STYLE`       | `text-xs` to `text-9xl`, `font-sans`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route: no text size changes layout or drawing there. The terminal chooses the font.                                                                                                                                           | Text in cells has the terminal's one font and one size. On the Kitty route the default family is the bundled sans and the text sizes work; `font-mono`, the terminal's default foreground, reverse video, source-mapped text, `textPolicy` `required` and terminal graphics glyphs stay on cells (see Typeface and Text sizes below). |
+| `SYTUI_LIMIT_HIT_TARGET`            | Checkbox, radio, switch, every button (tree and disclosure arrows, tag remove, combo box and stepper buttons), tree, list and grid rows reach the pointer through a 48 x 48 CSS px engine hit slop around their drawn size; tags and menu items draw 48 px tall. A slop is clipped to its parent's visible rectangle, so rows that tile their parent gain width, not height, and a neighbour's visible bounds win the click. | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixels convert to whole cells with the measured cell size (8 x 16 on the cell route), rounded up.                                                                                                                                         |
+| `SYTUI_LIMIT_HIT_OVERLAP`           | A hit slop never reaches past its parent's visible rectangle or into a neighbour's visible bounds.                                                                                                                                                                                                                                                                                                                           | The engine resolves visible bounds first and slop second, and clips slop to the parent, so a row that tiles its parent gains no height.                                                                                                                                                                                               |
+| `SYTUI_LIMIT_DESIGN_SHADOW_DROP`    | `drop-shadow-*`                                                                                                                                                                                                                                                                                                                                                                                                              | The engine has no alpha silhouette to cast from, so the shadow is a box-shadow layer that follows the element's box, not the shape of what it paints. Both routes approximate it; the development warning is raised on the cell route only.                                                                                           |
+| `SYTUI_LIMIT_DESIGN_CARET_COLOR`    | `caret-*`                                                                                                                                                                                                                                                                                                                                                                                                                    | The Kitty route sets the terminal's cursor colour (OSC 12) while an input is focused; the cell route keeps the terminal's own cursor colour, so the class has no effect there.                                                                                                                                                        |
+| `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` | `translate-*`, `scale-*`                                                                                                                                                                                                                                                                                                                                                                                                     | The Kitty route moves and resizes the box by pixels (text follows the box centre); the cell route keeps the layout box, so the classes change nothing there, with or without a `transition-transform`. Measured on both routes; the development warning is raised on the cell route only.                                             |
+| `SYTUI_LIMIT_DESIGN_WEB_HINT`       | `appearance-*`, `resize`, `select-none`, `touch-*`, `will-change-*`                                                                                                                                                                                                                                                                                                                                                          | Hints for a browser engine or its form-control chrome. SyTUI components own control appearance, and text selection is the `selectable` prop. The class is accepted and does nothing.                                                                                                                                                  |
 
 ### Cell size
 
@@ -151,25 +151,62 @@ own legend out. `Chart` does not know the route: it emits one description and
 the engine draws the canvas or the cell plot. `mode="table"`, `mode="rows"` and
 an authored `cellFallback` are text only and carry no margin labels.
 
+### Typeface
+
+- Cell route (HARD): the terminal draws every character in its own font, one column wide;
+  `font-sans`, `font-mono` and every other family utility change nothing.
+- Kitty route: the default family is the bundled sans (Inter), as Tailwind's `font-sans` is the
+  default on the web. Text in the sans face is shaped, and drawn as pixels in a surface of its own
+  box, at every size from `text-xs` up. `font-mono` (or a `font-family` list whose first
+  generic family is `monospace`) keeps text on the cell grid in the terminal's font: use it for
+  code blocks, `kbd` chips, terminal surfaces and editor panes. Any other family name is looked
+  up in the engine's user and system fonts, with the bundled faces as fallback.
+- Text that stays on cells without `font-mono`, and why:
+  - Text in the terminal's default foreground, or in reverse video: only the terminal knows those
+    colours (the engine is never told them), so pixels could only approximate them and would
+    clash with the terminal's theme. Give the text an explicit colour to draw it as sans.
+  - Text that carries a separate source text or a source map (a rendering of other text, such
+    as highlighted code): its copy text is not what is shown, so the cells keep the pairing.
+  - Text whose `textPolicy` is `required` (the author demands native cells).
+  - Text that holds terminal graphics (box drawing, block elements, geometric shapes, braille
+    and private-use icon glyphs): they only tile and align on the grid's monospace.
+  - Text on the cell route, which has no pixels to draw into.
+- Layout reserves the shaped width of a line rounded up to whole cells, so a sans label is as
+  wide as its glyphs need (about nine in ten of the columns its characters count). Line
+  breaking, `truncate` and `line-clamp` measure the same shaped widths, so the rows layout
+  reserves are the rows drawn. The shaped advances come from one cache per engine, keyed by
+  face, size and text.
+- Every cell of a sans row belongs to exactly one selection unit: a glyph owns the cells from
+  the cell its start rounds to up to the cell where the next glyph's start rounds to, and
+  glyphs that start in the same cell share one unit. Hit testing, pointer selection, copy and
+  the caret (the terminal's cursor, which sits on cells) follow those units: a caret at a
+  glyph boundary sits on the cell that boundary rounds to. A press inside a unit resolves to
+  the unit's head.
+- Underline and strike-through of sans text are drawn as rules in the text colour.
+- Rows of an input are broken by the input, in cells of its own columns, and each row is then
+  shaped: a row that shaped wider than the box is scaled down to fit it.
+
 ### Text sizes
 
 - Cell route (HARD): cells have one glyph size, so no size from `text-xs` to `text-9xl`
   changes layout or drawing. Every character is one column and every line one row; a heading
   with `text-3xl` is the same box as one without.
-- Kitty route: `text-xs`, `text-sm` and `text-base` stay in one row on the column grid; their
-  glyphs are 0.75, 0.875 and 1 cell heights, taken from the terminal's own cell size
-  (`px / 16`). One row cannot hold a glyph visibly taller than base with its descenders
-  unclipped, because a face's ink already fills the cell. So above base the size takes whole
-  rows: `text-lg` (18px) and `text-xl` (20px) reserve 2 rows, like `text-2xl`, and draw glyphs
-  1.25 and 1.5 cell heights tall (`1 + (px - 16) / 8`), centred in them, in the sans face at the
-  shaped width. Every step from xs to 2xl therefore draws a distinct glyph height at every cell
-  size, with all of its ink inside the box layout reserved. Base is the cell's monospace text
-  and is not promoted to pixels.
+- Kitty route: `text-xs`, `text-sm` and `text-base` stay in one row; their glyphs are 0.75,
+  0.875 and 1 cell heights, taken from the terminal's own cell size (`px / 16`). One row cannot
+  hold a glyph visibly taller than base with its descenders unclipped, because a face's ink
+  already fills the cell. So above base the size takes whole rows: `text-lg` (18px) and
+  `text-xl` (20px) reserve 2 rows, like `text-2xl`, and draw glyphs 1.25 and 1.5 cell heights
+  tall (`1 + (px - 16) / 8`), centred in them, in the sans face at the shaped width. Every step
+  from xs to 2xl therefore draws a distinct glyph height at every cell size, with all of its ink
+  inside the box layout reserved. Sans text at every size is shaped and drawn as described
+  under Typeface; `font-mono` text of every size is the cell's monospace text on the column
+  grid.
 - `text-2xl` and larger take whole rows: 2xl 2 rows, 3xl 3 ... 9xl 9 rows (the 24, 30, 36, 48,
   60, 72, 96 and 128 px steps), in the sans face, at the shaped width. Glyphs of 2xl fill their rows; lg and xl
   leave the rest of their rows empty.
 - `Heading` levels 1 to 6 carry `text-3xl` to `text-sm`.
-- Hit testing, selection and carets follow the layout box, which contains the glyphs.
+- Hit testing, selection and carets follow the layout box, which contains the glyphs, and for
+  sans text the cells its shaped glyphs cover (see Typeface).
 - A `font-size` that needs geometry to resolve (`%`, `vw`, `vh`) is dropped.
 
 ### Shadows

@@ -147,7 +147,7 @@ fn shared_leaves_follow_a_sibling_that_changes_width() {
     grown.width = LayoutLength::fixed(3);
     let grown_id = grown.id;
     changed.root.width = LayoutLength::fixed(66);
-    changed.root.children[10] = std::sync::Arc::new(grown);
+    changed.root.children[10] = std::rc::Rc::new(grown);
     let partial =
         adapter.solve_incremental(&changed, &mut cache, &[1, grown_id]).expect("shared leaf solve");
     assert_eq!(partial, adapter.solve(&changed).expect("full solve"));
@@ -156,7 +156,7 @@ fn shared_leaves_follow_a_sibling_that_changes_width() {
     let mut restored = (*shrunk.root.children[10]).clone();
     restored.width = LayoutLength::fixed(1);
     shrunk.root.width = LayoutLength::fixed(64);
-    shrunk.root.children[10] = std::sync::Arc::new(restored);
+    shrunk.root.children[10] = std::rc::Rc::new(restored);
     let partial = adapter
         .solve_incremental(&shrunk, &mut cache, &[1, grown_id])
         .expect("restored leaf solve");

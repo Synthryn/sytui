@@ -23,7 +23,8 @@ fn labelled_scene(card_styles: &[(&str, &str)]) -> Engine {
     styled_label_scene(card_styles, &[("foreground", "truecolor:ffffff")])
 }
 
-/// `labelled_scene` with the label styled by `label_styles` alone.
+/// `labelled_scene` with the label styled by `label_styles` alone, in the cell grid's monospace
+/// (the default family is the sans, which is pixels wherever it is drawn).
 fn styled_label_scene(card_styles: &[(&str, &str)], label_styles: &[(&str, &str)]) -> Engine {
     let mut engine = flat_scene(card_styles);
     let label = handle(4);
@@ -36,7 +37,11 @@ fn styled_label_scene(card_styles: &[(&str, &str)], label_styles: &[(&str, &str)
         style(handle(3), "padding-left", PropertyValue::Integer(1)),
         Mutation::Append { parent: handle(3), child: label },
     ];
-    mutations.extend(label_styles.iter().map(|(name, value)| style(label, name, text(value))));
+    mutations.extend(
+        std::iter::once(&("fontFamily", "mono"))
+            .chain(label_styles)
+            .map(|(name, value)| style(label, name, text(value))),
+    );
     amend(&mut engine, mutations);
     engine
 }
@@ -93,6 +98,20 @@ fn the_label_of_a_box_at_rest_is_cell_glyphs() {
         assert_eq!(plain.ansi().as_str(), frame.ansi().as_str(), "{card_styles:?}");
         assert_eq!(plain.screen(), frame.screen(), "{card_styles:?}");
     }
+}
+
+#[test]
+fn a_sans_label_is_pixels_at_rest_and_follows_its_box_when_it_moves() {
+    let sans = [("foreground", "truecolor:ffffff"), ("fontFamily", "sans")];
+    let rest = kitty_frame(&mut styled_label_scene(&[], &sans));
+    assert_eq!(cell_glyphs(&rest), "", "cells do not draw the sans label");
+    let at_rest = label_ink(&rest).expect("the label is drawn as pixels");
+    // "MM" shaped needs three cells: layout pixels 88..112 of row 0.
+    assert!(88 <= at_rest.0 && at_rest.2 <= 112, "inside the label's cells: {at_rest:?}");
+
+    let moved = kitty_frame(&mut styled_label_scene(&[("translate", "0 0 2 0 0 0")], &sans));
+    let (left, top, right, bottom) = label_ink(&moved).expect("the label is drawn as pixels");
+    assert_eq!((left - 16, top, right - 16, bottom), at_rest, "two cells right of where it was");
 }
 
 #[test]
@@ -326,7 +345,11 @@ fn padded_label_scene(card_translate: &str, label_styles: &[(&str, &str)]) -> En
         style(card, "background", text("blue")),
         style(card, "translate", text(card_translate)),
     ];
-    mutations.extend(label_styles.iter().map(|(name, value)| style(label, name, text(value))));
+    mutations.extend(
+        std::iter::once(&("fontFamily", "mono"))
+            .chain(label_styles)
+            .map(|(name, value)| style(label, name, text(value))),
+    );
     mutations.extend([
         Mutation::Append { parent: card, child: label },
         Mutation::Append { parent: root, child: spacer },

@@ -46,7 +46,7 @@ pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea,
     LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutMargin,
     LayoutOverflowWrap, LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak, LineMeasure, TextMeasure,
 };
 pub use text_flow::paint_text;
 pub use work::MappingBase;

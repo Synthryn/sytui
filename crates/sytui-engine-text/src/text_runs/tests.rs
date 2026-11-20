@@ -438,3 +438,162 @@ fn caret_at_the_end_of_the_text_is_placed_after_the_last_cell() {
         );
     }
 }
+
+/// A narrow `i`, a double-width `W`, a column for everything else: the cell position of every
+/// boundary of one shaped row.
+fn shaped_stops(text: &str, offsets: &[usize]) -> Vec<f32> {
+    let mut at = 0.0;
+    let mut stops = Vec::new();
+    for (index, character) in text.char_indices() {
+        while offsets.get(stops.len()).is_some_and(|offset| *offset <= index) {
+            stops.push(at);
+        }
+        at += match character {
+            'i' => 0.4,
+            'W' => 2.0,
+            _ => 1.0,
+        };
+    }
+    stops.push(at);
+    stops
+}
+
+fn shaped() -> impl FnMut(&str, &[usize]) -> Option<Vec<f32>> {
+    |text, offsets| Some(shaped_stops(text, offsets))
+}
+
+fn unit_frame(value: &str, columns: usize, options: TextLayoutOptions) -> super::TextFrame {
+    TextRunBuffer::new(&[run(value, 1)], default_unicode_profile())
+        .expect("buffer")
+        .layout(columns, options)
+        .expect("layout")
+}
+
+fn seated(frame: &super::TextFrame) -> Vec<(usize, usize, usize, String)> {
+    frame
+        .spans()
+        .iter()
+        .map(|span| (span.row(), span.column(), span.width(), span.text().to_owned()))
+        .collect()
+}
+
+#[test]
+fn proportional_rows_give_each_grapheme_the_cells_between_its_rounded_edges() {
+    // "iiii" is 1.6 cells: two cells, two letters each. "WiW" is 4.4 cells: the letters that
+    // start in the same cell share it, and the last one takes the cells to the row's end.
+    let frame = unit_frame("iiii\nWiW", 16, TextLayoutOptions::default());
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.expect("proportional");
+    assert_eq!(
+        seated(&frame),
+        [
+            (0, 0, 1, "ii".to_owned()),
+            (0, 1, 1, "ii".to_owned()),
+            (1, 0, 2, "W".to_owned()),
+            (1, 2, 3, "iW".to_owned()),
+        ]
+    );
+    // Every cell belongs to exactly one span, and the merged span keeps both source ranges.
+    assert_eq!(frame.spans()[0].source_range(), (0, 2));
+    assert_eq!(frame.spans()[1].source_range(), (2, 4));
+    assert_eq!(frame.columns(), 8);
+}
+
+#[test]
+fn proportional_rows_align_by_the_cells_they_cover_and_stretch_to_taller_rows() {
+    let frame = unit_frame("WW\nab", 16, TextLayoutOptions::default());
+    let end = frame.proportional(10, 2, super::TextAlign::End, &mut shaped());
+    let end = end.expect("proportional");
+    // "WW" covers four cells, "ab" two; each row is two cells tall.
+    assert_eq!(end.rows(), 4);
+    assert_eq!(
+        seated(&end),
+        [
+            (0, 6, 2, "W".to_owned()),
+            (0, 8, 2, "W".to_owned()),
+            (2, 8, 1, "a".to_owned()),
+            (2, 9, 1, "b".to_owned()),
+        ]
+    );
+    let centre = frame.proportional(10, 1, super::TextAlign::Center, &mut shaped());
+    assert_eq!(centre.expect("proportional").spans()[0].column(), 3);
+}
+
+#[test]
+fn a_proportional_row_wider_than_its_box_is_scaled_down_to_fit_it() {
+    // Six cells of capitals in a three cell box: every position halves.
+    let frame = unit_frame("WWW", 16, TextLayoutOptions::default());
+    let frame = frame.proportional(3, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.expect("proportional");
+    assert_eq!(
+        seated(&frame),
+        [(0, 0, 1, "W".to_owned()), (0, 1, 1, "W".to_owned()), (0, 2, 1, "W".to_owned())]
+    );
+}
+
+#[test]
+fn a_row_the_shaper_cannot_place_keeps_its_cells() {
+    let frame = unit_frame("abc", 16, TextLayoutOptions::default());
+    let none = frame.proportional(8, 1, super::TextAlign::Start, &mut |_, _| None);
+    assert_eq!(seated(&none.expect("proportional")), seated(&frame));
+    // Positions that run backwards (a reordered line) are no better.
+    let backwards = frame
+        .proportional(8, 1, super::TextAlign::Start, &mut |_, _| Some(vec![3.0, 2.0, 1.0, 0.0]));
+    assert_eq!(seated(&backwards.expect("proportional")), seated(&frame));
+}
+
+#[test]
+fn the_cursor_follows_the_shaped_position_of_its_boundary() {
+    // After "WiW" the cursor sits at 2.4 cells: cell 2. After the whole row, at the end.
+    for (offset, column) in [(0, 0), (1, 2), (2, 2), (3, 4)] {
+        let options = TextLayoutOptions {
+            cursor: Some(TextCursor::new(offset, CursorShape::Bar, true)),
+            ..TextLayoutOptions::default()
+        };
+        let frame = unit_frame("WiW", 16, options);
+        let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+        let cursor = frame.expect("proportional").cursor().expect("cursor");
+        assert_eq!((cursor.row(), cursor.column()), (0, column), "offset {offset}");
+    }
+}
+
+#[test]
+fn styles_do_not_merge_into_one_proportional_span() {
+    let buffer = TextRunBuffer::new(&[run("ii", 1), run("ii", 2)], default_unicode_profile())
+        .expect("buffer");
+    let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.expect("proportional");
+    assert_eq!(seated(&frame), [(0, 0, 1, "ii".to_owned()), (0, 1, 1, "ii".to_owned())]);
+    assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
+    assert_eq!(frame.spans()[1].style(), TextStyle::new(2));
+}
+
+#[test]
+fn a_press_and_a_selection_land_on_the_cells_the_shaped_glyphs_cover() {
+    // "WiW" is cells 0..2, 2..2.4, 2.4..4.4: the last two graphemes share cell 2 onward.
+    let options = TextLayoutOptions {
+        selection: Some(TextSelection::new(2, 3).expect("selection")),
+        ..TextLayoutOptions::default()
+    };
+    let frame = unit_frame("WiW", 16, options);
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let cells = frame.expect("proportional").cells().to_vec();
+
+    // A press on any cell of a glyph resolves to that glyph's head cell and its text.
+    let owners: Vec<_> = cells[..5]
+        .iter()
+        .enumerate()
+        .map(|(column, cell)| match cell.role() {
+            CellRole::Continuation { head_column } => (head_column, None),
+            _ => (column, cell.text().map(str::to_owned)),
+        })
+        .collect();
+    assert_eq!(
+        owners,
+        [(0, Some("W".to_owned())), (0, None), (2, Some("iW".to_owned())), (2, None), (2, None)]
+    );
+    // Selecting the last `W` selects the cells that own it, and no others.
+    let selected: Vec<_> = cells[..6].iter().map(super::TextCell::selected).collect();
+    assert_eq!(selected, [false, false, true, true, true, false]);
+}

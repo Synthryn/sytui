@@ -9,7 +9,7 @@
 //! context is not promoted. Copy text always comes from the source.
 
 use sytui_engine::{
-    AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource,
+    AnsiStyleTable, CellRole, CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource,
     LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
     PixelGeometryWitness, RasterPromotionProfile,
 };
@@ -79,6 +79,11 @@ fn white() -> (&'static str, PropertyValue) {
     ("foreground", text("truecolor:ffffff"))
 }
 
+/// The cell grid's own monospace: text the terminal draws.
+fn mono() -> (&'static str, PropertyValue) {
+    ("fontFamily", text("mono"))
+}
+
 fn frame(engine: &mut Engine) -> CommittedFrame {
     frame_at(engine, CELL)
 }
@@ -140,6 +145,10 @@ fn row_text(frame: &CommittedFrame, row: usize, concealed: bool) -> String {
         .map(|column| {
             let cell = frame.screen().cell(row, column).expect("cell");
             let hidden = table.get(cell.style()).conceal;
+            // A grapheme wider than a cell is one glyph: only its head holds the text.
+            if matches!(cell.role(), CellRole::Continuation { .. }) {
+                return "";
+            }
             match frame.screen().text_at(row, column) {
                 Some(text) if hidden == concealed || concealed => text,
                 _ => " ",
@@ -284,18 +293,25 @@ fn text_that_requires_native_cells_is_never_promoted() {
 }
 
 #[test]
-fn authored_display_typography_is_drawn_as_pixels_and_plain_text_is_not() {
-    let mut plain = card(&[white()]);
+fn sans_text_is_drawn_as_pixels_and_font_mono_text_stays_on_cells() {
+    let mut plain = card(&[white(), mono()]);
     let plain = frame(&mut plain);
-    assert!(plain.graphics().placements().is_empty(), "regular text stays on cells");
+    assert!(plain.graphics().placements().is_empty(), "monospace text stays on cells");
     assert_eq!(shown(&plain), "Hello");
 
-    let mut display =
-        card(&[white(), ("fontWeight", PropertyValue::Integer(900)), ("fontFamily", text("mono"))]);
+    // No family authored: the sans face, like `font-sans` on a page.
+    for extra in [vec![white()], vec![white(), ("fontFamily", text("sans"))]] {
+        let mut sans = card(&extra);
+        let sans = frame(&mut sans);
+        assert_eq!(sans.graphics().placements().len(), 1, "sans text is promoted: {extra:?}");
+        assert!(ink_in_first_row(card_surface(&sans), [255, 255, 255, 255]));
+        assert_eq!(shown(&sans), "");
+        assert_eq!(held(&sans), "Hello", "cells keep it for selection and copy");
+    }
+
+    let mut display = card(&[white(), ("fontWeight", PropertyValue::Integer(900)), mono()]);
     let display = frame(&mut display);
-    assert_eq!(display.graphics().placements().len(), 1, "display typography is promoted");
-    assert!(ink_in_first_row(card_surface(&display), [255, 255, 255, 255]));
-    assert_eq!(shown(&display), "");
+    assert_eq!(display.graphics().placements().len(), 1, "a weight cells lack is promoted");
 }
 
 #[test]
@@ -315,14 +331,17 @@ fn heavier_weights_put_more_ink_on_the_surface() {
 /// A card `rows` cells tall whose rounded corners have `radius` pixels,
 /// holding `label` on its first row.
 fn button(label: &str, radius: i64, rows: i64) -> Engine {
-    labelled_card(
-        label,
-        &[
-            ("radius", PropertyValue::Integer(radius)),
-            ("height", PropertyValue::Integer(rows)),
-            white(),
-        ],
-    )
+    styled_button(label, radius, rows, &[])
+}
+
+fn styled_button(label: &str, radius: i64, rows: i64, extra: &[(&str, PropertyValue)]) -> Engine {
+    let mut styles = vec![
+        ("radius", PropertyValue::Integer(radius)),
+        ("height", PropertyValue::Integer(rows)),
+        white(),
+    ];
+    styles.extend_from_slice(extra);
+    labelled_card(label, &styles)
 }
 
 /// Bounding box `(left, top, right, bottom)` of the surface's light glyph
@@ -344,7 +363,7 @@ fn ink_box(resource: &GraphicsFrameResource) -> Option<(u32, u32, u32, u32)> {
 fn a_one_row_label_clear_of_a_small_corner_arc_stays_on_cells() {
     // The text box fills the whole button, so its box corners sit in the
     // arcs, but the glyph ink stays clear of a four-pixel corner.
-    let mut engine = button("Hello", 4, 1);
+    let mut engine = styled_button("Hello", 4, 1, &[mono()]);
     let frame = frame(&mut engine);
 
     assert_eq!(shown(&frame), "Hello", "cells draw the label");
@@ -367,9 +386,9 @@ fn a_label_the_corner_arc_cuts_is_one_concealed_copy_over_its_own_cells() {
 }
 
 #[test]
-fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
+fn promoted_monospace_text_never_draws_wider_than_the_cells_that_hold_it() {
     // Proportional capitals are wider than eight-pixel cells.
-    let mut engine = button("WWWWWW", 16, 2);
+    let mut engine = styled_button("WWWWWW", 16, 2, &[mono()]);
     let frame = frame(&mut engine);
     let (_, _, right, _) = ink_box(text_surface(&frame)).expect("the surface draws the label");
 
@@ -377,10 +396,23 @@ fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
 }
 
 #[test]
+fn sans_text_reserves_the_cells_its_capitals_need_and_never_draws_past_them() {
+    let mut engine = button("WWWWWW", 16, 2);
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+    let (reserved, _) = card_cells(&mut engine);
+    let frame = frame(&mut engine);
+    let (_, _, right, _) = ink_box(text_surface(&frame)).expect("the surface draws the label");
+
+    assert!(reserved > 6, "six capital W take more than six cells: {reserved}");
+    assert!(right <= reserved * CELL.0, "ink reaches x={right}, past the {reserved} label cells");
+}
+
+#[test]
 fn default_raster_text_columns_align_with_cell_boundaries() {
-    // Unstyled text is monospace sized to the probed cell width, so every
+    // Monospace text is sized to the probed cell width, so every
     // glyph repeats exactly one cell to the right: same pixels, no drift.
-    let mut engine = labelled_card("HHHH", &[("opacity", PropertyValue::Integer(128)), white()]);
+    let mut engine =
+        labelled_card("HHHH", &[("opacity", PropertyValue::Integer(128)), white(), mono()]);
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
     let background = [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128];
@@ -541,10 +573,10 @@ fn a_text_shadow_is_a_pixel_copy_under_the_glyphs_offset_down() {
     let shadow = sytui_protocol::StyleShadowValue::new(0, 4, 0, 0, red).expect("shadow");
     let shadowed = [white(), ("textShadow", PropertyValue::Shadow(Some(shadow)))];
 
-    let mut plain = card(&[white()]);
+    let mut plain = card(&[white(), mono()]);
     assert!(frame(&mut plain).graphics().placements().is_empty(), "no shadow: cell text");
 
-    let mut engine = card(&shadowed);
+    let mut engine = card(&[shadowed[0].clone(), shadowed[1].clone(), mono()]);
     let frame = frame(&mut engine);
     let surface = text_surface(&frame);
     let lowest = |wanted: fn([u8; 4]) -> bool| {
@@ -608,10 +640,6 @@ fn every_text_size_draws_a_distinct_glyph_height_with_its_ink_inside_its_box_at_
             ));
             let (width, rows) = card_cells(&mut engine);
             assert_eq!(rows, u32::try_from(cells).expect("cells"), "{class} at {cell:?}: rows");
-            // text-base is the cell's own text and draws no surface to measure.
-            if px.is_none() && cells == 1 {
-                continue;
-            }
             let frame = frame_at(&mut engine, cell);
             let (left, top, right, bottom) =
                 ink_box(text_surface(&frame)).expect("the surface draws the label");
@@ -625,16 +653,22 @@ fn every_text_size_draws_a_distinct_glyph_height_with_its_ink_inside_its_box_at_
             let [(smaller, a), (larger, b)] = pair else { unreachable!() };
             assert!(b > a, "{larger} ({b}px) is not taller than {smaller} ({a}px) at {cell:?}");
         }
-        assert_eq!(inks.len(), 5, "xs, sm, lg, xl and 2xl are pixels");
+        assert_eq!(inks.len(), 6, "every size is pixels");
     }
 }
 
 #[test]
-fn text_xs_to_text_base_keep_one_row_and_the_column_grid() {
+fn text_xs_to_text_base_keep_one_row_and_reserve_their_shaped_width() {
+    let mut widths = Vec::new();
     for (class, cells, px) in SIZES.into_iter().filter(|&(_, cells, _)| cells == 1) {
         let mut engine = sized("Hello", cells, px, true);
-        assert_eq!(card_cells(&mut engine), (5, 1), "{class}");
+        let (width, rows) = card_cells(&mut engine);
+        assert_eq!(rows, 1, "{class}");
+        widths.push((class, width));
     }
+    // Smaller glyphs are narrower, and sans "Hello" never needs more than a column a letter.
+    assert!(widths.windows(2).all(|pair| pair[0].1 <= pair[1].1), "{widths:?}");
+    assert!(widths[0].1 < widths[2].1 && widths[2].1 <= 5, "{widths:?}");
 }
 
 /// The card with a Tailwind elevation-scale shadow: `(offset y, blur)` logical pixels.
@@ -688,4 +722,46 @@ fn shadow_presets_are_blurred_offset_layers_on_the_pixel_route_that_grow_with_th
     let mut plain = card(&[]);
     plain.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
     assert_eq!(frame(&mut plain).graphics().placements(), []);
+}
+
+#[test]
+fn a_sans_label_is_narrower_than_its_character_count_and_font_mono_keeps_a_column_each() {
+    let label = "illicit mill";
+    let mut sans = heading(label, 1, &[]);
+    let (sans_width, _) = card_cells(&mut sans);
+    assert!(sans_width < 12, "twelve narrow sans characters need fewer than twelve cells");
+
+    let mut mono_label = heading(label, 1, &[mono()]);
+    assert_eq!(card_cells(&mut mono_label), (12, 1), "font-mono is a column per character");
+    assert!(frame(&mut mono_label).graphics().placements().is_empty(), "and stays on cells");
+}
+
+#[test]
+fn sans_lines_wrap_at_their_shaped_widths() {
+    let wrapped = [("width", PropertyValue::Integer(12)), ("white-space", text("normal"))];
+    let rows = |label: &str, extra: &[(&str, PropertyValue)]| {
+        let styles: Vec<_> = wrapped.iter().cloned().chain(extra.iter().cloned()).collect();
+        card_cells(&mut heading(label, 1, &styles)).1
+    };
+    // Nine characters fit twelve columns, but sans capitals are wider than a column.
+    assert_eq!(rows("WWWW WWWW", &[mono()]), 1);
+    assert_eq!(rows("WWWW WWWW", &[]), 2);
+    // Narrow letters pack more than twelve characters into the same line.
+    let narrow = "illicit mill lit lilli";
+    assert_eq!(rows(narrow, &[mono()]), 2);
+    assert_eq!(rows(narrow, &[]), 1);
+}
+
+#[test]
+fn a_selection_over_sans_text_copies_its_source_from_the_cells_under_the_glyphs() {
+    let mut engine = heading("WWWW iiii", 1, &[]);
+    let frame = frame(&mut engine);
+    let (width, _) = card_cells(&mut engine);
+    assert_eq!(held(&frame), "WWWW iiii", "copy reads the source, not the pixels");
+    // The cells a press lands on are the cells the shaped glyphs cover, not one per character.
+    let head = |column: usize| frame.screen().text_at(0, column).map(str::to_owned);
+    assert_eq!(head(0).as_deref(), Some("W"));
+    assert_eq!(head(2).as_deref(), Some("W"), "a capital owns the cells it covers");
+    let last = usize::try_from(width).expect("width") - 1;
+    assert_ne!(head(last), None, "the end of the row holds the last glyph");
 }

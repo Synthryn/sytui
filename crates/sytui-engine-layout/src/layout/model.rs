@@ -458,7 +458,7 @@ pub struct LayoutNode {
     /// baseline alignment.
     pub baseline: Option<u32>,
     /// Children in retained source order; shared so an unchanged subtree is reused by pointer.
-    pub children: Vec<std::sync::Arc<LayoutNode>>,
+    pub children: Vec<std::rc::Rc<LayoutNode>>,
 }
 
 /// Initial `flex-shrink` weight of every layout node.
@@ -467,17 +467,17 @@ pub(crate) const DEFAULT_FLEX_SHRINK: u32 = 1;
 impl LayoutNode {
     /// Replace the children with `children`, each taking a shared slot.
     pub fn set_children(&mut self, children: impl IntoIterator<Item = Self>) {
-        self.children = children.into_iter().map(std::sync::Arc::new).collect();
+        self.children = children.into_iter().map(std::rc::Rc::new).collect();
     }
 
     /// Mutable access to child `index`; a child shared with another tree is copied first.
     pub fn child_mut(&mut self, index: usize) -> &mut Self {
-        std::sync::Arc::make_mut(&mut self.children[index])
+        std::rc::Rc::make_mut(&mut self.children[index])
     }
 
     /// Append one child.
     pub fn push_child(&mut self, child: Self) {
-        self.children.push(std::sync::Arc::new(child));
+        self.children.push(std::rc::Rc::new(child));
     }
 
     /// Create a node with safe, intrinsic defaults.

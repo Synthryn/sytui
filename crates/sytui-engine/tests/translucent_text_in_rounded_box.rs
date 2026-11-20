@@ -80,6 +80,10 @@ fn frame() -> CommittedFrame {
         style(row, "direction", text("row")),
         style(row, "width", PropertyValue::Integer(12)),
         style(row, "height", PropertyValue::Integer(1)),
+        // Cell text, whose cell backgrounds these tests are about.
+        style(plain, "fontFamily", text("mono")),
+        style(dim, "fontFamily", text("mono")),
+        style(inverse, "fontFamily", text("mono")),
         style(plain, "foreground", text("truecolor:ffffff")),
         style(dim, "foreground", text("truecolor:ffff00")),
         style(dim, "opacity", PropertyValue::Integer(153)),

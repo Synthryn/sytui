@@ -95,7 +95,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
         </span>
       </div>
       <div className="flex flex-col bg-background rounded-lg px-2">
-        <span className="whitespace-pre text-foreground">{props.block}</span>
+        <span className="font-mono whitespace-pre text-foreground">{props.block}</span>
       </div>
     </Section>
   );

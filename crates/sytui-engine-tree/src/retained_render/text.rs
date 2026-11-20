@@ -8,7 +8,8 @@
 //! [`GlyphAtlas`] at the device scale. Selection and copy keep reading the
 //! source text carried by the paint anchors, never these pixels.
 
-use std::fmt;
+use std::cell::RefCell;
+use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
 
 use sytui_protocol::{NodeId, PropertyValue};
@@ -16,16 +17,18 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
-use crate::layout_mapping::{
-    LayoutMapper, display_size, glyph_scale, proportional_display_request, text_cells,
-};
+use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
 use crate::{
-    AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
-    FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,
-    NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
-    PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason, ShapeError,
-    ShapedText, TextFrame, rasterize,
+    AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
+    FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement,
+    LayoutResult, NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry,
+    PaintRect, PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason,
+    ShapeError, ShapedText, TextFrame, rasterize,
 };
+mod fonts;
+
+use fonts::fitted_size;
+pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -36,62 +39,6 @@ const LOGICAL_CELL_HEIGHT: f32 = 16.0;
 /// whole pixels.
 const INK_MARGIN_X_DIVISOR: u32 = 8;
 const INK_MARGIN_Y_DIVISOR: u32 = 5;
-
-/// The fonts and glyph cache one engine keeps for its whole life.
-///
-/// Loaded on first use so engines that never promote text pay nothing.
-#[derive(Default)]
-pub(crate) struct TextFonts {
-    system: Option<FontSystem>,
-    atlas: GlyphAtlas,
-    /// Shaped widest-line advances by request, size and text: layout asks for
-    /// every display heading on every solve.
-    advances: std::collections::HashMap<String, f32>,
-}
-
-/// Entries one engine remembers before starting over.
-const ADVANCE_MEMO_ENTRIES: usize = 256;
-
-impl TextFonts {
-    fn parts(&mut self) -> (&mut FontSystem, &mut GlyphAtlas) {
-        (self.system.get_or_insert_with(FontSystem::new), &mut self.atlas)
-    }
-
-    /// Whole layout cells the widest line of display `text` needs on the pixel
-    /// route: the advance [`TextRaster::draw`] shapes it at, rounded up to
-    /// cells of `cell` device pixels. `glyph` is the glyph height in cell heights.
-    pub(crate) fn display_cells(
-        &mut self,
-        text: &str,
-        request: &FontRequest,
-        glyph: f32,
-        cell: PixelDimensions,
-    ) -> Result<u32, ShapeError> {
-        let key = format!("{request:?}|{glyph}|{text}");
-        let advance = if let Some(advance) = self.advances.get(&key) {
-            *advance
-        } else {
-            let nominal = LOGICAL_CELL_HEIGHT * glyph;
-            let (system, _) = self.parts();
-            let mut widest = 0.0_f32;
-            for line in text.split('\n') {
-                let fitted = fitted_size(system, request, nominal, line)?;
-                widest = widest.max(system.shape(line, request, fitted, &[])?.advance());
-            }
-            if self.advances.len() >= ADVANCE_MEMO_ENTRIES {
-                self.advances.clear();
-            }
-            self.advances.insert(key, widest);
-            widest
-        };
-        let device = advance * f32::saturating_from(cell.height()) / LOGICAL_CELL_HEIGHT;
-        // The shaped advance is a float; a hair of slack keeps an exact
-        // multiple of a cell from rounding up a whole extra cell.
-        Ok(u32::saturating_from(
-            (device / f32::saturating_from(cell.width()) - 1e-3).ceil().max(1.0),
-        ))
-    }
-}
 
 /// Whether a glyph scale leaves text at its cell size (scales are exactly 1.0 or a computed ratio).
 fn is_unit_scale(scale: f32) -> bool {
@@ -117,25 +64,11 @@ fn baseline_y(top: i64, height: i64, shaped: &ShapedText, device_scale: f32) -> 
         + shaped.ascent() * device_scale
 }
 
-/// The size at which a non-monospace face's line height fills `nominal`.
-fn fitted_size(
-    system: &mut FontSystem,
-    request: &FontRequest,
-    nominal: f32,
-    text: &str,
-) -> Result<f32, ShapeError> {
-    let line = system.shape(text, request, nominal, &[])?;
-    let line = line.ascent() + line.descent();
-    Ok(if line > 0.0 { nominal * nominal / line } else { nominal })
-}
-
-impl fmt::Debug for TextFonts {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TextFonts")
-            .field("loaded", &self.system.is_some())
-            .field("glyphs", &self.atlas.len())
-            .finish_non_exhaustive()
-    }
+/// The lines pixel text carries that cells would have drawn.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Rules {
+    underline: bool,
+    strikethrough: bool,
 }
 
 /// How one text node is drawn as pixels.
@@ -150,6 +83,9 @@ struct TextPaint {
     /// moved off its layout cells.
     approximate: bool,
     request: FontRequest,
+    /// The text is proportional: shaped on one line per row, at the width the layout reserved.
+    proportional: bool,
+    rules: Rules,
     /// Display size in whole cell multiples.
     size: u32,
     /// `text-shadow`: logical-pixel offset and color of one hard-edged copy under the glyphs.
@@ -206,12 +142,14 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         (foreground, None)
     };
     let size = display_size(&node.styles);
-    let request = font_request(node, style.bold, style.italic);
+    let request = font_request(node, &style);
     TextPaint {
         color,
         fill,
-        approximate: style.reverse || style.foreground == AnsiColor::Default,
+        approximate: approximates_colors(&style),
         request,
+        proportional: proportional_request(node).is_some(),
+        rules: Rules { underline: style.underline, strikethrough: style.strikethrough },
         size,
         shadow: text_shadow(node, color),
     }
@@ -232,18 +170,41 @@ fn text_shadow(node: &crate::node::RetainedNode, glyph: [u8; 4]) -> Option<(i32,
     Some((value.offset_x(), value.offset_y(), color))
 }
 
-/// The face a node's text is drawn in: its authored family and weight, else a
-/// heading's sans or a cell's monospace.
-pub(crate) fn font_request(
-    node: &crate::node::RetainedNode,
-    bold: bool,
-    italic: bool,
-) -> FontRequest {
+/// Whether pixels can only approximate the text's colors: the terminal's default foreground
+/// and reverse video are colors only the terminal resolves exactly.
+pub(crate) fn approximates_colors(style: &AnsiStyle) -> bool {
+    style.reverse || style.foreground == AnsiColor::Default
+}
+
+/// Whether text with no authored family is drawn in the sans face: its colors are exact in
+/// pixels, it may leave the cells, it is its own source, and it holds no terminal graphics (box drawing, blocks,
+/// geometric shapes, braille and private-use icon glyphs), which only tile and align in
+/// the cell grid's monospace.
+fn sans_by_default(node: &crate::node::RetainedNode, style: &AnsiStyle) -> bool {
+    !approximates_colors(style)
+        && !matches!(
+            node.styles.get("textPolicy"),
+            Some(PropertyValue::Text(policy)) if policy.as_str() == "required"
+        )
+        && !crate::frame_pipeline::has_source_text(node)
+        && !crate::layout_mapping::LayoutMapper::node_text(node)
+            .is_some_and(|text| text.chars().any(is_terminal_graphic))
+}
+
+fn is_terminal_graphic(character: char) -> bool {
+    matches!(character,
+        '\u{2500}'..='\u{25ff}' | '\u{2800}'..='\u{28ff}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}')
+}
+
+/// The face a node's text is drawn in: its authored family and weight, else the proportional
+/// sans on the pixel route (the default `font-sans`), or a cell's monospace where cells draw
+/// the text.
+pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) -> FontRequest {
     let weight = match node.styles.get("fontWeight") {
         Some(PropertyValue::Integer(weight)) => {
             u16::try_from((*weight).clamp(100, 900)).unwrap_or(400)
         }
-        _ if bold => 700,
+        _ if style.bold => 700,
         _ => 400,
     };
     let family = match node.styles.get("fontFamily") {
@@ -252,17 +213,19 @@ pub(crate) fn font_request(
             "mono" | "monospace" => FontFamily::Mono,
             other => FontFamily::Named(other.to_owned()),
         },
-        // One-cell text keeps the cell grid's monospace columns; a display
-        // size has left the grid and reads as a heading.
-        _ if display_size(&node.styles) > 1 => FontFamily::Sans,
+        // A display size has left the grid and reads as a heading; text whose colors pixels
+        // draw exactly is sans like a web page. Text a terminal resolves keeps the cell's
+        // monospace columns.
+        _ if display_size(&node.styles) > 1 || sans_by_default(node, style) => FontFamily::Sans,
         _ => FontFamily::Mono,
     };
-    FontRequest { family, weight, italic }
+    FontRequest { family, weight, italic: style.italic }
 }
 
-/// Whether the node's text uses typography terminal cells cannot draw: a
-/// family, a display size, a one-row size other than base, or a weight other than the regular and bold cells
-/// already show.
+/// Whether the node's text uses typography terminal cells cannot draw: a family other than
+/// the bundled sans (drawn as proportional text) and the cells' own monospace, a display size,
+/// a one-row size other than base, or a weight other than the regular and bold cells already
+/// show.
 pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
     let weight = matches!(
         node.styles.get("fontWeight"),
@@ -270,7 +233,7 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
     );
     let family = matches!(
         node.styles.get("fontFamily"),
-        Some(PropertyValue::Text(name)) if name.as_str() != "sans"
+        Some(PropertyValue::Text(name)) if !matches!(name.as_str(), "sans" | "mono" | "monospace")
     );
     let shadow = matches!(node.styles.get("textShadow"), Some(PropertyValue::Shadow(Some(_))));
     weight
@@ -373,7 +336,7 @@ pub(crate) struct TextRaster<'a> {
     state: &'a EngineState,
     layout: &'a LayoutResult,
     options: &'a FramePipelineOptions,
-    fonts: &'a mut TextFonts,
+    proportional: ProportionalText,
     cell: PixelDimensions,
     sidecar: Option<CellSidecar>,
 }
@@ -383,10 +346,11 @@ impl<'a> TextRaster<'a> {
         state: &'a EngineState,
         layout: &'a LayoutResult,
         options: &'a FramePipelineOptions,
-        fonts: &'a mut TextFonts,
+        fonts: &Rc<RefCell<TextFonts>>,
         cell: PixelDimensions,
     ) -> Self {
-        Self { state, layout, options, fonts, cell, sidecar: None }
+        let proportional = ProportionalText::new(Rc::clone(fonts), cell);
+        Self { state, layout, options, proportional, cell, sidecar: None }
     }
 
     /// The cell text layout built for this frame, for the cell backend to reuse.
@@ -439,33 +403,26 @@ impl<'a> TextRaster<'a> {
         &mut self,
         node: &crate::node::RetainedNode,
         placement: &LayoutPlacement,
-        size: u32,
+        paint: &TextPaint,
     ) -> Result<Option<TextFrame>, FramePipelineError> {
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
-        if placement.is_overlay || size == 1 {
+        // Proportional text is laid out once per frame, in layout cells, with the cell text.
+        if placement.is_overlay || paint.size == 1 || paint.proportional {
             if self.sidecar.is_none() {
-                self.sidecar = Some(build_cell_sidecar(self.state, self.options, self.layout)?);
+                self.sidecar = Some(build_cell_sidecar(
+                    self.state,
+                    self.options,
+                    self.layout,
+                    Some(&self.proportional),
+                )?);
             }
             return Ok(self.sidecar.as_ref().and_then(|sidecar| sidecar.text(order)).cloned());
         }
         // A display size lays out as if each cell were `size` cells wide and tall.
         let mut scaled = *placement;
-        scaled.content_rect.width = (scaled.content_rect.width / size).max(1);
-        scaled.content_rect.height = (scaled.content_rect.height / size).max(1);
-        // Proportional text reserved its shaped width, not `size` cells per
-        // character: wrap at the characters that width holds.
-        if let (Some(request), Some(text)) =
-            (proportional_display_request(node), LayoutMapper::node_text(node))
-        {
-            let reserved =
-                self.fonts.display_cells(text, &request, glyph_scale(&node.styles), self.cell);
-            if let (Ok(reserved), Ok((chars, _))) = (reserved, text_cells(text)) {
-                let columns = u64::from(placement.content_rect.width) * chars as u64
-                    / u64::from(reserved.max(1));
-                scaled.content_rect.width = u32::try_from(columns).unwrap_or(u32::MAX).max(1);
-            }
-        }
-        text_frame_for_node(node, &scaled, true, self.options.profile)
+        scaled.content_rect.width = (scaled.content_rect.width / paint.size).max(1);
+        scaled.content_rect.height = (scaled.content_rect.height / paint.size).max(1);
+        text_frame_for_node(node, &scaled, true, self.options.profile, None)
     }
 
     /// Draw one anchor's text into `canvas`, restricted by `mask`.
@@ -480,29 +437,32 @@ impl<'a> TextRaster<'a> {
         }
         let Some((node, placement)) = self.resolve(anchor) else { return Ok(()) };
         let paint = text_paint(self.state, node);
-        let Some(frame) = self.frame_for(node, placement, paint.size)? else { return Ok(()) };
+        let Some(frame) = self.frame_for(node, placement, &paint)? else { return Ok(()) };
         let size = i64::from(paint.size);
-        let cell_width = i64::from(self.cell.width()) * size;
-        let cell_height = i64::from(self.cell.height()) * size;
+        let proportional = paint.proportional;
+        // A proportional frame counts layout cells and rows; any other counts glyph cells,
+        // each `size` layout cells wide and tall.
+        let unit = if proportional { 1 } else { size };
+        let cell_width = i64::from(self.cell.width()) * unit;
+        let cell_height = i64::from(self.cell.height()) * unit;
+        let box_height = i64::from(self.cell.height()) * size;
         let device_scale = f32::saturating_from(self.cell.height()) / LOGICAL_CELL_HEIGHT;
         let glyph = glyph_scale(&node.styles);
         // The glyph's height as a fraction of the cells layout reserved for it: below one for
         // `text-xs`, `text-sm` and the sizes whose glyph is smaller than their whole rows.
         let ratio = glyph / f32::from(u8::try_from(paint.size).unwrap_or(1));
         let nominal = LOGICAL_CELL_HEIGHT * glyph;
-        let (system, atlas) = self.fonts.parts();
+        let style = LineStyle::new(paint.request.clone(), glyph);
+        let mut fonts = self.proportional.fonts.borrow_mut();
         let mono_size = (paint.request.family == FontFamily::Mono)
             .then(|| {
-                system.size_for_advance(
+                fonts.parts().0.size_for_advance(
                     &paint.request,
                     f32::saturating_from(cell_width) * ratio / device_scale,
                 )
             })
             .transpose()
-            .map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-            })?;
-        let proportional = proportional_display_request(node).is_some();
+            .map_err(|error| shape_error(&error))?;
         // A glyph smaller than its cells keeps the column grid: each grapheme is drawn alone,
         // centered in its own cells, instead of a run squeezed back to its cells' width.
         // Proportional text reserved its shaped width, so its run stays whole.
@@ -511,19 +471,24 @@ impl<'a> TextRaster<'a> {
             // A monospace face is sized so its advance is the cell width, so
             // columns land on cell boundaries; other faces fit their line
             // height to the cell box.
-            let unscaled = if let Some(size) = mono_size {
-                size
+            let mut line = if proportional {
+                fonts.line(&run.text, &style).map_err(|error| shape_error(&error))?
             } else {
-                fitted_size(system, &paint.request, nominal, &run.text).map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?
+                let (system, _) = fonts.parts();
+                let fitted = match mono_size {
+                    Some(size) => size,
+                    None => fitted_size(system, &paint.request, nominal, &run.text)
+                        .map_err(|error| shape_error(&error))?,
+                };
+                Rc::new(ShapedLine {
+                    fitted,
+                    shaped: shape_text(system, &run.text, &paint.request, fitted)?,
+                })
             };
-            let mut fitted = unscaled;
-            let mut shaped = shape_text(system, &run.text, &paint.request, fitted)?;
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
-            let wide = shaped.advance() * device_scale;
+            let wide = line.shaped.advance() * device_scale;
             let column = i64::try_from(run.column).unwrap_or(0);
             let left = i64::from(anchor.bounds.x) + column * cell_width;
             let mut room = (f32::saturating_from(run.width)) * (f32::saturating_from(cell_width));
@@ -539,44 +504,90 @@ impl<'a> TextRaster<'a> {
                 );
             }
             if wide > room && room > 0.0 {
-                fitted *= room / wide;
-                shaped = shape_text(system, &run.text, &paint.request, fitted)?;
+                let fitted = line.fitted * room / wide;
+                let (system, _) = fonts.parts();
+                line = Rc::new(ShapedLine {
+                    fitted,
+                    shaped: shape_text(system, &run.text, &paint.request, fitted)?,
+                });
             }
             let top =
                 i64::from(anchor.bounds.y) + i64::try_from(run.row).unwrap_or(0) * cell_height;
             if let Some(fill) = paint.fill {
                 let width = i64::try_from(run.width).unwrap_or(0) * cell_width;
-                fill_run_cells(canvas, fill, (left, top, width, cell_height), mask)?;
+                fill_run_cells(canvas, fill, (left, top, width, box_height), mask)?;
             }
-            let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
+            let (_, atlas) = fonts.parts();
+            let shaped = &line.shaped;
+            let Some(image) = rasterize(atlas, shaped, paint.color, device_scale) else {
                 continue;
             };
-            let baseline = baseline_y(top, cell_height, &shaped, device_scale);
+            let baseline = baseline_y(top, box_height, shaped, device_scale);
             let x = i32::try_from(left + inset).unwrap_or(i32::MAX);
             let y = i32::saturating_from(baseline.round());
-            let offset = |logical: i32| {
-                i32::saturating_from((f32::saturating_from(logical) * device_scale).round())
-            };
-            let shadow = paint.shadow.and_then(|(dx, dy, color)| {
-                rasterize(atlas, &shaped, color, device_scale).map(|layer| (dx, dy, layer))
-            });
-            if let Some((dx, dy, layer)) = shadow {
-                canvas.draw_text(
-                    &layer,
-                    x.saturating_add(offset(dx)).saturating_add(layer.origin_x),
-                    y.saturating_add(offset(dy)).saturating_add(layer.origin_y),
-                    mask,
-                );
-            }
+            draw_shadow(canvas, atlas, shaped, &paint, device_scale, (x, y), mask);
             canvas.draw_text(
                 &image,
                 x.saturating_add(image.origin_x),
                 y.saturating_add(image.origin_y),
                 mask,
             );
+            // Glyph pixels carry no decoration the cells would have drawn.
+            let across = i64::saturating_from((shaped.advance() * device_scale).round());
+            let span = (left + inset, i64::from(y), across);
+            draw_rules(canvas, &paint, shaped, device_scale, span, mask)?;
         }
         Ok(())
     }
+}
+
+/// Draw the glyph shadow copy of `paint` under the glyphs at `(x, y)`.
+fn draw_shadow(
+    canvas: &mut RasterCanvas,
+    atlas: &mut GlyphAtlas,
+    shaped: &ShapedText,
+    paint: &TextPaint,
+    device_scale: f32,
+    (x, y): (i32, i32),
+    mask: Option<&Mask>,
+) {
+    let offset =
+        |logical: i32| i32::saturating_from((f32::saturating_from(logical) * device_scale).round());
+    let Some((dx, dy, color)) = paint.shadow else { return };
+    if let Some(layer) = rasterize(atlas, shaped, color, device_scale) {
+        canvas.draw_text(
+            &layer,
+            x.saturating_add(offset(dx)).saturating_add(layer.origin_x),
+            y.saturating_add(offset(dy)).saturating_add(layer.origin_y),
+            mask,
+        );
+    }
+}
+
+fn shape_error(error: &ShapeError) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+}
+
+/// Draw the underline and strike-through the cells would have drawn under pixel glyphs:
+/// `baseline` is the glyph baseline row and `left`, `across` the span of the run.
+fn draw_rules(
+    canvas: &mut RasterCanvas,
+    paint: &TextPaint,
+    shaped: &ShapedText,
+    device_scale: f32,
+    (left, baseline, across): (i64, i64, i64),
+    mask: Option<&Mask>,
+) -> Result<(), FramePipelineError> {
+    let thickness = i64::saturating_from(device_scale.round()).max(1);
+    for (drawn, below) in [
+        (paint.rules.underline, i64::saturating_from((device_scale * 1.5).round()).max(1)),
+        (paint.rules.strikethrough, -i64::saturating_from(shaped.ascent() * device_scale * 0.3)),
+    ] {
+        if drawn {
+            fill_run_cells(canvas, paint.color, (left, baseline + below, across, thickness), mask)?;
+        }
+    }
+    Ok(())
 }
 
 /// One styled stretch of a text line.

@@ -2,7 +2,7 @@ use super::{
     BTreeMap, Basis, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize, MEASURE_HEIGHT,
     MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue, RetainedNode,
     StyleResolutionContext, StyleUnitAxis, display_size, glyph_scale, lowered, measurement_token,
-    proportional_display_request, text_cells, text_of,
+    proportional_request, text_cells, text_of,
 };
 
 impl LayoutMapper {
@@ -91,14 +91,33 @@ impl LayoutMapper {
         }
     }
 
-    /// Cells display-size text reserves on the pixel route; see
-    /// [`proportional_display_request`]. `None` where cells draw it (one
-    /// column per character).
-    fn display_width(&self, node: &RetainedNode, text: &str) -> Option<u32> {
+    /// The face and fonts proportional text is laid out in; see [`proportional_request`]. `None`
+    /// where cells draw it (one column per character).
+    fn proportional_text(
+        &self,
+        node: &RetainedNode,
+    ) -> Option<(crate::retained_render::LineStyle, crate::retained_render::ProportionalText)> {
         let (fonts, cell) = self.display_fonts.as_ref()?;
-        let request = proportional_display_request(node)?;
+        let style = crate::retained_render::LineStyle::new(
+            proportional_request(node)?,
+            glyph_scale(&node.styles),
+        );
+        Some((
+            style,
+            crate::retained_render::ProportionalText::new(std::rc::Rc::clone(fonts), *cell),
+        ))
+    }
+
+    /// The width of a node's proportional text, for layout to wrap and clip by.
+    pub(super) fn text_measure(&self, node: &RetainedNode) -> Option<crate::TextMeasure> {
+        self.proportional_text(node).map(|(style, text)| text.measure(&style))
+    }
+
+    /// Cells the widest line of proportional `text` reserves.
+    fn display_width(&self, node: &RetainedNode, text: &str) -> Option<u32> {
+        let (style, proportional) = self.proportional_text(node)?;
         // A face the shaper refuses is also refused at paint, which then draws nothing.
-        fonts.borrow_mut().display_cells(text, &request, glyph_scale(&node.styles), *cell).ok()
+        proportional.display_cells(text, &style).ok()
     }
 
     pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {

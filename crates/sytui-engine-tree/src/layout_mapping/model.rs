@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::rc::Rc;
 
 use crate::tree::EngineState;
 use crate::{LayoutAxis, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport};
@@ -146,6 +146,6 @@ impl MappingReuse {
 #[derive(Clone, Copy)]
 pub(super) struct PriorMapping<'a> {
     pub(super) reuse: &'a MappingReuse,
-    pub(super) node: &'a Arc<LayoutNode>,
+    pub(super) node: &'a Rc<LayoutNode>,
     pub(super) same_context: bool,
 }

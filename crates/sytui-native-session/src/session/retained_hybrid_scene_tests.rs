@@ -85,6 +85,7 @@ fn initial_scene(transaction: u64) -> Vec<u8> {
             style(content, "textPolicy", PropertyValue::Text(text("preferred"))),
             style(label, "width", PropertyValue::Integer(14)),
             style(label, "foreground", PropertyValue::Text(text("white"))),
+            style(label, "fontFamily", PropertyValue::Text(text("mono"))),
             property(panel, "offsetColumn", PropertyValue::Integer(0)),
             property(label, "inputFocused", PropertyValue::Bool(false)),
             property(label, "hovered", PropertyValue::Bool(false)),

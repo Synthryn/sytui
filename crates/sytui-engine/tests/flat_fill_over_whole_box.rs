@@ -96,6 +96,10 @@ fn frame(whole: Whole) -> CommittedFrame {
         Mutation::CreateView { handle: handle(cover), parent: handle(card) },
         Mutation::CreateText { handle: handle(mark), parent: handle(cover), text: bounded("Z") },
         style(mark, "foreground", text("truecolor:ffffff")),
+        // Cell text, whose cell backgrounds and stacking these tests are about.
+        style(run, "fontFamily", text("mono")),
+        style(label, "fontFamily", text("mono")),
+        style(mark, "fontFamily", text("mono")),
         style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
         style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
         style(root, "background", text("truecolor:101010")),

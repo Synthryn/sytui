@@ -107,7 +107,7 @@ function HorizontalBar(props: {
   const start = Math.round(((room - size) * left) / hidden);
   return (
     <span
-      className="whitespace-pre text-muted-foreground"
+      className="font-mono whitespace-pre text-muted-foreground"
       aria-hidden
       {...{
         onPointerDown: (event: { readonly button: string; readonly localColumn: number }) => {
@@ -173,7 +173,7 @@ function CodePane(props: { source: string }): ReactElement {
       >
         {lines.map((line, index) => (
           <div key={index} className="flex flex-row gap-2">
-            <span className="whitespace-pre text-muted-foreground">
+            <span className="font-mono whitespace-pre text-muted-foreground">
               {String(index + 1).padStart(gutter)}
             </span>
             <div className="flex flex-row">
@@ -183,7 +183,7 @@ function CodePane(props: { source: string }): ReactElement {
                 left + room,
                 0,
               ).map((token, at) => (
-                <span key={at} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
                   {token.text}
                 </span>
               ))}
@@ -193,7 +193,7 @@ function CodePane(props: { source: string }): ReactElement {
       </div>
       {hidden > 0 ? (
         <div className="flex flex-row px-1">
-          <span className="whitespace-pre">{" ".repeat(gutter + 2)}</span>
+          <span className="font-mono whitespace-pre">{" ".repeat(gutter + 2)}</span>
           <HorizontalBar room={room} total={longest} left={left} moveTo={moveTo} />
         </div>
       ) : null}

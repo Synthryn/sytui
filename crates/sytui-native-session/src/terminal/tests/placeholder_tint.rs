@@ -49,6 +49,7 @@ fn text_over_a_focus_ring_is_written_over_the_ring_colour_and_put_back_when_the_
             style(row, "width", PropertyValue::Integer(4)),
             style(row, "height", PropertyValue::Integer(1)),
             style(row, "foreground", PropertyValue::Text(text("truecolor:ffffff"))),
+            style(label, "fontFamily", PropertyValue::Text(text("mono"))),
             Mutation::Append { parent: root, child: halo },
             Mutation::Append { parent: root, child: row },
             Mutation::Append { parent: row, child: label },

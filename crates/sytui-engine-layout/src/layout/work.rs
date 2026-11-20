@@ -246,7 +246,7 @@ fn same_layout(left: &LayoutNode, right: &LayoutNode) -> bool {
             .children
             .iter()
             .zip(&right.children)
-            .all(|(a, b)| Arc::ptr_eq(a, b) || same_layout(a, b))
+            .all(|(a, b)| std::rc::Rc::ptr_eq(a, b) || same_layout(a, b))
         && {
             let shallow = |node: &LayoutNode| {
                 let mut copy = node.clone();

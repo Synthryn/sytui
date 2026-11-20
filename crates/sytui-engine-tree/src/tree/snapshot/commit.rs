@@ -84,6 +84,7 @@ impl Engine {
                 crate::frame_pipeline::CellLayer::Complete,
                 paint.paint(),
                 None,
+                None,
             )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
@@ -249,13 +250,12 @@ impl Engine {
         rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<(GraphicsFramePlan, Option<crate::frame_pipeline::CellSidecar>), FramePipelineError>
     {
-        let mut text_fonts = self.text_fonts.borrow_mut();
         let mut raster_cache = self.raster_cache.borrow_mut();
         let mut text = crate::retained_render::TextRaster::new(
             &self.state,
             layout,
             options,
-            &mut text_fonts,
+            &self.text_fonts,
             geometry.identity().cell_dimensions(),
         );
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
@@ -349,6 +349,10 @@ impl Engine {
                 None,
                 &mut None,
             )?;
+            let proportional = crate::retained_render::ProportionalText::new(
+                std::rc::Rc::clone(&self.text_fonts),
+                geometry.identity().cell_dimensions(),
+            );
             self.diagnostics.enter(crate::FramePhase::Composition);
             let layer = if under_graphics {
                 crate::frame_pipeline::CellLayer::UnderGraphics {
@@ -365,6 +369,7 @@ impl Engine {
                 layer,
                 cell_paint.paint(),
                 sidecar,
+                under_graphics.then_some(&proportional),
             )?;
             if cached {
                 self.state.render_cache.insert(key, composite.clone());

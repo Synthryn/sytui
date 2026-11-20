@@ -42,64 +42,66 @@ const CARET_BLINK_EDGE = new RegExp(
 );
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
 const click = (row) => clickAt(5, row);
+/** The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by its first graphics command. */
+const SHOWCASE_READY = `SyTUI showcase|${ESC}_G`;
 
 /** Each scenario: app command, a regex that marks the first frame, and a per-key `send` generator. */
 const SCENARIOS = {
   "showcase-tab": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: () => "\t",
   },
   // Alternate the "Button" and "Link" sidebar rows (7 and 8, under the top bar and the "Actions"
   // heading) at 150x45. The Button page shows a pending button, whose spinner keeps turning.
   "showcase-page": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => click(index % 2 === 0 ? 7 : 8),
   },
   // A page with nothing animated: what the showcase costs standing still. Tab moves focus.
   "showcase-idle": {
     command: ["showcase/dist/main.js", "link"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: () => "\t",
   },
   // Pointer parity with the keyboard scenarios: the wheel over the page (down, then back up),
   // and the pointer moving down the sidebar one row at a time (hover restyles a row).
   "showcase-wheel": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => `\x1b[<${index % 8 < 4 ? 65 : 64};60;20M`,
   },
   // A trackpad flick: forty wheel reports per step, down then back up.
   "showcase-trackpad": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => `\x1b[<${index % 2 === 0 ? 65 : 64};60;20M`.repeat(40),
   },
   "showcase-hover": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
   // R-46 interaction scenarios. Key repeat: a held key arrives as bursts of one byte per repeat in a
   // single read, so each step types ten characters at once into the demo text field (focused by a click at 150x45).
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? clickAt(80, 15) : "a".repeat(10)),
   },
   // Select spam: click the select button open (column 80, row 18 at 150x45 on the Kitty route), then move through the list back and
   // forth over the three options, one arrow press a step (two down, two up).
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? clickAt(80, 18) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A"),
   },
   // Colour area drag: press on the plane, then motion reports of a pointer sweeping across it
   // in one read (a fast drag), alternating direction over the plane (columns 72-98, row 18 at 150x45). Column/row are 1-based cells.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => {
       const sweep = Array.from({ length: 27 }, (_, step) => {
         const column = (index % 2 === 0 ? step : 26 - step) + 72;
@@ -111,7 +113,7 @@ const SCENARIOS = {
   // Arrow keys inside the sidebar, two Tabs from the search field.
   "showcase-arrow": {
     command: ["showcase/dist/main.js"],
-    ready: "SyTUI showcase",
+    ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
   // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
@@ -150,11 +152,11 @@ const SCENARIOS = {
     env: { SYTUI_BENCH_ANIMATION: "transition", SSH_TTY: "/dev/pts/0" },
     animate: 6,
   },
-  // Shared element transition: click Swap (row 19, column 73 at 150x45 on the Kitty route), which glides the square over 400 ms.
+  // Shared element transition: click Swap (row 17, column 73 at 150x45 on the Kitty route), which glides the square over 400 ms.
   "shared-element-swap": {
     command: ["showcase/dist/main.js", "shared-element-transition"],
-    ready: "SyTUI showcase",
-    key: () => clickAt(73, 19),
+    ready: SHOWCASE_READY,
+    key: () => clickAt(73, 17),
   },
   // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
   "list-10k": {

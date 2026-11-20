@@ -1,5 +1,6 @@
 //! Typed layout fields beyond the flex vocabulary: display, grid and text flow.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Maximum expanded tracks per grid template and the largest line or span.
@@ -287,6 +288,36 @@ impl LayoutTextPolicy {
     }
 }
 
+/// The width of text whose glyphs are not one column each.
+///
+/// Proportional text reserves the cells its shaped advances cover, and wraps and
+/// clips by them, instead of counting a column per grapheme.
+pub trait LineMeasure: std::fmt::Debug {
+    /// Width of `text` laid out on one line, in cells and fractions of a cell.
+    fn advance(&self, text: &str) -> f32;
+
+    /// Identity of the measure: equal keys measure every text equally.
+    fn key(&self) -> u64;
+}
+
+/// A shared [`LineMeasure`], compared and hashed by its key.
+#[derive(Clone, Debug)]
+pub struct TextMeasure(pub Rc<dyn LineMeasure>);
+
+impl PartialEq for TextMeasure {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.key() == other.0.key()
+    }
+}
+
+impl Eq for TextMeasure {}
+
+impl std::hash::Hash for TextMeasure {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.key().hash(state);
+    }
+}
+
 /// Text content whose height depends on the available width.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct LayoutText {
@@ -297,4 +328,6 @@ pub struct LayoutText {
     /// Display size in whole cell multiples: each glyph cell is this many
     /// columns wide and rows tall.
     pub size: u32,
+    /// Proportional glyph widths on the pixel route; `None` counts a column per grapheme.
+    pub measure: Option<TextMeasure>,
 }

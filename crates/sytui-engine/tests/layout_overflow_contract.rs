@@ -83,7 +83,7 @@ fn sticky_box_pins_to_the_scrollport_top_while_siblings_scroll() {
 #[test]
 fn sticky_box_leaves_with_its_containing_block_and_pins_to_the_bottom_edge() {
     let mut wrapper = column(10, vec![sticky(2, LayoutInset::Fixed(0), LayoutInset::Unset)], 3);
-    wrapper.children.extend([row(3), row(4)].map(std::sync::Arc::new));
+    wrapper.children.extend([row(3), row(4)].map(std::rc::Rc::new));
     let scrolled = solve_scrolled(
         column(1, vec![wrapper, column(11, vec![row(5), row(6), row(7), row(8), row(9)], 5)], 4),
         4,

@@ -1,0 +1,215 @@
+//! The fonts, shaped-line memo and proportional measure one engine keeps for its whole life.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+
+use sytui_engine_core::SaturatingFrom;
+
+use super::LOGICAL_CELL_HEIGHT;
+use crate::{FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText};
+use crate::{LineMeasure, TextMeasure};
+
+/// The fonts, glyph cache and shaped lines one engine keeps for its whole life.
+///
+/// Loaded on first use so engines that never promote text pay nothing.
+#[derive(Default)]
+pub(crate) struct TextFonts {
+    system: Option<FontSystem>,
+    atlas: GlyphAtlas,
+    /// Shaped lines by style key and text: layout, frames and drawing ask for the same lines
+    /// on every solve and frame.
+    lines: HashMap<u64, HashMap<Box<str>, Rc<ShapedLine>>>,
+    cached_lines: usize,
+}
+
+/// Entries one engine remembers before starting over.
+const LINE_MEMO_ENTRIES: usize = 8_192;
+
+/// The face and glyph height one proportional line is shaped at.
+#[derive(Clone, Debug)]
+pub(crate) struct LineStyle {
+    request: FontRequest,
+    /// Glyph height in cell heights.
+    glyph: f32,
+    key: u64,
+}
+
+impl LineStyle {
+    pub(crate) fn new(request: FontRequest, glyph: f32) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        format!("{request:?}|{glyph}").hash(&mut hasher);
+        Self { request, glyph, key: hasher.finish() }
+    }
+}
+
+/// One line shaped at the size that fits its glyph height to the cell.
+pub(crate) struct ShapedLine {
+    pub(super) fitted: f32,
+    pub(super) shaped: ShapedText,
+}
+
+impl TextFonts {
+    pub(super) fn parts(&mut self) -> (&mut FontSystem, &mut GlyphAtlas) {
+        (self.system.get_or_insert_with(FontSystem::new), &mut self.atlas)
+    }
+
+    /// `text` as one shaped line in `style`.
+    pub(super) fn line(
+        &mut self,
+        text: &str,
+        style: &LineStyle,
+    ) -> Result<Rc<ShapedLine>, ShapeError> {
+        if let Some(line) = self.lines.get(&style.key).and_then(|lines| lines.get(text)) {
+            return Ok(Rc::clone(line));
+        }
+        let system = self.system.get_or_insert_with(FontSystem::new);
+        let fitted = fitted_size(system, &style.request, LOGICAL_CELL_HEIGHT * style.glyph, text)?;
+        let shaped = system.shape(text, &style.request, fitted, &[])?;
+        let line = Rc::new(ShapedLine { fitted, shaped });
+        if self.cached_lines >= LINE_MEMO_ENTRIES {
+            self.lines.clear();
+            self.cached_lines = 0;
+        }
+        self.lines.entry(style.key).or_default().insert(Box::from(text), Rc::clone(&line));
+        self.cached_lines += 1;
+        Ok(line)
+    }
+
+    /// Width of `text` on one line, in cells and fractions of a cell of `cell` device pixels.
+    pub(crate) fn advance_cells(
+        &mut self,
+        text: &str,
+        style: &LineStyle,
+        cell: PixelDimensions,
+    ) -> Result<f32, ShapeError> {
+        let advance = self.line(text, style)?.shaped.advance();
+        Ok(advance * cells_per_advance(cell))
+    }
+
+    /// Whole layout cells the widest line of `text` needs on the pixel route: the advance
+    /// [`TextRaster::draw`] shapes it at, rounded up to cells.
+    pub(crate) fn display_cells(
+        &mut self,
+        text: &str,
+        style: &LineStyle,
+        cell: PixelDimensions,
+    ) -> Result<u32, ShapeError> {
+        let mut widest = 0.0_f32;
+        for line in text.split('\n') {
+            widest = widest.max(self.advance_cells(line, style, cell)?);
+        }
+        // A hair of slack keeps an exact multiple of a cell from rounding up a whole extra cell.
+        Ok(u32::saturating_from((widest - 1e-3).ceil().max(1.0)))
+    }
+
+    /// Where each of the ascending byte `offsets` of `text` lies on the line, in cells; `None`
+    /// where an offset is not a grapheme boundary of the shaped line.
+    pub(crate) fn boundary_cells(
+        &mut self,
+        text: &str,
+        offsets: &[usize],
+        style: &LineStyle,
+        cell: PixelDimensions,
+    ) -> Option<Vec<f32>> {
+        let line = self.line(text, style).ok()?;
+        let scale = cells_per_advance(cell);
+        offsets.iter().map(|offset| line.shaped.caret_x(*offset).map(|x| x * scale)).collect()
+    }
+}
+
+/// Cells per logical pixel of shaped advance on a device whose cells are `cell` pixels.
+fn cells_per_advance(cell: PixelDimensions) -> f32 {
+    f32::saturating_from(cell.height()) / LOGICAL_CELL_HEIGHT / f32::saturating_from(cell.width())
+}
+
+/// Proportional text's width: the shaped advance of a line in the engine's fonts.
+#[derive(Debug)]
+struct ShapedMeasure {
+    fonts: Rc<RefCell<TextFonts>>,
+    style: LineStyle,
+    cell: PixelDimensions,
+}
+
+impl LineMeasure for ShapedMeasure {
+    fn advance(&self, text: &str) -> f32 {
+        // A face the shaper refuses is also refused at paint, which then draws nothing.
+        self.fonts
+            .borrow_mut()
+            .advance_cells(text, &self.style, self.cell)
+            .unwrap_or_else(|_| f32::saturating_from(text.chars().count()))
+    }
+
+    fn key(&self) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (self.style.key, self.cell.width(), self.cell.height()).hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
+/// The fonts and device cell proportional text is laid out in.
+#[derive(Clone, Debug)]
+pub(crate) struct ProportionalText {
+    pub(super) fonts: Rc<RefCell<TextFonts>>,
+    cell: PixelDimensions,
+}
+
+impl ProportionalText {
+    pub(crate) fn new(fonts: Rc<RefCell<TextFonts>>, cell: PixelDimensions) -> Self {
+        Self { fonts, cell }
+    }
+
+    /// The measure layout and paint wrap, clip and size `style`'s text by.
+    pub(crate) fn measure(&self, style: &LineStyle) -> TextMeasure {
+        TextMeasure(Rc::new(ShapedMeasure {
+            fonts: Rc::clone(&self.fonts),
+            style: style.clone(),
+            cell: self.cell,
+        }))
+    }
+
+    /// Whole layout cells the widest line of `text` needs.
+    pub(crate) fn display_cells(&self, text: &str, style: &LineStyle) -> Result<u32, ShapeError> {
+        self.fonts.borrow_mut().display_cells(text, style, self.cell)
+    }
+
+    /// Cell positions of the byte `offsets` of one shaped row of text.
+    pub(crate) fn boundary_cells(
+        &self,
+        text: &str,
+        offsets: &[usize],
+        style: &LineStyle,
+    ) -> Option<Vec<f32>> {
+        self.fonts.borrow_mut().boundary_cells(text, offsets, style, self.cell)
+    }
+
+    /// An identity for frames laid out here: they depend on the style and the cell.
+    pub(crate) fn key(&self, style: &LineStyle) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (style.key, self.cell.width(), self.cell.height()).hash(&mut hasher);
+        hasher.finish()
+    }
+}
+
+/// The size at which a non-monospace face's line height fills `nominal`.
+pub(super) fn fitted_size(
+    system: &mut FontSystem,
+    request: &FontRequest,
+    nominal: f32,
+    text: &str,
+) -> Result<f32, ShapeError> {
+    let line = system.shape(text, request, nominal, &[])?;
+    let line = line.ascent() + line.descent();
+    Ok(if line > 0.0 { nominal * nominal / line } else { nominal })
+}
+
+impl fmt::Debug for TextFonts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextFonts")
+            .field("loaded", &self.system.is_some())
+            .field("glyphs", &self.atlas.len())
+            .finish_non_exhaustive()
+    }
+}

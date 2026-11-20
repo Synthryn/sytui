@@ -138,7 +138,12 @@ fn grid_three_columns_with_span_and_gaps() {
 fn text_policy_controls_wrapping_height() {
     let text = |id, policy| {
         let mut node = LayoutNode::new(id);
-        node.text = Some(LayoutText { content: Arc::from("aaa bbb ccc ddd"), policy, size: 1 });
+        node.text = Some(LayoutText {
+            content: Arc::from("aaa bbb ccc ddd"),
+            policy,
+            size: 1,
+            measure: None,
+        });
         node
     };
     let wrap = LayoutTextPolicy { white_space: LayoutWhiteSpace::Normal, ..Default::default() };

@@ -1,0 +1,93 @@
+//! The selection, caret and viewport an input's text is laid out with.
+
+use sytui_protocol::PropertyValue;
+
+use super::FramePipelineError;
+use crate::{EngineError, TextCursor, TextLayoutOptions, TextSelection};
+
+pub(super) fn input_layout_options(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    source_length: usize,
+) -> Result<TextLayoutOptions, FramePipelineError> {
+    let selection_start = input_offset(node, "inputSelectionStart", source_length)?;
+    let selection_end = input_offset(node, "inputSelectionEnd", source_length)?;
+    let selection = match (selection_start, selection_end) {
+        (Some(start), Some(end)) => Some(TextSelection::new(start, end)?),
+        _ => None,
+    };
+    let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
+    let cursor = if focused {
+        let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
+        Some(TextCursor::new(offset, crate::CursorShape::Bar, true).with_color(caret_color(node)))
+    } else {
+        None
+    };
+    if node.properties.contains_key("value") && text.len() != source_length {
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "input text source length changed during native materialization",
+        )));
+    }
+    Ok(TextLayoutOptions { selection, cursor })
+}
+
+/// The authored `caret-color` as RGB. Only a retained `truecolor:rrggbb[aa]` counts: `auto` and
+/// `currentcolor` retain nothing and leave the terminal's own cursor colour alone.
+fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
+    let PropertyValue::Text(value) = node.styles.get("caret-color")? else { return None };
+    let hex = value.as_str().strip_prefix("truecolor:")?;
+    let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+pub(super) fn input_viewport(
+    node: &crate::node::RetainedNode,
+) -> Result<Option<(usize, usize, bool)>, FramePipelineError> {
+    let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
+    let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
+    match (top_line, left_column) {
+        (None, None) => Ok(None),
+        (Some(top_line), Some(left_column)) => {
+            let wrap = match node.properties.get("inputWrap") {
+                None => false,
+                Some(PropertyValue::Bool(value)) => *value,
+                Some(_) => {
+                    return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                        "inputWrap must be a boolean",
+                    )));
+                }
+            };
+            Ok(Some((top_line, left_column, wrap)))
+        }
+        _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "input viewport requires both top-line and left-column offsets",
+        ))),
+    }
+}
+
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn input_offset(
+    node: &crate::node::RetainedNode,
+    name: &str,
+    source_length: usize,
+) -> Result<Option<usize>, FramePipelineError> {
+    let Some(value) = node.properties.get(name) else {
+        return Ok(None);
+    };
+    let PropertyValue::Integer(value) = value else {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        ))));
+    };
+    let value = usize::try_from(*value).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        )))
+    })?;
+    if value > source_length {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} exceeds the input source length"
+        ))));
+    }
+    Ok(Some(value))
+}

@@ -40,7 +40,8 @@ export interface Recipe {
 const ROOT =
   "w-[640px] h-[384px] bg-zinc-800 text-zinc-400 [--accent:#ff0000] [--sidebar:80px] [--size:24px] [--gap:16px]";
 const PROBE = "w-[160px] h-[128px]";
-const KID = "w-[32px] h-[16px]";
+// The default sans draws a coloured label as pixels; the probe grades boxes, so its labels stay cells.
+const KID = "w-[32px] h-[16px] font-mono";
 const LETTERS = ["A", "B", "C"] as const;
 const WHEEL_DOWN = "\u001b[<65;3;3M";
 const WHEEL_UP = "\u001b[<64;3;3M";

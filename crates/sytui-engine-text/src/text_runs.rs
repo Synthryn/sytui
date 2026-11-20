@@ -18,6 +18,7 @@ pub const MAX_TEXT_ROWS: usize = MAX_TEXT_CELLS;
 mod align;
 mod measurement;
 mod model;
+mod proportional;
 mod segmentation;
 mod shaping;
 #[cfg(test)]
