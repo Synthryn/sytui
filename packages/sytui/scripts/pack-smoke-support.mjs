@@ -278,7 +278,7 @@ export function assertNativePackageProvenance(packageDirectory, { requireAggrega
   if (records.size !== config.cells.length) {
     throw new Error("native package provenance does not describe every declared cell");
   }
-  if (requireAggregate) {
+  if (requireAggregate || manifest.aggregate === true) {
     const checksums = JSON.parse(readFileSync(join(nativeDirectory, "checksums.json"), "utf8"));
     assertNativeAggregateRecords({ config, manifest, checksums, provenance });
   }
@@ -324,9 +324,6 @@ export function assertNativePackageProvenance(packageDirectory, { requireAggrega
     });
   }
   if (available === 0) throw new Error("native package provenance has no available cells");
-  if (manifest.aggregate === true && available !== config.cells.length) {
-    throw new Error("native package aggregate does not contain every declared cell");
-  }
 }
 
 export const prepareNativeArtifactProvenance = assertNativePackageProvenance;
