@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
-import { KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
+import { replayGraphics } from "../../qualification/kitty-model.mjs";
+import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
 function placements(bytes, action) {
@@ -77,31 +78,40 @@ void test(
       }
     };
     try {
-      // A pending button on this page spins forever: its frames count as the same glyph.
-      const page = () =>
-        app.model
-          .snapshot()
-          .map((line) => line.slice(42, 166).replace(/[\u25dc-\u25df]/gu, "\u25dc"));
-      await app.until("SyTUI showcase");
-      await app.stable(() => page().join("\n"));
-      const top = page().join("\n");
+      // Sans text is pixels, so the page is read from where its images sit: the live content
+      // placements right of the sidebar. A spinner changes its pixels, never its place.
+      const page = () => {
+        // Whole frames only: the stream can be mid-command at any instant.
+        const end = "\u001b[?2026l";
+        const cut = app.output.lastIndexOf(end);
+        return replayGraphics(app.output.slice(0, cut < 0 ? 0 : cut + end.length), size)
+          .livePlacements.filter(({ content, col }) => content && col >= 42)
+          .map(({ row, col, c, r }) => `${row},${col},${c}x${r}`)
+          .sort()
+          .join("\n");
+      };
+      // The spinner on this page keeps the output from ever going quiet.
+      for (let tries = 0; page() === "" && tries < 400; tries += 1) await wait(25);
+      await app.stable(page);
+      const top = page();
+      assert.notEqual(top, "", "no page images on the first screen");
       let left = false;
       let returned = 0;
       const watch = () => {
-        const now = page().join("\n") === top;
+        const now = page() === top;
         if (!now) left = true;
         else if (left) returned += 1;
       };
       await fling(wheel(65, 40), watch);
-      await app.stable(() => page().join("\n"));
+      await app.stable(page);
       assert.ok(left, "the page never scrolled");
       assert.equal(returned, 0, "the page showed its top again during a downward fling");
       // A page switch in flight, then a long fling up with stray reverse reports.
       app.terminal.write("\u001b[<0;8;12M\u001b[<0;8;12m");
       await fling(wheel(65, 1000), () => {});
       await fling(wheel(64, 17), () => {});
-      // The page switched to may animate forever, so the screen is the observable, not quiet output.
-      await app.until("SyTUI showcase");
+      // The page switched to may animate forever, so a stable placement layout is the observable, not quiet output.
+      await app.stable(page);
       assert.equal((await app.quit()).exitCode, 0);
     } finally {
       app.terminal.kill();

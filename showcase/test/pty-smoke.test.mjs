@@ -194,7 +194,9 @@ for (const { route, env, seed, responder, graphics } of STORMS) {
     { timeout: 90_000, skip },
     async () => {
       const app = launch(env, responder());
-      await app.until("Actions");
+      // Sans text is pixels on the Kitty route, so the screen model has no words to wait for.
+      if (graphics) await app.settled();
+      else await app.until("Actions");
       const ended = { event: null };
       app.terminal.onExit((event) => {
         ended.event = event;

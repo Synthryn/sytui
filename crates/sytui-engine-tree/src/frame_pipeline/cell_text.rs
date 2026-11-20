@@ -281,7 +281,10 @@ fn painted_flow_text(
     width: usize,
     proportional: Option<&crate::TextMeasure>,
 ) -> Result<Option<String>, FramePipelineError> {
-    if has_source_text(node) || input_viewport(node)?.is_some() {
+    if has_source_text(node)
+        || node.properties.contains_key("value")
+        || input_viewport(node)?.is_some()
+    {
         return Ok(None);
     }
     let policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
