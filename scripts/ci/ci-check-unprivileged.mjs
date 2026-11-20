@@ -12,8 +12,14 @@ const packedGate = " && pnpm run pack";
 if (!scripts["check:serial"].endsWith(packedGate)) {
   throw new Error("CI requires the canonical check gate to end with pnpm run pack");
 }
+// The wrapper adopts and reaps orphans: the container's first process never does, and a zombie
+// still counts against its process limit.
+const subreaper = join(root, "scripts/ci/subreaper.py");
 function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
+  const result = spawnSync("python3", [subreaper, command, ...args], {
+    cwd: root,
+    stdio: "inherit",
+  });
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
