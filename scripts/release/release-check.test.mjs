@@ -25,7 +25,7 @@ import {
 } from "./release-check.mjs";
 import {
   editFixtureLockfile,
-  refreshCargoLock,
+  addLockedPathCrate,
   writeMinimalReleaseFixture,
   writeTrustedRustupFixture,
 } from "./release-check-fixture.mjs";
@@ -249,7 +249,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
           "$&\nsytui-implicit = { workspace = true }",
         ),
       );
-      refreshCargoLock(fixture);
+      addLockedPathCrate(fixture, "sytui-implicit", "sytui-napi");
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /sytui-implicit license is not MIT/u,
@@ -307,7 +307,7 @@ void test("rejects an unlicensed workspace-excluded local path dependency", () =
         '$&\nsytui-excluded = { path = "../sytui-excluded" }',
       ),
     );
-    refreshCargoLock(fixture);
+    addLockedPathCrate(fixture, "sytui-excluded", "sytui-napi");
     withRustExecution(fixture, (execution) => {
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),

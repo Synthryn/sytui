@@ -263,18 +263,23 @@ export function runFixtureGit(fixture, args, environment = process.env) {
   return result.stdout;
 }
 
-export function refreshCargoLock(fixture) {
-  const result = spawnSync(
-    hostCargoExecutable(),
-    ["generate-lockfile", "--manifest-path", join(fixture, "Cargo.toml"), "--offline"],
-    {
-      cwd: fixture,
-      encoding: "utf8",
-      env: { ...process.env, CARGO_NET_OFFLINE: "true" },
-      stdio: ["ignore", "pipe", "pipe"],
-    },
+const lockedPackageName = (block) => /^name = "([^"]+)"/mu.exec(block)[1];
+
+// Registers a dependency-free local path crate in the fixture Cargo.lock so `--locked` metadata
+// accepts it; regenerating the lock would need a warm registry cache.
+export function addLockedPathCrate(fixture, name, dependent) {
+  const lockPath = join(fixture, "Cargo.lock");
+  const [header, ...blocks] = readFileSync(lockPath, "utf8").split("\n[[package]]\n");
+  const unsorted = blocks.map((block) => {
+    if (lockedPackageName(block) !== dependent) return block;
+    const match = /dependencies = \[\n([^\]]*)\]/u.exec(block);
+    const entries = [...match[1].split("\n").filter(Boolean), ` "${name}",`].toSorted();
+    return block.replace(match[0], `dependencies = [\n${entries.join("\n")}\n]`);
+  });
+  const updated = [...unsorted, `name = "${name}"\nversion = "0.0.0"\n`].toSorted((left, right) =>
+    lockedPackageName(left) < lockedPackageName(right) ? -1 : 1,
   );
-  assert.equal(result.status, 0, result.stderr);
+  writeFileSync(lockPath, [header, ...updated].join("\n[[package]]\n"));
 }
 
 function writeFixtureComponentManifests({
