@@ -80,6 +80,21 @@ fn a_ring_is_a_line_frame_on_the_edges_of_its_own_box_and_never_covers_a_neighbo
 }
 
 #[test]
+fn an_inset_ring_is_a_line_frame_and_leaves_the_interior_cells_alone() {
+    // `ring-2 ring-inset`: `inset 0 0 0 2px`. A shaded one-cell frame would fill the edge
+    // cells with the ring colour; the line frame keeps every background.
+    let frame = shadowed("inset 0 0 0 2px #ff0000", "truecolor:ffffff");
+    let screen = frame.screen();
+    for (row, column, glyph) in [(2, 2, "┌"), (2, 4, "─"), (3, 2, "│"), (4, 7, "┘")] {
+        assert_eq!(screen.text_at(row, column), Some(glyph), "edge {row},{column}");
+        assert_eq!(foreground(&frame, row, column), rgb((255, 0, 0)), "edge {row},{column}");
+    }
+    for (row, column) in [(2, 2), (2, 5), (3, 2), (3, 4), (3, 7), (4, 4), (4, 7)] {
+        assert_eq!(background(&frame, row, column), rgb(WHITE), "box {row},{column}");
+    }
+}
+
+#[test]
 fn a_one_row_box_wears_the_ring_on_its_side_columns_only() {
     let mut scene = boxed(6, 1);
     scene.push(style(1, "padding", PropertyValue::Integer(2)));

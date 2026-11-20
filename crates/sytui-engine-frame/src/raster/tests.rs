@@ -112,26 +112,46 @@ fn rounded_shadow_coverage_and_falloff_are_clipped_after_blur() {
     let source = PaintRect::new(6, 6, 8, 8);
     let crisp = render(
         bounds,
-        &PaintNode::Shadow(Shadow::new(source, PaintPoint::new(0, 0), 0, 0, WHITE).with_radius(4)),
+        &PaintNode::Shadow(Shadow::new(source, PaintPoint::new(0, 0), 0, 1, WHITE).with_radius(4)),
         &[],
     );
-    assert!((25..65).contains(&pixel(&crisp, 7, 6)[3]));
+    assert_eq!(pixel(&crisp, 5, 10)[3], 255);
+    assert_eq!(pixel(&crisp, 4, 10), [0; 4]);
     let shadow =
         PaintNode::Shadow(Shadow::new(source, PaintPoint::new(1, 0), 3, 1, WHITE).with_radius(4));
     let surface = render(bounds, &shadow, &[]);
     assert_eq!(pixel(&surface, 0, 10), [0; 4]);
-    assert!(pixel(&surface, 4, 10)[3] < pixel(&surface, 6, 10)[3]);
-    assert!(pixel(&surface, 6, 10)[3] < pixel(&surface, 10, 10)[3]);
-    let clipped = render(bounds, &shadow, &[PaintClip::rounded_rect(source, 4)]);
-    assert_eq!(pixel(&clipped, 5, 10), [0; 4]);
-    assert!(pixel(&clipped, 7, 6)[3] < pixel(&surface, 7, 6)[3]);
-    assert_eq!(pixel(&clipped, 10, 10), pixel(&surface, 10, 10));
+    assert_eq!(pixel(&surface, 10, 10), [0; 4]);
+    assert!(pixel(&surface, 15, 10)[3] > pixel(&surface, 17, 10)[3]);
+    assert!(pixel(&surface, 17, 10)[3] > 0);
+    let clipped =
+        render(bounds, &shadow, &[PaintClip::rounded_rect(PaintRect::new(0, 0, 16, 20), 4)]);
+    assert_eq!(pixel(&clipped, 17, 10), [0; 4]);
+    assert_eq!(pixel(&clipped, 15, 10), pixel(&surface, 15, 10));
+}
+
+#[test]
+fn outer_ring_leaves_the_unfilled_interior_untouched() {
+    let bounds = PaintRect::new(0, 0, 20, 20);
+    let backdrop = PaintColor::rgb(10, 20, 30);
+    for radius in [0, 4] {
+        let mut canvas = RasterCanvas::new(bounds).expect("canvas");
+        canvas.draw(&PaintNode::rect(bounds, backdrop), None).expect("backdrop");
+        let ring = Shadow::new(PaintRect::new(4, 4, 12, 12), PaintPoint::new(0, 0), 0, 1, WHITE)
+            .with_radius(radius);
+        canvas.draw(&PaintNode::Shadow(ring), None).expect("ring");
+        let surface = canvas.into_surface().expect("surface").expect("visible");
+        assert_eq!(pixel(&surface, 10, 10), [10, 20, 30, 255], "radius={radius}");
+        assert_eq!(pixel(&surface, 4, 10), [10, 20, 30, 255], "radius={radius}");
+        assert_eq!(pixel(&surface, 3, 10), [255; 4], "radius={radius}");
+        assert_eq!(pixel(&surface, 16, 10), [255; 4], "radius={radius}");
+    }
 }
 
 #[test]
 fn cropped_outer_and_inset_shadows_match_uncropped_rendering() {
     let full = PaintRect::new(-12, -12, 40, 40);
-    let crop = PaintRect::new(2, 2, 8, 8);
+    let crop = PaintRect::new(-6, -6, 28, 28);
     for inset in [false, true] {
         let node = PaintNode::Shadow(
             Shadow::new(PaintRect::new(0, 0, 16, 16), PaintPoint::new(2, 1), 4, 2, WHITE)
@@ -144,7 +164,7 @@ fn cropped_outer_and_inset_shadows_match_uncropped_rendering() {
             for x in 0..crop.width {
                 assert_eq!(
                     pixel(&cropped, x, y),
-                    pixel(&reference, x + 14, y + 14),
+                    pixel(&reference, x + 6, y + 6),
                     "inset={inset}, ({x},{y})"
                 );
             }

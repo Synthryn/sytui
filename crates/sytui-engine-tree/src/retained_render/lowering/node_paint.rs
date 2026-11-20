@@ -30,8 +30,8 @@ pub(super) struct NodePaint<'a> {
 impl NodePaint<'_> {
     /// Splits the box shadows into outer and inner layers, bottom layer first: each later
     /// node paints over the one before it. Cells cannot draw a ring (a spread with no blur
-    /// or offset) around a box without covering its neighbours, so the box wears it on its
-    /// own two edges and the ring colour is returned instead.
+    /// or offset, outer or inset) without covering its neighbours or the box's interior, so
+    /// the box wears it on its own edges and the ring colour is returned instead.
     pub(super) fn shadow_layers(&self) -> (Vec<PaintNode>, Vec<PaintNode>, Option<PaintColor>) {
         let style = &self.record.style;
         let (mut outer, mut inner) = (Vec::new(), Vec::new());
@@ -41,8 +41,7 @@ impl NodePaint<'_> {
             for (shadow, inset) in
                 first.into_iter().chain(super::super::validation::extra_shadows(self.node)).rev()
             {
-                let ring = !inset
-                    && shadow.spread() != 0
+                let ring = shadow.spread() != 0
                     && shadow.blur_radius() == 0
                     && shadow.offset_x() == 0
                     && shadow.offset_y() == 0;

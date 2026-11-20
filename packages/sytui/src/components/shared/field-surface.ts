@@ -17,11 +17,10 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
 
 /**
  * How a field shows its state, through the `data-*` attributes React Aria publishes. A field is an
- * outline filled with the page background: the pixel route paints a ring as a solid box behind
- * the element, so a transparent field would show as a block of the ring colour, and any other fill
- * would show as a band around the one-cell frame of the cell route. Read-only and disabled fade
- * the outline, and disabled also dims the text; invalid outlines in the error colour. The required
- * marker is on the field's label, not the box.
+ * transparent outline: it takes the surface of its parent on both routes (the engine's ring
+ * is an outline only, with or without a fill). Read-only and disabled fade the outline, and
+ * disabled also dims the text; invalid outlines in the error colour. The required marker is on
+ * the field's label, not the box.
  */
 const FIELD_STATE_CLASS_NAMES =
   "data-[readonly]:ring-border/50 data-[disabled]:ring-border/50 data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
@@ -34,7 +33,7 @@ export function fieldSurface(
   ring: "focused" | "focus-within" | "focus-visible",
   size: FieldSize = "md",
 ): string {
-  return `${CONTROL_RADIUS[size]} bg-background text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
+  return `${CONTROL_RADIUS[size]} text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
 }
 
 /** Padding of a surface that holds its text itself: vertical padding comes in whole rows. */

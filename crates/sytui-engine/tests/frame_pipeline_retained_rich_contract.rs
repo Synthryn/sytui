@@ -458,7 +458,8 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     // The antialiased rounded corner keeps partial, red-leaning coverage.
     let corner = sample(1, 1);
     assert!(corner[3] > 0 && corner[3] < 128 && corner[0] > corner[2], "{corner:?}");
-    assert_eq!(sample(16, 16), [60, 0, 68, 128]);
+    // The box's own paint only: an outer shadow is clipped out of the box it belongs to.
+    assert_eq!(sample(16, 16), [120, 0, 135, 64]);
     // The (1, 1) shadow shows past the rounded corner it is not clipped by.
     let shadow_corner = sample(31, 31);
     assert!(shadow_corner[..3] == [0, 0, 0] && shadow_corner[3] > 0, "{shadow_corner:?}");

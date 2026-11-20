@@ -277,6 +277,17 @@ impl RasterCanvas {
         let mut coverage = padded_shadow_mask(self.bounds, shadow.blur_radius)?;
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
         let mut coverage = finish_shadow_mask(coverage, self.bounds, shadow.blur_radius)?;
+        // CSS paints an outer shadow only outside the border box, so a ring on a box with no
+        // fill stays an outline instead of tinting the whole interior.
+        let Some(source) = rounded_rect_path((x, y, width, height), corner_coords(shadow.radii))
+        else {
+            return Ok(());
+        };
+        let mut inside = padded_shadow_mask(self.bounds, 0)?;
+        inside.fill_path(&source, FillRule::Winding, true, Transform::identity());
+        for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
+            *value = multiply(*value, u8::MAX - *inside);
+        }
         if let Some(clip) = clip {
             for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
                 *value = multiply(*value, *clip);
