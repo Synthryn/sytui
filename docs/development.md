@@ -222,7 +222,11 @@ parsing and evaluation are unit-tested in `scripts/bench/check-budgets.test.mjs`
 first complete frame is the end of the output burst (no 50 ms gap) holding the
 scenario's ready marker. Idle CPU is the app process's CPU time delta over the
 idle window; both it and RSS read `/proc` on Linux (the CI image has no `ps`) and `ps`/`top` on macOS. The budgets are calibrated for a
-quiet macOS machine; run the check with nothing else building. After an
+quiet macOS machine; run the check with nothing else building. Timing rows (ms latency,
+frame counts, cold start) are absolute numbers calibrated on the machine recorded in
+`scripts/bench/baseline.json`; they are enforced only on a host with the same platform and CPU
+model. Elsewhere (CI runners) they are measured and printed as `not gated`, and only the
+RSS (MB) and idle-CPU (%) rows and the baseline-relative frame bench block. After an
 intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 

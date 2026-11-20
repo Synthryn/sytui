@@ -10,6 +10,8 @@ import {
   parseBudgets,
   QUICK_SCENARIOS,
   renderTable,
+  hostMismatch,
+  rowFails,
   unansweredScenarios,
 } from "./check-budgets.mjs";
 
@@ -116,4 +118,44 @@ void test("a scenario fails when fewer than nine in ten keys drew anything", () 
 void test("the quick tier names scenarios the budgets file defines", () => {
   const config = parseBudgets(readFileSync(new URL("./budgets.json", import.meta.url), "utf8"));
   for (const name of QUICK_SCENARIOS) assert.ok(name in config.scenarios, name);
+});
+
+void test("timing rows are not gated off the baseline machine; memory and CPU rows still are", () => {
+  const machine = { platform: "darwin-arm64", cpu: "Apple M1 Pro" };
+  assert.equal(hostMismatch({ ...machine }, machine), null);
+  const why = hostMismatch({ platform: "linux-x64", cpu: "Xeon" }, machine);
+  assert.match(
+    why,
+    /not gated: host linux-x64 Xeon differs from baseline darwin-arm64 Apple M1 Pro/,
+  );
+  assert.ok(hostMismatch({ ...machine, cpu: "Apple M2" }, machine));
+
+  const medians = {
+    a: new Map([
+      ["lat", 99],
+      ["rss", 10],
+      ["cpu", 1],
+      ["gone", null],
+    ]),
+  };
+  const budgets = [
+    { scenario: "a", metric: "lat", max: 50, unit: "ms", label: "latency" },
+    { scenario: "a", metric: "rss", max: 5, unit: "MB", label: "rss" },
+    { scenario: "a", metric: "cpu", max: 5, unit: "%", label: "cpu" },
+    { scenario: "a", metric: "gone", max: 5, unit: "ms", label: "unmeasured" },
+  ];
+  assert.deepEqual(
+    evaluate(medians, budgets)
+      .filter(rowFails)
+      .map((r) => r.label),
+    ["latency", "rss", "unmeasured"],
+  );
+  const off = evaluate(medians, budgets, false);
+  assert.deepEqual(
+    off.filter(rowFails).map((r) => r.label),
+    ["rss", "unmeasured"],
+  );
+  assert.match(renderTable(off), /not gated +latency +99 ms/);
+  const timingOnly = evaluate(medians, budgets.slice(0, 1), false);
+  assert.equal(timingOnly.filter(rowFails).length, 0);
 });

@@ -113,13 +113,35 @@ export function medianReport(reports) {
   );
 }
 
-/** One row per budget: `{label, scenario, metric, value, max, unit, ok}`; unmeasured fails. */
-export function evaluate(medians, budgets) {
+/** Memory and CPU rows hold on any machine; the rest are timings calibrated on the baseline machine. */
+const HOST_INDEPENDENT_UNITS = new Set(["MB", "%"]);
+
+/** `{platform, cpu}` of this host in the form baseline.json records its machine. */
+export const currentHost = () => ({
+  platform: `${process.platform}-${process.arch}`,
+  cpu: os.cpus()[0]?.model ?? "unknown",
+});
+
+/** Null when `host` is the baseline machine, else why timing rows are not gated there. */
+export function hostMismatch(host, machine) {
+  if (host.platform === machine?.platform && host.cpu === machine?.cpu) return null;
+  return `not gated: host ${host.platform} ${host.cpu} differs from baseline ${machine?.platform} ${machine?.cpu}`;
+}
+
+/**
+ * One row per budget: `{label, scenario, metric, value, max, unit, ok, gated}`; unmeasured fails.
+ * A timing row on a non-baseline host (`gateTiming` false) is measured but `gated` is false.
+ */
+export function evaluate(medians, budgets, gateTiming = true) {
   return budgets.map((budget) => {
     const value = medians[budget.scenario]?.get(budget.metric) ?? null;
-    return { ...budget, value, ok: value !== null && value <= budget.max };
+    const gated = gateTiming || HOST_INDEPENDENT_UNITS.has(budget.unit);
+    return { ...budget, value, ok: value !== null && value <= budget.max, gated };
   });
 }
+
+/** A row fails the run when it is over budget and gated, or was not measured at all. */
+export const rowFails = (row) => !row.ok && (row.gated || row.value === null);
 
 /** The scenarios of `--quick`: the PTY scenarios only (median of the configured runs), no frame bench. */
 export const QUICK_SCENARIOS = Object.freeze([
@@ -168,7 +190,7 @@ const cell = (value) => (value === null ? "n/a" : String(Math.round(value * 10) 
 
 export function renderTable(rows) {
   const lines = rows.map((row) => [
-    row.ok ? "ok" : "FAIL",
+    row.ok ? "ok" : rowFails(row) ? "FAIL" : "not gated",
     row.label,
     `${cell(row.value)} ${row.unit ?? ""}`.trim(),
     `<= ${row.max} ${row.unit ?? ""}`.trim(),
@@ -290,13 +312,15 @@ async function main() {
   );
   for (const [name, options] of selected)
     medians[name] = await measureScenario(name, options, runs, measure, values.warm);
+  const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const mismatch = hostMismatch(currentHost(), baseline.machine);
   const rows = evaluate(
     medians,
     config.budgets.filter((budget) => budget.scenario in medians),
+    mismatch === null,
   );
   let regressions = [];
   if (!values["skip-frame-bench"] && !values.quick) {
-    const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
     const frames = compare(medianFrameBench(config.frameBench, runs), baseline);
     regressions = frameRegressions(frames, config.frameBench);
     process.stdout.write(
@@ -307,11 +331,12 @@ async function main() {
     `machine state: ${values.warm ? "warm (cores kept awake)" : "cold (each key follows an idle gap)"}\n`,
   );
   process.stdout.write(`${renderTable(rows)}\n`);
+  if (mismatch !== null) process.stdout.write(`${mismatch} (timing rows are measured only)\n`);
   if (regressions.length > 0) process.stdout.write(`${renderRegressions(regressions)}\n`);
   const silent = unansweredScenarios(medians);
   for (const { scenario, sent, answered } of silent)
     process.stdout.write(`perf: ${scenario} answered ${answered} of ${sent} keys\n`);
-  const failed = rows.filter((row) => !row.ok).length + regressions.length + silent.length;
+  const failed = rows.filter(rowFails).length + regressions.length + silent.length;
   process.stdout.write(
     failed === 0 ? "perf: all budgets met\n" : `perf: ${failed} budget failure(s)\n`,
   );
