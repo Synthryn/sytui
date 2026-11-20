@@ -9,7 +9,8 @@ export interface TableHeaderProps<Column = object> {
 }
 
 /** Default utilities of a header row. */
-export const TABLE_HEADER_CLASS_NAME = "flex flex-row bg-muted text-foreground";
+export const TABLE_HEADER_CLASS_NAME =
+  "flex flex-row border-b border-border bg-background text-muted-foreground";
 
 function* headerNodes(props: TableHeaderProps<never>, context: { columns: unknown[] }): TableNodes {
   // Rows read the leaf columns from the context while the builder visits them; a rebuild starts over.

@@ -9,7 +9,12 @@ const Demo = () => (
       <Dialog>
         <Heading slot="title">Delete file</Heading>
         <span>This cannot be undone.</span>
-        <Button slot="close">Cancel</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="destructive">
+            Delete
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>
@@ -52,7 +57,12 @@ const doc: ComponentDoc = {
       <Dialog>
         <Heading slot="title">Delete file</Heading>
         <span>This cannot be undone.</span>
-        <Button slot="close">Cancel</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="destructive">
+            Delete
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>

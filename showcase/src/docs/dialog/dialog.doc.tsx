@@ -9,7 +9,12 @@ const Demo = () => (
       <Dialog>
         <Heading slot="title">Discard draft</Heading>
         <span>Unsaved changes will be lost.</span>
-        <Button slot="close">Keep editing</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Keep editing</Button>
+          <Button slot="close" variant="destructive">
+            Discard
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>
@@ -73,7 +78,12 @@ const doc: ComponentDoc = {
       <Dialog>
         <Heading slot="title">Discard draft</Heading>
         <span>Unsaved changes will be lost.</span>
-        <Button slot="close">Keep editing</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Keep editing</Button>
+          <Button slot="close" variant="destructive">
+            Discard
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>

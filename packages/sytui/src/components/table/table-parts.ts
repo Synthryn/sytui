@@ -287,7 +287,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     style: columnProps.style,
     children: node.rendered,
     values,
-    defaultClassName: selection ? "pl-1" : COLUMN_CLASS_NAME,
+    defaultClassName: selection ? "pl-2 pr-1" : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
@@ -358,7 +358,8 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         position: "sticky",
         top: `${String(top)}ch`,
         zIndex: 1,
-        ...(height === null ? {} : cellHeight(height)),
+        // The windowed layout gives the header exactly its rows; a border would take one of them.
+        ...(height === null ? {} : { ...cellHeight(height), borderBottomWidth: "0px" }),
       },
     }),
     ...[...node.childNodes].map((cell) =>

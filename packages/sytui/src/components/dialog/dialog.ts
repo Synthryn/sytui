@@ -55,7 +55,7 @@ export interface DialogProps extends RenderProps<DialogRenderProps> {
 /** Slot context of `Dialog`: a trigger can supply its props. */
 export const DialogContext = createSlotContext<DialogProps, DirectHandle>();
 
-const DIALOG_CLASS_NAME = "flex flex-col gap-1 px-2";
+const DIALOG_CLASS_NAME = "flex flex-col gap-[16px] p-[24px]";
 
 /**
  * The content of a modal or popover: a `dialog` named by its `Heading slot="title"` (or
@@ -105,7 +105,7 @@ export function Dialog(props: DialogProps): ReactElement {
           provide(ButtonContext, {
             slots: {
               [DEFAULT_SLOT]: {},
-              close: { variant: "secondary", size: "sm", onPress: close },
+              close: { variant: "secondary", onPress: close },
             },
           }),
         ],

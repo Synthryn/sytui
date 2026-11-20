@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { HIT_TARGET_HEIGHT } from "../shared/sizing.ts";
 import type { Key } from "react-stately";
 import { defineCollectionItem, itemNode } from "../shared/collections/index.ts";
 import type { StateEvent } from "../shared/events.ts";
@@ -20,8 +21,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
 }
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
-export const TAB_CLASS_NAME =
-  "relative flex w-fit px-2 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground";
+export const TAB_CLASS_NAME = `relative flex w-fit px-4 ${HIT_TARGET_HEIGHT} rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
 
 /**
  * One tab of a `TabList`. The `TabList` renders it: this element only describes the tab (its

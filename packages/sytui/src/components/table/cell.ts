@@ -25,10 +25,10 @@ export interface CellProps extends RenderProps<CellRenderProps> {
 
 /** Default utilities of a cell (theme tokens only; the row carries hover and selection shades). */
 export const CELL_CLASS_NAME =
-  "flex flex-row items-center px-1 overflow-hidden data-[focus-visible]:underline";
+  "flex flex-row items-center px-2 overflow-hidden data-[focus-visible]:underline";
 
 /** The cell of a selection checkbox, centred like the other cells of its row. */
-export const SELECTION_CELL_CLASS_NAME = "flex flex-row items-center pl-1";
+export const SELECTION_CELL_CLASS_NAME = "flex flex-row items-center pl-2 pr-1";
 
 function textOf(props: CellProps): string {
   if (props.textValue !== undefined && props.textValue !== "") return props.textValue;

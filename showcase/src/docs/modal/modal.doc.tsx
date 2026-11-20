@@ -9,7 +9,12 @@ const Demo = () => (
       <Dialog>
         <Heading slot="title">Invite teammate</Heading>
         <span>They get an email with a link to join.</span>
-        <Button slot="close">Cancel</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="primary">
+            Send invite
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>
@@ -96,7 +101,12 @@ const doc: ComponentDoc = {
       <Dialog>
         <Heading slot="title">Invite teammate</Heading>
         <span>They get an email with a link to join.</span>
-        <Button slot="close">Cancel</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="primary">
+            Send invite
+          </Button>
+        </div>
       </Dialog>
     </Modal>
   </DialogTrigger>

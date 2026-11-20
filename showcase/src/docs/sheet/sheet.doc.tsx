@@ -9,7 +9,12 @@ const Demo = () => (
       <Dialog>
         <Heading slot="title">Display settings</Heading>
         <span>Choose a density and a color theme.</span>
-        <Button slot="close">Done</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="primary">
+            Save
+          </Button>
+        </div>
       </Dialog>
     </Sheet>
   </DialogTrigger>
@@ -93,7 +98,12 @@ const doc: ComponentDoc = {
       <Dialog>
         <Heading slot="title">Display settings</Heading>
         <span>Choose a density and a color theme.</span>
-        <Button slot="close">Done</Button>
+        <div className="flex flex-row justify-end gap-[8px]">
+          <Button slot="close">Cancel</Button>
+          <Button slot="close" variant="primary">
+            Save
+          </Button>
+        </div>
       </Dialog>
     </Sheet>
   </DialogTrigger>

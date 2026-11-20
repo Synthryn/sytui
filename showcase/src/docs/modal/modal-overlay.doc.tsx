@@ -10,7 +10,12 @@ const Demo = () => (
         <Dialog>
           <Heading slot="title">Sign out of this device</Heading>
           <span>You will need your password to sign in again.</span>
-          <Button slot="close">Stay signed in</Button>
+          <div className="flex flex-row justify-end gap-[8px]">
+            <Button slot="close">Stay signed in</Button>
+            <Button slot="close" variant="destructive">
+              Sign out
+            </Button>
+          </div>
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -103,7 +108,12 @@ const doc: ComponentDoc = {
         <Dialog>
           <Heading slot="title">Sign out of this device</Heading>
           <span>You will need your password to sign in again.</span>
-          <Button slot="close">Stay signed in</Button>
+          <div className="flex flex-row justify-end gap-[8px]">
+            <Button slot="close">Stay signed in</Button>
+            <Button slot="close" variant="destructive">
+              Sign out
+            </Button>
+          </div>
         </Dialog>
       </Modal>
     </ModalOverlay>

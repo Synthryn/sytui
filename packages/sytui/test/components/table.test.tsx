@@ -326,7 +326,7 @@ describe("Table", () => {
         );
       }
       expect(headers.every((rect) => rect.row === 1)).toBe(true);
-      expect(cells.map((rect) => rect.row)).toEqual([2, 2, 2, 3, 3, 3]);
+      expect(cells.map((rect) => rect.row)).toEqual([3, 3, 3, 4, 4, 4]);
     });
 
     it("respects percentages, minWidth and maxWidth", async () => {
