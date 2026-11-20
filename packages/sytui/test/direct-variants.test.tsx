@@ -17,7 +17,7 @@ import { render, type RenderResult } from "../src/testing.ts";
 const create = host.createSourceApp;
 
 /** Wraps the real host: the native session still paints, its cells are read back from the terminal bytes. */
-function observe(reducedMotion = false) {
+function observe(reducedMotion = false, truecolor = false) {
   const batches: SliceMutation[][] = [];
   const apps: SytuiApp<unknown>[] = [];
   let screen: VirtualScreen | null = null;
@@ -53,6 +53,16 @@ function observe(reducedMotion = false) {
     const observed = { ...direct, renderRoot };
     const app = create({
       ...options,
+      ...(truecolor && options.advanced !== undefined
+        ? {
+            advanced: {
+              ...options.advanced,
+              environment: Object.assign({}, options.advanced.environment, {
+                colorTerm: "truecolor",
+              }),
+            },
+          }
+        : {}),
       ...(reducedMotion
         ? { styleEnvironment: { ...options.styleEnvironment, reducedMotion } }
         : {}),
@@ -445,4 +455,31 @@ describe("theme switching on a live session", () => {
     expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
   });
+});
+
+const channels = (color: VirtualCell["background"]): number[] => {
+  const match = typeof color === "string" ? /^rgb\((\d+),(\d+),(\d+)\)$/u.exec(color) : null;
+  if (match === null) throw new Error(`expected a truecolor cell, got ${String(color)}`);
+  return match.slice(1).map(Number);
+};
+
+describe("alpha-modified token colours", () => {
+  afterEach(cleanup);
+
+  it.each(["bg-brand/50", "bg-brand/50 text-brand/50", "bg-brand/50 ring-brand/50"])(
+    "%s blends the provider's token, not the compiled default, and follows a theme switch",
+    async (className) => {
+      const observed = observe(false, true);
+      const tree = (color: string): ReactElement =>
+        h(ThemeProvider, { theme: { "--color-brand": color } }, label("M", className));
+      const result = await mount(tree("#0000ff"), {
+        tailwind: { theme: "@theme { --color-brand: #ff0000; }" },
+      });
+      const [red = 0, , blue = 0] = channels(observed.cell("M").background);
+      expect(blue).toBeGreaterThan(red);
+      await result.rerender(tree("#00ff00"));
+      const [, green = 0, blueAfter = 0] = channels(observed.cell("M").background);
+      expect(green).toBeGreaterThan(blueAfter);
+    },
+  );
 });

@@ -78,19 +78,24 @@ pub struct InheritedPrograms {
 }
 
 /// `@supports` verdicts of the cell route. Tailwind guards its `in oklab` gradient interpolation,
-/// `color-mix()` opacity and browser-specific property fallbacks behind these queries; the cell
-/// painters interpolate and blend in sRGB and run no browser, so every guard is unsupported and
-/// the plain fallback declarations apply.
-const NATIVE_SUPPORTS: [&str; 3] = [
-    "(background-image: linear-gradient(in lab, red, red))",
-    "(color: color-mix(in lab, red, red))",
-    "((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b))))",
+/// `color-mix()` opacity and browser-specific property fallbacks behind these queries. The cell
+/// painters interpolate gradients in sRGB, so that guard is unsupported and the plain fallback
+/// applies. The `color-mix()` guard is supported: the fallback bakes the theme colour in at
+/// compile time (`color-mix(in srgb, #rrggbb 50%, transparent)`), while the guarded declaration
+/// keeps `var(--color-*)` and so tracks the active theme scope.
+const NATIVE_SUPPORTS: [(&str, bool); 3] = [
+    ("(background-image: linear-gradient(in lab, red, red))", false),
+    ("(color: color-mix(in lab, red, red))", true),
+    (
+        "((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b))))",
+        false,
+    ),
 ];
 
 fn native_conditions() -> StyleConditionEngine {
     let mut engine = StyleConditionEngine::new();
-    for query in NATIVE_SUPPORTS {
-        engine.set_supports(query, Some(false));
+    for (query, verdict) in NATIVE_SUPPORTS {
+        engine.set_supports(query, Some(verdict));
     }
     engine
 }
