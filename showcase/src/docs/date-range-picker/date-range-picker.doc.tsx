@@ -23,7 +23,6 @@ import {
 const Demo = () => (
   <DateRangePicker
     defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-    className="flex flex-col gap-1"
   >
     <Label>Stay</Label>
     <Group>
@@ -311,7 +310,6 @@ const doc: ComponentDoc = {
   source: `const Demo = () => (
   <DateRangePicker
     defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-    className="flex flex-col gap-1"
   >
     <Label>Stay</Label>
     <Group>

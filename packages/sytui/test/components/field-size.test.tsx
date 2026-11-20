@@ -2,7 +2,12 @@ import { createElement as h, type ReactElement } from "react";
 import { CalendarDate } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/button.ts";
+import { ColorField } from "../../src/components/color-field/index.ts";
+import { ComboBox } from "../../src/components/combo-box/index.ts";
 import { DateField, DateInput } from "../../src/components/date-field/index.ts";
+import { DatePicker } from "../../src/components/date-picker/index.ts";
+import { TimeField } from "../../src/components/time-field/index.ts";
+import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { ListBox } from "../../src/components/list-box/list-box.ts";
 import { ListBoxItem } from "../../src/components/list-box/list-box-item.ts";
@@ -29,7 +34,11 @@ const column = (...children: ReactElement[]): ReactElement =>
 const stepper = (props: { size?: "sm" | "lg"; isInvalid?: boolean } = {}): ReactElement =>
   h(
     NumberField,
-    { "aria-label": "Amount", defaultValue: 7, isInvalid: props.isInvalid ?? false },
+    {
+      "aria-label": "Amount",
+      defaultValue: 7,
+      isInvalid: props.isInvalid ?? false,
+    },
     h(
       Group,
       props.size === undefined ? null : { size: props.size },
@@ -42,7 +51,10 @@ const stepper = (props: { size?: "sm" | "lg"; isInvalid?: boolean } = {}): React
 const select = (props: { size?: "sm" | "lg"; className?: string } = {}): ReactElement =>
   h(
     Select,
-    { "aria-label": "Fruit", ...(props.size === undefined ? {} : { size: props.size }) },
+    {
+      "aria-label": "Fruit",
+      ...(props.size === undefined ? {} : { size: props.size }),
+    },
     h(
       Button,
       props.className === undefined ? null : { className: props.className },
@@ -52,8 +64,53 @@ const select = (props: { size?: "sm" | "lg"; className?: string } = {}): ReactEl
     h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
   );
 
+const day = new CalendarDate(2026, 6, 10);
+const options = h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple")));
+
+const MD_CONTROLS: readonly (readonly [string, () => ReactElement])[] = [
+  ["Input", () => h(Input, { "aria-label": "Name", defaultValue: "x" })],
+  ["Button", () => h(Button, null, "Go")],
+  ["ToggleButton", () => h(ToggleButton, null, "Go")],
+  ["Select", () => select()],
+  [
+    "SearchField",
+    () => h(SearchField, { "aria-label": "Find" }, h(Group, null, h(Input), h(Button, null, "x"))),
+  ],
+  ["NumberField", () => stepper()],
+  [
+    "ComboBox",
+    () =>
+      h(
+        ComboBox,
+        { "aria-label": "Fruit" },
+        h(Group, null, h(Input), h(Button, null, "v")),
+        options,
+      ),
+  ],
+  ["DateField", () => h(DateField, { "aria-label": "Day", defaultValue: day }, h(DateInput))],
+  ["TimeField", () => h(TimeField, { "aria-label": "Time" }, h(DateInput))],
+  [
+    "ColorField",
+    () => h(ColorField, { "aria-label": "Accent", defaultValue: "#e5484d" }, h(Input)),
+  ],
+  [
+    "DatePicker",
+    () =>
+      h(
+        DatePicker,
+        { "aria-label": "Day", defaultValue: day },
+        h(Group, null, h(DateInput), h(Button, null, "v")),
+      ),
+  ],
+];
+
 describe("field size", () => {
   afterEach(unmountAll);
+
+  it.each(MD_CONTROLS)("a default %s is three rows tall", async (_name, control) => {
+    const view = await mount(column(control(), h("text", null, "after")));
+    expect(view.getByText("after").row).toBe(3);
+  });
 
   it("an Input is three rows tall with its text on the middle row, and one row at the small size", async () => {
     const view = await mount(
@@ -85,7 +142,11 @@ describe("field size", () => {
     const view = await mount(
       column(
         h(Input, { "aria-label": "Name", defaultValue: "abc" }),
-        h(Input, { "aria-label": "Code", isInvalid: true, defaultValue: "def" }),
+        h(Input, {
+          "aria-label": "Code",
+          isInvalid: true,
+          defaultValue: "def",
+        }),
       ),
       THEME,
     );
@@ -129,7 +190,7 @@ describe("field size", () => {
     expect(invalid).not.toEqual(border);
     expect([edge(0), edge(2), edge(3), edge(5)]).toEqual([border, border, invalid, invalid]);
     // The ring is at the edges of the group, outside both steppers.
-    expect(view.frame().split("\n")[1]).toMatch(/^│ {2}- {4}7 +\+ {2}│$/u);
+    expect(view.frame().split("\n")[1]).toMatch(/^│ - {3}7 +\+ │$/u);
     await view.user.keyboard("{Tab}");
     const focused = edge(1);
     expect(focused).not.toEqual(border);
@@ -230,7 +291,11 @@ describe("field size", () => {
           h(Button, null, h(SelectValue)),
           h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "red" }, "Red"))),
         ),
-        h(Input, { "aria-label": "Code", isInvalid: true, defaultValue: "abc" }),
+        h(Input, {
+          "aria-label": "Code",
+          isInvalid: true,
+          defaultValue: "abc",
+        }),
       ),
       THEME,
     );

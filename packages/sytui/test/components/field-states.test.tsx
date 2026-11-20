@@ -135,11 +135,11 @@ describe.each(FIELDS)("%s states", (_name, build) => {
     await idle.unmount();
   });
 
-  it("paints default, read-only and disabled differently while read-only keeps full-contrast text", async () => {
+  it("keeps the same fill in every state (a state fill would band the cell frame) and dims only a disabled field's text", async () => {
     const base = await paint(build, {});
     const readOnly = await paint(build, { isReadOnly: true });
     const disabled = await paint(build, { isDisabled: true });
-    expect(readOnly.background).not.toEqual(base.background);
+    expect(readOnly.background).toEqual(base.background);
     expect(readOnly.foreground).toEqual(base.foreground);
     expect(disabled.foreground).not.toEqual(base.foreground);
     expect(disabled.background).toEqual(base.background);

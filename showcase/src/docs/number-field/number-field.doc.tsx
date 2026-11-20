@@ -3,7 +3,7 @@ import { Button, FieldError, Group, Input, Label, NumberField, Text } from "sytu
 
 // #region demo
 const Demo = () => (
-  <NumberField defaultValue={3} minValue={0} maxValue={10} className="flex flex-col gap-1">
+  <NumberField defaultValue={3} minValue={0} maxValue={10}>
     <Label>Quantity</Label>
     <Group>
       <Input />
@@ -316,7 +316,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <NumberField defaultValue={3} minValue={0} maxValue={10} className="flex flex-col gap-1">
+  <NumberField defaultValue={3} minValue={0} maxValue={10}>
     <Label>Quantity</Label>
     <Group>
       <Input />

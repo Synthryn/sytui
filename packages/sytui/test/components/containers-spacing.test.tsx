@@ -105,13 +105,13 @@ describe("containers own the edge", () => {
 describe("spacing scale", () => {
   afterEach(unmountAll);
 
-  it("names the gaps in pixels, tighter inside a field than between fields", () => {
-    expect(FIELD_STACK).toContain("gap-[8px]");
+  it("names the gaps, none inside a field and a row between fields", () => {
+    expect(FIELD_STACK).not.toContain("gap-");
     expect(FORM_STACK).toContain("gap-[16px]");
     expect(POPUP_OFFSET).toBe(1);
   });
 
-  it("a field keeps one gap between its label, control and description", async () => {
+  it("a field stacks its label, control and description with no gap rows", async () => {
     const view = await mount(
       column(
         h(
@@ -123,9 +123,9 @@ describe("spacing scale", () => {
         ),
       ),
     );
-    // Rows: label 0, gap 1, three-row box 2-4, gap 5, description 6.
+    // Rows: label 0, three-row box 1-3, description 4.
     expect(view.getByText("Email").row).toBe(0);
-    expect(view.getByText("We never share it").row).toBe(6);
+    expect(view.getByText("We never share it").row).toBe(4);
   });
 
   it("a form separates fields from each other and from its button", async () => {
@@ -140,10 +140,10 @@ describe("spacing scale", () => {
         ),
       ),
     );
-    // Each field is a label, a gap and a three-row box (5 rows); one row between children.
+    // Each field is a label and a three-row box (4 rows); one row between children.
     expect(view.getByText("Email").row).toBe(0);
-    expect(view.getByText("Password").row).toBe(6);
-    expect(boxOf("button").row).toBe(12);
+    expect(view.getByText("Password").row).toBe(5);
+    expect(boxOf("button").row).toBe(10);
   });
 
   it("an autocomplete leaves a row between its input and its list", async () => {

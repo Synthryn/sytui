@@ -4,11 +4,7 @@ import { DateField, DateInput, FieldError, Label, Text } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <DateField
-    defaultValue={new CalendarDate(2026, 6, 10)}
-    maxValue={new CalendarDate(2026, 12, 31)}
-    className="flex flex-col gap-1"
-  >
+  <DateField defaultValue={new CalendarDate(2026, 6, 10)} maxValue={new CalendarDate(2026, 12, 31)}>
     <Label>Birthday</Label>
     <DateInput />
     <Text slot="description">Type digits, or step with the arrow keys</Text>
@@ -258,11 +254,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <DateField
-    defaultValue={new CalendarDate(2026, 6, 10)}
-    maxValue={new CalendarDate(2026, 12, 31)}
-    className="flex flex-col gap-1"
-  >
+  <DateField defaultValue={new CalendarDate(2026, 6, 10)} maxValue={new CalendarDate(2026, 12, 31)}>
     <Label>Birthday</Label>
     <DateInput />
     <Text slot="description">Type digits, or step with the arrow keys</Text>

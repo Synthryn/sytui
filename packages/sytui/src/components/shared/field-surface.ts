@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { CONTROL_PADDING, type ControlSize } from "./sizing.ts";
+import { CONTROL_PADDING, CONTROL_RADIUS, type ControlSize } from "./sizing.ts";
 
 /** The control size scale (see `sizing.ts`): `"md"`, the default, is three rows tall with the text on the middle row, like a field on a web page. */
 export type FieldSize = ControlSize;
@@ -16,25 +16,25 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
 }
 
 /**
- * How a field shows its state, through the `data-*` attributes React Aria publishes. Default is a
- * filled box with a visible outline; read-only drops the fill and keeps the outline and full-contrast
- * text (readable, nothing to type into); disabled keeps the fill, loses the outline and dims the text
- * (still legible: `muted-foreground` on `muted`); invalid outlines in the error colour. The required
+ * How a field shows its state, through the `data-*` attributes React Aria publishes. A field is an
+ * outline filled with the page background: the pixel route paints a ring as a solid box behind
+ * the element, so a transparent field would show as a block of the ring colour, and any other fill
+ * would show as a band around the one-cell frame of the cell route. Read-only and disabled fade
+ * the outline, and disabled also dims the text; invalid outlines in the error colour. The required
  * marker is on the field's label, not the box.
  */
 const FIELD_STATE_CLASS_NAMES =
-  "data-[readonly]:bg-background data-[disabled]:ring-muted data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
+  "data-[readonly]:ring-border/50 data-[disabled]:ring-border/50 data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
 
 /**
  * The rounded box of a text-entry or picker control (theme tokens only); `ring` names the state that
- * shows the focus ring. A one-row box has a tighter radius, or its ring would round into a pill that
- * cuts into the text.
+ * shows the focus ring.
  */
 export function fieldSurface(
   ring: "focused" | "focus-within" | "focus-visible",
   size: FieldSize = "md",
 ): string {
-  return `${size === "sm" ? "rounded" : "rounded-lg"} bg-muted text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
+  return `${CONTROL_RADIUS[size]} bg-background text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
 }
 
 /** Padding of a surface that holds its text itself: vertical padding comes in whole rows. */

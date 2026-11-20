@@ -29,13 +29,13 @@ describe("field demos", () => {
 
   it("the search field shows a magnifier, a space, then the text, and a clear button", async () => {
     const view = await mount(h(searchField.Demo), { columns: 40, rows: 12 });
-    expect(view.frame()).toMatch(/⌕ +kitty/u);
+    expect(view.frame()).toMatch(/\uf002 +kitty/u);
     expect(view.frame()).toContain("✕");
   });
 
   it("the empty search field shows the magnifier, a space, then the placeholder", async () => {
     const view = await mount(h(variantDemo("Empty")), { columns: 40, rows: 12 });
-    expect(view.frame()).toMatch(/⌕ +Find a component/u);
+    expect(view.frame()).toMatch(/\uf002 +Find a component/u);
   });
   it("the date field shows its label above the bubble that holds the segments", async () => {
     const view = await mount(h(dateField.Demo), { columns: 50, rows: 14 });

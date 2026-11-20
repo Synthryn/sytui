@@ -6,13 +6,13 @@
  *
  * | token | between | pixels |
  * |---|---|---|
- * | {@link FIELD_STACK} | label, control, description and error of one field | 8 |
+ * | {@link FIELD_STACK} | label, control, description and error of one field | 0 |
  * | {@link FORM_STACK} | one field and the next, a field and its submit button | 16 |
  * | {@link POPUP_OFFSET} | a trigger or field and the popover under it (the `Popover` default) | one row |
  */
 
-/** The column of one field: its label, its control, then the description and the error. */
-export const FIELD_STACK = "flex flex-col gap-[8px]";
+/** The column of one field: its label, its control, then the description and the error, with no gap rows between them (a control is already three rows tall). */
+export const FIELD_STACK = "flex flex-col";
 
 /** The column of a form (and of an autocomplete: its input, then its list): wider than a field's own gaps so fields read as separate. */
 export const FORM_STACK = "flex flex-col gap-[16px]";

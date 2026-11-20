@@ -223,7 +223,8 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     can: boolean,
   ): ButtonProps => ({
     ...repeat,
-    variant: "secondary",
+    variant: "quiet",
+    size: "sm",
     "aria-label": label,
     children: glyph,
     isDisabled: isDisabled || !can,

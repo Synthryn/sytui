@@ -217,7 +217,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     id: buttonId,
     size: "sm",
     // Part of the field, not the primary action of its form.
-    variant: "secondary",
+    variant: "quiet",
     "aria-haspopup": "dialog",
     "aria-expanded": state.isOpen,
     isDisabled: isDisabled || isReadOnly,

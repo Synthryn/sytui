@@ -4,7 +4,7 @@ import { DateInput, FieldError, Label, Text, TimeField } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <TimeField defaultValue={new Time(14, 30)} className="flex flex-col gap-1">
+  <TimeField defaultValue={new Time(14, 30)}>
     <Label>Alarm</Label>
     <DateInput />
     <Text slot="description">Type digits, then a or p</Text>
@@ -258,7 +258,7 @@ const doc: ComponentDoc = {
     notes: ['A segment says "Empty" while it has no value.'],
   },
   source: `const Demo = () => (
-  <TimeField defaultValue={new Time(14, 30)} className="flex flex-col gap-1">
+  <TimeField defaultValue={new Time(14, 30)}>
     <Label>Alarm</Label>
     <DateInput />
     <Text slot="description">Type digits, then a or p</Text>

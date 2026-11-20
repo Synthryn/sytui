@@ -12,7 +12,7 @@ import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts"
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useFieldSize } from "../shared/field-surface.ts";
-import { CONTROL_PADDING, HIT_SLOP, type ControlSize } from "../shared/sizing.ts";
+import { CONTROL_PADDING, CONTROL_RADIUS, HIT_SLOP, type ControlSize } from "../shared/sizing.ts";
 import { useHover } from "../shared/hover.ts";
 import { usePress } from "../shared/press.ts";
 import {
@@ -94,7 +94,7 @@ export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
 /** Shared by every variant: as wide as its label, rounded where pixels allow, a ring on keyboard focus. */
 const BUTTON_BASE =
-  "flex w-fit shrink-0 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+  "flex w-fit shrink-0 data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
 export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
@@ -106,9 +106,9 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
 
 /** Padding of each size: vertical padding comes in whole rows. */
 export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
-  sm: CONTROL_PADDING.sm,
-  md: CONTROL_PADDING.md,
-  lg: CONTROL_PADDING.lg,
+  sm: `${CONTROL_RADIUS.sm} ${CONTROL_PADDING.sm}`,
+  md: `${CONTROL_RADIUS.md} ${CONTROL_PADDING.md}`,
+  lg: `${CONTROL_RADIUS.lg} ${CONTROL_PADDING.lg}`,
 });
 
 /** A quiet small button draws only its glyph, so it centres on the cross axis of a taller row; its hit area comes from `hitSlop`. */

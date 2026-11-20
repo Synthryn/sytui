@@ -3,12 +3,12 @@ import { Button, Group, Input, Label, SearchField } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <SearchField defaultValue="kitty" onSubmit={() => undefined} className="flex flex-col">
+  <SearchField defaultValue="kitty" onSubmit={() => undefined}>
     {({ isEmpty }) => (
       <>
         <Label>Search</Label>
         <Group>
-          <span className="mr-[8px]">⌕</span>
+          <span className="mr-[8px] text-muted-foreground">{"\uf002"}</span>
           <Input placeholder="Find a component" />
           {isEmpty ? null : <Button>✕</Button>}
         </Group>
@@ -22,7 +22,7 @@ const Demo = () => (
 const EmptyExample = () => (
   <SearchField aria-label="Search">
     <Group>
-      <span className="mr-[8px]">⌕</span>
+      <span className="mr-[8px] text-muted-foreground">{"\uf002"}</span>
       <Input placeholder="Find a component" />
     </Group>
   </SearchField>
@@ -51,7 +51,7 @@ const doc: ComponentDoc = {
       source: `const EmptyExample = () => (
   <SearchField aria-label="Search">
     <Group>
-      <span className="mr-[8px]">⌕</span>
+      <span className="mr-[8px] text-muted-foreground">{"\\uf002"}</span>
       <Input placeholder="Find a component" />
     </Group>
   </SearchField>
@@ -183,12 +183,12 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <SearchField defaultValue="kitty" onSubmit={() => undefined} className="flex flex-col">
+  <SearchField defaultValue="kitty" onSubmit={() => undefined}>
     {({ isEmpty }) => (
       <>
         <Label>Search</Label>
         <Group>
-          <span className="mr-[8px]">⌕</span>
+          <span className="mr-[8px] text-muted-foreground">{"\\uf002"}</span>
           <Input placeholder="Find a component" />
           {isEmpty ? null : <Button>✕</Button>}
         </Group>

@@ -2,7 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "react-stately/useToggleState";
 import type { DirectHandle } from "../../react/index.ts";
-import { CONTROL_PADDING } from "../shared/sizing.ts";
+import { CONTROL_PADDING, CONTROL_RADIUS } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
@@ -59,7 +59,7 @@ export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> 
 export const ToggleButtonContext = createSlotContext<ToggleButtonProps, DirectHandle>();
 
 /** Default utilities: the button's shape and size, muted when off, primary and bold when on (`data-[selected]`), never `active:`. */
-const TOGGLE_BUTTON_CLASS_NAME = `relative flex w-fit shrink-0 rounded-lg ${CONTROL_PADDING.md} bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-border data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
+const TOGGLE_BUTTON_CLASS_NAME = `relative flex w-fit shrink-0 ${CONTROL_RADIUS.md} ${CONTROL_PADDING.md} bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-border data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
 
 /** A button with an on/off state, alone (`isSelected`) or keyed by `id` in a `ToggleButtonGroup`. */
 export function ToggleButton(props: ToggleButtonProps): ReactElement {

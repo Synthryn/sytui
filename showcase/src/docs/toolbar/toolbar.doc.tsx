@@ -15,21 +15,13 @@ import {
 const Demo = () => (
   <Toolbar aria-label="Clipboard">
     <Group aria-label="Edit">
-      <Button size="sm" variant="secondary">
-        Cut
-      </Button>
-      <Button size="sm" variant="secondary">
-        Copy
-      </Button>
-      <Button size="sm" variant="secondary">
-        Paste
-      </Button>
+      <Button variant="secondary">Cut</Button>
+      <Button variant="secondary">Copy</Button>
+      <Button variant="secondary">Paste</Button>
     </Group>
     <Separator orientation="vertical" />
     <MenuTrigger>
-      <Button size="sm" variant="secondary">
-        More
-      </Button>
+      <Button variant="secondary">More</Button>
       <Popover>
         <Menu aria-label="More">
           <MenuItem id="pdf">Export as PDF</MenuItem>
@@ -45,15 +37,9 @@ const Demo = () => (
 const Vertical = () => (
   <Toolbar aria-label="Tools" orientation="vertical">
     <Group aria-label="Edit" className="flex flex-col gap-1">
-      <Button size="sm" variant="secondary">
-        Cut
-      </Button>
-      <Button size="sm" variant="secondary">
-        Copy
-      </Button>
-      <Button size="sm" variant="secondary">
-        Paste
-      </Button>
+      <Button variant="secondary">Cut</Button>
+      <Button variant="secondary">Copy</Button>
+      <Button variant="secondary">Paste</Button>
     </Group>
     <Separator />
     <ToggleButton>Bold</ToggleButton>
@@ -75,15 +61,9 @@ const doc: ComponentDoc = {
       source: `const Vertical = () => (
   <Toolbar aria-label="Tools" orientation="vertical">
     <Group aria-label="Edit" className="flex flex-col gap-1">
-      <Button size="sm" variant="secondary">
-        Cut
-      </Button>
-      <Button size="sm" variant="secondary">
-        Copy
-      </Button>
-      <Button size="sm" variant="secondary">
-        Paste
-      </Button>
+      <Button variant="secondary">Cut</Button>
+      <Button variant="secondary">Copy</Button>
+      <Button variant="secondary">Paste</Button>
     </Group>
     <Separator />
     <ToggleButton>Bold</ToggleButton>
@@ -166,21 +146,13 @@ const doc: ComponentDoc = {
   source: `const Demo = () => (
   <Toolbar aria-label="Clipboard">
     <Group aria-label="Edit">
-      <Button size="sm" variant="secondary">
-        Cut
-      </Button>
-      <Button size="sm" variant="secondary">
-        Copy
-      </Button>
-      <Button size="sm" variant="secondary">
-        Paste
-      </Button>
+      <Button variant="secondary">Cut</Button>
+      <Button variant="secondary">Copy</Button>
+      <Button variant="secondary">Paste</Button>
     </Group>
     <Separator orientation="vertical" />
     <MenuTrigger>
-      <Button size="sm" variant="secondary">
-        More
-      </Button>
+      <Button variant="secondary">More</Button>
       <Popover>
         <Menu aria-label="More">
           <MenuItem id="pdf">Export as PDF</MenuItem>

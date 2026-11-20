@@ -21,7 +21,7 @@ import {
 
 // #region demo
 const Demo = () => (
-  <DatePicker defaultValue={new CalendarDate(2026, 6, 10)} className="flex flex-col gap-1">
+  <DatePicker defaultValue={new CalendarDate(2026, 6, 10)}>
     <Label>Appointment</Label>
     <Group>
       <DateInput />
@@ -335,7 +335,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <DatePicker defaultValue={new CalendarDate(2026, 6, 10)} className="flex flex-col gap-1">
+  <DatePicker defaultValue={new CalendarDate(2026, 6, 10)}>
     <Label>Appointment</Label>
     <Group>
       <DateInput />
