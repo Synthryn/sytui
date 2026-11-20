@@ -514,12 +514,18 @@ function runCommand(command, args, root, label, environment) {
 
 // The repository gate (lint, typecheck, tests, Rust) runs in its own CI jobs on the same commit, which
 // release validation waits for; this check proves only the candidate: clean source, contract, spec
-// hashes, dependency policy, aggregate provenance and the packed closure built from it.
-const GATE_STEPS = Object.freeze([
-  Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
-  Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
-  Object.freeze({ label: "pack", args: ["run", "pack"] }),
-]);
+// hashes, dependency policy, aggregate provenance and the packed closure built from it. The closure
+// step is the one the CI aggregate job runs: `pack:check` also validates the staged per-platform
+// `native/*` packages, which hold the pre-merge cell records and never match a merged aggregate.
+const gateSteps = (execution) =>
+  Object.freeze([
+    Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
+    Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
+    Object.freeze({
+      label: "pack",
+      args: ["run", "pack:closure", join(execution.environment.TMPDIR, "packaged-closure")],
+    }),
+  ]);
 
 export function runReleaseCheck({
   root = ROOT,
@@ -548,7 +554,7 @@ export function runReleaseCheck({
     );
     assertCleanReleaseSource(root, source);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
-    for (const step of GATE_STEPS) {
+    for (const step of gateSteps(execution)) {
       process.stdout.write(`release: ${step.label}\n`);
       execute(PNPM_COMMAND, step.args, root, step.label, execution.environment);
       assertCleanReleaseSource(root, source);

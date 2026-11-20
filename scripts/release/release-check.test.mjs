@@ -459,11 +459,11 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), temporaryBefore);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
     assert.deepEqual(
-      calls.slice(1, -1).map(({ args }) => args),
+      calls.slice(1, -1).map(({ args }) => args.slice(0, 2)),
       [
         ["run", "check:dependencies"],
         ["run", "build:typescript"],
-        ["run", "pack"],
+        ["run", "pack:closure"],
       ],
     );
   } finally {
