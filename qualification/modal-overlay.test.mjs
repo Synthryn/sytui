@@ -16,6 +16,8 @@ import { openShowcase, SHOWCASE_MAIN, skip, STANDARD } from "./showcase-frame.mj
 
 const OPEN = ["\t", "\t", "\t", "\r"];
 const VIEWPORT = { columns: STANDARD.columns, rows: STANDARD.rows };
+// The modal scrim is `bg-black/80`: page text under it keeps a fifth of its colour.
+const SCRIM_ALPHA = 0.8;
 
 function placements(run) {
   const end = run.stepOffsets.at(-1).offset;
@@ -122,8 +124,8 @@ for (const page of ["dialog", "sheet"]) {
     assert.equal(before.length, 3, "the page text has a true colour");
     for (const [at, channel] of before.entries()) {
       assert.ok(
-        Math.abs(after[at] - channel / 2) <= 1,
-        `the glyph is dimmed by half: ${String(channel)} -> ${String(after[at])}`,
+        Math.abs(after[at] - channel * (1 - SCRIM_ALPHA)) <= 1,
+        `the glyph keeps ${String(1 - SCRIM_ALPHA)} of its colour: ${String(channel)} -> ${String(after[at])}`,
       );
     }
   });
