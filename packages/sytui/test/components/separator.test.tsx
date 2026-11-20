@@ -42,7 +42,7 @@ describe("Separator", () => {
     const view = await mount(
       h(
         "view",
-        { className: "flex-row h-3" },
+        { className: "flex flex-row h-3" },
         h("text", null, "L"),
         h(Separator, { orientation: "vertical" }),
         h("text", null, "R"),

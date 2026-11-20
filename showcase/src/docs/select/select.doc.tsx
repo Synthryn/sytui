@@ -17,7 +17,7 @@ const Demo = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />
@@ -38,7 +38,7 @@ const Invalid = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -57,7 +57,7 @@ const Disabled = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Popover>
       <ListBox>
@@ -74,7 +74,7 @@ const Small = () => (
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Popover>
       <ListBox>
@@ -102,7 +102,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -122,7 +122,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Popover>
       <ListBox>
@@ -140,7 +140,7 @@ const doc: ComponentDoc = {
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Popover>
       <ListBox>
@@ -299,7 +299,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span>▼</span>
+      <span></span>
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />

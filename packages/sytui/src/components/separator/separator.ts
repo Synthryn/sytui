@@ -26,7 +26,7 @@ export const SeparatorContext = createSlotContext<SeparatorProps, DirectHandle>(
 
 export const SEPARATOR_CLASS_NAMES = {
   horizontal: "w-full border-t border-border",
-  vertical: "h-full border-l border-border",
+  vertical: "self-stretch border-l border-border",
 } as const;
 
 /** A rule between groups of content. */

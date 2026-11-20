@@ -61,7 +61,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"w-full border-t border-border" | "h-full border-l border-border"',
+      default: '"w-full border-t border-border" | "self-stretch border-l border-border"',
       description: "Replaces the default utilities.",
     },
     {

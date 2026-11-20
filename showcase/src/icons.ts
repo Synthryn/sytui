@@ -7,4 +7,5 @@ export const ICON = {
   copy: "\uf0c5",
   menu: "\uf0c9",
   search: "\uf002",
+  chevronDown: "\uf078",
 } as const;

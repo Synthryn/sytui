@@ -153,12 +153,12 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
   it("reorders a Table by pointer", async () => {
     const log: Log = { targets: [] };
     const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 10 });
-    // Row 0 is the border, row 1 the header.
-    await view.user.pointer({ column: 8, row: 2, action: "down" });
-    await view.user.pointer({ column: 8, row: 3, action: "move" });
+    // Row 0 is the border, row 1 the header, row 2 its divider; the body starts at row 3.
+    await view.user.pointer({ column: 8, row: 3, action: "down" });
     await view.user.pointer({ column: 8, row: 4, action: "move" });
+    await view.user.pointer({ column: 8, row: 5, action: "move" });
     expect(labels(view)).toContain("Insert before Cherry");
-    await view.user.pointer({ column: 8, row: 4, action: "up" });
+    await view.user.pointer({ column: 8, row: 5, action: "up" });
     expect(rowNames(view, "row").slice(1)).toEqual(["Banana", "Apple", "Cherry", "Date"]);
   });
 

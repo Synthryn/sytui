@@ -262,13 +262,12 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
 describe("Selection marks off state", () => {
   afterEach(unmountAll);
 
-  it("outlines an unselected checkbox and radio in the border colour", async () => {
+  it("fills an unselected checkbox and radio whole, with no edge bars", async () => {
     const checkbox = await mount(h(Checkbox, null, "Agree"), OPTIONS);
     const box = boxOf("checkbox");
     const edge = checkbox.cellAt(box.row, box.column);
-    expect(edge.text).toBe("│");
-    expect(edge.foreground).not.toBeNull();
-    expect(edge.foreground).not.toEqual(edge.background);
+    expect(edge.text).toBe(" ");
+    expect(edge.background).not.toBeNull();
     await checkbox.unmount();
     const radio = await mount(
       h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "A")),
@@ -276,7 +275,7 @@ describe("Selection marks off state", () => {
     );
     const disc = boxOf("radio");
     const side = radio.cellAt(disc.row, disc.column);
-    expect(side.text).toBe("│");
-    expect(side.foreground).toEqual(edge.foreground);
+    expect(side.text).toBe(" ");
+    expect(side.background).toEqual(edge.background);
   });
 });

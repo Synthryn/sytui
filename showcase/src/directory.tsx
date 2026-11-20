@@ -24,6 +24,7 @@ import {
 } from "sytui";
 import { pageWidth } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
+import { ICON } from "./icons.ts";
 
 interface Person {
   id: string;
@@ -98,7 +99,7 @@ function TeamFilter(props: { team: string; setTeam: (team: string) => void }): R
     >
       <Button variant="secondary">
         <SelectValue />
-        <span>▾</span>
+        <span>{ICON.chevronDown}</span>
       </Button>
       <Popover>
         <ListBox aria-label="Teams">
@@ -195,7 +196,7 @@ export function PeopleTable(): ReactElement {
         </Button>
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
           <Sheet side="right" isDismissable>
-            <Dialog aria-label="Person details" className="flex flex-col gap-1 p-1">
+            <Dialog aria-label="Person details">
               <Heading slot="title" level={2} className="font-bold text-ring">
                 {active?.name ?? ""}
               </Heading>
@@ -203,7 +204,14 @@ export function PeopleTable(): ReactElement {
               <span className="text-foreground">{`Team: ${active?.team ?? ""}`}</span>
               <span className="text-foreground">{`Status: ${active?.status ?? ""}`}</span>
               <span className="text-foreground">{`Email: ${active?.email ?? ""}`}</span>
-              <Button slot="close">Close</Button>
+              <div className="flex flex-row justify-end gap-[16px]">
+                <Button slot="close" variant="secondary">
+                  Cancel
+                </Button>
+                <Button slot="close" variant="primary">
+                  Done
+                </Button>
+              </div>
             </Dialog>
           </Sheet>
         </DialogTrigger>

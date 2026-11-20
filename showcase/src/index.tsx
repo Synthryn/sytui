@@ -387,7 +387,7 @@ function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
     >
       <Button variant="secondary">
         <SelectValue />
-        <span>▾</span>
+        <span>{ICON.chevronDown}</span>
       </Button>
       <Popover>
         <ListBox aria-label="Themes">

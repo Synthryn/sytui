@@ -13,7 +13,7 @@ export interface MarkState {
   isInvalid: boolean;
 }
 
-/** Fill of an off box or disc and of an off track. */
+/** Fill of an off track: a ring outlines it. */
 function surface({ isSelected, isDisabled, isInvalid }: MarkState): string {
   if (isDisabled) return "bg-muted text-muted-foreground ring-1 ring-border";
   if (isInvalid) {
@@ -26,6 +26,13 @@ function surface({ isSelected, isDisabled, isInvalid }: MarkState): string {
     : "bg-muted text-foreground ring-1 ring-border";
 }
 
+/** Fill of a box or disc: one row tall, so an off one is a plain fill, never a ring (it would draw as two bars on the cell route). */
+function boxSurface(state: MarkState): string {
+  if (state.isDisabled) return "bg-muted text-muted-foreground";
+  if (state.isSelected) return surface(state);
+  return state.isInvalid ? "bg-destructive/30 text-destructive" : "bg-muted text-foreground";
+}
+
 const SHAPE = "flex shrink-0 w-[2ch] justify-center";
 
 /** A rounded box: a check mark when on, a dash when mixed, blank when off. */
@@ -34,7 +41,7 @@ export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactE
   const filled = { ...state, isSelected: state.isSelected || isIndeterminate };
   return createElement(
     "span",
-    { key: "indicator", className: `${SHAPE} rounded-md ${surface(filled)}` },
+    { key: "indicator", className: `${SHAPE} rounded-md ${boxSurface(filled)}` },
     mark,
   );
 }
@@ -43,7 +50,7 @@ export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactE
 export function radioMark(state: MarkState): ReactElement {
   return createElement(
     "span",
-    { key: "indicator", className: `${SHAPE} rounded-full ${surface(state)}` },
+    { key: "indicator", className: `${SHAPE} rounded-full ${boxSurface(state)}` },
     state.isSelected ? "●" : " ",
   );
 }

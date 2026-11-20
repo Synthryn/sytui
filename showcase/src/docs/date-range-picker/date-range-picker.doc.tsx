@@ -29,7 +29,7 @@ const Demo = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <Text slot="description">Pick the first and the last night</Text>
     <FieldError />
@@ -68,7 +68,7 @@ const InvalidAndDisabled = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -98,7 +98,7 @@ const ReadOnlyAndRequired = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -138,7 +138,7 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -169,7 +169,7 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -316,7 +316,7 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <Text slot="description">Pick the first and the last night</Text>
     <FieldError />

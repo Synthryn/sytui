@@ -25,7 +25,7 @@ const Demo = () => (
     <Label>Appointment</Label>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <Text slot="description">Alt+ArrowDown opens the calendar</Text>
     <FieldError />
@@ -61,7 +61,7 @@ const WithATime = () => (
   >
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -84,7 +84,7 @@ const InvalidAndDisabled = () => (
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -107,7 +107,7 @@ const ReadOnlyAndRequired = () => (
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -144,7 +144,7 @@ const doc: ComponentDoc = {
   >
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -168,7 +168,7 @@ const doc: ComponentDoc = {
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -192,7 +192,7 @@ const doc: ComponentDoc = {
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <FieldError />
     <Popover>
@@ -339,7 +339,7 @@ const doc: ComponentDoc = {
     <Label>Appointment</Label>
     <Group>
       <DateInput />
-      <Button>▼</Button>
+      <Button></Button>
     </Group>
     <Text slot="description">Alt+ArrowDown opens the calendar</Text>
     <FieldError />
