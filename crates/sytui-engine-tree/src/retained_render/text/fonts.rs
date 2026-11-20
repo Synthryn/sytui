@@ -53,7 +53,7 @@ pub(crate) struct ShapedLine {
 
 impl TextFonts {
     pub(super) fn parts(&mut self) -> (&mut FontSystem, &mut GlyphAtlas) {
-        (self.system.get_or_insert_with(FontSystem::new), &mut self.atlas)
+        (self.system.get_or_insert_with(open_fonts), &mut self.atlas)
     }
 
     /// `text` as one shaped line in `style`.
@@ -65,7 +65,7 @@ impl TextFonts {
         if let Some(line) = self.lines.get(&style.key).and_then(|lines| lines.get(text)) {
             return Ok(Rc::clone(line));
         }
-        let system = self.system.get_or_insert_with(FontSystem::new);
+        let system = self.system.get_or_insert_with(open_fonts);
         let fitted = fitted_size(system, &style.request, LOGICAL_CELL_HEIGHT * style.glyph, text)?;
         let shaped = system.shape(text, &style.request, fitted, &[])?;
         let line = Rc::new(ShapedLine { fitted, shaped });
@@ -118,6 +118,13 @@ impl TextFonts {
         let scale = cells_per_advance(cell);
         offsets.iter().map(|offset| line.shaped.caret_x(*offset).map(|x| x * scale)).collect()
     }
+}
+
+/// Bundled faces, then installed fonts for graphemes none of them draws.
+fn open_fonts() -> FontSystem {
+    let mut system = FontSystem::new();
+    system.load_system_fonts_on_demand();
+    system
 }
 
 /// Cells per logical pixel of shaped advance on a device whose cells are `cell` pixels.

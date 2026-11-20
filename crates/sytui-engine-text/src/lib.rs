@@ -28,7 +28,7 @@ pub use text_delta::{
 };
 pub use text_raster::{
     FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas, LoadedFace,
-    RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, rasterize,
+    RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, bundled_covers, rasterize,
 };
 pub use text_runs::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,

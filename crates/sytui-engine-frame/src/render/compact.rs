@@ -83,6 +83,18 @@ pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
     }
 }
 
+/// The same compact style without its own background: the cell shows the color beneath it.
+pub(crate) const fn without_background(style: TextStyle) -> TextStyle {
+    let id = style.id();
+    if id & COMPACT_STYLE_MARKER == 0 {
+        style
+    } else if compact_uses_new_layout(id) {
+        TextStyle::new(id & !COMPACT_BACKGROUND_MASK)
+    } else {
+        TextStyle::new(id & !COMPACT_INDEXED_BACKGROUND_MASK)
+    }
+}
+
 /// The compact style that paints `palette` as a background or foreground, when
 /// it names a palette entry (`default` is the absence of a color, not an entry).
 #[must_use]
@@ -357,7 +369,7 @@ impl CompactColor {
     }
 }
 
-fn compact_uses_new_layout(id: u64) -> bool {
+const fn compact_uses_new_layout(id: u64) -> bool {
     id & COMPACT_BACKGROUND_MASK != 0
         || id & (COMPACT_TRUECOLOR_TAG << COMPACT_FOREGROUND_SHIFT) != 0
 }

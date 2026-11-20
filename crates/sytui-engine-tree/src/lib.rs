@@ -110,8 +110,8 @@ use sytui_engine_text::{
     ImageDecodeError, ImageDecodeLimits, MAX_LINE_COLUMNS, MAX_TEXT_CELLS, MAX_TEXT_ROWS,
     MAX_UNICODE_INPUT_BYTES, ShapeError, ShapedText, SourceMapRange, TextAlign, TextCell,
     TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
-    TextStyle, UnicodeClusterKind, UnicodeProfile, decode_image, default_unicode_profile,
-    rasterize, segment_utf8, try_segment_utf8, validate_unicode_profile,
+    TextStyle, UnicodeClusterKind, UnicodeProfile, bundled_covers, decode_image,
+    default_unicode_profile, rasterize, segment_utf8, try_segment_utf8, validate_unicode_profile,
 };
 
 pub use modal_focus::{

@@ -79,6 +79,7 @@ pub struct PaintSurface {
     positioned: bool,
     inverse_hidden: bool,
     concealed: bool,
+    fill_hidden: bool,
     fade: Option<Fade>,
     veil: Option<Veil>,
 }
@@ -146,6 +147,7 @@ impl PaintSurface {
             positioned: false,
             inverse_hidden: false,
             concealed: false,
+            fill_hidden: false,
             fade: None,
             veil: None,
         }
@@ -290,6 +292,14 @@ impl PaintSurface {
     #[must_use]
     pub const fn with_concealed(mut self) -> Self {
         self.concealed = true;
+        self
+    }
+
+    /// Paint text without a background of its own: a graphics layer draws the fill of the box
+    /// it sits on, so a cell's background would square the corners that image rounds.
+    #[must_use]
+    pub const fn with_fill_hidden(mut self) -> Self {
+        self.fill_hidden = true;
         self
     }
 
@@ -560,7 +570,7 @@ fn composite_surface_spans(
             span,
             row,
             column,
-            (surface.inverse_hidden, surface.concealed),
+            (surface.inverse_hidden, surface.concealed, surface.fill_hidden),
             surface.fade,
             veils,
         )?;

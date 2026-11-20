@@ -572,3 +572,39 @@ fn mono_size_for_advance_makes_every_glyph_advance_one_cell() {
     }
     assert_eq!(system.size_for_advance(&request, 0.0), Err(ShapeError::InvalidSize));
 }
+
+#[test]
+fn bundled_coverage_names_the_glyphs_only_a_terminal_font_draws() {
+    for covered in ['a', '→', '─', '●', '你', 'م', '\t', '\u{FE0F}'] {
+        assert!(bundled_covers(covered), "{covered:?}");
+    }
+    for missing in ['✓', '✔', '◜', '⠋'] {
+        assert!(!bundled_covers(missing), "{missing:?}");
+    }
+}
+
+#[test]
+fn glyphs_the_sans_face_lacks_come_from_the_mono_face_at_its_advance() {
+    let mut system = FontSystem::new();
+    let sans = shape(&mut system, "a", &FontRequest::sans(), SANS_16);
+    let rule = shape(&mut system, "─", &FontRequest::sans(), SANS_16);
+    let mono = shape(&mut system, "─", &FontRequest::mono(), SANS_16);
+    assert!(rule.glyphs().iter().all(|g| g.glyph != 0), "the rule draws .notdef");
+    assert!((rule.advance() - mono.advance()).abs() < 0.01);
+    let both = shape(&mut system, "a─", &FontRequest::sans(), SANS_16);
+    assert!((both.advance() - sans.advance() - rule.advance()).abs() < 0.01);
+}
+
+#[test]
+fn a_grapheme_no_face_covers_draws_no_missing_glyph_box() {
+    let mut system = FontSystem::new();
+    let mut atlas = GlyphAtlas::default();
+    let blank = shape(&mut system, " ", &FontRequest::sans(), SANS_16);
+    for text in ["✓", "◜"] {
+        let shaped = shape(&mut system, text, &FontRequest::sans(), SANS_16);
+        assert!(shaped.glyphs().iter().all(|g| g.glyph == 0), "{text:?} has a face");
+        let image = rasterize(&mut atlas, &shaped, [255; 4], 2.0).expect("raster");
+        assert_eq!(ink(&image), 0, "{text:?} drew a box");
+    }
+    assert_eq!(blank.glyphs().len(), 1);
+}

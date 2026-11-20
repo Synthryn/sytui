@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
 use harfrust::Tag;
@@ -161,6 +161,26 @@ pub struct FontSystem {
     faces: HashMap<FaceKey, Arc<LoadedFace>>,
     system_fallback: HashMap<(char, bool), Option<ID>>,
     system_loaded: bool,
+    system_on_demand: bool,
+}
+
+/// Whether a bundled face draws `ch`, so shaping it never falls to a system face or `.notdef`.
+/// Controls and default-ignorable scalars need no glyph.
+#[must_use]
+pub fn bundled_covers(ch: char) -> bool {
+    static FACES: OnceLock<Vec<Font>> = OnceLock::new();
+    if ch.is_control() || super::shaping::is_default_ignorable(ch) {
+        return true;
+    }
+    FACES
+        .get_or_init(|| {
+            [INTER, MONO, CJK, ARABIC, EMOJI]
+                .into_iter()
+                .filter_map(|data| Font::new(data, 0))
+                .collect()
+        })
+        .iter()
+        .any(|font| font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0))
 }
 
 impl Default for FontSystem {
@@ -199,6 +219,7 @@ impl FontSystem {
             faces: HashMap::new(),
             system_fallback: HashMap::new(),
             system_loaded: false,
+            system_on_demand: false,
         }
     }
 
@@ -242,6 +263,11 @@ impl FontSystem {
             self.system_loaded = true;
             self.system_fallback.clear();
         }
+    }
+
+    /// Scans installed fonts the first time a grapheme no bundled face covers needs one.
+    pub fn load_system_fonts_on_demand(&mut self) {
+        self.system_on_demand = true;
     }
 
     /// The bundled color emoji face in `chain`, when present.
@@ -308,6 +334,7 @@ impl FontSystem {
             }
         }
         push(self.query_name(&sans, w, it), &mut ids);
+        push(self.query_name(&mono, w, it), &mut ids);
         push(self.query_name(&cjk, w, false), &mut ids);
         push(self.query_name(&arabic, w, false), &mut ids);
         push(self.query_name(&emoji, w, false), &mut ids);
@@ -326,6 +353,9 @@ impl FontSystem {
         italic: bool,
         color: bool,
     ) -> Option<Arc<LoadedFace>> {
+        if !self.system_loaded && self.system_on_demand {
+            self.load_system_fonts();
+        }
         if !self.system_loaded {
             return None;
         }

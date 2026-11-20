@@ -411,7 +411,7 @@ impl ScreenBuffer {
         span: &CellSpan,
         row: usize,
         column: usize,
-        (inverse_hidden, concealed): (bool, bool),
+        (inverse_hidden, concealed, fill_hidden): (bool, bool, bool),
         fade: Option<crate::compositor::Fade>,
         veils: &[crate::compositor::Veil],
     ) -> Result<(), ScreenBufferError> {
@@ -431,6 +431,7 @@ impl ScreenBuffer {
             )
         });
         let own = if concealed { crate::render::concealed(own) } else { own };
+        let own = if fill_hidden { crate::render::without_background(own) } else { own };
         let own = veils.iter().filter(|veil| veil.covers(row, column)).fold(own, |own, veil| {
             if veil.background {
                 crate::render::fade_compact_style(own, veil.color, veil.alpha, veil.depth, true)

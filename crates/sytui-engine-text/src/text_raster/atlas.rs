@@ -253,6 +253,10 @@ pub fn rasterize(
         i32::saturating_from((text.descent() * scale).ceil()),
     );
     for glyph in text.glyphs() {
+        // A grapheme no face covers draws nothing rather than a missing-glyph box.
+        if glyph.glyph == 0 {
+            continue;
+        }
         let face = text.faces().get(glyph.face)?;
         // Nudge by 1/1024 px so float error at a phase edge (7.9999 vs 8.0) never picks the previous phase.
         let x = glyph.x * scale + 1.0 / 1024.0;

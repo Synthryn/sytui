@@ -662,6 +662,9 @@ impl Lowering<'_> {
             .with_clip(composite_clip(clip));
         if self.raster_orders.contains(&order) {
             self.note_box(order, bounds);
+            // The image draws the box's fill and rounds its corners; a cell background of the
+            // same colour would square the corner cell the text sits in.
+            surface = surface.with_fill_hidden();
         }
         if self.raster_boxes.iter().any(|raster| within(bounds, *raster)) {
             surface = surface.with_inverse_hidden();
