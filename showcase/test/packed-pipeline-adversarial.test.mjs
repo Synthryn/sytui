@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -13,11 +14,21 @@ const execFileAsync = promisify(execFile);
 const showcaseRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const smokePath = path.join(showcaseRoot, "test/packed-install-smoke.mjs");
 const successText = /sytui: packed external consumer gate passed/u;
+// A release candidate is a native aggregate, which names an unavailable required host cell itself.
+const aggregateCandidate =
+  JSON.parse(
+    readFileSync(path.join(showcaseRoot, "../packages/sytui/dist/native/manifest.json"), "utf8"),
+  ).aggregate === true;
 const mutationDiagnostics = new Map([
   ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-host-missing", /native provenance artifact is missing:/u],
   ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
-  ["native-host-disabled", /native host cell is unavailable/u],
+  [
+    "native-host-disabled",
+    aggregateCandidate
+      ? /native aggregate has unavailable required cells/u
+      : /native host cell is unavailable/u,
+  ],
   ["native-nonhost-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-nonhost-missing", /native provenance artifact is missing:/u],
   ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
