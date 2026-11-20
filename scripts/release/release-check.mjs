@@ -487,7 +487,7 @@ export function releaseHelp() {
     "  pnpm run publish:dry-run --help",
     "",
     "The publish dry-run never publishes and forces npm registry requests offline.",
-    "Rust gates resolve dependencies online with Cargo.lock and --locked; legal metadata is offline.",
+    "It builds the TypeScript closure and packs it; lint, typecheck, tests and Rust run in the CI gate.",
     "The gate is read-only over a complete aggregate, verifies canonical reproducibility,",
     "and allows pack checks to use only their ephemeral loopback registry.",
     "The gate resolves and verifies cargo/rustc from the repository toolchain file.",
@@ -512,16 +512,12 @@ function runCommand(command, args, root, label, environment) {
     throw new Error(`release ${label} failed with code ${String(result.status)}`);
 }
 
+// The repository gate (lint, typecheck, tests, Rust) runs in its own CI jobs on the same commit, which
+// release validation waits for; this check proves only the candidate: clean source, contract, spec
+// hashes, aggregate provenance and the packed closure built from it.
 const GATE_STEPS = Object.freeze([
-  Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
-  Object.freeze({ label: "knip", args: ["run", "knip"] }),
   Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
-  Object.freeze({ label: "typecheck", args: ["run", "typecheck"] }),
-  Object.freeze({ label: "lint", args: ["run", "lint"] }),
-  Object.freeze({ label: "format", args: ["run", "format:check"] }),
-  Object.freeze({ label: "tests", args: ["run", "test"] }),
   Object.freeze({ label: "pack", args: ["run", "pack"] }),
-  Object.freeze({ label: "rust", args: ["run", "check:rust"] }),
 ]);
 
 export function runReleaseCheck({

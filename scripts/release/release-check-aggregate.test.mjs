@@ -11,7 +11,7 @@ import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 import {
   NATIVE_CELL_MUTATIONS,
-  changeAggregateDuringTests,
+  changeAggregateDuringPack,
   withRustExecution,
 } from "./release-check-test-support.mjs";
 
@@ -62,7 +62,7 @@ void test("fails when a child gate changes an aggregate file", () => {
       () =>
         runReleaseCheck({
           root: fixture,
-          execute: changeAggregateDuringTests.bind(null, fixture),
+          execute: changeAggregateDuringPack.bind(null, fixture),
         }),
       /aggregate changed while the gate was running/u,
     );

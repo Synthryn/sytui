@@ -17,8 +17,8 @@ export const NATIVE_CELL_MUTATIONS = [
   ],
 ];
 
-export function changeAggregateDuringTests(fixture, _command, _args, _root, label) {
-  if (label === "tests") {
+export function changeAggregateDuringPack(fixture, _command, _args, _root, label) {
+  if (label === "pack") {
     writeFileSync(join(fixture, "packages/sytui/dist/native/manifest.json"), "changed\n");
   }
 }
