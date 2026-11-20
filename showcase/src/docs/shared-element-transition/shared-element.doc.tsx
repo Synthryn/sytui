@@ -21,7 +21,7 @@ function Mover(): ReactElement {
 const Demo = () => <Mover />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "SharedElement",
   slug: "shared-element",
   group: "Layout",
@@ -94,4 +94,6 @@ export default {
   );
 }
 const Demo = () => <Mover />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

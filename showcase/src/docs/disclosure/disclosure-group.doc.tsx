@@ -55,7 +55,7 @@ const SeveralOpenAtOnceDisabled = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DisclosureGroup",
   slug: "disclosure-group",
   group: "Layout",
@@ -174,4 +174,6 @@ export default {
     </Disclosure>
   </DisclosureGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

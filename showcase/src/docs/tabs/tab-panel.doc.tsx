@@ -14,7 +14,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TabPanel",
   slug: "tab-panel",
   group: "Navigation",
@@ -67,4 +67,6 @@ export default {
     <TabPanel id="errors">No errors</TabPanel>
   </Tabs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

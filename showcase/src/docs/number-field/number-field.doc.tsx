@@ -99,7 +99,7 @@ const StatesExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "NumberField",
   slug: "number-field",
   group: "Number",
@@ -327,4 +327,6 @@ export default {
     <FieldError />
   </NumberField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

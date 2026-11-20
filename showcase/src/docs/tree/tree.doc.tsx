@@ -92,7 +92,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Tree",
   slug: "tree",
   group: "Selection",
@@ -378,4 +378,6 @@ const Demo = () => (
     </TreeItem>
   </Tree>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

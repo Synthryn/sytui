@@ -40,7 +40,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TreeItem",
   slug: "tree-item",
   group: "Selection",
@@ -194,4 +194,6 @@ export default {
     </TreeItem>
   </Tree>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

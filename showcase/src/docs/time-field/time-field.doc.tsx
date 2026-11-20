@@ -58,7 +58,7 @@ const ReadOnlyAndRequired = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TimeField",
   slug: "time-field",
   group: "Date and time",
@@ -265,4 +265,6 @@ export default {
     <FieldError />
   </TimeField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -5,7 +5,7 @@ import { Keyboard } from "sytui";
 const Demo = () => <Keyboard>Ctrl+K</Keyboard>;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Keyboard",
   slug: "keyboard",
   group: "Typography",
@@ -43,4 +43,6 @@ export default {
     notes: ["Publishes nothing to accessibility."],
   },
   source: `const Demo = () => <Keyboard>Ctrl+K</Keyboard>;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

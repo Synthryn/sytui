@@ -31,7 +31,7 @@ const ASCIIGlyphs = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ProgressBar",
   slug: "progress-bar",
   group: "Status",
@@ -159,4 +159,6 @@ export default {
     ],
   },
   source: `const Demo = () => <ProgressBar aria-label="Upload" value={42} locale="en-US" />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -16,7 +16,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Modal",
   slug: "modal",
   group: "Layout",
@@ -101,4 +101,6 @@ export default {
     </Modal>
   </DialogTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

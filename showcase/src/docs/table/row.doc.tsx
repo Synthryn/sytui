@@ -88,7 +88,7 @@ const CellsFromColumns = () => {
 };
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Row",
   slug: "row",
   group: "Selection",
@@ -282,4 +282,6 @@ export default {
     </TableBody>
   </Table>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

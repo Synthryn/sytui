@@ -39,7 +39,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "GridList",
   slug: "grid-list",
   group: "Selection",
@@ -241,4 +241,6 @@ export default {
     </GridListItem>
   </GridList>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

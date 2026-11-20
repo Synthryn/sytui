@@ -58,7 +58,7 @@ const ReadOnly = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DateSegment",
   slug: "date-segment",
   group: "Date and time",
@@ -192,4 +192,6 @@ export default {
     </DateInput>
   </DateField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -86,7 +86,7 @@ const Small = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Select",
   slug: "select",
   group: "Selection",
@@ -312,4 +312,6 @@ export default {
     </Popover>
   </Select>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

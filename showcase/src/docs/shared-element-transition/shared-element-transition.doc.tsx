@@ -20,7 +20,7 @@ function Stack(): ReactElement {
 const Demo = () => <Stack />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "SharedElementTransition",
   slug: "shared-element-transition",
   group: "Layout",
@@ -59,4 +59,6 @@ export default {
   );
 }
 const Demo = () => <Stack />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

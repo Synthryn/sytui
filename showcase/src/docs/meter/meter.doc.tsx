@@ -22,7 +22,7 @@ const CustomRangeAndFormat = () => (
 const ASCIIGlyphs = () => <Meter aria-label="Plain" value={30} glyphs="ascii" barWidth={10} />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Meter",
   slug: "meter",
   group: "Status",
@@ -129,4 +129,6 @@ export default {
     ],
   },
   source: `const Demo = () => <Meter aria-label="Disk use" value={72} locale="en-US" />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

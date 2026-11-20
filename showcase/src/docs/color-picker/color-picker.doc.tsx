@@ -44,7 +44,7 @@ const RenderFunction = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorPicker",
   slug: "color-picker",
   group: "Color",
@@ -116,4 +116,6 @@ export default {
     </div>
   </ColorPicker>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

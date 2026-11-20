@@ -30,7 +30,7 @@ const FromItems = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TabList",
   slug: "tab-list",
   group: "Navigation",
@@ -120,4 +120,6 @@ export default {
     <TabPanel id="search">No results</TabPanel>
   </Tabs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

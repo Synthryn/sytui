@@ -43,7 +43,7 @@ const TextFieldAndListBox = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Autocomplete",
   slug: "autocomplete",
   group: "Text input",
@@ -129,4 +129,6 @@ export default {
     </Menu>
   </Autocomplete>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -26,7 +26,7 @@ const ServerErrors = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Form",
   slug: "form",
   group: "Forms",
@@ -126,4 +126,6 @@ export default {
     <Button type="submit">Sign in</Button>
   </Form>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

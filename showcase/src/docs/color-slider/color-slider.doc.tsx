@@ -69,7 +69,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorSlider",
   slug: "color-slider",
   group: "Color",
@@ -252,4 +252,6 @@ export default {
     </SliderTrack>
   </ColorSlider>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

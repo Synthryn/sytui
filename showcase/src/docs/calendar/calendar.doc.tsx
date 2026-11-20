@@ -82,7 +82,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Calendar",
   slug: "calendar",
   group: "Date and time",
@@ -314,4 +314,6 @@ export default {
     </CalendarGrid>
   </Calendar>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

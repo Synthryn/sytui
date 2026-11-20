@@ -71,7 +71,7 @@ const StatesExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TextField",
   slug: "text-field",
   group: "Text input",
@@ -270,4 +270,6 @@ export default {
     <FieldError />
   </TextField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

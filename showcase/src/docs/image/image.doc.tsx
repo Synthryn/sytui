@@ -60,7 +60,7 @@ const LoadingExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 
 const ErrorExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} error="404" />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Image",
   slug: "image",
   group: "Media",
@@ -203,4 +203,6 @@ const Demo = () => (
     cellFallback="[a lake at dusk under mountain ridges]"
   />
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

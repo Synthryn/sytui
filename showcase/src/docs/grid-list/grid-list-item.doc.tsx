@@ -32,7 +32,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "GridListItem",
   slug: "grid-list-item",
   group: "Selection",
@@ -163,4 +163,6 @@ export default {
     </GridListItem>
   </GridList>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

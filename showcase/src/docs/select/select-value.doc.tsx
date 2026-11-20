@@ -32,7 +32,7 @@ const Placeholder = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "SelectValue",
   slug: "select-value",
   group: "Selection",
@@ -110,4 +110,6 @@ export default {
     </Popover>
   </Select>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

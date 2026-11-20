@@ -39,7 +39,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Tag",
   slug: "tag",
   group: "Selection",
@@ -180,4 +180,6 @@ export default {
     </TagList>
   </TagGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

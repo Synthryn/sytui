@@ -10,7 +10,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DisclosurePanel",
   slug: "disclosure-panel",
   group: "Layout",
@@ -56,4 +56,6 @@ export default {
     <DisclosurePanel role="region">Fixed the cursor jump</DisclosurePanel>
   </Disclosure>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

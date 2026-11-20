@@ -42,7 +42,7 @@ const ASCIIGlyphs = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Checkbox",
   slug: "checkbox",
   group: "Selection",
@@ -249,4 +249,6 @@ export default {
     <Checkbox>Accept the terms</Checkbox>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -13,7 +13,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Radio",
   slug: "radio",
   group: "Selection",
@@ -127,4 +127,6 @@ export default {
     </Radio>
   </RadioGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

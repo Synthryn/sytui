@@ -41,7 +41,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TableBody",
   slug: "table-body",
   group: "Selection",
@@ -117,4 +117,6 @@ const Demo = () => (
     />
   </Table>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

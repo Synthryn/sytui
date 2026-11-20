@@ -37,7 +37,7 @@ const FromItemsWithACustomSeparator = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Breadcrumbs",
   slug: "breadcrumbs",
   group: "Navigation",
@@ -149,4 +149,6 @@ export default {
     </Breadcrumb>
   </Breadcrumbs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

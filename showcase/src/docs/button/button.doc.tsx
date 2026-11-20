@@ -32,7 +32,7 @@ const Small = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Button",
   slug: "button",
   group: "Actions",
@@ -224,4 +224,6 @@ export default {
     <Button variant="quiet">Skip</Button>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

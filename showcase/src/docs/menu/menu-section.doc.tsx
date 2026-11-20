@@ -17,7 +17,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "MenuSection",
   slug: "menu-section",
   group: "Actions",
@@ -70,4 +70,6 @@ export default {
     </MenuSection>
   </Menu>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -17,7 +17,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ListBoxSection",
   slug: "list-box-section",
   group: "Selection",
@@ -70,4 +70,6 @@ export default {
     </ListBoxSection>
   </ListBox>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

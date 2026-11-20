@@ -38,7 +38,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Menu",
   slug: "menu",
   group: "Actions",
@@ -200,4 +200,6 @@ export default {
     </Popover>
   </MenuTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

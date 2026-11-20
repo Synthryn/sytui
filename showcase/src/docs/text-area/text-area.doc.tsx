@@ -41,7 +41,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TextArea",
   slug: "text-area",
   group: "Text input",
@@ -165,4 +165,6 @@ export default {
     <TextArea />
   </TextField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

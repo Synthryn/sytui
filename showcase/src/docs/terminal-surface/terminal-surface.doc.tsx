@@ -110,7 +110,7 @@ const Demo = () => (
 const LoadingExample = () => <TerminalSurface label="build shell" columns={20} rows={2} />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TerminalSurface",
   slug: "terminal-surface",
   group: "Media",
@@ -235,4 +235,6 @@ const Demo = () => (
     />
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

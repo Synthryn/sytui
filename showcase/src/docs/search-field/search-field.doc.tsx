@@ -37,7 +37,7 @@ const DisabledAndInvalid = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "SearchField",
   slug: "search-field",
   group: "Text input",
@@ -196,4 +196,6 @@ export default {
     )}
   </SearchField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

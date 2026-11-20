@@ -82,7 +82,7 @@ const WidthsAndAGroup = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Column",
   slug: "column",
   group: "Selection",
@@ -267,4 +267,6 @@ export default {
 }
 
 const Demo = () => <SortableSizes />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

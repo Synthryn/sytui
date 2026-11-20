@@ -15,7 +15,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "MenuTrigger",
   slug: "menu-trigger",
   group: "Actions",
@@ -67,4 +67,6 @@ export default {
     </Popover>
   </MenuTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

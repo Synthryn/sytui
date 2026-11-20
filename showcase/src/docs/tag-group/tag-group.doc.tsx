@@ -38,7 +38,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TagGroup",
   slug: "tag-group",
   group: "Selection",
@@ -213,4 +213,6 @@ export default {
     <Text slot="description">Pick what you follow</Text>
   </TagGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

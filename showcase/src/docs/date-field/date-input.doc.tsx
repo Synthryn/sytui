@@ -46,7 +46,7 @@ const SmallExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DateInput",
   slug: "date-input",
   group: "Date and time",
@@ -156,4 +156,6 @@ export default {
     </DateInput>
   </DateField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

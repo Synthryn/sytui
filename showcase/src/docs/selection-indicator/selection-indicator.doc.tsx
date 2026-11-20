@@ -80,7 +80,7 @@ const InARadioGroup400Ms = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "SelectionIndicator",
   slug: "selection-indicator",
   group: "Selection",
@@ -208,4 +208,6 @@ export default {
     <TabPanel id="preview">Rendered text</TabPanel>
   </Tabs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

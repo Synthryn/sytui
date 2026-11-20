@@ -26,7 +26,7 @@ const CustomContent = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DropIndicator",
   slug: "drop-indicator",
   group: "Selection",
@@ -98,4 +98,6 @@ export default {
     <span>Banana</span>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -61,7 +61,7 @@ const Vertical = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Toolbar",
   slug: "toolbar",
   group: "Actions",
@@ -190,4 +190,6 @@ export default {
     </MenuTrigger>
   </Toolbar>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

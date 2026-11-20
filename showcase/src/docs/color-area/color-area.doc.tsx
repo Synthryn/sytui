@@ -30,7 +30,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorArea",
   slug: "color-area",
   group: "Color",
@@ -168,4 +168,6 @@ export default {
     <ColorThumb />
   </ColorArea>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

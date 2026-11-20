@@ -32,7 +32,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ListBoxItem",
   slug: "list-box-item",
   group: "Selection",
@@ -162,4 +162,6 @@ export default {
     </ListBoxItem>
   </ListBox>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

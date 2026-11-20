@@ -35,7 +35,7 @@ const DisabledAndInvalid = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Group",
   slug: "group",
   group: "Layout",
@@ -141,4 +141,6 @@ export default {
     </Button>
   </Group>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

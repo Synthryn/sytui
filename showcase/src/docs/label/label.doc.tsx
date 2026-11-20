@@ -10,7 +10,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Label",
   slug: "label",
   group: "Forms",
@@ -65,4 +65,6 @@ export default {
     <Input placeholder="you@example.com" />
   </TextField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

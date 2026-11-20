@@ -18,7 +18,7 @@ const Disabled = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ToggleButton",
   slug: "toggle-button",
   group: "Actions",
@@ -187,4 +187,6 @@ export default {
     <ToggleButton>Italic</ToggleButton>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

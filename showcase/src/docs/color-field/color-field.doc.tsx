@@ -57,7 +57,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorField",
   slug: "color-field",
   group: "Color",
@@ -249,4 +249,6 @@ export default {
     </ColorField>
   </ColorPicker>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

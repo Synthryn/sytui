@@ -67,7 +67,7 @@ const SpanningTwoColumns = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Cell",
   slug: "cell",
   group: "Selection",
@@ -199,4 +199,6 @@ export default {
     </TableBody>
   </Table>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

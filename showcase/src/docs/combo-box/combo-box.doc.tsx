@@ -169,7 +169,7 @@ const TokenField = (): ReactElement => {
 const TokenFieldExample = () => <TokenField />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ComboBox",
   slug: "combo-box",
   group: "Text input",
@@ -521,4 +521,6 @@ const TokenFieldExample = () => <TokenField />;`,
     </Popover>
   </ComboBox>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

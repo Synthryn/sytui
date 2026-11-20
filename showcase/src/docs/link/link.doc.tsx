@@ -14,7 +14,7 @@ const Demo = () => (
 const Disabled = () => <Link isDisabled>Unavailable</Link>;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Link",
   slug: "link",
   group: "Actions",
@@ -161,4 +161,6 @@ export default {
     <Link aria-current="page">Home</Link>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

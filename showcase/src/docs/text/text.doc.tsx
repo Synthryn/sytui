@@ -55,7 +55,7 @@ const LinksAndLists = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Text",
   slug: "text",
   group: "Typography",
@@ -150,4 +150,6 @@ export default {
     <Text className="text-9xl">text-9xl</Text>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -10,7 +10,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Tooltip",
   slug: "tooltip",
   group: "Layout",
@@ -89,4 +89,6 @@ export default {
     <Tooltip>Writes the file</Tooltip>
   </TooltipTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

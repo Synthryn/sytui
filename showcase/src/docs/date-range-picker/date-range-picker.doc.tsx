@@ -117,7 +117,7 @@ const ReadOnlyAndRequired = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "DateRangePicker",
   slug: "date-range-picker",
   group: "Date and time",
@@ -343,4 +343,6 @@ export default {
     </Popover>
   </DateRangePicker>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

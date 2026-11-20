@@ -14,7 +14,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Heading",
   slug: "heading",
   group: "Typography",
@@ -73,4 +73,6 @@ export default {
     <Heading level={6}>Heading 6</Heading>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

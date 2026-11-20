@@ -30,7 +30,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TreeItemContent",
   slug: "tree-item-content",
   group: "Selection",
@@ -101,4 +101,6 @@ const Demo = () => (
     </TreeItem>
   </Tree>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

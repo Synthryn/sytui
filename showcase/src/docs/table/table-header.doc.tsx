@@ -34,7 +34,7 @@ const ColumnsFromData = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "TableHeader",
   slug: "table-header",
   group: "Selection",
@@ -98,4 +98,6 @@ export default {
     <TableBody renderEmptyState={() => "No rows"} children={[]} />
   </Table>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

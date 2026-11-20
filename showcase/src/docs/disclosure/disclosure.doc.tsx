@@ -46,7 +46,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Disclosure",
   slug: "disclosure",
   group: "Layout",
@@ -161,4 +161,6 @@ export default {
     )}
   </Disclosure>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -24,7 +24,7 @@ const Beside = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Popover",
   slug: "popover",
   group: "Layout",
@@ -160,4 +160,6 @@ export default {
     </Popover>
   </DialogTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

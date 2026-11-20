@@ -19,7 +19,7 @@ const LargeExample = () => <ColorSwatch color="#8b5cf6" className="w-[64px] h-[3
 const NamedExample = () => <ColorSwatch color="#f59e0b" aria-label="Accent" />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorSwatch",
   slug: "color-swatch",
   group: "Color",
@@ -103,4 +103,6 @@ export default {
     <ColorSwatch color="rgb(59, 130, 246)" />
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

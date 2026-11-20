@@ -25,7 +25,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "MenuItem",
   slug: "menu-item",
   group: "Actions",
@@ -156,4 +156,6 @@ export default {
     </MenuItem>
   </Menu>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -82,7 +82,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Table",
   slug: "table",
   group: "Selection",
@@ -357,4 +357,6 @@ const SortableWithARowAction = () => <SortableFiles />;`,
     </TableBody>
   </Table>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

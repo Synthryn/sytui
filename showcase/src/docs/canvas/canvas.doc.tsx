@@ -44,7 +44,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Canvas",
   slug: "canvas",
   group: "Media",
@@ -134,4 +134,6 @@ const Demo = () => (
     cellFallback="[a sun setting behind three ranges of hills]"
   />
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -33,7 +33,7 @@ const ASCIIGlyphs = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Switch",
   slug: "switch",
   group: "Selection",
@@ -195,4 +195,6 @@ export default {
     <Switch>Airplane mode</Switch>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

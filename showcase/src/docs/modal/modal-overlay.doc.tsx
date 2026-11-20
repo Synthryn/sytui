@@ -18,7 +18,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ModalOverlay",
   slug: "modal-overlay",
   group: "Layout",
@@ -109,4 +109,6 @@ export default {
     </ModalOverlay>
   </DialogTrigger>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

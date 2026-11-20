@@ -42,7 +42,7 @@ const Empty = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ListBox",
   slug: "list-box",
   group: "Selection",
@@ -266,4 +266,6 @@ export default {
     <ListBoxItem id="cherry">Cherry</ListBoxItem>
   </ListBox>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

@@ -11,7 +11,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "FieldError",
   slug: "field-error",
   group: "Forms",
@@ -68,4 +68,6 @@ export default {
     <FieldError>Enter a valid email address</FieldError>
   </TextField>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

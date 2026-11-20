@@ -53,7 +53,7 @@ const SingleSelectionVerticalAndDisabled = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ToggleButtonGroup",
   slug: "toggle-button-group",
   group: "Actions",
@@ -201,4 +201,6 @@ export default {
 };
 
 const Demo = () => <TextStyles />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

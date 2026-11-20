@@ -26,7 +26,7 @@ const InvalidExample = () => <Input aria-label="Code" isInvalid defaultValue="ab
 const DisabledExample = () => <Input aria-label="Account" isDisabled defaultValue="locked" />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Input",
   slug: "input",
   group: "Text input",
@@ -190,4 +190,6 @@ export default {
     notes: ["Invalid, read-only and required are published as aria-* props only."],
   },
   source: `const Demo = () => <Input aria-label="Search" placeholder="Type here" />;`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

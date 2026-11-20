@@ -28,7 +28,7 @@ const Demo = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Toast",
   slug: "toast",
   group: "Status",
@@ -84,4 +84,6 @@ const Demo = () => (
     <ToastRegion<{ title: string; body: string }> queue={queue}>{Item}</ToastRegion>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

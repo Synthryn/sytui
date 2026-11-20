@@ -35,7 +35,7 @@ const DisabledExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "ColorSwatchPicker",
   slug: "color-swatch-picker",
   group: "Color",
@@ -151,4 +151,6 @@ export default {
     <ColorSwatchPickerItem color="#8e4ec6" />
   </ColorSwatchPicker>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

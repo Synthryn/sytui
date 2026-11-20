@@ -55,7 +55,7 @@ const PlotExample = () => (
 const EmptyExample = () => <Chart label="Nothing" points={[]} />;
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Chart",
   slug: "chart",
   group: "Media",
@@ -221,4 +221,6 @@ const series = [
 const Demo = () => (
   <Chart label="Traffic this week" series={series} width={64} height={12} showAxes showLegend />
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

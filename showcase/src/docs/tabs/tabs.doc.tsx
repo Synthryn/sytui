@@ -44,7 +44,7 @@ const VerticalWithADisabledTab = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Tabs",
   slug: "tabs",
   group: "Navigation",
@@ -184,4 +184,6 @@ export default {
     <TabPanel id="billing">Plan and invoices</TabPanel>
   </Tabs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

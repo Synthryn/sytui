@@ -40,7 +40,7 @@ const ReadOnlyAndRequired = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "RadioGroup",
   slug: "radio-group",
   group: "Selection",
@@ -202,4 +202,6 @@ export default {
     <Radio value="system">System</Radio>
   </RadioGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

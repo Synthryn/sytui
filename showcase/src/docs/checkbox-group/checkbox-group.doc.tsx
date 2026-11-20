@@ -31,7 +31,7 @@ const ReadOnlyAndRequired = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "CheckboxGroup",
   slug: "checkbox-group",
   group: "Selection",
@@ -168,4 +168,6 @@ export default {
     <Text slot="description">Pick any</Text>
   </CheckboxGroup>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

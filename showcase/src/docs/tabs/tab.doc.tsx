@@ -33,7 +33,7 @@ const ReachedByTabFromAnotherControl = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Tab",
   slug: "tab",
   group: "Navigation",
@@ -151,4 +151,6 @@ export default {
     <TabPanel id="history">Past versions</TabPanel>
   </Tabs>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;

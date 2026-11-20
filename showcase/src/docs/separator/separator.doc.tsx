@@ -21,7 +21,7 @@ const VerticalExample = () => (
 );
 // #endregion
 
-export default {
+const doc: ComponentDoc = {
   name: "Separator",
   slug: "separator",
   group: "Layout",
@@ -93,4 +93,6 @@ export default {
     <span>Below</span>
   </div>
 );`,
-} satisfies ComponentDoc;
+};
+
+export default doc;
