@@ -224,6 +224,20 @@ const LEGENDS: readonly string[] = [
   "PgDn scroll · ^C quit",
 ];
 
+/** The narrow-layout button that swaps the sidebar in; a bare glyph where the bar is cramped. */
+function MenuButton(props: { cramped: boolean; toggle: () => void }): ReactElement {
+  return (
+    <Button
+      size={props.cramped ? "sm" : "md"}
+      variant="secondary"
+      aria-label="Menu"
+      onPress={props.toggle}
+    >
+      {props.cramped ? ICON.menu : `${ICON.menu} Menu`}
+    </Button>
+  );
+}
+
 /** The component documentation app: sidebar by group, filter field, one page per component. */
 export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const [slug, setSlug] = useState(props.initialSlug ?? ENTRIES[0]?.slug ?? "");
@@ -270,16 +284,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
         <div
           className={`flex flex-row items-center pt-1 mb-1 ${cramped ? "gap-1 px-1" : "gap-3 px-3"}`}
         >
-          {narrow ? (
-            <Button
-              size={cramped ? "sm" : "md"}
-              variant="secondary"
-              aria-label="Menu"
-              onPress={() => setMenuOpen(!menuOpen)}
-            >
-              {cramped ? ICON.menu : `${ICON.menu} Menu`}
-            </Button>
-          ) : null}
+          {narrow ? <MenuButton cramped={cramped} toggle={() => setMenuOpen(!menuOpen)} /> : null}
           {tiny ? null : (
             <div className={`flex flex-row items-center ${narrow ? "" : `px-3 ${NAV_WIDTH}`}`}>
               <Heading level={1} className="text-foreground font-bold">
