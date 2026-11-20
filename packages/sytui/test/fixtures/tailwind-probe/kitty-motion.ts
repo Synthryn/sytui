@@ -21,11 +21,14 @@ export type KittyMotionVerifier = (context: KittyMotionContext) => Promise<void>
 const DEADLINE_MS = 10_000;
 /** How long a frame stream that must stay silent is watched. */
 const SILENCE_MS = 600;
-/**
- * Frames a transition writes beyond the one a change without a transition writes (measured: one
- * frame instant, 9-10 for a 150 ms transition), and frames an animation writes before the check.
- */
+/** Frames an animation writes before the check. */
 const EXTRA_FRAMES = 4;
+/**
+ * Frames a transition writes beyond the one a change without a transition writes. Idle, a 150 ms
+ * transition writes 9-10 frames against one; a loaded machine drops frames on wall time (4 against
+ * 1 seen during a parallel gate), so the bound only demands that the change is spread out.
+ */
+const TRANSITION_EXTRA_FRAMES = 2;
 const TIMER_SLACK_MS = 5;
 
 async function mounted<Result>(
@@ -108,7 +111,7 @@ const transitions =
     const run = await hovered(context, `${hoverClasses} ${row}`, null, control.final);
     assert.equal(run.rest, control.rest, "the transition starts at the same frame");
     assert.ok(
-      run.frames >= control.frames + EXTRA_FRAMES,
+      run.frames >= control.frames + TRANSITION_EXTRA_FRAMES,
       `the change spans several frames (${String(run.frames)} against ${String(control.frames)})`,
     );
   };
@@ -180,7 +183,7 @@ const reducedTransition: KittyMotionVerifier = async (context) => {
   const control = await instant(context, HOVER_COLOR);
   const normal = await hovered(context, classes, { reducedMotion: false }, control.final);
   assert.ok(
-    normal.frames >= control.frames + EXTRA_FRAMES,
+    normal.frames >= control.frames + TRANSITION_EXTRA_FRAMES,
     "without reduced motion it transitions",
   );
   const reduced = await hovered(context, classes, { reducedMotion: true }, control.final);
