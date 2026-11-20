@@ -30,7 +30,8 @@ function surface({ isSelected, isDisabled, isInvalid }: MarkState): string {
 function boxSurface(state: MarkState): string {
   if (state.isDisabled) return "bg-muted text-muted-foreground";
   if (state.isSelected) return surface(state);
-  return state.isInvalid ? "bg-destructive/30 text-destructive" : "bg-muted text-foreground";
+  // The border token: unlike muted it reads on both bg-card and bg-background in every built-in theme, light and dark.
+  return state.isInvalid ? "bg-destructive/30 text-destructive" : "bg-border text-foreground";
 }
 
 const SHAPE = "flex shrink-0 w-[2ch] justify-center";

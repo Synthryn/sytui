@@ -3,7 +3,7 @@ import { ToggleButton } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <div className="flex flex-col gap-1">
+  <div className="flex flex-row gap-1">
     <ToggleButton defaultSelected>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
   </div>
@@ -182,7 +182,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <div className="flex flex-col gap-1">
+  <div className="flex flex-row gap-1">
     <ToggleButton defaultSelected>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
   </div>

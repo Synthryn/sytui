@@ -5,6 +5,7 @@ import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { HIT_SLOP } from "../../src/components/shared/sizing.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { Switch } from "../../src/components/switch/switch.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
@@ -212,6 +213,27 @@ describe("hit target", () => {
       { painted: true, tailwind: { theme: componentThemeCss() } },
     );
     expect(boxes("option").map((row) => row.height)).toEqual([1, 1]);
+  });
+
+  it("a menu item is one row like a list row, and the pointer still reaches it from the rows around its text", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex-col w-[40ch]" },
+        h(
+          Menu,
+          { "aria-label": "Edit", onAction: (key) => log.push(String(key)) },
+          h(MenuItem, { id: "cut" }, "Cut"),
+          h(MenuItem, { id: "copy" }, "Copy"),
+        ),
+      ),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    expect(boxes("menuitem").map((row) => row.height)).toEqual([1, 1]);
+    const at = place(view.getByText("Cut"));
+    await view.user.pointer({ ...at, action: "click" });
+    expect(log).toEqual(["cut"]);
   });
 
   it("a disclosure trigger presses from every row of its medium box", async () => {

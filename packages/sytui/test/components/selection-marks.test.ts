@@ -23,6 +23,6 @@ describe("selection marks", () => {
     const off = classOf(
       checkboxMark({ isSelected: false, isDisabled: false, isInvalid: false }, false),
     );
-    expect(off).toContain("bg-muted");
+    expect(off).toContain("bg-border");
   });
 });
