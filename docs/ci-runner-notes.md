@@ -21,6 +21,14 @@ was killed under the former 2176 MiB and 1536 MiB limits. The blocking ASan job 
 retain 1536 MiB, so the check OOM does not justify raising every job. Equal memory and memory-swap values disable
 container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
 
+A job container's first process is `tail -f /dev/null`, and the runner honours neither
+`--init` nor any other process option, so nothing reaps orphans. A vitest worker is killed once its file ends,
+and the compiler server, `sh` helper or esbuild service it started becomes an orphan; when that exits it stays a
+zombie. Zombies are absent from `cgroup.procs` and `cgroup.threads` but count in `pids.current`: a full
+`check` run piled up about 100 and stalled `spawn`/thread creation with `EAGAIN` near the 256 limit.
+`scripts/ci/subreaper.py` makes the gate's own process the adopter, so `ci-check-unprivileged.mjs` runs every
+command beneath it. Diagnose a PID exhaustion by comparing `pids.current` with the thread count in `cgroup.threads`.
+
 The separate `Linux qualification` workflow (`.forgejo/workflows/linux-qualification.yml`)
 proves the Linux x64 glibc cell on its own. It runs on staging pushes, on `ci/**`
 branch pushes (the way to try a workflow or runner change without touching `dev`,
