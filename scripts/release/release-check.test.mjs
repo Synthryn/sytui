@@ -410,13 +410,13 @@ void test("dry-run executes validation gates and never a publish command", () =>
         calls.push({ command, args, root, label, environment });
       },
     });
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     assert.deepEqual(calls[0]?.args, [
       join(fixture, "packages/sytui/scripts/native-provenance.mjs"),
       "--verify-all",
     ]);
-    assert.deepEqual(calls[1]?.args, ["run", "build:typescript"]);
-    assert.deepEqual(calls[2]?.args, ["run", "pack"]);
+    assert.deepEqual(calls[1]?.args, ["run", "check:dependencies"]);
+    assert.deepEqual(calls[2]?.args, ["run", "build:typescript"]);
     assert.equal(
       calls.some(({ args }) => args.includes("build")),
       false,
@@ -461,6 +461,7 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.deepEqual(
       calls.slice(1, -1).map(({ args }) => args),
       [
+        ["run", "check:dependencies"],
         ["run", "build:typescript"],
         ["run", "pack"],
       ],

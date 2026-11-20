@@ -44,8 +44,8 @@ the attested tarball hashes are produced and verified by one tool.
 Locally, `pnpm run publish:dry-run` runs the release checks plus a dry-run publish
 against a built aggregate native candidate. `pnpm run release:check` is the same
 without the dry run. Both refuse a git config with credential helpers. They validate the
-candidate (clean source, release contract, spec hashes, aggregate provenance and the packed
-closure); lint, typecheck, tests and the Rust gate run in their own CI jobs on the same commit.
+candidate (clean source, release contract, spec hashes, dependency policy, aggregate provenance
+and the packed closure); lint, typecheck, tests and the Rust gate run in their own CI jobs on the same commit.
 
 To prove the packed `sytui` works outside the repository, `pnpm run check:clean-consumer` packs the
 checkout, installs it into an empty project, runs the quickstart Counter app under a PTY and runs
