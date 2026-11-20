@@ -207,6 +207,21 @@ describe("short terminals", () => {
   });
 });
 
+describe("top bar", () => {
+  it("centres the title, search, renderer and theme controls on one row", async () => {
+    const view = await mount(150, 40);
+    const rows = view
+      .frame()
+      .split("\n", 6)
+      .flatMap((line, row) =>
+        ["SyTUI showcase", "Search components", "Dark"].some((text) => line.includes(text))
+          ? [row]
+          : [],
+      );
+    expect(new Set(rows).size).toBe(1);
+  });
+});
+
 describe("narrow terminals", () => {
   it("collapses the sidebar behind Menu below 90 columns", async () => {
     const view = await mount(40, 40);

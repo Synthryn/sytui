@@ -362,7 +362,7 @@ describe("header", () => {
       expect(row).toMatch(/Search( components)?(?: |$)/u);
     }
     const tiny = await mount("keyboard", 20, 12);
-    expect(tiny.frame().split("\n")[1]).toContain("Search");
+    expect(tiny.frame().split("\n").slice(1, 4).join("\n")).toContain("Search");
   });
 });
 
@@ -377,11 +377,13 @@ describe("props table", () => {
     });
     mounted.push(view);
     const lines = view.frame().split("\n");
-    const name = lines.findIndex((line) => line.startsWith("className"));
-    const next = lines.findIndex((line, index) => index > name && line.startsWith("style"));
+    const name = lines.findIndex((line) => line.trimStart().startsWith("className"));
+    const next = lines.findIndex(
+      (line, index) => index > name && line.trimStart().startsWith("style"),
+    );
     expect(name).toBeGreaterThan(-1);
-    // Name row, default line(s) and the rule below: three rows at most, not the seven of a squeezed column.
-    expect(next - name).toBeLessThanOrEqual(4);
+    // Name row, default line(s), the row padding and the rule below: a handful of rows, not the seven of a squeezed column.
+    expect(next - name).toBeLessThanOrEqual(6);
     const cell = lines.slice(name, next).join(" ").replace(/\s+/gu, " ");
     expect(cell).toContain(
       'default "bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit"',

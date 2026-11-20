@@ -60,14 +60,11 @@ export function Section({
       aria-label={label}
       {...ROLE.region}
     >
-      <Heading
-        level={level}
-        className={level === 2 ? "text-foreground font-bold" : "text-foreground font-bold"}
-      >
+      <Heading level={level} className="text-foreground font-bold">
         {title}
       </Heading>
       {level === 2 ? <Rule strong /> : null}
-      {children}
+      <div className="flex flex-col pt-1">{children}</div>
     </div>
   );
 }
@@ -204,7 +201,7 @@ function CodeBlock({
       </div>
       <Code source={shown} />
       {collapsible ? (
-        <div className="flex flex-row">
+        <div className="flex flex-row -ml-2">
           <Button size="sm" variant="quiet" onPress={() => setExpanded(!expanded)}>
             {expanded ? "Show less" : `Show all ${String(lines.length)} lines`}
           </Button>
@@ -361,16 +358,16 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
     : 0;
   return (
     <div className="flex flex-col">
-      <div className="flex flex-row">
+      <div className="flex flex-row py-[8px] bg-muted rounded-md px-2">
         {header("Name", nameCells)}
         {hasType ? header("Type", typeCells) : null}
         {hasDefault ? header("Default", defaultCells) : null}
         <span className="font-bold text-foreground flex-1">Description</span>
       </div>
-      <Rule strong />
+      <div className="pt-1" />
       {rows.map((row) => (
         <div key={row.name} className="flex flex-col">
-          <div className="flex flex-row">
+          <div className="flex flex-row py-[8px] px-2">
             <div className="shrink-0 pr-2" style={column(nameCells)}>
               <span className="font-bold text-foreground whitespace-normal">{row.name}</span>
             </div>

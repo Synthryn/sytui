@@ -3,9 +3,9 @@ import { useCallback, useRef, useState, type ReactElement, type RefObject } from
 import { COMPONENT_DOCS, GROUP_ORDER } from "./docs/docs-registry.ts";
 import {
   Button,
+  Group,
   Heading,
   Input,
-  Label,
   Link,
   ListBox,
   ListBoxItem,
@@ -202,13 +202,14 @@ function Search(props: {
       onSubmit={props.submit}
       className="flex flex-col flex-1 min-w-0 items-center"
     >
-      <div className="flex flex-row gap-1 w-full max-w-[44ch] bg-card rounded-full px-3">
-        <Label className="text-muted-foreground">{ICON.search}</Label>
-        <Input
-          placeholder={props.short ? "Search" : "Search components"}
-          onKeyDown={props.pageKey}
-          className="flex-1 min-w-0 text-foreground"
-        />
+      <div className="flex flex-col w-full max-w-[44ch]">
+        <Group>
+          <span className="text-foreground">{ICON.search}</span>
+          <Input
+            placeholder={props.short ? "Search" : "Search components"}
+            onKeyDown={props.pageKey}
+          />
+        </Group>
       </div>
     </SearchField>
   );
@@ -266,10 +267,12 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   return (
     <ThemeProvider theme={tokens[mode]} mode={THEME_INFO[mode].scheme}>
       <div className="flex flex-col h-full w-full bg-background text-foreground">
-        <div className="flex flex-row items-center gap-2 px-3 pt-1 mb-1">
+        <div
+          className={`flex flex-row items-center pt-1 mb-1 ${cramped ? "gap-1 px-1" : "gap-3 px-3"}`}
+        >
           {narrow ? (
             <Button
-              size="sm"
+              size={cramped ? "sm" : "md"}
               variant="secondary"
               aria-label="Menu"
               onPress={() => setMenuOpen(!menuOpen)}
@@ -295,13 +298,16 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             short={narrow}
           />
           {tiny ? null : (
-            <Toolbar aria-label="Appearance" className="flex flex-row gap-1">
+            <Toolbar aria-label="Appearance" className="flex flex-row items-center gap-3">
               {pills}
             </Toolbar>
           )}
         </div>
         {tiny && showNav && !filtering ? (
-          <Toolbar aria-label="Appearance" className="flex flex-row flex-wrap gap-x-1 px-2 mb-1">
+          <Toolbar
+            aria-label="Appearance"
+            className="flex flex-row flex-wrap items-center gap-x-3 px-2 mb-1"
+          >
             {pills}
           </Toolbar>
         ) : null}
@@ -374,7 +380,7 @@ function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
       }}
       className="flex flex-col"
     >
-      <Button size="sm" variant="secondary">
+      <Button variant="secondary">
         <SelectValue />
         <span>▾</span>
       </Button>
