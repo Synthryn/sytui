@@ -4,6 +4,7 @@
     "**/node_modules/**",
     "pnpm-lock.yaml",
     "**/dist/**",
+    "packages/sytui/.native-cells/**",
     ".git/**",
     "**/.prepared-inputs-*",
     "**/*.rs",

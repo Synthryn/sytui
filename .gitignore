@@ -25,6 +25,7 @@ __pycache__/
 
 # Copied from the root LICENSE and THIRD-PARTY-NOTICES at build and pack time.
 packages/sytui/LICENSE
+packages/sytui/.native-cells/
 packages/sytui/THIRD-PARTY-NOTICES
 /undefined
 
