@@ -1,5 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { useCheckboxGroupState } from "react-stately/useCheckboxGroupState";
+import { FIELD_STACK } from "../shared/spacing.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { CheckboxGroupStateContext } from "../checkbox/checkbox.ts";
 import {
@@ -38,7 +39,7 @@ export interface CheckboxGroupProps extends RenderProps<CheckboxGroupRenderProps
 
 export const CheckboxGroupContext = createSlotContext<CheckboxGroupProps, DirectHandle>();
 
-const CHECKBOX_GROUP_CLASS_NAME = "flex flex-col w-fit";
+const CHECKBOX_GROUP_CLASS_NAME = `${FIELD_STACK} w-fit`;
 
 /**
  * Owns the selection of the `Checkbox`es inside it. Named by its `Label` (or `aria-label`);

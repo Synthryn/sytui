@@ -3,7 +3,7 @@ import { Checkbox } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox defaultSelected>Subscribe to updates</Checkbox>
     <Checkbox>Accept the terms</Checkbox>
   </div>
@@ -16,7 +16,7 @@ const Indeterminate = () => <Checkbox isIndeterminate>Select all</Checkbox>;
 
 // #region variant: Disabled and invalid
 const DisabledAndInvalid = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox isDisabled>Unavailable</Checkbox>
     <Checkbox isInvalid>Required consent</Checkbox>
   </div>
@@ -25,7 +25,7 @@ const DisabledAndInvalid = () => (
 
 // #region variant: Read only and required
 const ReadOnlyAndRequired = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox isReadOnly defaultSelected>
       Locked
     </Checkbox>
@@ -59,7 +59,7 @@ const doc: ComponentDoc = {
       title: "Disabled and invalid",
       Demo: DisabledAndInvalid,
       source: `const DisabledAndInvalid = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox isDisabled>Unavailable</Checkbox>
     <Checkbox isInvalid>Required consent</Checkbox>
   </div>
@@ -69,7 +69,7 @@ const doc: ComponentDoc = {
       title: "Read only and required",
       Demo: ReadOnlyAndRequired,
       source: `const ReadOnlyAndRequired = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox isReadOnly defaultSelected>
       Locked
     </Checkbox>
@@ -244,7 +244,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Checkbox defaultSelected>Subscribe to updates</Checkbox>
     <Checkbox>Accept the terms</Checkbox>
   </div>

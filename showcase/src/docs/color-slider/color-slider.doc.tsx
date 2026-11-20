@@ -6,7 +6,7 @@ const Demo = () => (
   <ColorSlider
     channel="hue"
     defaultValue="hsl(210, 100%, 50%)"
-    className="flex flex-col w-full gap-1"
+    className="flex flex-col w-full gap-[8px]"
   >
     <div className="flex justify-between">
       <Label>Hue</Label>
@@ -241,7 +241,7 @@ const doc: ComponentDoc = {
   <ColorSlider
     channel="hue"
     defaultValue="hsl(210, 100%, 50%)"
-    className="flex flex-col w-full gap-1"
+    className="flex flex-col w-full gap-[8px]"
   >
     <div className="flex justify-between">
       <Label>Hue</Label>

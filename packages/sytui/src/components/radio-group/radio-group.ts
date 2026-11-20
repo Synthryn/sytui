@@ -12,6 +12,7 @@ import {
 } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { FIELD_STACK } from "../shared/spacing.ts";
 import { useEvent } from "../shared/utils.ts";
 import { RadioGroupStateContext, RadioRovingContext, type RadioRoving } from "./radio.ts";
 
@@ -47,7 +48,7 @@ export const RadioGroupContext = createSlotContext<RadioGroupProps, DirectHandle
 
 /** Default utilities per orientation (theme tokens only). */
 const RADIO_GROUP_CLASS_NAME = Object.freeze({
-  vertical: "flex flex-col w-fit",
+  vertical: `${FIELD_STACK} w-fit`,
   horizontal: "flex flex-row gap-2",
 });
 

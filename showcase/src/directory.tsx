@@ -141,9 +141,9 @@ export function PeopleTable(): ReactElement {
           onChange={setQuery}
           className="flex flex-col flex-1 min-w-[24ch] max-w-[48ch]"
         >
-          <div className="flex flex-row gap-1">
+          <div className="flex flex-row items-center gap-2">
             <Label>Search</Label>
-            <Input size="sm" placeholder="name, role or team" style={{ flexGrow: 1 }} />
+            <Input placeholder="name, role or team" style={{ flexGrow: 1 }} />
           </div>
         </SearchField>
         <TeamFilter team={team} setTeam={setTeam} />

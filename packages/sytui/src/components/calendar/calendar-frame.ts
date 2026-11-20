@@ -83,6 +83,7 @@ export function CalendarFrame<State extends AnyCalendarState>(
   };
   const step = (label: string, move: () => void, isBlocked: boolean): ButtonProps => ({
     size: "sm",
+    variant: "quiet",
     "aria-label": label,
     onPress: move,
     isDisabled: state.isDisabled || isBlocked,

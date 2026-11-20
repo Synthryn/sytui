@@ -36,7 +36,11 @@ function Editor(props: {
       value={props.value}
       onChange={(color) => props.onChange(color.toString("hex").toLowerCase())}
     >
-      <div className="flex flex-col gap-1 flex-1 min-w-0" aria-label={props.token} {...ROLE.region}>
+      <div
+        className="flex flex-col gap-[16px] flex-1 min-w-0"
+        aria-label={props.token}
+        {...ROLE.region}
+      >
         <div className="flex flex-row gap-1 items-center">
           <ColorSwatch className="w-8 h-2 rounded-lg border border-border">
             {" ".repeat(8)}
@@ -44,9 +48,9 @@ function Editor(props: {
           <span className="font-bold text-foreground">{props.token}</span>
         </div>
         <ColorField className="flex flex-col" aria-label="Hex value">
-          <div className="flex flex-row gap-1">
+          <div className="flex flex-row items-center gap-2">
             <Label>Hex</Label>
-            <Input size="sm" style={{ flexGrow: 1 }} />
+            <Input style={{ flexGrow: 1 }} />
           </div>
         </ColorField>
         <ColorSwatchPicker aria-label="Presets">
@@ -103,11 +107,11 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   const { tokens, mode, clipboard } = props;
   const wide = pageWidth(useRenderContext().viewport.columns) >= 56;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-[16px]">
       <span className="whitespace-pre-wrap text-muted-foreground">
         {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
       </span>
-      <div className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
+      <div className={`flex ${wide ? "flex-row gap-4" : "flex-col gap-[16px]"}`}>
         <ListBox
           aria-label="Tokens"
           selectionMode="single"

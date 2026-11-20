@@ -17,9 +17,9 @@ const Demo = () => (
   <RangeCalendar
     aria-label="Stay"
     defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-    className="flex flex-col gap-1 w-fit"
+    className="flex flex-col gap-[8px] w-fit"
   >
-    <div className="flex">
+    <div className="flex items-center">
       <Button slot="previous">{"<"}</Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
@@ -332,9 +332,9 @@ const doc: ComponentDoc = {
   <RangeCalendar
     aria-label="Stay"
     defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-    className="flex flex-col gap-1 w-fit"
+    className="flex flex-col gap-[8px] w-fit"
   >
-    <div className="flex">
+    <div className="flex items-center">
       <Button slot="previous">{"<"}</Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />

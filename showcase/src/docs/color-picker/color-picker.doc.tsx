@@ -14,7 +14,7 @@ import type { Color } from "react-stately/Color";
 // #region demo
 const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
-    <div className="flex flex-col gap-1 w-full">
+    <div className="flex flex-col gap-[16px] w-full">
       <span>Accent colour</span>
       <ColorSwatch />
       <ColorSlider channel="hue">
@@ -35,7 +35,7 @@ const Demo = () => (
 const RenderFunction = () => (
   <ColorPicker defaultValue="#3b82f6">
     {({ color }: { color: Color }) => (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-[16px]">
         <ColorSwatch />
         <span>{color.toString("hex")}</span>
       </div>
@@ -58,7 +58,7 @@ const doc: ComponentDoc = {
       source: `const RenderFunction = () => (
   <ColorPicker defaultValue="#3b82f6">
     {({ color }: { color: Color }) => (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-[16px]">
         <ColorSwatch />
         <span>{color.toString("hex")}</span>
       </div>
@@ -101,7 +101,7 @@ const doc: ComponentDoc = {
   },
   source: `const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
-    <div className="flex flex-col gap-1 w-full">
+    <div className="flex flex-col gap-[16px] w-full">
       <span>Accent colour</span>
       <ColorSwatch />
       <ColorSlider channel="hue">

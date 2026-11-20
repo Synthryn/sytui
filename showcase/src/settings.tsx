@@ -45,7 +45,7 @@ function Card(props: {
   return (
     <section
       aria-label={props.title}
-      className={`flex ${props.wide ? "flex-row gap-4" : "flex-col gap-1"} bg-background rounded-xl border border-border px-3 py-1`}
+      className={`flex ${props.wide ? "flex-row gap-4" : "flex-col gap-[16px]"} bg-background rounded-xl border border-border px-4 py-[16px]`}
     >
       <div className={`flex flex-col ${props.wide ? "w-[26ch] shrink-0" : ""}`}>
         <Heading level={2} className="text-foreground font-bold">
@@ -53,7 +53,7 @@ function Card(props: {
         </Heading>
         <span className={PROSE}>{props.description}</span>
       </div>
-      <div className="flex flex-col gap-1 flex-1 min-w-0">{props.children}</div>
+      <div className="flex flex-col gap-[16px] flex-1 min-w-0">{props.children}</div>
     </section>
   );
 }
@@ -163,10 +163,10 @@ export function SettingsForm(props: AppPageProps): ReactElement {
   const [saved, setSaved] = useState("Nothing saved yet");
   const wide = pageWidth(useRenderContext().viewport.columns) >= 70;
   return (
-    <div className="flex flex-col gap-1 w-full max-w-[112ch]">
+    <div className="flex flex-col gap-[16px] w-full max-w-[112ch]">
       <Form
         aria-label="Account settings"
-        className="flex flex-col gap-1"
+        className="flex flex-col gap-[16px]"
         onSubmit={(event) => {
           const summary = `${event.data.name ?? ""} <${event.data.email ?? ""}>`;
           setSaved(`Saved ${summary}`);
@@ -181,7 +181,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
         }}
       >
         <Card title="Profile" description="How you appear to the people you work with." wide={wide}>
-          <div className="flex flex-row flex-wrap gap-x-3 gap-y-1">
+          <div className="flex flex-row flex-wrap gap-x-4 gap-y-[16px]">
             {textField({
               name: "name",
               label: "Name",

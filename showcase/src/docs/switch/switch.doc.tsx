@@ -3,7 +3,7 @@ import { Switch } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Switch defaultSelected>Notifications</Switch>
     <Switch>Airplane mode</Switch>
   </div>
@@ -12,7 +12,7 @@ const Demo = () => (
 
 // #region variant: Disabled
 const Disabled = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Switch isDisabled>Locked off</Switch>
     <Switch isDisabled defaultSelected>
       Locked on
@@ -44,7 +44,7 @@ const doc: ComponentDoc = {
       title: "Disabled",
       Demo: Disabled,
       source: `const Disabled = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Switch isDisabled>Locked off</Switch>
     <Switch isDisabled defaultSelected>
       Locked on
@@ -190,7 +190,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <div className="flex flex-col">
+  <div className="flex flex-col gap-[8px]">
     <Switch defaultSelected>Notifications</Switch>
     <Switch>Airplane mode</Switch>
   </div>

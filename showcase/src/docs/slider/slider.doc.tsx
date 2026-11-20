@@ -3,7 +3,7 @@ import { Label, Slider, SliderOutput, SliderThumb, SliderTrack } from "sytui";
 
 // #region demo
 const Demo = () => (
-  <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-1">
+  <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-[8px]">
     <div className="flex justify-between">
       <Label>Volume</Label>
       <SliderOutput />
@@ -184,7 +184,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-1">
+  <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-[8px]">
     <div className="flex justify-between">
       <Label>Volume</Label>
       <SliderOutput />
