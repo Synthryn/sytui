@@ -60,9 +60,11 @@ pub(super) fn raster_owned_orders(
             }
             PaintNode::Path(path) => path.is_drawable(),
             PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
-            // A flat translucent fill (a modal scrim) is an image over the cells it covers.
+            // A flat translucent fill (a modal scrim) or border edge is an image over the
+            // cells it covers; cells would draw their line glyphs under the translucent stroke.
+            // The graphics layer draws no outline, so cells keep those.
             PaintNode::Rect(rect) => {
-                rect.border_edge.is_none()
+                !rect.outline
                     && rect.fill.alpha != 0
                     && rect.fill.alpha != u8::MAX
                     && graphics.has_raster_coverage(node.stacking().order)
