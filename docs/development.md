@@ -221,7 +221,7 @@ Budgets and scenario options live in `scripts/bench/budgets.json`; budget
 parsing and evaluation are unit-tested in `scripts/bench/check-budgets.test.mjs`. A
 first complete frame is the end of the output burst (no 50 ms gap) holding the
 scenario's ready marker. Idle CPU is the app process's CPU time delta over the
-idle window (`/proc` on Linux, `top` on macOS). The budgets are calibrated for a
+idle window; both it and RSS read `/proc` on Linux (the CI image has no `ps`) and `ps`/`top` on macOS. The budgets are calibrated for a
 quiet macOS machine; run the check with nothing else building. After an
 intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.

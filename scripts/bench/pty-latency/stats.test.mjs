@@ -59,6 +59,13 @@ void test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries 
   assert.equal(responder.feed(";x\x1b\\"), "\x1b_Gi=5;OK\x1b\\");
 });
 
+void test("sampleProcess reads this process and reports a gone pid as null", async () => {
+  const { sampleProcess } = await import("./run.mjs");
+  const sample = sampleProcess(process.pid);
+  assert.ok(sample !== null && sample.rssMb > 1 && sample.cpuSeconds >= 0);
+  assert.equal(sampleProcess(2 ** 22 + 1), null);
+});
+
 void test("parseCpuTime reads mm:ss.ss, h:mm:ss and dd-hh:mm:ss", async () => {
   const { parseCpuTime } = await import("./run.mjs");
   assert.equal(parseCpuTime("0:01.50"), 1.5);

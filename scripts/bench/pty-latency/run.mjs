@@ -174,12 +174,23 @@ const round = (summary) =>
 
 /** Process RSS (MB) and cumulative CPU seconds; `null` once the process is gone. */
 export function sampleProcess(pid) {
-  const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], {
-    encoding: "utf8",
-  });
-  const rssKb = Number.parseInt(ps.stdout, 10);
+  const rssKb = residentKb(pid);
   if (!Number.isFinite(rssKb)) return null;
   return { rssMb: rssKb / 1024, cpuSeconds: cpuSeconds(pid) };
+}
+
+// The CI image has no `ps`, so Linux reads VmRSS from /proc.
+function residentKb(pid) {
+  if (process.platform !== "linux")
+    return Number.parseInt(
+      spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).stdout,
+      10,
+    );
+  try {
+    return Number(/^VmRSS:\s+(\d+) kB$/mu.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1]);
+  } catch {
+    return Number.NaN;
+  }
 }
 
 function cpuSeconds(pid) {
