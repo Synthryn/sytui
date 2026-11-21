@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brokenLinks, rewriteLinks, siteMap, slug } from "./build.mjs";
+import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  brokenLinks,
+  navPages,
+  rewriteLinks,
+  siteMap,
+  slug,
+  stagePages,
+  writeAgentFiles,
+} from "./build.mjs";
 import { checkErrorCodes, loadErrorCodes, scanErrorCodes } from "./error-codes.mjs";
 import { loadNotes, scanEnvironment } from "./reference.mjs";
 
@@ -71,4 +82,19 @@ void test("the error-code list is current and a code without cause and fix fails
     checkErrorCodes({ ...notes, errorExplanations: rest }).join("\n"),
     /SYTUI_ACCESSIBILITY_BRIDGE_CLOSED .* has no cause and fix/u,
   );
+});
+
+void test("llms.txt lists every nav page once and every link resolves in the built site", async () => {
+  const toml = readFileSync(new URL("../../zensical.toml", import.meta.url), "utf8");
+  const site = mkdtempSync(join(tmpdir(), "llms-"));
+  writeAgentFiles(site, toml, await stagePages());
+  const text = readFileSync(join(site, "llms.txt"), "utf8");
+  assert.match(text, /^# SyTUI\n\n> .+/u);
+  const links = [...text.matchAll(/^- \[[^\]]+\]\(([^)]+)\): .+$/gmu)].map((m) => m[1]);
+  for (const link of links) assert.ok(existsSync(join(site, link)), `${link} is missing`);
+  const nav = navPages(toml);
+  assert.ok(nav.length > 50);
+  assert.equal(new Set(links).size, links.length);
+  assert.equal(links.length, nav.length + 1);
+  assert.ok(links.includes("skills/sytui/SKILL.md"));
 });

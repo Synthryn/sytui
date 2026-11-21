@@ -94,7 +94,80 @@ function listDocs() {
   );
 }
 
-async function stagePages() {
+const SKILL = "skills/sytui/SKILL.md";
+
+/** Nav of zensical.toml as `{ group, title, path }` in order; `group` is the top-level section ("" for a top-level page). */
+export function navPages(toml) {
+  const nav = toml.slice(toml.indexOf("nav = ["));
+  let group = "";
+  const pages = [];
+  for (const line of nav.split("\n")) {
+    const top = /^ {2}\{ "([^"]+)" = (\[|"([^"]+\.md)")/u.exec(line);
+    if (top !== null) group = top[3] === undefined ? top[1] : "";
+    const entry = /\{ "([^"]+)" = "([^"]+\.md)"/u.exec(line);
+    if (entry !== null) pages.push({ group, title: entry[1], path: entry[2] });
+  }
+  return pages;
+}
+
+/** URL of a page's Markdown copy: Zensical serves `x.md` at `x/`, and `index.md` at its own directory. */
+export const markdownUrl = (path) =>
+  path.endsWith("index.md") ? path : `${path.replace(/\.md$/u, "")}/index.md`;
+
+/** First sentence of a page's first prose paragraph. */
+export function summary(markdown) {
+  for (const block of markdown.split(/\n{2,}/u)) {
+    const text = block.trim();
+    if (/^(#|<!--|```|\||- |Group: |Generated )/u.test(text)) continue;
+    const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/\s+/gu, " ");
+    return /^.*?[.!?](?= |$)/u.exec(plain)?.[0] ?? plain;
+  }
+  return "";
+}
+
+const INTRO = `# SyTUI
+
+> SyTUI is a graphical terminal UI framework: React 19 components styled with Tailwind v4 classes, rendered by a Rust engine over Kitty graphics with a terminal-cell fallback.
+
+- Install the private \`sytui\` alpha package and \`react\` (see Getting started); set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`sytui\` in tsconfig.json.
+- Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`sytui\`.
+- On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
+- Style every part with \`className\`; the showcase (\`pnpm run showcase\`) shows every component live.
+`;
+
+/** The llms.txt index of the site (https://llmstxt.org); links are relative to the site root. */
+export function llmsTxt(toml, pages) {
+  const nav = navPages(toml);
+  const line = ({ title, path }) =>
+    `- [${title}](${markdownUrl(path)}): ${summary(pages[path] ?? "") || title}`;
+  const components = nav.filter((page) => page.group === "Components");
+  const docs = nav.filter((page) => page.group !== "Components" && page.group !== "Development");
+  const skillMd = readFileSync(join(ROOT, SKILL), "utf8");
+  const skill = `- [SyTUI agent skill](${SKILL}): ${summary(skillMd.replace(/^---[\s\S]*?---\n/u, ""))}`;
+  const section = (name, list, extra = []) =>
+    `## ${name}\n\n${[...list.map(line), ...extra].join("\n")}\n`;
+  return `${INTRO}\n${[
+    section("Docs", docs, [skill]),
+    section("Components", components),
+    section(
+      "Optional",
+      nav.filter((page) => page.group === "Development"),
+    ),
+  ].join("\n")}`;
+}
+
+/** Writes llms.txt, the skill and a Markdown copy of every page next to its HTML into a built site. */
+export function writeAgentFiles(siteDir, toml, pages) {
+  const put = (path, text) => {
+    mkdirSync(dirname(join(siteDir, path)), { recursive: true });
+    writeFileSync(join(siteDir, path), text);
+  };
+  for (const [path, text] of Object.entries(pages)) put(markdownUrl(path), text);
+  put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
+  put("llms.txt", llmsTxt(toml, pages));
+}
+
+export async function stagePages() {
   const map = siteMap(listDocs());
   const pages = {};
   for (const [source, site] of map)
@@ -130,6 +203,12 @@ async function main() {
     );
     process.exit(1);
   }
+  if (build.status === 0)
+    writeAgentFiles(
+      join(ROOT, "dist/docs-site/site"),
+      readFileSync(join(ROOT, "zensical.toml"), "utf8"),
+      pages,
+    );
   process.exit(build.status ?? 1);
 }
 

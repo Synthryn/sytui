@@ -24,3 +24,9 @@ per route.
   custom surfaces. Getting started never needs them.
 - The showcase is the live demo of every component: from a checkout, `pnpm run showcase`.
 - [Development](development.md), [architecture](architecture.md), [release](release.md).
+
+## For agents
+
+The site publishes [`llms.txt`](llms.txt), an index of every page with a Markdown copy next
+to each page. The [SyTUI agent skill](skills/sytui/SKILL.md) teaches a coding agent to build
+SyTUI apps; its source is [`skills/sytui/SKILL.md`](../skills/sytui/SKILL.md) in the repository.
