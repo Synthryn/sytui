@@ -314,6 +314,14 @@ async function runAgainstKitty(
       if (Number(first.q ?? "0") < 1) reply(`\u001b_G${identity(first)};OK\u001b\\`);
       return;
     }
+    if (action === "f") {
+      // An in-place edit answers under its frame number; it is not an upload.
+      if (quiet < 1) {
+        const verdict = images.has(keys.i) ? "OK" : "ENOENT:no such image";
+        reply(`\u001b_G${identity(keys)},r=1;${verdict}\u001b\\`);
+      }
+      return;
+    }
     if (action === "p") {
       if (!images.has(keys.i)) {
         if (quiet < 2) reply(`\u001b_G${identity(keys)};ENOENT:no such image\u001b\\`);

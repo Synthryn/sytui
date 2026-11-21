@@ -69,6 +69,10 @@ fn respond(terminal: Terminal, image: u32, query: &str) -> Option<String> {
     if query.contains("a=T") {
         return Some(reply(2, "OK"));
     }
+    if query.contains("a=f") {
+        // A frame edit echoes the edited frame number, not a placement.
+        return Some(format!("\x1b_Gi={image},r=1;OK\x1b\\"));
+    }
     Some(reply(3, "ENOENT:image not found"))
 }
 
@@ -114,8 +118,8 @@ fn local_transfer(probe: &KittyStaticProbe, route: TransferRoute) -> TransferCap
 #[test]
 fn ok_reply_proves_temp_file_only_on_a_local_route() {
     let (probe, queries) = run(Terminal::Consumes);
-    assert_eq!(queries.len(), 3, "display, cleanup, temp file: {queries:?}");
-    assert!(queries[2].starts_with("\x1b_Ga=q,f=32,t=t,"), "{}", queries[2]);
+    assert_eq!(queries.len(), 4, "display, frame edit, cleanup, temp file: {queries:?}");
+    assert!(queries[3].starts_with("\x1b_Ga=q,f=32,t=t,"), "{}", queries[3]);
     assert_eq!(probe.temp_file().state, CapabilityEvidence::Supported);
     assert!(probe.is_complete());
     assert!(local_transfer(&probe, TransferRoute::Local).supports(TransferMedia::TemporaryFile));
@@ -138,7 +142,7 @@ fn error_or_silent_replies_fall_back_and_leave_no_file_behind() {
             !local_transfer(&probe, TransferRoute::Local).supports(TransferMedia::TemporaryFile)
         );
         let encoded =
-            queries[2].split_once(';').expect("payload").1.split('\x1b').next().expect("path");
+            queries[3].split_once(';').expect("payload").1.split('\x1b').next().expect("path");
         let path = String::from_utf8(base64_decode(encoded)).expect("path");
         assert!(
             !std::path::Path::new(&path).exists(),
