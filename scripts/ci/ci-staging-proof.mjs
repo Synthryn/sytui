@@ -109,7 +109,9 @@ try {
   const names = [
     "check",
     "pty",
-    "Documentation, Unicode and dependency policy",
+    "Documentation",
+    "Unicode 17 on Node 22.22.1",
+    "Unicode 17 on Node 22.23.2",
     "rust",
     "Rust AddressSanitizer linkable corpus",
   ];

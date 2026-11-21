@@ -120,7 +120,9 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
 const PROOF_JOBS = [
   "check",
   "pty",
-  "Documentation, Unicode and dependency policy",
+  "Documentation",
+  "Unicode 17 on Node 22.22.1",
+  "Unicode 17 on Node 22.23.2",
   "rust",
   "Rust AddressSanitizer linkable corpus",
 ];
@@ -385,7 +387,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       );
     }
   }
-  for (const job of ["check", "pty", "docs", "rust", "rust-sanitizer"]) {
+  for (const job of ["check", "pty", "unicode-contract", "docs", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
@@ -449,8 +451,8 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       name === "light" ||
       name === "check" ||
       name === "pty" ||
-      name === "rust" ||
       name === "audit" ||
+      name === "dependency-policy" ||
       name === "private-release"
         ? "4096m"
         : name === "rust-sanitizer"
@@ -467,15 +469,14 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
     const runtime = name === "runtime-partitions";
-    const isolated = runtime || name === "kitty-xvfb";
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
       [],
     );
-    assert.match(job, isolated ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u);
+    assert.match(job, runtime ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u);
     assert.deepEqual(
       options.filter((option) => option.startsWith("--user=")),
-      isolated ? ["--user=0"] : [],
+      runtime ? ["--user=0"] : [],
     );
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cgroupns=")),
@@ -529,12 +530,12 @@ void test("delegation drains PID races and restores in controller/process/mount 
 
 void test("Forgejo partitions every packed workspace without changing the local gate", () => {
   const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const check = source.match(/^  check:\n([\s\S]*?)(?=^  native-artifact-aggregate:)/mu)?.[1];
+  const check = source.match(/^  check:\n([\s\S]*?)(?=^  unicode-contract:)/mu)?.[1];
   assert.ok(check);
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
   assert.match(check, /^ {6}SYTUI_VITEST_MAX_WORKERS: "2"$/mu);
-  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  rust:)/mu)?.[1];
+  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  check:)/mu)?.[1];
   assert.ok(pty);
   assert.match(
     pty,
