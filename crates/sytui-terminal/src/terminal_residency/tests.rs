@@ -349,4 +349,35 @@ mod tests {
         drop(dropped);
         assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.image_id()), 0);
     }
+
+    #[test]
+    fn adopting_moves_a_confirmed_image_to_a_new_resource_under_its_id() {
+        let mut resources = resource_ledger();
+        let old = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let new = resource(&mut resources, 2, &[5, 6, 7, 8]);
+        let image_id = u32::MAX - 11;
+        let limits =
+            TerminalImageResidencyLimits::with_bounds(1, image_id, image_id).expect("limits");
+        let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
+        let unknown = ledger.upload(old, KittyFormat::Rgba).expect("upload");
+        assert!(matches!(
+            ledger.adopt(unknown, new),
+            Err(TerminalImageResidencyError::InvalidTransition { .. })
+        ));
+        let confirmed = ledger.confirm(unknown).expect("confirm");
+
+        let adopted = ledger.adopt(confirmed, new).expect("adopt");
+        assert_eq!(adopted.image_id(), confirmed.image_id());
+        assert_eq!(adopted.resource(), new);
+        assert!(adopted.is_confirmed());
+        assert_eq!(ledger.len(), 1);
+        assert!(!ledger.contains(confirmed.key()));
+        assert_eq!(ledger.lookup_id(confirmed.image_id()), Ok(adopted));
+        assert_eq!(ledger.adopt(confirmed, new), Err(TerminalImageResidencyError::Missing { key: confirmed.key() }));
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(adopted.image_id()), 1);
+
+        let lost = ledger.mark_lost(adopted).expect("loss");
+        ledger.remove(lost).expect("remove");
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(adopted.image_id()), 0);
+    }
 }

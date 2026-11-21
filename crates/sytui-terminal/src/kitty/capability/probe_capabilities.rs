@@ -11,6 +11,9 @@ pub struct KittyProbeCapabilities {
     pub route: TerminalRouteCapabilities,
     /// Independent static-operation evidence for the frame bridge.
     pub static_profile: KittyStaticProfile,
+    /// Whether the terminal replaces part of an uploaded image in place (`a=f`). Optional:
+    /// without it a changed surface is uploaded whole.
+    pub frame_edit: CapabilityEvidenceRecord,
     /// Full generation that produced this projection.
     pub generation: ProbeGeneration,
 }
@@ -29,6 +32,7 @@ impl KittyProbeCapabilities {
             composition: CompositionCapabilities::unknown(session_generation),
             route: TerminalRouteCapabilities::unavailable_for(session_generation),
             static_profile: KittyStaticProfile::unknown(generation.clone()),
+            frame_edit: CapabilityEvidenceRecord::unknown(session_generation),
             generation,
         }
     }
@@ -115,6 +119,12 @@ impl KittyProbeCapabilities {
         encoding: GraphicsEncoding,
     ) -> Self {
         Self::from_state(generation, route, CapabilityEvidence::Unsupported, encoding)
+    }
+
+    /// Return whether the terminal proved it edits an uploaded image's pixels in place.
+    #[must_use]
+    pub const fn supports_frame_edit(&self) -> bool {
+        self.frame_edit.is_current(self.generation.session()) && self.frame_edit.enables()
     }
 
     /// Return whether the query proved static Kitty media on this route.
@@ -208,6 +218,7 @@ impl KittyProbeCapabilities {
             composition,
             route: route_capabilities,
             static_profile: KittyStaticProfile::unknown(generation.clone()),
+            frame_edit: CapabilityEvidenceRecord::unknown(session_generation),
             generation,
         }
     }

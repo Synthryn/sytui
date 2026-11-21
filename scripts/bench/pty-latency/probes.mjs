@@ -49,6 +49,14 @@ export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeig
     }
     if (image === undefined) return;
     const ident = `i=${image}${placement !== undefined && action !== "q" ? `,p=${placement}` : ""}`;
+    if (action === "f") {
+      // An in-place edit of an uploaded image is answered under its frame number.
+      if (quiet !== "2") {
+        const verdict = images.has(image) ? "OK" : "ENOENT:Image not found";
+        replies.push(`\x1b_G${ident},r=1;${verdict}\x1b\\`);
+      }
+      return;
+    }
     if (pairs.get("t") === "t") {
       // This terminal shares no files with the app, so it refuses the temporary-file medium.
       if (quiet !== "2")

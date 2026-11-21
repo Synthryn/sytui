@@ -27,7 +27,10 @@ use crate::{
 };
 use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
+mod frame_edit;
 mod placements;
+
+use frame_edit::Region;
 
 /// Per-frame inputs and decisions shared by the steps that build a supported frame.
 struct SupportedFrame<'a> {
@@ -44,6 +47,8 @@ struct StagedResources<'p> {
     resident: BTreeSet<(u64, u64)>,
     desired: BTreeMap<(u64, u64), &'p KittyFrameResource>,
     images: BTreeMap<(u64, u64), TerminalImageResidency>,
+    /// Images that take a new resource's pixels by edit, with the rectangles to write.
+    edits: BTreeMap<(u64, u64), Vec<Region>>,
 }
 
 type DesiredPlacements =
@@ -129,8 +134,11 @@ impl KittyFrameBridge {
             cells_changed,
             clears_screen,
         };
+        // A changed surface is edited in place where the terminal proved it can, and where the
+        // images it holds are still there to edit.
+        let allow_frame_edit = graphics.supports_frame_edit() && !placeholder && !clears_screen;
 
-        let staged = self.stage_resources(plan, uploads, &mut envelope)?;
+        let staged = self.stage_resources(plan, uploads, allow_frame_edit, &mut envelope)?;
         let (desired, stacking) = self.plan_placements(&frame, &staged, &mut envelope)?;
         let mut placed = self.place_images(&frame, &desired, &stacking, &mut envelope)?;
         envelope =
@@ -177,6 +185,7 @@ impl KittyFrameBridge {
         &mut self,
         plan: &'p KittyFramePlan,
         uploads: Option<&KittyPreparedUploads>,
+        allow_frame_edit: bool,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<StagedResources<'p>, KittyFramePlanError> {
         let mut desired = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
@@ -193,17 +202,33 @@ impl KittyFrameBridge {
                 desired.insert((resource.id, resource.generation), resource);
             }
         }
-        self.retire_missing_resources(&desired, envelope)?;
+        let planned =
+            if allow_frame_edit { self.plan_frame_edits(&desired) } else { BTreeMap::new() };
+        // An adopted image outlives its retiring resource: only that resource's placements go.
+        let adopted = planned
+            .values()
+            .map(|edit| resource_identity(edit.old.resource()))
+            .collect::<BTreeSet<_>>();
+        self.retire_missing_resources(&desired, &adopted, envelope)?;
         let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
+        let mut edits = BTreeMap::new();
+        let mut planned = planned;
         for ((id, generation), resource) in &desired {
             let hash = uploads.and_then(|uploads| uploads.hash((*id, *generation)));
             let key = self.admit_resource(*id, *generation, resource, hash)?;
-            let image = self.images.upload(key, KittyFormat::Rgba).map_err(|error| {
+            let admitted = match planned.remove(&(*id, *generation)) {
+                Some(edit) => {
+                    edits.insert((*id, *generation), edit.regions);
+                    self.images.adopt(edit.old, key)
+                }
+                None => self.images.upload(key, KittyFormat::Rgba),
+            };
+            let image = admitted.map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::LimitExceeded, error.to_string())
             })?;
             images.insert((*id, *generation), image);
         }
-        Ok(StagedResources { resident, desired, images })
+        Ok(StagedResources { resident, desired, images, edits })
     }
 
     /// Lower the visible placements, then rebind or delete the placements that changed.
@@ -385,6 +410,25 @@ impl KittyFrameBridge {
         let mut upload_slots = KittyUploadSlots::default();
         let mut encoded_upload_bytes = 0_usize;
         for (&(id, generation), &image) in &staged.images {
+            if let Some(regions) = staged.edits.get(&(id, generation)) {
+                let resource = staged.desired.get(&(id, generation)).copied().ok_or_else(|| {
+                    KittyFramePlanError::new(
+                        KittyFramePlanErrorKind::StaleGeneration,
+                        "Kitty edit resource disappeared",
+                    )
+                })?;
+                for transfer in self.frame_edit_transfers(resource, image, regions, graphics)? {
+                    upload_slots.reserve()?;
+                    encoded_upload_bytes += transfer.as_bytes().len();
+                    upload_slots.release();
+                    check_encoded_budget(
+                        encoded_upload_bytes,
+                        maximum_encoded_bytes.min(super::budget::MAX_FRAME_ENCODED_UPLOAD_BYTES),
+                    )?;
+                    envelope = envelope.with_transfer(&transfer);
+                }
+                continue;
+            }
             if image.is_confirmed() {
                 continue;
             }

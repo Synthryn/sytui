@@ -1,0 +1,249 @@
+use super::*;
+use std::collections::BTreeMap;
+
+const WIDTH: u32 = 64;
+const HEIGHT: u32 = 32;
+
+fn commands(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes.windows(needle.len()).filter(|window| *window == needle).count()
+}
+
+/// A surface with a flat background and a bright block of `word` columns starting at `x`, the
+/// way one word of a line of text differs between two strings.
+fn surface(id: u64, x: u32, word: u32) -> KittyFramePlan {
+    let mut plan = bridge_plan(ClipRect::new(0, 0, 64, 32), Some(ClipRect::new(0, 0, 64, 32)));
+    let mut rgba = [20, 30, 60, 255].repeat((WIDTH * HEIGHT) as usize);
+    for row in 4..8 {
+        for column in x..x + word {
+            let at = ((row * WIDTH + column) * 4) as usize;
+            rgba[at..at + 4].copy_from_slice(&[250, 250, 250, 255]);
+        }
+    }
+    plan.resources[0] =
+        KittyFrameResource { id, generation: id, width: WIDTH, height: HEIGHT, rgba };
+    plan.placements[0].resource_id = id;
+    plan.placements[0].resource_generation = id;
+    plan
+}
+
+fn editing_proof() -> (crate::TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
+    let (text, mut graphics) = proof();
+    graphics.frame_edit = CapabilityEvidenceRecord::new(
+        CapabilityEvidence::Supported,
+        CapabilityEvidenceSource::ProbeReply,
+        CapabilityConfidence::Confirmed,
+        7,
+        1,
+    );
+    (text, graphics)
+}
+
+fn image_id(bridge: &KittyFrameBridge) -> u32 {
+    bridge.images.residencies().next().expect("one resident image").image_id().get()
+}
+
+#[test]
+fn changing_one_word_edits_only_its_rectangle_of_the_resident_image() {
+    let (text, graphics) = editing_proof();
+    let (bridge, first) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
+        .expect("first frame");
+    assert_eq!(commands(first.as_bytes(), b"a=t,"), 1);
+    let resident = image_id(&bridge);
+
+    let (bridge, second) = bridge
+        .prepare(b"cells", &surface(2, 4, 12), Some(&text), Some(&graphics))
+        .expect("edited frame");
+    let bytes = second.as_bytes();
+    assert_eq!(commands(bytes, b"a=t,"), 0, "the changed surface is not uploaded again");
+    assert_eq!(commands(bytes, b"a=f,"), 1, "one rectangle changed");
+    for key in [format!("i={resident}"), "x=12".to_owned(), "y=4".to_owned(), "s=4".to_owned()] {
+        assert!(commands(bytes, format!(",{key},").as_bytes()) > 0, "{key} in the edit");
+    }
+    assert!(commands(bytes, b",v=4,") > 0);
+    assert!(commands(bytes, b",q=2") > 0, "the terminal does not answer an edit");
+    assert!(bytes.len() < usize::try_from(WIDTH * HEIGHT).expect("size") / 2);
+    assert_eq!(image_id(&bridge), resident, "the new surface lives in the same terminal image");
+    assert_eq!(bridge.residency_count(), 1);
+    assert_eq!(bridge.resource_count(), 1);
+    let placement = format!("a=p,i={resident},p=");
+    assert_eq!(commands(bytes, placement.as_bytes()), 1, "the surface is placed again");
+    assert_eq!(commands(bytes, b"d=I"), 0, "the image is not freed");
+}
+
+#[test]
+fn a_surface_that_is_edited_again_keeps_editing_the_same_image() {
+    let (text, graphics) = editing_proof();
+    let (mut bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 4), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let resident = image_id(&bridge);
+    for (id, word) in [(2_u64, 6_u32), (3, 8), (4, 10)] {
+        let (next, envelope) = bridge
+            .prepare(b"cells", &surface(id, 4, word), Some(&text), Some(&graphics))
+            .expect("frame");
+        assert_eq!(commands(envelope.as_bytes(), b"a=t,"), 0);
+        assert_eq!(commands(envelope.as_bytes(), b"a=f,"), 1);
+        bridge = next;
+    }
+    assert_eq!(bridge.residency_count(), 1);
+    assert_eq!(image_id(&bridge), resident);
+}
+
+#[test]
+fn without_edit_proof_a_changed_surface_uploads_whole() {
+    let (text, graphics) = proof();
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let (_, second) = bridge
+        .prepare(b"cells", &surface(2, 4, 12), Some(&text), Some(&graphics))
+        .expect("second frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 1);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 0);
+}
+
+#[test]
+fn a_surface_that_changed_everywhere_is_edited_as_one_whole_rectangle() {
+    let (text, graphics) = editing_proof();
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let mut replacement = surface(2, 4, 8);
+    replacement.resources[0].rgba = [90, 10, 10, 255].repeat((WIDTH * HEIGHT) as usize);
+    let (_, second) =
+        bridge.prepare(b"cells", &replacement, Some(&text), Some(&graphics)).expect("second frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 1);
+    assert!(commands(second.as_bytes(), b",s=64,v=32,") > 0, "the rectangle is the surface");
+}
+
+#[test]
+fn a_new_surface_with_the_same_pixels_takes_over_the_image_and_sends_nothing() {
+    let (text, graphics) = editing_proof();
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let resident = image_id(&bridge);
+    // Text a clip hides changes the surface's content address and not its pixels.
+    let (bridge, second) = bridge
+        .prepare(b"cells", &surface(2, 4, 8), Some(&text), Some(&graphics))
+        .expect("second frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 0);
+    assert_eq!(image_id(&bridge), resident);
+    assert_eq!(bridge.residency_count(), 1);
+}
+
+#[test]
+fn moving_an_unchanged_surface_sends_no_pixels() {
+    let (text, graphics) = editing_proof();
+    let plan = surface(1, 4, 8);
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+        .expect("first frame");
+    let mut moved = plan;
+    moved.placements[0].destination = ClipRect::new(8, 16, 64, 32);
+    moved.placements[0].visible_destination = Some(ClipRect::new(8, 16, 64, 32));
+    let (_, second) =
+        bridge.prepare(b"cells", &moved, Some(&text), Some(&graphics)).expect("moved frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 0);
+}
+
+#[test]
+fn each_new_surface_edits_the_retiring_one_it_resembles() {
+    let (text, graphics) = editing_proof();
+    let pair = |first: u64, second: u64, left: u32, right: u32| {
+        let mut plan = surface(first, left, 8);
+        let mut other = surface(second, right, 8);
+        other.placements[0].id = 2;
+        other.placements[0].source_order = 1;
+        other.placements[0].destination = ClipRect::new(0, 32, 64, 32);
+        other.placements[0].visible_destination = Some(ClipRect::new(0, 32, 64, 32));
+        plan.resources.append(&mut other.resources);
+        plan.placements.append(&mut other.placements);
+        plan
+    };
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &pair(1, 2, 4, 30), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let ids = |bridge: &KittyFrameBridge| {
+        bridge
+            .images
+            .residencies()
+            .map(|image| (image.resource_id().get(), image.image_id().get()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = ids(&bridge);
+    // Each block grows by four columns: the pairing follows what changed least, not the order.
+    let mut next = pair(3, 4, 4, 30);
+    for resource in &mut next.resources {
+        let column = if resource.id == 3 { 12 } else { 38 };
+        for row in 4..8 {
+            let at = ((row * WIDTH + column) * 4) as usize;
+            resource.rgba[at..at + 16].copy_from_slice(&[250; 16]);
+        }
+    }
+    let (bridge, second) =
+        bridge.prepare(b"cells", &next, Some(&text), Some(&graphics)).expect("second frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 2);
+    let after = ids(&bridge);
+    assert_eq!(after.get(&3), before.get(&1));
+    assert_eq!(after.get(&4), before.get(&2));
+}
+
+#[test]
+fn a_cleared_screen_uploads_every_surface_again() {
+    let (text, graphics) = editing_proof();
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &surface(1, 4, 8), Some(&text), Some(&graphics))
+        .expect("first frame");
+    let (_, second) = bridge
+        .prepare(b"\x1b[2Jcells", &surface(2, 4, 12), Some(&text), Some(&graphics))
+        .expect("cleared frame");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 1);
+    assert_eq!(commands(second.as_bytes(), b"a=f,"), 0);
+}
+
+#[test]
+fn a_frame_edit_names_its_image_and_rectangle_and_asks_no_reply() {
+    let payload = KittyTransferPayload::rgba(2, 3, [7; 24]).expect("rgba");
+    let image = crate::KittyQueryId::new(9).expect("id");
+    let frame = KittyTransferFrame::frame_edit(
+        &payload,
+        TransferLimits::new(4096, crate::MAX_TRANSFER_PAYLOAD_BYTES),
+        image,
+        (5, 6),
+    )
+    .expect("frame edit");
+    let text = String::from_utf8(frame.into_bytes()).expect("ascii");
+    let control = text.strip_prefix("\x1b_G").and_then(|rest| rest.split(';').next());
+    let fields = control.expect("control").split(',').collect::<Vec<_>>();
+    for field in ["a=f", "f=32", "t=d", "s=2", "v=3", "i=9", "x=5", "y=6", "r=1", "X=1", "q=2"] {
+        assert!(fields.contains(&field), "{field} missing from {fields:?}");
+    }
+    assert!(text.ends_with("\x1b\\"));
+}
+
+#[test]
+fn a_chunked_frame_edit_repeats_only_its_continuation_keys() {
+    let payload = KittyTransferPayload::rgba(32, 32, vec![7; 32 * 32 * 4]).expect("rgba");
+    let image = crate::KittyQueryId::new(9).expect("id");
+    let frame = KittyTransferFrame::frame_edit(
+        &payload,
+        TransferLimits::new(1024, crate::MAX_TRANSFER_PAYLOAD_BYTES),
+        image,
+        (0, 0),
+    )
+    .expect("frame edit");
+    assert!(frame.chunk_count() > 1);
+    let chunks = frame.chunks().map(|chunk| String::from_utf8_lossy(chunk).into_owned());
+    let chunks = chunks.collect::<Vec<_>>();
+    assert!(chunks[0].starts_with("\x1b_Ga=f,") && chunks[0].contains("m=1"));
+    for chunk in &chunks[1..] {
+        assert!(chunk.starts_with("\x1b_Gq=2,m=") || chunk.starts_with("\x1b_Gm="), "{chunk}");
+        assert!(!chunk.contains("a=") && !chunk.contains("i="), "{chunk}");
+    }
+}

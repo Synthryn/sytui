@@ -140,6 +140,12 @@ def kitty_reply(control):
     if image is None:
         return
     ident = b"i=" + image + (b",p=" + pairs[b"p"] if b"p" in pairs and action != b"q" else b"")
+    if action == b"f":
+        # An in-place edit of an uploaded image's root frame is answered under its frame number.
+        if quiet != b"2":
+            verdict = b"OK" if image in images else b"ENOENT:Animation command refers to non-existent image"
+            reply(b"\x1b_G" + ident + b",r=1;" + verdict + b"\x1b\\")
+        return
     if pairs.get(b"t") == b"t":
         # This terminal shares no files with the app, so it refuses the temporary-file medium
         # and every image stays in the byte stream the models read.

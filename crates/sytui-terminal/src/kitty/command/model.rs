@@ -35,6 +35,10 @@ pub enum KittyAction {
     Put,
     /// Delete images or placements.
     Delete,
+    /// Replace a rectangle of an image's root frame (`a=f`, `r=1`): the data covers the
+    /// rectangle at `x`, `y`, `s` by `v` pixels. The wire keys are the ones animation frames
+    /// use, so `Rows` is the frame number and `OffsetX` the composition mode.
+    EditFrame,
 }
 
 impl KittyAction {
@@ -47,6 +51,7 @@ impl KittyAction {
             Self::Query => b'q',
             Self::Put => b'p',
             Self::Delete => b'd',
+            Self::EditFrame => b'f',
         }
     }
 
@@ -60,6 +65,7 @@ impl KittyAction {
             Self::Query => "q",
             Self::Put => "p",
             Self::Delete => "d",
+            Self::EditFrame => "f",
         }
     }
 }

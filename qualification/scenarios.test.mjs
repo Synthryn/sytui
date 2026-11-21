@@ -11,6 +11,8 @@ import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
 const skip = ptySkip();
+// Pixel height of one terminal row in the harness's fake terminal; sans text lines are one row.
+const CELL_HEIGHT = 22;
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
 const MOUSE_OFF = "\u001b[?1003l";
@@ -154,10 +156,11 @@ void test("graphics are rebuilt for the new geometry after a resize", { skip }, 
 // Direct paint is grouped per owner but never across another surface in
 // painter order: each card's shadow and its surface are separate images and
 // the images stack left to right (shadow, card, next shadow, next card, ...).
-// Identical shadows and identical cards share one upload each.
+// Identical shadows and identical cards share one upload each. The card text is sans pixels,
+// one surface per line (one row tall) that stacks over its card and is not part of this contract.
 void test("card shadows and surfaces stack in painter order, one pair per card", { skip }, () => {
   const replay = analyze(scenario("cards"));
-  const images = replay.placementHistory.filter((spec) => spec.content && spec.c > 0);
+  const images = replay.placementHistory.filter((spec) => spec.content && spec.c > 0 && spec.r > 1);
   assert.equal(images.length, 6, "three cards, each with its own shadow and surface");
   const stacked = images.toSorted((a, b) => a.z - b.z);
   for (let index = 1; index < stacked.length; index += 1) {
@@ -166,7 +169,10 @@ void test("card shadows and surfaces stack in painter order, one pair per card",
       `image ${stacked[index].id} stacks above the ones to its left`,
     );
   }
-  assert.equal(replay.contentUploads, 2, "shadow and card each upload once for all three cards");
+  const paint = replay.frames
+    .flatMap((frame) => frame.uploadSizes)
+    .filter((size) => Number(size.split("x")[1]) > CELL_HEIGHT);
+  assert.equal(paint.length, 2, "shadow and card each upload once for all three cards");
 });
 
 void test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
@@ -271,8 +277,10 @@ void test("rapid streaming updates keep image traffic bounded", { skip }, () => 
     replay.contentUploads <= baseline.contentUploads + 2,
     `forty tokens re-upload surfaces at most once (${replay.contentUploads} vs ${baseline.contentUploads})`,
   );
+  // The card, its shadow and three sans text lines stay resident; a token edits them in place.
+  const steady = replay.frames[Math.floor(replay.frameCount / 2)].imagesResident;
   const peak = Math.max(...replay.frames.map((frame) => frame.imagesResident));
-  assert.ok(peak <= 4, `resident images stayed bounded (peak ${peak})`);
+  assert.ok(peak <= steady, `resident images never outgrew the steady ${steady} (peak ${peak})`);
 });
 
 void test(

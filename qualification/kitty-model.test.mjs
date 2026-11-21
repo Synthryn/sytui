@@ -156,3 +156,36 @@ void test("a placement given columns and rows is drawn scaled to that cell box",
   const own = shownRect(at({ y: "6", w: "90", h: "22", Y: "6" }), upload, cell);
   assert.deepEqual([own.width, own.height], [90, 22]);
 });
+
+void test("an a=f edit is counted apart from uploads and needs a resident image", () => {
+  const pixels = Buffer.alloc(4 * 4 * 4).toString("base64");
+  const patch = Buffer.alloc(2 * 1 * 4, 255).toString("base64");
+  const edit = (id) => apc(`a=f,q=2,f=32,t=d,s=2,v=1,i=${id},x=1,y=2,r=1,X=1`, patch);
+  const stream =
+    apc("a=t,f=32,s=4,v=4,i=7", pixels) + edit(7) + edit(8) + apc("a=p,i=7,p=1,c=1,r=1") + frameEnd;
+  const replay = replayGraphics(stream, { columns: 80, rows: 24 });
+  assert.equal(replay.contentUploads, 1);
+  assert.equal(replay.edits, 1);
+  assert.equal(replay.frames[0].edits, 1);
+  assert.equal(replay.frames[0].uploadBytes, 4 * 4 * 4 + 2 * 1 * 4);
+  assert.deepEqual(replay.violations, ["frame 0: edit of unknown image 8"]);
+  assert.deepEqual(replay.unmodelled, []);
+});
+
+void test("decoded uploads carry the edits that followed them", () => {
+  const patch = Buffer.alloc(2 * 1 * 4, 255);
+  const stream =
+    apc("a=t,f=32,s=4,v=4,i=7", Buffer.alloc(4 * 4 * 4).toString("base64")) +
+    apc("a=f,q=2,f=32,t=d,s=2,v=1,i=7,x=1,y=2,r=1,X=1,o=z", deflateSync(patch).toString("base64"));
+  const { rgba } = decodeRgbaUploads(stream).get("7");
+  const lit = [];
+  for (let at = 0; at < rgba.length; at += 4) {
+    if (rgba[at] === 255) {
+      lit.push([(at / 4) % 4, Math.floor(at / 16)]);
+    }
+  }
+  assert.deepEqual(lit, [
+    [1, 2],
+    [2, 2],
+  ]);
+});

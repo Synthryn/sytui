@@ -152,7 +152,13 @@ impl KittyTransferFramer {
         self,
         payload: &KittyTransferPayload,
     ) -> Result<KittyTransferFrame, KittyFramingError> {
-        KittyTransferFrame::new_with_quiet(payload, self.limits, self.quiet)
+        KittyTransferFrame::new_with_quiet(
+            payload,
+            self.limits,
+            self.quiet,
+            KittyAction::Transmit,
+            Vec::new(),
+        )
     }
 
     /// Encode one validated payload into one serialized byte sequence.
@@ -194,7 +200,38 @@ impl KittyTransferFrame {
         payload: &KittyTransferPayload,
         limits: TransferLimits,
     ) -> Result<Self, KittyFramingError> {
-        Self::new_with_quiet(payload, limits, None)
+        Self::new_with_quiet(payload, limits, None, KittyAction::Transmit, Vec::new())
+    }
+
+    /// Build a transfer that replaces the rectangle of image `image_id`'s root frame whose
+    /// top-left pixel is `(x, y)` and whose size is the payload's, overwriting what was there.
+    /// The terminal answers neither success nor failure: an edit is only sent after the terminal
+    /// proved it takes them, and a placement of an image it lost fails on its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the transfer limits, size arithmetic, command
+    /// envelope, or output allocation is outside the bounded contract.
+    pub fn frame_edit(
+        payload: &KittyTransferPayload,
+        limits: TransferLimits,
+        image_id: KittyQueryId,
+        (x, y): (u32, u32),
+    ) -> Result<Self, KittyFramingError> {
+        let fields = vec![
+            KittyField::ImageId(image_id),
+            KittyField::SourceX(u64::from(x)),
+            KittyField::SourceY(u64::from(y)),
+            KittyField::Rows(1),
+            KittyField::OffsetX(1),
+        ];
+        Self::new_with_quiet(
+            payload,
+            limits,
+            Some(KittyQuiet::SuppressFailure),
+            KittyAction::EditFrame,
+            fields,
+        )
     }
 
     /// Return a copy of this transfer with an explicit Kitty image id.
@@ -252,13 +289,16 @@ impl KittyTransferFrame {
         payload: &KittyTransferPayload,
         limits: TransferLimits,
         quiet: Option<KittyQuiet>,
+        action: KittyAction,
+        extra: Vec<KittyField>,
     ) -> Result<Self, KittyFramingError> {
         let chunks = chunk_ranges(payload.len(), limits)?;
         let mut first_fields = payload.fields();
+        first_fields.extend(extra);
         if let Some(quiet) = quiet {
             first_fields.push(KittyField::Quiet(quiet));
         }
-        let first = command(KittyAction::Transmit, first_fields, chunks.len() > 1)?;
+        let first = command(action, first_fields, chunks.len() > 1)?;
 
         let mut capacity = 0usize;
         for (index, range) in chunks.iter().enumerate() {

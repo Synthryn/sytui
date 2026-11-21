@@ -11,6 +11,10 @@ enum KittyStaticStage {
     /// suppressed), then add a second placement above it. The second
     /// placement's reply proves both: it can only succeed if the image exists.
     Display,
+    /// Replace the pixel of the transmitted image in place (`a=f`), the edit the frame bridge
+    /// uses to change part of a surface. A refusal or silence only forgoes that: the remaining
+    /// stages and every other feature are unaffected.
+    FrameEdit,
     /// Free the image and its placements, then prove a placement now fails.
     Cleanup,
     /// Query a one-pixel RGBA image named by a temporary file the terminal must read.
@@ -24,6 +28,8 @@ impl KittyStaticStage {
             Self::Display => 2,
             Self::Cleanup => 3,
             Self::TemporaryFile => 4,
+            // Answered under the frame number, not a placement: never addressed by one.
+            Self::FrameEdit => 0,
         }
     }
 }
@@ -62,6 +68,7 @@ pub struct KittyStaticProbe {
     temp_file_enabled: bool,
     temp_file: CapabilityEvidenceRecord,
     temp_file_object: Option<KittyTempFile>,
+    frame_edit: CapabilityEvidenceRecord,
 }
 
 impl Drop for KittyStaticProbe {
@@ -102,6 +109,7 @@ impl KittyStaticProbe {
             temp_file_enabled: false,
             temp_file: CapabilityEvidenceRecord::unknown(session),
             temp_file_object: None,
+            frame_edit: CapabilityEvidenceRecord::unknown(session),
         })
     }
 
@@ -146,6 +154,13 @@ impl KittyStaticProbe {
     #[must_use]
     pub const fn temp_file(&self) -> CapabilityEvidenceRecord {
         self.temp_file
+    }
+
+    /// Return the observed evidence that an in-place edit of an uploaded image's pixels
+    /// (`a=f`) is accepted; unknown until the terminal answered it.
+    #[must_use]
+    pub const fn frame_edit(&self) -> CapabilityEvidenceRecord {
+        self.frame_edit
     }
 
     /// Return whether every static feature and static composition are proven.
@@ -215,6 +230,7 @@ impl KittyStaticProbe {
             KittyStaticStage::Display | KittyStaticStage::Cleanup => {
                 format!("Gi={},p={}", self.image.get(), stage.placement())
             }
+            KittyStaticStage::FrameEdit => format!("Gi={},r=1", self.image.get()),
             KittyStaticStage::TemporaryFile => format!("Gi={}", self.image.get()),
         };
         let matcher = ProbeMatcher::new(InputReplyKind::Apc, command)?;
@@ -223,7 +239,9 @@ impl KittyStaticProbe {
             deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS,
             max_retries: 0,
             image_query_bytes: match stage {
-                KittyStaticStage::Display => KITTY_STATIC_PROBE_PAYLOAD.len(),
+                KittyStaticStage::Display | KittyStaticStage::FrameEdit => {
+                    KITTY_STATIC_PROBE_PAYLOAD.len()
+                }
                 KittyStaticStage::Cleanup => 0,
                 KittyStaticStage::TemporaryFile => self
                     .temp_file_object
@@ -245,11 +263,11 @@ impl KittyStaticProbe {
         let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
         let image = KittyField::ImageId(self.image);
         let stay = KittyField::CursorMovement(KittyCursorMovement::Stay);
-        let placement = KittyField::PlacementId(KittyQueryId::new(stage.placement())?);
-        let put = || {
-            KittyCommand::new(KittyAction::Put)
+        let placement = KittyQueryId::new(stage.placement()).map(KittyField::PlacementId);
+        let put = || -> Result<KittyCommand, KittyProbeError> {
+            Ok(KittyCommand::new(KittyAction::Put)
                 .with_field(image.clone())
-                .with_field(placement.clone())
+                .with_field(placement.clone()?))
         };
         match stage {
             KittyStaticStage::Display => {
@@ -276,7 +294,7 @@ impl KittyStaticProbe {
                         .map_err(|_| KittyProbeError::InvalidId)?,
                 )?;
                 bytes.extend(encode(
-                    put()
+                    put()?
                         .with_field(KittyField::Columns(1))
                         .with_field(KittyField::Rows(1))
                         .with_field(KittyField::ZIndex(1))
@@ -284,10 +302,24 @@ impl KittyStaticProbe {
                 )?);
                 Ok(bytes)
             }
+            KittyStaticStage::FrameEdit => encode(
+                KittyCommand::new(KittyAction::EditFrame)
+                    .with_field(KittyField::Format(KittyFormat::Rgba))
+                    .with_field(KittyField::Transmission(KittyTransmission::Direct))
+                    .with_field(KittyField::Width(1))
+                    .with_field(KittyField::Height(1))
+                    .with_field(image.clone())
+                    .with_field(KittyField::SourceX(0))
+                    .with_field(KittyField::SourceY(0))
+                    .with_field(KittyField::Rows(1))
+                    .with_field(KittyField::OffsetX(1))
+                    .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
+                    .map_err(|_| KittyProbeError::InvalidId)?,
+            ),
             KittyStaticStage::Cleanup => {
                 let mut bytes = self.cleanup_bytes().ok_or(KittyProbeError::NotPrepared)?;
                 bytes.extend(encode(
-                    put()
+                    put()?
                         .with_field(KittyField::Columns(1))
                         .with_field(KittyField::Rows(1))
                         .with_field(stay),
@@ -391,7 +423,13 @@ impl KittyStaticProbe {
                 self.composition = observed(evidence);
                 // A refused display may still have stored the image; its silent
                 // delete stays owed through `cleanup_bytes`.
-                (evidence == CapabilityEvidence::Supported).then_some(KittyStaticStage::Cleanup)
+                (evidence == CapabilityEvidence::Supported).then_some(KittyStaticStage::FrameEdit)
+            }
+            (KittyStaticStage::FrameEdit, verdict) => {
+                if let Some(evidence) = verdict {
+                    self.frame_edit = observed(evidence);
+                }
+                Some(KittyStaticStage::Cleanup)
             }
             (KittyStaticStage::Cleanup, Some(evidence)) => {
                 // The image was freed exactly when the follow-up placement is refused.

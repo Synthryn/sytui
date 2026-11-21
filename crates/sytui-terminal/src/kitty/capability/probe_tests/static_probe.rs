@@ -11,14 +11,19 @@ fn static_stage(
     let start = coordinator.start(request.spec, &request.query, at_ms).expect("admit stage");
     probe.bind(&start).expect("bind stage");
     let query = String::from_utf8(request.query).expect("ascii query");
-    let placement = query
-        .rsplit("\x1b_G")
-        .next()
-        .and_then(|command| {
-            command.split([',', ';', '\x1b']).find_map(|field| field.strip_prefix("p="))
-        })
-        .expect("stage placement id")
-        .to_owned();
+    // A frame edit is answered under its frame number, every other stage under its placement.
+    let reply_to = if query.contains("\x1b_Ga=f,") {
+        String::from("r=1")
+    } else {
+        let placement = query
+            .rsplit("\x1b_G")
+            .next()
+            .and_then(|command| {
+                command.split([',', ';', '\x1b']).find_map(|field| field.strip_prefix("p="))
+            })
+            .expect("stage placement id");
+        format!("p={placement}")
+    };
     let events = match reply {
         Some(payload) => coordinator
             .receive(
@@ -27,7 +32,7 @@ fn static_stage(
                     "0",
                     InputEvent::Reply {
                         kind: InputReplyKind::Apc,
-                        command: format!("Gi={},p={placement}", probe.image_id().get()),
+                        command: format!("Gi={},{reply_to}", probe.image_id().get()),
                         payload: payload.to_owned(),
                     },
                 ),
@@ -78,6 +83,15 @@ fn static_probe_proves_every_feature_only_from_observed_replies() {
     assert!(display.contains("p=2") && display.contains("z=1"), "{display}");
     assert!(probe.profile().supports_base(&generation));
     assert!(!probe.is_complete(), "cleanup remains unproven");
+    assert_eq!(probe.frame_edit().state, CapabilityEvidence::Unknown);
+    let edit = static_stage(&mut probe, &mut coordinator, 10, Some("OK"));
+    assert!(edit.starts_with("\x1b_Ga=f,f=32,t=d,s=1,v=1,i="), "{edit}");
+    for field in [format!("i={id}"), "x=0".into(), "y=0".into(), "r=1".into(), "X=1".into()] {
+        assert!(edit.contains(&field), "{field} missing from {edit}");
+    }
+    assert!(edit.contains(";AAAAAA==\x1b\\"), "{edit}");
+    assert_eq!(probe.frame_edit().state, CapabilityEvidence::Supported);
+    assert!(!probe.is_complete(), "cleanup remains unproven");
     let cleanup = static_stage(&mut probe, &mut coordinator, 20, Some("ENOENT:image not found"));
     assert!(cleanup.starts_with(&format!("\x1b_Ga=d,q=2,i={id},d=I\x1b\\")), "{cleanup}");
     assert!(cleanup.contains("p=3"), "{cleanup}");
@@ -110,7 +124,7 @@ fn static_probe_failures_stay_unknown_or_unsupported_and_keep_cleanup_owed() {
     // A placement that still succeeds after the delete proves cleanup did not work.
     let mut coordinator = static_coordinator();
     let mut sticky = KittyStaticProbe::new(generation).expect("probe");
-    for (at, reply) in [(0, "OK"), (10, "OK")] {
+    for (at, reply) in [(0, "OK"), (5, "OK"), (10, "OK")] {
         static_stage(&mut sticky, &mut coordinator, at, Some(reply));
     }
     assert!(sticky.is_finished() && !sticky.is_complete());
@@ -143,10 +157,27 @@ fn static_probe_ignores_foreign_and_stale_events() {
     assert_eq!(state(&probe, KittyStaticFeature::RgbaFormat), CapabilityEvidence::Unknown);
 }
 
-/// Settle the display and cleanup stages the way a healthy local terminal does.
+/// Settle the display, frame-edit and cleanup stages the way a healthy local terminal does.
 fn settle_static_stages(probe: &mut KittyStaticProbe, coordinator: &mut AsyncProbeCoordinator) {
     static_stage(probe, coordinator, 0, Some("OK"));
+    static_stage(probe, coordinator, 10, Some("OK"));
     static_stage(probe, coordinator, 20, Some("ENOENT:image not found"));
+}
+
+#[test]
+fn a_terminal_that_refuses_or_ignores_frame_edits_still_completes_the_static_proof() {
+    for (reply, expected) in [
+        (Some("EINVAL:animation is not supported"), CapabilityEvidence::Unsupported),
+        (None, CapabilityEvidence::Unknown),
+    ] {
+        let mut coordinator = static_coordinator();
+        let mut probe = KittyStaticProbe::new(ProbeGeneration::default()).expect("probe");
+        static_stage(&mut probe, &mut coordinator, 0, Some("OK"));
+        static_stage(&mut probe, &mut coordinator, 10, reply);
+        assert_eq!(probe.frame_edit().state, expected, "{reply:?}");
+        static_stage(&mut probe, &mut coordinator, 1_600, Some("ENOENT:image not found"));
+        assert!(probe.is_finished() && probe.is_complete(), "{reply:?}");
+    }
 }
 
 /// Issue the temporary-file stage and answer it; returns the query and the file path.

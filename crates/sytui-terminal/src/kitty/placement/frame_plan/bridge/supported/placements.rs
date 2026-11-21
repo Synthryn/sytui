@@ -11,6 +11,7 @@ impl KittyFrameBridge {
     pub(in super::super) fn retire_missing_resources(
         &mut self,
         desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
+        kept_images: &BTreeSet<(u64, u64)>,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<(), KittyFramePlanError> {
         let stale = self
@@ -27,7 +28,9 @@ impl KittyFrameBridge {
             for id in placement_ids_by_resource.get(&old_identity).into_iter().flatten().copied() {
                 self.delete_current(id, envelope)?;
             }
-            retired_resources.push(old_resource);
+            if !kept_images.contains(&old_identity) {
+                retired_resources.push(old_resource);
+            }
             if let Some(resource) = self.resource_keys.remove(&key) {
                 #[expect(
                     clippy::let_underscore_must_use,

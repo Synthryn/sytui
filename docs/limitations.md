@@ -183,6 +183,13 @@ an authored `cellFallback` are text only and carry no margin labels.
   glyph boundary sits on the cell that boundary rounds to. A press inside a unit resolves to
   the unit's head.
 - Underline and strike-through of sans text are drawn as rules in the text colour.
+- Changing a sans string changes its surface's pixels, not its size when the cells it covers stay
+  the same. On a terminal that proves at startup it replaces part of an uploaded image (Kitty
+  frame edit, `a=f`), the changed surface takes over the image of the retiring surface it
+  differs least from and sends only the rectangles that differ, so a streamed token keeps one
+  image resident and uploads nothing new. A terminal that refuses or ignores the edit uploads
+  each changed surface whole, and so does a surface whose size changed; a surface that only
+  moves or scrolls is never sent again.
 - Rows of an input are broken by the input, in cells of its own columns, and each row is then
   shaped: a row that shaped wider than the box is scaled down to fit it.
 

@@ -137,6 +137,51 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(key, entry))
     }
 
+    /// Move the terminal image of the confirmed residency `old` to `resource`, which takes its
+    /// image id and state: the terminal edits that image in place instead of receiving a new one.
+    /// `old` is gone afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `old` is not current and confirmed, `resource` is a stale
+    /// generation, or `resource` already has a residency.
+    pub fn adopt(
+        &mut self,
+        old: TerminalImageResidency,
+        resource: GraphicsResourceKey,
+    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
+        if old.session_generation != self.session_generation {
+            return Err(TerminalImageResidencyError::StaleSession {
+                expected: self.session_generation,
+                actual: old.session_generation,
+            });
+        }
+        let entry = self
+            .entries
+            .get(&old.key)
+            .copied()
+            .ok_or(TerminalImageResidencyError::Missing { key: old.key })?;
+        if entry.image_id != old.image_id {
+            return Err(TerminalImageResidencyError::IdentityCollision { id: old.resource_id() });
+        }
+        if entry.state != TerminalImageResidencyState::Confirmed {
+            return Err(TerminalImageResidencyError::InvalidTransition {
+                from: entry.state,
+                to: TerminalImageResidencyState::Confirmed,
+            });
+        }
+        self.check_upload_generation(resource)?;
+        let key = TerminalImageResidencyKey::new(resource, old.format());
+        if self.entries.contains_key(&key) {
+            return Err(TerminalImageResidencyError::IdentityCollision { id: resource.id() });
+        }
+        self.entries.remove(&old.key);
+        self.entries.insert(key, entry);
+        self.by_id.insert(entry.image_id, key);
+        self.active_resources.insert(resource.id(), resource);
+        Ok(self.snapshot(key, entry))
+    }
+
     /// Admit or reuse a residency from an application graphics encoding.
     ///
     /// # Errors

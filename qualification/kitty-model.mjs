@@ -130,6 +130,8 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     /** Pixel size of each of those uploads, as `WxH`. */
     uploadSizes: [],
     replacements: 0,
+    /** In-place edits of an uploaded image (a=f); their pixel bytes count in \`uploadBytes\`. */
+    edits: 0,
     placements: 0,
     deletes: 0,
     imagesResident: 0,
@@ -140,6 +142,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
   const negativeProbes = [];
   let uploadedTotal = 0;
   let contentUploads = 0;
+  let edits = 0;
   const placedImages = new Set();
   const everPlaced = new Map();
 
@@ -165,6 +168,18 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     if (command.action === "T") {
       placeCommand(command, true);
     }
+  };
+
+  // a=f replaces a rectangle of an uploaded image's root frame; the image keeps its id and size.
+  const finishEdit = (command, keys) => {
+    if (!images.has(keys.i ?? command.imageId)) {
+      violations.push(`frame ${command.frame}: edit of unknown image ${keys.i}`);
+      return;
+    }
+    edits += 1;
+    frames[command.frame].edits += 1;
+    frames[command.frame].uploadBytes +=
+      Number(keys.s) * Number(keys.v) * (keys.f === "24" ? 3 : 4);
   };
 
   const placeCommand = (command, inline = false) => {
@@ -260,16 +275,16 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
       if (command.keys.m !== "1") {
         const started = chunking;
         chunking = undefined;
-        finishUpload(started.command, started.keys);
+        (started.command.action === "f" ? finishEdit : finishUpload)(started.command, started.keys);
       }
       continue;
     }
-    if (command.action === "t" || command.action === "T") {
+    if (command.action === "t" || command.action === "T" || command.action === "f") {
       if (command.keys.m === "1") {
         chunking = { command, keys: command.keys };
         continue;
       }
-      finishUpload(command, command.keys);
+      (command.action === "f" ? finishEdit : finishUpload)(command, command.keys);
     } else if (command.action === "p") {
       placeCommand(command);
     } else if (command.action === "d") {
@@ -295,6 +310,8 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     uploads: uploadedTotal,
     /** Uploads other than the 1x1 capability probes. */
     contentUploads,
+    /** In-place edits (a=f) of uploaded images. */
+    edits,
     leftoverImages: [...images.keys()],
     leftoverPlacements: [...placements.keys()],
     livePlacements: [...placements.values()],
@@ -320,16 +337,27 @@ export function decodeRgbaUploads(bytes) {
       return;
     }
     const raw = Buffer.from(chunks.join(""), "base64");
-    uploads.set(keys.i, {
-      width: Number(keys.s),
-      height: Number(keys.v),
-      rgba: keys.o === "z" ? inflateSync(raw) : raw,
-    });
+    const rgba = keys.o === "z" ? inflateSync(raw) : raw;
+    if (keys.a !== "f") {
+      uploads.set(keys.i, { width: Number(keys.s), height: Number(keys.v), rgba });
+      return;
+    }
+    // An edit overwrites its rectangle of the image's pixels (X=1).
+    const image = uploads.get(keys.i);
+    const [left, top, width, height] = [keys.x, keys.y, keys.s, keys.v].map(Number);
+    for (let row = 0; image !== undefined && row < height; row += 1) {
+      rgba.copy(
+        image.rgba,
+        ((top + row) * image.width + left) * 4,
+        row * width * 4,
+        (row + 1) * width * 4,
+      );
+    }
   };
   for (const match of text.matchAll(KITTY_APC_PATTERN)) {
     const keys = parseKeys(match[1]);
     const payload = match[2] ?? "";
-    if (keys.a === "t" || keys.a === "T") {
+    if (keys.a === "t" || keys.a === "T" || keys.a === "f") {
       pending = { keys, chunks: [payload] };
     } else if (pending && keys.a === undefined && keys.m !== undefined) {
       pending.chunks.push(payload);

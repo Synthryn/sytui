@@ -536,7 +536,11 @@ impl NativeTerminal {
             .kitty_static_probe
             .as_ref()
             .map_or("unknown", |probe| evidence(probe.temp_file().state));
-        let route = (graphics, temp_file);
+        let frame_edit = self
+            .kitty_static_probe
+            .as_ref()
+            .map_or("unknown", |probe| evidence(probe.frame_edit().state));
+        let route = (graphics, temp_file, frame_edit);
         if self.logged_route == Some(route) {
             return;
         }
@@ -546,6 +550,7 @@ impl NativeTerminal {
             graphics,
             environment = self.graphics_route.generation_name(),
             temp_file,
+            frame_edit,
             resize_generation = self.resize_generation
         );
     }
@@ -571,6 +576,7 @@ impl NativeTerminal {
                     composition.confidence,
                 );
                 graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
+                graphics.frame_edit = probe.frame_edit();
                 graphics
             }
             _ => graphics,
