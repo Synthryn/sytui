@@ -40,8 +40,9 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   and error-code references match the source (`pnpm run docs:reference:write` regenerates
   `docs/reference/error-codes.json`; add a description to `docs/reference/environment-notes.json`
   for a new variable). `zensical.toml` holds the navigation.
-- `pnpm run check` is the root build, type, lint, format, test, and package gate.
-  It does not run `pnpm run check:rust`. It runs
+- `pnpm run check` is the root build, type, lint, format, test, and package gate, and it also runs
+  the Rust gate (`pnpm run check:rust`: fmt and Clippy, the test build, and the test binaries in
+  three shards) as steps of the same graph, so one command is the whole local gate. It runs
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:
   the native and TypeScript builds overlap, then independent gates, test files,
   and pack checks run concurrently within CPU and memory budgets
@@ -60,13 +61,30 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   Scheduler, graph, and parallel-runner regression tests still run through
   `test:release` in both gates; CI does not need to run the resource-hungry
   parallel gate on this constrained runner to exercise scheduler contracts.
-  Terminal (PTY and qualification) suites share the `pty` lock, which has two permits, so two
-  suites run side by side. Each holds a third of the CPU budget (at least two slots). Vitest takes the whole budget and
+  Terminal (PTY and qualification) suites share the `pty` lock, which has three permits, so three
+  suites run side by side, each holding one CPU slot: they mostly wait on the app under test. The
+  slow qualification suites (`scenarios`, `modal-overlay`) and the showcase `pty-smoke` suite also
+  run three of their tests at once inside the file (`describe` with `concurrency`), each test on its
+  own terminal. `pty-hostile` stays sequential: its seeded hostile-input runs hung in about one of
+  fifteen concurrent runs and in none of sixteen sequential ones. Vitest takes the whole budget and
   runs alone, because some of its suites rewrite the shared native attestation files in place and
   a terminal suite that loaded them meanwhile failed with `SYTUI_NATIVE_ARTIFACT_INVALID`.
+  The scheduler starts the heaviest remaining chain first and reserves CPU for a task that does not
+  fit yet: a lower-priority task starts meanwhile only if its recorded duration
+  (`dist/check-timings.json`) ends before the reservation, so wide steps (Vitest, the packed
+  install) are not starved by a stream of small ones. The first run after a change to the step set
+  has no recorded durations and schedules less well.
 
-  Gate timings on a 10-core M1 Pro (`pnpm run check --keep-going`, warm Cargo cache):
-  about 525 s wall (885 s before the lane change; `check:perf:quick` is no longer part of it); cold `pnpm run check:rust` 257 s (was about 11 min); see the notes in `docs/ci-runner-notes.md`.
+  The Rust steps share the Cargo target directory. fmt/Clippy, the test build and the native
+  release build queue on the `cargo` lock; the test binaries run in three shards after the build
+  and the recorded packages. A shard runs every third binary, and all binaries of
+  `sytui-native-test` stay in one shard: each cargo run re-links that package's executable and its
+  tests check the identity of the running one.
+  The packed external-consumer steps (`packed-pipeline-adversarial`, `starter-import`) require a
+  clean, committed tree and an up-to-date native build: commit, then `pnpm run build`, before the gate.
+
+  Gate timings on a 10-core M1 Pro (`pnpm run check --keep-going`, warm Cargo cache): see the
+  notes in `docs/ci-runner-notes.md`.
 
   Test-file reachability audit: the `sytui` package's Vitest projects
   (`packages/sytui/vitest.config.ts`) select the TypeScript suites. The `sytui`
@@ -363,8 +381,10 @@ publish from a task worktree.
 The required TypeScript/package and Rust gates are:
 
 ```sh
-pnpm run check && pnpm run check:rust
+pnpm run check
 ```
+
+`pnpm run check` includes the Rust gate; `pnpm run check:rust` alone runs only that part serially.
 
 ## Engine crates
 

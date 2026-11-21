@@ -300,3 +300,23 @@ available. Jobs therefore share work through artifacts only.
   `n/a`) and took 17 minutes. The nightly `Perf` workflow keeps the budgets.
 - `native-artifacts` has the single compile; `check`, `pty` and `rust` wait on it only through
   the artifact, so with capacity 2 they overlap the other jobs.
+
+## Local gate wall time
+
+`pnpm run check` (a graph of 125 steps, including the Rust gate) replaces the sequence
+`pnpm run check` then `pnpm run check:rust`. Measured on a 10-core M1 Pro with a warm Cargo cache:
+about 295 s, against 528 s for the node steps plus 119 s for `check:rust` before (cold native
+build 245 s, a no-op `pnpm run build` 18 s). Where the time went:
+
+- The scheduler's CPU accounting, not the machine, was the limit: the gate used about 3.7 cores
+  of 10 on average. Terminal suites held three slots per lane and starved Vitest; they now hold
+  one slot each in three lanes, and a task that does not fit yet reserves CPU (backfill).
+- `scenarios` (156 s), `modal-overlay` (47 s) and the showcase `pty-smoke` (52 s) were one
+  terminal at a time; they run three tests at once on their own terminals (64 s, 14 s, 16 s).
+  `modal-overlay` also runs each distinct page state once instead of up to four times.
+- The Rust test binaries are about 140 cargo invocations, mostly start-up; three shards run
+  them side by side. Tests that start their own package's executable stay in one shard, because
+  a concurrent `cargo test` re-links that executable and the identity check fails.
+- Not parallel on purpose: `pty-hostile` (concurrent runs hung), Vitest (CPU-bound, already four
+  workers) and the packed external-consumer steps (they need a clean, committed tree and a build
+  of the current revision).

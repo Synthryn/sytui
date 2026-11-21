@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runRustChecks, workspaceTestBinaries } from "./check-rust.mjs";
+import { parseShard, runRustChecks, workspaceTestBinaries } from "./check-rust.mjs";
 import { runDevCargo, rustDevEnvironment } from "../build/cargo-dev.mjs";
 import * as lineBreakTableTests from "../spec/generate-linebreak-tables.test.mjs";
 
@@ -219,6 +219,19 @@ void test("scope selects the static checks or the test checks", () => {
   assert.deepEqual(verbs("static"), ["fmt", "clippy"]);
   assert.deepEqual(verbs("tests").slice(0, 2), ["test", "metadata"]);
   assert.ok(!verbs("tests").includes("clippy"));
+  assert.deepEqual(verbs("build"), ["test"]);
+  assert.deepEqual(verbs("run").slice(0, 2), ["metadata", "test"]);
+});
+
+const selected = (shard) => {
+  const calls = [];
+  assert.equal(runRustChecks({ scope: "run", shard, spawn: fakeCargo(calls) }), 0);
+  return calls.slice(1).map(({ args }) => args.slice(4, -3).join(" "));
+};
+void test("a shard runs every Nth test binary and together the shards run them all", () => {
+  assert.deepEqual(selected(parseShard("1/2")), ["--lib", "--test contract"]);
+  assert.deepEqual(selected(parseShard("2/2")), ["--doc"]);
+  assert.throws(() => parseShard("3/2"), /unknown shard/u);
 });
 
 void test("stops at the first failed Rust command and preserves its status", () => {

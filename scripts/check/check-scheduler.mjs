@@ -141,9 +141,55 @@ function skipBlockedTasks(tasks, status, settle) {
 }
 
 /**
+ * When the running tasks will have freed enough CPU and memory for `head`, by their expected end
+ * (`ends`: task id to time), and no earlier than `now`.
+ */
+function reservedStart(head, running, ends, used, limits) {
+  const now = performance.now();
+  let [cpu, memory] = used;
+  const need = (task) => ({
+    cpu: Math.min(task.cpu ?? 1, limits.cpu),
+    memory: Math.min(task.memoryMb ?? 256, limits.memory),
+  });
+  const endings = [...running.values()]
+    .map((task) => ({ task, end: Math.max(now, ends.get(task.id)) }))
+    .toSorted((left, right) => left.end - right.end);
+  for (const { task, end } of endings) {
+    cpu -= need(task).cpu;
+    memory -= need(task).memory;
+    if (cpu + need(head).cpu <= limits.cpu && memory + need(head).memory <= limits.memory)
+      return end;
+  }
+  return now;
+}
+
+/** Marks what never started as cancelled and returns the results in task order. */
+function settleUnstarted(tasks, status, results, settle) {
+  for (const task of tasks) {
+    if (status.get(task.id) === "pending") {
+      settle(task, { status: "cancelled", reason: "not started", startMs: null, durationMs: 0 });
+    }
+  }
+  return tasks.map((task) => results.get(task.id));
+}
+
+/** Tasks whose dependencies all passed, heaviest remaining chain first. */
+function readyTasks(tasks, status, priority) {
+  return tasks
+    .filter(
+      (task) =>
+        status.get(task.id) === "pending" &&
+        (task.deps ?? []).every((dep) => status.get(dep) === "passed"),
+    )
+    .toSorted((left, right) => priority.get(right.id) - priority.get(left.id));
+}
+
+/**
  * Runs `tasks` honouring dependencies, CPU/memory budgets and locks.
  * Longest-remaining-path first; a failure skips dependents and (by default)
- * cancels everything still running.
+ * cancels everything still running. A task that needs more CPU or memory than is free holds a
+ * reservation: a lower-priority task starts meanwhile only if it is expected to end before the
+ * reserved task can start (backfill), so wide tasks are not starved by a stream of small ones.
  */
 export async function runTasks(
   tasks,
@@ -165,12 +211,15 @@ export async function runTasks(
   const status = new Map(tasks.map((task) => [task.id, "pending"]));
   const results = new Map();
   const running = new Map();
+  const expectedEnd = new Map();
   const heldLocks = new Map();
   let cpuUsed = 0;
   let memoryUsed = 0;
   let cancelled = false;
   const startedAt = performance.now();
 
+  const estimateMs = (task) => 1000 * (durations.get(task.id) ?? DEFAULT_DURATION_SECONDS);
+  const limits = { cpu: cpuBudget, memory: memoryBudgetMb };
   const cpuOf = (task) => Math.min(task.cpu ?? 1, cpuBudget);
   const memoryOf = (task) => Math.min(task.memoryMb ?? 256, memoryBudgetMb);
 
@@ -179,8 +228,6 @@ export async function runTasks(
     results.set(task.id, { id: task.id, ...outcome });
     onFinish(results.get(task.id));
   };
-
-  const skipBlocked = () => skipBlockedTasks(tasks, status, settle);
 
   const cancelRemaining = (reason) => {
     cancelled = true;
@@ -203,25 +250,26 @@ export async function runTasks(
   await new Promise((resolveAll) => {
     const schedule = () => {
       if (!cancelled) {
-        skipBlocked();
-        const ready = tasks
-          .filter(
-            (task) =>
-              status.get(task.id) === "pending" &&
-              (task.deps ?? []).every((dep) => status.get(dep) === "passed"),
-          )
-          .toSorted((left, right) => priority.get(right.id) - priority.get(left.id));
+        skipBlockedTasks(tasks, status, settle);
+        const ready = readyTasks(tasks, status, priority);
+        let reservedAt;
         for (const task of ready) {
           const cpu = cpuOf(task);
           const memory = memoryOf(task);
           const locks = task.locks ?? [];
-          const fits =
+          const resourcesFit =
             running.size === 0 ||
-            (cpuUsed + cpu <= cpuBudget &&
-              memoryUsed + memory <= memoryBudgetMb &&
-              lockFree(heldLocks, locks, lockPermits));
-          if (!fits) continue;
-          start(task, cpu, memory, locks);
+            (cpuUsed + cpu <= cpuBudget && memoryUsed + memory <= memoryBudgetMb);
+          if (!resourcesFit) {
+            if (reservedAt === undefined && lockFree(heldLocks, locks, lockPermits)) {
+              reservedAt = reservedStart(task, running, expectedEnd, [cpuUsed, memoryUsed], limits);
+            }
+            continue;
+          }
+          const lockBlocked = running.size > 0 && !lockFree(heldLocks, locks, lockPermits);
+          const outlastsReservation =
+            reservedAt !== undefined && performance.now() + estimateMs(task) > reservedAt;
+          if (!lockBlocked && !outlastsReservation) start(task, cpu, memory, locks);
         }
       }
       if (running.size === 0) resolveAll();
@@ -234,10 +282,12 @@ export async function runTasks(
       memoryUsed += memory;
       holdLocks(heldLocks, locks, 1);
       const taskStart = performance.now();
+      expectedEnd.set(task.id, taskStart + estimateMs(task));
       onStart(task, { cpuUsed, running: running.size });
       const complete = async () => {
         const outcome = await runShell(task, baseEnv, spawnProcess);
         running.delete(task.id);
+        expectedEnd.delete(task.id);
         cpuUsed -= cpu;
         memoryUsed -= memory;
         holdLocks(heldLocks, locks, -1);
@@ -262,12 +312,7 @@ export async function runTasks(
   });
   signal?.removeEventListener("abort", onAbort);
 
-  for (const task of tasks) {
-    if (status.get(task.id) === "pending") {
-      settle(task, { status: "cancelled", reason: "not started", startMs: null, durationMs: 0 });
-    }
-  }
-  const ordered = tasks.map((task) => results.get(task.id));
+  const ordered = settleUnstarted(tasks, status, results, settle);
   return {
     ok: ordered.every((result) => result.status === "passed"),
     wallMs: performance.now() - startedAt,

@@ -3,7 +3,7 @@ import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
@@ -68,173 +68,6 @@ function storm(seed, terminal) {
 }
 
 const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
-
-void test(
-  "renders the docs, opens a page from the filter and exits cleanly",
-  { timeout: 40_000, skip },
-  async () => {
-    const app = launch();
-    await app.until("SyTUI showcase");
-    await app.until("Actions");
-    await app.keys(["s", "l", "\r"]);
-    await app.until("Picks a number or a range");
-    // The source sits under the live example, with its Copy button beside it.
-    await app.click("Copy");
-    await app.until("Copied");
-    const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
-    assert.ok(source, "the Slider doc has a source");
-    assert.ok(app.output.includes(osc52(source)), "Copy emits the exact OSC 52 sequence");
-    const { exitCode } = await app.quit();
-    assert.equal(exitCode, 0);
-    assert.ok(app.output.includes(ALT_ON) && app.output.includes(ALT_OFF));
-  },
-);
-
-void test(
-  "stays up when a second mouse button goes down before the first is released",
-  { timeout: 40_000, skip },
-  async () => {
-    // The cell route shows where the button is; the screen model cannot read the Kitty route.
-    const plain = launch();
-    await plain.until("Cancel");
-    const rows = plain.screen().split("\n");
-    const row = rows.findIndex((line) => line.includes("Cancel"));
-    const column = rows[row].indexOf("Cancel") + 2;
-    assert.equal((await plain.quit()).exitCode, 0);
-
-    const app = launch(KITTY_ENV, kittyTerminal());
-    const ended = { event: null };
-    app.terminal.onExit((event) => {
-      ended.event = event;
-    });
-    await app.settled();
-    // Left down, right down, right up, left up on the button: the second press arrives while
-    // the first contact is still down and is dropped.
-    app.terminal.write(
-      sgr(0, column, row + 1) +
-        sgr(2, column, row + 1) +
-        sgr(2, column, row + 1, true) +
-        sgr(0, column, row + 1, true),
-    );
-    await app.settled(0, 300);
-    // The page is still live: it takes a filter and a quit like before.
-    await app.keys(["s", "l", "\r"]);
-    await app.settled(0, 300);
-    assert.equal(ended.event, null, "the app ended: " + app.output.slice(-600));
-    assert.equal((await app.quit()).exitCode, 0);
-  },
-);
-
-void test(
-  "the token editor exports the @theme block over OSC 52",
-  { timeout: 40_000, skip },
-  async () => {
-    const app = launch();
-    await app.until("Actions");
-    await app.keys(["t", "o", "k", "e", "n", "\r"]);
-    await app.until("Pick a token and change its colour");
-    await app.scrollAndClick("Copy @theme");
-    await app.until("Copied the @theme block");
-    assert.ok(
-      app.output.includes(osc52(componentThemeCss(THEMES.dark))),
-      "Copy @theme emits the dark theme block",
-    );
-    assert.equal((await app.quit()).exitCode, 0);
-  },
-);
-
-void test(
-  "the renderer switch restarts on the cell route and keeps the page",
-  { timeout: 60_000, skip },
-  async () => {
-    const app = launch();
-    await app.until("Actions");
-    await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
-    await app.until("How you appear");
-    const header = app
-      .screen()
-      .split("\n")
-      .findIndex((line) => line.includes("kitty"));
-    assert.ok(header >= 0, "the header shows the renderer switch");
-    const line = app.screen().split("\n")[header];
-    const column = line.indexOf("cell") + 2;
-    app.terminal.write(`\u001b[<0;${column};${header + 1}M\u001b[<0;${column};${header + 1}m`);
-    const deadline = performance.now() + 30_000;
-    while (count(app.output, ALT_ON) < 2 && performance.now() < deadline) await wait(25);
-    assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session");
-    assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
-    await app.until("How you appear");
-    await app.until("Your full name");
-    assert.equal((await app.quit()).exitCode, 0);
-    assert.equal(count(app.output, ALT_OFF), 2);
-  },
-);
-
-// `SYTUI_TEST_STORM_SEED` runs another storm, to hunt for a failure the fixed seeds do not reach.
-const seedOr = (fallback) => Number(process.env.SYTUI_TEST_STORM_SEED ?? fallback);
-const STORMS = [
-  {
-    route: "cell",
-    env: {},
-    seed: seedOr(7),
-    responder: () => null,
-    graphics: false,
-  },
-  {
-    route: "kitty",
-    env: KITTY_ENV,
-    seed: seedOr(11),
-    responder: kittyTerminal,
-    graphics: true,
-  },
-];
-for (const { route, env, seed, responder, graphics } of STORMS) {
-  void test(
-    `survives a seeded storm of clicks, wheel, keys, typing and resizes on the ${route} route`,
-    { timeout: 90_000, skip },
-    async () => {
-      const app = launch(env, responder());
-      // Sans text is pixels on the Kitty route, so the screen model has no words to wait for.
-      if (graphics) await app.settled();
-      else await app.until("Actions");
-      const ended = { event: null };
-      app.terminal.onExit((event) => {
-        ended.event = event;
-      });
-      const input = storm(seed, app.terminal);
-      for (let step = 0; step < 300 && ended.event === null; step += 1) {
-        const data = input.next();
-        if (data !== "") app.terminal.write(data);
-        await app.pace(input.pause());
-      }
-      // No quiet wait: the storm can leave a spinner on screen, which never stops writing.
-      // The clean quit below proves the app drained the backlog alive.
-      assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
-      assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
-      assert.equal((await app.quit()).exitCode, 0);
-    },
-  );
-}
-
-void test(
-  "keeps its colours when the terminal is resized while it starts",
-  { timeout: 40_000, skip },
-  async () => {
-    const app = launch({ COLORTERM: "truecolor", NO_COLOR: "" });
-    // The colour depth is settled as the first frame is drawn. A resize every millisecond,
-    // each to a size not used just before, leaves the terminal changing right at that moment.
-    for (let i = 0; i < 5000 && !app.screen().includes("SyTUI showcase"); i += 1) {
-      app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
-      await wait(1);
-    }
-    app.terminal.resize(COLUMNS, ROWS);
-    await app.until("Actions");
-    const { exitCode } = await app.quit();
-    assert.ok(count(app.output, "48;2;") > 0, "the frames carry background colours");
-    assert.ok(count(app.output, "38;2;") > 0, "the frames carry foreground colours");
-    assert.equal(exitCode, 0);
-  },
-);
 
 /** Every process as `{ pid, parent, command }`: from /proc where it exists (minimal CI images have no `ps`), else from `ps`. */
 function processTable() {
@@ -309,18 +142,200 @@ async function gone(pid, withinMs) {
   return alive(pid) ? null : withinMs;
 }
 
-for (const signal of ["SIGTERM", "SIGHUP"]) {
-  void test(`restores the terminal and ends on ${signal}`, { timeout: 40_000, skip }, async () => {
-    const app = launch();
-    await app.until("Actions");
-    const pid = appPid(app.terminal.pid);
-    const before = app.output.length;
-    // Sent to the app itself, so nothing but its own handler can end it.
-    process.kill(pid, signal);
-    const ended = await gone(pid, 2000);
-    if (ended === null) process.kill(pid, "SIGKILL");
-    assert.notEqual(ended, null, `the app handles ${signal} and exits within two seconds`);
-    await Promise.race([app.exited, wait(2000)]);
-    assert.ok(app.output.slice(before).includes(ALT_OFF), "it leaves the alternate screen first");
-  });
-}
+// `SYTUI_TEST_STORM_SEED` runs another storm, to hunt for a failure the fixed seeds do not reach.
+const seedOr = (fallback) => Number(process.env.SYTUI_TEST_STORM_SEED ?? fallback);
+
+// Each test drives its own terminal and mostly waits, so a few share the wall clock.
+void describe("showcase terminal smoke", { concurrency: 3 }, () => {
+  void test(
+    "renders the docs, opens a page from the filter and exits cleanly",
+    { timeout: 40_000, skip },
+    async () => {
+      const app = launch();
+      await app.until("SyTUI showcase");
+      await app.until("Actions");
+      await app.keys(["s", "l", "\r"]);
+      await app.until("Picks a number or a range");
+      // The source sits under the live example, with its Copy button beside it.
+      await app.click("Copy");
+      await app.until("Copied");
+      const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
+      assert.ok(source, "the Slider doc has a source");
+      assert.ok(app.output.includes(osc52(source)), "Copy emits the exact OSC 52 sequence");
+      const { exitCode } = await app.quit();
+      assert.equal(exitCode, 0);
+      assert.ok(app.output.includes(ALT_ON) && app.output.includes(ALT_OFF));
+    },
+  );
+
+  void test(
+    "stays up when a second mouse button goes down before the first is released",
+    { timeout: 40_000, skip },
+    async () => {
+      // The cell route shows where the button is; the screen model cannot read the Kitty route.
+      const plain = launch();
+      await plain.until("Cancel");
+      const rows = plain.screen().split("\n");
+      const row = rows.findIndex((line) => line.includes("Cancel"));
+      const column = rows[row].indexOf("Cancel") + 2;
+      assert.equal((await plain.quit()).exitCode, 0);
+
+      const app = launch(KITTY_ENV, kittyTerminal());
+      const ended = { event: null };
+      app.terminal.onExit((event) => {
+        ended.event = event;
+      });
+      await app.settled();
+      // Left down, right down, right up, left up on the button: the second press arrives while
+      // the first contact is still down and is dropped.
+      app.terminal.write(
+        sgr(0, column, row + 1) +
+          sgr(2, column, row + 1) +
+          sgr(2, column, row + 1, true) +
+          sgr(0, column, row + 1, true),
+      );
+      await app.settled(0, 300);
+      // The page is still live: it takes a filter and a quit like before.
+      await app.keys(["s", "l", "\r"]);
+      await app.settled(0, 300);
+      assert.equal(ended.event, null, "the app ended: " + app.output.slice(-600));
+      assert.equal((await app.quit()).exitCode, 0);
+    },
+  );
+
+  void test(
+    "the token editor exports the @theme block over OSC 52",
+    { timeout: 40_000, skip },
+    async () => {
+      const app = launch();
+      await app.until("Actions");
+      await app.keys(["t", "o", "k", "e", "n", "\r"]);
+      await app.until("Pick a token and change its colour");
+      await app.scrollAndClick("Copy @theme");
+      await app.until("Copied the @theme block");
+      assert.ok(
+        app.output.includes(osc52(componentThemeCss(THEMES.dark))),
+        "Copy @theme emits the dark theme block",
+      );
+      assert.equal((await app.quit()).exitCode, 0);
+    },
+  );
+
+  void test(
+    "the renderer switch restarts on the cell route and keeps the page",
+    { timeout: 60_000, skip },
+    async () => {
+      const app = launch();
+      await app.until("Actions");
+      await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
+      await app.until("How you appear");
+      const header = app
+        .screen()
+        .split("\n")
+        .findIndex((line) => line.includes("kitty"));
+      assert.ok(header >= 0, "the header shows the renderer switch");
+      const line = app.screen().split("\n")[header];
+      const column = line.indexOf("cell") + 2;
+      app.terminal.write(`\u001b[<0;${column};${header + 1}M\u001b[<0;${column};${header + 1}m`);
+      const deadline = performance.now() + 30_000;
+      while (count(app.output, ALT_ON) < 2 && performance.now() < deadline) await wait(25);
+      assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session");
+      assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
+      await app.until("How you appear");
+      await app.until("Your full name");
+      assert.equal((await app.quit()).exitCode, 0);
+      assert.equal(count(app.output, ALT_OFF), 2);
+    },
+  );
+
+  const STORMS = [
+    {
+      route: "cell",
+      env: {},
+      seed: seedOr(7),
+      responder: () => null,
+      graphics: false,
+    },
+    {
+      route: "kitty",
+      env: KITTY_ENV,
+      seed: seedOr(11),
+      responder: kittyTerminal,
+      graphics: true,
+    },
+  ];
+  for (const { route, env, seed, responder, graphics } of STORMS) {
+    void test(
+      `survives a seeded storm of clicks, wheel, keys, typing and resizes on the ${route} route`,
+      { timeout: 90_000, skip },
+      async () => {
+        const app = launch(env, responder());
+        // Sans text is pixels on the Kitty route, so the screen model has no words to wait for.
+        if (graphics) await app.settled();
+        else await app.until("Actions");
+        const ended = { event: null };
+        app.terminal.onExit((event) => {
+          ended.event = event;
+        });
+        const input = storm(seed, app.terminal);
+        for (let step = 0; step < 300 && ended.event === null; step += 1) {
+          const data = input.next();
+          if (data !== "") app.terminal.write(data);
+          await app.pace(input.pause());
+        }
+        // No quiet wait: the storm can leave a spinner on screen, which never stops writing.
+        // The clean quit below proves the app drained the backlog alive.
+        assert.equal(
+          ended.event,
+          null,
+          "the app ended during the storm: " + app.output.slice(-2000),
+        );
+        assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
+        assert.equal((await app.quit()).exitCode, 0);
+      },
+    );
+  }
+
+  void test(
+    "keeps its colours when the terminal is resized while it starts",
+    { timeout: 40_000, skip },
+    async () => {
+      const app = launch({ COLORTERM: "truecolor", NO_COLOR: "" });
+      // The colour depth is settled as the first frame is drawn. A resize every millisecond,
+      // each to a size not used just before, leaves the terminal changing right at that moment.
+      for (let i = 0; i < 5000 && !app.screen().includes("SyTUI showcase"); i += 1) {
+        app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
+        await wait(1);
+      }
+      app.terminal.resize(COLUMNS, ROWS);
+      await app.until("Actions");
+      const { exitCode } = await app.quit();
+      assert.ok(count(app.output, "48;2;") > 0, "the frames carry background colours");
+      assert.ok(count(app.output, "38;2;") > 0, "the frames carry foreground colours");
+      assert.equal(exitCode, 0);
+    },
+  );
+
+  for (const signal of ["SIGTERM", "SIGHUP"]) {
+    void test(
+      `restores the terminal and ends on ${signal}`,
+      { timeout: 40_000, skip },
+      async () => {
+        const app = launch();
+        await app.until("Actions");
+        const pid = appPid(app.terminal.pid);
+        const before = app.output.length;
+        // Sent to the app itself, so nothing but its own handler can end it.
+        process.kill(pid, signal);
+        const ended = await gone(pid, 2000);
+        if (ended === null) process.kill(pid, "SIGKILL");
+        assert.notEqual(ended, null, `the app handles ${signal} and exits within two seconds`);
+        await Promise.race([app.exited, wait(2000)]);
+        assert.ok(
+          app.output.slice(before).includes(ALT_OFF),
+          "it leaves the alternate screen first",
+        );
+      },
+    );
+  }
+});

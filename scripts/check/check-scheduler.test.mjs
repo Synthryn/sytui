@@ -135,6 +135,50 @@ void test("the heaviest remaining chain is started first", async () => {
   assert.ok(results.get("head").startMs < results.get("short").startMs);
 });
 
+void test("a wide task is not starved by smaller tasks that would outlast its reservation", async () => {
+  const durations = new Map([
+    ["lead", 0.3],
+    ["wide", 0.1],
+    ["after-lead", 200],
+    ["after-wide", 100],
+    ["filler-a", 5],
+    ["filler-b", 5],
+  ]);
+  const tasks = [
+    task("lead", "sleep 0.3", { deps: [] }),
+    task("after-lead", "true", { deps: ["lead", "wide"] }),
+    task("wide", "sleep 0.1", { cpu: 2 }),
+    task("after-wide", "true", { deps: ["wide"] }),
+    task("filler-a", "true"),
+    task("filler-b", "true"),
+  ];
+  const outcome = await runTasks(tasks, { ...budget, cpuBudget: 2, durations });
+  const results = byId(outcome);
+  assert.equal(outcome.ok, true);
+  assert.ok(results.get("wide").startMs < results.get("filler-a").startMs);
+  assert.ok(results.get("wide").startMs < results.get("filler-b").startMs);
+});
+
+void test("a small task whose estimate ends before the reservation still backfills", async () => {
+  const durations = new Map([
+    ["lead", 0.5],
+    ["after-lead", 200],
+    ["wide", 0.1],
+    ["after-wide", 100],
+    ["quick", 0.1],
+  ]);
+  const tasks = [
+    task("lead", "sleep 0.5"),
+    task("after-lead", "true", { deps: ["lead", "wide"] }),
+    task("wide", "true", { cpu: 2 }),
+    task("after-wide", "true", { deps: ["wide"] }),
+    task("quick", "true"),
+  ];
+  const outcome = await runTasks(tasks, { ...budget, cpuBudget: 2, durations });
+  const results = byId(outcome);
+  assert.ok(results.get("quick").startMs < results.get("wide").startMs);
+});
+
 void test("unknown dependencies and cycles are rejected before anything runs", async () => {
   await assert.rejects(
     runTasks([task("a", "true", { deps: ["nope"] })], budget),

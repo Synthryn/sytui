@@ -180,13 +180,13 @@ export const afterDrawn = (step, ready, quiet) => ({
 });
 
 /**
- * Run the scenario fixture app. State changes of the scenario are driven by one
- * SIGUSR2 each, sent after the previous frame was drawn. Unless `keepAlive` is
- * set, Ctrl-C is typed once the app is drawn and idle (not earlier than
- * `quitAt` seconds, default 4) as the normal way out. `steps` run after the
- * app is drawn and idle, in `at` order, with the state changes before them.
+ * The `runInPty` arguments of the scenario fixture app. State changes of the scenario are driven by
+ * one SIGUSR2 each, sent after the previous frame was drawn. Unless `keepAlive` is set, Ctrl-C is
+ * typed once the app is drawn and idle (not earlier than `quitAt` seconds, default 4) as the normal
+ * way out. `steps` run after the app is drawn and idle, in `at` order, with the state changes before
+ * them.
  */
-export function runScenario(scenario, options = {}) {
+function scenarioInvocation(scenario, options) {
   const ready = options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
   const advances = Array.from({ length: SCENARIO_ADVANCES[scenario] ?? 0 }, () =>
     afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
@@ -195,14 +195,24 @@ export function runScenario(scenario, options = {}) {
   const quit = options.keepAlive
     ? []
     : [afterDrawn({ at: options.quitAt ?? 4, send: "\u0003" }, ready, SETTLED_QUIET_SECONDS)];
-  return runInPty([appNode() ?? "node", SCENARIO_APP], {
-    timeoutSeconds: SCENARIO_TIMEOUT_SECONDS,
-    gapMs: FRAME_GAP_MS,
-    ...options,
-    steps: [...advances, ...user, ...quit],
-    env: { SYTUI_QUAL_SCENARIO: scenario, ...options.env },
-  });
+  return [
+    [appNode() ?? "node", SCENARIO_APP],
+    {
+      timeoutSeconds: SCENARIO_TIMEOUT_SECONDS,
+      gapMs: FRAME_GAP_MS,
+      ...options,
+      steps: [...advances, ...user, ...quit],
+      env: { SYTUI_QUAL_SCENARIO: scenario, ...options.env },
+    },
+  ];
 }
+
+export const runScenario = (scenario, options = {}) =>
+  runInPty(...scenarioInvocation(scenario, options));
+
+/** `runScenario` without blocking, so a suite can have several scenarios open at once. */
+export const runScenarioAsync = (scenario, options = {}) =>
+  runInPtyAsync(...scenarioInvocation(scenario, options));
 
 /** Byte offsets where output resumed after at least gapMs of silence. */
 export function idleGapBoundaries(marks, gapMs) {

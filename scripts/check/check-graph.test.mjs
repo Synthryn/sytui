@@ -140,8 +140,8 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
     const showcaseTests = named("showcase :: node --test test/pty.test.mjs");
     assert.deepEqual(showcaseTests.locks, ["pty"], "terminal suites share the pty lanes");
     assert.equal(LOCK_PERMITS.pty, PTY_LANES);
-    assert.equal(showcaseTests.cpu, 3, "each of two lanes holds a third of the budget");
-    assert.equal(graphOf(root, 3).named("test/pty.test.mjs").cpu, 2);
+    assert.equal(showcaseTests.cpu, 1, "a lane costs one CPU slot");
+    assert.equal(graphOf(root, 3).named("test/pty.test.mjs").cpu, 1);
     assert.deepEqual(named("scripts/a.test.mjs").locks, []);
     assert.equal(
       tasks.filter((entry) => entry.id.includes("run-prepared-package-tests")).length,
@@ -296,12 +296,33 @@ void test("cargo steps share a lock and the packed starter install takes the who
     .filter((task) => task.locks.includes("cargo"))
     .map((task) => task.command)
     .toSorted((left, right) => left.localeCompare(right));
-  assert.equal(locked.length, 3);
-  assert.equal(locked[0], "node --test scripts/release/local-package-bundle.test.mjs");
-  assert.equal(locked[1], "node scripts/build-native.mjs --cargo-jobs 4");
-  assert.match(locked[2], /^tsx (?:\.\.\/)*scripts\/(?:spec\/)?check-protocol-spec\.mjs$/u);
+  assert.deepEqual(
+    locked.filter((command) => !/check-protocol-spec/u.test(command)),
+    [
+      "node --test scripts/release/local-package-bundle.test.mjs",
+      "node scripts/build-native.mjs --cargo-jobs 4",
+      "node scripts/check/check-rust.mjs --build",
+      "node scripts/check/check-rust.mjs --static",
+    ],
+  );
+  assert.equal(locked.length, 5);
   const starter = tasks.find((task) => task.command.includes("starter-import.test.mjs"));
   assert.equal(starter?.cpu, 8);
+});
+
+void test("the Rust gate runs in the graph: its test shards wait for the test build and the packages", () => {
+  const tasks = buildCheckGraph({ root: ROOT, cpus: 8, env: { PATH: process.env.PATH ?? "" } });
+  const step = (scope) => tasks.find((task) => task.command.endsWith(`check-rust.mjs --${scope}`));
+  const shards = tasks.filter((task) =>
+    /check-rust\.mjs --run --shard=\d+\/3$/u.test(task.command),
+  );
+  assert.equal(step("static").env.CARGO_BUILD_JOBS, "3");
+  assert.equal(shards.length, 3);
+  for (const shard of shards) {
+    assert.ok(shard.deps.includes(step("build").id));
+    assert.ok(shard.deps.some((id) => id.endsWith("check-prepared.mjs record")));
+    assert.equal(shard.locks.length, 0);
+  }
 });
 
 void test("previously orphaned suites are gated with terminal resource isolation", () => {
@@ -314,7 +335,7 @@ void test("previously orphaned suites are gated with terminal resource isolation
   ]) {
     const task = named(`test/${file}.test.mjs`);
     assert.ok(task.locks.includes("pty"), file);
-    assert.equal(task.cpu, 3, file);
+    assert.equal(task.cpu, 1, file);
   }
   for (const file of [
     "scripts/check/check-graph.test.mjs",

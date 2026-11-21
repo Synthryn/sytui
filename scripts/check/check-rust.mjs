@@ -22,7 +22,8 @@ const LOCAL_LIMITS = Object.freeze({ ...NO_INCREMENTAL, CARGO_BUILD_JOBS: "1" })
 const TEST_BINARY_TIMEOUT_MS = 15 * 60 * 1_000;
 
 // Clippy with `-D warnings` is a superset of `cargo check`, so there is no separate check pass.
-// `static` checks read the sources; `tests` build and run them. The tiers run them separately.
+// `static` checks read the sources; `tests` build and run them (the `build` and `run` scopes are its
+// two halves, which the parallel gate schedules as separate steps). The tiers run them separately.
 const CHECKS = Object.freeze([
   Object.freeze({ scope: "static", args: ["fmt", "--all", "--", "--check"] }),
   Object.freeze({
@@ -40,9 +41,10 @@ const CHECKS = Object.freeze([
   }),
   Object.freeze({
     scope: "tests",
+    also: "build",
     args: ["test", "--workspace", "--all-features", "--locked", "--no-run"],
   }),
-  Object.freeze({ scope: "tests", bounded: true }),
+  Object.freeze({ scope: "tests", also: "run", bounded: true }),
   Object.freeze({
     scope: "tests",
     args: ["metadata", "--no-deps", "--format-version", "1", "--locked"],
@@ -55,6 +57,7 @@ export function runRustChecks({
   environment = process.env,
   spawn = spawnSync,
   scope = "all",
+  shard = { index: 0, count: 1 },
 } = {}) {
   const cargo = platform === "win32" ? "cargo.exe" : "cargo";
   const resourceEnvironment =
@@ -72,9 +75,9 @@ export function runRustChecks({
       ...options,
     });
   for (const check of CHECKS) {
-    if (scope !== "all" && check.scope !== scope) continue;
+    if (scope !== "all" && check.scope !== scope && check.also !== scope) continue;
     if (check.bounded === true) {
-      const status = runBoundedTests(run, cargoEnvironment);
+      const status = runBoundedTests(run, cargoEnvironment, shard);
       if (status !== 0) return status;
       continue;
     }
@@ -105,7 +108,19 @@ export function workspaceTestBinaries(metadata) {
   return binaries;
 }
 
-function runBoundedTests(run, environment) {
+// Packages whose tests start the package's own executable.
+const SELF_EXECUTING = new Set(["sytui-native-test"]);
+
+/** `--shard=2/3` selects every third test binary, starting at the second: sharded steps split the run. */
+export function parseShard(flag) {
+  const match = /^(\d+)\/(\d+)$/u.exec(flag);
+  if (match === null || Number(match[1]) < 1 || Number(match[1]) > Number(match[2])) {
+    throw new Error(`unknown shard: ${flag} (want K/N with 1 <= K <= N)`);
+  }
+  return { index: Number(match[1]) - 1, count: Number(match[2]) };
+}
+
+function runBoundedTests(run, environment, shard) {
   const metadata = run(
     ["metadata", "--no-deps", "--format-version", "1", "--locked"],
     environment,
@@ -119,13 +134,16 @@ function runBoundedTests(run, environment) {
   // Selecting with `--workspace` keeps the feature set of the `--no-run` build above. A
   // `--package` selection would resolve features again per package and rebuild every
   // dependency (and re-run the engine build script) once per package.
-  const selections = new Map(
-    workspaceTestBinaries(JSON.parse(metadata.stdout)).map(({ select }) => [
-      select.join(" "),
-      select,
-    ]),
+  const binaries = workspaceTestBinaries(JSON.parse(metadata.stdout));
+  const selections = new Map(binaries.map(({ select }) => [select.join(" "), select]));
+  // Every cargo run re-links the package's own executables, and those packages' tests start
+  // theirs and check its identity: all of one such package's tests share a shard.
+  const pinned = new Set(
+    binaries.filter(({ pkg }) => SELF_EXECUTING.has(pkg)).map(({ select }) => select.join(" ")),
   );
+  let spread = 0;
   for (const [label, select] of selections) {
+    if ((pinned.has(label) ? 0 : spread++) % shard.count !== shard.index) continue;
     const result = run(
       [
         "test",
@@ -154,7 +172,15 @@ function runBoundedTests(run, environment) {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [scope = "all"] = process.argv.slice(2).map((flag) => flag.replace(/^--/u, ""));
-  if (!["all", "static", "tests"].includes(scope)) throw new Error(`unknown scope: ${scope}`);
-  process.exitCode = runRustChecks({ scope });
+  const flags = process.argv.slice(2);
+  const shardFlag = flags.find((flag) => flag.startsWith("--shard="));
+  const [scope = "all"] = flags
+    .filter((flag) => flag !== shardFlag)
+    .map((flag) => flag.replace(/^--/u, ""));
+  if (!["all", "static", "tests", "build", "run"].includes(scope))
+    throw new Error(`unknown scope: ${scope}`);
+  process.exitCode = runRustChecks({
+    scope,
+    shard: shardFlag === undefined ? undefined : parseShard(shardFlag.slice("--shard=".length)),
+  });
 }

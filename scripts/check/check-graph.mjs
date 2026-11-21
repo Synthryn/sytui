@@ -22,12 +22,19 @@ const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/check\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
 // Pseudo-terminal suites, run in at most PTY_LANES lanes at a time.
-export const PTY_LANES = 2;
+export const PTY_LANES = 3;
 export const LOCK_PERMITS = Object.freeze({ pty: PTY_LANES });
 const PTY_TEST = /pty|qualification/iu;
 // Steps that run cargo against the shared target directory. Cargo serialises them on its
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.
-const CARGO_STEP = /build-native\.mjs|check-protocol-spec\.mjs|local-package-bundle\.test\.mjs/u;
+const CARGO_STEP =
+  /build-native\.mjs|check-protocol-spec\.mjs|local-package-bundle\.test\.mjs|check-rust\.mjs --(?:static|build)/u;
+// The Rust gate (`pnpm run check:rust`) runs in this graph too, as three steps: fmt and clippy, the
+// test build, and the test binaries.
+export const RUST_CARGO_JOBS_MAX = 3;
+const RUST_COMPILE = /check-rust\.mjs --(?:static|build)/u;
+const RUST_RUN = /check-rust\.mjs --run/u;
+const RUST_TEST_SHARDS = 3;
 const PACKED_INSTALL_TEST = /starter-import\.test\.mjs/u;
 const TEST_FILE = /\.test\.m?[jt]s$/u;
 
@@ -58,8 +65,10 @@ function discoverWorkspaces(root) {
 }
 
 /** Resource estimates (CPU slots, memory MB) keyed by command shape. */
-function classify(command, { vitestWorkers, nativeJobs, cpus }) {
+function classify(command, { vitestWorkers, nativeJobs, rustJobs, cpus }) {
   if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
+  if (RUST_COMPILE.test(command)) return { cpu: rustJobs, memoryMb: 3000 };
+  if (RUST_RUN.test(command)) return { cpu: 1, memoryMb: 1000 };
   if (/(?:^|\s)vitest run\b/u.test(command)) {
     return { cpu: vitestWorkers, workers: vitestWorkers, memoryMb: 1500 };
   }
@@ -70,11 +79,9 @@ function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (PACKED_INSTALL_TEST.test(command)) return { cpu: cpus, memoryMb: 1000 };
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
-  // Terminal suites assert on wall-clock readiness windows: each lane holds a share of the CPU
-  // budget that leaves one slot free for the rest of the gate.
-  if (PTY_TEST.test(command)) {
-    return { cpu: Math.max(2, Math.floor((cpus - 1) / PTY_LANES)), memoryMb: 600 };
-  }
+  // Terminal suites mostly wait on the app under test, so a lane costs one CPU slot. Each lane
+  // still asserts on wall-clock readiness windows, which is why the lane count is capped.
+  if (PTY_TEST.test(command)) return { cpu: 1, memoryMb: 600 };
   if (/--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
   return { cpu: 1, memoryMb: 400 };
 }
@@ -231,7 +238,8 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
     Number.isInteger(configuredWorkers) && configuredWorkers > 0
       ? Math.min(configuredWorkers, 8)
       : Math.max(1, Math.min(4, cpus));
-  const graph = new Graph(root, { env, vitestWorkers, nativeJobs, cpus });
+  const rustJobs = Math.max(1, Math.min(RUST_CARGO_JOBS_MAX, cpus));
+  const graph = new Graph(root, { env, vitestWorkers, nativeJobs, rustJobs, cpus });
   const chain = splitChain(graph.rootLocation.manifest.scripts["check:serial"] ?? "");
   const buildAt = chain.indexOf("pnpm run build");
   const testAt = chain.indexOf("pnpm run test:prepared");
@@ -276,6 +284,31 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
     ...plain,
     deps: [record],
   });
+
+  // Cargo serialises the compile steps on the shared target directory's lock, so the fmt and clippy
+  // pass, the test build and the native build queue there while the node steps run. The test
+  // binaries read the built packages, so they start once those are recorded.
+  const cargoEnv = { CARGO_BUILD_JOBS: String(rustJobs), RUST_TEST_THREADS: "2" };
+  const rustStep = (scope, deps) =>
+    graph.leaf(rootLocation, `node scripts/check/check-rust.mjs --${scope}`, {
+      ...plain,
+      env: cargoEnv,
+      deps,
+    });
+  rustStep("static", []);
+  // The test binaries run one cargo invocation each, mostly start-up: shards run side by side.
+  const rustBuild = rustStep("build", []);
+  for (let shard = 1; shard <= RUST_TEST_SHARDS; shard += 1) {
+    graph.leaf(
+      rootLocation,
+      `node scripts/check/check-rust.mjs --run --shard=${shard}/${RUST_TEST_SHARDS}`,
+      {
+        ...plain,
+        env: cargoEnv,
+        deps: [rustBuild, record],
+      },
+    );
+  }
 
   for (const segment of chain.slice(buildAt + 1, testAt)) {
     graph.expandCommand(rootLocation, segment, { ...plain, deps: [typescript] });
