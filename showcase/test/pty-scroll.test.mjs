@@ -112,6 +112,8 @@ void test(
       };
       await fling(wheel(65, 40), watch);
       await app.stable(page);
+      // A slow machine can still be drawing the fling when the last report is sent.
+      watch();
       assert.ok(left, "the page never scrolled");
       assert.equal(returned, 0, "the page showed its top again during a downward fling");
       // A page switch in flight, then a long fling up with stray reverse reports.
