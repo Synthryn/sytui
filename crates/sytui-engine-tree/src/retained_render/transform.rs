@@ -3,8 +3,8 @@
 //! The retained values are applied to placement geometry before paint nodes are built, so a
 //! transformed box paints, clips and stacks like any other. Shortcuts, each a deliberate limit:
 //! - the origin is the box centre (Tailwind's default); `rotate`, `skew` and 3D are not lowered;
-//! - a scaled box and its media scale, but text keeps its glyph size and only follows the
-//!   scaled box's centre (the raster text path has no scaled glyph form);
+//! - a scaled box, its media and its text scale about the same centre (text through
+//!   [`inherited_scale`], which `text::TextRaster::draw` applies to its glyphs and cells);
 //! - the text of a box whose pixels moved is drawn as pixels where the box is, a surface of
 //!   its own text box above it, and returns to cell glyphs the frame the transform ends. The
 //!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::PropertyValue;
 
 use super::model::{LengthScale, PlacementPaint, contains_rect};
-use crate::{NodeKind, PaintRect};
+use crate::PaintRect;
 
 const TRANSLATE_NUMBERS: usize = 6;
 const SCALE_NUMBERS: usize = 2;
@@ -57,21 +57,6 @@ impl Affine {
         let (top, bottom) =
             span(self.sy, self.ty, i64::from(rect.y), i64::from(rect.y) + i64::from(rect.height));
         PaintRect::new(left, top, extent(right, left), extent(bottom, top))
-    }
-
-    /// The rectangle's size kept, its centre moved.
-    fn recentred(self, rect: PaintRect) -> PaintRect {
-        let moved = self.rect(rect);
-        let corner = |origin: i32, moved_extent: u32, extent: u32| {
-            let shift = (i64::from(moved_extent) - i64::from(extent)) / 2;
-            i32::try_from(i64::from(origin) + shift).unwrap_or(origin)
-        };
-        PaintRect::new(
-            corner(moved.x, moved.width, rect.width),
-            corner(moved.y, moved.height, rect.height),
-            rect.width,
-            rect.height,
-        )
     }
 }
 
@@ -112,6 +97,31 @@ fn own(
     Affine { sx, sy, tx: cx - sx * cx + tx, ty: cy - sy * cy + ty }
 }
 
+/// The product of the `scale` of `node` and its ancestors: how much its text grows on the
+/// pixel route, horizontally and vertically.
+pub(super) fn inherited_scale(
+    state: &crate::EngineState,
+    node: &crate::node::RetainedNode,
+) -> (f32, f32) {
+    let (mut sx, mut sy) = (1.0, 1.0);
+    let mut current = Some(node);
+    // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
+    for _ in 0..=state.nodes.len() {
+        let Some(node) = current else { break };
+        if let Some([x, y]) = numbers::<SCALE_NUMBERS>(node, "scale") {
+            sx *= x;
+            sy *= y;
+        }
+        current = node.parent.and_then(|id| state.nodes.get(&id)).map(|node| &**node);
+    }
+    (narrow(sx), narrow(sy))
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "a display scale needs no f64 precision")]
+fn narrow(value: f64) -> f32 {
+    value as f32
+}
+
 /// What a subtree inherits: the composed transform and the untransformed box of the nearest
 /// transformed ancestor, whose overflow clip moves with it.
 #[derive(Clone, Copy)]
@@ -139,13 +149,8 @@ pub(super) fn apply(
         if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
     let outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
     let total = outer.after(local);
-    let keeps_size = node.kind == NodeKind::Text;
     let bounds = total.rect(original);
-    let content_bounds = if keeps_size {
-        total.recentred(record.content_bounds)
-    } else {
-        total.rect(record.content_bounds)
-    };
+    let content_bounds = total.rect(record.content_bounds);
     // What counts is the device grid: a transform that leaves every pixel of the box where
     // layout put it (a 0.3 px translate) keeps a flat box cells.
     let moved = inherited.is_some_and(|inherited| inherited.moved)

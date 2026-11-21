@@ -445,10 +445,16 @@ void test(
         ink.bottom < grown.bottom,
       `the label ${JSON.stringify(ink)} stays inside the Button ${JSON.stringify(grown)}`,
     );
-    assert.ok(
-      ink.right - ink.left >= restInk.right - restInk.left,
-      `the label does not shrink: ${JSON.stringify(ink)} from ${JSON.stringify(restInk)}`,
-    );
+    // The label is part of the transformed content: its ink grows 1.05x about the Button's centre.
+    const middle = { x: rest.left + rest.right, y: rest.top + rest.bottom };
+    near(ink.right - ink.left, (restInk.right - restInk.left) * 1.05, 1.5, "label ink width");
+    near(ink.bottom - ink.top, (restInk.bottom - restInk.top) * 1.05, 1.5, "label ink height");
+    for (const edge of ["left", "right"]) {
+      near(ink[edge] * 2 - middle.x, (restInk[edge] * 2 - middle.x) * 1.05, 4, `label ${edge}`);
+    }
+    for (const edge of ["top", "bottom"]) {
+      near(ink[edge] * 2 - middle.y, (restInk[edge] * 2 - middle.y) * 1.05, 4, `label ${edge}`);
+    }
     assert.ok(!rows.hovered.join("\n").includes(LABEL), "the label is not also cell text");
 
     assert.ok(image.left.rgba.equals(image.rest.rgba), "leaving restores the exact rest pixels");

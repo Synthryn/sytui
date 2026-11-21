@@ -18,6 +18,7 @@ use tiny_skia::Mask;
 use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
 use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
+use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
     FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement,
@@ -396,7 +397,12 @@ impl<'a> TextRaster<'a> {
             return String::new();
         }
         self.resolve(anchor).map_or_else(String::new, |(node, _)| {
-            format!("{:?}{:?}", text_paint(self.state, node), self.cell)
+            format!(
+                "{:?}{:?}{:?}",
+                text_paint(self.state, node),
+                self.cell,
+                inherited_scale(self.state, node)
+            )
         })
     }
 
@@ -448,6 +454,17 @@ impl<'a> TextRaster<'a> {
         let cell_height = i64::from(self.cell.height()) * unit;
         let box_height = i64::from(self.cell.height()) * size;
         let device_scale = f32::saturating_from(self.cell.height()) / LOGICAL_CELL_HEIGHT;
+        // A transform scales the text with its box about the box's centre: the anchor's bounds
+        // are already the scaled box, so only cells and glyphs grow here.
+        // shortcut: glyphs scale by the geometric mean of the axes, so a non-uniform scale
+        // stretches the cells but not the glyphs; draw through a transformed pixmap to stretch them.
+        let (scale_x, scale_y) = inherited_scale(self.state, node);
+        let across_x =
+            |value: i64| i64::saturating_from((f32::saturating_from(value) * scale_x).round());
+        let across_y =
+            |value: i64| i64::saturating_from((f32::saturating_from(value) * scale_y).round());
+        let ink_scale = device_scale * (scale_x * scale_y).sqrt();
+        let box_height = across_y(box_height);
         let glyph = glyph_scale(&node.styles);
         // The glyph's height as a fraction of the cells layout reserved for it: below one for
         // `text-xs`, `text-sm` and the sizes whose glyph is smaller than their whole rows.
@@ -489,10 +506,11 @@ impl<'a> TextRaster<'a> {
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
-            let wide = line.shaped.advance() * device_scale;
+            let wide = line.shaped.advance() * ink_scale;
             let column = i64::try_from(run.column).unwrap_or(0);
-            let left = i64::from(anchor.bounds.x) + column * cell_width;
-            let mut room = (f32::saturating_from(run.width)) * (f32::saturating_from(cell_width));
+            let left = i64::from(anchor.bounds.x) + across_x(column * cell_width);
+            let mut room =
+                f32::saturating_from(run.width) * f32::saturating_from(cell_width) * scale_x;
             let mut inset = 0;
             if per_cell {
                 inset = i64::saturating_from(((room - wide) / 2.0).round());
@@ -512,21 +530,21 @@ impl<'a> TextRaster<'a> {
                     shaped: shape_text(system, &run.text, &paint.request, fitted)?,
                 });
             }
-            let top =
-                i64::from(anchor.bounds.y) + i64::try_from(run.row).unwrap_or(0) * cell_height;
+            let top = i64::from(anchor.bounds.y)
+                + across_y(i64::try_from(run.row).unwrap_or(0) * cell_height);
             if let Some(fill) = paint.fill {
-                let width = i64::try_from(run.width).unwrap_or(0) * cell_width;
+                let width = across_x(i64::try_from(run.width).unwrap_or(0) * cell_width);
                 fill_run_cells(canvas, fill, (left, top, width, box_height), mask)?;
             }
             let (_, atlas) = fonts.parts();
             let shaped = &line.shaped;
-            let Some(image) = rasterize(atlas, shaped, paint.color, device_scale) else {
+            let Some(image) = rasterize(atlas, shaped, paint.color, ink_scale) else {
                 continue;
             };
-            let baseline = baseline_y(top, box_height, shaped, device_scale);
+            let baseline = baseline_y(top, box_height, shaped, ink_scale);
             let x = i32::try_from(left + inset).unwrap_or(i32::MAX);
             let y = i32::saturating_from(baseline.round());
-            draw_shadow(canvas, atlas, shaped, &paint, device_scale, (x, y), mask);
+            draw_shadow(canvas, atlas, shaped, &paint, ink_scale, (x, y), mask);
             canvas.draw_text(
                 &image,
                 x.saturating_add(image.origin_x),
@@ -534,9 +552,9 @@ impl<'a> TextRaster<'a> {
                 mask,
             );
             // Glyph pixels carry no decoration the cells would have drawn.
-            let across = i64::saturating_from((shaped.advance() * device_scale).round());
+            let across = i64::saturating_from((shaped.advance() * ink_scale).round());
             let span = (left + inset, i64::from(y), across);
-            draw_rules(canvas, &paint, shaped, device_scale, span, mask)?;
+            draw_rules(canvas, &paint, shaped, ink_scale, span, mask)?;
         }
         Ok(())
     }

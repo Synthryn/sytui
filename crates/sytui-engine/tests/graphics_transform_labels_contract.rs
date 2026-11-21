@@ -133,16 +133,32 @@ fn the_label_of_a_translated_box_is_drawn_where_the_box_is() {
 }
 
 #[test]
-fn the_label_of_a_scaled_box_is_drawn_inside_the_scaled_box() {
-    // `scale-95` about the centre (112, 32): the 64 px card spans 82..142 by 2..62. Glyphs
-    // keep their size and follow the centre, so the first row's ink moves down with it.
-    let rest = label_ink(&kitty_frame(&mut labelled_scene(&[("translate", "0 0 2 0 0 0")])))
+fn the_label_of_a_scaled_box_grows_with_the_box_about_its_centre() {
+    // The card's centre is (112, 32): every edge of the label's ink moves to
+    // `centre + factor * (edge - centre)`, as the box's own edges do.
+    let sans = [("foreground", "truecolor:ffffff"), ("fontFamily", "sans")];
+    let rest = label_ink(&kitty_frame(&mut styled_label_scene(&[], &sans)))
         .expect("the label is drawn as pixels");
-    let frame = kitty_frame(&mut labelled_scene(&[("scale", "0.95 0.95")]));
-    assert_eq!(cell_glyphs(&frame), "", "cells drew the label at its layout cells");
-    let (left, top, right, bottom) = label_ink(&frame).expect("the label is drawn as pixels");
-    assert!(82 <= left && right <= 142 && 2 <= top && bottom <= 62, "{:?}", label_ink(&frame));
-    assert!(rest.1 < top && right - left == rest.2 - rest.0, "{:?}", label_ink(&frame));
+    for factor in [0.5_f32, 0.95, 1.5] {
+        let value = format!("{factor} {factor}");
+        let frame = kitty_frame(&mut styled_label_scene(&[("scale", &value)], &sans));
+        assert_eq!(cell_glyphs(&frame), "", "{factor}: cells drew the label at its layout cells");
+        let ink = label_ink(&frame).expect("the label is drawn as pixels");
+        let about = |edge: i32, centre: f32| {
+            let edge = f32::saturating_from(edge);
+            i32::saturating_from((centre + factor * (edge - centre)).round())
+        };
+        let expected =
+            (about(rest.0, 112.0), about(rest.1, 32.0), about(rest.2, 112.0), about(rest.3, 32.0));
+        let near = |actual: i32, wanted: i32| (actual - wanted).abs() <= 2;
+        assert!(
+            near(ink.0, expected.0)
+                && near(ink.1, expected.1)
+                && near(ink.2, expected.2)
+                && near(ink.3, expected.3),
+            "{factor}: ink {ink:?}, wanted about {expected:?} (at rest {rest:?})"
+        );
+    }
 }
 
 #[test]
