@@ -85,14 +85,15 @@ fn collapse_spaces(line: &str) -> String {
     out
 }
 
-fn logical_lines(text: &str, white_space: LayoutWhiteSpace) -> Vec<String> {
-    match white_space {
+fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
+    match policy.white_space {
         LayoutWhiteSpace::Unauthored | LayoutWhiteSpace::Pre | LayoutWhiteSpace::PreWrap => {
             text.split('\n').map(str::to_owned).collect()
         }
         LayoutWhiteSpace::PreLine => text.split('\n').map(collapse_spaces).collect(),
         LayoutWhiteSpace::Normal | LayoutWhiteSpace::NoWrap => {
-            vec![collapse_spaces(&text.replace('\n', " ")).trim().to_owned()]
+            let collapsed = collapse_spaces(&text.replace('\n', " "));
+            vec![if policy.keep_edge_spaces { collapsed } else { collapsed.trim().to_owned() }]
         }
     }
 }
@@ -211,7 +212,7 @@ pub(crate) fn flow_lines(
 ) -> Vec<String> {
     let text = transformed(text, policy);
     let text = text.as_ref();
-    let logical = logical_lines(text, policy.white_space);
+    let logical = logical_lines(text, policy);
     if !wraps(policy) {
         return logical;
     }

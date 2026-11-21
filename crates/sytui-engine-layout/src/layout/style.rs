@@ -278,6 +278,9 @@ pub struct LayoutTextPolicy {
     pub truncate: bool,
     /// `line-clamp`: at most this many rows, last row ellipsized.
     pub line_clamp: Option<u32>,
+    /// A run of a longer line: its leading and trailing spaces are part of that line, not
+    /// trimmed as the ends of a block of text are.
+    pub keep_edge_spaces: bool,
 }
 
 impl LayoutTextPolicy {

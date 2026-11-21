@@ -3,7 +3,10 @@
 //! width up to whole cells. A cell-only run (a code chip) keeps its cells and ends the line.
 
 use super::*;
+use std::collections::BTreeSet;
+
 use sytui_engine::LayoutPlacement;
+use sytui_protocol::HostHandle;
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, TransactionId,
 };
@@ -263,5 +266,232 @@ fn a_run_draws_the_ink_that_runs_past_the_cells_of_its_box() {
         let (one, many) = (ink(&frame(&mut one)), ink(&frame(&mut many)));
         assert!(one > 0, "the single run draws pixels");
         assert!(many * 100 >= one * 98, "{many} ink in several runs, {one} in one");
+    }
+}
+
+/// Rows of the wide screens.
+const TALL: u16 = 6;
+
+/// A screen `columns` wide with a row at its top; `build` returns the mutations that fill it.
+fn wide(columns: u16, wrapped: bool, build: impl FnOnce(HostHandle) -> Vec<Mutation>) -> Engine {
+    let (root, row) = (handle(1), handle(2));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: row, parent: root },
+        style(root, "width", PropertyValue::Integer(i64::from(columns))),
+        style(root, "height", PropertyValue::Integer(i64::from(TALL))),
+        style(root, "background", text("truecolor:101010")),
+        style(row, "flex-direction", text("row")),
+        Mutation::Append { parent: root, child: row },
+    ];
+    if wrapped {
+        mutations.push(style(row, "flex-wrap", text("wrap")));
+    }
+    mutations.extend(build(row));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+    engine
+}
+
+/// Preformatted sans text, one child of `parent`.
+fn sans(node: HostHandle, parent: HostHandle, label: &str, white_space: &str) -> Vec<Mutation> {
+    vec![
+        Mutation::CreateText { handle: node, parent, text: bounded(label) },
+        style(node, "foreground", text("truecolor:ffffff")),
+        style(node, "white-space", text(white_space)),
+    ]
+}
+
+/// A row of sans `parts` under one `white-space`.
+fn spaced(parts: &[&str], columns: u16, white_space: &str) -> Engine {
+    wide(columns, false, |row| {
+        (0..)
+            .zip(parts)
+            .flat_map(|(at, part)| sans(handle(10 + at), row, part, white_space))
+            .collect()
+    })
+}
+
+/// What the showcase's `Rich` lays out: a wrapped row of words, each a row of parts; a part is
+/// sans text or, as `Run::Mono`, a padded code chip.
+fn rich(words: &[&[Run<'_>]], columns: u16, white_space: &str) -> Engine {
+    wide(columns, true, |row| {
+        let mut mutations = Vec::new();
+        let mut next = 10;
+        for word in words {
+            let div = handle(next);
+            next += 1;
+            mutations.push(Mutation::CreateView { handle: div, parent: row });
+            mutations.push(style(div, "flex-direction", text("row")));
+            for part in *word {
+                let node = handle(next);
+                next += 1;
+                mutations.extend(sans(node, div, part.label(), white_space));
+                if matches!(part, Run::Mono(_)) {
+                    mutations.push(style(node, "fontFamily", text("mono")));
+                    for side in ["padding-left", "padding-right"] {
+                        mutations.push(style(node, side, PropertyValue::Integer(1)));
+                    }
+                }
+            }
+        }
+        mutations
+    })
+}
+
+fn wide_frame(engine: &mut Engine, columns: u16) -> CommittedFrame {
+    frame_sized(engine, CELL, (columns, TALL))
+}
+
+/// The pixel columns the glyph ink of cell row `row` covers, across every text surface.
+fn ink_columns(frame: &CommittedFrame, row: u32) -> BTreeSet<i64> {
+    let (top, bottom) = (i64::from(row * CELL.1), i64::from((row + 1) * CELL.1));
+    let mut columns = BTreeSet::new();
+    for placed in frame.graphics().placements() {
+        let Some(surface) =
+            frame.graphics().resources().iter().find(|r| r.resource() == placed.resource())
+        else {
+            continue;
+        };
+        let (left, above) = (i64::from(placed.destination().x), i64::from(placed.destination().y));
+        for x in 0..surface.width() {
+            let inked = (0..surface.height()).any(|y| {
+                let at = usize::try_from(y * surface.width() + x).expect("pixel") * 4 + 3;
+                (top..bottom).contains(&(above + i64::from(y))) && surface.rgba()[at] > 128
+            });
+            if inked {
+                columns.insert(left + i64::from(x));
+            }
+        }
+    }
+    columns
+}
+
+/// That two drawings of one line put their glyphs within a pixel of each other: a space lost,
+/// doubled or moved leaves ink where the other drawing has none.
+fn assert_same_ink(many: &BTreeSet<i64>, one: &BTreeSet<i64>, context: &str) {
+    let apart = |from: &BTreeSet<i64>, to: &BTreeSet<i64>| -> Vec<i64> {
+        from.iter().copied().filter(|x| (x - 1..=x + 1).all(|near| !to.contains(&near))).collect()
+    };
+    assert_eq!(apart(many, one), Vec::<i64>::new(), "{context}: ink the line in one run lacks");
+    assert_eq!(apart(one, many), Vec::<i64>::new(), "{context}: ink the runs lack");
+}
+
+const SPACES: [&str; 2] = ["pre", "normal"];
+
+#[test]
+fn runs_that_end_or_start_in_a_space_draw_the_words_of_the_whole_line() {
+    let lines: [&[&str]; 3] = [
+        &["a ", "hex "],
+        &["The ", "text ", "commits ", "on ", "blur ", "or ", "Enter."],
+        &["Wi ", " ii ", "W", " jj"],
+    ];
+    for parts in lines {
+        let one_line = parts.concat();
+        let mut whole = spaced(&[&one_line], 60, "pre");
+        let whole = ink_columns(&wide_frame(&mut whole, 60), 0);
+        for white_space in SPACES {
+            let mut runs = spaced(parts, 60, white_space);
+            let runs = ink_columns(&wide_frame(&mut runs, 60), 0);
+            assert_same_ink(&runs, &whole, &format!("{parts:?} under {white_space}"));
+        }
+    }
+}
+
+const WORDS: [&str; 19] = [
+    "A ",
+    "text ",
+    "field ",
+    "for ",
+    "a ",
+    "colour: ",
+    "a ",
+    "hex ",
+    "field ",
+    "by ",
+    "default, ",
+    "or ",
+    "a ",
+    "number ",
+    "field ",
+    "for ",
+    "one ",
+    "channel ",
+    "with ",
+];
+
+#[test]
+fn wrapped_lines_of_words_draw_as_the_same_lines_in_one_run_each() {
+    let words: Vec<[Run; 1]> = WORDS.iter().map(|word| [Run::Sans(word)]).collect();
+    let words: Vec<&[Run]> = words.iter().map(<[Run; 1]>::as_slice).collect();
+    for white_space in SPACES {
+        let mut engine = rich(&words, 50, white_space);
+        let all = placements(&mut engine);
+        let frame = wide_frame(&mut engine, 50);
+        // Word `at` is node `11 + 2 * at`: its box is the node before.
+        let mut lines: Vec<Vec<(i32, usize)>> = Vec::new();
+        let mut top = None;
+        for at in 0..WORDS.len() {
+            let id = 11 + 2 * u64::try_from(at).expect("index");
+            let run = all.iter().find(|placement| placement.id == id).expect("word");
+            if top != Some(run.rect.y) {
+                lines.push(Vec::new());
+                top = Some(run.rect.y);
+                assert_eq!(run.text_lead, Some(0), "a wrapped line starts on its cell");
+            }
+            lines.last_mut().expect("a line").push((run.rect.y, at));
+        }
+        assert!(lines.len() > 1, "the words wrap");
+        for (row, line) in lines.iter().enumerate() {
+            let one_line: String = line.iter().map(|(_, at)| WORDS[*at]).collect();
+            let mut whole = spaced(&[&one_line], 50, "pre");
+            let whole = ink_columns(&wide_frame(&mut whole, 50), 0);
+            let many = ink_columns(&frame, u32::try_from(row).expect("row"));
+            assert_same_ink(&many, &whole, &format!("line {row} under {white_space}"));
+        }
+    }
+}
+
+#[test]
+fn a_code_chip_between_words_keeps_one_space_each_side() {
+    let (before, chip, after) =
+        ([Run::Sans("for ")], [Run::Mono("ab"), Run::Sans(" ")], [Run::Sans("a ")]);
+    let mut engine = rich(&[&before, &chip, &after], 40, "pre");
+    let all = placements(&mut engine);
+    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    let (word, code, space, next) = (at(11), at(13), at(14), at(16));
+    assert_eq!(right(&word), i64::from(code.rect.x), "the space ends the word before the chip");
+    assert_eq!(right(&code), i64::from(space.rect.x), "the chip meets the space after it");
+    assert!(space.rect.width >= 1, "the space after the chip has a cell");
+    assert_eq!(right(&space), i64::from(next.rect.x), "the next word follows the space");
+    assert!(
+        i64::from(word.rect.width) >= i64::from(alone("for ")) - 1,
+        "the space before the chip is not trimmed"
+    );
+}
+
+/// The text the cells of a frame's first row hold, in column order.
+fn held_text(frame: &CommittedFrame, columns: u16) -> String {
+    (0..usize::from(columns))
+        .filter(|&column| {
+            !matches!(
+                frame.screen().cell(0, column).expect("cell").role(),
+                CellRole::Continuation { .. }
+            )
+        })
+        .filter_map(|column| frame.screen().text_at(0, column))
+        .collect()
+}
+
+#[test]
+fn a_selection_across_runs_copies_the_source_with_its_single_spaces() {
+    let parts = ["The ", "text ", "commits ", "on ", "blur ", "or ", "Enter."];
+    for white_space in SPACES {
+        let mut engine = spaced(&parts, 60, white_space);
+        let frame = wide_frame(&mut engine, 60);
+        assert_eq!(held_text(&frame, 60).trim_end(), parts.concat(), "under {white_space}");
     }
 }

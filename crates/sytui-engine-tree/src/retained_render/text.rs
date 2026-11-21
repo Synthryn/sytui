@@ -391,17 +391,19 @@ impl<'a> TextRaster<'a> {
                 .is_some_and(|(node, _)| moved || !text_paint(self.state, node).approximate)
     }
 
-    /// What the pixels of this anchor's text depend on besides its source.
+    /// What the pixels of this anchor's text depend on besides its source: its paint, the cells,
+    /// the scale, and where in its box a run of a longer line starts its glyphs.
     pub(super) fn fingerprint(&self, anchor: &NativeTextAnchor) -> String {
         if !self.can_draw(anchor) {
             return String::new();
         }
-        self.resolve(anchor).map_or_else(String::new, |(node, _)| {
+        self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 self.cell,
-                inherited_scale(self.state, node)
+                inherited_scale(self.state, node),
+                placement.text_lead
             )
         })
     }

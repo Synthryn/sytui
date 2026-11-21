@@ -446,7 +446,10 @@ impl Measure<'_> {
             // is measured in layout cells already and only its rows are `size` tall.
             let size = text.size.max(1);
             let scale = if text.measure.is_some() { 1 } else { size };
-            let columns = width.map_or(usize::MAX, |width| width / scale as usize);
+            // A run of a longer line is one unbroken line however narrow its box rounds to.
+            let columns = width
+                .filter(|_| leaf.inline.is_none())
+                .map_or(usize::MAX, |width| width / scale as usize);
             let (width, height) =
                 text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
             let cells = |value: usize, scale: u32| {

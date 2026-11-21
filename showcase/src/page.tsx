@@ -23,7 +23,7 @@ export const ROLE = {
 };
 
 /** Body text: the primary tone, so long prose stays readable. */
-const PROSE = "whitespace-normal text-foreground";
+const PROSE = "text-foreground";
 
 /** Columns of the page content. */
 const WidthContext = createContext(80);
@@ -78,6 +78,9 @@ function Rule({ strong = false }: { strong?: boolean }): ReactElement {
   );
 }
 
+const isCode = (part: string): boolean =>
+  part.length > 1 && part.startsWith("`") && part.endsWith("`");
+
 /**
  * Text whose `backtick` spans read as inline code; words wrap only when a span is present. A word
  * keeps its trailing space in its own run, so consecutive plain words are one line of shaped text
@@ -86,8 +89,6 @@ function Rule({ strong = false }: { strong?: boolean }): ReactElement {
 function Rich({ text, className = PROSE }: { text: string; className?: string }): ReactElement {
   if (!text.includes("`")) return <span className={`whitespace-normal ${className}`}>{text}</span>;
   const words = text.match(/(?:[^\s`]|`[^`]*`)+/gu) ?? [];
-  const isCode = (part: string): boolean =>
-    part.length > 1 && part.startsWith("`") && part.endsWith("`");
   return (
     <div className="flex flex-row flex-wrap">
       {words.map((word, index) => {

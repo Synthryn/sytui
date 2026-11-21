@@ -165,7 +165,10 @@ impl LayoutMapper {
         }
         let text = Self::node_text(retained).filter(|text| !text.is_empty())?;
         let measure = self.text_measure(retained)?;
-        let policy = leaf.text.as_ref().map_or_else(LayoutTextPolicy::default, |text| text.policy);
+        let policy = LayoutTextPolicy {
+            keep_edge_spaces: true,
+            ..leaf.text.as_ref().map_or_else(LayoutTextPolicy::default, |text| text.policy)
+        };
         let advance = crate::single_line_advance(text, &policy, &measure)?;
         let height = match &leaf.text {
             Some(text) => text.size.max(1),

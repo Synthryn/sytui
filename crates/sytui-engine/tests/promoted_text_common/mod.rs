@@ -69,8 +69,17 @@ pub(crate) fn frame(engine: &mut Engine) -> CommittedFrame {
 }
 
 pub(crate) fn frame_at(engine: &mut Engine, cell: (u32, u32)) -> CommittedFrame {
+    frame_sized(engine, cell, (COLUMNS, ROWS))
+}
+
+/// A frame of a `(columns, rows)` screen whose cells are `cell` pixels.
+pub(crate) fn frame_sized(
+    engine: &mut Engine,
+    cell: (u32, u32),
+    (columns, rows): (u16, u16),
+) -> CommittedFrame {
     let layout = engine
-        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+        .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(rows) })
         .expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |width, height| {
@@ -83,7 +92,7 @@ pub(crate) fn frame_at(engine: &mut Engine, cell: (u32, u32)) -> CommittedFrame 
         layout.viewport,
         generation.clone(),
         observed(cell.0, cell.1),
-        observed(u32::from(COLUMNS) * cell.0, u32::from(ROWS) * cell.1),
+        observed(u32::from(columns) * cell.0, u32::from(rows) * cell.1),
     )
     .expect("witness");
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
@@ -91,7 +100,7 @@ pub(crate) fn frame_at(engine: &mut Engine, cell: (u32, u32)) -> CommittedFrame 
         .expect("observed geometry");
     engine
         .commit_frame_with_pixel_geometry_profile(
-            FramePipelineOptions::new(COLUMNS),
+            FramePipelineOptions::new(columns),
             geometry,
             RasterPromotionProfile::conservative(),
         )

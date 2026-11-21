@@ -183,7 +183,7 @@ pub(crate) fn text_frame_for_node(
             .frame(node, text, (width, height), placement.text_lead, profile, None)
             .map(Some);
     }
-    let painted = painted_flow_text(node, text, width, None)?;
+    let painted = painted_flow_text(node, text, (width, false), None)?;
     let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
@@ -232,7 +232,7 @@ impl ProportionalShape<'_> {
         let measure = self.proportional.measure(&self.style);
         // A run of a longer line shows up to a cell past its box, which its text must not clip at.
         let flow_width = if lead.is_some() { width + 1 } else { width };
-        let painted = painted_flow_text(node, text, flow_width, Some(&measure))?;
+        let painted = painted_flow_text(node, text, (flow_width, lead.is_some()), Some(&measure))?;
         let shown = painted.as_deref().unwrap_or(text);
         let run = text_run_for_node(node, shown)?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
@@ -285,7 +285,7 @@ impl ProportionalShape<'_> {
 fn painted_flow_text(
     node: &crate::node::RetainedNode,
     text: &str,
-    width: usize,
+    (width, keep_edge_spaces): (usize, bool),
     proportional: Option<&crate::TextMeasure>,
 ) -> Result<Option<String>, FramePipelineError> {
     if has_source_text(node)
@@ -294,9 +294,10 @@ fn painted_flow_text(
     {
         return Ok(None);
     }
-    let policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
+    let mut policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
     })?;
+    policy.keep_edge_spaces = keep_edge_spaces;
     let ascii = matches!(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
