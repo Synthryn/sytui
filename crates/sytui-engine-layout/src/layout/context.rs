@@ -14,10 +14,11 @@ use super::limits::LayoutError;
 use super::limits::LayoutLimits;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
-    LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverlay,
-    LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
-    LayoutViewport, MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
+    LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutPlacement,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutViewport, MAX_FLEX_WEIGHT,
+    MAX_PERCENT_BASIS_POINTS,
 };
+use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
 use super::types::{NodeBox, SolveWork};

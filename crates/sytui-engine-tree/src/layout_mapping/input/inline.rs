@@ -81,8 +81,8 @@ fn leaf_slot(item: &mut Rc<LayoutNode>) -> &mut Option<LayoutInline> {
 }
 
 impl LayoutMapper {
-    /// Size the runs of `node`'s row that make one line, and clear what an earlier mapping left
-    /// on runs that no longer do.
+    /// Size the runs of `node`'s row that make one line; a run outside such a line carries no
+    /// join data.
     pub(super) fn join_inline_runs(
         &self,
         state: &EngineState,

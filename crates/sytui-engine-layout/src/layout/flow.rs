@@ -239,7 +239,7 @@ pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
     ranges: &IdMap<u64, (usize, usize)>,
-    overlays: &[super::model::LayoutOverlay],
+    overlays: &[super::overlay_model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {
         return Ok(Vec::new());

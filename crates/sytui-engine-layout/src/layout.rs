@@ -16,6 +16,7 @@ mod limits;
 mod measurement;
 mod model;
 mod overlay;
+mod overlay_model;
 mod paths;
 mod pixel_dimensions;
 mod reuse;
@@ -34,12 +35,12 @@ pub use limits::{
 pub use measurement::IntrinsicMeasurementCache;
 pub use model::{
     LayoutAlign, LayoutAxis, LayoutCondition, LayoutInset, LayoutInsets, LayoutJustify,
-    LayoutLength, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutOverlayGeometry,
-    LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
-    LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutViewport,
-    LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutLength, LayoutNode, LayoutOverflow, LayoutPlacement, LayoutPosition,
+    LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
+    LayoutScrollIntent, LayoutSize, LayoutViewport, LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH,
+    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
+pub use overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 pub use pixel_dimensions::PixelDimensions;
 pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{

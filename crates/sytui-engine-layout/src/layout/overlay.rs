@@ -6,9 +6,10 @@ use super::context::SolveContext;
 use super::helpers::{clip_for_axes, intersect, is_visible, overflow_axes, scrollbar_gutters};
 use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement, LayoutRect, LayoutResult,
-    LayoutScroll, LayoutScrollAxes, LayoutSize,
+    LayoutNode, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutScrollAxes,
+    LayoutSize,
 };
+use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::types::{NodeBox, NodePlacement};
 
 struct RetainedOwner<'node> {
