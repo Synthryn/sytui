@@ -344,8 +344,11 @@ export function decodeRgbaUploads(bytes) {
     }
     // An edit overwrites its rectangle of the image's pixels (X=1).
     const image = uploads.get(keys.i);
+    if (image === undefined) {
+      return;
+    }
     const [left, top, width, height] = [keys.x, keys.y, keys.s, keys.v].map(Number);
-    for (let row = 0; image !== undefined && row < height; row += 1) {
+    for (let row = 0; row < height; row += 1) {
       rgba.copy(
         image.rgba,
         ((top + row) * image.width + left) * 4,

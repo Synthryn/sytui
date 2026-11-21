@@ -179,9 +179,9 @@ void test("decoded uploads carry the edits that followed them", () => {
     apc("a=f,q=2,f=32,t=d,s=2,v=1,i=7,x=1,y=2,r=1,X=1,o=z", deflateSync(patch).toString("base64"));
   const { rgba } = decodeRgbaUploads(stream).get("7");
   const lit = [];
-  for (let at = 0; at < rgba.length; at += 4) {
-    if (rgba[at] === 255) {
-      lit.push([(at / 4) % 4, Math.floor(at / 16)]);
+  for (let offset = 0; offset < rgba.length; offset += 4) {
+    if (rgba[offset] === 255) {
+      lit.push([(offset / 4) % 4, Math.floor(offset / 16)]);
     }
   }
   assert.deepEqual(lit, [

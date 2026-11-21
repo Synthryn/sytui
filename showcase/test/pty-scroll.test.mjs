@@ -87,7 +87,7 @@ void test(
         return replayGraphics(app.output.slice(0, cut < 0 ? 0 : cut + end.length), size)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
           .map(({ row, col, c, r }) => `${row},${col},${c}x${r}`)
-          .sort()
+          .toSorted()
           .join("\n");
       };
       // The spinner on this page keeps the output from ever going quiet.
