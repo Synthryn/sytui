@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   brokenLinks,
+  markdownUrl,
   navPages,
   rewriteLinks,
   siteMap,
@@ -97,4 +98,26 @@ void test("llms.txt lists every nav page once and every link resolves in the bui
   assert.equal(new Set(links).size, links.length);
   assert.equal(links.length, nav.length + 1);
   assert.ok(links.includes("skills/sytui/SKILL.md"));
+  rmSync(site, { recursive: true, force: true });
+});
+
+void test("relative links inside every Markdown copy resolve in the built site", async () => {
+  const toml = readFileSync(new URL("../../zensical.toml", import.meta.url), "utf8");
+  const site = mkdtempSync(join(tmpdir(), "llms-"));
+  const pages = await stagePages();
+  writeAgentFiles(site, toml, pages);
+  let checked = 0;
+  for (const path of Object.keys(pages)) {
+    const copy = markdownUrl(path);
+    const text = readFileSync(join(site, copy), "utf8");
+    for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
+      if (/^([a-z]+:|\/|#)/u.test(target)) continue;
+      const file = target.split("#")[0];
+      if (!file.endsWith(".md")) continue;
+      checked += 1;
+      assert.ok(existsSync(join(site, dirname(copy), file)), `${copy} links to missing ${target}`);
+    }
+  }
+  assert.ok(checked > 10, "the copies carry relative page links");
+  rmSync(site, { recursive: true, force: true });
 });

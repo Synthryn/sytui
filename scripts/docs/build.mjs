@@ -156,13 +156,30 @@ export function llmsTxt(toml, pages) {
   ].join("\n")}`;
 }
 
+/**
+ * A page's Markdown with its relative links re-aimed from the copy's location: `x.md` is copied to
+ * `x/index.md`, one directory deeper, and a link to another page points at that page's copy.
+ */
+export function copyLinks(path, markdown) {
+  const from = posix.dirname(path);
+  const to = posix.dirname(markdownUrl(path));
+  return markdown.replace(/\]\(([^)\s]+)\)/gu, (whole, target) => {
+    if (/^([a-z]+:|\/|#)/u.test(target)) return whole;
+    const [file, anchor] = target.split("#", 2);
+    const resolved = posix.normalize(posix.join(from, file));
+    const aimed = resolved.endsWith(".md") ? markdownUrl(resolved) : resolved;
+    const relative = posix.relative(to, aimed) || posix.basename(aimed);
+    return `](${relative}${anchor === undefined ? "" : `#${anchor}`})`;
+  });
+}
+
 /** Writes llms.txt, the skill and a Markdown copy of every page next to its HTML into a built site. */
 export function writeAgentFiles(siteDir, toml, pages) {
   const put = (path, text) => {
     mkdirSync(dirname(join(siteDir, path)), { recursive: true });
     writeFileSync(join(siteDir, path), text);
   };
-  for (const [path, text] of Object.entries(pages)) put(markdownUrl(path), text);
+  for (const [path, text] of Object.entries(pages)) put(markdownUrl(path), copyLinks(path, text));
   put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
   put("llms.txt", llmsTxt(toml, pages));
 }

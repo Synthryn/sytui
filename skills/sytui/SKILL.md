@@ -74,7 +74,7 @@ Import everything for application code from `sytui` (and `sytui/testing` in test
 
 ### Control sizes
 
-Vertical padding comes in whole rows. `Button`, text fields, selects and pickers take `size`: `"lg"` (the default, three rows) or `"sm"` (one row). Buttons inside another control default to `"sm"`. (The docs define only these two sizes; there is no `md`.)
+Vertical padding comes in whole rows. `Button`, text fields, selects and pickers take `size`: `"sm"` (one row), `"md"` (the default, three rows) or `"lg"` (five rows). Keep controls that sit in one row at the same size so they share a height. Buttons inside another control default to `"sm"`.
 
 ## Test
 
