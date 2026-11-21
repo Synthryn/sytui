@@ -624,9 +624,10 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
 
   const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
-  const sanitizerEnd = workflow.indexOf("\n  native-artifacts:\n", sanitizerStart);
   assert.notEqual(sanitizerStart, -1);
-  assert.notEqual(sanitizerEnd, -1);
+  // The job ends at the next job header, whichever job follows it in the file.
+  const nextJob = /\n {2}[a-z][a-z0-9-]*:\n/u.exec(workflow.slice(sanitizerStart + 1));
+  const sanitizerEnd = nextJob === null ? workflow.length : sanitizerStart + 1 + nextJob.index;
   const sanitizerJob = workflow.slice(sanitizerStart, sanitizerEnd);
   const nightly = sanitizerJob.match(/rustc \+(nightly-\d{4}-\d{2}-\d{2}) --version/u)?.[1];
   assert.ok(nightly);
