@@ -26,6 +26,11 @@ impl TextFrame {
     /// the first 0 and the last `text.len()`). `None`, or positions that run backwards (a
     /// reordered line), keep the row's cells as they were.
     ///
+    /// `lead` is `Some` for one run of a longer line laid out as one: its rows start that many
+    /// cells from the left edge (negative: before it) and may run past the right edge by what
+    /// the line's rounding left over instead of being scaled down to fit, so graphemes seat at
+    /// the cells the whole line puts them on.
+    ///
     /// A grapheme owns the cells from where its start rounds to up to where the next one's does;
     /// graphemes that start in the same cell share one span, so every cell of a row belongs to
     /// exactly one span. A row wider than
@@ -40,6 +45,7 @@ impl TextFrame {
         columns: usize,
         row_scale: usize,
         alignment: TextAlign,
+        lead: Option<f32>,
         positions: Positions<'_>,
     ) -> Result<Self, TextRunError> {
         let row_scale = row_scale.max(1);
@@ -53,7 +59,7 @@ impl TextFrame {
         let mut cursor = self.cursor;
         for (row, row_spans) in by_row.iter_mut().enumerate() {
             row_spans.sort_by_key(|span| span.column);
-            let placed = Row::new(row_spans, columns, positions);
+            let placed = Row::new(row_spans, columns, lead, positions);
             let offset = placed
                 .as_ref()
                 .map_or(0, |placed| alignment_offset(alignment, columns, placed.total));
@@ -105,7 +111,12 @@ struct Row {
 }
 
 impl Row {
-    fn new(spans: &[&CellSpan], columns: usize, positions: Positions<'_>) -> Option<Self> {
+    fn new(
+        spans: &[&CellSpan],
+        columns: usize,
+        lead: Option<f32>,
+        positions: Positions<'_>,
+    ) -> Option<Self> {
         if spans.is_empty() {
             return None;
         }
@@ -123,13 +134,17 @@ impl Row {
         }
         let end = positions.last().copied().unwrap_or(0.0);
         let columns_f = f32::saturating_from(columns);
-        let scale = if end > columns_f { columns_f / end } else { 1.0 };
+        let (shift, scale) = match lead {
+            Some(lead) => (lead, 1.0),
+            None if end > columns_f => (0.0, columns_f / end),
+            None => (0.0, 1.0),
+        };
         for position in &mut positions {
-            *position *= scale;
+            *position = *position * scale + shift;
         }
+        let end = end * scale + shift;
         // A hair of slack keeps an exact multiple of a cell from rounding up a whole cell.
-        let mut total =
-            usize::saturating_from(f64::from(end * scale - 1e-3).ceil().max(1.0)).min(columns);
+        let mut total = usize::saturating_from(f64::from(end - 1e-3).ceil().max(1.0)).min(columns);
         let mut groups: Vec<(usize, Range<usize>)> = Vec::new();
         for (index, span) in spans.iter().enumerate() {
             let cell = rounded(positions[index]).min(total - 1);

@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use sytui_engine_core::SaturatingFrom;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
@@ -178,7 +179,9 @@ pub(crate) fn text_frame_for_node(
             proportional,
             style: LineStyle::new(request, glyph_scale(&node.styles)),
         };
-        return shape.frame(node, text, (width, height), profile, None).map(Some);
+        return shape
+            .frame(node, text, (width, height), placement.text_lead, profile, None)
+            .map(Some);
     }
     let painted = painted_flow_text(node, text, width, None)?;
     let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
@@ -222,11 +225,14 @@ impl ProportionalShape<'_> {
         node: &crate::node::RetainedNode,
         text: &str,
         (width, height): (usize, usize),
+        lead: Option<i32>,
         profile: UnicodeProfile,
         row_limit: Option<usize>,
     ) -> Result<TextFrame, FramePipelineError> {
         let measure = self.proportional.measure(&self.style);
-        let painted = painted_flow_text(node, text, width, Some(&measure))?;
+        // A run of a longer line shows up to a cell past its box, which its text must not clip at.
+        let flow_width = if lead.is_some() { width + 1 } else { width };
+        let painted = painted_flow_text(node, text, flow_width, Some(&measure))?;
         let shown = painted.as_deref().unwrap_or(text);
         let run = text_run_for_node(node, shown)?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
@@ -260,7 +266,8 @@ impl ProportionalShape<'_> {
             }
         };
         let rows_per_line = usize::try_from(display_size(&node.styles)).unwrap_or(1);
-        Ok(unit.proportional(width, rows_per_line, alignment, &mut |row, offsets| {
+        let lead = lead.map(|lead| f32::saturating_from(lead) / 64.0);
+        Ok(unit.proportional(width, rows_per_line, alignment, lead, &mut |row, offsets| {
             self.proportional.boundary_cells(row, offsets, &self.style)
         })?)
     }
@@ -334,7 +341,7 @@ fn overlay_text_frame(
     } else {
         let frame = if let Some(shape) = &shape {
             let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
-            shape.frame(node, text, (plan.width, height), profile, Some(plan.max_rows))?
+            shape.frame(node, text, (plan.width, height), None, profile, Some(plan.max_rows))?
         } else {
             let run = text_run_for_node(node, text)?;
             let buffer = TextRunBuffer::new(&[run], profile)?;

@@ -4,8 +4,8 @@ use super::helpers::{
     fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
 };
 use super::style::{
-    LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutMargin,
-    LayoutPercentBounds, LayoutText,
+    LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutInline,
+    LayoutMargin, LayoutPercentBounds, LayoutText,
 };
 use sytui_protocol::MAX_NESTING_DEPTH;
 
@@ -403,6 +403,8 @@ pub struct LayoutNode {
     pub justify_self: Option<LayoutAlign>,
     /// Text whose measured height depends on the available width.
     pub text: Option<LayoutText>,
+    /// This text's place in a line of consecutive runs laid out as one.
+    pub inline: Option<LayoutInline>,
     /// Inner content insets.
     pub padding: LayoutInsets,
     /// Border insets included in the content-box calculation.
@@ -515,6 +517,7 @@ impl LayoutNode {
             justify_items: LayoutAlign::default(),
             justify_self: None,
             text: None,
+            inline: None,
             padding: LayoutInsets::default(),
             border: LayoutInsets::default(),
             gap: 0,
@@ -728,6 +731,9 @@ pub struct LayoutPlacement {
     pub is_overlay: bool,
     /// Display-only cell fallback root; descendants inherit its input exclusion.
     pub cell_fallback: bool,
+    /// For a run of a line laid out as one, where its text starts from its box's left edge, in
+    /// 64ths of a cell (negative: before it); `None` for any other text.
+    pub text_lead: Option<i32>,
     /// Overlay paint ordering value, or zero for retained nodes.
     pub z_index: i32,
     /// Stable traversal order in the result.
@@ -790,6 +796,7 @@ impl LayoutResult {
             fingerprint_bool(&mut hash, placement.visible);
             fingerprint_bool(&mut hash, placement.is_overlay);
             fingerprint_bool(&mut hash, placement.cell_fallback);
+            fingerprint_i32(&mut hash, placement.text_lead.unwrap_or(i32::MIN));
             fingerprint_i32(&mut hash, placement.z_index);
             fingerprint_u64(&mut hash, u64::try_from(placement.source_order).unwrap_or(u64::MAX));
         }

@@ -297,8 +297,23 @@ impl NodePaint<'_> {
         let resource =
             PaintResourceRef::native_text(node.handle.node().get(), node.handle.generation().get())
                 .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        // The ink of a run of a longer line may reach a cell past its box on either side; the
+        // cell paint list counts cells, not pixels, and draws no ink.
+        let overhang = if record.pixel {
+            super::super::text::run_overhang(state, node, &record.placement, self.cell.0)
+        } else {
+            0
+        };
+        let reach = PaintRect::new(
+            content_bounds.x.saturating_sub(overhang),
+            content_bounds.y,
+            content_bounds
+                .width
+                .saturating_add(u32::try_from(overhang).unwrap_or(0).saturating_mul(2)),
+            content_bounds.height,
+        );
         let mut anchor =
-            PaintNode::native_text_with_source(resource, content_bounds, source.as_ref().clone())
+            PaintNode::native_text_with_source(resource, reach, source.as_ref().clone())
                 .with_native_text_policy(record.style.text())
                 .with_stacking(content);
         // Every sans text is drawn as pixels on the pixel route.

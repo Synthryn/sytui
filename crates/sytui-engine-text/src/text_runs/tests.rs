@@ -482,7 +482,7 @@ fn proportional_rows_give_each_grapheme_the_cells_between_its_rounded_edges() {
     // "iiii" is 1.6 cells: two cells, two letters each. "WiW" is 4.4 cells: the letters that
     // start in the same cell share it, and the last one takes the cells to the row's end.
     let frame = unit_frame("iiii\nWiW", 16, TextLayoutOptions::default());
-    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, None, &mut shaped());
     let frame = frame.expect("proportional");
     assert_eq!(
         seated(&frame),
@@ -502,7 +502,7 @@ fn proportional_rows_give_each_grapheme_the_cells_between_its_rounded_edges() {
 #[test]
 fn proportional_rows_align_by_the_cells_they_cover_and_stretch_to_taller_rows() {
     let frame = unit_frame("WW\nab", 16, TextLayoutOptions::default());
-    let end = frame.proportional(10, 2, super::TextAlign::End, &mut shaped());
+    let end = frame.proportional(10, 2, super::TextAlign::End, None, &mut shaped());
     let end = end.expect("proportional");
     // "WW" covers four cells, "ab" two; each row is two cells tall.
     assert_eq!(end.rows(), 4);
@@ -515,7 +515,7 @@ fn proportional_rows_align_by_the_cells_they_cover_and_stretch_to_taller_rows() 
             (2, 9, 1, "b".to_owned()),
         ]
     );
-    let centre = frame.proportional(10, 1, super::TextAlign::Center, &mut shaped());
+    let centre = frame.proportional(10, 1, super::TextAlign::Center, None, &mut shaped());
     assert_eq!(centre.expect("proportional").spans()[0].column(), 3);
 }
 
@@ -523,7 +523,7 @@ fn proportional_rows_align_by_the_cells_they_cover_and_stretch_to_taller_rows() 
 fn a_proportional_row_wider_than_its_box_is_scaled_down_to_fit_it() {
     // Six cells of capitals in a three cell box: every position halves.
     let frame = unit_frame("WWW", 16, TextLayoutOptions::default());
-    let frame = frame.proportional(3, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.proportional(3, 1, super::TextAlign::Start, None, &mut shaped());
     let frame = frame.expect("proportional");
     assert_eq!(
         seated(&frame),
@@ -532,13 +532,44 @@ fn a_proportional_row_wider_than_its_box_is_scaled_down_to_fit_it() {
 }
 
 #[test]
+fn a_run_of_a_longer_line_seats_its_graphemes_where_the_whole_line_puts_them() {
+    // "WiW" is 4.4 cells, in the box of the run it belongs to. Starting 0.6 cells in, its
+    // letters begin at 0.6, 2.6 and 3.0: the last two share a cell.
+    let frame = unit_frame("WiW", 16, TextLayoutOptions::default());
+    let later = frame.proportional(5, 1, super::TextAlign::Start, Some(0.6), &mut shaped());
+    assert_eq!(
+        seated(&later.expect("proportional")),
+        [(0, 0, 3, "W".to_owned()), (0, 3, 2, "iW".to_owned())]
+    );
+    // Starting 0.4 cells before the box, at -0.4, 1.6 and 2.0.
+    let before = frame.proportional(4, 1, super::TextAlign::Start, Some(-0.4), &mut shaped());
+    assert_eq!(
+        seated(&before.expect("proportional")),
+        [(0, 0, 2, "W".to_owned()), (0, 2, 2, "iW".to_owned())]
+    );
+}
+
+#[test]
+fn a_run_of_a_longer_line_is_not_scaled_down_where_it_runs_past_its_box() {
+    // Rounding left its box a cell short of 4.9: the letters keep their places and the cells
+    // past the box go to the last one, instead of every position shrinking.
+    let frame = unit_frame("WiW", 16, TextLayoutOptions::default());
+    let run = frame.proportional(4, 1, super::TextAlign::Start, Some(0.5), &mut shaped());
+    assert_eq!(
+        seated(&run.expect("proportional")),
+        [(0, 0, 3, "W".to_owned()), (0, 3, 1, "iW".to_owned())]
+    );
+}
+
+#[test]
 fn a_row_the_shaper_cannot_place_keeps_its_cells() {
     let frame = unit_frame("abc", 16, TextLayoutOptions::default());
-    let none = frame.proportional(8, 1, super::TextAlign::Start, &mut |_, _| None);
+    let none = frame.proportional(8, 1, super::TextAlign::Start, None, &mut |_, _| None);
     assert_eq!(seated(&none.expect("proportional")), seated(&frame));
     // Positions that run backwards (a reordered line) are no better.
-    let backwards = frame
-        .proportional(8, 1, super::TextAlign::Start, &mut |_, _| Some(vec![3.0, 2.0, 1.0, 0.0]));
+    let backwards = frame.proportional(8, 1, super::TextAlign::Start, None, &mut |_, _| {
+        Some(vec![3.0, 2.0, 1.0, 0.0])
+    });
     assert_eq!(seated(&backwards.expect("proportional")), seated(&frame));
 }
 
@@ -551,7 +582,7 @@ fn the_cursor_follows_the_shaped_position_of_its_boundary() {
             ..TextLayoutOptions::default()
         };
         let frame = unit_frame("WiW", 16, options);
-        let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+        let frame = frame.proportional(8, 1, super::TextAlign::Start, None, &mut shaped());
         let cursor = frame.expect("proportional").cursor().expect("cursor");
         assert_eq!((cursor.row(), cursor.column()), (0, column), "offset {offset}");
     }
@@ -562,7 +593,7 @@ fn styles_do_not_merge_into_one_proportional_span() {
     let buffer = TextRunBuffer::new(&[run("ii", 1), run("ii", 2)], default_unicode_profile())
         .expect("buffer");
     let frame = buffer.layout(8, TextLayoutOptions::default()).expect("layout");
-    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, None, &mut shaped());
     let frame = frame.expect("proportional");
     assert_eq!(seated(&frame), [(0, 0, 1, "ii".to_owned()), (0, 1, 1, "ii".to_owned())]);
     assert_eq!(frame.spans()[0].style(), TextStyle::new(1));
@@ -577,7 +608,7 @@ fn a_press_and_a_selection_land_on_the_cells_the_shaped_glyphs_cover() {
         ..TextLayoutOptions::default()
     };
     let frame = unit_frame("WiW", 16, options);
-    let frame = frame.proportional(8, 1, super::TextAlign::Start, &mut shaped());
+    let frame = frame.proportional(8, 1, super::TextAlign::Start, None, &mut shaped());
     let cells = frame.expect("proportional").cells().to_vec();
 
     // A press on any cell of a glyph resolves to that glyph's head cell and its text.

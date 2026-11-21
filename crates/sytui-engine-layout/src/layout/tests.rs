@@ -337,3 +337,56 @@ fn truncation_and_clamping_cut_by_shaped_width() {
     let clamp = LayoutTextPolicy { line_clamp: Some(1), ..wrapping() };
     assert_eq!(paint_text("WW WW WW", &clamp, 6, false, Some(&measure)), "WW\u{2026}");
 }
+
+/// A row of single-row leaves, run `index` being node `2 + index`: each is given its cells and the
+/// advance (in 64ths of a cell) before it in its line, all of one group.
+fn inline_row(width: u32, wrap: bool, runs: &[(u32, u32)]) -> LayoutResult {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(width);
+    root.height = LayoutLength::fixed(4);
+    root.direction = LayoutAxis::Row;
+    root.wrap = wrap;
+    root.align = LayoutAlign::Start;
+    root.align_content = LayoutAlign::Start;
+    for (index, (columns, before)) in runs.iter().enumerate() {
+        let mut run = LayoutNode::new(2 + u64::try_from(index).expect("index"));
+        run.intrinsic = Some(LayoutSize { width: columns + 1, height: 1 });
+        run.inline = Some(LayoutInline {
+            group: 2,
+            before: *before,
+            advance: 64 * columns,
+            columns: *columns,
+            height: 1,
+        });
+        root.push_child(run);
+    }
+    LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root))
+        .expect("layout")
+}
+
+fn lead_of(result: &LayoutResult, id: u64) -> Option<i32> {
+    result.placements.iter().find(|placement| placement.id == id).expect("run").text_lead
+}
+
+#[test]
+fn a_run_of_a_line_starts_at_its_exact_offset_from_its_box() {
+    // Exact starts 0, 2.3 and 2.7 cells sit on boxes of 2, 1 and 4 cells: the leads are what the
+    // boxes' rounding left over.
+    let result = inline_row(20, false, &[(2, 0), (1, 147), (4, 173)]);
+    assert_eq!(
+        [lead_of(&result, 2), lead_of(&result, 3), lead_of(&result, 4)],
+        [Some(0), Some(19), Some(-19)]
+    );
+    let widths: Vec<u32> = result.placements.iter().skip(1).map(|run| run.rect.width).collect();
+    assert_eq!(widths, [2, 1, 4], "the cells a line gives its runs are not their own advance");
+}
+
+#[test]
+fn a_wrapped_line_starts_its_first_run_on_a_cell() {
+    // The second run starts 3.4 cells into the text, but wraps onto a line of its own.
+    let result = inline_row(5, true, &[(3, 0), (3, 218), (1, 450)]);
+    assert_eq!(lead_of(&result, 2), Some(0));
+    assert_eq!(lead_of(&result, 3), Some(0), "a run that opens a line is on a cell");
+    assert_eq!(lead_of(&result, 4), Some(450 - 218 - 3 * 64), "later runs follow it");
+}

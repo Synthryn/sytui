@@ -29,7 +29,8 @@ use super::model::{
     LayoutPosition, LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::style::{
-    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutText,
+    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack,
+    LayoutInline, LayoutText,
 };
 use super::text_flow;
 
@@ -50,6 +51,7 @@ struct Leaf {
     intrinsic: Option<LayoutSize>,
     baseline: Option<u32>,
     text: Option<LayoutText>,
+    inline: Option<LayoutInline>,
 }
 
 #[derive(Clone, Debug)]
@@ -401,6 +403,11 @@ fn shape_code(leaf: &Leaf) -> u64 {
         mix(u64::from(text.size));
         mix(text.measure.as_ref().map_or(0, |measure| measure.0.key()));
     }
+    if let Some(inline) = leaf.inline {
+        mix(3);
+        mix(u64::from(inline.columns));
+        mix(u64::from(inline.height));
+    }
     hash
 }
 
@@ -448,6 +455,12 @@ impl Measure<'_> {
             LayoutSize { width: cells(width, scale), height: cells(height, size) }
         } else {
             leaf.intrinsic.unwrap_or_default()
+        };
+        let size = match leaf.inline {
+            Some(inline) if size.height == inline.height => {
+                LayoutSize { width: inline.columns, ..size }
+            }
+            _ => size,
         };
         self.cache.insert(&key, size, 1);
         size
@@ -601,6 +614,7 @@ impl LayoutTree {
             intrinsic: node.intrinsic,
             baseline: node.baseline,
             text: node.text.clone(),
+            inline: node.inline,
         });
         let epoch = self.epoch;
         if let Some(entry) =

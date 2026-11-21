@@ -78,30 +78,44 @@ function Rule({ strong = false }: { strong?: boolean }): ReactElement {
   );
 }
 
-/** Text whose `backtick` spans read as inline code; words wrap only when a span is present. */
+/**
+ * Text whose `backtick` spans read as inline code; words wrap only when a span is present. A word
+ * keeps its trailing space in its own run, so consecutive plain words are one line of shaped text
+ * instead of boxes with a cell between them.
+ */
 function Rich({ text, className = PROSE }: { text: string; className?: string }): ReactElement {
   if (!text.includes("`")) return <span className={`whitespace-normal ${className}`}>{text}</span>;
   const words = text.match(/(?:[^\s`]|`[^`]*`)+/gu) ?? [];
+  const isCode = (part: string): boolean =>
+    part.length > 1 && part.startsWith("`") && part.endsWith("`");
   return (
-    <div className="flex flex-row flex-wrap gap-x-1">
-      {words.map((word, index) => (
-        <div key={index} className="flex flex-row">
-          {word.split(/(`[^`]*`)/u).map((part, at) =>
-            part === "" ? null : part.length > 1 && part.startsWith("`") && part.endsWith("`") ? (
-              <span
-                key={at}
-                className="font-mono whitespace-pre bg-secondary text-secondary-foreground rounded-md px-1"
-              >
-                {part.slice(1, -1)}
-              </span>
-            ) : (
-              <span key={at} className={`whitespace-pre ${className}`}>
-                {part}
-              </span>
-            ),
-          )}
-        </div>
-      ))}
+    <div className="flex flex-row flex-wrap">
+      {words.map((word, index) => {
+        const parts = word.split(/(`[^`]*`)/u).filter((part) => part !== "");
+        const last = parts.at(-1) ?? "";
+        if (index < words.length - 1) {
+          if (isCode(last)) parts.push(" ");
+          else parts[parts.length - 1] = `${last} `;
+        }
+        return (
+          <div key={index} className="flex flex-row">
+            {parts.map((part, at) =>
+              isCode(part) ? (
+                <span
+                  key={at}
+                  className="font-mono whitespace-pre bg-secondary text-secondary-foreground rounded-md px-1"
+                >
+                  {part.slice(1, -1)}
+                </span>
+              ) : (
+                <span key={at} className={`whitespace-pre ${className}`}>
+                  {part}
+                </span>
+              ),
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

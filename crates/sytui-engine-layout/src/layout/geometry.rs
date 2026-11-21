@@ -1,6 +1,6 @@
 //! Rectangle helpers and scroll bounds for the layout solver.
 
-use super::context::SolveContext;
+use super::context::{InlineLine, SolveContext};
 use super::helpers::{
     clip_for_axes, intersect, is_visible, overflow_axes, scroll_axes, scrollbar_gutters,
 };
@@ -53,6 +53,24 @@ impl SolveContext<'_, '_> {
         Ok(NodeGeometry { rect, content_rect, clipped_rect, content })
     }
 
+    /// Where `node`'s text starts from its box's left edge, in 64ths of a cell: the exact offset of
+    /// its run in the line its group is on, less the cells its box sits from the line's first run.
+    fn inline_lead(&mut self, node: &LayoutNode, rect: LayoutRect) -> Option<i32> {
+        let inline = node.inline.filter(|inline| rect.width == inline.columns)?;
+        let (top, left) = (i64::from(rect.y), i64::from(rect.x));
+        let line = self
+            .inline_lines
+            .entry(inline.group)
+            .and_modify(|line| {
+                if line.top != top {
+                    *line = InlineLine { top, left, before: inline.before };
+                }
+            })
+            .or_insert(InlineLine { top, left, before: inline.before });
+        let exact = i64::from(inline.before) - i64::from(line.before);
+        i32::try_from(exact - (left - line.left) * 64).ok()
+    }
+
     pub(crate) fn place_node(
         &mut self,
         node: &LayoutNode,
@@ -66,6 +84,7 @@ impl SolveContext<'_, '_> {
         self.containing_blocks.insert(node.id, containing_block);
         let geometry = Self::node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
+        let text_lead = self.inline_lead(node, geometry.rect);
         let placement_index = source_order;
         self.placements.push(LayoutPlacement {
             id: node.id,
@@ -81,6 +100,7 @@ impl SolveContext<'_, '_> {
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             cell_fallback: node.cell_fallback,
+            text_lead,
             z_index: 0,
             source_order,
         });

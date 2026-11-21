@@ -318,6 +318,25 @@ impl std::hash::Hash for TextMeasure {
     }
 }
 
+/// A proportional text leaf's place in a line of consecutive runs laid out as one: the runs are
+/// cells wide by cumulative rounding, and each is drawn at its exact shaped offset.
+///
+/// A run's box ends where the line so far rounds to; its glyphs start where the line so far
+/// ends exactly, so no gap or overlap accumulates from rounding each run up to whole cells.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct LayoutInline {
+    /// The first run of the line; every run of one line shares it.
+    pub group: u64,
+    /// Exact advance of the runs before this one, in 64ths of a cell.
+    pub before: u32,
+    /// Exact advance of this run, in 64ths of a cell.
+    pub advance: u32,
+    /// Cells this run's single row reserves.
+    pub columns: u32,
+    /// Cells tall that single row is; a taller measure means the run wrapped and is laid out alone.
+    pub height: u32,
+}
+
 /// Text content whose height depends on the available width.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct LayoutText {

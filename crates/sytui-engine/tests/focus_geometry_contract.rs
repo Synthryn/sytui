@@ -27,6 +27,7 @@ fn placement(
         visible: true,
         is_overlay: false,
         cell_fallback: false,
+        text_lead: None,
         z_index: 0,
         source_order: usize::try_from(id).unwrap_or(usize::MAX),
     }

@@ -5,6 +5,11 @@ use super::model::LayoutNode;
 use super::paths::node_at_path;
 use super::types::{NodeBox, NodePlacement};
 
+/// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
+fn holds_inline_run(node: &LayoutNode) -> bool {
+    node.inline.is_some() || matches!(node.children.as_slice(), [only] if holds_inline_run(only))
+}
+
 impl SolveContext<'_, '_> {
     pub(crate) fn place_or_reuse(
         &mut self,
@@ -25,6 +30,10 @@ impl SolveContext<'_, '_> {
         placement: NodePlacement,
     ) -> Result<bool, LayoutError> {
         if !self.allow_reuse {
+            return Ok(false);
+        }
+        // A run's lead depends on its siblings, which this subtree's fingerprint does not cover.
+        if holds_inline_run(node) {
             return Ok(false);
         }
         let Some(previous) = self.previous else {

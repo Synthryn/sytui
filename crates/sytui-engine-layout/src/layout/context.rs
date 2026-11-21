@@ -38,6 +38,7 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_layout_align(hash, node.justify_items);
     fingerprint_option_layout_align(hash, node.justify_self);
     fingerprint_hashed(hash, &node.text);
+    fingerprint_hashed(hash, &node.inline);
 }
 
 /// Per-node maps a solve fills for every node; retained so a steady-state solve reuses their
@@ -89,6 +90,14 @@ pub(crate) struct ReuseInputs<'previous> {
     pub(crate) allow_reuse: bool,
 }
 
+/// Where the line a group of inline runs is on began: the first run's box and exact offset.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct InlineLine {
+    pub(crate) top: i64,
+    pub(crate) left: i64,
+    pub(crate) before: u32,
+}
+
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
     pub(crate) viewport: LayoutViewport,
@@ -109,6 +118,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
+    /// The line each inline run group is currently on, while its runs are placed.
+    pub(crate) inline_lines: std::collections::BTreeMap<u64, InlineLine>,
     pub(crate) work: SolveWork,
 }
 
@@ -163,6 +174,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             placements: Vec::with_capacity(
                 reuse.previous.map_or(0, |previous| previous.result.placements.len()),
             ),
+            inline_lines: std::collections::BTreeMap::new(),
             work: SolveWork::default(),
             scrollports: Vec::new(),
         })

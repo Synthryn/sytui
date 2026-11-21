@@ -14,6 +14,7 @@ use sytui_engine::{
 };
 use sytui_protocol::PropertyValue;
 
+mod inline_runs;
 mod promoted_text_common;
 use promoted_text_common::*;
 

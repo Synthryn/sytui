@@ -113,6 +113,7 @@ impl SolveContext<'_, '_> {
                         visible: is_visible(clipped_rect),
                         is_overlay: true,
                         cell_fallback: false,
+                        text_lead: None,
                         z_index: overlay.z_index,
                         source_order: self.placements.len(),
                     }

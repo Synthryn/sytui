@@ -7,6 +7,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
@@ -32,6 +33,7 @@ use super::validation::{
 use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::MappingBase;
 
+mod inline;
 mod keys;
 mod measure;
 mod style_lowering;
@@ -254,6 +256,7 @@ impl LayoutMapper {
                 (previous.reuse, (&*previous.node.children), children_same_context)
             }),
         )?;
+        self.join_inline_runs(state, measurements, &mut node);
         Ok(Rc::new(node))
     }
 

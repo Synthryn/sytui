@@ -61,6 +61,6 @@ pub use focus::{
     validate_target,
 };
 pub use layout::{
-    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_TOTAL_NODES, MappingBase,
-    paint_text,
+    LayoutInline, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_TOTAL_NODES,
+    MappingBase, paint_text, single_line_advance,
 };

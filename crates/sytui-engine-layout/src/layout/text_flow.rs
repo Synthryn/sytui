@@ -239,6 +239,24 @@ pub(crate) fn measure(
     (width, height)
 }
 
+/// The exact advance of `text` in cells when it shows as one whole line: not broken, clipped
+/// or clamped by its flow policy at any width.
+#[must_use]
+pub fn single_line_advance(
+    text: &str,
+    policy: &LayoutTextPolicy,
+    text_measure: &TextMeasure,
+) -> Option<f32> {
+    if policy.truncate || policy.line_clamp.is_some() {
+        return None;
+    }
+    let lines = flow_lines(text, policy, usize::MAX, Some(text_measure));
+    match lines.as_slice() {
+        [line] if !line.is_empty() => Some(text_measure.0.advance(line)),
+        _ => None,
+    }
+}
+
 fn clip(line: &str, columns: usize, measure: Option<&TextMeasure>) -> String {
     if width(line, measure) <= columns {
         return line.to_owned();

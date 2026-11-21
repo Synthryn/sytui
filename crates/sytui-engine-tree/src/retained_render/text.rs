@@ -450,6 +450,7 @@ impl<'a> TextRaster<'a> {
         // A proportional frame counts layout cells and rows; any other counts glyph cells,
         // each `size` layout cells wide and tall.
         let unit = if proportional { 1 } else { size };
+        let overhang = i64::from(run_overhang(self.state, node, placement, self.cell.width()));
         let cell_width = i64::from(self.cell.width()) * unit;
         let cell_height = i64::from(self.cell.height()) * unit;
         let box_height = i64::from(self.cell.height()) * size;
@@ -472,15 +473,11 @@ impl<'a> TextRaster<'a> {
         let nominal = LOGICAL_CELL_HEIGHT * glyph;
         let style = LineStyle::new(paint.request.clone(), glyph);
         let mut fonts = self.proportional.fonts.borrow_mut();
-        let mono_size = (paint.request.family == FontFamily::Mono)
-            .then(|| {
-                fonts.parts().0.size_for_advance(
-                    &paint.request,
-                    f32::saturating_from(cell_width) * ratio / device_scale,
-                )
-            })
-            .transpose()
-            .map_err(|error| shape_error(&error))?;
+        let mono_size = mono_font_size(
+            &mut fonts,
+            &paint.request,
+            f32::saturating_from(cell_width) * ratio / device_scale,
+        )?;
         // A glyph smaller than its cells keeps the column grid: each grapheme is drawn alone,
         // centered in its own cells, instead of a run squeezed back to its cells' width.
         // Proportional text reserved its shaped width, so its run stays whole.
@@ -508,19 +505,21 @@ impl<'a> TextRaster<'a> {
             // glyphs stay over their own cells.
             let wide = line.shaped.advance() * ink_scale;
             let column = i64::try_from(run.column).unwrap_or(0);
-            let left = i64::from(anchor.bounds.x) + across_x(column * cell_width);
+            let left = i64::from(anchor.bounds.x) + overhang + across_x(column * cell_width);
             let mut room =
                 f32::saturating_from(run.width) * f32::saturating_from(cell_width) * scale_x;
-            let mut inset = 0;
+            let mut inset =
+                across_x(lead_pixels(placement.text_lead.filter(|_| proportional), cell_width));
             if per_cell {
                 inset = i64::saturating_from(((room - wide) / 2.0).round());
                 room = wide;
             }
             if proportional {
-                // Its box is its shaped width, not a cell per character.
-                room = f32::saturating_from(
-                    i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left,
-                );
+                // Its box is its shaped width, not a cell per character; a run of a longer line
+                // is drawn whole where the line puts it, past its box by what rounding left.
+                let free = i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left;
+                room =
+                    if placement.text_lead.is_some() { wide } else { f32::saturating_from(free) };
             }
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
@@ -655,6 +654,44 @@ fn runs(frame: &TextFrame) -> Vec<Run> {
         next_column = span.column() + span.width();
     }
     runs
+}
+
+/// The size a monospace request is drawn at so its advance is `advance` logical pixels; `None`
+/// for any other family.
+fn mono_font_size(
+    fonts: &mut TextFonts,
+    request: &FontRequest,
+    advance: f32,
+) -> Result<Option<f32>, FramePipelineError> {
+    (request.family == FontFamily::Mono)
+        .then(|| fonts.parts().0.size_for_advance(request, advance))
+        .transpose()
+        .map_err(|error| shape_error(&error))
+}
+
+/// Device pixels the anchor of a run of a longer line reaches past each side of its box: where its
+/// line rounded the box's edges the ink runs up to a cell outside them. Zero for any other text.
+pub(super) fn run_overhang(
+    state: &EngineState,
+    node: &crate::node::RetainedNode,
+    placement: &LayoutPlacement,
+    cell_width: u32,
+) -> i32 {
+    if placement.text_lead.is_none() || proportional_request(node).is_none() {
+        return 0;
+    }
+    let (scale_x, _) = inherited_scale(state, node);
+    i32::saturating_from((f32::saturating_from(cell_width) * scale_x).round())
+}
+
+/// Device pixels from its box's left edge that a run of a longer line starts, given its lead in
+/// 64ths of a cell; zero for any other run.
+fn lead_pixels(lead: Option<i32>, cell_width: i64) -> i64 {
+    lead.map_or(0, |lead| {
+        i64::saturating_from(
+            (f32::saturating_from(lead) / 64.0 * f32::saturating_from(cell_width)).round(),
+        )
+    })
 }
 
 /// Fill the cells behind one text run (`left`, `top`, `width`, `height` in device pixels).
