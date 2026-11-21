@@ -77,13 +77,16 @@ void test(
       size,
     );
     // A crashed app leaves a page that never moves: fail with what it printed instead.
+    const ESC = String.fromCharCode(0x1b);
+    const graphicsCommand = new RegExp(`${ESC}_G[^${ESC}]*${ESC}\\\\`, "gu");
     let exit = null;
     void app.exited.then((result) => {
       exit = result;
+      return result;
     });
     const alive = () => {
       if (exit === null) return;
-      const printed = app.output.replace(/\u001b_G[^\u001b]*\u001b\\/gu, "");
+      const printed = app.output.replace(graphicsCommand, "");
       assert.fail(`the app exited ${JSON.stringify(exit)} mid-test: ${printed.slice(-1500)}`);
     };
     const fling = async (reports, onTick) => {
@@ -104,7 +107,7 @@ void test(
       // since the last read, not the whole run: a rescan of everything per report starves the
       // output reader under load and the app dies mid-fling.
       const frameEnd = "\u001b[?2026l";
-      const pixelPayload = /(\u001b_G[^;\u001b]*);[^\u001b]*\u001b\\/gu;
+      const pixelPayload = new RegExp(`(${ESC}_G[^;${ESC}]*);[^${ESC}]*${ESC}\\\\`, "gu");
       const decoder = createRgbaDecoder();
       const hashes = new Map();
       let read = 0;
