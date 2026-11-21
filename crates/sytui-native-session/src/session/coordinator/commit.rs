@@ -220,6 +220,7 @@ fn prepare_candidate(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
+    candidate.set_pixel_text(terminal.renders_kitty_graphics());
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,
         reduced_motion: pending.context.reduced_motion,
@@ -432,8 +433,12 @@ pub(in crate::session) fn commit_frame_for(
         terminal.has_current_physical_cursor_proof(),
         snapshot_cursor,
     );
+    // Pixel text is laid out for a route whose placement is proven; a frame lowered to
+    // cells beside it would hold concealed text no surface draws.
     let pixel_geometry = terminal
-        .trusted_graphics_geometry()
+        .renders_kitty_graphics()
+        .then(|| terminal.trusted_graphics_geometry())
+        .flatten()
         .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());
     // The cell route keeps the terminal's own cursor colour; only the graphics route sets one.
     options.ansi.caret_color = pixel_geometry.is_some();
@@ -525,7 +530,147 @@ fn requires_physical_cursor_proof(
 
 #[cfg(test)]
 mod tests {
-    use super::requires_physical_cursor_proof;
+    use super::{commit_frame_for, prepare_candidate, requires_physical_cursor_proof};
+    use crate::session::{CommitContext, NativeTerminal, PendingCommit, types::ViewportSnapshot};
+    use sytui_engine::{Engine, EngineResult, LayoutViewport, RichStyleBudget};
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
+        MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    };
+
+    struct Unlimited;
+
+    impl RichStyleBudget for Unlimited {
+        fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
+            Ok(())
+        }
+
+        fn release_after_drop(&mut self, _bytes: usize) -> EngineResult<()> {
+            Ok(())
+        }
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+    }
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    /// A 4x1 blue root under group opacity and a shadow: a scene that promotes to pixels
+    /// wherever a graphics frame is built.
+    fn promoting_scene() -> PendingCommit {
+        let (root, label) = (handle(1), handle(2));
+        let style = |name: &str, value: PropertyValue| Mutation::SetStyle {
+            handle: root,
+            name: text(name),
+            value,
+        };
+        let shadow = sytui_protocol::StyleShadowValue::new(
+            0,
+            0,
+            1,
+            0,
+            sytui_protocol::StylePaintColor::Ansi16(0),
+        )
+        .expect("shadow");
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: label, parent: root, text: text("label") },
+                style("width", PropertyValue::Integer(4)),
+                style("height", PropertyValue::Integer(1)),
+                style("background", PropertyValue::Text(text("blue"))),
+                style("shadow", PropertyValue::Shadow(Some(shadow))),
+                style("opacity", PropertyValue::Integer(128)),
+                Mutation::Append { parent: root, child: label },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        PendingCommit {
+            batch,
+            context: CommitContext::default(),
+            viewport: ViewportSnapshot { columns: 4, rows: 1 },
+            transaction: 1,
+            recovery_for: None,
+            resident_bytes: 0,
+            rich_resident_bytes: 0,
+        }
+    }
+
+    fn terminal(proof: Option<bool>) -> NativeTerminal {
+        let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+        if let Some(placement_proven) = proof {
+            terminal
+                .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+                .expect("trusted evidence");
+            if !placement_proven {
+                terminal.drop_static_proof_for_test();
+            }
+        }
+        terminal
+    }
+
+    /// The frame and whether the candidate lays out pixel text, after the commit's own steps.
+    fn commit(terminal: &NativeTerminal) -> (sytui_engine::CommittedFrame, bool) {
+        let pending = promoting_scene();
+        let mut candidate = Engine::new();
+        prepare_candidate(&mut candidate, &pending, terminal, &mut Unlimited, &mut None)
+            .expect("prepared");
+        let layout = candidate.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+        let (frame, _) = commit_frame_for(
+            &mut candidate,
+            terminal,
+            4,
+            &pending.context,
+            &layout,
+            &mut Unlimited,
+        )
+        .expect("frame");
+        (frame, candidate.pixel_text())
+    }
+
+    fn conceals(frame: &sytui_engine::CommittedFrame) -> bool {
+        let table = sytui_engine::AnsiStyleTable::new();
+        (0..4)
+            .any(|column| table.get(frame.screen().cell(0, column).expect("cell").style()).conceal)
+    }
+
+    #[test]
+    fn sessions_without_a_proven_placement_commit_cells_with_no_concealed_text() {
+        for (name, proof) in [("no evidence", None), ("capabilities only", Some(false))] {
+            let terminal = terminal(proof);
+            let (frame, pixel_text) = commit(&terminal);
+            assert!(!pixel_text, "{name}: text is laid out as cells");
+            assert_eq!(frame.graphics().resources(), [], "{name}: no surface");
+            assert!(!conceals(&frame), "{name}: no concealed cell");
+        }
+    }
+
+    #[test]
+    fn a_proven_placement_commits_pixel_surfaces_and_pixel_text() {
+        let terminal = terminal(Some(true));
+        let (frame, pixel_text) = commit(&terminal);
+        assert!(pixel_text);
+        assert_ne!(frame.graphics().resources(), []);
+    }
+
+    #[test]
+    fn losing_the_proof_between_commits_returns_the_next_commit_to_cells() {
+        let mut terminal = terminal(Some(true));
+        assert!(commit(&terminal).1);
+        terminal.drop_static_proof_for_test();
+        let (frame, pixel_text) = commit(&terminal);
+        assert!(!pixel_text);
+        assert!(!conceals(&frame));
+    }
 
     #[test]
     fn explicit_cursor_snapshot_is_independent_of_graphics_proof() {

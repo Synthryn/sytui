@@ -123,6 +123,26 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
+    /// Set whether the frames this engine commits draw display typography as pixels.
+    ///
+    /// The host sets it from the route a frame is committed on: only a graphics route with
+    /// placement proven can show pixel text, and every other route lays all text out as cells.
+    /// A changed value drops the retained layout so the next solve maps every node again.
+    pub fn set_pixel_text(&mut self, pixel_text: bool) {
+        if self.state.pixel_text == pixel_text {
+            return;
+        }
+        self.state.pixel_text = pixel_text;
+        self.state.layout_cache.clear_snapshot();
+        self.state.render_cache.clear();
+    }
+
+    /// Whether layout reserves display typography as pixels; see [`Self::set_pixel_text`].
+    #[must_use]
+    pub fn pixel_text(&self) -> bool {
+        self.state.pixel_text
+    }
+
     /// Return the measured terminal cell size, or `None` while the 8x16 fallback applies.
     #[must_use]
     pub fn cell_pixel_metrics(&self) -> Option<crate::PixelDimensions> {

@@ -765,3 +765,38 @@ fn a_selection_over_sans_text_copies_its_source_from_the_cells_under_the_glyphs(
     let last = usize::try_from(width).expect("width") - 1;
     assert_ne!(head(last), None, "the end of the row holds the last glyph");
 }
+
+#[test]
+fn sans_text_is_pixels_only_while_the_route_shows_pixel_text() {
+    let label = "illicit mill";
+    let concealed_cells = |frame: &CommittedFrame| {
+        let table = AnsiStyleTable::new();
+        (0..usize::from(COLUMNS))
+            .filter(|&column| {
+                table.get(frame.screen().cell(0, column).expect("cell").style()).conceal
+            })
+            .count()
+    };
+
+    // The proven graphics route promotes sans text: narrower than its characters, concealed.
+    let mut proven = heading(label, 1, &[]);
+    assert!(card_cells(&mut proven).0 < 12);
+    let proven_frame = frame(&mut proven);
+    assert!(concealed_cells(&proven_frame) > 0, "the surface draws the label");
+    assert_eq!(shown(&proven_frame), "");
+
+    // The same device metrics on a route with no placement proof: layout, text and the frame
+    // are the cell route's, a column per character and nothing concealed.
+    let mut unproven = heading(label, 1, &[]);
+    unproven.set_pixel_text(false);
+    assert_eq!(card_cells(&mut unproven), (12, 1));
+    let cells = unproven.commit_frame(COLUMNS).expect("cell frame");
+    assert_eq!(concealed_cells(&cells), 0);
+    assert_eq!(shown(&cells), label);
+
+    // Losing the proof mid-session drops promotion on the next layout, and regaining it restores it.
+    proven.set_pixel_text(false);
+    assert_eq!(card_cells(&mut proven), (12, 1));
+    proven.set_pixel_text(true);
+    assert!(card_cells(&mut proven).0 < 12);
+}

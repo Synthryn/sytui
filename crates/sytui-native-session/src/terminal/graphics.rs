@@ -247,6 +247,15 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// A terminal whose capability queries were answered but whose placement was never proven.
+    #[cfg(test)]
+    pub(crate) fn drop_static_proof_for_test(&mut self) {
+        if let Some(evidence) = &mut self.trusted_graphics {
+            evidence.graphics.static_profile =
+                sytui_terminal::KittyStaticProfile::unknown(evidence.graphics.generation.clone());
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn enable_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
         self.test_graphics = true;

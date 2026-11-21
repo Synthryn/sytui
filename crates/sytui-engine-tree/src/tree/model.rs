@@ -237,6 +237,11 @@ impl Engine {
 }
 
 impl EngineState {
+    /// The device cell the display fonts lay text out on; `None` where cells draw all text.
+    pub(crate) fn display_font_cell(&self) -> Option<crate::PixelDimensions> {
+        self.cell_pixel_metrics.filter(|_| self.pixel_text)
+    }
+
     pub(super) fn new(
         limits: Limits,
         measurement_limits: IntrinsicMeasurementLimits,
@@ -257,6 +262,7 @@ impl EngineState {
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
             cell_pixel_metrics: None,
+            pixel_text: true,
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,

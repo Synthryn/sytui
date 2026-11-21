@@ -270,6 +270,22 @@ const MEDIA_PAGES = [
   },
 ];
 
+/** Rows under the page header (the search bar sits in the first four) that hold concealed cells. */
+const HEADER_ROWS = 4;
+
+/** The last row of the second run of consecutive concealed rows below the header, or -1. */
+function descriptionEnd(mask) {
+  let runsSeen = 0;
+  let end = -1;
+  for (let row = HEADER_ROWS; row < mask.length; row += 1) {
+    if (mask[row] === "") continue;
+    if (row === HEADER_ROWS || mask[row - 1] === "") runsSeen += 1;
+    if (runsSeen === 2) end = row;
+    else if (runsSeen > 2) break;
+  }
+  return end;
+}
+
 /**
  * The page on one route, as the screen it left before the quit key. It is opened by its slug
  * argument: nothing is typed while the terminal's replies arrive.
@@ -290,16 +306,21 @@ function mediaPage(page, cell) {
     assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
     const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
     const screen = renderCells(drawn, STANDARD).map((line) => line.slice(PAGE_COLUMN));
-    const first = screen.findIndex((line) => line.includes(page.describes)) + 1;
+    const mask = renderConcealedMask(drawn, STANDARD).map((line) => line.slice(PAGE_COLUMN));
     const last = screen.findIndex((line) => line.includes(page.source));
-    assert.ok(first > 0 && last > first, `the ${page.name} page is open:\n${screen.join("\n")}`);
+    // On the cell route the description is cell text; on the Kitty route it is pixels, so the
+    // demo starts under the second run of concealed rows of the page (its title, then its description).
+    const first = cell
+      ? screen.findIndex((line) => line.includes(page.describes)) + 1
+      : descriptionEnd(mask.slice(0, Math.max(last, 0))) + 1;
+    // The code block's header row (its language tag and Copy button) is the page's own chrome.
+    const demoEnd = last - 1;
+    assert.ok(first > 0 && demoEnd > first, `the ${page.name} page is open:\n${screen.join("\n")}`);
     runs.set(key, {
       run,
       screen,
-      rows: screen.slice(first, last),
-      concealed: renderConcealedMask(drawn, STANDARD)
-        .slice(first, last)
-        .map((line) => line.slice(PAGE_COLUMN)),
+      rows: screen.slice(first, demoEnd),
+      concealed: mask.slice(first, demoEnd),
       top: first * STANDARD.cell.height,
       bottom: last * STANDARD.cell.height,
     });

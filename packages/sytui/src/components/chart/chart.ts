@@ -142,8 +142,8 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
         createElement(
           "span",
           label.color === undefined
-            ? { className: "text-muted-foreground" }
-            : { style: { color: label.color } },
+            ? { className: "font-mono text-muted-foreground" }
+            : { className: "font-mono", style: { color: label.color } },
           label.text,
         ),
       ),

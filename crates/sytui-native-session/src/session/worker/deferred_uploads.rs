@@ -162,6 +162,7 @@ fn follow_up_frame(
     let Ok(mut candidate) = runtime.engine.try_clone_rich(&mut rich_budget) else {
         return Step::Retry;
     };
+    candidate.set_pixel_text(runtime.terminal.renders_kitty_graphics());
     let Ok(layout) = solve_layout(&mut candidate, deferred.viewport, &deferred.context) else {
         return Step::Retry;
     };
