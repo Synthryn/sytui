@@ -321,15 +321,16 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
 }
 
 /**
- * Decode every completed RGBA (f=32) transmission, joining `m=1` chunks and
- * inflating `o=z`. Images keep their latest upload by id.
- * @param {Uint8Array | string} bytes
- * @returns {Map<string, { width: number, height: number, rgba: Buffer }>}
+ * Decode completed RGBA (f=32) transmissions as text is fed to it, joining `m=1` chunks (also across
+ * feeds) and inflating `o=z`. Images keep their latest upload by id; an edit (a=f) overwrites its
+ * rectangle in place. `feed` returns the ids that text uploaded or edited, so a reader of a growing
+ * stream pays for the new bytes only.
+ * @returns {{ uploads: Map<string, { width: number, height: number, rgba: Buffer }>, feed: (text: string) => Set<string> }}
  */
-export function decodeRgbaUploads(bytes) {
-  const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
+export function createRgbaDecoder() {
   const uploads = new Map();
   let pending;
+  let touched = new Set();
   const finish = () => {
     const { keys, chunks } = pending;
     pending = undefined;
@@ -340,6 +341,7 @@ export function decodeRgbaUploads(bytes) {
     const rgba = keys.o === "z" ? inflateSync(raw) : raw;
     if (keys.a !== "f") {
       uploads.set(keys.i, { width: Number(keys.s), height: Number(keys.v), rgba });
+      touched.add(keys.i);
       return;
     }
     // An edit overwrites its rectangle of the image's pixels (X=1).
@@ -356,22 +358,38 @@ export function decodeRgbaUploads(bytes) {
         (row + 1) * width * 4,
       );
     }
+    touched.add(keys.i);
   };
-  for (const match of text.matchAll(KITTY_APC_PATTERN)) {
-    const keys = parseKeys(match[1]);
-    const payload = match[2] ?? "";
-    if (keys.a === "t" || keys.a === "T" || keys.a === "f") {
-      pending = { keys, chunks: [payload] };
-    } else if (pending && keys.a === undefined && keys.m !== undefined) {
-      pending.chunks.push(payload);
-    } else {
-      continue;
+  const feed = (text) => {
+    touched = new Set();
+    for (const match of text.matchAll(KITTY_APC_PATTERN)) {
+      const keys = parseKeys(match[1]);
+      const payload = match[2] ?? "";
+      if (keys.a === "t" || keys.a === "T" || keys.a === "f") {
+        pending = { keys, chunks: [payload] };
+      } else if (pending && keys.a === undefined && keys.m !== undefined) {
+        pending.chunks.push(payload);
+      } else {
+        continue;
+      }
+      if (keys.m !== "1") {
+        finish();
+      }
     }
-    if (keys.m !== "1") {
-      finish();
-    }
-  }
-  return uploads;
+    return touched;
+  };
+  return { uploads, feed };
+}
+
+/**
+ * Decode every completed RGBA (f=32) transmission in `bytes`; see {@link createRgbaDecoder}.
+ * @param {Uint8Array | string} bytes
+ * @returns {Map<string, { width: number, height: number, rgba: Buffer }>}
+ */
+export function decodeRgbaUploads(bytes) {
+  const decoder = createRgbaDecoder();
+  decoder.feed(typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes));
+  return decoder.uploads;
 }
 
 const KITTY_APC_PATTERN = new RegExp(`${ESC}_G([^;${ESC}]*)(?:;([^${ESC}]*))?${ESC}\\\\`, "gu");

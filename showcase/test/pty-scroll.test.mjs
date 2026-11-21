@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
 import { createHash } from "node:crypto";
-import { decodeRgbaUploads, replayGraphics } from "../../qualification/kitty-model.mjs";
+import { createRgbaDecoder, replayGraphics } from "../../qualification/kitty-model.mjs";
 import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
@@ -76,8 +76,19 @@ void test(
       }),
       size,
     );
+    // A crashed app leaves a page that never moves: fail with what it printed instead.
+    let exit = null;
+    void app.exited.then((result) => {
+      exit = result;
+    });
+    const alive = () => {
+      if (exit === null) return;
+      const printed = app.output.replace(/\u001b_G[^\u001b]*\u001b\\/gu, "");
+      assert.fail(`the app exited ${JSON.stringify(exit)} mid-test: ${printed.slice(-1500)}`);
+    };
     const fling = async (reports, onTick) => {
       for (const report of reports) {
+        alive();
         app.terminal.write(report);
         await app.pace(8);
         onTick();
@@ -87,21 +98,42 @@ void test(
       // Sans text is pixels, so the page is read from its images right of the sidebar: where
       // each sits and what it shows. A scroll can keep an image in place and edit its pixels
       // (a=f), so the placement alone does not show it.
+      //
+      // The terminal here is this process, and the app gives up on a terminal that stops draining
+      // its output for a quarter of a second. Reading the page must therefore cost what is new
+      // since the last read, not the whole run: a rescan of everything per report starves the
+      // output reader under load and the app dies mid-fling.
+      const frameEnd = "\u001b[?2026l";
+      const pixelPayload = /(\u001b_G[^;\u001b]*);[^\u001b]*\u001b\\/gu;
+      const decoder = createRgbaDecoder();
+      const hashes = new Map();
+      let read = 0;
+      let skeleton = "";
+      let current = "";
       const page = () => {
         // Whole frames only: the stream can be mid-command at any instant.
-        const end = "\u001b[?2026l";
-        const cut = app.output.lastIndexOf(end);
-        const frames = app.output.slice(0, cut < 0 ? 0 : cut + end.length);
-        const pixels = decodeRgbaUploads(frames);
+        const cut = app.output.lastIndexOf(frameEnd);
+        const end = cut < 0 ? 0 : cut + frameEnd.length;
+        if (end === read) return current;
+        const fresh = app.output.slice(read, end);
+        read = end;
+        for (const id of decoder.feed(fresh)) hashes.delete(id);
+        // The placements need no pixels: cut them from the copy that is replayed.
+        skeleton += fresh.replace(pixelPayload, "$1\u001b\\");
         const shows = (id) => {
-          const rgba = pixels.get(id)?.rgba;
-          return rgba === undefined ? "-" : createHash("sha1").update(rgba).digest("hex");
+          const known = hashes.get(id);
+          if (known !== undefined) return known;
+          const rgba = decoder.uploads.get(id)?.rgba;
+          const hash = rgba === undefined ? "-" : createHash("sha1").update(rgba).digest("hex");
+          hashes.set(id, hash);
+          return hash;
         };
-        return replayGraphics(frames, size)
+        current = replayGraphics(skeleton, size)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
           .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${shows(id)}`)
           .toSorted()
           .join("\n");
+        return current;
       };
       // The spinner on this page keeps the output from ever going quiet.
       for (let tries = 0; page() === "" && tries < 400; tries += 1) await wait(25);
@@ -119,6 +151,7 @@ void test(
       // A loaded machine can still be reading the fling long after the last report is sent, and
       // its frames then arrive late: wait for the page to leave the top, then for it to settle.
       for (let tries = 0; tries < 1200; tries += 1) {
+        alive();
         watch();
         if (left) break;
         await wait(25);
