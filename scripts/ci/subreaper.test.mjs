@@ -17,7 +17,8 @@ void test(
     // The helper's parent shell exits at once, so the reaper adopts it; a zombie child of the
     // reaper after it exited would still hold a process slot.
     const result = run(
-      "(sleep 0.1 &); sleep 0.5; awk -v p=$PPID '$3 == \"Z\" && $4 == p { n += 1 } END { print n + 0 }' /proc/[0-9]*/stat",
+      // A process can exit between the glob and the read, so each stat file is read on its own.
+      '(sleep 0.1 &); sleep 0.5; for f in /proc/[0-9]*/stat; do cat "$f" 2>/dev/null; done | awk -v p=$PPID \'$3 == "Z" && $4 == p { n += 1 } END { print n + 0 }\'',
     );
     assert.equal(result.stdout.trim(), "0");
   },
