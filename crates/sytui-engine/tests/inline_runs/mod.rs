@@ -495,3 +495,29 @@ fn a_selection_across_runs_copies_the_source_with_its_single_spaces() {
         assert_eq!(held_text(&frame, 60).trim_end(), parts.concat(), "under {white_space}");
     }
 }
+
+#[test]
+fn the_text_after_a_chip_is_one_line_with_the_words_that_follow() {
+    let (say, word, chip) =
+        ([Run::Sans("Say ")], [Run::Sans("a word ")], [Run::Mono("chip"), Run::Sans(". ")]);
+    let (next, last) = ([Run::Sans("Next ")], [Run::Sans("words")]);
+    let mut engine = rich(&[&say, &word, &chip, &next, &last], 60, "pre");
+    let all = placements(&mut engine);
+    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    // Word `n` is a box, then its parts: `say` 10-11, `word` 12-13, `chip` 14-16, `next` 17-18.
+    let (first, word, code, dot, next) = (at(11), at(13), at(15), at(16), at(18));
+    assert_eq!(code.text_lead, None, "the chip is cell text");
+    assert_eq!(right(&word), i64::from(code.rect.x), "the chip starts where the words end");
+    assert!(
+        right(&word) - i64::from(first.rect.x) <= i64::from(alone("Say a word ")) + 1,
+        "the words before the chip add at most the cell remainder to their shaped width"
+    );
+    assert_eq!(dot.rect.x, i32::try_from(right(&code)).expect("cell"), "the text follows the chip");
+    assert_eq!(dot.text_lead, Some(0), "it starts on the chip's cell");
+    let gap = start(&next) - start(&dot);
+    let shaped = f64::from(alone(". "));
+    assert!(gap > shaped - 1.0 && gap <= shaped, "one shaped space, not a rounded cell: {gap}");
+    let frame = wide_frame(&mut engine, 60);
+    let held = held_text(&frame, 60);
+    assert!(held.contains(". Next words"), "the source reads through: {held:?}");
+}

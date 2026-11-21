@@ -4,6 +4,7 @@
 //! several is instead sized by cumulative rounding, so its box ends where the line so far
 //! rounds to, and its glyphs are drawn at the exact shaped offset (`LayoutInline`). Only the
 //! line's end rounds up to a cell; a run that is not shaped text breaks the line there.
+//! A word that is a row of several boxes (text after a chip) contributes its runs to its row's line.
 
 use std::rc::Rc;
 
@@ -72,12 +73,32 @@ fn leaf_of(item: &LayoutNode) -> &LayoutNode {
     }
 }
 
+/// A plain row of several boxes, as a word that holds a chip and the text after it is: its
+/// children join the line of the row it is in, so the text after a chip is not a lone run.
+fn is_word(node: &LayoutNode) -> bool {
+    node.children.len() > 1 && node.text.is_none() && is_plain(node) && is_row(node)
+}
+
 fn leaf_slot(item: &mut Rc<LayoutNode>) -> &mut Option<LayoutInline> {
     let node = Rc::make_mut(item);
     if node.children.len() == 1 {
         return leaf_slot(&mut node.children[0]);
     }
     &mut node.inline
+}
+
+/// Give each run of `item`, in the order [`LayoutMapper::collect_runs`] listed them, its slot.
+fn set_slots(item: &mut Rc<LayoutNode>, slots: &mut impl Iterator<Item = Option<LayoutInline>>) {
+    if is_word(item) {
+        for child in &mut Rc::make_mut(item).children {
+            set_slots(child, slots);
+        }
+        return;
+    }
+    let slot = slots.next().flatten();
+    if leaf_of(item).inline != slot {
+        *leaf_slot(item) = slot;
+    }
 }
 
 impl LayoutMapper {
@@ -93,15 +114,19 @@ impl LayoutMapper {
             return;
         }
         let joins = node.children.len() > 1 && is_row(node);
-        let leftover = |child: &LayoutNode| leaf_of(child).inline.is_some();
-        if !joins && !node.children.iter().any(|child| leftover(child)) {
+        if !joins {
+            // Not a line of its own: whatever a line it was in left behind goes.
+            for item in &mut node.children {
+                if leaf_of(item).inline.is_some() {
+                    *leaf_slot(item) = None;
+                }
+            }
             return;
         }
-        let runs: Vec<Option<Run>> = node
-            .children
-            .iter()
-            .map(|child| if joins { self.run_of(state, measurements, child) } else { None })
-            .collect();
+        let mut runs: Vec<Option<Run>> = Vec::new();
+        for child in &node.children {
+            self.collect_runs(state, measurements, child, &mut runs);
+        }
         let mut slots: Vec<Option<LayoutInline>> = vec![None; runs.len()];
         let mut start = 0;
         while start < runs.len() {
@@ -117,10 +142,26 @@ impl LayoutMapper {
             }
             start = end;
         }
-        for (item, slot) in node.children.iter_mut().zip(slots) {
-            if leaf_of(item).inline != slot {
-                *leaf_slot(item) = slot;
+        let mut slots = slots.into_iter();
+        for item in &mut node.children {
+            set_slots(item, &mut slots);
+        }
+    }
+
+    /// The runs `item` holds, in order: one entry per run, or per box that breaks the line.
+    fn collect_runs(
+        &self,
+        state: &EngineState,
+        measurements: &std::collections::BTreeMap<NodeId, LayoutSize>,
+        item: &LayoutNode,
+        out: &mut Vec<Option<Run>>,
+    ) {
+        if is_word(item) {
+            for child in &item.children {
+                self.collect_runs(state, measurements, child, out);
             }
+        } else {
+            out.push(self.run_of(state, measurements, item));
         }
     }
 
