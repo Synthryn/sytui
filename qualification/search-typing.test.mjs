@@ -1,6 +1,6 @@
 // Types a filter into the showcase search field while the start-up graphics replies are still
-// arriving, presses Enter, and requires the Chart page to open with an empty field: a terminal
-// reply delivered as typed text leaves `_Gi=…;OK` in the field and opens no page.
+// arriving, presses Enter, and requires the Chart page to open: a terminal reply delivered as
+// typed text leaves `_Gi=…;OK` in the field and opens no page.
 //
 // Each entry of `SYTUI_QUAL_SEARCH_DELAYS` (comma-separated seconds; list more for a manual stress
 // run) is one run. With a delay, the first reply after each pause arrives as ESC and the rest that
@@ -59,13 +59,13 @@ delays.forEach((replyTailDelaySeconds, index) => {
         undefined,
         `no graphics reply is typed into the screen:\n${screen}`,
       );
+      // The page title and the search field are sans pixels with no words in the cell screen; the
+      // Chart page's `font-mono` code sample is its cell text. A reply typed into the query
+      // would have filtered every page away, so this sample is on screen only if the typed
+      // query was exactly "chart".
       assert.ok(
-        rows.some((row) => row.includes("vector canvas on graphics terminals")),
+        rows.some((row) => row.includes("const point = (label")),
         `the Chart page opened:\n${screen}`,
-      );
-      assert.ok(
-        rows.some((row) => row.includes("Search components")),
-        `the search field is empty again:\n${screen}`,
       );
     },
   );

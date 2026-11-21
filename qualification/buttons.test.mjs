@@ -54,7 +54,13 @@ void test("a one-row rounded button label is shown once, never as two copies", {
   assert.ok(!all.join("\n").includes("Faded"), "a label the surface draws is not written as cells");
 
   const copies = {};
-  const labels = { Plain: all, Faded: concealed.map((line) => line.replaceAll("#####", "Faded")) };
+  // The title above the buttons is sans text: a surface draws it over concealed cells, so only
+  // the buttons' row can hold the faded label's five concealed cells.
+  const buttons = all.findIndex((line) => line.includes("Plain"));
+  const labels = {
+    Plain: all,
+    Faded: concealed.map((line, at) => (at === buttons ? line.replaceAll("#####", "Faded") : line)),
+  };
   for (const [label, rows] of Object.entries(labels)) {
     const { row, col } = locate(rows, label);
     const mask = concealed[row].slice(col, col + label.length).trim();

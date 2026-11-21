@@ -726,3 +726,25 @@ fn a_moved_flat_box_over_cell_text_does_not_promote_it() {
     // Without arcs the later fill is a flat box a transform moved: a surface of its own.
     assert!(plan(0).is_empty());
 }
+
+#[test]
+fn display_typography_text_between_graphics_is_its_own_surface() {
+    // Pixel text is an image: it stacks between the images before and after it by painter
+    // order, so a graphic over it (a modal scrim, in the root) must not pull the root in.
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::image(image_resource(100), bounds()),
+        PaintNode::clip(
+            bounds(),
+            vec![
+                text(101, bounds()).with_promotion_reason(RasterPromotionReason::DisplayTypography),
+            ],
+        ),
+        PaintNode::image(image_resource(102), bounds()),
+    ])
+    .expect("paint");
+    let plan = plan_raster_promotions(&paint).expect("plan");
+    assert_eq!(plan.promotions().len(), 1);
+    let promotion = &plan.promotions()[0];
+    assert_eq!(promotion.reasons().reasons(), &[RasterPromotionReason::DisplayTypography]);
+    assert_eq!(promotion.source_orders(), &[2], "the text only, not the images around it");
+}

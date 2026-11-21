@@ -116,14 +116,37 @@ void test("showcase doc page at 80x24: pixels carry the theme colours", { skip }
 });
 
 void test("showcase doc page at 80x24: routes keep identical structure", { skip }, () => {
-  const kitty = renderCells(showcase(false).transcript, VIEWPORT);
+  const run = showcase(false);
+  const kitty = renderCells(run.transcript, VIEWPORT);
   const cell = renderCells(showcase(true).transcript, VIEWPORT);
+  const quit = run.stepOffsets.at(-1).offset;
+  const surfaces = replayGraphics(
+    run.transcript.subarray(0, quit),
+    VIEWPORT,
+    run.frameBoundaries.filter((boundary) => boundary < quit),
+  ).livePlacements.filter((spec) => spec.content);
   for (const anchor of ANCHORS) {
-    assert.deepEqual(
-      locate(kitty, anchor),
-      locate(cell, anchor),
-      `${anchor} sits at the same cell on both routes`,
-    );
+    const expected = locate(cell, anchor);
+    if (kitty.some((line) => line.includes(anchor))) {
+      assert.deepEqual(
+        locate(kitty, anchor),
+        expected,
+        `${anchor} sits at the same cell on both routes`,
+      );
+    } else {
+      // Sans text is pixels: a surface of its row holds the cell where the cell route writes the
+      // text (placements are 1-based; a surface rounds out to whole cells, a line may be one
+      // surface).
+      assert.ok(
+        surfaces.some(
+          (spec) =>
+            spec.row === expected.row + 1 &&
+            spec.col - 1 <= expected.col + 1 &&
+            expected.col < spec.col - 1 + spec.c,
+        ),
+        `${anchor} is a surface placed at the cell the cell route writes it in`,
+      );
+    }
   }
 });
 

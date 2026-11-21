@@ -483,13 +483,18 @@ impl<'a> PlannerAnalysis<'a> {
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
         }
 
-        // Text promoted only for clipping is drawn into its clip surface, an
-        // image that stacks among the other images by painter order. Only cell
-        // text, or text of an effect group that must composite with its
-        // neighbours, can interleave.
-        let clip_surface = !reasons.is_empty()
-            && reasons.reasons().iter().all(|reason| *reason == RasterPromotionReason::Clipping);
-        if !clip_surface && !profile.interleaved_stacking.is_supported() {
+        // Text promoted only for clipping or display typography is drawn into a surface
+        // of its own, an image that stacks among the other images by painter order. Only
+        // cell text, or text of an effect group that must composite with its neighbours,
+        // can interleave.
+        let own_surface = !reasons.is_empty()
+            && reasons.reasons().iter().all(|reason| {
+                matches!(
+                    reason,
+                    RasterPromotionReason::Clipping | RasterPromotionReason::DisplayTypography
+                )
+            });
+        if !own_surface && !profile.interleaved_stacking.is_supported() {
             let candidates =
                 self.interleaving_candidates(entry, profile.cell_background, budget)?;
             let before = candidates.iter().any(|candidate| candidate.before);

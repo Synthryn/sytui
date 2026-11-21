@@ -3,7 +3,7 @@
 // description is separated from the footer button, and the page's own images stay their own
 // images instead of being re-drawn into one surface that spans the screen. On the Kitty route the
 // scrim is one image over everything behind it: no page image rises above it, the cell
-// backgrounds stay undimmed under it (it dims them once), and the page text stays in the cells
+// backgrounds stay undimmed under it (it dims them once), and the page's cell text (`font-mono`) stays in the cells
 // with its colour dimmed by the scrim's alpha, as glyphs sit above every image.
 //
 // Requires `pnpm run build` (the showcase's dist) and the native host build.
@@ -14,8 +14,13 @@ import { replayGraphics } from "./kitty-model.mjs";
 import { renderStyledCells } from "./screen-model.mjs";
 import { openShowcase, SHOWCASE_MAIN, skip, STANDARD } from "./showcase-frame.mjs";
 
-const OPEN = ["\t", "\t", "\t", "\r"];
+const FOCUS = ["\t", "\t", "\t"];
+const OPEN = [...FOCUS, "\r"];
+// Opening a modal moves the focus off the trigger and the search field: the trigger's focus ring
+// and body and the field's one-row sans text redraw. Every other page image stays.
+const REDRAWN_BY_FOCUS = 3;
 const VIEWPORT = { columns: STANDARD.columns, rows: STANDARD.rows };
+const SAMPLE = "const Demo";
 // The modal scrim is `bg-black/80`: page text under it keeps a fifth of its colour.
 const SCRIM_ALPHA = 0.8;
 
@@ -63,7 +68,7 @@ for (const page of ["dialog", "sheet"]) {
     `a ${page} dims the page and leaves its images whole on the Kitty route`,
     { skip },
     () => {
-      const closed = placements(openShowcase(STANDARD, [page], []));
+      const closed = placements(openShowcase(STANDARD, [page], FOCUS));
       const open = placements(openShowcase(STANDARD, [page], OPEN));
       assert.equal(
         closed.filter((placement) => placement.c === VIEWPORT.columns).length,
@@ -76,12 +81,16 @@ for (const page of ["dialog", "sheet"]) {
         VIEWPORT.rows,
         "the scrim covers every row of the viewport",
       );
-      for (const image of closed.filter((placement) => placement.c * placement.r > 6)) {
-        assert.ok(
-          open.some((placement) => same(placement, image)),
-          `the page image at row ${String(image.row)}, column ${String(image.col)} stays its own image`,
-        );
-      }
+      // Tab scrolls the sidebar to the focused item, so the page to compare with is the one
+      // that took the same keys without Enter.
+      const lost = closed.filter(
+        (placement) =>
+          placement.c * placement.r > 6 && !open.some((other) => same(other, placement)),
+      );
+      assert.ok(
+        lost.length <= REDRAWN_BY_FOCUS,
+        `the page images stay their own images, but ${String(lost.length)} did not: ${JSON.stringify(lost.map(({ row, col, c, r }) => ({ row, col, c, r })))}`,
+      );
     },
   );
 }
@@ -112,8 +121,10 @@ for (const page of ["dialog", "sheet"]) {
   void test(`a ${page} dims the page text through its colour on the Kitty route`, { skip }, () => {
     const closed = screenOf(openShowcase(STANDARD, [page], []));
     const open = screenOf(openShowcase(STANDARD, [page], OPEN));
-    const { row, col } = locate(closed.rows, "SyTUI showcase");
-    assert.equal(open.rows[row].slice(col, col + 14), "SyTUI showcase", "the text stays");
+    // The code sample is `font-mono`: cell text, the text a scrim can only dim through its colour.
+    // (Sans text is pixels below the scrim image, which the "above its scrim" test covers.)
+    const { row, col } = locate(closed.rows, SAMPLE);
+    assert.equal(open.rows[row].slice(col, col + SAMPLE.length), SAMPLE, "the text stays");
     assert.equal(
       open.backgrounds[row][col],
       closed.backgrounds[row][col],

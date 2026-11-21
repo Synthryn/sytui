@@ -10,6 +10,9 @@ import { noisePng } from "./noise-png.mjs";
 import { SCENARIO_ADVANCES } from "./scenario-advances.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
+// The scenarios are about cell text, images and their traffic: every label is `font-mono`
+// (cells). Text with no family is sans pixels on the Kitty route, a surface of its own that
+// every change of its string uploads again.
 
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
@@ -44,7 +47,7 @@ const column = (className, ...children) =>
   h("view", { className: `flex flex-col ${className}` }, ...children);
 const row = (className, ...children) =>
   h("view", { className: `flex flex-row ${className}` }, ...children);
-const mediaLabel = (text) => h("text", { className: "text-muted" }, text);
+const mediaLabel = (text) => h("text", { className: "font-mono text-muted" }, text);
 
 function mediaView() {
   return [
@@ -140,13 +143,14 @@ const CARD_PAINT = [
 function card(key, title, body, variant) {
   return column(
     `w-[30ch] gap-1 p-1 ${CARD_PAINT[variant]}`,
-    h("text", { key: "title", className: "font-bold text-accent" }, title),
-    h("text", { key: "body", className: "text-muted" }, body),
+    h("text", { key: "title", className: "font-mono font-bold text-accent" }, title),
+    h("text", { key: "body", className: "font-mono text-muted" }, body),
   );
 }
 
 /**
  * One-row rounded buttons; the second sits in a faded group, so its label needs pixels.
+ * The labels are `font-mono`: sans text is always pixels, and these scenarios are about cell text.
  * `rowClass` styles the row: without a background class the backdrop is the
  * default theme's terminal-default canvas, which a faded group cannot composite against.
  */
@@ -157,7 +161,7 @@ const button = (label, className) =>
       className: `h-1 p-0 rounded-lg bg-slate-600 text-white ${className}`,
       onPress: () => undefined,
     },
-    label,
+    h("text", { className: "font-mono" }, label),
   );
 
 function buttonsView(rowClass, fade) {
@@ -167,7 +171,11 @@ function buttonsView(rowClass, fade) {
 
 function View({ state }) {
   const children = [
-    h("text", { key: "title", className: "font-bold text-accent" }, "SyTUI qualification"),
+    h(
+      "text",
+      { key: "title", className: "font-mono font-bold text-accent" },
+      "SyTUI qualification",
+    ),
   ];
   if (scenario === "media") {
     children.push(...mediaView());
@@ -220,7 +228,7 @@ function View({ state }) {
           "aria-label": "confirm",
           className: "p-2 bg-slate-700 rounded-lg shadow-lg",
         },
-        h("text", null, "Overlap the cards?"),
+        h("text", { className: "font-mono" }, "Overlap the cards?"),
       ),
     ),
   );

@@ -18,17 +18,26 @@ import { compose, openShowcase, skip, STANDARD } from "./showcase-frame.mjs";
 
 const SYNC_END = "\u001b[?2026l";
 // `bg-primary` in the dark theme (#5b5bf0).
+const PRIMARY_HEX = "#5b5bf0";
 const PRIMARY_RGB = [0x5b, 0x5b, 0xf0];
 const { cell } = STANDARD;
 
-/** The first cell of `label` on the first screen of the page `slug` (0-based). */
-function locate(slug, label) {
+/**
+ * Where to click on the first screen of the page `slug` (0-based): the labels are sans text, so
+ * pixels and not cells, and the demo is found by the primary colour it rests in. `at` takes the
+ * first run of primary cells below the page header (rows 0 to 4) and returns the cell to click.
+ */
+function locate(slug, at) {
   const run = openShowcase(STANDARD, [slug, "--dark"], []);
   const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
-  const lines = renderStyledCells(drawn, STANDARD).rows;
-  const row = lines.findIndex((line) => line.includes(label));
-  assert.ok(row >= 0, `the ${slug} page shows "${label}"`);
-  return { row, column: lines[row].indexOf(label) };
+  const { backgrounds } = renderStyledCells(drawn, STANDARD);
+  const row = backgrounds.findIndex(
+    (cells, index) => index > 4 && cells.some((background) => background === PRIMARY_HEX),
+  );
+  assert.ok(row >= 0, `the ${slug} page rests in the primary colour`);
+  const left = backgrounds[row].indexOf(PRIMARY_HEX);
+  const right = backgrounds[row].lastIndexOf(PRIMARY_HEX);
+  return at({ row, left, right });
 }
 
 /** A left-button click on the second cell of a label that starts at `at`. */
@@ -86,10 +95,10 @@ const summary = (path) =>
     .join(" | ");
 
 const runs = new Map();
-/** The frames of one move on the page `slug`: a click on `label`, the element in the rows `offset` below it. */
-function move(slug, label, offset) {
+/** The frames of one move on the page `slug`: a click where `target` says, the element in the rows `offset` below it. */
+function move(slug, target, offset) {
   if (!runs.has(slug)) {
-    const at = locate(slug, label);
+    const at = locate(slug, target);
     const run = openShowcase(STANDARD, [slug, "--dark"], [click(at)]);
     runs.set(slug, trace(run, at.row + offset[0], at.row + offset[1]));
   }
@@ -145,9 +154,13 @@ function assertNoJump(path) {
   );
 }
 
-const indicator = () => move("selection-indicator", "Preview", [0, 0]);
-// The demo is a three-row button over the two rows the element swaps between.
-const shared = () => move("shared-element-transition", "Swap", [2, 3]);
+// The element rests under the first tab: the second tab starts right of it, two cells of padding in.
+const indicator = () =>
+  move("selection-indicator", ({ row, right }) => ({ row, column: right + 2 }), [0, 0]);
+// The demo is a three-row primary button over the two rows the element swaps between; its label
+// is on the middle row.
+const shared = () =>
+  move("shared-element-transition", ({ row, left }) => ({ row: row + 1, column: left }), [2, 3]);
 
 void test("the default SelectionIndicator glides to the selected tab", { skip }, (t) => {
   t.diagnostic(summary(indicator()));
