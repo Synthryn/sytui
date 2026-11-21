@@ -113,6 +113,14 @@ void test(
       let read = 0;
       let skeleton = "";
       let current = "";
+      const shows = (id) => {
+        const known = hashes.get(id);
+        if (known !== undefined) return known;
+        const rgba = decoder.uploads.get(id)?.rgba;
+        const hash = rgba === undefined ? "-" : createHash("sha1").update(rgba).digest("hex");
+        hashes.set(id, hash);
+        return hash;
+      };
       const page = () => {
         // Whole frames only: the stream can be mid-command at any instant.
         const cut = app.output.lastIndexOf(frameEnd);
@@ -123,14 +131,6 @@ void test(
         for (const id of decoder.feed(fresh)) hashes.delete(id);
         // The placements need no pixels: cut them from the copy that is replayed.
         skeleton += fresh.replace(pixelPayload, "$1\u001b\\");
-        const shows = (id) => {
-          const known = hashes.get(id);
-          if (known !== undefined) return known;
-          const rgba = decoder.uploads.get(id)?.rgba;
-          const hash = rgba === undefined ? "-" : createHash("sha1").update(rgba).digest("hex");
-          hashes.set(id, hash);
-          return hash;
-        };
         current = replayGraphics(skeleton, size)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
           .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${shows(id)}`)
