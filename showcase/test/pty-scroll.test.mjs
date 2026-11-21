@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
-import { replayGraphics } from "../../qualification/kitty-model.mjs";
+import { createHash } from "node:crypto";
+import { decodeRgbaUploads, replayGraphics } from "../../qualification/kitty-model.mjs";
 import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
@@ -78,15 +79,22 @@ void test(
       }
     };
     try {
-      // Sans text is pixels, so the page is read from where its images sit: the live content
-      // placements right of the sidebar. A spinner changes its pixels, never its place.
+      // Sans text is pixels, so the page is read from its images right of the sidebar: where
+      // each sits and what it shows. A scroll can keep an image in place and edit its pixels
+      // (a=f), so the placement alone does not show it.
       const page = () => {
         // Whole frames only: the stream can be mid-command at any instant.
         const end = "\u001b[?2026l";
         const cut = app.output.lastIndexOf(end);
-        return replayGraphics(app.output.slice(0, cut < 0 ? 0 : cut + end.length), size)
+        const frames = app.output.slice(0, cut < 0 ? 0 : cut + end.length);
+        const pixels = decodeRgbaUploads(frames);
+        const shows = (id) => {
+          const rgba = pixels.get(id)?.rgba;
+          return rgba === undefined ? "-" : createHash("sha1").update(rgba).digest("hex");
+        };
+        return replayGraphics(frames, size)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
-          .map(({ row, col, c, r }) => `${row},${col},${c}x${r}`)
+          .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${shows(id)}`)
           .toSorted()
           .join("\n");
       };
