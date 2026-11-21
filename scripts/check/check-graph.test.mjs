@@ -185,11 +185,8 @@ void test("the final prepared-output assertion waits for every test task and not
     );
     assert.ok(testTasks.length >= 6);
     for (const entry of testTasks) assert.ok(final.deps.includes(entry.id), entry.id);
-    // Only the quick perf step, which waits for everything, may follow it.
     assert.deepEqual(
-      tasks.filter(
-        (entry) => entry.command !== "pnpm run check:perf:quick" && entry.deps.includes(final.id),
-      ),
+      tasks.filter((entry) => entry.deps.includes(final.id)),
       [],
     );
   } finally {
@@ -241,24 +238,6 @@ void test("a changed native build script or gate shape is rejected instead of si
     assert.throws(() => graphOf(noBuild), /before `pnpm run test:prepared`/u);
   } finally {
     rmSync(noBuild, { recursive: true, force: true });
-  }
-});
-
-void test("the quick perf step waits for every other task so it measures an idle machine", () => {
-  const root = fixture({
-    "check:serial":
-      "pnpm run static && pnpm run build && pnpm run typecheck && pnpm run test:prepared && pnpm run pack",
-    "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
-  });
-  try {
-    const { tasks, named } = graphOf(root);
-    const perf = named("pnpm run check:perf:quick");
-    assert.deepEqual(
-      new Set(perf.deps),
-      new Set(tasks.filter((entry) => entry.id !== perf.id).map((entry) => entry.id)),
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
   }
 });
 

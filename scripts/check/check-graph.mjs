@@ -302,12 +302,6 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
   for (const segment of chain.slice(testAt + 1)) {
     graph.expandCommand(rootLocation, segment, { ...plain, deps: [record] });
   }
-  // Latency budgets are only meaningful on an otherwise idle machine: run last, alone. The
-  // serial gate (CI) leaves them out; the nightly perf workflow measures them on its own runner.
-  graph.leaf(rootLocation, "pnpm run check:perf:quick", {
-    ...plain,
-    deps: [...graph.tasks.keys()],
-  });
   return [...graph.tasks.values()];
 }
 

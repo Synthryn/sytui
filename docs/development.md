@@ -66,7 +66,7 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   a terminal suite that loaded them meanwhile failed with `SYTUI_NATIVE_ARTIFACT_INVALID`.
 
   Gate timings on a 10-core M1 Pro (`pnpm run check --keep-going`, warm Cargo cache):
-  525 s wall up to the last step, then `check:perf:quick` alone for about 400 s (885 s up to the last step before the lane change); cold `pnpm run check:rust` 257 s (was about 11 min); see the notes in `docs/ci-runner-notes.md`.
+  about 525 s wall (885 s before the lane change; `check:perf:quick` is no longer part of it); cold `pnpm run check:rust` 257 s (was about 11 min); see the notes in `docs/ci-runner-notes.md`.
 
   Test-file reachability audit: the `sytui` package's Vitest projects
   (`packages/sytui/vitest.config.ts`) select the TypeScript suites. The `sytui`
@@ -235,11 +235,12 @@ RSS (MB) and idle-CPU (%) rows and the baseline-relative frame bench block. Afte
 intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 
-`pnpm run check:perf:quick` is the short tier and the last step of `pnpm run check`: the
-showcase, 2,000-leaf and counter scenarios plus the three interaction scenarios (`select-spam`,
-`colorarea-drag`, `shared-element-swap`), median of three runs each, without the frame
-bench. The check graph starts it only after every other step has finished, so it measures an
-otherwise idle machine; run alone it is a few minutes. It never retries: a missed budget
+`pnpm run check:perf:quick` is the short tier: the showcase, 2,000-leaf and counter
+scenarios plus the three interaction scenarios (`select-spam`, `colorarea-drag`,
+`shared-element-swap`), median of three runs each, without the frame bench. It is not part of
+`pnpm run check`: latency is only meaningful on an idle machine, so run it on its own (a few
+minutes) before pushing a change to rendering, layout, text or input paths. The nightly perf
+workflow runs the full tier. It never retries: a missed budget
 prints the measured value beside the budget and fails the step, and the median of three is
 the only noise control. Both tiers fail a scenario
 in which fewer than nine in ten keys drew anything, since latency is taken only from
