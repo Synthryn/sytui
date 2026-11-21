@@ -6,6 +6,8 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  linkSync,
+  statSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -24,6 +26,7 @@ import {
   assertPackedArchive,
   assertPackedLegalAssets,
 } from "./pack-check.mjs";
+import { withUnlinkedCopy } from "./pack-registry.mjs";
 import { runCommand } from "./pack-run-command.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackedNativeProvenance, extractPackedFile } from "./pack-native-extraction.mjs";
@@ -595,4 +598,22 @@ test("command failures retain native exit and signal evidence", () => {
       return true;
     },
   );
+});
+
+test("packs installed packages from a copy that shares no inodes", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-unlinked-copy-"));
+  try {
+    mkdirSync(join(root, "ts5.0"), { recursive: true });
+    writeFileSync(join(root, "index.d.ts"), "export {};\n");
+    linkSync(join(root, "index.d.ts"), join(root, "ts5.0", "index.d.ts"));
+    assert.equal(statSync(join(root, "index.d.ts")).nlink, 2);
+    const links = withUnlinkedCopy(root, (copy) => [
+      statSync(join(copy, "index.d.ts")).nlink,
+      statSync(join(copy, "ts5.0", "index.d.ts")).nlink,
+      readFileSync(join(copy, "ts5.0", "index.d.ts"), "utf8"),
+    ]);
+    assert.deepEqual(links, [1, 1, "export {};\n"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

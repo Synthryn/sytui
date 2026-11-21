@@ -1,7 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { externalPackageDirectories } from "../../packages/sytui/scripts/pack-registry.mjs";
+import {
+  externalPackageDirectories,
+  withUnlinkedCopy,
+} from "../../packages/sytui/scripts/pack-registry.mjs";
 import { packageEntries } from "../../packages/sytui/scripts/pack-smoke-support.mjs";
 
 /**
@@ -14,15 +17,24 @@ export function packExternalDependencies(packageNames, destination) {
   const windows = process.platform === "win32";
   const dependencies = {};
   for (const [name, directory] of externalPackageDirectories(packageNames, packageEntries())) {
-    const output = execFileSync(
-      windows ? "npm.cmd" : "npm",
-      ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
-      {
-        cwd: directory,
-        encoding: "utf8",
-        shell: windows,
-        env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
-      },
+    const output = withUnlinkedCopy(directory, (unlinked) =>
+      execFileSync(
+        windows ? "npm.cmd" : "npm",
+        [
+          "pack",
+          "--ignore-scripts",
+          "--pack-destination",
+          destination,
+          "--json",
+          "--loglevel=error",
+        ],
+        {
+          cwd: unlinked,
+          encoding: "utf8",
+          shell: windows,
+          env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+        },
+      ),
     );
     const filename = JSON.parse(output)[0]?.filename;
     if (typeof filename !== "string") throw new Error(`npm pack did not archive ${name}`);

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 import { packageEntries } from "./pack-smoke-support.mjs";
@@ -25,6 +26,22 @@ function resolveInstalledPackageDirectory(fromDirectory, name) {
     current = parent;
   }
   throw new Error("missing installed package " + name);
+}
+
+/**
+ * Runs `run` on a copy of an installed package that shares no inodes with the install tree.
+ * pnpm hardlinks identical files, and `npm pack` then records one of them as a tar hardlink to
+ * the other. Which of the pair becomes the link depends on a stat race, and a link that sorts
+ * before its target extracts to nothing, so the packed bytes (and the consumer) vary per run.
+ */
+export function withUnlinkedCopy(directory, run) {
+  const staging = mkdtempSync(join(tmpdir(), "sytui-pack-external-"));
+  try {
+    cpSync(directory, staging, { recursive: true });
+    return run(staging);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 export function tarballDigests(tarball) {

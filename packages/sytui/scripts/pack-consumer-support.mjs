@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
-import { externalPackageDirectories, tarballDigests } from "./pack-registry.mjs";
+import { externalPackageDirectories, tarballDigests, withUnlinkedCopy } from "./pack-registry.mjs";
 import { runCommand } from "./pack-run-command.mjs";
 
 export function packOfflineExternalPackages(tarballs, entries, additionalNames, pack) {
@@ -15,7 +15,10 @@ export function packOfflineExternalPackages(tarballs, entries, additionalNames, 
     if (required !== undefined && manifest.version !== required) {
       throw new Error(`packed consumer requires ${name}@${required}`);
     }
-    tarballs.set(name, pack({ directory, manifest }));
+    tarballs.set(
+      name,
+      withUnlinkedCopy(directory, (unlinked) => pack({ directory: unlinked, manifest })),
+    );
   }
 }
 

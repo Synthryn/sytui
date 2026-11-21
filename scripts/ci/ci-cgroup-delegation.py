@@ -52,7 +52,11 @@ def run(command):
         SUPERVISOR.mkdir()
         migrate_processes(ROOT / "cgroup.procs", SUPERVISOR / "cgroup.procs")
         (ROOT / "cgroup.subtree_control").write_text("+memory\n")
-        return subprocess.run(command, check=False).returncode
+        status = subprocess.run(command, check=False).returncode
+        if status != 0:
+            # The busy-remount notice below is routine and must not read as the failure.
+            print(f"cgroup delegation: consumer exited with status {status}", file=sys.stderr)
+        return status
     finally:
         try:
             restore_cgroup()
