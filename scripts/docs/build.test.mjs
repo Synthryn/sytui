@@ -106,8 +106,10 @@ void test("relative links inside every Markdown copy resolve in the built site",
   const site = mkdtempSync(join(tmpdir(), "llms-"));
   const pages = await stagePages();
   writeAgentFiles(site, toml, pages);
+  const paths = Object.keys(pages);
+  assert.ok(paths.length > 50, "every site page is staged");
   let checked = 0;
-  for (const path of Object.keys(pages)) {
+  for (const path of paths) {
     const copy = markdownUrl(path);
     const text = readFileSync(join(site, copy), "utf8");
     for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/gu)) {
