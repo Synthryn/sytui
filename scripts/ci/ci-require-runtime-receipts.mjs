@@ -1,4 +1,4 @@
-// Requires every Node and Bun runtime partition to have left a passed, bounded stage receipt.
+// Requires every Node and Bun runtime job to have left a passed, bounded receipt for each stage.
 import {
   closeSync,
   constants,
@@ -10,11 +10,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 const root = process.argv[2] ?? "dist/runtime-stage-receipts";
-const partitions = {
-  host: ["runtime-host", "runtime-slice"],
-  showcase: ["runtime-showcase"],
-  authority: ["runtime-authority"],
-};
+const stages = ["runtime-host", "runtime-slice", "runtime-showcase", "runtime-authority"];
+const runtimes = ["node", "bun"];
 const fail = () => {
   throw new Error("Runtime partition proof is incomplete or invalid");
 };
@@ -54,51 +51,45 @@ function readRecords(path) {
   }
 }
 if (process.env.RUNTIME_PARTITION_RESULT !== "success") fail();
-const directories = ["node", "bun"].flatMap((runtime) =>
-  Object.keys(partitions).map(
-    (partition) => `sytui-stage-runtime-linux-x64-gnu-${runtime}-${partition}`,
-  ),
-);
+const directories = runtimes.map((runtime) => `sytui-stage-runtime-linux-x64-gnu-${runtime}`);
 if (!exact(readdirSync(root), directories)) fail();
 let completedStages = 0;
-for (const runtime of ["node", "bun"]) {
-  for (const [partition, stages] of Object.entries(partitions)) {
-    const directory = join(root, `sytui-stage-runtime-linux-x64-gnu-${runtime}-${partition}`);
+for (const directoryName of directories) {
+  const directory = join(root, directoryName);
+  if (
+    !lstatSync(directory).isDirectory() ||
+    !exact(
+      readdirSync(directory),
+      stages.map((stage) => `${stage}.jsonl`),
+    )
+  )
+    fail();
+  for (const stage of stages) {
+    const records = readRecords(join(directory, `${stage}.jsonl`));
+    if (records.length !== 2) fail();
+    const [start, end] = records;
+    const fields = ["stage", "event", "elapsedMilliseconds", "memory"];
     if (
-      !lstatSync(directory).isDirectory() ||
-      !exact(
-        readdirSync(directory),
-        stages.map((stage) => `${stage}.jsonl`),
-      )
+      !object(start) ||
+      !object(end) ||
+      !exact(Object.keys(start), fields) ||
+      !exact(Object.keys(end), [...fields, "outcome", "status", "signal", "error"]) ||
+      start.stage !== stage ||
+      end.stage !== stage ||
+      start.event !== "start" ||
+      end.event !== "end" ||
+      !count(start.elapsedMilliseconds) ||
+      !count(end.elapsedMilliseconds) ||
+      end.elapsedMilliseconds < start.elapsedMilliseconds ||
+      !validMemory(start.memory) ||
+      !validMemory(end.memory) ||
+      end.outcome !== "passed" ||
+      end.status !== 0 ||
+      end.signal !== null ||
+      end.error !== null
     )
       fail();
-    for (const stage of stages) {
-      const records = readRecords(join(directory, `${stage}.jsonl`));
-      if (records.length !== 2) fail();
-      const [start, end] = records;
-      const fields = ["stage", "event", "elapsedMilliseconds", "memory"];
-      if (
-        !object(start) ||
-        !object(end) ||
-        !exact(Object.keys(start), fields) ||
-        !exact(Object.keys(end), [...fields, "outcome", "status", "signal", "error"]) ||
-        start.stage !== stage ||
-        end.stage !== stage ||
-        start.event !== "start" ||
-        end.event !== "end" ||
-        !count(start.elapsedMilliseconds) ||
-        !count(end.elapsedMilliseconds) ||
-        end.elapsedMilliseconds < start.elapsedMilliseconds ||
-        !validMemory(start.memory) ||
-        !validMemory(end.memory) ||
-        end.outcome !== "passed" ||
-        end.status !== 0 ||
-        end.signal !== null ||
-        end.error !== null
-      )
-        fail();
-      completedStages += 1;
-    }
+    completedStages += 1;
   }
 }
-console.log(JSON.stringify({ completedStages, partitions: directories.length }));
+console.log(JSON.stringify({ completedStages, jobs: directories.length }));

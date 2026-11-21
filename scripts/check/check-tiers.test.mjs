@@ -48,12 +48,41 @@ void test("every step is part of the CI gate it claims", () => {
   }
 });
 
-void test("CI runs the light tier on every branch and the audits only on master", () => {
+void test("CI runs the light tier alone on dev and the audits only on master", () => {
   const light = job("light");
   assert.ok(light);
   assert.match(light, /run: \|\n(?: +.*\n)*? +pnpm run check:light\n/u);
-  assert.doesNotMatch(light, /^    if:/mu, "the light tier is never skipped");
+  // Staging and master prove the same steps in `check` (check:serial) and `rust` (fmt, Clippy, tests).
+  assert.match(light, /^    if: needs\.tier\.outputs\.tier == 'dev'$/mu);
+  assert.match(job("rust"), /ci-stage-receipt\.mjs rust\n/u);
   assert.match(job("audit"), /^    if: needs\.tier\.outputs\.tier == 'master'$/mu);
+});
+
+void test("the longest jobs queue first and every job still waits on the tier", () => {
+  const order = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^  ([a-z][a-z-]*):$/gmu)].map(
+    (match) => match[1],
+  );
+  const at = (name) => order.indexOf(name);
+  // Forgejo starts waiting jobs oldest first: the two homelab slots go to the native build and the
+  // sanitizer, then the native build's slot to check, the candidate, pty, rust and docs in order.
+  assert.deepEqual(
+    [
+      "native-artifacts",
+      "rust-sanitizer",
+      "check",
+      "native-artifact-aggregate",
+      "pty",
+      "rust",
+      "docs",
+    ].map(at),
+    [...Array(7).keys()].map((index) => at("native-artifacts") + index),
+  );
+  for (const name of order.filter((entry) => entry !== "tier")) {
+    assert.match(job(name), /^    needs: (?:tier|\[tier(?:, [a-z-]+)*\])$/mu, name);
+  }
+  for (const name of ["check", "pty", "rust", "docs", "native-artifact-aggregate", "kitty-xvfb"]) {
+    assert.match(job(name), /^    needs: \[tier, native-artifacts\]$/mu, name);
+  }
 });
 
 void test("each warn-only check blocks the tier it belongs to", () => {
