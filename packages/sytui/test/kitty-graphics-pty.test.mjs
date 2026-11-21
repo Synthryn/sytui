@@ -74,7 +74,13 @@ test(
     for (const placement of phase("moved").placements) {
       assert.ok(resident.has(placement.id), `placement ${placement.id} reuses a resident image`);
     }
-    assert.equal(frameUploads(phase("changed")).length, 1, "only the changed surface uploads");
+    // A changed surface is sent once, as an in-place edit or an upload; nothing else re-uploads.
+    const changed = phase("changed");
+    assert.equal(
+      frameUploads(changed).length + changed.edits,
+      1,
+      `the changed surface is sent exactly once: ${run.summary()}`,
+    );
   },
 );
 
@@ -231,7 +237,7 @@ async function runAgainstKitty(
     name: "xterm-kitty",
   });
   // Graphics observed since each phase marker; "start" precedes the first.
-  let current = { uploads: [], placements: [] };
+  let current = { uploads: [], placements: [], edits: 0 };
   const run = {
     graphicsCommands: 0,
     uploads: [],
@@ -316,6 +322,7 @@ async function runAgainstKitty(
     }
     if (action === "f") {
       // An in-place edit answers under its frame number; it is not an upload.
+      current.edits += 1;
       if (quiet < 1) {
         const verdict = images.has(keys.i) ? "OK" : "ENOENT:no such image";
         reply(`\u001b_G${identity(keys)},r=1;${verdict}\u001b\\`);
@@ -336,7 +343,7 @@ async function runAgainstKitty(
   };
   const queries = (text) => {
     for (const name of phaseMarkers(text)) {
-      current = { uploads: [], placements: [] };
+      current = { uploads: [], placements: [], edits: 0 };
       run.phases.set(name, current);
     }
     for (const { prefix, params, dollar, final } of csiSequences(text)) {

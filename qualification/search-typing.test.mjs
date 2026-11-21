@@ -17,9 +17,30 @@ import {
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
 import { renderCells } from "./screen-model.mjs";
-import { SHOWCASE_MAIN, skip, STANDARD } from "./showcase-frame.mjs";
+import { compose, SHOWCASE_MAIN, skip, STANDARD } from "./showcase-frame.mjs";
 
 const delays = (process.env.SYTUI_QUAL_SEARCH_DELAYS ?? "0,0,0.05").split(",").map(Number);
+// The sidebar column (NAV_WIDTH 28ch) below the header rows; far more entries than a filter leaves.
+const MIN_SIDEBAR_ENTRIES = 10;
+const NAV = { columns: 28, firstRow: 3 };
+
+/** Lines of light text (separate bands of rows with bright pixels) in the sidebar column. */
+function textLines(image) {
+  const { cell } = STANDARD;
+  let lines = 0;
+  let inLine = false;
+  for (let y = NAV.firstRow * cell.height; y < image.height; y += 1) {
+    let bright = false;
+    for (let x = 0; x < NAV.columns * cell.width && !bright; x += 1) {
+      const at = (y * image.width + x) * 4;
+      bright = Math.min(image.rgba[at], image.rgba[at + 1], image.rgba[at + 2]) > 150;
+    }
+    if (bright && !inLine) lines += 1;
+    inLine = bright;
+  }
+  return lines;
+}
+
 const size = { columns: STANDARD.columns, rows: STANDARD.rows };
 
 delays.forEach((replyTailDelaySeconds, index) => {
@@ -67,14 +88,14 @@ delays.forEach((replyTailDelaySeconds, index) => {
         rows.some((row) => row.includes("const point = (label")),
         `the Chart page opened:\n${screen}`,
       );
-      // The field's text is sans pixels, but its value is the sidebar's filter: entries other than
-      // Chart are listed only when the query was cleared again after Enter.
-      for (const entry of ["DateRangePicker", "TerminalSurface"]) {
-        assert.ok(
-          rows.some((row) => row.includes(entry)),
-          `the search field is empty again (${entry} is listed):\n${screen}`,
-        );
-      }
+      // The sidebar's entry names are sans pixels, so no cell carries them. Typed "chart" it lists
+      // one entry; once the query was cleared again after Enter it lists the whole directory,
+      // one line of light text per entry.
+      const sidebar = textLines(compose(result, STANDARD, result.stepOffsets.at(-1).offset));
+      assert.ok(
+        sidebar >= MIN_SIDEBAR_ENTRIES,
+        `the search field is empty again (the sidebar lists ${String(sidebar)} lines):\n${screen}`,
+      );
     },
   );
 });

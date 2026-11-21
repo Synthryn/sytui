@@ -417,8 +417,14 @@ void test(
       },
       "at rest the Button is 80 px wide",
     );
-    assert.equal(rows.rest[2], `    ${LABEL}`, "at rest the label is cell text on the Button");
-    assert.equal(inkBox(image.rest), null, "and nothing draws it a second time");
+    // The sans label is pixels on the proven Kitty route, so no cell carries its text.
+    assert.equal(rows.rest[2], "", "at rest the label is not cell text");
+    const restInk = inkBox(image.rest);
+    assert.ok(restInk !== null, "at rest the label is drawn as pixels");
+    assert.ok(
+      restInk.left > rest.left && restInk.right < rest.right,
+      `the rest label ${JSON.stringify(restInk)} stays inside the Button`,
+    );
 
     const grown = paintedBox(image.hovered);
     assert.ok(grown !== null, "the hovered Button is painted");
@@ -431,23 +437,19 @@ void test(
     near(grown.top + grown.bottom, rest.top + rest.bottom, 2, "grown about the vertical centre");
 
     const ink = inkBox(image.hovered);
-    if (ink === null) {
-      assert.equal(rows.hovered[2], rows.rest[2], "the hovered label is still cell text");
-    } else {
-      // Kitty ignores SGR 8: a glyph written under the raster copy would show twice.
-      assert.ok(!rows.hovered.join("\n").includes(LABEL), "the label is not also cell text");
-      assert.ok(
-        ink.left > grown.left &&
-          ink.right < grown.right &&
-          ink.top > grown.top &&
-          ink.bottom < grown.bottom,
-        `the label ${JSON.stringify(ink)} stays inside the Button ${JSON.stringify(grown)}`,
-      );
-      assert.ok(
-        ink.right - ink.left > (LABEL.length - 1) * CELL.width,
-        `the whole label is drawn: ${JSON.stringify(ink)}`,
-      );
-    }
+    assert.ok(ink !== null, "the hovered label is drawn as pixels");
+    assert.ok(
+      ink.left > grown.left &&
+        ink.right < grown.right &&
+        ink.top > grown.top &&
+        ink.bottom < grown.bottom,
+      `the label ${JSON.stringify(ink)} stays inside the Button ${JSON.stringify(grown)}`,
+    );
+    assert.ok(
+      ink.right - ink.left >= restInk.right - restInk.left,
+      `the label does not shrink: ${JSON.stringify(ink)} from ${JSON.stringify(restInk)}`,
+    );
+    assert.ok(!rows.hovered.join("\n").includes(LABEL), "the label is not also cell text");
 
     assert.ok(image.left.rgba.equals(image.rest.rgba), "leaving restores the exact rest pixels");
     assert.deepEqual(rows.left, rows.rest, "and the rest cells");
