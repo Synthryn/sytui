@@ -58,6 +58,7 @@ export default defineConfig(({ command }) => ({
   test: {
     // Each project owns its `include`: a root-level list would merge into every project.
     ...rootDefaults,
+    globalSetup: ["./test/support/native-dist-guard.ts"],
     projects: [
       {
         extends: true,

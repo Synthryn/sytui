@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   createNativeSession,
-  loadNativeBinding,
   NATIVE_BUILD_CONFIGURATION,
   resolveNativeArtifactPath,
 } from "../../src/host/index.ts";
@@ -26,6 +25,8 @@ import {
 import {
   testArtifactFailure,
   disposeNativeManifestFixture,
+  getNativeManifestFixture,
+  importFixtureLoader,
   declaredNativeArtifactCell,
   declaredNativeArtifactCellForArtifact,
   currentNativeArtifactCell,
@@ -51,23 +52,25 @@ vi.mock("node:fs", async (importOriginal) => {
 
 describe("host native loader", () => {
   afterAll(disposeNativeManifestFixture);
-  it("binds identity to the provenance snapshot verified before loading", () => {
+  it("binds identity to the provenance snapshot verified before loading", async () => {
+    const fixtureLoader = await importFixtureLoader();
     const provenancePath = join(
-      PACKAGE_ROOT,
+      fs.realpathSync(getNativeManifestFixture().root),
       NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance,
     );
     const original = fs.readFileSync(provenancePath, "utf8");
     const tamper = tamperProvenanceAfterFirstRead(provenancePath, original);
     try {
-      expect(() => loadNativeBinding()).not.toThrow();
+      expect(() => fixtureLoader.loadNativeBinding()).not.toThrow();
       expect(tamper.reads()).toBe(1);
     } finally {
       tamper.restore();
     }
   });
 
-  it("rejects pack-side provenance shape mutations before loading", () => {
-    const artifactPath = resolveNativeArtifactPath();
+  it("rejects pack-side provenance shape mutations before loading", async () => {
+    const fixtureLoader = await importFixtureLoader();
+    const artifactPath = fixtureLoader.resolveNativeArtifactPath();
     const attestationPath = `${artifactPath}.provenance.json`;
     const original = fs.readFileSync(attestationPath, "utf8");
     const valid = parseRecord(original);
@@ -93,7 +96,7 @@ describe("host native loader", () => {
         const mutated = cloneRecord(valid);
         mutate(mutated);
         fs.writeFileSync(attestationPath, JSON.stringify(mutated));
-        expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+        expect(() => fixtureLoader.loadNativeBinding()).toThrowError(/attestation/u);
       }
     } finally {
       fs.writeFileSync(attestationPath, original);

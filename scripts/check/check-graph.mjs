@@ -60,10 +60,8 @@ function discoverWorkspaces(root) {
 /** Resource estimates (CPU slots, memory MB) keyed by command shape. */
 function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
-  // Some vitest suites rewrite the shared native attestation files in place, which a concurrently
-  // running terminal suite would load. Vitest therefore takes the whole CPU budget and runs alone.
   if (/(?:^|\s)vitest run\b/u.test(command)) {
-    return { cpu: cpus, workers: vitestWorkers, memoryMb: 1500 };
+    return { cpu: vitestWorkers, workers: vitestWorkers, memoryMb: 1500 };
   }
   if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
     return { cpu: 2, memoryMb: 1500 };
@@ -73,7 +71,7 @@ function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
   // Terminal suites assert on wall-clock readiness windows: each lane holds a share of the CPU
-  // budget that leaves one slot free, so two lanes never share the machine with a vitest run.
+  // budget that leaves one slot free for the rest of the gate.
   if (PTY_TEST.test(command)) {
     return { cpu: Math.max(2, Math.floor((cpus - 1) / PTY_LANES)), memoryMb: 600 };
   }

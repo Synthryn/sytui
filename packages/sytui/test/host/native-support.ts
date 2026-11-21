@@ -1,3 +1,4 @@
+import type * as NativeLoader from "../../src/host/native-loader.ts";
 import { NATIVE_WIRE_METADATA } from "../../src/spec/index.ts";
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -61,6 +62,11 @@ export let nativeManifestFixture: ReturnType<typeof createNativeManifestFixture>
 
 export function getNativeManifestFixture() {
   return (nativeManifestFixture ??= createNativeManifestFixture());
+}
+
+/** The loader copied into the private fixture package, so tests may rewrite its native files. */
+export async function importFixtureLoader(): Promise<typeof NativeLoader> {
+  return vi.importActual<typeof NativeLoader>(getNativeManifestFixture().loaderUrl);
 }
 
 export class InheritedCapabilitySpoof {
@@ -612,7 +618,7 @@ export function setFirstRecordPath(
 }
 
 export function runNativeArtifactMismatch() {
-  const loaderUrl = new URL("../../src/host/native-loader.ts", import.meta.url).href;
+  const loaderUrl = getNativeManifestFixture().loaderUrl;
   return spawnSync(
     process.execPath,
     [
@@ -648,7 +654,7 @@ export function runNativeArtifactMismatch() {
 }
 
 export function runNativeAdmissionRace() {
-  const loaderUrl = new URL("../../src/host/native-loader.ts", import.meta.url).href;
+  const loaderUrl = getNativeManifestFixture().loaderUrl;
   return spawnSync(
     process.execPath,
     [

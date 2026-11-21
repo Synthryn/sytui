@@ -212,7 +212,7 @@ void test("vitest worker count follows SYTUI_VITEST_MAX_WORKERS and the CPU budg
     const pinned = graphOf(root, 16, { SYTUI_VITEST_MAX_WORKERS: "1" }).named(
       "packages/sytui :: vitest",
     );
-    assert.equal(pinned.cpu, 16, "vitest takes the whole budget so no terminal suite overlaps it");
+    assert.equal(pinned.cpu, 1);
     assert.equal(pinned.env.SYTUI_VITEST_MAX_WORKERS, undefined);
     const derived = graphOf(root, 2).named("packages/sytui :: vitest");
     assert.equal(derived.cpu, 2);

@@ -22,6 +22,7 @@ import { NATIVE_PROVENANCE_SCHEMA } from "../../src/host/native-provenance.ts";
 import {
   testArtifactFailure,
   disposeNativeManifestFixture,
+  importFixtureLoader,
   InheritedCapabilitySpoof,
   pendingInputDeadlineCapability,
   advanceInputCapability,
@@ -91,20 +92,24 @@ describe("host native loader", () => {
     },
   );
 
-  it.runIf(process.platform !== "win32")("rejects a symlinked trust input before admission", () => {
-    const options = { runtimeVersion: "22.22.1" };
-    const artifactPath = resolveNativeArtifactPath(undefined, options);
-    const attestationPath = `${artifactPath}.provenance.json`;
-    const targetPath = `${attestationPath}.symlink-target-${process.pid}`;
-    fs.renameSync(attestationPath, targetPath);
-    try {
-      fs.symlinkSync(targetPath, attestationPath);
-      expect(() => loadNativeBinding(options)).toThrowError(/symbolic link/u);
-    } finally {
-      fs.rmSync(attestationPath, { force: true });
-      fs.renameSync(targetPath, attestationPath);
-    }
-  });
+  it.runIf(process.platform !== "win32")(
+    "rejects a symlinked trust input before admission",
+    async () => {
+      const fixtureLoader = await importFixtureLoader();
+      const options = { runtimeVersion: "22.22.1" };
+      const artifactPath = fixtureLoader.resolveNativeArtifactPath(undefined, options);
+      const attestationPath = `${artifactPath}.provenance.json`;
+      const targetPath = `${attestationPath}.symlink-target-${process.pid}`;
+      fs.renameSync(attestationPath, targetPath);
+      try {
+        fs.symlinkSync(targetPath, attestationPath);
+        expect(() => fixtureLoader.loadNativeBinding(options)).toThrowError(/symbolic link/u);
+      } finally {
+        fs.rmSync(attestationPath, { force: true });
+        fs.renameSync(targetPath, attestationPath);
+      }
+    },
+  );
 
   it
     .runIf(process.platform !== "win32")
@@ -491,8 +496,9 @@ describe("host native loader", () => {
     }
   });
 
-  it("rejects tampered and missing native attestation metadata", () => {
-    const artifactPath = resolveNativeArtifactPath();
+  it("rejects tampered and missing native attestation metadata", async () => {
+    const fixtureLoader = await importFixtureLoader();
+    const artifactPath = fixtureLoader.resolveNativeArtifactPath();
     const attestationPath = `${artifactPath}.provenance.json`;
     const original = fs.readFileSync(attestationPath, "utf8");
     try {
@@ -500,9 +506,9 @@ describe("host native loader", () => {
         attestationPath,
         original.replace(/"sha256": "[a-f0-9]{64}"/u, `"sha256": "${"0".repeat(64)}"`),
       );
-      expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+      expect(() => fixtureLoader.loadNativeBinding()).toThrowError(/attestation/u);
       fs.rmSync(attestationPath);
-      expect(() => loadNativeBinding()).toThrowError(/attestation/u);
+      expect(() => fixtureLoader.loadNativeBinding()).toThrowError(/attestation/u);
     } finally {
       fs.writeFileSync(attestationPath, original);
     }
