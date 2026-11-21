@@ -562,9 +562,10 @@ function verifyPrebuilt(cell) {
 
 export function runBuild(arguments_ = process.argv.slice(2)) {
   const cell = resolveCell();
+  // Arguments are rejected the same way whether the cell is compiled or verified prebuilt.
+  const cargoJobs = parseCargoJobs(arguments_);
   if (process.env.SYTUI_NATIVE_PREBUILT === "1") return verifyPrebuilt(cell);
   assertNativeProducerRuntime();
-  const cargoJobs = parseCargoJobs(arguments_);
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
   assertPinnedProducerCommands(installedToolchain, process.env);
