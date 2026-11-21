@@ -210,6 +210,7 @@ function publicationFixture(
     onAcceptFrame: (value, nativeFrameId) => {
       recorded.push(value?.frameId ?? nativeFrameId ?? "missing");
     },
+    onFrameWritten: () => undefined,
     reason: "refresh",
     render: render ?? (() => ({ artifacts: artifacts(), frame: frame() })),
     renderCancellation: () => null,

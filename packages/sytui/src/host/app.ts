@@ -729,6 +729,9 @@ export class TerminalApp {
         interaction: this.#interaction,
         lifecycleGeneration,
         nextTransactionId: () => String(++this.#transactionNumber),
+        onFrameWritten: () => {
+          this.#framesWritten += 1;
+        },
         onAcceptFrame: (frame, nativeFrameId) => {
           if (frame !== null) {
             this.#frame = frame;
@@ -737,7 +740,6 @@ export class TerminalApp {
             this.#frame = null;
             this.#nativeFrameId = nativeFrameId;
           }
-          this.#framesWritten += 1;
         },
         reason,
         render: presentation === undefined ? this.#render : () => presentation.output,

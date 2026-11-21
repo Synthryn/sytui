@@ -197,6 +197,8 @@ export interface TerminalRenderExecutionOptions {
   readonly lifecycleGeneration: number;
   readonly nextTransactionId: () => string;
   readonly onAcceptFrame: (frame: CellFrame | null, nativeFrameId: string | null) => void;
+  /** Called once a frame's bytes are written, before any lifecycle check can discard acceptance. */
+  readonly onFrameWritten: () => void;
   readonly reason: TerminalAppRenderReason;
   readonly render: (
     context: TerminalAppRenderContext,
@@ -688,6 +690,7 @@ async function publishTerminalRender(
       ? options.writeNativeOnly(transaction)
       : options.writeFrame(transaction)
     : options.presentation.deliver(transaction));
+  if (output.session.outcome === "completed") options.onFrameWritten();
   control.setFinalizing(true);
   options.assertLifecycle();
   if (output.session.outcome !== "completed") {

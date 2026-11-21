@@ -173,6 +173,7 @@ function presentedScene(): Scene {
     lifecycleGeneration: 0,
     nextTransactionId: () => String(++transaction),
     onAcceptFrame: () => undefined,
+    onFrameWritten: () => undefined,
     reason: "refresh",
     render: () => {
       throw new Error("no scene to render");

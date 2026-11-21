@@ -577,6 +577,23 @@ describe("SyTUI terminal app runner", () => {
     expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 1 });
   });
 
+  it("counts a frame whose bytes were written even when close lands before acceptance", async () => {
+    const fixtureState = fixture();
+    const { app, host } = fixtureState;
+    const hostWrite = host.write.bind(host);
+    let closing: Promise<unknown> | undefined;
+    host.write = async (transaction) => {
+      const output = await hostWrite(transaction);
+      closing = app.close();
+      return output;
+    };
+
+    await expect(app.start()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    await closing;
+
+    expect(app.snapshot.framesWritten).toBe(1);
+  });
+
   it("rejects an input-deferred repaint when close interrupts dispatch", async () => {
     const handlerStarted = Promise.withResolvers<void>();
     let app: ReturnType<typeof createTerminalApp> | undefined;
