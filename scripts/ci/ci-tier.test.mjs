@@ -120,9 +120,7 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
 const PROOF_JOBS = [
   "check",
   "pty",
-  "Documentation",
-  "Unicode 17 on Node 22.22.1",
-  "Unicode 17 on Node 22.23.2",
+  "Documentation, Unicode and dependency policy",
   "rust",
   "Rust AddressSanitizer linkable corpus",
 ];
@@ -261,7 +259,10 @@ void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution
   };
   const server = createServer((request, response) => {
     const url = new URL(request.url, state.origin);
-    state.calls.push({ path: url.pathname, authorization: request.headers.authorization });
+    state.calls.push({
+      path: url.pathname,
+      authorization: request.headers.authorization,
+    });
     if (state.scenario === "unavailable") {
       response.writeHead(503);
       response.end();
@@ -273,7 +274,9 @@ void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution
       return;
     }
     const value = proofResponse(url, state);
-    response.writeHead(value === undefined ? 404 : 200, { "Content-Type": "application/json" });
+    response.writeHead(value === undefined ? 404 : 200, {
+      "Content-Type": "application/json",
+    });
     response.end(JSON.stringify(value ?? {}));
   });
   try {
@@ -380,14 +383,18 @@ void test("Forgejo keeps staging qualification and master/native protections whi
   }
   for (const event of ["push", "pull_request", "workflow_dispatch"]) {
     for (const tier of ["dev", "staging", "master"]) {
-      const github = { event_name: event, ref: `refs/heads/${tier}`, base_ref: tier };
+      const github = {
+        event_name: event,
+        ref: `refs/heads/${tier}`,
+        base_ref: tier,
+      };
       assert.equal(
         runInNewContext(cancellation, { github }),
         event !== "workflow_dispatch" && tier !== "master",
       );
     }
   }
-  for (const job of ["check", "pty", "unicode-contract", "docs", "rust", "rust-sanitizer"]) {
+  for (const job of ["check", "pty", "docs", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
@@ -397,7 +404,11 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       assert.equal(
         runInNewContext(condition, {
           github: { event_name: "push", event: {} },
-          needs: { tier: { outputs: { tier: "master", qualification } } },
+          needs: {
+            tier: { outputs: { tier: "master", qualification } },
+            "native-artifacts": { result: "success" },
+          },
+          always: () => true,
         }),
         qualification === "full",
         job,
@@ -406,7 +417,11 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     assert.equal(
       runInNewContext(condition, {
         github: { event_name: "push", event: {} },
-        needs: { tier: { outputs: { tier: "staging", qualification: "full" } } },
+        needs: {
+          tier: { outputs: { tier: "staging", qualification: "full" } },
+          "native-artifacts": { result: "success" },
+        },
+        always: () => true,
       }),
       true,
       job,
@@ -425,7 +440,9 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     assert.ok(condition, job);
     assert.equal(
       runInNewContext(condition, {
-        needs: { tier: { outputs: { tier: "master", qualification: "reuse" } } },
+        needs: {
+          tier: { outputs: { tier: "master", qualification: "reuse" } },
+        },
         always: () => true,
       }),
       true,
@@ -451,8 +468,8 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       name === "light" ||
       name === "check" ||
       name === "pty" ||
+      name === "rust" ||
       name === "audit" ||
-      name === "dependency-policy" ||
       name === "private-release"
         ? "4096m"
         : name === "rust-sanitizer"
@@ -469,14 +486,15 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
     const runtime = name === "runtime-partitions";
+    const isolated = runtime || name === "kitty-xvfb";
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
       [],
     );
-    assert.match(job, runtime ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u);
+    assert.match(job, isolated ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u);
     assert.deepEqual(
       options.filter((option) => option.startsWith("--user=")),
-      runtime ? ["--user=0"] : [],
+      isolated ? ["--user=0"] : [],
     );
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cgroupns=")),
@@ -530,12 +548,12 @@ void test("delegation drains PID races and restores in controller/process/mount 
 
 void test("Forgejo partitions every packed workspace without changing the local gate", () => {
   const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const check = source.match(/^  check:\n([\s\S]*?)(?=^  unicode-contract:)/mu)?.[1];
+  const check = source.match(/^  check:\n([\s\S]*?)(?=^  native-artifact-aggregate:)/mu)?.[1];
   assert.ok(check);
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
   assert.match(check, /^ {6}SYTUI_VITEST_MAX_WORKERS: "2"$/mu);
-  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  check:)/mu)?.[1];
+  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  rust:)/mu)?.[1];
   assert.ok(pty);
   assert.match(
     pty,
@@ -650,7 +668,10 @@ void test("runtime authority script picks the pack check by tier", () => {
       const result = spawnSync(
         "bash",
         [join(ROOT, "scripts/ci/ci-runtime-authority.sh"), "stub-runtime", tier],
-        { encoding: "utf8", env: { ...process.env, PATH: `${fixture}:${process.env.PATH}` } },
+        {
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${fixture}:${process.env.PATH}` },
+        },
       );
       assert.equal(result.status, 0, result.stderr);
       return readFileSync(output, "utf8").trim().split("\n");

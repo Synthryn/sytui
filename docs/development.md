@@ -27,6 +27,8 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
 
 - `pnpm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
   runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
+  In CI only `dev` runs the `light` job; `staging` and `master` prove the same steps inside the `check`
+  and `rust` jobs.
   `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
   a task. The steps
   are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in

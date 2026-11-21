@@ -45,7 +45,7 @@
       ],
       "required": true,
       "workflow": ".forgejo/workflows/ci.yml",
-      "job": "unicode-contract"
+      "job": "docs"
     },
     "bun": {
       "versions": [

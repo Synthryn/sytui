@@ -80,7 +80,10 @@ function workspaceManifests() {
     join(REPOSITORY_ROOT, "showcase"),
   ]
     .map((directory) =>
-      Object.freeze({ directory, manifest: readJson(join(directory, "package.json")) }),
+      Object.freeze({
+        directory,
+        manifest: readJson(join(directory, "package.json")),
+      }),
     )
     .toSorted((left, right) => left.directory.localeCompare(right.directory));
 }
@@ -292,7 +295,7 @@ test("documents the current incubation-alpha contract", () => {
       versions: ["22.22.1", "22.23.2"],
       required: true,
       workflow: ".forgejo/workflows/ci.yml",
-      job: "unicode-contract",
+      job: "docs",
     },
     bun: {
       versions: ["1.3.x"],
@@ -342,19 +345,18 @@ test("documents the current incubation-alpha contract", () => {
 
 test("requires the declared Node evidence cell in standalone CI", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const checkJob = workflowSection(workflow, "check", "unicode-contract");
+  const checkJob = workflowSection(workflow, "check", "native-artifact-aggregate");
   assert.match(checkJob, /node-version: "22\.22\.1"\s*$/mu);
   assert.match(checkJob, /unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR/u);
   assert.match(checkJob, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
   assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
 
-  const unicodeJob = workflowSection(workflow, "unicode-contract", "rust");
-  assert.match(unicodeJob, /node-version: \["22\.22\.1", "22\.23\.2"\]/u);
-  assert.match(unicodeJob, /node-version: \$\{\{ matrix\.node-version \}\}/u);
-  assert.match(
-    unicodeJob,
-    /pnpm --filter=sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/u,
-  );
+  const unicodeJob = workflowSection(workflow, "docs", "private-release");
+  assert.match(unicodeJob, /node-version: "22\.22\.1"/u);
+  assert.match(unicodeJob, /node-version: "22\.23\.2"/u);
+  const grapheme =
+    /pnpm --filter=sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/gu;
+  assert.equal(unicodeJob.match(grapheme)?.length, 2);
   assert.doesNotMatch(unicodeJob, /pnpm run build/u);
 });
 
@@ -363,13 +365,14 @@ test("pins the Unicode contract job to the minimum Node cell", () => {
   assert.ok(minimumNodeVersion);
 
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const unicodeJob = workflowSection(workflow, "unicode-contract", "rust");
-  assert.ok(unicodeJob.includes(`node-version: ["${minimumNodeVersion}", "22.23.2"]`));
+  const unicodeJob = workflowSection(workflow, "docs", "private-release");
+  assert.ok(unicodeJob.includes(`node-version: "${minimumNodeVersion}"`));
+  assert.ok(unicodeJob.includes('node-version: "22.23.2"'));
 });
 
 test("requires both runtimes to consume the verified Linux package closure", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const runtime = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
+  const runtime = workflowSection(workflow, "runtime-partitions", "kitty-xvfb");
   assert.match(runtime, /cell: \[linux-x64-gnu\]/u);
   assert.match(runtime, /runtime: \[node, bun\]/u);
   assert.match(runtime, /SYTUI_TEST_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
@@ -422,7 +425,11 @@ test("keeps required release availability separate from the complete native cata
   const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
   assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
   assert.deepEqual(workflowMatrixEntries(nativeJob).map(workflowNativeMatrixEntry), [
-    { cell: "linux-x64-gnu", target: "x86_64-unknown-linux-gnu", libc: "gnu" },
+    {
+      cell: "linux-x64-gnu",
+      target: "x86_64-unknown-linux-gnu",
+      libc: "gnu",
+    },
   ]);
   assert.match(nativeJob, /runs-on: homelab/u);
   assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
@@ -479,7 +486,7 @@ test("unsets Cargo variables before the native reproducible build", () => {
 
 test("does not rebuild or repack the downloaded closure in runtime jobs", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const section = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
+  const section = workflowSection(workflow, "runtime-partitions", "kitty-xvfb");
   assert.match(section, /^    needs: \[tier, native-artifact-aggregate\]$/mu);
   assert.match(section, /name: sytui-linux-native/u);
   assert.match(section, /name: sytui-packaged-closure/u);
@@ -544,7 +551,10 @@ test("keeps workspace manifests, lockfile entries, and package links synchronize
 test("rejects a missing release package from the packed inventory", () => {
   const entries = packageEntries(EXPECTED_PACKAGE_NAMES);
   entries.delete("sytui");
-  entries.set("@sytui/unknown", { directory: "unused", manifest: { name: "@sytui/unknown" } });
+  entries.set("@sytui/unknown", {
+    directory: "unused",
+    manifest: { name: "@sytui/unknown" },
+  });
   assert.throws(
     () => assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries),
     /missing extraction package manifest for sytui/u,

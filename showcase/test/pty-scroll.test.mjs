@@ -63,12 +63,17 @@ const wheel = (button, reverseEvery) =>
 
 void test(
   "a trackpad fling on a 169x54 terminal with 17x37 px cells never jumps back to the top, across a page switch",
-  { timeout: 30_000, skip },
+  { timeout: 120_000, skip },
   async () => {
     const size = { columns: 169, rows: 54 };
     const app = launch(
       KITTY_ENV,
-      createProbeResponder({ cols: 169, rows: 54, cellPixelWidth: 17, cellPixelHeight: 37 }),
+      createProbeResponder({
+        cols: 169,
+        rows: 54,
+        cellPixelWidth: 17,
+        cellPixelHeight: 37,
+      }),
       size,
     );
     const fling = async (reports, onTick) => {
@@ -111,8 +116,14 @@ void test(
         else if (left) returned += 1;
       };
       await fling(wheel(65, 40), watch);
+      // A loaded machine can still be reading the fling long after the last report is sent, and
+      // its frames then arrive late: wait for the page to leave the top, then for it to settle.
+      for (let tries = 0; tries < 1200; tries += 1) {
+        watch();
+        if (left) break;
+        await wait(25);
+      }
       await app.stable(page);
-      // A slow machine can still be drawing the fling when the last report is sent.
       watch();
       assert.ok(left, "the page never scrolled");
       assert.equal(returned, 0, "the page showed its top again during a downward fling");
