@@ -106,7 +106,7 @@ impl NativeSession {
             let generation = requested_generation.unwrap_or(current_generation);
             ensure_native_mouse_mode_platform_supported()?;
             if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
@@ -183,7 +183,7 @@ impl NativeSession {
                     .with_source(&cause)
             })?;
             if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
@@ -237,7 +237,7 @@ impl NativeSession {
                 return Ok(false);
             }
             if state.pending_work_len() >= state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
 
             let route_generation =

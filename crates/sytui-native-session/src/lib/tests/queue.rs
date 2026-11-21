@@ -405,6 +405,26 @@ fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
 }
 
 #[test]
+fn an_event_count_overflow_is_the_drainable_refusal_and_later_wheel_input_is_admitted() {
+    let session = NativeSession::with_event_limit(4);
+    let replies: Vec<u8> = b"\x1b_Gi=48,p=25;OK\x1b\\".repeat(4);
+    assert_eq!(session.feed_input_handle(&replies).expect("burst fills the queue"), 4);
+
+    // The host retries only what carries the drainable text; a differently worded refusal is
+    // a hard error, so the 12-byte wheel report that follows would be dropped.
+    let wheel = b"\x1b[<65;90;25M";
+    let error = session.feed_input_handle(wheel).expect_err("full queue refuses the wheel report");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains(crate::messages::QUEUE_FULL_REFUSAL), "{}", error.message());
+    assert_eq!(session.pending_input_events_handle().expect("refusal admitted nothing"), 4);
+
+    drain_ready_input(&session, 4);
+    assert_eq!(session.feed_input_handle(wheel).expect("wheel admitted after the drain"), 1);
+    let drain = drain_ready_input(&session, 1);
+    assert_eq!(drain.events[0].kind, "mouse");
+}
+
+#[test]
 fn control_signals_are_admitted_past_the_queue_byte_bound() {
     let session = NativeSession::new_headless_handle();
     {

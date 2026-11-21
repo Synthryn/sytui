@@ -357,7 +357,7 @@ impl NativeSession {
             let queue_limit =
                 if recovery { state.event_limit.saturating_add(1) } else { state.event_limit };
             if state.pending_work_len() >= queue_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
             let (next_pending_work_bytes, next_rich_queued_bytes) =
                 state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes, 0)?;

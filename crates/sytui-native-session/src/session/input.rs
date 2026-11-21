@@ -211,7 +211,7 @@ impl NativeSession {
             .ok_or_else(|| BindingError::internal("native input deadline generation exhausted"))?;
         let event_count = events.len();
         if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
-            return Err(BindingError::invalid_state("native session event queue is full"));
+            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
         }
         let (applied_transaction, applied_context, context_allocated_bytes) =
             state.applied_input_context()?;
@@ -271,7 +271,7 @@ impl NativeSession {
         state.ensure_worker_available()?;
         state.ensure_output_synchronized()?;
         if state.pending_work_len() >= state.event_limit {
-            return Err(BindingError::invalid_state("native session event queue is full"));
+            return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
         }
         let timestamp = state.next_input_timestamp;
         let next_timestamp = timestamp
@@ -451,7 +451,7 @@ impl NativeSession {
             let events = assemble_input(records, offsets, &mut assembler)?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
-                return Err(BindingError::invalid_state("native session event queue is full"));
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
             }
             let (applied_transaction, applied_context, context_allocated_bytes) =
                 state.applied_input_context()?;
