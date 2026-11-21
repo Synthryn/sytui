@@ -67,6 +67,14 @@ delays.forEach((replyTailDelaySeconds, index) => {
         rows.some((row) => row.includes("const point = (label")),
         `the Chart page opened:\n${screen}`,
       );
+      // The field's text is sans pixels, but its value is the sidebar's filter: entries other than
+      // Chart are listed only when the query was cleared again after Enter.
+      for (const entry of ["DateRangePicker", "TerminalSurface"]) {
+        assert.ok(
+          rows.some((row) => row.includes(entry)),
+          `the search field is empty again (${entry} is listed):\n${screen}`,
+        );
+      }
     },
   );
 });
