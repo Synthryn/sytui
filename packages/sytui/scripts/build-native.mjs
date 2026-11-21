@@ -42,6 +42,7 @@ import {
   cellTargetDescriptor,
   createNativeArtifactAttestation,
   sourceTreeSha256,
+  verifyCell,
   PACKED_ATTESTATION_RELATIVE_PATH,
 } from "./native-provenance.mjs";
 import {
@@ -548,10 +549,22 @@ function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
   }
 }
 
+/**
+ * CI builds each cell once in the native-artifacts job and downloads that artifact into the
+ * other jobs. This verifies the downloaded copy against the current source tree instead of
+ * compiling it again, with the same attestation check `--verify-cell` runs.
+ */
+function verifyPrebuilt(cell) {
+  const attestation = verifyCell(cell.id);
+  process.stdout.write(`native: prebuilt ${attestation.cell.id} verified, not rebuilt\n`);
+  return Object.freeze({ cell: cell.id, artifact: cell.absoluteArtifact, prebuilt: true });
+}
+
 export function runBuild(arguments_ = process.argv.slice(2)) {
+  const cell = resolveCell();
+  if (process.env.SYTUI_NATIVE_PREBUILT === "1") return verifyPrebuilt(cell);
   assertNativeProducerRuntime();
   const cargoJobs = parseCargoJobs(arguments_);
-  const cell = resolveCell();
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
   assertPinnedProducerCommands(installedToolchain, process.env);

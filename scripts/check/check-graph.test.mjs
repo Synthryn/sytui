@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { buildCheckGraph, selectTasks, skipTasks, splitChain } from "./check-graph.mjs";
+import {
+  buildCheckGraph,
+  LOCK_PERMITS,
+  PTY_LANES,
+  selectTasks,
+  skipTasks,
+  splitChain,
+} from "./check-graph.mjs";
 import { criticalPaths } from "./check-scheduler.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -128,16 +135,12 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
     const { tasks, named } = graphOf(root);
     assert.notEqual(named("scripts/a.test.mjs").id, named("scripts/b.test.mjs").id);
     const [one, two] = [named("one-pty.test.mjs"), named("two-pty.test.mjs")];
-    assert.equal(
-      one.locks.length,
-      2,
-      "the --test-concurrency=1 segment lock plus the shared pty lock",
-    );
-    assert.ok(one.locks.includes("pty"));
+    assert.deepEqual(one.locks, ["pty"], "terminal suites rely on the shared pty lock alone");
     assert.deepEqual(one.locks, two.locks);
     const showcaseTests = named("showcase :: node --test test/pty.test.mjs");
-    assert.deepEqual(showcaseTests.locks, ["pty"], "terminal suites never overlap each other");
-    assert.equal(showcaseTests.cpu, 6, "terminal suites wait until at most two CPU slots are busy");
+    assert.deepEqual(showcaseTests.locks, ["pty"], "terminal suites share the pty lanes");
+    assert.equal(LOCK_PERMITS.pty, PTY_LANES);
+    assert.equal(showcaseTests.cpu, 3, "each of two lanes holds a third of the budget");
     assert.equal(graphOf(root, 3).named("test/pty.test.mjs").cpu, 2);
     assert.deepEqual(named("scripts/a.test.mjs").locks, []);
     assert.equal(
@@ -212,7 +215,7 @@ void test("vitest worker count follows SYTUI_VITEST_MAX_WORKERS and the CPU budg
     const pinned = graphOf(root, 16, { SYTUI_VITEST_MAX_WORKERS: "1" }).named(
       "packages/sytui :: vitest",
     );
-    assert.equal(pinned.cpu, 1);
+    assert.equal(pinned.cpu, 16, "vitest takes the whole budget so no terminal suite overlaps it");
     assert.equal(pinned.env.SYTUI_VITEST_MAX_WORKERS, undefined);
     const derived = graphOf(root, 2).named("packages/sytui :: vitest");
     assert.equal(derived.cpu, 2);
@@ -332,7 +335,7 @@ void test("previously orphaned suites are gated with terminal resource isolation
   ]) {
     const task = named(`test/${file}.test.mjs`);
     assert.ok(task.locks.includes("pty"), file);
-    assert.equal(task.cpu, 6, file);
+    assert.equal(task.cpu, 3, file);
   }
   for (const file of [
     "scripts/check/check-graph.test.mjs",

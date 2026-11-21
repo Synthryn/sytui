@@ -820,4 +820,5 @@ export {
   configCellForTarget,
   sourceTreeSha256,
   targetDescriptor,
+  verifyCell,
 };

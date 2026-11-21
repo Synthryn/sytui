@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 export const BASELINE_PATH = "scripts/check/suppression-baseline.json";
-const SKIP_DIRECTORIES = new Set([".git", "node_modules", "target", "dist"]);
+const SKIP_DIRECTORIES = new Set([".git", "node_modules", "target", "dist", ".plan"]);
 // This script and its test spell the patterns out as data.
 const SELF = new Set([
   "scripts/check/check-suppressions.mjs",

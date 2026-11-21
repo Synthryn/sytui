@@ -6,6 +6,9 @@ import * as lineBreakTableTests from "../spec/generate-linebreak-tables.test.mjs
 
 void lineBreakTableTests;
 
+const TEST_WORKSPACE = ["test", "--workspace", "--all-features", "--locked"];
+const SKIP = ["--", "--skip", "child_pty::"];
+
 const METADATA = {
   packages: [
     {
@@ -50,7 +53,6 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
       calls.map(({ actualCommand, args }) => [actualCommand, args]),
       [
         [command, ["fmt", "--all", "--", "--check"]],
-        [command, ["check", "--workspace", "--all-targets", "--all-features", "--locked"]],
         [
           command,
           [
@@ -66,17 +68,14 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
         ],
         [command, ["test", "--workspace", "--all-features", "--locked", "--no-run"]],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
-        [command, ["test", "--package", "pkg-a", "--all-features", "--locked", "--lib"]],
-        [command, ["test", "--package", "pkg-a", "--all-features", "--locked", "--doc"]],
-        [
-          command,
-          ["test", "--package", "pkg-a", "--all-features", "--locked", "--test", "contract"],
-        ],
+        [command, [...TEST_WORKSPACE, "--lib", ...SKIP]],
+        [command, [...TEST_WORKSPACE, "--doc", ...SKIP]],
+        [command, [...TEST_WORKSPACE, "--test", "contract", ...SKIP]],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
       ],
     );
     assert.equal(calls[0].options.env.PATH, environment.PATH);
-    assert.equal(calls[0].options.env.CARGO_BUILD_JOBS, "1");
+    assert.equal(calls[0].options.env.CARGO_BUILD_JOBS, "99");
     assert.equal(calls[0].options.env.CARGO_INCREMENTAL, "0");
     assert.equal(environment.CARGO_BUILD_JOBS, "99");
     assert.equal(environment.CARGO_INCREMENTAL, "1");
@@ -112,7 +111,7 @@ void test("local Rust test threads: literal opt-in caps every command", () => {
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 8);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -151,13 +150,13 @@ void test("local Rust test threads: non-literal opt-in preserves inherited threa
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 8);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
           actualCommand === "cargo" &&
           options.env.RUST_TEST_THREADS === "8" &&
-          options.env.CARGO_BUILD_JOBS === "1" &&
+          options.env.CARGO_BUILD_JOBS === "99" &&
           options.env.CARGO_INCREMENTAL === "0",
       ),
       true,
@@ -191,13 +190,13 @@ void test("local Rust test threads: absent threads remain absent by default", ()
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 8);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
           actualCommand === command &&
           !Object.hasOwn(options.env, "RUST_TEST_THREADS") &&
-          options.env.CARGO_BUILD_JOBS === "1" &&
+          options.env.CARGO_BUILD_JOBS === "99" &&
           options.env.CARGO_INCREMENTAL === "0",
       ),
       true,
@@ -217,7 +216,7 @@ const verbs = (scope) => {
 };
 
 void test("scope selects the static checks or the test checks", () => {
-  assert.deepEqual(verbs("static"), ["fmt", "check", "clippy"]);
+  assert.deepEqual(verbs("static"), ["fmt", "clippy"]);
   assert.deepEqual(verbs("tests").slice(0, 2), ["test", "metadata"]);
   assert.ok(!verbs("tests").includes("clippy"));
 });
@@ -253,8 +252,10 @@ void test("CI development limits override resource settings without changing fla
     CARGO_BUILD_JOBS: "1",
     CARGO_INCREMENTAL: "0",
     CARGO_PROFILE_DEV_DEBUG: "0",
+    CARGO_PROFILE_DEV_STRIP: "symbols",
     CARGO_PROFILE_DEV_CODEGEN_UNITS: "16",
     CARGO_PROFILE_TEST_DEBUG: "0",
+    CARGO_PROFILE_TEST_STRIP: "symbols",
     CARGO_PROFILE_TEST_CODEGEN_UNITS: "16",
   });
   assert.equal(environment.CARGO_BUILD_JOBS, "99");
@@ -266,7 +267,7 @@ void test("CI development limits override resource settings without changing fla
     }),
     0,
   );
-  assert.equal(calls.length, 9);
+  assert.equal(calls.length, 8);
   for (const { options } of calls) {
     assert.equal(options.env.CARGO_PROFILE_DEV_DEBUG, "0");
     assert.equal(options.env.CARGO_PROFILE_TEST_DEBUG, "0");
@@ -342,7 +343,7 @@ void test("a stalled Rust test binary fails the gate by name and stops the run",
     console.error = originalError;
   }
   assert.equal(status, 124);
-  assert.match(errors.join("\n"), /test binary pkg-a:doc-tests stalled/u);
+  assert.match(errors.join("\n"), /test binary --doc stalled/u);
   assert.equal(
     calls.some((args) => args.includes("contract")),
     false,

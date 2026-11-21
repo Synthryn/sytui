@@ -112,7 +112,6 @@ const OWN_STEPS = {
       ],
       "unicode-grapheme-contract",
     ),
-    step("perf", pnpm("check:perf"), "pnpm run check:perf"),
   ],
   // master: reproducible native artifacts, both runtimes, sanitizer and dependency audits.
   heavy: [

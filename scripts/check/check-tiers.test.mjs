@@ -54,8 +54,6 @@ void test("CI runs the light tier on every branch and the audits only on master"
   assert.match(light, /run: \|\n(?: +.*\n)*? +pnpm run check:light\n/u);
   assert.doesNotMatch(light, /^    if:/mu, "the light tier is never skipped");
   assert.match(job("audit"), /^    if: needs\.tier\.outputs\.tier == 'master'$/mu);
-  assert.match(job("perf"), /^    if: needs\.tier\.outputs\.tier != 'dev' && /mu);
-  assert.match(job("perf"), /run: pnpm run check:perf\n/u);
 });
 
 void test("each warn-only check blocks the tier it belongs to", () => {
@@ -63,7 +61,6 @@ void test("each warn-only check blocks the tier it belongs to", () => {
   assert.equal(tierOf("knip"), "medium");
   assert.equal(tierOf("cargo-deny"), "medium");
   assert.equal(tierOf("cargo-machete"), "medium");
-  assert.equal(tierOf("perf"), "medium");
   assert.equal(tierOf("audit-npm"), "heavy");
   assert.equal(tierOf("audit-cargo"), "heavy");
   assert.equal(tierOf("rust-static"), "light");

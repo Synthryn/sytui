@@ -51,6 +51,13 @@ void test("tasks sharing a lock never overlap", async () => {
   assert.equal(peakOverlap(locked), 1);
 });
 
+void test("a lock with two permits admits two holders at once and no more", async () => {
+  const tasks = ["x", "y", "z", "w"].map((id) => task(id, "sleep 0.15", { locks: ["pty"] }));
+  const outcome = await runTasks(tasks, { ...budget, lockPermits: { pty: 2 } });
+  assert.equal(outcome.ok, true);
+  assert.equal(peakOverlap(outcome.results), 2);
+});
+
 void test("memory budget bounds concurrency independently of CPU", async () => {
   const tasks = Array.from({ length: 4 }, (_, index) =>
     task(`m${index}`, "sleep 0.2", { memoryMb: 600 }),

@@ -555,3 +555,14 @@ test("native input status catches deleted tracked files even when pathspecs are 
     }
   }
 });
+
+test("a prebuilt native build verifies the downloaded artifact and never compiles", () => {
+  const result = spawnSync(process.execPath, ["packages/sytui/scripts/build-native.mjs"], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+    env: { ...process.env, SYTUI_NATIVE_PREBUILT: "1", SYTUI_NATIVE_CELL: "win32-arm64" },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /sytui-native: native provenance/u);
+  assert.doesNotMatch(`${result.stdout}${result.stderr}`, /Compiling|cargo/u);
+});

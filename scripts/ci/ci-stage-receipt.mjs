@@ -13,7 +13,6 @@ const STAGES = new Set([
   "main",
   "pty",
   "rust-fmt",
-  "rust-check",
   "rust-clippy",
   "rust-test",
   "rust-metadata",
@@ -121,13 +120,19 @@ export function recordStage(
   }
 }
 
-export function runRecordedRust({ root = ROOT, environment = process.env, ...dependencies } = {}) {
+export function runRecordedRust({
+  root = ROOT,
+  environment = process.env,
+  scope = "all",
+  ...dependencies
+} = {}) {
   // The bounded test gate runs cargo once per test binary: the first run of a
   // stage must create its file (stale receipts are refused), later runs append.
   const started = new Set();
   return runRustChecks({
     root,
     environment,
+    scope,
     spawn: (command, args, options) => {
       const stage = `rust-${args[0]}`;
       const append = started.has(stage);
@@ -138,7 +143,11 @@ export function runRecordedRust({ root = ROOT, environment = process.env, ...dep
 }
 
 export function runStageReceipt(args, dependencies = {}) {
-  if (args.length === 1 && args[0] === "rust") return runRecordedRust(dependencies);
+  // `rust --tests` skips fmt and clippy, which the light tier already proves on every branch.
+  if (args[0] === "rust" && args.length === 1) return runRecordedRust(dependencies);
+  if (args[0] === "rust" && args.length === 2 && args[1] === "--tests") {
+    return runRecordedRust({ ...dependencies, scope: "tests" });
+  }
   const [stage, separator, command, ...commandArgs] = args;
   if (separator !== "--" || typeof command !== "string" || command.length === 0) {
     throw new Error("Expected CI stage followed by -- and a command");

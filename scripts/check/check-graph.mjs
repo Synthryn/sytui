@@ -21,7 +21,9 @@ export const NATIVE_CARGO_JOBS_MAX = 4;
 const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/check\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
-// Pseudo-terminal suites, run one at a time.
+// Pseudo-terminal suites, run in at most PTY_LANES lanes at a time.
+export const PTY_LANES = 2;
+export const LOCK_PERMITS = Object.freeze({ pty: PTY_LANES });
 const PTY_TEST = /pty|qualification/iu;
 // Steps that run cargo against the shared target directory. Cargo serialises them on its
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.
@@ -58,7 +60,11 @@ function discoverWorkspaces(root) {
 /** Resource estimates (CPU slots, memory MB) keyed by command shape. */
 function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
-  if (/(?:^|\s)vitest run\b/u.test(command)) return { cpu: vitestWorkers, memoryMb: 1500 };
+  // Some vitest suites rewrite the shared native attestation files in place, which a concurrently
+  // running terminal suite would load. Vitest therefore takes the whole CPU budget and runs alone.
+  if (/(?:^|\s)vitest run\b/u.test(command)) {
+    return { cpu: cpus, workers: vitestWorkers, memoryMb: 1500 };
+  }
   if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
     return { cpu: 2, memoryMb: 1500 };
   }
@@ -66,8 +72,11 @@ function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (PACKED_INSTALL_TEST.test(command)) return { cpu: cpus, memoryMb: 1000 };
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
-  // Terminal suites assert on wall-clock readiness windows, so they wait for a mostly idle machine.
-  if (PTY_TEST.test(command)) return { cpu: Math.max(2, cpus - 2), memoryMb: 600 };
+  // Terminal suites assert on wall-clock readiness windows: each lane holds a share of the CPU
+  // budget that leaves one slot free, so two lanes never share the machine with a vitest run.
+  if (PTY_TEST.test(command)) {
+    return { cpu: Math.max(2, Math.floor((cpus - 1) / PTY_LANES)), memoryMb: 600 };
+  }
   if (/--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
   return { cpu: 1, memoryMb: 400 };
 }
@@ -120,11 +129,11 @@ class Graph {
       /(?:^|\s)vitest run\b/u.test(command) &&
       this.options.env.SYTUI_VITEST_MAX_WORKERS === undefined
     ) {
-      taskEnv.SYTUI_VITEST_MAX_WORKERS = String(resources.cpu);
+      taskEnv.SYTUI_VITEST_MAX_WORKERS = String(resources.workers);
     }
     this.keys.set(key, id);
     // Terminal-driving suites are timing sensitive (resize and job-control races), so
-    // they never overlap each other.
+    // only PTY_LANES of them overlap.
     if (PTY_TEST.test(command)) locks = [...locks, "pty"];
     if (CARGO_STEP.test(command)) locks = [...locks, "cargo"];
     return this.add({
@@ -134,7 +143,8 @@ class Graph {
       env: taskEnv,
       deps: [...deps],
       locks,
-      ...resources,
+      cpu: resources.cpu,
+      memoryMb: resources.memoryMb,
     });
   }
 
@@ -191,7 +201,8 @@ class Graph {
       const files = nodeTest[2].split(/\s+/u);
       if (files.every((file) => TEST_FILE.test(file))) {
         const serial = /(?:^|\s)--test-concurrency=1(?:\s|$)/u.test(nodeTest[1]);
-        const locks = serial ? [`${location.rel} :: ${command}`] : [];
+        // Terminal suites are already bounded by the shared pty lock.
+        const locks = serial && !PTY_TEST.test(command) ? [`${location.rel} :: ${command}`] : [];
         return files.map((file) =>
           this.leaf(location, `node --test${nodeTest[1]} ${file}`, { ...options, locks }),
         );

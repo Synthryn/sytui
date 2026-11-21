@@ -276,3 +276,27 @@ are read together in memory after tar validates the listing; extended archives
 retain tar's member-reading behavior. No cache survives the process or bypasses
 descriptor identity checks. A job deadline alone does not identify a stalled PTY
 operation.
+
+## Build reuse and job layout
+
+`actions/cache` does nothing on these runners: every job logs "Cache action is only supported on
+GHES" and starts cold, and `valid_volumes` is empty, so a persistent target volume is not
+available. Jobs therefore share work through artifacts only.
+
+- The `native-artifacts` job builds the `linux-x64-gnu` addon once. `check` and `pty` need it,
+  download `sytui-native-linux-x64-gnu` into `packages/sytui/dist/native` and run with
+  `SYTUI_NATIVE_PREBUILT=1`: `build-native.mjs` then verifies the downloaded attestation against
+  the checked-out source tree (the same check as `native-provenance.mjs --verify-cell`) instead of
+  compiling. A missing or stale artifact fails the build. Each of the three release builds cost
+  about 3m50s of cargo (4m35s with install); the pty job went from 13m07s to about 9m (measured in
+  the CI image, 535 s for the pty step).
+- The `rust` job runs `ci-stage-receipt.mjs rust --tests`: fmt and clippy are already proved by the
+  `light` job on every branch. `check-rust.mjs` runs test binaries with `--workspace` so Cargo
+  keeps one feature resolution; `--package` per binary rebuilt every dependency and re-ran the
+  engine build script about 100 times. Measured in the CI image (1536 MiB): 309 s and 3.6 GB
+  target (was 9m50s and 7.8 GB). CI dev profiles also set `strip = "symbols"` (about 140
+  integration test binaries are linked statically).
+- The `perf` job was removed from `ci.yml`: it failed every run on Linux (RSS and idle CPU read
+  `n/a`) and took 17 minutes. The nightly `Perf` workflow keeps the budgets.
+- `native-artifacts` has the single compile; `check`, `pty` and `rust` wait on it only through
+  the artifact, so with capacity 2 they overlap the other jobs.

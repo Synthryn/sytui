@@ -14,7 +14,7 @@ const DEFAULT_DURATION_SECONDS = 10;
  * @property {string[]} [deps] Task ids that must pass first.
  * @property {number} [cpu] CPU slots held while running (default 1).
  * @property {number} [memoryMb] Memory budget units held while running (default 256).
- * @property {string[]} [locks] Tasks sharing a lock never run concurrently.
+ * @property {string[]} [locks] Tasks sharing a lock never run concurrently (beyond its permits).
  */
 
 function validate(tasks) {
@@ -59,6 +59,13 @@ export function criticalPaths(tasks, durations = new Map()) {
   for (const id of byId.keys()) length(id);
   return memo;
 }
+
+/** A lock admits `permits[lock]` holders at once (default one). */
+const lockFree = (held, locks, permits) =>
+  locks.every((lock) => (held.get(lock) ?? 0) < (permits[lock] ?? 1));
+const holdLocks = (held, locks, delta) => {
+  for (const lock of locks) held.set(lock, (held.get(lock) ?? 0) + delta);
+};
 
 function killGroup(child, signal) {
   try {
@@ -146,6 +153,7 @@ export async function runTasks(
     baseEnv = process.env,
     durations = new Map(),
     failFast = true,
+    lockPermits = {},
     spawnProcess = spawn,
     onStart = () => {},
     onFinish = () => {},
@@ -157,7 +165,7 @@ export async function runTasks(
   const status = new Map(tasks.map((task) => [task.id, "pending"]));
   const results = new Map();
   const running = new Map();
-  const heldLocks = new Set();
+  const heldLocks = new Map();
   let cpuUsed = 0;
   let memoryUsed = 0;
   let cancelled = false;
@@ -207,12 +215,11 @@ export async function runTasks(
           const cpu = cpuOf(task);
           const memory = memoryOf(task);
           const locks = task.locks ?? [];
-          const idle = running.size === 0;
           const fits =
-            idle ||
+            running.size === 0 ||
             (cpuUsed + cpu <= cpuBudget &&
               memoryUsed + memory <= memoryBudgetMb &&
-              locks.every((lock) => !heldLocks.has(lock)));
+              lockFree(heldLocks, locks, lockPermits));
           if (!fits) continue;
           start(task, cpu, memory, locks);
         }
@@ -225,7 +232,7 @@ export async function runTasks(
       running.set(task.id, task);
       cpuUsed += cpu;
       memoryUsed += memory;
-      for (const lock of locks) heldLocks.add(lock);
+      holdLocks(heldLocks, locks, 1);
       const taskStart = performance.now();
       onStart(task, { cpuUsed, running: running.size });
       const complete = async () => {
@@ -233,7 +240,7 @@ export async function runTasks(
         running.delete(task.id);
         cpuUsed -= cpu;
         memoryUsed -= memory;
-        for (const lock of locks) heldLocks.delete(lock);
+        holdLocks(heldLocks, locks, -1);
         const durationMs = performance.now() - taskStart;
         const passed = outcome.code === 0 && outcome.signal === null && outcome.error === undefined;
         settle(task, {

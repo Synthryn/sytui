@@ -177,21 +177,24 @@ void test("packed pipeline rejects native mutations after one positive gate", as
     fixture = await preparedFixture(clean);
     const baselineInventory = await fixtureInventory(fixture.exportRoot);
 
-    for (const mutation of [
-      "native-host-corrupt",
-      "native-host-missing",
-      "native-host-extra",
-      "native-host-disabled",
-      "native-nonhost-corrupt",
-      "native-nonhost-missing",
-      "native-nonhost-extra",
-    ]) {
-      const result = await runMutation(fixture, mutation);
-      assert.notEqual(result.status, 0, mutation);
-      assert.doesNotMatch(diagnostics(result), successText, mutation);
-      assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
-      assert.deepEqual(await fixtureInventory(fixture.exportRoot), baselineInventory, mutation);
-    }
+    // Each mutation verifies its own hard-linked clone of the fixture, so they run side by side.
+    await Promise.all(
+      [
+        "native-host-corrupt",
+        "native-host-missing",
+        "native-host-extra",
+        "native-host-disabled",
+        "native-nonhost-corrupt",
+        "native-nonhost-missing",
+        "native-nonhost-extra",
+      ].map(async (mutation) => {
+        const result = await runMutation(fixture, mutation);
+        assert.notEqual(result.status, 0, mutation);
+        assert.doesNotMatch(diagnostics(result), successText, mutation);
+        assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
+      }),
+    );
+    assert.deepEqual(await fixtureInventory(fixture.exportRoot), baselineInventory);
   } finally {
     if (fixture !== undefined) {
       await rm(fixture.temporaryDirectory, { recursive: true, force: true });

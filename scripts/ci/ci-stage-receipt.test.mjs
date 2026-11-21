@@ -145,12 +145,33 @@ void test("Rust qualification retains the first failing stage and stops later ga
     });
     assert.equal(status, 19);
     assert.deepEqual(readdirSync(dependencies.directory).toSorted(), [
-      "rust-check.jsonl",
       "rust-clippy.jsonl",
       "rust-fmt.jsonl",
     ]);
     assert.equal(records(dependencies.directory, "rust-fmt")[1].outcome, "passed");
     assert.equal(records(dependencies.directory, "rust-clippy")[1].status, 19);
+  });
+});
+
+void test("Rust qualification with the tests scope leaves fmt and clippy to the light tier", () => {
+  fixture((dependencies) => {
+    assert.equal(
+      runRecordedRust({
+        ...dependencies,
+        environment: {},
+        scope: "tests",
+        spawn: () => ({
+          status: 0,
+          signal: null,
+          stdout: JSON.stringify({ packages: [{ name: "p", targets: [{ kind: ["lib"] }] }] }),
+        }),
+      }),
+      0,
+    );
+    assert.deepEqual(readdirSync(dependencies.directory).toSorted(), [
+      "rust-metadata.jsonl",
+      "rust-test.jsonl",
+    ]);
   });
 });
 
@@ -170,7 +191,6 @@ void test("completed Rust qualification records every original gate", () => {
       0,
     );
     assert.deepEqual(readdirSync(dependencies.directory).toSorted(), [
-      "rust-check.jsonl",
       "rust-clippy.jsonl",
       "rust-fmt.jsonl",
       "rust-metadata.jsonl",

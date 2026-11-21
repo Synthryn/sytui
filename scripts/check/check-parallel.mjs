@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildCheckGraph, selectTasks, skipTasks } from "./check-graph.mjs";
+import { buildCheckGraph, LOCK_PERMITS, selectTasks, skipTasks } from "./check-graph.mjs";
 import { criticalPaths, runTasks } from "./check-scheduler.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -183,6 +183,7 @@ export async function main(
       cpuBudget: options.jobs,
       memoryBudgetMb: options.memoryMb,
       failFast: !options.keepGoing,
+      lockPermits: LOCK_PERMITS,
       baseEnv,
       durations,
       signal: abort.signal,

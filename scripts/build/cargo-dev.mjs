@@ -12,8 +12,10 @@ export function rustDevEnvironment(environment = process.env) {
     CARGO_BUILD_JOBS: "1",
     CARGO_INCREMENTAL: "0",
     CARGO_PROFILE_DEV_DEBUG: "0",
+    CARGO_PROFILE_DEV_STRIP: "symbols",
     CARGO_PROFILE_DEV_CODEGEN_UNITS: "16",
     CARGO_PROFILE_TEST_DEBUG: "0",
+    CARGO_PROFILE_TEST_STRIP: "symbols",
     CARGO_PROFILE_TEST_CODEGEN_UNITS: "16",
   };
 }

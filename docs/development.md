@@ -60,8 +60,13 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   Scheduler, graph, and parallel-runner regression tests still run through
   `test:release` in both gates; CI does not need to run the resource-hungry
   parallel gate on this constrained runner to exercise scheduler contracts.
-  Lifecycle PTY suites use the shared `pty` lock and reserve all but two CPU
-  slots (at least two), like the other terminal suites.
+  Terminal (PTY and qualification) suites share the `pty` lock, which has two permits, so two
+  suites run side by side. Each holds a third of the CPU budget (at least two slots). Vitest takes the whole budget and
+  runs alone, because some of its suites rewrite the shared native attestation files in place and
+  a terminal suite that loaded them meanwhile failed with `SYTUI_NATIVE_ARTIFACT_INVALID`.
+
+  Gate timings on a 10-core M1 Pro (`pnpm run check --keep-going`, warm Cargo cache):
+  525 s wall up to the last step, then `check:perf:quick` alone for about 400 s (885 s up to the last step before the lane change); cold `pnpm run check:rust` 257 s (was about 11 min); see the notes in `docs/ci-runner-notes.md`.
 
   Test-file reachability audit: the `sytui` package's Vitest projects
   (`packages/sytui/vitest.config.ts`) select the TypeScript suites. The `sytui`
@@ -247,10 +252,10 @@ and idle CPU are read from the app process and are the same in both states. `pnp
 and the `showcase-wheel`, `showcase-hover`, `showcase-arrow` and `showcase-trackpad`
 scenarios of `pnpm run bench:pty` are manual and have no budgets.
 
-`pnpm run check:perf` is a blocking step of the medium tier (the `perf` job of `ci.yml`, on `staging`
-and `master`), and the `Perf` workflow (`.forgejo/workflows/perf.yml`) repeats it nightly. The
-shared Linux runner is noisier than the budgets assume, so rerun a single failure locally before
-changing a budget.
+`pnpm run check:perf` runs in the `Perf` workflow (`.forgejo/workflows/perf.yml`) every night and
+on demand. It is not a CI gate: the shared Linux runner is noisier than the budgets assume (RSS and
+idle CPU are not measured there at all), so the former `perf` job of `ci.yml` failed on every run
+and cost about 17 minutes. Rerun a single failure locally before changing a budget.
 
 ## Ownership before implementation
 
