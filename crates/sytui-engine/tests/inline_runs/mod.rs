@@ -521,3 +521,31 @@ fn the_text_after_a_chip_is_one_line_with_the_words_that_follow() {
     let held = held_text(&frame, 60);
     assert!(held.contains(". Next words"), "the source reads through: {held:?}");
 }
+
+#[test]
+fn a_chip_starts_one_shaped_space_and_a_cell_remainder_after_the_word_before_it() {
+    let words: [&[Run]; 8] = [
+        &[Run::Sans("for ")],
+        &[Run::Sans("one ")],
+        &[Run::Sans("channel ")],
+        &[Run::Sans("with ")],
+        &[Run::Mono("channel"), Run::Sans(". ")],
+        &[Run::Sans("The ")],
+        &[Run::Sans("text ")],
+        &[Run::Sans("wraps")],
+    ];
+    let mut engine = rich(&words, 60, "pre");
+    let all = placements(&mut engine);
+    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    // Word `n` is a box, then its parts: `with` 16-17, the chip word 18 with chip 19 and dot 20.
+    let (with, chip) = (at(17), at(19));
+    assert_eq!(chip.text_lead, None, "the chip is cell text");
+    assert_eq!(right(&with), i64::from(chip.rect.x), "the chip starts where the line ends");
+    assert_eq!(chip.content_rect.x, chip.rect.x + 1, "the chip's padding is inside its box");
+    let frame = wide_frame(&mut engine, 60);
+    let edge = i64::from(chip.rect.x) * i64::from(CELL.0);
+    let ink_end = ink_columns(&frame, 0).range(..edge).next_back().copied().expect("ink") + 1;
+    let gap = edge - ink_end;
+    let space = i64::from(alone(" ") * CELL.0);
+    assert!(gap <= space + i64::from(CELL.0), "one shaped space and a cell remainder: {gap}px");
+}
