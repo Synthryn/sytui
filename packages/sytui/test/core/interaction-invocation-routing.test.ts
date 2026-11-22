@@ -47,14 +47,14 @@ describe("SyTUI interaction kernel", () => {
     expect(isKnownKeyName("MysteryKey")).toBe(false);
   });
 
-  it("canonicalizes macOS command and option modifier aliases", () => {
-    const commandStroke = { key: "k", modifiers: ["meta" as const] };
+  it("canonicalizes command to Super and option to Alt", () => {
+    const commandStroke = { key: "k", modifiers: ["super" as const] };
     const optionStroke = { key: "p", modifiers: ["alt" as const] };
     Object.defineProperty(commandStroke.modifiers, 0, { value: "command" });
     Object.defineProperty(optionStroke.modifiers, 0, { value: "option" });
     expect(normalizeKeyStroke(commandStroke)).toMatchObject({
       ok: true,
-      value: { key: "k", modifiers: ["meta"] },
+      value: { key: "k", modifiers: ["super"] },
     });
     expect(normalizeKeyStroke(optionStroke)).toMatchObject({
       ok: true,

@@ -96,7 +96,7 @@ export function formatCommandConflict(diagnostic: CommandConflictDiagnostic): st
 function formatKeySignatureToken(token: string): string {
   const parts = token.split("+");
   const key = parts.pop();
-  if (key === undefined || key.length === 0 || parts.length > 4) return "?";
+  if (key === undefined || key.length === 0 || parts.length > 5) return "?";
   const modifiers = parts.map((modifier) => {
     switch (modifier) {
       case "control":
@@ -107,6 +107,8 @@ function formatKeySignatureToken(token: string): string {
         return "Shift";
       case "meta":
         return "Meta";
+      case "super":
+        return "Super";
       default:
         return "?";
     }
@@ -134,6 +136,7 @@ function displayKeyStroke(stroke: KeyStroke): string {
     alt: "Alt",
     shift: "Shift",
     meta: "Meta",
+    super: "Super",
   };
   const key =
     stroke.key.length === 1

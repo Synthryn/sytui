@@ -48,7 +48,7 @@ export function treeCommand(input: ControllerInput): ControllerResult<TreeComman
 function treeCommandInput(
   commandId: string,
   amount?: number,
-  modifiers?: readonly ("alt" | "control" | "meta" | "shift")[],
+  modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[],
   text?: string,
 ): ControllerResult<TreeCommand> {
   const toggle = modifiers?.includes("control") === true || modifiers?.includes("meta") === true;
@@ -100,7 +100,7 @@ function treeCommandInput(
 
 function treeKeyboardCommand(
   key: string,
-  modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
+  modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[] | undefined,
 ): ControllerResult<TreeCommand> {
   const shift = modifiers?.includes("shift") === true;
   const toggle = modifiers?.includes("control") === true || modifiers?.includes("meta") === true;
@@ -145,7 +145,7 @@ function typeaheadCommand(
 
 function typeaheadKey(
   key: string,
-  modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
+  modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[] | undefined,
 ): ControllerResult<TreeCommand> {
   if (modifiers?.includes("control") || modifiers?.includes("meta") || modifiers?.includes("alt")) {
     return failure(invalidInput("tree.keyboard", key, "a supported tree key"));
@@ -173,7 +173,7 @@ function isPrintableText(value: string | undefined): value is string {
 function treePointerCommand(
   gesture: Extract<ControllerInput, { readonly kind: "pointer" }>["gesture"],
   delta: number | undefined,
-  modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
+  modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[] | undefined,
 ): ControllerResult<TreeCommand> {
   const toggle = modifiers?.includes("control") === true || modifiers?.includes("meta") === true;
   const extend = modifiers?.includes("shift") === true;

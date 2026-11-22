@@ -6,6 +6,7 @@ export interface KeyChord {
   readonly shift: boolean;
   readonly alt: boolean;
   readonly meta: boolean;
+  readonly super: boolean;
 }
 
 export interface ResolvedProfile {
@@ -17,15 +18,16 @@ export interface ResolvedProfile {
 const DEFAULT_BUDGET_MS = 16;
 const DEFAULT_OVERLAY_KEY = "f12";
 
-const MODIFIER_NAMES: Readonly<Record<string, "ctrl" | "shift" | "alt" | "meta">> = {
+const MODIFIER_NAMES: Readonly<Record<string, "ctrl" | "shift" | "alt" | "meta" | "super">> = {
   ctrl: "ctrl",
   control: "ctrl",
   shift: "shift",
   alt: "alt",
   option: "alt",
   meta: "meta",
-  super: "meta",
-  cmd: "meta",
+  super: "super",
+  cmd: "super",
+  command: "super",
 };
 
 export function parseKeyChord(text: string): KeyChord {
@@ -34,7 +36,7 @@ export function parseKeyChord(text: string): KeyChord {
     .split("+")
     .map((part) => part.trim());
   const key = parts.pop() ?? "";
-  const chord = { key, ctrl: false, shift: false, alt: false, meta: false };
+  const chord = { key, ctrl: false, shift: false, alt: false, meta: false, super: false };
   for (const part of parts) {
     const modifier = MODIFIER_NAMES[part];
     if (modifier === undefined)
@@ -62,7 +64,8 @@ export function matchesKeyChord(
     held.has("ctrl") === chord.ctrl &&
     held.has("shift") === chord.shift &&
     held.has("alt") === chord.alt &&
-    held.has("meta") === chord.meta
+    held.has("meta") === chord.meta &&
+    held.has("super") === chord.super
   );
 }
 

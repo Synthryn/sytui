@@ -30,7 +30,7 @@ export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStrok
         errorRecord(
           "interaction-command-invalid",
           "interaction.key",
-          ["known key modifiers (alt, control, meta, or shift)"],
+          ["known key modifiers (alt, control, meta, shift, or super)"],
           [typeof modifier === "string" ? modifier : "<non-string>"],
           "use a supported modifier or its command/option alias",
         ),
@@ -38,12 +38,12 @@ export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStrok
     }
     modifiers.push(normalized);
   }
-  if (modifiers.length > 4 || new Set<KeyModifier>(modifiers).size !== modifiers.length) {
+  if (modifiers.length > 5 || new Set<KeyModifier>(modifiers).size !== modifiers.length) {
     return failure(
       errorRecord(
         "interaction-command-invalid",
         "interaction.key",
-        ["at most four unique key modifiers"],
+        ["at most five unique key modifiers"],
         [JSON.stringify(sourceModifiers)],
         "remove duplicate or unsupported modifiers",
       ),
@@ -67,10 +67,11 @@ function normalizeModifierAlias(modifier: unknown): KeyModifier | undefined {
     case "ctrl":
       return "control";
     case "meta":
+      return "meta";
     case "cmd":
     case "command":
     case "super":
-      return "meta";
+      return "super";
     case "shift":
       return "shift";
     default:

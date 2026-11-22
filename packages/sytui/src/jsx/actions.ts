@@ -25,7 +25,7 @@ export interface UIActionContext {
   readonly commandId: string;
   readonly inputRoute: "keyboard" | "pointer" | "programmatic";
   readonly key?: string;
-  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   readonly sequence?: readonly KeyStroke[];
   readonly gesture?: "activate" | "context" | "drag" | "scroll";
   readonly button?: "auxiliary" | "primary" | "secondary" | null;
@@ -51,7 +51,7 @@ export interface UIPointerActionMetadata {
   readonly deltaColumn?: number;
   readonly deltaRow?: number;
   readonly axis?: "both" | "horizontal" | "none" | "vertical";
-  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   /** Stable host-assigned identity for the active contact. */
   readonly pointerId?: number;
   /** Physical source of the pointer sample. */

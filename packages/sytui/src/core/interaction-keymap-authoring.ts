@@ -89,7 +89,7 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     for (const part of parts) {
       const modifier = parseModifier(part);
       if (modifier === undefined) {
-        return invalidKeymap("ctrl, alt, meta, mod, or shift modifiers", part);
+        return invalidKeymap("ctrl, alt, meta, super, cmd, mod, or shift modifiers", part);
       }
       if (modifiers.includes(modifier)) {
         return invalidKeymap("unique key modifiers", token);
@@ -415,11 +415,12 @@ function parseModifier(source: string): KeyModifier | undefined {
     case "ctrl":
       return "control";
     case "meta":
+    case "mod":
+      return "meta";
     case "cmd":
     case "command":
     case "super":
-    case "mod":
-      return "meta";
+      return "super";
     case "shift":
       return "shift";
     default:

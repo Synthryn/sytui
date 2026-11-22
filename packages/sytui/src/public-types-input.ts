@@ -1,6 +1,6 @@
 export interface SytuiKeyStroke {
   readonly key: string;
-  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
 }
 
 /** A bounded phase carried by a semantic pointer command. */
@@ -25,7 +25,7 @@ export interface SytuiPointerMetadata {
   readonly row: number;
   readonly deltaColumn: number;
   readonly deltaRow: number;
-  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   /** Stable host-assigned identity; legacy callers default to zero. */
   readonly pointerId?: number;
   /** Physical source; legacy callers default to `mouse`. */
@@ -50,7 +50,7 @@ export interface SytuiActionPointerMetadata {
   readonly deltaColumn?: number;
   readonly deltaRow?: number;
   readonly axis?: SytuiPointerAxis;
-  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   readonly pointerId?: number;
   readonly device?: SytuiPointerDevice;
   readonly isPrimary?: boolean;
@@ -80,7 +80,7 @@ export interface UIActionContext {
   /** Aborted when the owning application begins teardown. */
   readonly signal?: AbortSignal;
   readonly key?: string;
-  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   readonly sequence?: readonly SytuiKeyStroke[];
   readonly gesture?: "activate" | "context" | "drag" | "scroll";
   readonly button?: "auxiliary" | "primary" | "secondary" | null;

@@ -59,12 +59,12 @@ export function adaptInputModifiers(value: unknown, label: string) {
 export function adaptCommandModifiers(
   value: unknown,
   label: string,
-): readonly ("alt" | "control" | "meta" | "shift")[] {
+): readonly ("alt" | "control" | "meta" | "shift" | "super")[] {
   const modifiers = readArray(value, label);
   if (modifiers.length > MAX_PUBLIC_MODIFIERS) throw new TypeError(`too many ${label}`);
   const output = adaptBoundedArray(
     modifiers,
-    (entry) => requiredEnum(entry, ["alt", "control", "meta", "shift"] as const, label),
+    (entry) => requiredEnum(entry, ["alt", "control", "meta", "shift", "super"] as const, label),
     label,
     MAX_PUBLIC_MODIFIERS,
   );

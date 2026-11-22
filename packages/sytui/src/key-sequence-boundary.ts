@@ -12,7 +12,7 @@ import {
 
 const MAX_ITEMS = 512;
 const MAX_TEXT = 1_048_576;
-const MODIFIERS = ["alt", "control", "meta", "shift"] as const;
+const MODIFIERS = ["alt", "control", "meta", "shift", "super"] as const;
 
 function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
   const record = readRecord(value, "key sequence progress");
@@ -83,11 +83,11 @@ function adaptConflict(value: unknown): SytuiKeySequenceConflict {
 
 function adaptStroke(value: unknown): {
   readonly key: string;
-  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
 } {
   const record = readRecord(value, "key stroke");
   const modifiers = field(record, "modifiers");
-  if (!Array.isArray(modifiers) || modifiers.length > 4)
+  if (!Array.isArray(modifiers) || modifiers.length > 5)
     throw new TypeError("invalid key modifiers");
   const normalized = modifiers.map((modifier) => {
     if (!isModifier(modifier)) throw new TypeError("invalid key modifier");

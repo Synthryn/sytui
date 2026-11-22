@@ -418,7 +418,13 @@ function copyKeyStroke(
 type PublicKeyModifier = NonNullable<PublicTypes.SytuiKeyStroke["modifiers"]>[number];
 
 function isPublicKeyModifier(value: string): value is PublicKeyModifier {
-  return value === "alt" || value === "control" || value === "meta" || value === "shift";
+  return (
+    value === "alt" ||
+    value === "control" ||
+    value === "meta" ||
+    value === "shift" ||
+    value === "super"
+  );
 }
 
 function isPublicKeyStroke(value: unknown): value is PublicTypes.SytuiKeyStroke {

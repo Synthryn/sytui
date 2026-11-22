@@ -139,9 +139,7 @@ export function keyboardInput(
 
 /** Normalize host key aliases for lifecycle routes without changing receipts. */
 export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyStroke> {
-  const unsupported = event.modifiers.filter(
-    (modifier) => modifier === "super" || modifier === "hyper",
-  );
+  const unsupported = event.modifiers.filter((modifier) => modifier === "hyper");
   if (unsupported.length > 0) {
     return rejectUnsupportedKittyModifiers(unsupported);
   }
@@ -154,8 +152,8 @@ export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyS
 
 function isSupportedInputModifier(
   modifier: InputModifier,
-): modifier is Exclude<InputModifier, "super" | "hyper"> {
-  return modifier !== "super" && modifier !== "hyper";
+): modifier is Exclude<InputModifier, "hyper"> {
+  return modifier !== "hyper";
 }
 
 export function rejectUnsupportedKittyModifiers<Value>(
@@ -166,7 +164,7 @@ export function rejectUnsupportedKittyModifiers<Value>(
     error: {
       code: "interaction-command-invalid",
       operation: "interaction.key",
-      expected: ["a key route that explicitly handles Kitty super or hyper"],
+      expected: ["a key route that explicitly handles Kitty hyper"],
       received: modifiers,
       remedy: "handle the raw Kitty key event before command dispatch",
       severity: "error",

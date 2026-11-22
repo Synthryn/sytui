@@ -55,11 +55,15 @@ function validContactState(
 
 function validPointerModifiers(modifiers: readonly KeyModifier[]): boolean {
   return (
-    modifiers.length <= 4 &&
+    modifiers.length <= 5 &&
     new Set<KeyModifier>(modifiers).size === modifiers.length &&
     modifiers.every(
       (modifier) =>
-        modifier === "alt" || modifier === "control" || modifier === "meta" || modifier === "shift",
+        modifier === "alt" ||
+        modifier === "control" ||
+        modifier === "meta" ||
+        modifier === "shift" ||
+        modifier === "super",
     )
   );
 }

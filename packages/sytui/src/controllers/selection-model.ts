@@ -323,8 +323,8 @@ function enabledIndices(items: readonly ControllerItem[]): readonly number[] {
 }
 
 function hasModifier(
-  modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
-  modifier: "alt" | "control" | "meta" | "shift",
+  modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[] | undefined,
+  modifier: "alt" | "control" | "meta" | "shift" | "super",
 ): boolean {
   return Array.isArray(modifiers) && modifiers.includes(modifier);
 }

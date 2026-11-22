@@ -156,7 +156,7 @@ describe("SyTUI input interaction host", () => {
     });
   });
 
-  it("rejects Kitty super and hyper keys before ordinary command matching", () => {
+  it("rejects Kitty hyper keys before ordinary command matching", () => {
     const commandsSeen: string[] = [];
     const { focus, host } = hostFixture({
       onCommand: (invocation) => {
@@ -165,19 +165,26 @@ describe("SyTUI input interaction host", () => {
     });
     expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
 
-    for (const modifier of ["super", "hyper"] as const) {
-      const result = host.dispatch({
-        type: "key",
-        key: "q",
-        modifiers: [modifier],
-        routeGeneration: "0",
-      });
-      expect(result).toMatchObject({
-        ok: false,
-        error: { code: "interaction-command-invalid", redacted: true },
-      });
-    }
+    const result = host.dispatch({
+      type: "key",
+      key: "q",
+      modifiers: ["hyper"],
+      routeGeneration: "0",
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "interaction-command-invalid", redacted: true },
+    });
     expect(commandsSeen).toEqual([]);
+  });
+
+  it("matches a Kitty super key against commands like any other modifier", () => {
+    const { focus, host } = hostFixture();
+    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+
+    expect(
+      host.dispatch({ type: "key", key: "q", modifiers: ["super"], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { route: "keyboard" } });
   });
 
   it("keeps native IME commits on the text route for non-text targets", () => {

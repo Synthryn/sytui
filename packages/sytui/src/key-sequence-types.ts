@@ -12,7 +12,7 @@ export interface SytuiKeySequenceContract {
   readonly display: string;
   readonly sequence: readonly {
     readonly key: string;
-    readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift")[];
+    readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   }[];
 }
 

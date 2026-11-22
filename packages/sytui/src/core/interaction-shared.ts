@@ -41,7 +41,7 @@ export type InteractionResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: InteractionError }>;
 
-export type KeyModifier = "alt" | "control" | "meta" | "shift";
+export type KeyModifier = "alt" | "control" | "meta" | "shift" | "super";
 
 /** Explains why a keyboard stroke did not match a command route. */
 export type KeyboardUnhandledReason = "no-focused-target" | "unknown-key" | "unmatched-route";
@@ -223,7 +223,7 @@ const SOURCE_RANK: Readonly<Record<CommandSource, number>> = Object.freeze({
   library: 100,
 });
 
-const MODIFIER_ORDER: readonly KeyModifier[] = ["control", "alt", "shift", "meta"];
+const MODIFIER_ORDER: readonly KeyModifier[] = ["control", "alt", "shift", "meta", "super"];
 export const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   arrowdown: "down",
   arrowleft: "left",

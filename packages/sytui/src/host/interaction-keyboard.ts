@@ -62,9 +62,7 @@ export function dispatchKeyboardEvent(
   event: InputKeyEvent,
   authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<KeyboardOutcome> {
-  const unsupported = event.modifiers.filter(
-    (modifier) => modifier === "super" || modifier === "hyper",
-  );
+  const unsupported = event.modifiers.filter((modifier) => modifier === "hyper");
   if (unsupported.length > 0) return rejectUnsupportedKittyModifiers(unsupported);
   return dispatchKeyboardWithBaseLayout(
     event,

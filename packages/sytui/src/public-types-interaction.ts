@@ -169,7 +169,7 @@ export interface SytuiCommandInvocation {
   readonly targetId: SytuiNodeId | null;
   readonly arguments: Readonly<Record<string, boolean | number | string | null>>;
   readonly key?: string;
-  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift")[];
+  readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   readonly sequence?: readonly SytuiKeyStroke[];
   readonly gesture?: "activate" | "context" | "drag" | "scroll";
   readonly button?: "auxiliary" | "primary" | "secondary" | null;
