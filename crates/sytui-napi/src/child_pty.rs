@@ -1,0 +1,247 @@
+//! Node-API handle for one embedded child process on its own PTY.
+//!
+//! The child's bytes go through the Rust VT parser into a cell model and never reach the parent
+//! terminal; the host reads only the drawable projection of that model.
+
+use napi::bindgen_prelude::Buffer;
+use napi_derive::napi;
+use sytui_terminal::{
+    ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
+};
+
+/// What to run and how big its terminal is.
+#[napi(object)]
+#[derive(Debug)]
+pub struct NativeChildPtyOptions {
+    /// Executable path or name; it is never passed through a shell.
+    pub executable: String,
+    /// Direct arguments.
+    pub args: Vec<String>,
+    /// Working directory; the parent's when absent.
+    pub cwd: Option<String>,
+    /// Cells wide.
+    pub columns: u32,
+    /// Cells high.
+    pub rows: u32,
+}
+
+/// Lifecycle after one poll.
+#[napi(object)]
+#[derive(Debug)]
+pub struct NativeChildPtyStatus {
+    /// `running`, `exited`, `failed` or `closed`.
+    pub state: String,
+    /// Whether the screen changed since the previous poll.
+    pub changed: bool,
+    /// Exit code, when the child exited by itself.
+    pub exit_code: Option<i32>,
+    /// Terminating signal, when a signal ended the child.
+    pub signal: Option<i32>,
+    /// Failure text for a `failed` child.
+    pub error: Option<String>,
+}
+
+/// A resolved style of the child screen.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent SGR attribute"
+)]
+#[napi(object)]
+#[derive(Debug)]
+pub struct NativeChildStyle {
+    /// `default`, an ANSI colour name or `#rrggbb`.
+    pub foreground: String,
+    /// `default`, an ANSI colour name or `#rrggbb`.
+    pub background: String,
+    /// Bold weight.
+    pub bold: bool,
+    /// Faint intensity.
+    pub dim: bool,
+    /// Italic slant.
+    pub italic: bool,
+    /// Underline.
+    pub underline: bool,
+    /// Swapped colours.
+    pub inverse: bool,
+}
+
+/// Adjacent cells of one row that share a style.
+#[napi(object)]
+#[derive(Debug)]
+pub struct NativeChildRun {
+    /// Display text.
+    pub text: String,
+    /// Index into the screen's styles.
+    pub style: u32,
+}
+
+/// The drawable child screen and the input modes the child asked for.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent terminal mode"
+)]
+#[napi(object)]
+#[derive(Debug)]
+pub struct NativeChildScreen {
+    /// Cells wide.
+    pub columns: u32,
+    /// Cells high.
+    pub rows: u32,
+    /// Cursor row, when the cursor is visible.
+    pub cursor_row: Option<u32>,
+    /// Cursor column, when the cursor is visible.
+    pub cursor_column: Option<u32>,
+    /// Whether the alternate screen is showing.
+    pub alternate: bool,
+    /// Application cursor keys.
+    pub application_cursor: bool,
+    /// Bracketed paste.
+    pub bracketed_paste: bool,
+    /// Pointer reporting: 0 off, 1000, 1002 or 1003.
+    pub mouse: u32,
+    /// SGR pointer encoding.
+    pub mouse_sgr: bool,
+    /// Styles the runs refer to.
+    pub styles: Vec<NativeChildStyle>,
+    /// One list of runs per row.
+    pub lines: Vec<Vec<NativeChildRun>>,
+}
+
+/// One child process and its screen. Dropping or closing it ends the child's whole process group.
+#[napi]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
+pub struct NativeChildPty {
+    inner: ChildPty,
+}
+
+fn dimension(value: u32) -> napi::Result<u16> {
+    u16::try_from(value).map_err(fail)
+}
+
+fn size(columns: u32, rows: u32) -> napi::Result<TerminalSize> {
+    Ok(TerminalSize::new(dimension(columns)?, dimension(rows)?))
+}
+
+fn fail(error: impl std::fmt::Display) -> napi::Error {
+    napi::Error::from_reason(error.to_string())
+}
+
+/// A write the PTY could not take yet stays queued in the owner and drains on a later poll.
+fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
+    match result {
+        Ok(_)
+        | Err(
+            ChildPtyError::InputBackpressure { .. }
+            | ChildPtyError::Write(std::io::ErrorKind::WouldBlock),
+        ) => Ok(()),
+        Err(error) => Err(fail(error)),
+    }
+}
+
+fn index(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+#[napi]
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "Node-API adapter methods expose generated napi::Result errors."
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Node-API methods own generated Buffer arguments at the host boundary."
+)]
+impl NativeChildPty {
+    /// Starts `options.executable` on a new PTY.
+    #[napi(constructor)]
+    pub fn new(options: NativeChildPtyOptions) -> napi::Result<Self> {
+        let mut spawn = ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
+        spawn.command.args = options.args;
+        spawn.command.cwd = options.cwd.map(Into::into);
+        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)? })
+    }
+
+    /// Consumes the child's pending output without blocking.
+    #[napi]
+    pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
+        let progress = self.inner.poll().map_err(fail)?;
+        let snapshot = self.inner.snapshot();
+        let state = match snapshot.state {
+            ChildPtyState::Exited => "exited",
+            ChildPtyState::Failed => "failed",
+            ChildPtyState::Closed => "closed",
+            _ => "running",
+        };
+        if snapshot.input_pending_bytes > 0 {
+            queued(self.inner.drain_input())?;
+        }
+        Ok(NativeChildPtyStatus {
+            state: state.to_owned(),
+            changed: progress.output_bytes > 0,
+            exit_code: snapshot.exit.and_then(|exit| exit.code),
+            signal: snapshot.exit.and_then(|exit| exit.signal),
+            error: snapshot.error.map(|error| error.to_string()),
+        })
+    }
+
+    /// The child's drawable screen.
+    #[napi]
+    #[must_use]
+    pub fn screen(&self) -> NativeChildScreen {
+        let view = ChildScreenView::of(self.inner.model());
+        NativeChildScreen {
+            columns: index(view.columns),
+            rows: index(view.rows),
+            cursor_row: view.cursor.map(|(row, _)| index(row)),
+            cursor_column: view.cursor.map(|(_, column)| index(column)),
+            alternate: view.alternate,
+            application_cursor: view.modes.application_cursor,
+            bracketed_paste: view.modes.bracketed_paste,
+            mouse: u32::from(view.modes.mouse),
+            mouse_sgr: view.modes.mouse_sgr,
+            styles: view
+                .styles
+                .into_iter()
+                .map(|style| NativeChildStyle {
+                    foreground: style.foreground,
+                    background: style.background,
+                    bold: style.bold,
+                    dim: style.dim,
+                    italic: style.italic,
+                    underline: style.underline,
+                    inverse: style.inverse,
+                })
+                .collect(),
+            lines: view
+                .lines
+                .into_iter()
+                .map(|line| {
+                    line.into_iter()
+                        .map(|run| NativeChildRun { text: run.text, style: index(run.style) })
+                        .collect()
+                })
+                .collect(),
+        }
+    }
+
+    /// Writes already-encoded input bytes to the child.
+    #[napi]
+    pub fn write(&mut self, bytes: Buffer) -> napi::Result<()> {
+        queued(self.inner.write_input(&bytes))
+    }
+
+    /// Resizes the PTY and the screen model together.
+    #[napi]
+    pub fn resize(&mut self, columns: u32, rows: u32) -> napi::Result<()> {
+        self.inner.resize(size(columns, rows)?).map(|_| ()).map_err(fail)
+    }
+
+    /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
+    #[napi]
+    pub fn close(&mut self) -> napi::Result<()> {
+        self.inner.close().map(|_| ()).map_err(fail)
+    }
+}

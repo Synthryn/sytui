@@ -14,6 +14,9 @@ mod validation;
 
 const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
+/// Polls (10 ms apart) a hung-up process group gets before SIGKILL.
+#[cfg(unix)]
+const CHILD_PTY_HANGUP_CHECKS: usize = 25;
 
 #[cfg(test)]
 use std::cell::Cell;

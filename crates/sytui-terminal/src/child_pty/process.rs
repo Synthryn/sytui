@@ -6,7 +6,7 @@ use std::thread;
 
 use crate::TerminalSize;
 
-use super::CHILD_PTY_POLL_INTERVAL;
+use super::{CHILD_PTY_HANGUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyResizer,
     ChildPtySpawner,
@@ -164,6 +164,14 @@ impl ChildPtyProcess for PosixChildProcess {
         };
         let Some(status) = status else { return Ok(None) };
         state.reaped = true;
+        let pid = state.pid;
+        drop(state);
+        // Descendants the leader left behind die with it; the leader's own death is the event.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort sweep; a failure leaves nothing the caller can act on"
+        )]
+        let _ = terminate_group(pid);
         Ok(Some(ChildPtyExit { code: status.code(), signal: status.signal() }))
     }
 
@@ -212,16 +220,41 @@ struct PosixChildKiller {
 impl ChildPtyKiller for PosixChildKiller {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn kill(&self) -> io::Result<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
-        if state.reaped {
-            return Err(io::Error::from(io::ErrorKind::NotFound));
-        }
-        match rustix::process::kill_process_group(state.pid, rustix::process::Signal::KILL) {
-            Ok(()) => Ok(()),
-            Err(group_error) => state.child.kill().map_err(|_| io::Error::from(group_error)),
+        let pid = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+            if state.reaped {
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            state.pid
+        };
+        terminate_group(pid).map_err(io::Error::from)
+    }
+}
+
+/// Ends every process of the child's group: SIGHUP, then SIGKILL once the grace period lapses.
+///
+/// The group id is the leader's pid, which the kernel does not reuse while any member lives, so a
+/// sweep right after the leader is reaped cannot reach a stranger. An empty group is success.
+#[cfg(unix)]
+fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
+    use rustix::process::{Signal, kill_process_group, test_kill_process_group};
+
+    let gone = |result: Result<(), rustix::io::Errno>| match result {
+        Err(rustix::io::Errno::SRCH) => Ok(true),
+        Ok(()) => Ok(false),
+        Err(error) => Err(error),
+    };
+    if gone(kill_process_group(pid, Signal::HUP))? {
+        return Ok(());
+    }
+    for _ in 0..CHILD_PTY_HANGUP_CHECKS {
+        thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        if gone(test_kill_process_group(pid))? {
+            return Ok(());
         }
     }
+    gone(kill_process_group(pid, Signal::KILL)).map(|_| ())
 }

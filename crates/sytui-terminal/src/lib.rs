@@ -16,6 +16,7 @@ mod capability_text_geometry;
 mod capability_transfer;
 mod child_pty;
 mod child_pty_input;
+mod child_pty_view;
 mod child_vt;
 mod child_vt_model;
 mod child_vt_surface;
@@ -109,6 +110,7 @@ pub use child_pty::{
     MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_INTERRUPTED_WRITES, MAX_CHILD_PTY_OUTPUT_BYTES,
     MAX_CHILD_PTY_READ_BYTES,
 };
+pub use child_pty_view::{ChildInputModes, ChildScreenRun, ChildScreenStyle, ChildScreenView};
 pub use child_pty_input::{
     CHILD_PTY_PRIMARY_POINTER_ID, ChildPtyInputBridge, ChildPtyInputError, ChildPtyInputRecord,
     DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,

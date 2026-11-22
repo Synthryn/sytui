@@ -211,8 +211,13 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
     core::sealed_executable::create_sealed_executable(bytes)
 }
 
+mod child_pty;
 mod input_parser;
 mod session;
+pub use child_pty::{
+    NativeChildPty, NativeChildPtyOptions, NativeChildPtyStatus, NativeChildRun, NativeChildScreen,
+    NativeChildStyle,
+};
 pub use input_parser::NativeInputParser;
 pub use session::{
     NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,

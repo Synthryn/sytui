@@ -206,7 +206,7 @@ impl ChildPty {
     /// Returns [`ChildPtyError::Closed`] when the child is not live,
     /// [`ChildPtyError::InputLimit`] when the record is oversized, or
     /// [`ChildPtyError::Write`] when the PTY rejects a write or flush.
-    pub(crate) fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
+    pub fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
         self.ensure_live_input()?;
         if self.input_poisoned {
             return Err(ChildPtyError::InputPoisoned);
@@ -234,7 +234,7 @@ impl ChildPty {
     /// accept the suffix, [`ChildPtyError::InputPoisoned`] after an
     /// unrecoverable earlier failure, or the same lifecycle/write errors as
     /// [`Self::write_input`].
-    pub(crate) fn drain_input(&mut self) -> Result<usize, ChildPtyError> {
+    pub fn drain_input(&mut self) -> Result<usize, ChildPtyError> {
         self.ensure_live_input()?;
         if self.input_poisoned {
             return Err(ChildPtyError::InputPoisoned);
@@ -331,7 +331,7 @@ impl ChildPty {
     /// [`ChildPtyError::InvalidDimensions`] when the request exceeds model
     /// bounds, [`ChildPtyError::Resize`] when the PTY ioctl fails, or
     /// [`ChildPtyError::Model`] when the model rejects the update.
-    pub(crate) fn resize(&mut self, size: TerminalSize) -> Result<TerminalSize, ChildPtyError> {
+    pub fn resize(&mut self, size: TerminalSize) -> Result<TerminalSize, ChildPtyError> {
         self.ensure_live_input()?;
         if !size.is_valid()
             || usize::from(size.columns) > self.options.model_limits.max_columns
