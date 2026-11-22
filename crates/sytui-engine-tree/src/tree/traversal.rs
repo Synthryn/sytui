@@ -286,10 +286,10 @@ impl EngineState {
                     .release(node.handle)?;
                 if self
                     .style_state_evidence
-                    .get(&child)
+                    .get(child)
                     .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
                 {
-                    self.style_state_evidence.remove(&child);
+                    self.style_state_evidence.remove(child);
                 }
                 Ok(())
             })();

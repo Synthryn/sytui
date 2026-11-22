@@ -154,6 +154,8 @@ mod style_assignment_tests;
 mod style_capture;
 #[cfg(test)]
 mod style_capture_tests;
+#[cfg(test)]
+mod style_evidence_tests;
 mod style_rich;
 mod traversal;
 mod validation;

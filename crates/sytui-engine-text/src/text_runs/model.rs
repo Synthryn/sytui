@@ -11,18 +11,18 @@ pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFram
 /// host resolves its style table to a stable identity before constructing a
 /// run, and every cell produced from that run retains the identity.
 ///
-/// The identity is held as four 16-bit words next to the 16-bit link so the
-/// style is 10 bytes with 2-byte alignment: a screen cell keeps its link
+/// The identity is held as little-endian bytes next to a 16-bit link so the
+/// style is 10 bytes with 1-byte alignment: a screen cell keeps its link
 /// inside the padding it already had.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct TextStyle {
-    id: [u16; 4],
-    link: u16,
+    id: [u8; 8],
+    link: [u8; 2],
 }
 
 impl Ord for TextStyle {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        (self.id(), self.link).cmp(&(other.id(), other.link))
+        (self.id(), self.link()).cmp(&(other.id(), other.link()))
     }
 }
 
@@ -32,44 +32,38 @@ impl PartialOrd for TextStyle {
     }
 }
 
-const fn split_id(id: u64) -> [u16; 4] {
-    [id as u16, (id >> 16) as u16, (id >> 32) as u16, (id >> 48) as u16]
-}
-
 impl TextStyle {
     /// Construct a style from a stable host-owned identity.
     #[must_use]
     pub const fn new(id: u64) -> Self {
-        Self { id: split_id(id), link: 0 }
+        Self { id: id.to_le_bytes(), link: [0; 2] }
     }
 
     /// Return the same style carrying a different host-owned identity and the same link.
     #[must_use]
     pub const fn with_id(self, id: u64) -> Self {
-        Self { id: split_id(id), link: self.link }
+        Self { id: id.to_le_bytes(), link: self.link }
     }
 
     /// Return the interned hyperlink target (see [`crate::intern_link`]); zero means none.
     #[must_use]
     pub const fn link(self) -> u32 {
-        self.link as u32
+        u16::from_le_bytes(self.link) as u32
     }
 
     /// Return the same style linking to an interned target; zero, or an id past
     /// [`crate::MAX_LINK_TARGETS`], removes the link.
     #[must_use]
     pub const fn with_link(self, link: u32) -> Self {
-        let link = if link > u16::MAX as u32 { 0 } else { link as u16 };
+        let bytes = link.to_le_bytes();
+        let link = if bytes[2] | bytes[3] != 0 { [0; 2] } else { [bytes[0], bytes[1]] };
         Self { id: self.id, link }
     }
 
     /// Return the stable style identity.
     #[must_use]
     pub const fn id(self) -> u64 {
-        self.id[0] as u64
-            | (self.id[1] as u64) << 16
-            | (self.id[2] as u64) << 32
-            | (self.id[3] as u64) << 48
+        u64::from_le_bytes(self.id)
     }
 }
 

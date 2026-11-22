@@ -227,10 +227,9 @@ impl EngineState {
             .style_state_evidence
             .iter()
             .filter(|(node_id, (generation, _))| {
-                !self
-                    .nodes
+                self.nodes
                     .get(node_id)
-                    .is_some_and(|node| node.handle.generation().get() == *generation)
+                    .is_none_or(|node| node.handle.generation().get() != *generation)
             })
             .map(|(node_id, _)| *node_id)
             .collect();
