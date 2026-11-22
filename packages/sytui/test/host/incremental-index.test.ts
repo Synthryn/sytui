@@ -38,19 +38,22 @@ describe("incrementalIndex", () => {
         const edits = 1 + Math.floor(next() * 3);
         for (let edit = 0; edit < edits; edit += 1) {
           const at = Math.floor(next() * (copy.length + 1));
-          const roll = next();
-          // Some ids repeat, so the duplicate rule is exercised as well.
           const id = `n${Math.floor(next() * 60)}`;
-          if (roll < 0.3) copy.splice(at, 0, record(id, commit));
-          else if (roll < 0.6) copy.splice(at, 1);
-          else if (copy[at] !== undefined) copy[at] = record(id, commit);
+          // Some ids repeat, so the duplicate rule is exercised as well.
+          const operations = [
+            () => copy.splice(at, 0, record(id, commit)),
+            () => copy.splice(at, 1),
+            () => copy.splice(at, 1, record(id, commit)),
+          ];
+          operations[Math.floor(next() * 3)]?.call(copy);
         }
         items = copy;
         seen.push(items);
         expect([...index(items)]).toEqual([...naive(items, firstWins)]);
         // An earlier array still indexes as itself after its map moved on.
-        const older = seen[Math.floor(next() * seen.length)] ?? items;
-        expect([...index(older)]).toEqual([...naive(older, firstWins)]);
+        for (const older of seen.slice(-4, -1)) {
+          expect([...index(older)]).toEqual([...naive(older, firstWins)]);
+        }
       }
     });
   }
