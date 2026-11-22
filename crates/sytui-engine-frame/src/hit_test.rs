@@ -341,7 +341,8 @@ impl HitTestResult {
 /// A bounded, atomically replaceable retained hit-test index.
 #[derive(Clone, Debug)]
 pub struct HitTestIndex {
-    regions: Vec<HitRegion>,
+    /// Shared with every clone of the index, so a commit snapshot costs one pointer.
+    regions: std::sync::Arc<Vec<HitRegion>>,
     captures: BTreeMap<u64, HostHandle>,
     active_modal_scope: Option<HostHandle>,
     max_regions: usize,
@@ -367,7 +368,7 @@ impl HitTestIndex {
     #[must_use]
     pub fn with_max_regions(max_regions: usize) -> Self {
         Self {
-            regions: Vec::new(),
+            regions: std::sync::Arc::new(Vec::new()),
             captures: BTreeMap::new(),
             active_modal_scope: None,
             max_regions: max_regions.clamp(1, MAX_HIT_REGIONS),
@@ -392,18 +393,25 @@ impl HitTestIndex {
     ///
     /// Returns an error when a region is invalid or the region bound is exceeded.
     pub fn replace(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
+        self.replace_owned(regions.to_vec())
+    }
+
+    /// [`Self::replace`] taking the regions, so none is copied.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a region is invalid or the region bound is exceeded.
+    pub fn replace_owned(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
         if regions.len() > self.max_regions {
             return Err(EngineError::invalid_input(format!(
                 "hit region limit exceeded: at most {} regions",
                 self.max_regions
             )));
         }
-        let mut checked = Vec::with_capacity(regions.len());
-        for region in regions {
+        for region in &regions {
             region.validate()?;
-            checked.push(region.clone());
         }
-        self.regions = checked;
+        self.regions = std::sync::Arc::new(regions);
         self.prune_captures();
         Ok(true)
     }
@@ -448,7 +456,7 @@ impl HitTestIndex {
             })?;
         }
 
-        let mut regions = self.regions.clone();
+        let mut regions = Vec::clone(&self.regions);
         for (index, mask) in by_region {
             let Some(region) = regions.get_mut(index) else {
                 return Err(EngineError::invalid_input(
@@ -457,7 +465,7 @@ impl HitTestIndex {
             };
             region.rounded_mask = Some(mask.clone());
         }
-        self.regions = regions;
+        self.regions = std::sync::Arc::new(regions);
         self.prune_captures();
         Ok(true)
     }
@@ -512,7 +520,7 @@ impl HitTestIndex {
 
     /// Removes regions, modal scope and captures owned by any listed node ID.
     pub fn remove_nodes(&mut self, node_ids: &[sytui_protocol::NodeId]) {
-        self.regions.retain(|region| {
+        std::sync::Arc::make_mut(&mut self.regions).retain(|region| {
             !node_ids.contains(&region.target.node())
                 && !node_ids.contains(&region.owner.node())
                 && !region.modal_scope.is_some_and(|scope| node_ids.contains(&scope.node()))
@@ -540,7 +548,7 @@ impl HitTestIndex {
         let mut selected_actionable: Option<HitTestResult> = None;
         let mut slop: Option<(i64, HitTestResult)> = None;
         let mut slop_actionable: Option<(i64, HitTestResult)> = None;
-        for region in &self.regions {
+        for region in self.regions.iter() {
             if !self.region_allowed(region) {
                 continue;
             }

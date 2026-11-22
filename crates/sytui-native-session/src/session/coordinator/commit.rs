@@ -302,7 +302,7 @@ fn assemble_geometry(
         &candidate.placement_paint_levels(&layout),
     )?;
     let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
-    candidate.replace_hit_regions(&hit_regions).map_err(|error| {
+    candidate.replace_hit_regions_owned(hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
     Ok((layout, geometry))

@@ -343,6 +343,20 @@ impl EngineState {
         Ok(handle.node())
     }
 
+    /// [`Self::require_handle`] for a bulk pass: a retained node whose generation matches the
+    /// handle holds a live arena slot, so the arena is not asked again.
+    pub(super) fn require_live_handle(&self, handle: HostHandle) -> EngineResult<NodeId> {
+        self.check_session(handle)?;
+        let node = self
+            .nodes
+            .get(&handle.node())
+            .ok_or_else(|| EngineError::invalid_state("retained node does not exist"))?;
+        if node.handle.generation() != handle.generation() {
+            return Err(EngineError::invalid_state("retained node generation is stale"));
+        }
+        Ok(handle.node())
+    }
+
     pub(super) fn admit_new_handle(&mut self, handle: HostHandle) -> EngineResult<()> {
         self.handles
             .as_mut()

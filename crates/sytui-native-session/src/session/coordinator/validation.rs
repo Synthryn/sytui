@@ -4,7 +4,7 @@ use super::super::{
     AppliedCommit, BindingError, BindingResult, CrossPlaneClipMask, Engine, HitRegion, HostHandle,
     InteractionRect, NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryTarget,
     NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
-    SessionId, VisualLayer, property_bool, property_text,
+    SessionId, VisualLayer, property_bool,
 };
 use crate::types::IdMap;
 use sytui_protocol::PropertyValue;
@@ -174,13 +174,16 @@ impl HitNodeFacts {
     fn of(engine: &Engine) -> Self {
         let mut nodes = IdMap::default();
         engine.visit_nodes(|node| {
-            let pointer_events =
-                match property_text(node.styles(), &["pointerEvents", "pointer-events"]).as_deref()
-                {
-                    None | Some("auto") => Some(PointerEvents::Auto),
-                    Some("none") => Some(PointerEvents::None),
-                    Some(_) => None,
-                };
+            let pointer_events = match ["pointerEvents", "pointer-events"].iter().find_map(|name| {
+                match node.styles().get(*name) {
+                    Some(PropertyValue::Text(value)) => Some(value.as_str()),
+                    _ => None,
+                }
+            }) {
+                None | Some("auto") => Some(PointerEvents::Auto),
+                Some("none") => Some(PointerEvents::None),
+                Some(_) => None,
+            };
             let slop_pixels = match node.properties().get("hitSlop") {
                 Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
                 _ => None,

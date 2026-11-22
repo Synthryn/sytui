@@ -203,6 +203,15 @@ impl Engine {
     ///
     /// Returns an error when a hit region is invalid or exceeds the retained bound.
     pub fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
+        self.state.replace_hit_regions(regions.to_vec())
+    }
+
+    /// [`Self::replace_hit_regions`] taking the regions, so none is copied.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a hit region is invalid or exceeds the retained bound.
+    pub fn replace_hit_regions_owned(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
         self.state.replace_hit_regions(regions)
     }
 
@@ -309,29 +318,28 @@ impl EngineState {
             .flatten()
     }
 
-    pub(super) fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
-        for region in regions {
-            self.require_handle(region.target)?;
+    pub(super) fn replace_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {
+        for region in &regions {
+            self.require_live_handle(region.target)?;
             if region.owner != region.target {
-                self.require_handle(region.owner)?;
+                self.require_live_handle(region.owner)?;
             }
             if let Some(scope) = region.modal_scope {
-                self.require_handle(scope)?;
+                self.require_live_handle(scope)?;
             }
         }
         // One scan of the tree stands in for the walk up every region's ancestors.
         if !self.has_cell_fallback_node() {
-            return self.hit_test.replace(regions);
+            return self.hit_test.replace_owned(regions);
         }
         let eligible: Vec<_> = regions
-            .iter()
+            .into_iter()
             .filter(|region| {
                 self.cell_fallback_ancestor(region.target.node()).is_none()
                     && self.cell_fallback_ancestor(region.owner.node()).is_none()
             })
-            .cloned()
             .collect();
-        self.hit_test.replace(&eligible)
+        self.hit_test.replace_owned(eligible)
     }
 
     pub(super) fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
