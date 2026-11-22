@@ -158,7 +158,7 @@ describe("sytui/testing render", () => {
     });
     expect(frame()).toBe("alpha beta gamma delta");
     await user.resize(12, 6);
-    expect(frame()).toBe("alpha beta g");
+    expect(frame()).toBe("alpha beta\ngamma delta");
     await user.resize(40, 6);
     expect(frame()).toBe("alpha beta gamma delta");
   });

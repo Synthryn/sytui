@@ -141,7 +141,12 @@ function card(key, title, body, variant) {
   return column(
     `w-[30ch] gap-1 p-1 ${CARD_PAINT[variant]}`,
     h("text", { key: "title", className: "font-bold text-accent" }, title),
-    h("text", { key: "body", className: "text-muted" }, body),
+    // A fixed four-row body: the text wraps inside it and a token never resizes the card.
+    h(
+      "view",
+      { key: "body", className: "h-4 overflow-hidden" },
+      h("text", { className: "text-muted" }, body),
+    ),
   );
 }
 

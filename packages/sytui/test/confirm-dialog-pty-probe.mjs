@@ -5,12 +5,12 @@ const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 export async function assertConfirmDialogPty(nodePty, child, runtime = process.execPath) {
   const command = `before=$(stty -g); ${quote(runtime)} ${quote(child)}; result=$?; after=$(stty -g); [ "$before" = "$after" ] && printf '\\nTERMIOS_RESTORED\\n'; exit "$result"`;
   const terminal = nodePty.spawn("sh", ["-c", command], {
-    cols: 20,
+    cols: 40,
     rows: 24,
     env: { ...process.env, TERM: "xterm-256color" },
     name: "xterm-256color",
   });
-  const screen = createTerminalModel(20, 24);
+  const screen = createTerminalModel(40, 24);
   let output = "";
   let phase = "ready";
   let exited = false;
