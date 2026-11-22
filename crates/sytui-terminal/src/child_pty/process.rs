@@ -102,7 +102,7 @@ fn spawn_posix(
     let pid = rustix::process::Pid::from_child(&child);
     let process = PosixChildProcess {
         state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
-        resize_master: Arc::new(resize_master),
+        master: Arc::new(Mutex::new(Some(resize_master))),
     };
     Ok(ChildPtyParts {
         reader: ChildPtyReader::nonblocking(reader),
@@ -126,10 +126,15 @@ fn set_nonblocking<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
 }
 
 #[cfg(unix)]
+pub(super) type PosixMaster = Arc<Mutex<Option<std::fs::File>>>;
+
+#[cfg(unix)]
 #[derive(Debug)]
 pub(super) struct PosixChildProcess {
     pub(super) state: Arc<Mutex<PosixChildState>>,
-    pub(super) resize_master: Arc<std::fs::File>,
+    /// The PTY master the resizer writes to; the killer closes it so a child blocked on unread tty
+    /// output can finish exiting.
+    pub(super) master: PosixMaster,
 }
 
 #[cfg(unix)]
@@ -185,18 +190,21 @@ impl ChildPtyProcess for PosixChildProcess {
     }
 
     fn killer(&self) -> Box<dyn ChildPtyKiller> {
-        Box::new(PosixChildKiller { state: Arc::clone(&self.state) })
+        Box::new(PosixChildKiller {
+            state: Arc::clone(&self.state),
+            master: Arc::clone(&self.master),
+        })
     }
 
     fn resizer(&self) -> Box<dyn ChildPtyResizer> {
-        Box::new(PosixChildPtyResizer { master: Arc::clone(&self.resize_master) })
+        Box::new(PosixChildPtyResizer { master: Arc::clone(&self.master) })
     }
 }
 
 #[cfg(unix)]
 #[derive(Debug)]
 struct PosixChildPtyResizer {
-    master: Arc<std::fs::File>,
+    master: PosixMaster,
 }
 
 #[cfg(unix)]
@@ -206,7 +214,9 @@ impl ChildPtyResizer for PosixChildPtyResizer {
 
         let window =
             Winsize { ws_row: size.rows, ws_col: size.columns, ws_xpixel: 0, ws_ypixel: 0 };
-        tcsetwinsize(self.master.as_ref(), window).map_err(io::Error::from)
+        let master = self.master.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let master = master.as_ref().ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+        tcsetwinsize(master, window).map_err(io::Error::from)
     }
 }
 
@@ -214,6 +224,7 @@ impl ChildPtyResizer for PosixChildPtyResizer {
 #[derive(Debug)]
 struct PosixChildKiller {
     state: Arc<Mutex<PosixChildState>>,
+    master: PosixMaster,
 }
 
 #[cfg(unix)]
@@ -230,6 +241,9 @@ impl ChildPtyKiller for PosixChildKiller {
             }
             state.pid
         };
+        // Unread tty output keeps an exiting session leader waiting on the master; closing the last
+        // master descriptor (the reader's and writer's are released by the owner) lets it finish.
+        drop(self.master.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
         terminate_group(pid).map_err(io::Error::from)
     }
 }

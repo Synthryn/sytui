@@ -10,7 +10,6 @@ use crate::{
     ChildVtCellFrame, ChildVtDiagnostic, ChildVtFeed, ChildVtModel, ChildVtParser, TerminalSize,
 };
 
-use super::CHILD_PTY_POLL_INTERVAL;
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
     ChildPtySpawner, ReaderControl, decrement_buffered, read_child_pty, spawn_child_pty_task,
@@ -27,6 +26,7 @@ use super::validation::{
     ChildPtyError, ChildPtyExit, ChildPtyOptions, ChildPtyPoll, ChildPtySnapshot, ChildPtyState,
     ChildPtyStopReason, MAX_CHILD_PTY_DIAGNOSTICS,
 };
+use super::{CHILD_PTY_POLL_EVENTS, CHILD_PTY_POLL_INTERVAL};
 #[cfg(test)]
 use super::{TEST_CONSTRUCTION_SERIAL_HELD, hold_test_construction_serial};
 
@@ -381,6 +381,9 @@ impl ChildPty {
                 Ok(event) => {
                     progress.events = progress.events.saturating_add(1);
                     self.handle_event(event, &mut progress)?;
+                    if progress.events >= CHILD_PTY_POLL_EVENTS {
+                        break;
+                    }
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {

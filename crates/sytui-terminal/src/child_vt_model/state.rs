@@ -121,6 +121,8 @@ impl ChildVtModel {
         for operation in operations {
             self.apply_unchecked(operation);
         }
+        // Once per batch: totals are a scan of every retained cell, too much to repeat per grapheme.
+        self.recount();
         debug_assert!(self.retained_cells <= self.limits.max_cells);
         debug_assert!(self.retained_bytes <= self.limits.max_bytes);
         Ok(())
@@ -262,7 +264,6 @@ impl ChildVtModel {
             screen.cursor_column += width;
             screen.wrap_pending = false;
         }
-        self.recount();
     }
 
     pub(super) fn insert_cells(
@@ -288,7 +289,6 @@ impl ChildVtModel {
         }
         normalize_row(&mut next);
         Arc::make_mut(&mut screen.cells)[start..start + columns].clone_from_slice(&next);
-        self.recount();
     }
 
     fn append_combining(&mut self, grapheme: &str) {
@@ -307,7 +307,6 @@ impl ChildVtModel {
         if let Some(text) = Arc::make_mut(&mut screen.cells)[index].text.as_mut() {
             text.push_str(grapheme);
         }
-        self.recount();
     }
 
     fn apply_control(&mut self, control: ChildVtControl) {
@@ -511,7 +510,6 @@ impl ChildVtModel {
             }
         }
         self.active_mut().wrap_pending = false;
-        self.recount();
     }
 
     pub(super) fn clear_span_range(

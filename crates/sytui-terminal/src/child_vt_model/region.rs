@@ -32,7 +32,6 @@ impl ChildVtModel {
             ChildVtEdit::InsertLines(_) | ChildVtEdit::DeleteLines(_) => {}
         }
         self.active_mut().wrap_pending = false;
-        self.recount();
     }
 
     /// Sets the region to the one-based rows `top..=bottom`; an empty or inverted request is ignored.

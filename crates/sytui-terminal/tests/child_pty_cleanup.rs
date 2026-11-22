@@ -116,3 +116,15 @@ fn input_reaches_the_child() {
     wait_for_text(&mut child, "GOT=abc");
     child.close().expect("close");
 }
+
+#[test]
+fn close_finishes_while_the_child_has_unread_output() {
+    let mut child =
+        shell("echo GC=$$; while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done");
+    wait_for_text(&mut child, "xxxx");
+    // Nobody reads from here on: the tty output queue fills while the loop keeps writing.
+    thread::park_timeout(Duration::from_millis(300));
+    child.close().expect("close");
+    assert_eq!(child.snapshot().state, ChildPtyState::Closed);
+    assert!(!child.snapshot().child_active);
+}

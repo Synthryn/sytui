@@ -9,7 +9,7 @@ fn cancellation_after_reap_never_signals_a_reused_process_group() {
     let pid = rustix::process::Pid::from_child(&child);
     let process = PosixChildProcess {
         state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
-        resize_master: Arc::new(std::fs::File::open("/dev/null").expect("open test fd")),
+        master: Arc::new(Mutex::new(Some(std::fs::File::open("/dev/null").expect("open test fd")))),
     };
     let killer = process.killer();
     let mut process = process;
