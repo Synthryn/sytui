@@ -264,6 +264,82 @@ impl Transcript {
     }
 }
 
+/// Long document: a followed scroll view of `lines` one-row text lines in ten-line blocks;
+/// the last line streams. Mimics a Markdown render that is fully mounted.
+#[derive(Clone, Debug)]
+pub(crate) struct Document {
+    ids: Ids,
+    last_block: HostHandle,
+    stream_node: HostHandle,
+    stream_text: String,
+    ticks: usize,
+}
+
+const DOCUMENT_BLOCK_LINES: usize = 10;
+
+impl Document {
+    pub(crate) fn build(columns: u16, rows: u16, lines: usize) -> (Self, Vec<MutationBatch>) {
+        let mut ids = Ids::new();
+        let mut ops = Vec::new();
+        let root = ids.node();
+        ops.push(Mutation::CreateRoot { handle: root });
+        ops.push(word(root, "direction", "column"));
+        ops.push(int(root, "width", i64::from(columns)));
+        ops.push(int(root, "height", i64::from(rows)));
+        let scroll = view(&mut ops, &mut ids, root);
+        ops.push(word(scroll, "direction", "column"));
+        ops.push(word(scroll, "overflow-y", "scroll"));
+        ops.push(int(scroll, "height", i64::from(rows)));
+        ops.push(Mutation::SetProperty {
+            handle: scroll,
+            name: text("followEnd"),
+            value: PropertyValue::Bool(true),
+        });
+        let mut last_block = scroll;
+        let mut stream_node = scroll;
+        for line in 0..lines {
+            if line % DOCUMENT_BLOCK_LINES == 0 {
+                last_block = view(&mut ops, &mut ids, scroll);
+                ops.push(word(last_block, "direction", "column"));
+            }
+            stream_node = label(
+                &mut ops,
+                &mut ids,
+                last_block,
+                &format!("Line {line}: {}", PARAGRAPH[line % 2]),
+                &[],
+            );
+        }
+        ops.push(Mutation::SetProperty {
+            handle: scroll,
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(i64::try_from(lines).expect("lines")),
+        });
+        let initial = chunked(&mut ids, &ops);
+        let stream_text = "streaming".to_owned();
+        (Self { ids, last_block, stream_node, stream_text, ticks: 0 }, initial)
+    }
+
+    /// One streaming tick: grow the last line; every `LINE_TICKS` ticks start a new line.
+    pub(crate) fn stream_tick(&mut self) -> Vec<Mutation> {
+        self.ticks += 1;
+        let mut ops = Vec::new();
+        if self.ticks.is_multiple_of(LINE_TICKS) {
+            self.stream_text = String::new();
+            self.stream_node =
+                label(&mut ops, &mut self.ids, self.last_block, &self.stream_text, &[]);
+        }
+        self.stream_text.push_str(STREAM_TOKEN);
+        ops.push(Mutation::SetText { handle: self.stream_node, text: text(&self.stream_text) });
+        ops.push(self.ids.transaction());
+        ops
+    }
+
+    pub(crate) fn commit(ops: Vec<Mutation>) -> MutationBatch {
+        batch(ops)
+    }
+}
+
 /// Dense dashboard: a grid of bordered, gradient-filled cards with live values.
 #[derive(Clone, Debug)]
 pub(crate) struct Dashboard {

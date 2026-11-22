@@ -33,7 +33,7 @@ use sytui_engine::{
 };
 
 use sytui_protocol::MutationBatch;
-use workloads::{Dashboard, Leaves, Transcript};
+use workloads::{Dashboard, Document, Leaves, Transcript};
 /// Forwards to the system allocator and counts requested bytes, so a frame's allocation is a measured number.
 struct CountingAllocator;
 
@@ -493,12 +493,24 @@ fn leaf_width_change(route: Route, frames: usize) -> Report {
     })
 }
 
+const DOCUMENT_LINES: usize = 5_000;
+
+/// Streaming append into the last block of a fully mounted 5,000-line document.
+fn append_document(route: Route, frames: usize) -> Report {
+    let (mut document, initial) = Document::build(COLUMNS, ROWS, DOCUMENT_LINES);
+    let mut session = Session::new(route, COLUMNS, ROWS, &initial);
+    measure("append-5000", &mut session, frames, |_, session| {
+        Some(session.frame(Some(&Document::commit(document.stream_tick()))))
+    })
+}
+
 type Scenario = fn(Route, usize) -> Report;
 
-const SCENARIOS: [(&str, Scenario); 9] = [
+const SCENARIOS: [(&str, Scenario); 10] = [
     ("leaf-same-width", leaf_same_width),
     ("leaf-width-change", leaf_width_change),
     ("stream", streaming),
+    ("append-5000", append_document),
     ("typing-while-streaming", typing),
     ("dashboard-idle", dashboard_idle),
     ("dashboard-hover", dashboard_hover),
