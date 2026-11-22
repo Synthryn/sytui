@@ -93,6 +93,7 @@ const capabilities: SytuiCapabilityInspection = {
     contactPolicy: null,
   }),
   supports: () => false,
+  subscribe: () => () => undefined,
 };
 
 const NATIVE_LOADER_ERROR_CODES = [

@@ -183,6 +183,17 @@ Behaviour the components and engine guarantee, or do not.
   its container is clipped. To reach long lines, keep a column offset in state
   and render the visible slice, as the showcase editor page does.
 
+### Live restyle and container queries
+
+- A `ThemeProvider` scope and any `className` restyle a mounted screen in place. The app-wide
+  `tailwind.theme` passed to `run` is compiled once at start; a change to it needs a restart.
+- `@container` variants measure the container's laid-out width in cells, in the same commit that
+  lays out the pane. They style descendants only: an element cannot restyle the container that
+  measures it, and there is no JavaScript hook for the container size. Branch on `onLayoutChange`
+  when the tree itself, not only its styling, must change with the pane.
+- `useCapabilities()` and `useEnvironment()` re-render on a ledger change, not on a change of
+  process variables: the environment variables are read once at start.
+
 ### Chart labels
 
 `Chart` prints text around its plot: a value at every y tick, the authored

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectEnvironment, stableEnvironment } from "../../src/terminal-services/environment.ts";
+import { detectEnvironment, stableReader } from "../../src/terminal-services/environment.ts";
 import type { SytuiCapabilityRecord } from "../../src/capabilities.ts";
 
 const detect = (environment: Record<string, string>) => detectEnvironment({ environment });
@@ -244,10 +244,10 @@ describe("notifications", () => {
   });
 });
 
-describe("stableEnvironment", () => {
+describe("stableReader", () => {
   it("returns the same object until a detected field changes", () => {
     let environment: Record<string, string> = { KITTY_WINDOW_ID: "1" };
-    const read = stableEnvironment(() => detectEnvironment({ environment }));
+    const read = stableReader(() => detectEnvironment({ environment }));
     const first = read();
     expect(read()).toBe(first);
     environment = { TERM_PROGRAM: "ghostty" };

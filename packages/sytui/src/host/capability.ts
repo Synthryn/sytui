@@ -145,6 +145,7 @@ export class CapabilityLedger {
   #epoch: string;
   #sequence = 0;
   #quarantinedObservations = 0;
+  readonly #listeners = new Set<() => void>();
 
   constructor(options: CapabilityLedgerOptions) {
     this.#route = validateIdentifier(options.route, "route");
@@ -199,6 +200,16 @@ export class CapabilityLedger {
     });
   }
 
+  /** Call `listener` after the evidence changes: a new route, a new epoch, or an accepted observation. */
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
   beginRoute(route: string, routeGeneration: string, epoch = "0"): CapabilityLedgerSnapshot {
     const nextRoute = validateIdentifier(route, "route");
     const nextRouteGeneration = validateUint64(routeGeneration, "route generation");
@@ -207,6 +218,7 @@ export class CapabilityLedger {
     this.#routeGeneration = nextRouteGeneration;
     this.#epoch = nextEpoch;
     this.#evidence.clear();
+    this.#notify();
     return this.snapshot;
   }
 
@@ -220,6 +232,7 @@ export class CapabilityLedger {
       }
       if (evidence.size === 0) this.#evidence.delete(feature);
     }
+    this.#notify();
     return this.snapshot;
   }
 
@@ -264,6 +277,7 @@ export class CapabilityLedger {
       );
     }
     evidence.set(key, normalized);
+    this.#notify();
     return Object.freeze({
       outcome: "accepted",
       reason: "current",

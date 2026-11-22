@@ -85,6 +85,7 @@ interface CapabilityLedgerSnapshotLike {
 interface CapabilityLedgerLike {
   readonly snapshot: CapabilityLedgerSnapshotLike;
   get(feature: string): CapabilityLedgerRecordLike;
+  subscribe(listener: () => void): () => void;
 }
 
 type HostRouteWitness = Readonly<{
@@ -104,6 +105,8 @@ type NativeGraphicsEvidenceSession = Pick<
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
   readonly syncRoute: () => boolean;
+  /** Call `listener` when the bound session changes, which changes the image proof. */
+  readonly subscribe: (listener: () => void) => () => void;
   readonly record: (
     snapshot: CapabilityLedgerSnapshotLike,
     allowed: boolean,
@@ -111,6 +114,7 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
 } {
   let session: NativeGraphicsEvidenceSession | null = null;
   let boundWitness: HostRouteWitness | null = null;
+  const listeners = new Set<() => void>();
 
   const currentWitness = (): HostRouteWitness => {
     const snapshot = ledger.snapshot;
@@ -181,8 +185,13 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
       session = next;
       boundWitness = null;
       if (session !== null) syncRoute();
+      for (const listener of listeners) listener();
     },
     syncRoute,
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     record: currentRecord,
   });
 }
@@ -250,6 +259,7 @@ export function createCapabilityInspection(
   ledger: CapabilityLedgerLike,
   imageRecord: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord = (snapshot) =>
     imageCapabilityRecord(hostRouteWitness(snapshot), false),
+  subscribeImages: (listener: () => void) => () => void = () => () => undefined,
 ): SytuiCapabilityInspection {
   const readSnapshot = (): SytuiCapabilitySnapshot => {
     const snapshot = ledger.snapshot;
@@ -299,6 +309,12 @@ export function createCapabilityInspection(
     },
     get: read,
     supports: (feature: string): boolean => read(feature).state === "observed",
+    subscribe: (listener: () => void): (() => void) => {
+      const stops = [ledger.subscribe(listener), subscribeImages(listener)];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
   });
 }
 

@@ -12,6 +12,7 @@ import {
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
 import { Input, TextField, ThemeProvider } from "../src/index.ts";
+import type { DirectHandle } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 const create = host.createSourceApp;
@@ -454,6 +455,145 @@ describe("theme switching on a live session", () => {
     expect(observed.snapshot().cells).toEqual(before.cells);
     expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
+  });
+});
+
+interface Restyle {
+  readonly sheet: string;
+  readonly classes: { readonly tag: string; readonly field: string };
+}
+
+const restyleHeld: { scroll: DirectHandle | null; text: string } = { scroll: null, text: "" };
+
+function RestyleForm({ classes }: Pick<Restyle, "classes">): ReactElement {
+  const [value, setValue] = useState("");
+  restyleHeld.text = value;
+  return h(
+    "view",
+    { className: "flex flex-col" },
+    label("TAG", classes.tag),
+    h(
+      "view",
+      {
+        className: "h-[48px] overflow-y-auto",
+        ref: (node: DirectHandle | null) => {
+          restyleHeld.scroll = node;
+        },
+      },
+      ...Array.from({ length: 10 }, (_, index) =>
+        h("text", { key: index }, `row${String(index).padStart(2, "0")}`),
+      ),
+    ),
+    h("input", { value, onChange: setValue, className: classes.field }),
+  );
+}
+
+const restyled = ({ sheet, classes }: Restyle): ReactElement =>
+  h(ThemeProvider, { theme: sheet }, h(RestyleForm, { classes }));
+
+describe("live restyle of a mounted screen", () => {
+  afterEach(cleanup);
+
+  it("swaps the theme stylesheet and the class map without losing focus, caret, scroll or typed text", async () => {
+    const observed = observe(false, true);
+    const first: Restyle = {
+      sheet: "@theme { --color-brand: #ff0000; }",
+      classes: { tag: "bg-red-500", field: "w-20 bg-brand" },
+    };
+    const second: Restyle = {
+      sheet: "@theme { --color-brand: #0000ff; }",
+      classes: { tag: "bg-blue-500", field: "w-20 bg-brand" },
+    };
+    const result = await mount(restyled(first), {
+      tailwind: { theme: "@theme { --color-brand: #ff0000; }" },
+    });
+    await result.user.keyboard("{Tab}");
+    await result.user.type("ab");
+    await result.user.keyboard("{ArrowLeft}");
+    await result.user.scroll(result.getByText("row00"), 3);
+    expect(restyleHeld.text).toBe("ab");
+    expect(restyleHeld.scroll?.getScroll().offset.row).toBe(3);
+    const app = observed.app();
+    const focus = app.interaction.snapshot.focusedNodeId;
+    const before = observed.snapshot();
+    const tag = observed.cell("TAG").background;
+
+    await result.rerender(restyled(second));
+    const after = observed.snapshot();
+    expect(observed.cell("TAG").background).not.toEqual(tag);
+    expect(after.cells).not.toEqual(before.cells);
+    expect(after.cursor).toEqual(before.cursor);
+    expect(restyleHeld.scroll?.getScroll().offset.row).toBe(3);
+    expect(result.frame()).toContain("row03");
+    expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
+    // The caret index survived: the next key lands between "a" and "b".
+    await result.user.type("X");
+    expect(restyleHeld.text).toBe("aXb");
+  });
+});
+
+// A rem is one column: @md is 28rem (28 cells) and the viewport md is 48rem (48 cells); a cell is 8 px wide.
+const pane = (cells: number): ReactElement =>
+  column(
+    h(
+      "view",
+      { className: `w-[${String(cells * 8)}px]` },
+      h(
+        "view",
+        { className: "@container w-full flex flex-col" },
+        label("C", "bg-blue-500 @md:bg-red-500"),
+      ),
+    ),
+    label("V", "bg-blue-500 md:bg-red-500"),
+    ...swatches,
+  );
+
+describe("container variants inside a pane", () => {
+  afterEach(cleanup);
+
+  it.each([
+    [27, "B"],
+    [28, "R"],
+  ] as const)(
+    "a %i-cell pane paints the container variant as %s while the viewport variant stays on",
+    async (cells, expected) => {
+      const observed = observe();
+      await mount(pane(cells), { columns: 100 });
+      const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+      const colors = { R, B };
+      expect(observed.cell("C").background).toEqual(colors[expected]);
+      expect(observed.cell("V").background).toEqual(R);
+    },
+  );
+
+  it("addresses a named container from inside a nearer one", async () => {
+    const observed = observe();
+    await mount(
+      column(
+        h(
+          "view",
+          { className: "@container/side w-[480px]" },
+          h(
+            "view",
+            { className: "@container w-[160px]" },
+            label("N", "bg-blue-500 @md/side:bg-red-500"),
+          ),
+        ),
+        ...swatches,
+      ),
+    );
+    expect(observed.cell("N").background).toEqual(observed.cell("R").background);
+  });
+
+  it("reflows when the pane is resized, without any change to the viewport", async () => {
+    const observed = observe();
+    const result = await mount(pane(20), { columns: 100 });
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    expect(observed.cell("C").background).toEqual(B);
+    await result.rerender(pane(40));
+    expect(observed.cell("C").background).toEqual(R);
+    await result.rerender(pane(20));
+    expect(observed.cell("C").background).toEqual(B);
   });
 });
 

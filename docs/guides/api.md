@@ -393,6 +393,31 @@ utilities; providers override their values at runtime. `useThemeScope()`
 exposes the stable scope ID and `setTheme(map | null)` for an imperative
 override layer; `null` restores the provider's tokens.
 
+A mounted screen restyles live. Changing the `theme` map or `@theme` CSS of a provider, or any
+`className` (a class map keyed by state, `cx(...)`), re-resolves the styles in Rust and repaints
+only what they touch. The tree is not remounted, so focus, the caret, scroll offsets and a
+half-typed input survive. Changing the app-wide `tailwind.theme` passed to `run` needs a restart;
+put tokens that change at runtime in a `ThemeProvider`.
+
+### Container-relative styles
+
+`@container` marks an element as a size container and `@sm:`, `@md:`, `@lg:` ... `@max-sm:` style
+the descendants against that element's width, not the terminal's. A sidebar or card therefore
+reflows inside whatever pane holds it:
+
+```tsx
+<aside className="w-full @container">
+  <div className="flex flex-col gap-1 @md:flex-row">
+    <Avatar />
+    <Details />
+  </div>
+</aside>
+```
+
+A `rem` of the breakpoint is one column: `@xs` is 20 cells, `@sm` 24, `@md` 28, `@lg` 32, `@xl` 36,
+and a bound is inclusive (`@md` applies at 28 cells). The viewport variants `sm:` (40 cells), `md:`
+(48), `lg:` (64) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
+
 ## Configuration
 
 `defineConfig` types a project config file; `run(app, config)` accepts the same
@@ -490,8 +515,16 @@ notifications }`. Each field is `{ value, confidence, source }`. `confidence` is
 - `unknown`: no evidence; `value` is the safe default.
 
 `source` names the evidence, for example `SSH_TTY`, `TERM=xterm-kitty` or `capability: images`. The
-hook returns the same object while nothing detected has changed; evidence that arrives later (a
-graphics probe answer) shows on the next render.
+hook returns the same object while nothing detected has changed. It subscribes to the capability
+ledger, so evidence that arrives after the first render (a graphics probe answer) re-renders the
+component; the app never polls.
+
+### `useCapabilities()`
+
+Returns the live capability inspection (`snapshot`, `pointer`, `get(feature)`, `supports(feature)`,
+`subscribe(listener)`). The component re-renders whenever evidence changes (a probe reply, a new route
+or epoch, a native session that can now prove images), and the returned object is new for each
+change, so a memoized child sees it. `subscribe` is the same signal for code outside React.
 
 | Field               | Values                                                                                                                          | Rules                                                                                                                                                                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

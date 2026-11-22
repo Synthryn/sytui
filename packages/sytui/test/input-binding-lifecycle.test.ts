@@ -64,6 +64,7 @@ const capabilities: SytuiCapabilityInspection = {
     contactPolicy: null,
   }),
   supports: () => false,
+  subscribe: () => () => undefined,
 };
 
 interface Harness {

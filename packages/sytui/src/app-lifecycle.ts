@@ -535,14 +535,17 @@ export function bindAssembledPublicApp<State>(
       assembled.app,
       interaction,
       keymap,
-      createCapabilityInspection(assembled.capabilities, (snapshot) =>
-        nativeVectorGraphicsEvidence.record(
-          snapshot,
-          assembled.selection.route !== "ssh" &&
-            assembled.app.snapshot.state === "active" &&
-            assembled.app.lastError === null &&
-            assembled.app.styleEnvironment.noColor !== true,
-        ),
+      createCapabilityInspection(
+        assembled.capabilities,
+        (snapshot) =>
+          nativeVectorGraphicsEvidence.record(
+            snapshot,
+            assembled.selection.route !== "ssh" &&
+              assembled.app.snapshot.state === "active" &&
+              assembled.app.lastError === null &&
+              assembled.app.styleEnvironment.noColor !== true,
+          ),
+        nativeVectorGraphicsEvidence.subscribe,
       ),
       runSignal,
       interactionLifecycle,

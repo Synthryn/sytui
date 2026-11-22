@@ -67,6 +67,8 @@ export interface SytuiCapabilityInspection {
   get(feature: string): SytuiCapabilityRecord;
   /** Check whether the feature has observed evidence without treating unknown as support. */
   supports(feature: string): boolean;
+  /** Call `listener` after the evidence changes, such as a probe reply landing; returns the unsubscribe. */
+  readonly subscribe: (listener: () => void) => () => void;
 }
 
 /** Which selection an OSC 52 write fills: the system clipboard, or the X11 primary selection where there is one. */

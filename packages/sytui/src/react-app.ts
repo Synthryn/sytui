@@ -16,7 +16,7 @@ import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config
 import { validateConfigArgument } from "./config/validate.ts";
 import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
-import { detectEnvironment, stableEnvironment } from "./terminal-services/environment.ts";
+import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -170,9 +170,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     exit,
     clipboard: { write: async (text, target) => started().clipboard.write(text, target) },
     notify: async (notification) => started().notify({ route: notifications, ...notification }),
-    environment: stableEnvironment(() =>
-      detectEnvironment({ capabilities: started().capabilities }),
-    ),
+    environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
+    capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
     capabilities: {
       get snapshot() {
         return started().capabilities.snapshot;
@@ -182,6 +181,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       },
       get: (feature) => started().capabilities.get(feature),
       supports: (feature) => started().capabilities.supports(feature),
+      subscribe: (listener) => started().capabilities.subscribe(listener),
     },
   };
   let notifications: SytuiResolvedConfig["notifications"] = "auto";

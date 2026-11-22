@@ -2,6 +2,7 @@ import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
 import type {
   SytuiCapabilityInspection,
+  SytuiCapabilitySnapshot,
   SytuiClipboard,
   SytuiEnvironment,
   SytuiNotify,
@@ -124,6 +125,8 @@ export interface AppServices extends AppControls {
   readonly notify: SytuiNotify;
   /** The detected terminal environment; the same object while nothing detected has changed. */
   readonly environment: () => SytuiEnvironment;
+  /** The capability evidence, the same object while nothing recorded has changed. */
+  readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
 }
 
 const AppContext = React.createContext<AppServices | null>(null);
@@ -191,16 +194,34 @@ export function useNotify(): SytuiNotify {
 
 /**
  * What the terminal environment is (SSH, multiplexer, terminal, graphics, keyboard, clipboard,
- * notifications), each field with its confidence. Read at render: evidence that arrives later
- * shows on the next render.
+ * notifications), each field with its confidence. Re-renders the component when evidence that
+ * arrives later, such as a probe reply, changes a field.
  */
 export function useEnvironment(): SytuiEnvironment {
-  return useAppServices("useEnvironment").environment();
+  const app = useAppServices("useEnvironment");
+  return React.useSyncExternalStore(app.capabilities.subscribe, app.environment);
 }
 
-/** Terminal capability evidence of the running application. */
+/**
+ * Terminal capability evidence of the running application. Re-renders the component when the
+ * evidence changes; the returned object is new for each change, so memoized children see it.
+ */
 export function useCapabilities(): SytuiCapabilityInspection {
-  return useAppServices("useCapabilities").capabilities;
+  const app = useAppServices("useCapabilities");
+  const snapshot = React.useSyncExternalStore(app.capabilities.subscribe, app.capabilitySnapshot);
+  return React.useMemo(
+    () =>
+      Object.freeze({
+        snapshot,
+        get pointer() {
+          return app.capabilities.pointer;
+        },
+        get: (feature: string) => app.capabilities.get(feature),
+        supports: (feature: string) => app.capabilities.supports(feature),
+        subscribe: app.capabilities.subscribe,
+      }),
+    [app, snapshot],
+  );
 }
 
 /**

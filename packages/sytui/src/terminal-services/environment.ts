@@ -296,11 +296,11 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
 }
 
 /**
- * A reader that returns the same object while the detection is unchanged, so a component reading
- * it at every render keeps a stable value.
+ * A reader that returns the same object while the value it reads is unchanged, so a component
+ * reading it at every render keeps a stable value.
  */
-export function stableEnvironment(read: () => SytuiEnvironment): () => SytuiEnvironment {
-  let last: { readonly key: string; readonly value: SytuiEnvironment } | null = null;
+export function stableReader<Value>(read: () => Value): () => Value {
+  let last: { readonly key: string; readonly value: Value } | null = null;
   return () => {
     const value = read();
     const key = JSON.stringify(value);
