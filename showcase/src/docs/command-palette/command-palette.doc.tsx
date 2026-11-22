@@ -1,48 +1,67 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { CommandPalette } from "sytui";
+import { useState } from "react";
+import { Button, CommandPalette } from "sytui";
 
 // #region demo
-const Demo = () => (
-  <CommandPalette
-    defaultOpen
-    sources={[
-      {
-        id: "commands",
-        title: "Commands",
-        items: [
-          { id: "new", label: "New session", shortcut: "Ctrl+N" },
-          { id: "model", label: "Switch model", shortcut: "Ctrl+M" },
-          { id: "settings", label: "Open settings", owner: "core" },
-        ],
-      },
-      {
-        id: "sessions",
-        title: "Sessions",
-        items: [{ id: "s1", label: "Refactor the parser" }],
-      },
-    ]}
-  />
-);
+function PaletteDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setOpen(true)}>Open the palette</Button>
+      <CommandPalette
+        isOpen={open}
+        onOpenChange={setOpen}
+        sources={[
+          {
+            id: "commands",
+            title: "Commands",
+            items: [
+              { id: "new", label: "New session", shortcut: "Ctrl+N" },
+              { id: "model", label: "Switch model", shortcut: "Ctrl+M" },
+              { id: "settings", label: "Open settings", owner: "core" },
+            ],
+          },
+          {
+            id: "sessions",
+            title: "Sessions",
+            items: [{ id: "s1", label: "Refactor the parser" }],
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const Demo = () => <PaletteDemo />;
 // #endregion
 
 // #region variant: Async source
-const AsyncSource = () => (
-  <CommandPalette
-    defaultOpen
-    sources={[
-      {
-        id: "files",
-        title: "Files",
-        items: (query) =>
-          Promise.resolve(
-            ["main.ts", "palette.ts", "README.md"]
-              .filter((name) => name.includes(query))
-              .map((name) => ({ id: name, label: name })),
-          ),
-      },
-    ]}
-  />
-);
+function AsyncSearch() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setOpen(true)}>Search files</Button>
+      <CommandPalette
+        isOpen={open}
+        onOpenChange={setOpen}
+        sources={[
+          {
+            id: "files",
+            title: "Files",
+            items: (query) =>
+              Promise.resolve(
+                ["main.ts", "palette.ts", "README.md"]
+                  .filter((name) => name.includes(query))
+                  .map((name) => ({ id: name, label: name })),
+              ),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const AsyncSource = () => <AsyncSearch />;
 // #endregion
 
 const doc: ComponentDoc = {
@@ -56,23 +75,32 @@ const doc: ComponentDoc = {
     {
       title: "Async source",
       Demo: AsyncSource,
-      source: `const AsyncSource = () => (
-  <CommandPalette
-    defaultOpen
-    sources={[
-      {
-        id: "files",
-        title: "Files",
-        items: (query) =>
-          Promise.resolve(
-            ["main.ts", "palette.ts", "README.md"]
-              .filter((name) => name.includes(query))
-              .map((name) => ({ id: name, label: name })),
-          ),
-      },
-    ]}
-  />
-);`,
+      source: `function AsyncSearch() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setOpen(true)}>Search files</Button>
+      <CommandPalette
+        isOpen={open}
+        onOpenChange={setOpen}
+        sources={[
+          {
+            id: "files",
+            title: "Files",
+            items: (query) =>
+              Promise.resolve(
+                ["main.ts", "palette.ts", "README.md"]
+                  .filter((name) => name.includes(query))
+                  .map((name) => ({ id: name, label: name })),
+              ),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const AsyncSource = () => <AsyncSearch />;`,
     },
   ],
   props: [
@@ -172,27 +200,36 @@ const doc: ComponentDoc = {
       "Groups are labelled by their titles.",
     ],
   },
-  source: `const Demo = () => (
-  <CommandPalette
-    defaultOpen
-    sources={[
-      {
-        id: "commands",
-        title: "Commands",
-        items: [
-          { id: "new", label: "New session", shortcut: "Ctrl+N" },
-          { id: "model", label: "Switch model", shortcut: "Ctrl+M" },
-          { id: "settings", label: "Open settings", owner: "core" },
-        ],
-      },
-      {
-        id: "sessions",
-        title: "Sessions",
-        items: [{ id: "s1", label: "Refactor the parser" }],
-      },
-    ]}
-  />
-);`,
+  source: `function PaletteDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onPress={() => setOpen(true)}>Open the palette</Button>
+      <CommandPalette
+        isOpen={open}
+        onOpenChange={setOpen}
+        sources={[
+          {
+            id: "commands",
+            title: "Commands",
+            items: [
+              { id: "new", label: "New session", shortcut: "Ctrl+N" },
+              { id: "model", label: "Switch model", shortcut: "Ctrl+M" },
+              { id: "settings", label: "Open settings", owner: "core" },
+            ],
+          },
+          {
+            id: "sessions",
+            title: "Sessions",
+            items: [{ id: "s1", label: "Refactor the parser" }],
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const Demo = () => <PaletteDemo />;`,
 };
 
 export default doc;
