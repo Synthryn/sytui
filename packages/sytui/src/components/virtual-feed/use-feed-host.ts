@@ -94,16 +94,21 @@ function report<T>(
   }
 }
 
+interface Geometry {
+  readonly viewport: number;
+  readonly offset: number;
+  readonly extent: number;
+}
+
 /**
  * Scrolls to the end unless already there: a request lands on the next frame as given, so asking
- * for the current offset would pin it even if that frame shrinks the viewport.
+ * for the current offset would pin it even if that frame shrinks the viewport. Returns the geometry
+ * with the requested offset, so the next pass can tell whether the frame moved it.
  */
-function scrollToTail(
-  handle: DirectHandle,
-  view: { readonly viewport: number; readonly offset: number; readonly extent: number },
-): void {
+function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
   const end = Math.max(0, view.extent - view.viewport);
   if (end !== view.offset) handle.scrollTo(end);
+  return { ...view, offset: end };
 }
 
 /**
@@ -114,7 +119,7 @@ function scrollToTail(
 function lostTail(
   state: ReportState,
   before: number,
-  view: { readonly viewport: number; readonly offset: number; readonly extent: number },
+  view: Geometry,
   repinned: RefObject<string>,
 ): boolean {
   const key = `${view.extent}:${view.viewport}`;
@@ -258,7 +263,7 @@ export function useFeedHost<T>(
     if (wanted === null || handle === null) return true;
     if (wanted.kind === "tail") {
       if (current.end < items.length) return false;
-      scrollToTail(handle, last.current);
+      last.current = scrollToTail(handle, last.current);
       return true;
     }
     const placed = placement(wanted.index, root.current?.getRect()?.row ?? 0);
@@ -279,8 +284,8 @@ export function useFeedHost<T>(
     const extent = scroll.extent.height;
     last.current = { viewport, offset, extent };
     const following = followTail && pending.current === null && current.end >= items.length;
-    if (following && lostTail(state.current, before, last.current, repinned)) {
-      root.current?.scrollTo(extent - viewport);
+    if (following && root.current && lostTail(state.current, before, last.current, repinned)) {
+      last.current = scrollToTail(root.current, last.current);
       return;
     }
     const heights: (number | null)[] = [];
