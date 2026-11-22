@@ -1,0 +1,89 @@
+import type { HighlightClass } from "../../jsx/index.ts";
+
+/** The classes of every element a `CodeBlock` draws; each is replaceable through `classes`. */
+export interface CodeBlockClasses {
+  /** The block: a column of an optional label and the lines. */
+  readonly root: string;
+  /** The language label above the lines (when `showLanguage` is set). */
+  readonly label: string;
+  /** One line: gutter and code side by side. */
+  readonly line: string;
+  /** A line named in `highlightLines`, added to `line`. */
+  readonly lineHighlighted: string;
+  /** The line-number column, drawn only with `lineNumbers`; never part of a copy. */
+  readonly gutter: string;
+  /** The code of one line. */
+  readonly code: string;
+  /** Added to `code` when `wrap` is off: the line is clipped, not folded. */
+  readonly codeClipped: string;
+  /** The note under a capped block that says how many lines are hidden. */
+  readonly more: string;
+  /** Token classes by highlight class; theme tokens by default. */
+  readonly tokens: Readonly<Record<HighlightClass, string>>;
+}
+
+/** Every default of `CodeBlock`; a prop, when given, replaces the value of the same name. */
+export interface CodeBlockDefaults {
+  /** Draw a line-number gutter. */
+  readonly lineNumbers: boolean;
+  /** Fold long lines onto further rows; off clips them at the block's edge. */
+  readonly wrap: boolean;
+  /** Draw the language name above the lines. */
+  readonly showLanguage: boolean;
+  /** The number of the first line in the gutter. */
+  readonly firstLineNumber: number;
+  /** Most lines drawn when no `range` is given; the rest are summarized by `moreLabel`. */
+  readonly maxLines: number;
+  /** Most lines the highlighter may parse only to reach the drawn window, per render. */
+  readonly parseBudget: number;
+  /** Text between the gutter and the code. */
+  readonly gutterGap: string;
+  /** The note under a capped block; receives the hidden line count. */
+  readonly moreLabel: (hidden: number) => string;
+}
+
+/** Default token classes: theme tokens only, so one `@theme` re-skins every code block. */
+const TOKEN_CLASSES: Readonly<Record<HighlightClass, string>> = Object.freeze({
+  plain: "text-foreground",
+  comment: "text-muted-foreground italic",
+  string: "text-ring",
+  escape: "text-ring font-bold",
+  number: "text-destructive",
+  constant: "text-destructive italic",
+  keyword: "text-primary font-bold",
+  operator: "text-muted-foreground",
+  punctuation: "text-muted-foreground",
+  function: "text-foreground font-bold",
+  type: "text-primary italic",
+  variable: "text-foreground",
+  property: "text-foreground italic",
+  tag: "text-primary",
+  attribute: "text-ring italic",
+  inserted: "text-ring",
+  deleted: "text-destructive",
+  heading: "text-primary font-bold",
+  invalid: "text-destructive underline",
+});
+
+export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
+  root: "flex flex-col bg-card px-1",
+  label: "text-muted-foreground",
+  line: "flex flex-row",
+  lineHighlighted: "bg-accent",
+  gutter: "text-muted-foreground text-right",
+  code: "font-mono flex-1 flex flex-row flex-wrap",
+  codeClipped: "flex-nowrap overflow-hidden whitespace-nowrap",
+  more: "text-muted-foreground italic",
+  tokens: TOKEN_CLASSES,
+});
+
+export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
+  lineNumbers: false,
+  wrap: false,
+  showLanguage: false,
+  firstLineNumber: 1,
+  maxLines: 500,
+  parseBudget: 1000,
+  gutterGap: " ",
+  moreLabel: (hidden: number) => `... ${String(hidden)} more lines`,
+});

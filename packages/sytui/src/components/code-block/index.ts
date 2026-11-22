@@ -1,0 +1,12 @@
+export {
+  CodeBlock,
+  type CodeBlockLineSelector,
+  type CodeBlockProps,
+  type CodeBlockRange,
+} from "./code-block.ts";
+export {
+  CODE_BLOCK_CLASSES,
+  CODE_BLOCK_DEFAULTS,
+  type CodeBlockClasses,
+  type CodeBlockDefaults,
+} from "./code-block-defaults.ts";

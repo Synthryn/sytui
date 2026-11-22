@@ -2,6 +2,8 @@ export * from "./shared/index.ts";
 export * from "./label/index.ts";
 export * from "./text/index.ts";
 export * from "./heading/index.ts";
+export * from "./code-block/index.ts";
+export * from "./markdown/index.ts";
 export * from "./keyboard/index.ts";
 export * from "./separator/index.ts";
 export * from "./canvas/index.ts";

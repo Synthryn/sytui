@@ -7,6 +7,7 @@ export {
   useApp,
   useCapabilities,
   useClipboard,
+  useOptionalClipboard,
   useFocusRequest,
   useRenderContext,
 } from "./root-context.ts";

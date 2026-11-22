@@ -1,0 +1,177 @@
+import { createElement, useEffect, useReducer, type ReactElement, type Ref } from "react";
+import type { DirectHandle } from "../../react/index.ts";
+import { useRenderContext } from "../../react/index.ts";
+import {
+  HIGHLIGHT_MAX_WINDOW_LINES,
+  MarkupUnavailableError,
+  type HighlightResult,
+  type HighlightToken,
+} from "../../jsx/index.ts";
+import {
+  CODE_BLOCK_CLASSES,
+  CODE_BLOCK_DEFAULTS,
+  type CodeBlockClasses,
+  type CodeBlockDefaults,
+} from "./code-block-defaults.ts";
+
+/** A line or an inclusive range of lines, numbered from 1 as the gutter shows them. */
+export type CodeBlockLineSelector = number | readonly [first: number, last: number];
+
+/** The window of a large input a block draws; the owner of a scrolling view supplies it. */
+export interface CodeBlockRange {
+  /** Zero-based first line drawn. */
+  readonly first: number;
+  /** Lines drawn, at most 4096. */
+  readonly count: number;
+}
+
+export interface CodeBlockProps {
+  id?: string;
+  /** The code to show. */
+  code: string;
+  /** A language name or alias (`ts`, `python`, `sh`); empty or unknown draws plain text. */
+  language?: string;
+  /** Draw a line-number gutter. Default `CODE_BLOCK_DEFAULTS.lineNumbers`. */
+  lineNumbers?: boolean;
+  /** Fold long lines onto further rows; off clips them. Default `CODE_BLOCK_DEFAULTS.wrap`. */
+  wrap?: boolean;
+  /** Lines to mark, numbered from 1 as the gutter shows them: `[3, [7, 9]]`. */
+  highlightLines?: readonly CodeBlockLineSelector[];
+  /** Draw only this window of the code; the rest is neither drawn nor highlighted. */
+  range?: CodeBlockRange;
+  /** Draw the language name above the lines. Default `CODE_BLOCK_DEFAULTS.showLanguage`. */
+  showLanguage?: boolean;
+  /** The gutter number of the code's first line. Default `CODE_BLOCK_DEFAULTS.firstLineNumber`. */
+  firstLineNumber?: number;
+  /** Most lines drawn when there is no `range`. Default `CODE_BLOCK_DEFAULTS.maxLines`. */
+  maxLines?: number;
+  /** Most lines parsed only to reach the window per render. Default `CODE_BLOCK_DEFAULTS.parseBudget`. */
+  parseBudget?: number;
+  /** Replaces the classes of the named elements, token classes included. */
+  classes?: Partial<Omit<CodeBlockClasses, "tokens">> & {
+    readonly tokens?: Partial<CodeBlockClasses["tokens"]>;
+  };
+  /** The note under a capped block. Default `CODE_BLOCK_DEFAULTS.moreLabel`. */
+  moreLabel?: CodeBlockDefaults["moreLabel"];
+  /** Added to the root's classes. */
+  className?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+function mergedClasses(overrides: CodeBlockProps["classes"]): CodeBlockClasses {
+  if (overrides === undefined) return CODE_BLOCK_CLASSES;
+  return { ...CODE_BLOCK_CLASSES, ...overrides, tokens: { ...CODE_BLOCK_CLASSES.tokens, ...overrides.tokens } };
+}
+
+function marked(selectors: readonly CodeBlockLineSelector[] | undefined): (line: number) => boolean {
+  if (selectors === undefined || selectors.length === 0) return () => false;
+  return (line) =>
+    selectors.some((selector) =>
+      typeof selector === "number" ? selector === line : line >= selector[0] && line <= selector[1],
+    );
+}
+
+function codeLine(
+  tokens: readonly HighlightToken[],
+  classes: CodeBlockClasses,
+  clipped: boolean,
+  key: string,
+): ReactElement {
+  // An empty line still takes a row: its single blank run is trimmed when the selection is copied.
+  const runs = tokens.length === 0 ? [{ text: " ", class: "plain" as const }] : tokens;
+  return createElement(
+    "div",
+    { key, className: clipped ? `${classes.code} ${classes.codeClipped}` : classes.code },
+    ...runs.map((token, index) =>
+      createElement(
+        "span",
+        { key: index, className: classes.tokens[token.class], selectable: true, "data-token": token.class },
+        token.text,
+      ),
+    ),
+  );
+}
+
+/**
+ * Source code with syntax highlighting done by the native engine, one element per line. The
+ * language grammar names each run's token class and `classes.tokens` maps the class to Tailwind
+ * utilities, so a theme re-skins the highlighting without touching the component. The gutter is
+ * not selectable: a copy holds the code only.
+ */
+export function CodeBlock(props: CodeBlockProps): ReactElement {
+  const markup = useRenderContext().markup;
+  if (markup === undefined) throw new MarkupUnavailableError();
+  const [, again] = useReducer((tick: number) => tick + 1, 0);
+  const {
+    code,
+    language = "",
+    lineNumbers = CODE_BLOCK_DEFAULTS.lineNumbers,
+    wrap = CODE_BLOCK_DEFAULTS.wrap,
+    showLanguage = CODE_BLOCK_DEFAULTS.showLanguage,
+    firstLineNumber = CODE_BLOCK_DEFAULTS.firstLineNumber,
+    maxLines = CODE_BLOCK_DEFAULTS.maxLines,
+    parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
+    moreLabel = CODE_BLOCK_DEFAULTS.moreLabel,
+  } = props;
+  const classes = mergedClasses(props.classes);
+  const first = props.range?.first ?? 0;
+  const limit = Math.min(props.range?.count ?? maxLines, HIGHLIGHT_MAX_WINDOW_LINES);
+  const result: HighlightResult = markup.highlight({
+    language,
+    code,
+    firstLine: first,
+    lineLimit: Math.max(1, limit),
+    parseBudget,
+  });
+  // Reaching a window far into a huge input takes several budgeted calls; each one continues
+  // where the last stopped, so a timer asks again until the window is highlighted.
+  useEffect(() => {
+    if (result.complete) return undefined;
+    const timer = setTimeout(again, 0);
+    return () => clearTimeout(timer);
+  });
+  const isMarked = marked(props.highlightLines);
+  const lastNumber = firstLineNumber + first + result.lines.length - 1;
+  const width = String(Math.max(lastNumber, 1)).length;
+  const lines = result.lines.map((tokens, index) => {
+    const number = firstLineNumber + first + index;
+    const key = String(first + index);
+    const body = codeLine(tokens, classes, !wrap, "code");
+    const gutter = lineNumbers
+      ? createElement(
+          "span",
+          { key: "gutter", className: classes.gutter },
+          `${String(number).padStart(width)}${CODE_BLOCK_DEFAULTS.gutterGap}`,
+        )
+      : null;
+    return createElement(
+      "div",
+      {
+        key,
+        className: isMarked(number) ? `${classes.line} ${classes.lineHighlighted}` : classes.line,
+        "data-line": number,
+        ...(isMarked(number) ? { "data-highlighted": "true" } : {}),
+      },
+      gutter,
+      body,
+    );
+  });
+  const hidden = props.range === undefined ? Math.max(0, result.totalLines - first - result.lines.length) : 0;
+  const rootClass = props.className === undefined ? classes.root : `${classes.root} ${props.className}`;
+  return createElement(
+    "div",
+    {
+      ...(props.id === undefined ? {} : { id: props.id }),
+      ref: props.ref,
+      className: rootClass,
+      "data-code-block": result.language === "" ? "plain" : result.language,
+    },
+    showLanguage && result.language !== ""
+      ? createElement("span", { key: "label", className: classes.label }, result.language)
+      : null,
+    ...lines,
+    hidden > 0
+      ? createElement("span", { key: "more", className: classes.more }, moreLabel(hidden))
+      : null,
+  );
+}

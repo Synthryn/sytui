@@ -170,6 +170,11 @@ export function useClipboard(): SytuiClipboard {
   return useAppServices("useClipboard").clipboard;
 }
 
+/** The clipboard of the running application, or `undefined` where no `run()` application hosts the root. */
+export function useOptionalClipboard(): SytuiClipboard | undefined {
+  return React.useContext(AppContext)?.clipboard;
+}
+
 /** Terminal capability evidence of the running application. */
 export function useCapabilities(): SytuiCapabilityInspection {
   return useAppServices("useCapabilities").capabilities;
