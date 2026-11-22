@@ -17,6 +17,7 @@ import {
   type DirectRect,
   type DirectScrollInfo,
   type DirectWheelEvent,
+  type TerminalReplyRecord,
 } from "./react/index.ts";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import { tabStep } from "./direct-focus.ts";
@@ -89,6 +90,8 @@ export interface DirectEventsOptions {
   readonly requestFrame?: () => void;
   /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
   readonly scrollFeel?: ScrollFeel;
+  /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */
+  readonly onReply?: (reply: TerminalReplyRecord) => boolean;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -297,6 +300,7 @@ class Events implements DirectInputHooks {
   #styleHover: bigint | null = null;
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
+  readonly #onReply: DirectEventsOptions["onReply"];
   #focused: bigint | null;
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
@@ -315,6 +319,7 @@ class Events implements DirectInputHooks {
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
+    this.#onReply = options.onReply;
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
@@ -423,6 +428,7 @@ class Events implements DirectInputHooks {
     const event = record.event;
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
     if (event.type === "text") return this.#text(event);
+    if (event.type === "reply") return this.#onReply?.(event) ?? false;
     if (event.type === "paste") return this.#input.paste(event) || this.#elementPaste(event.text);
     return this.#preRoute(keyOfRecord(event), false);
   }

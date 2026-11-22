@@ -4,11 +4,11 @@ import type {
   SytuiNotifyOptions,
   SytuiNotifyReceipt,
 } from "../capabilities.ts";
-import { passthroughFor } from "./clipboard.ts";
 import {
   encodeNotification,
   MAX_NOTIFICATION_BODY,
   MAX_NOTIFICATION_TITLE,
+  passthroughFor,
   wrapForMultiplexer,
 } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";

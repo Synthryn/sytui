@@ -1,5 +1,10 @@
 import type { CSSProperties, Key, ReactNode, Ref } from "react";
-import type { DirectKeyEvent, DirectPressEvent, DirectStateEvent } from "./direct-events.ts";
+import type {
+  DirectKeyEvent,
+  DirectPasteEvent,
+  DirectPressEvent,
+  DirectStateEvent,
+} from "./direct-events.ts";
 import type {
   UIActionHandler,
   UIThemeGlyphName,
@@ -60,6 +65,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onClick?: (event: DirectPressEvent) => void;
   readonly onKeyDown?: (event: DirectKeyEvent) => void;
   readonly onKeyUp?: (event: DirectKeyEvent) => void;
+  /** The focused element receives a paste that no `input` or `textarea` took, with its text. */
+  readonly onPaste?: (event: DirectPasteEvent) => void;
   readonly onFocus?: (event: DirectStateEvent) => void;
   readonly onBlur?: (event: DirectStateEvent) => void;
   /** An `input` or `textarea` reports its new text as a string. */

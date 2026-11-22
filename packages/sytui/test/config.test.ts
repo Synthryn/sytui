@@ -103,6 +103,7 @@ describe("config", () => {
         copyOnSelect: "auto",
         copyHosts: ["tmux", "rex", "herdr"],
         notifications: "auto",
+        hyperlinks: "auto",
       });
     });
     it("parses the environment one-offs", () => {

@@ -128,5 +128,6 @@ export function resolveConfig(layers: {
     copyOnSelect: pick((layer) => layer.copyOnSelect) ?? "auto",
     copyHosts: pick((layer) => layer.copyHosts) ?? DEFAULT_COPY_HOSTS,
     notifications: pick((layer) => layer.notifications) ?? "auto",
+    hyperlinks: pick((layer) => layer.hyperlinks) ?? "auto",
   };
 }

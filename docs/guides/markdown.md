@@ -62,7 +62,8 @@ The engine also writes the address into the terminal as an OSC 8 hyperlink aroun
 so a terminal that opens links on its own opens it with a click. Any element with an `href`
 property links the text beneath it. The link is written only when the output profile sets
 `osc8` and the capability snapshot reports `osc-8` as observed; terminals without OSC 8 never
-receive the sequence. A link is closed at the end of its run, line and frame, so it never stays
+receive the sequence. `run()` sets both for terminals known to support it; the `hyperlinks` setting
+(`auto`, `true`, `false`) forces them on or off (see the API guide). A link is closed at the end of its run, line and frame, so it never stays
 open across a frame.
 
 A focused document copies on `copyKey` (`y` by default, so Ctrl+C stays the application's

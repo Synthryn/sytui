@@ -61,6 +61,12 @@ export interface SytuiConfig {
   readonly copyHosts?: readonly SytuiMultiplexer[];
   /** The notification sequence `notify` uses: `auto` follows the detected terminal, `off` emits nothing. Default `auto`. */
   readonly notifications?: SytuiNotificationSetting;
+  /**
+   * Write `href` text as OSC 8 hyperlinks. `auto` enables them for terminals known to support
+   * them (Kitty, Ghostty, WezTerm, iTerm2, VTE 0.50+, foot, Windows Terminal, Konsole, and tmux
+   * 3.4+ or Zellij hosting one of those); `true` and `false` force them on and off. Default `auto`.
+   */
+  readonly hyperlinks?: boolean | "auto";
 }
 
 /** Every setting after merging; `theme` and `colorDepth` stay absent when nobody set them. */
@@ -82,4 +88,5 @@ export interface SytuiResolvedConfig {
   readonly copyOnSelect: boolean | "auto";
   readonly copyHosts: readonly SytuiMultiplexer[];
   readonly notifications: SytuiNotificationSetting;
+  readonly hyperlinks: boolean | "auto";
 }

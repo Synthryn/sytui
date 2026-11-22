@@ -227,18 +227,6 @@
     }
   },
   "errorExplanations": {
-    "SYTUI_NATIVE_LOAD_FAILED": {
-      "cause": "The native addon could not be loaded for this platform.",
-      "fix": "Build it from a checkout with `pnpm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
-    },
-    "SYTUI_STYLE_UNKNOWN_CLASS": {
-      "cause": "A class compiles to nothing in Tailwind.",
-      "fix": "Check the spelling; see the Tailwind support page."
-    },
-    "SYTUI_STYLE_NO_EFFECT": {
-      "cause": "The class is accepted but has no effect on the active route.",
-      "fix": "See the Limitations page for the cause and an alternative."
-    },
     "SYTUI_ACCESSIBILITY_BRIDGE_CLOSED": {
       "cause": "The accessibility bridge was used after it was closed.",
       "fix": "Create a new bridge for the next app instance; do not call it after close."
@@ -347,9 +335,21 @@
       "cause": "The capability ledger holds more entries than its limit.",
       "fix": "Reuse one ledger per terminal and drop stale evidence."
     },
+    "SYTUI_CLIPBOARD_BUSY": {
+      "cause": "The terminal is serving another clipboard request, such as another window behind a multiplexer.",
+      "fix": "Retry the read after the other request finishes."
+    },
     "SYTUI_CLIPBOARD_CONTEXT_INVALID": {
       "cause": "A clipboard request was made from a context that cannot own the clipboard.",
       "fix": "Request the clipboard from a user-input handler of the active app."
+    },
+    "SYTUI_CLIPBOARD_DENIED": {
+      "cause": "The user, the terminal or the application's consent callback refused a clipboard read.",
+      "fix": "Allow clipboard access when the terminal asks, or ask again after the user agrees."
+    },
+    "SYTUI_CLIPBOARD_EMPTY": {
+      "cause": "The clipboard holds none of the requested MIME types.",
+      "fix": "Ask for other MIME types, or tell the user to copy the file or image first."
     },
     "SYTUI_CLIPBOARD_PAYLOAD_INVALID": {
       "cause": "The clipboard payload is not valid text.",
@@ -363,6 +363,10 @@
       "cause": "The terminal refused clipboard access.",
       "fix": "Allow OSC 52 clipboard access in the terminal settings."
     },
+    "SYTUI_CLIPBOARD_READ_FAILED": {
+      "cause": "The clipboard read could not be sent or the terminal's reply was malformed.",
+      "fix": "Read the message; check the terminal supports the Kitty clipboard protocol and retry."
+    },
     "SYTUI_CLIPBOARD_ROUTE_INVALID": {
       "cause": "The clipboard route is not a valid terminal route.",
       "fix": "Use the route of the current terminal session."
@@ -371,9 +375,21 @@
       "cause": "The clipboard route belongs to an earlier terminal session.",
       "fix": "Request the route again after reconnecting."
     },
+    "SYTUI_CLIPBOARD_TIMEOUT": {
+      "cause": "The terminal did not finish a clipboard read within timeoutMs.",
+      "fix": "Raise timeoutMs when the user may be answering a prompt, or check the terminal."
+    },
+    "SYTUI_CLIPBOARD_TOO_LARGE": {
+      "cause": "The clipboard data is past maxBytes or maxItems.",
+      "fix": "Raise the limit or have the user copy something smaller."
+    },
     "SYTUI_CLIPBOARD_UNAVAILABLE": {
       "cause": "Clipboard writes need a native physical terminal and none is attached.",
       "fix": "Run the app in a real terminal rather than a headless or SSH-less test host."
+    },
+    "SYTUI_CLIPBOARD_UNSUPPORTED": {
+      "cause": "The terminal does not speak the Kitty clipboard protocol (OSC 5522), or the route drops it (Mosh).",
+      "fix": "Fall back to the pasted file paths, or use a terminal such as Kitty."
     },
     "SYTUI_CLIPBOARD_WRITE_FAILED": {
       "cause": "The native clipboard write failed.",
@@ -759,6 +775,10 @@
       "cause": "Native input idle was awaited from inside one of its own callbacks.",
       "fix": "Return from the callback before awaiting idle."
     },
+    "SYTUI_NATIVE_LOAD_FAILED": {
+      "cause": "The native addon could not be loaded for this platform.",
+      "fix": "Build it from a checkout with `pnpm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
+    },
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED": {
       "cause": "No native addon is shipped for this OS, CPU or libc.",
       "fix": "Build from a checkout with `pnpm run build`, or use a supported platform."
@@ -1051,6 +1071,10 @@
       "cause": "The utility is valid but the terminal style has no field for it yet.",
       "fix": "Remove the utility; see the Limitations page."
     },
+    "SYTUI_STYLE_NO_EFFECT": {
+      "cause": "The class is accepted but has no effect on the active route.",
+      "fix": "See the Limitations page for the cause and an alternative."
+    },
     "SYTUI_STYLE_ROUTE_LIMITED": {
       "cause": "The class is valid but has no effect on the active render route.",
       "fix": "See the Limitations page for the cause and an alternative."
@@ -1095,13 +1119,13 @@
       "cause": "The scan found more class candidates than the limit.",
       "fix": "Narrow the source globs."
     },
-    "SYTUI_STYLE_TOKEN_TOO_LONG": {
-      "cause": "A class is longer than the limit.",
-      "fix": "Shorten it."
-    },
     "SYTUI_STYLE_TOKENIZER": {
       "cause": "The class could not be split into variants and a utility.",
       "fix": "Check brackets, colons and escapes in the class."
+    },
+    "SYTUI_STYLE_TOKEN_TOO_LONG": {
+      "cause": "A class is longer than the limit.",
+      "fix": "Shorten it."
     },
     "SYTUI_STYLE_TOO_MANY_TOKENS": {
       "cause": "A class string holds more classes than the limit.",
@@ -1114,6 +1138,10 @@
     "SYTUI_STYLE_UNCLOSED_DELIMITER": {
       "cause": "A bracket or parenthesis in a class is not closed.",
       "fix": "Close it."
+    },
+    "SYTUI_STYLE_UNKNOWN_CLASS": {
+      "cause": "A class compiles to nothing in Tailwind.",
+      "fix": "Check the spelling; see the Tailwind support page."
     },
     "SYTUI_STYLE_UNKNOWN_PROPERTY": {
       "cause": "The CSS property named in the class is not known.",

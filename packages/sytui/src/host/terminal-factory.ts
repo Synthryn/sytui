@@ -389,7 +389,7 @@ function readAmbientEnvironment(): Readonly<{
   });
 }
 
-function readAmbientRoute(): PlatformRouteHint | undefined {
+export function readAmbientRoute(): PlatformRouteHint | undefined {
   if (hasAmbientValue("TMUX")) return "tmux";
   if (hasAmbientValue("ZELLIJ")) return "zellij";
   if (hasAmbientValue("STY")) return "screen";

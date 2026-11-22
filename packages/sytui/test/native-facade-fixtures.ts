@@ -45,6 +45,7 @@ import type {
 } from "../src/facade-types.ts";
 import type { SytuiCellFrame, UIViewport } from "../src/public-types.ts";
 import { createCapabilityInspection } from "../src/capabilities.ts";
+import { UNAVAILABLE_CLIPBOARD } from "../src/terminal-services/clipboard.ts";
 import type { FrameSource } from "../src/host-source.ts";
 import { element, NEVER, FakeNativeSession } from "./native-facade-fake-session.ts";
 
@@ -568,6 +569,7 @@ function appFixture(
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     clipboard: {
+      ...UNAVAILABLE_CLIPBOARD,
       write: () =>
         Promise.resolve({
           ok: false as const,

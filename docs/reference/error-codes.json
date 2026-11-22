@@ -217,6 +217,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_CLIPBOARD_BUSY",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_CLIPBOARD_CANCELLED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
@@ -227,6 +234,20 @@
     "code": "SYTUI_CLIPBOARD_CONTEXT_INVALID",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_CLIPBOARD_DENIED",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_CLIPBOARD_EMPTY",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
     "message": "",
     "remedy": ""
   },
@@ -252,6 +273,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_CLIPBOARD_READ_FAILED",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_CLIPBOARD_ROUTE_INVALID",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
@@ -266,6 +294,20 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_CLIPBOARD_TIMEOUT",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_CLIPBOARD_TOO_LARGE",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_CLIPBOARD_TRANSPORT_FAILED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
@@ -276,6 +318,13 @@
     "code": "SYTUI_CLIPBOARD_UNAVAILABLE",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
+    "message": "",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_CLIPBOARD_UNSUPPORTED",
+    "area": "CLIPBOARD",
+    "file": "packages/sytui/src/react/app-controls.ts",
     "message": "",
     "remedy": ""
   },

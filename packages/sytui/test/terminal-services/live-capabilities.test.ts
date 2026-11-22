@@ -6,6 +6,7 @@ import { CapabilityLedger } from "../../src/host/capability.ts";
 import { createSourceApp } from "../../src/host-app.ts";
 import { useCapabilities, useEnvironment } from "../../src/index.ts";
 import type { AppServices } from "../../src/react/index.ts";
+import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
 import { detectEnvironment, stableReader } from "../../src/terminal-services/environment.ts";
 import { appOptions, stripAnsiCsi, TestInput, TestOutput } from "../public-facade-fixtures.ts";
 
@@ -16,7 +17,7 @@ function services(ledger: CapabilityLedger): AppServices {
   const capabilities = createCapabilityInspection(ledger);
   return {
     exit: () => undefined,
-    clipboard: { write: () => Promise.reject(new Error("unused")) },
+    clipboard: { ...UNAVAILABLE_CLIPBOARD, write: () => Promise.reject(new Error("unused")) },
     notify: () => Promise.reject(new Error("unused")),
     capabilities,
     environment: stableReader(() => detectEnvironment({ environment: {}, capabilities })),

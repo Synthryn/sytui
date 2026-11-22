@@ -24,6 +24,10 @@ export type {
   SytuiPointerCapability,
   SytuiCapabilityInspection,
   SytuiClipboard,
+  SytuiClipboardItem,
+  SytuiClipboardReadFailure,
+  SytuiClipboardReadOptions,
+  SytuiClipboardReadReceipt,
   SytuiClipboardTarget,
   SytuiClipboardWriteOptions,
   SytuiClipboardWriteReceipt,
@@ -38,6 +42,9 @@ export type {
   SytuiNotify,
   SytuiNotifyOptions,
   SytuiNotifyReceipt,
+  SytuiPasteOptions,
+  SytuiPasteReceipt,
+  SytuiReceivedFile,
   SytuiTerminalName,
 } from "./react/index.ts";
 export type { DetectEnvironmentOptions } from "./terminal-services/environment.ts";

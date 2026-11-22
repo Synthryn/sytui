@@ -16,6 +16,7 @@ import type {
   SytuiInteractionReceipt,
   SytuiCapabilityInspection,
 } from "../src/index.ts";
+import { UNAVAILABLE_CLIPBOARD } from "../src/terminal-services/clipboard.ts";
 import { isSytuiError, SytuiAppError, type SytuiError } from "../src/errors.ts";
 
 const closeReport: SytuiCloseReport = {
@@ -126,6 +127,7 @@ function createSourceApp(): SytuiApp<null> {
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     clipboard: {
+      ...UNAVAILABLE_CLIPBOARD,
       write: () =>
         Promise.resolve({
           ok: false as const,

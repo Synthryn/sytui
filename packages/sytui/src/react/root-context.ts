@@ -115,6 +115,13 @@ export interface AppControls {
   exit(): void;
 }
 
+/** A reply the terminal sent to a query: the reply family, its command word and its payload. */
+export interface TerminalReplyRecord {
+  readonly kind: string;
+  readonly command: string;
+  readonly payload: string;
+}
+
 /** The running application as `run` hands it to the root; `useApp`, `useClipboard` and `useCapabilities` read it. */
 export interface AppServices extends AppControls {
   /** Terminal clipboard; writes report unavailable until the application is running. */
@@ -127,6 +134,8 @@ export interface AppServices extends AppControls {
   readonly environment: () => SytuiEnvironment;
   /** The capability evidence, the same object while nothing recorded has changed. */
   readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
+  /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
+  readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
 }
 
 const AppContext = React.createContext<AppServices | null>(null);

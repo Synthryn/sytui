@@ -1,5 +1,6 @@
 import type {
   SytuiClipboardTarget,
+  SytuiEnvironment,
   SytuiNotificationRoute,
   SytuiNotificationUrgency,
 } from "../react/index.ts";
@@ -18,6 +19,16 @@ export const MAX_NOTIFICATION_BODY = 4096;
 export const SCREEN_DCS_CHUNK_BYTES = 512;
 
 export type PassthroughWrap = "screen" | "tmux";
+
+/**
+ * The passthrough a multiplexer needs for a sequence it would otherwise swallow. Mosh drops the
+ * sequence either way, so it is never wrapped.
+ */
+export function passthroughFor(environment: SytuiEnvironment): PassthroughWrap | null {
+  if (environment.mosh.value) return null;
+  const multiplexer = environment.multiplexer.value;
+  return multiplexer === "tmux" || multiplexer === "screen" ? multiplexer : null;
+}
 
 const URGENCY_CODE: Readonly<Record<SytuiNotificationUrgency, number>> = {
   low: 0,

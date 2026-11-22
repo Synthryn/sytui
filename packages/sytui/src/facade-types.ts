@@ -330,6 +330,8 @@ export interface SytuiTerminalEnvironment {
     readonly cursor?: boolean;
     readonly mouse?: boolean;
     readonly synchronizedOutput?: boolean;
+    /** The terminal opens OSC 8 hyperlinks; the engine then writes `href` as a link. */
+    readonly osc8?: boolean;
   }>;
   /** Optional environment-level physical mouse policy for host integrations. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;

@@ -443,6 +443,7 @@ export default defineConfig({
   copyOnSelect: "auto", // auto | true | false
   copyHosts: ["tmux", "rex", "herdr"], // hosts that copy a selection themselves
   notifications: "auto", // auto | off | osc99 | osc9 | osc777
+  hyperlinks: "auto", // auto | true | false
 });
 ```
 
@@ -554,6 +555,97 @@ send no reply, and tmux forwards the wrapped form only with `allow-passthrough o
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag ends on a
 non-empty selection. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
 already copy a selection themselves; `true` and `false` decide outright.
+
+### Clipboard reads, pasted files and images
+
+`clipboard.read(options)` asks the terminal for clipboard data of any MIME type with the Kitty
+clipboard protocol (OSC 5522), so an image on the clipboard arrives as bytes. The bytes travel
+through the terminal, so it works over SSH. It first asks once with the DECRQM query
+`CSI ? 5522 $ p` whether the terminal speaks the protocol; a terminal that answers 0 or 4, or does not
+answer within `probeTimeoutMs`, gets `SYTUI_CLIPBOARD_UNSUPPORTED` and nothing else is sent. Call it
+from a paste event or an explicit action: the terminal may ask the user for permission.
+
+`clipboard.receivePaste(text, options)` turns the text of a paste event into files:
+
+- A drag and drop pastes file paths, which terminals quote, backslash-escape or give as `file://`
+  URLs. Paths that exist on the machine the app runs on come back as `{ kind: "path", path, mime,
+  local: true }` and nothing is sent to the terminal.
+- Paths that do not exist here (a drop on another machine over SSH) and an empty paste (many terminals
+  paste nothing for an image) ask the clipboard. The result is `{ kind: "bytes", mime, bytes }` items
+  with `source: "clipboard"`. When the terminal cannot deliver them the paths come back with
+  `local: false` and `source: "paths"`.
+- Any other text is `source: "text"` with no files and never reaches the terminal.
+
+`parsePastedPaths(text)` is the path parser alone; it returns `[]` for text that is not entirely
+absolute paths.
+
+```tsx
+import { useClipboard } from "sytui";
+
+export function Attach(props: { readonly onFile: (name: string, bytes: Uint8Array) => void }) {
+  const clipboard = useClipboard();
+  return (
+    <div
+      tabIndex={0}
+      onPaste={(event) => {
+        void clipboard
+          .receivePaste(event.text, { maxBytes: 4 * 1024 * 1024, mimeTypes: ["image/png"] })
+          .then((receipt) => {
+            if (!receipt.ok) return;
+            for (const file of receipt.files) {
+              if (file.kind === "bytes") props.onFile(file.mime, file.bytes);
+            }
+          });
+      }}
+    >
+      Paste a file or an image here
+    </div>
+  );
+}
+```
+
+A focused `div`, `button` or other element receives the paste through `onPaste`; a focused `input`
+or `textarea` takes it as text, so pass its value to `receivePaste` when the user submits.
+
+Options of `read` and `receivePaste`:
+
+| Option             | Default                                         | Meaning                                                                   |
+| ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------- |
+| `mimeTypes`        | PNG, JPEG, WebP, GIF images and `text/uri-list` | The types to ask for.                                                     |
+| `maxBytes`         | 8 MiB                                           | Most decoded bytes across all items; more is `SYTUI_CLIPBOARD_TOO_LARGE`. |
+| `maxItems`         | 16                                              | Most items; more is `SYTUI_CLIPBOARD_TOO_LARGE`.                          |
+| `timeoutMs`        | 15000                                           | Wait for the terminal, including the time it asks the user.               |
+| `probeTimeoutMs`   | 750                                             | Wait for the terminal to say it speaks the protocol.                      |
+| `consent`          | none                                            | Called before anything is sent; `false` is `SYTUI_CLIPBOARD_DENIED`.      |
+| `target`           | `clipboard`                                     | `primary` reads the primary selection.                                    |
+| `maxFiles` (paste) | 32                                              | Most paths taken from one paste.                                          |
+
+A refused read is `SYTUI_CLIPBOARD_DENIED` (the terminal sent `EPERM`), a busy terminal
+`SYTUI_CLIPBOARD_BUSY`, and a clipboard without the requested types `SYTUI_CLIPBOARD_EMPTY`. Data
+past a limit is dropped and the rest of that reply is ignored. Behind tmux and screen the request is
+wrapped like an OSC 52 write; tmux returns the reply to the pane only when the terminal and tmux
+support the protocol, otherwise the probe times out and paths are the fallback. Mosh drops the
+sequences, so reads report unsupported there.
+
+What terminals deliver, for choosing a route:
+
+| Source                           | What the app gets                                                                                                           |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Drag and drop of a file          | A bracketed paste of the path (quoted, escaped or `file://`); the path is on the machine of the terminal, not the SSH host. |
+| Image copied to the clipboard    | Nothing or an empty paste in most terminals; Kitty answers an OSC 5522 read with the bytes.                                 |
+| OSC 52 read                      | Text only, and most terminals disable it; SyTUI does not use it.                                                            |
+| iTerm2 and WezTerm file transfer | Proprietary sequences (OSC 1337 `File`, `ReceiveFile`) that are not read; drops arrive as paths.                            |
+
+### Hyperlinks (OSC 8)
+
+Elements with an `href` (including Markdown links) are written as OSC 8 hyperlinks when the output
+profile has `osc8` and the capability snapshot reports `osc-8` as observed. `run()` supplies both from
+the `hyperlinks` setting: `auto` turns them on for terminals known to open them (Kitty, Ghostty,
+WezTerm, iTerm2, VTE 0.50 or newer by `VTE_VERSION`, foot, Windows Terminal, Konsole), over SSH
+because the sequence travels in the byte stream, inside Zellij, and inside tmux 3.4 or newer (by
+`TERM_PROGRAM_VERSION`). GNU screen, Mosh and unknown terminals stay off, so they never receive the
+sequence. `hyperlinks: true` or `false` forces them on or off. A caller that passes
+`advanced.environment.capabilities` with its own `osc8` keeps it.
 
 ### `useNotify()`
 

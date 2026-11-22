@@ -320,6 +320,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "mergeProps",
     "mergeRefs",
     "parseKeySequence",
+    "parsePastedPaths",
     "provide",
     "run",
     "runSytuiTransaction",

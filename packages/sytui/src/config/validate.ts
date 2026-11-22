@@ -26,6 +26,7 @@ const CONFIG_KEYS = [
   "copyOnSelect",
   "copyHosts",
   "notifications",
+  "hyperlinks",
 ] as const;
 
 type Record_ = Readonly<Record<string, unknown>>;
@@ -153,6 +154,12 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
     out.copyHosts = input.copyHosts.map((host: unknown, index) =>
       oneOf(host, `${root}.copyHosts[${index}]`, COPY_HOSTS),
     );
+  }
+  if (input.hyperlinks !== undefined) {
+    out.hyperlinks =
+      typeof input.hyperlinks === "boolean"
+        ? input.hyperlinks
+        : oneOf(input.hyperlinks, `${root}.hyperlinks`, AUTO);
   }
   if (input.notifications !== undefined)
     out.notifications = oneOf(input.notifications, `${root}.notifications`, NOTIFICATIONS);

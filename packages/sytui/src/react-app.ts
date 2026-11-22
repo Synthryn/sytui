@@ -17,6 +17,9 @@ import { validateConfigArgument } from "./config/validate.ts";
 import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
+import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
+import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
+import { readAmbientRoute } from "./host/terminal-factory.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -69,6 +72,12 @@ function mergeConfig(
 function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
   // NO_COLOR is a terminal standard: a configured depth never overrides it.
   const depth = environmentSet("NO_COLOR") ? undefined : config.colorDepth;
+  const hyperlinks = withHyperlinks(
+    options.advanced?.environment,
+    hyperlinksEnabled(config.hyperlinks, detectEnvironment(), processEnvironment()),
+    readAmbientRoute(),
+  );
+  const environmentOption = hyperlinks === undefined ? {} : { environment: hyperlinks };
   return {
     ...options,
     ...(config.theme === undefined ? {} : { theme: config.theme }),
@@ -82,6 +91,7 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
       : false,
     advanced: {
       ...options.advanced,
+      ...environmentOption,
       mouseCapture: options.advanced?.mouseCapture ?? config.mouse,
     },
     ...(depth === undefined || options.styleEnvironment?.colorDepth !== undefined
@@ -168,8 +178,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   };
   const services: AppServices = {
     exit,
-    clipboard: { write: async (text, target) => started().clipboard.write(text, target) },
+    clipboard: {
+      write: async (text, target) => started().clipboard.write(text, target),
+      read: async (readOptions) => started().clipboard.read(readOptions),
+      receivePaste: async (text, pasteOptions) =>
+        started().clipboard.receivePaste(text, pasteOptions),
+    },
     notify: async (notification) => started().notify({ route: notifications, ...notification }),
+    onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
     environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
     capabilities: {

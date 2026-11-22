@@ -1,13 +1,23 @@
 import type {
   SytuiClipboard,
+  SytuiClipboardReadOptions,
   SytuiClipboardWriteOptions,
   SytuiClipboardWriteReceipt,
   SytuiEnvironment,
+  SytuiPasteOptions,
 } from "../capabilities.ts";
-import { encodeOsc52Write, wrapForMultiplexer, type PassthroughWrap } from "./sequences.ts";
+import { detectEnvironment } from "./environment.ts";
+import { ClipboardReader, registerClipboardReader } from "./clipboard-read.ts";
+import { encodeOsc52Write, passthroughFor, wrapForMultiplexer } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
-/** Clipboard for an app without a physical native terminal. */
+const NO_TERMINAL = "clipboard access needs a native physical terminal";
+const detached = new ClipboardReader({
+  send: () => Promise.resolve({ written: false, available: false, message: NO_TERMINAL }),
+  environment: () => detectEnvironment(),
+});
+
+/** Clipboard for an app without a physical native terminal; pasted file paths still resolve. */
 export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
   write: (): Promise<SytuiClipboardWriteReceipt> =>
     Promise.resolve(
@@ -17,24 +27,22 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
         message: "clipboard writes need a native physical terminal",
       }),
     ),
+  read: (options?: SytuiClipboardReadOptions) => detached.read(options),
+  receivePaste: (text: string, options?: SytuiPasteOptions) => detached.receivePaste(text, options),
 });
-
-/**
- * The passthrough a multiplexer needs for a sequence it would otherwise swallow. Mosh drops the
- * sequence either way, so it is never wrapped.
- */
-export function passthroughFor(environment: SytuiEnvironment): PassthroughWrap | null {
-  if (environment.mosh.value) return null;
-  const multiplexer = environment.multiplexer.value;
-  return multiplexer === "tmux" || multiplexer === "screen" ? multiplexer : null;
-}
 
 /** OSC 52 writes through the bridge's current native session, wrapped for the detected route. */
 export function nativeClipboard(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
 ): SytuiClipboard {
-  return Object.freeze({
+  const reader = new ClipboardReader({
+    send: (sequence) => writeSequence(bridge, sequence),
+    environment,
+  });
+  const clipboard: SytuiClipboard = Object.freeze({
+    read: (options?: SytuiClipboardReadOptions) => reader.read(options),
+    receivePaste: (text: string, options?: SytuiPasteOptions) => reader.receivePaste(text, options),
     write: async (
       text: string,
       options: SytuiClipboardWriteOptions = {},
@@ -65,4 +73,6 @@ export function nativeClipboard(
       });
     },
   });
+  registerClipboardReader(clipboard, reader);
+  return clipboard;
 }

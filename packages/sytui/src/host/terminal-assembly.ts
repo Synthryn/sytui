@@ -568,33 +568,42 @@ function seedExplicitCapabilities(
 ): void {
   const declared = environment.capabilities;
   if (selection.kind === "plain") return;
-  if (declared === undefined) {
-    // Native-owned output repaints with the cursor controls the host writer
-    // would use for this same interactive selection; record that basis for
-    // the native route instead of refusing to paint.
-    if (
-      terminalOwnership === "native" &&
-      selection.modes.cursor &&
-      environment.outputIsTTY === true
-    ) {
-      capabilities.observe({
-        feature: "cursor",
-        state: "observed",
-        route: route.routeId,
-        routeGeneration: route.routeGeneration,
-        source: "environment",
-        observedAt: "0",
-      });
-    }
-    return;
+  // Native-owned output repaints with the cursor controls the host writer
+  // would use for this same interactive selection; record that basis for
+  // the native route instead of refusing to paint, unless cursor evidence
+  // was declared explicitly.
+  if (
+    declared?.cursor === undefined &&
+    terminalOwnership === "native" &&
+    selection.modes.cursor &&
+    environment.outputIsTTY === true
+  ) {
+    capabilities.observe({
+      feature: "cursor",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
   }
-  if (!capabilityRouteMatches(declared.route, selection.route)) {
+  if (declared === undefined || !capabilityRouteMatches(declared.route, selection.route)) {
     return;
   }
   if (declared.cursor === true) {
     // This is explicit, route-scoped environment configuration, not probe evidence.
     capabilities.observe({
       feature: "cursor",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
+  }
+  if (declared.osc8 === true) {
+    capabilities.observe({
+      feature: "osc-8",
       state: "observed",
       route: route.routeId,
       routeGeneration: route.routeGeneration,

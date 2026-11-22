@@ -233,8 +233,9 @@ function assemblyEvents(
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
   { graph, isInputBound }: EventsHost,
-  scrollFeel: ScrollFeel | undefined,
+  { scrollFeel, app }: DirectAppAssemblyOptions,
 ): DirectInputHooks {
+  const onReply = app?.onTerminalReply;
   const events = createDirectEvents({
     graph,
     isInputBound,
@@ -248,6 +249,7 @@ function assemblyEvents(
     },
     requestFrame,
     ...(scrollFeel === undefined ? {} : { scrollFeel }),
+    ...(onReply === undefined ? {} : { onReply }),
   });
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
@@ -290,7 +292,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
-  const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options.scrollFeel);
+  const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,

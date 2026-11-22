@@ -97,10 +97,109 @@ export type SytuiClipboardWriteReceipt =
       readonly message: string;
     }>;
 
-/** Clipboard writes through the terminal, serialized with rendered frames. */
+/** One clipboard entry in one MIME type, as the terminal delivered it. */
+export interface SytuiClipboardItem {
+  readonly mime: string;
+  readonly bytes: Uint8Array;
+}
+
+export interface SytuiClipboardReadOptions {
+  /** The MIME types to ask for. Default: PNG, JPEG, WebP and GIF images and `text/uri-list`. */
+  readonly mimeTypes?: readonly string[];
+  /** Default `clipboard`. */
+  readonly target?: SytuiClipboardTarget;
+  /** Most bytes of clipboard data to accept across all items; more fails with `SYTUI_CLIPBOARD_TOO_LARGE`. Default 8 MiB. */
+  readonly maxBytes?: number;
+  /** Most items to accept. Default 16. */
+  readonly maxItems?: number;
+  /** Milliseconds to wait for the terminal, including the time it asks the user. Default 15000. */
+  readonly timeoutMs?: number;
+  /** Milliseconds to wait for the terminal to say it speaks the protocol. Default 750. */
+  readonly probeTimeoutMs?: number;
+  /** Asked before anything is sent to the terminal; returning false fails with `SYTUI_CLIPBOARD_DENIED`. Without it the terminal's own prompt is the only consent. */
+  readonly consent?: (request: {
+    readonly mimeTypes: readonly string[];
+    readonly target: SytuiClipboardTarget;
+  }) => boolean | Promise<boolean>;
+}
+
+export type SytuiClipboardReadFailure =
+  | "SYTUI_CLIPBOARD_UNAVAILABLE"
+  | "SYTUI_CLIPBOARD_UNSUPPORTED"
+  | "SYTUI_CLIPBOARD_DENIED"
+  | "SYTUI_CLIPBOARD_BUSY"
+  | "SYTUI_CLIPBOARD_EMPTY"
+  | "SYTUI_CLIPBOARD_TOO_LARGE"
+  | "SYTUI_CLIPBOARD_TIMEOUT"
+  | "SYTUI_CLIPBOARD_READ_FAILED";
+
+/**
+ * Outcome of one clipboard read through the Kitty clipboard protocol (OSC 5522). The bytes travel
+ * through the terminal, so a read works over SSH. `-tmux` and `-screen` transports were wrapped in a
+ * DCS passthrough.
+ */
+export type SytuiClipboardReadReceipt =
+  | Readonly<{
+      readonly ok: true;
+      readonly transport: "osc5522" | "osc5522-screen" | "osc5522-tmux";
+      readonly items: readonly SytuiClipboardItem[];
+    }>
+  | Readonly<{
+      readonly ok: false;
+      readonly code: SytuiClipboardReadFailure;
+      readonly message: string;
+    }>;
+
+/** A file the user pasted or dropped: its bytes from the clipboard, or its path. */
+export type SytuiReceivedFile =
+  | Readonly<{ readonly kind: "bytes"; readonly mime: string; readonly bytes: Uint8Array }>
+  | Readonly<{
+      readonly kind: "path";
+      readonly path: string;
+      /** From the extension; `application/octet-stream` when unknown. */
+      readonly mime: string;
+      /** Whether the path names a file on the machine the app runs on; false for a drop on another machine over SSH. */
+      readonly local: boolean;
+    }>;
+
+export interface SytuiPasteOptions extends SytuiClipboardReadOptions {
+  /** Most paths taken from one paste. Default 32. */
+  readonly maxFiles?: number;
+}
+
+/**
+ * What `receivePaste` found. `paths` are dropped or pasted file paths, `clipboard` is data read
+ * through OSC 5522, `text` means the paste was ordinary text and `files` is empty.
+ */
+export type SytuiPasteReceipt =
+  | Readonly<{
+      readonly ok: true;
+      readonly source: "clipboard" | "paths" | "text";
+      readonly files: readonly SytuiReceivedFile[];
+    }>
+  | Readonly<{
+      readonly ok: false;
+      readonly code: SytuiClipboardReadFailure;
+      readonly message: string;
+    }>;
+
+/** Clipboard access through the terminal, serialized with rendered frames. */
 export interface SytuiClipboard {
   /** Write text to the system clipboard with OSC 52 after the frames queued before it. */
   write(text: string, options?: SytuiClipboardWriteOptions): Promise<SytuiClipboardWriteReceipt>;
+  /**
+   * Read clipboard data of any MIME type, images included, with OSC 5522. Asks the terminal whether it
+   * speaks the protocol first. Call it from a paste event or an explicit action; the terminal may
+   * prompt the user.
+   */
+  read(options?: SytuiClipboardReadOptions): Promise<SytuiClipboardReadReceipt>;
+  /**
+   * Turn the text of a paste event into files. File paths (a drag and drop pastes them, quoted or
+   * `file://` URLs) that exist on this machine are returned as paths. Paths that do not exist here,
+   * such as a drop over SSH, and an empty paste, ask the clipboard (OSC 5522) for the bytes; paths are
+   * the fallback when the terminal cannot deliver them.
+   */
+  receivePaste(text: string, options?: SytuiPasteOptions): Promise<SytuiPasteReceipt>;
 }
 
 /** The desktop-notification sequences a terminal may understand. */

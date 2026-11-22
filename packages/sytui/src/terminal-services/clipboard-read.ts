@@ -1,0 +1,266 @@
+import { stat } from "node:fs/promises";
+import { startTimer } from "../runtime/timers.ts";
+import type {
+  SytuiClipboard,
+  SytuiClipboardReadOptions,
+  SytuiClipboardReadReceipt,
+  SytuiEnvironment,
+  SytuiPasteOptions,
+  SytuiPasteReceipt,
+  SytuiReceivedFile,
+} from "../capabilities.ts";
+import {
+  CLIPBOARD_PROTOCOL_QUERY,
+  ClipboardAssembler,
+  clipboardProtocolSupported,
+  decodeClipboardPacket,
+  encodeClipboardRead,
+  type ClipboardOutcome,
+} from "./clipboard-protocol.ts";
+import { mimeForPath, parsePastedPaths } from "./pasted-paths.ts";
+import type { SequenceWriteOutcome } from "./send.ts";
+import { passthroughFor, wrapForMultiplexer } from "./sequences.ts";
+
+export const DEFAULT_READ_MIME_TYPES: readonly string[] = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "text/uri-list",
+];
+const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
+const DEFAULT_MAX_ITEMS = 16;
+const DEFAULT_TIMEOUT_MS = 15_000;
+const DEFAULT_PROBE_TIMEOUT_MS = 750;
+const DEFAULT_MAX_FILES = 32;
+
+/** A terminal reply the input parser decoded; the same fields `InputReplyEvent` has. */
+export interface TerminalReply {
+  readonly kind: string;
+  readonly command: string;
+  readonly payload: string;
+}
+
+export interface ClipboardReaderDeps {
+  readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
+  readonly environment: () => SytuiEnvironment;
+}
+
+type Failure = Extract<SytuiClipboardReadReceipt, { ok: false }>;
+
+const failure = (code: Failure["code"], message: string): Failure =>
+  Object.freeze({ ok: false, code, message });
+
+interface Pending {
+  readonly id: string;
+  readonly assembler: ClipboardAssembler;
+  readonly settle: (outcome: ClipboardOutcome) => void;
+}
+
+/**
+ * Reads the clipboard with the Kitty clipboard protocol (OSC 5522) through the terminal, and
+ * receives its replies from the input stream. One request is in flight at a time, as the protocol
+ * asks of a client.
+ */
+export class ClipboardReader {
+  readonly #deps: ClipboardReaderDeps;
+  #supported: boolean | null = null;
+  #probe: ((supported: boolean) => void) | null = null;
+  #pending: Pending | null = null;
+  /** The id of an abandoned request whose remaining packets are swallowed until its `DONE`. */
+  #draining: string | null = null;
+  #queue: Promise<unknown> = Promise.resolve();
+  #counter = 0;
+
+  constructor(deps: ClipboardReaderDeps) {
+    this.#deps = deps;
+  }
+
+  read(options: SytuiClipboardReadOptions = {}): Promise<SytuiClipboardReadReceipt> {
+    const run = this.#queue.then(() => this.#read(options));
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  async receivePaste(text: string, options: SytuiPasteOptions = {}): Promise<SytuiPasteReceipt> {
+    const paths = parsePastedPaths(text, options.maxFiles ?? DEFAULT_MAX_FILES);
+    const files = await Promise.all(paths.map(pathFile));
+    // Ordinary text never asks the terminal, which may prompt the user.
+    if (files.length === 0 && text.trim() !== "") {
+      return Object.freeze({ ok: true, source: "text", files });
+    }
+    if (files.length > 0 && files.every((file) => file.kind === "path" && file.local)) {
+      return Object.freeze({ ok: true, source: "paths", files });
+    }
+    const receipt = await this.read(options);
+    if (receipt.ok) {
+      const bytes = receipt.items.map((item): SytuiReceivedFile => ({
+        kind: "bytes",
+        mime: item.mime,
+        bytes: item.bytes,
+      }));
+      return Object.freeze({ ok: true, source: "clipboard", files: bytes });
+    }
+    return files.length > 0 ? Object.freeze({ ok: true, source: "paths", files }) : receipt;
+  }
+
+  /** Offer one terminal reply; true when it belonged to a clipboard request and is consumed. */
+  acceptReply(reply: TerminalReply): boolean {
+    if (reply.kind === "csi" && reply.command === "y") {
+      const supported = clipboardProtocolSupported(reply.payload);
+      if (supported === null || this.#probe === null) return false;
+      this.#probe(supported);
+      return true;
+    }
+    if (reply.kind !== "osc" || reply.command !== "5522") return false;
+    const packet = decodeClipboardPacket(reply.payload);
+    const pending = this.#pending;
+    if (
+      packet !== null &&
+      this.#draining !== null &&
+      (packet.id ?? this.#draining) === this.#draining
+    ) {
+      if (packet.status !== "DATA" && packet.status !== "OK") this.#draining = null;
+      return true;
+    }
+    if (pending === null) return false;
+    if (packet === null) {
+      pending.settle(
+        failure("SYTUI_CLIPBOARD_READ_FAILED", "the terminal sent a malformed packet"),
+      );
+      return true;
+    }
+    if (packet.id !== null && packet.id !== pending.id) return false;
+    const outcome = pending.assembler.push(packet);
+    if (outcome !== null) pending.settle(outcome);
+    return true;
+  }
+
+  async #read(options: SytuiClipboardReadOptions): Promise<SytuiClipboardReadReceipt> {
+    const mimeTypes = options.mimeTypes ?? DEFAULT_READ_MIME_TYPES;
+    const target = options.target ?? "clipboard";
+    if (options.consent !== undefined && !(await options.consent({ mimeTypes, target }))) {
+      return failure("SYTUI_CLIPBOARD_DENIED", "the application did not allow a clipboard read");
+    }
+    const environment = this.#deps.environment();
+    if (environment.mosh.value) {
+      return failure("SYTUI_CLIPBOARD_UNSUPPORTED", "Mosh drops clipboard protocol sequences");
+    }
+    const wrap = passthroughFor(environment);
+    const supported = await this.#support(wrap, options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
+    if (supported !== true) return supported === false ? unsupported() : supported;
+    const id = `sytui-${(this.#counter += 1).toString(36)}`;
+    let request: Uint8Array;
+    try {
+      request = wrapForMultiplexer(encodeClipboardRead(mimeTypes, target, id), wrap);
+    } catch (cause: unknown) {
+      return failure(
+        "SYTUI_CLIPBOARD_READ_FAILED",
+        cause instanceof Error ? cause.message : "bad request",
+      );
+    }
+    const outcome = await this.#exchange(id, request, options);
+    if (!outcome.ok) return Object.freeze(outcome);
+    return Object.freeze({
+      ok: true,
+      transport: wrap === null ? "osc5522" : `osc5522-${wrap}`,
+      items: Object.freeze(outcome.items),
+    });
+  }
+
+  /** Whether the terminal speaks OSC 5522, asked once with DECRQM; a failure receipt when it cannot be asked. */
+  async #support(
+    wrap: ReturnType<typeof passthroughFor>,
+    timeoutMs: number,
+  ): Promise<boolean | Failure> {
+    if (this.#supported !== null) return this.#supported;
+    const answered = new Promise<boolean>((resolve) => {
+      this.#probe = resolve;
+    });
+    const written = await this.#deps.send(wrapForMultiplexer(CLIPBOARD_PROTOCOL_QUERY, wrap));
+    if (!written.written) {
+      this.#probe = null;
+      return failure(
+        written.available ? "SYTUI_CLIPBOARD_READ_FAILED" : "SYTUI_CLIPBOARD_UNAVAILABLE",
+        written.message,
+      );
+    }
+    const supported = await withTimeout(answered, timeoutMs, false);
+    this.#probe = null;
+    this.#supported = supported;
+    return supported;
+  }
+
+  async #exchange(
+    id: string,
+    request: Uint8Array,
+    options: SytuiClipboardReadOptions,
+  ): Promise<ClipboardOutcome> {
+    const assembler = new ClipboardAssembler({
+      maxBytes: options.maxBytes ?? DEFAULT_MAX_BYTES,
+      maxItems: options.maxItems ?? DEFAULT_MAX_ITEMS,
+    });
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const done = Promise.withResolvers<ClipboardOutcome>();
+    this.#pending = { id, assembler, settle: done.resolve };
+    this.#draining = null;
+    const written = await this.#deps.send(request);
+    const outcome = written.written
+      ? await withTimeout<ClipboardOutcome>(
+          done.promise,
+          timeoutMs,
+          failure("SYTUI_CLIPBOARD_TIMEOUT", `the terminal did not answer within ${timeoutMs} ms`),
+        )
+      : failure(
+          written.available ? "SYTUI_CLIPBOARD_READ_FAILED" : "SYTUI_CLIPBOARD_UNAVAILABLE",
+          written.message,
+        );
+    this.#pending = null;
+    // An abandoned reply may still be streaming; it is swallowed up to its end.
+    const abandoned =
+      !outcome.ok &&
+      (outcome.code === "SYTUI_CLIPBOARD_TOO_LARGE" || outcome.code === "SYTUI_CLIPBOARD_TIMEOUT");
+    this.#draining = abandoned ? id : null;
+    return outcome;
+  }
+}
+
+const unsupported = (): Failure =>
+  failure(
+    "SYTUI_CLIPBOARD_UNSUPPORTED",
+    "the terminal does not speak the clipboard protocol (OSC 5522)",
+  );
+
+async function pathFile(path: string): Promise<SytuiReceivedFile> {
+  const local = await stat(path).then(
+    (info) => info.isFile(),
+    () => false,
+  );
+  return Object.freeze({ kind: "path", path, mime: mimeForPath(path), local });
+}
+
+async function withTimeout<Value>(
+  promise: Promise<Value>,
+  ms: number,
+  onTimeout: Value,
+): Promise<Value> {
+  const expired = Promise.withResolvers<Value>();
+  const timer = startTimer(() => expired.resolve(onTimeout), ms, { unref: true });
+  try {
+    return await Promise.race([promise, expired.promise]);
+  } finally {
+    timer.cancel();
+  }
+}
+
+const READERS = new WeakMap<SytuiClipboard, ClipboardReader>();
+
+/** Remember the reader behind a clipboard, so the input path can hand it terminal replies. */
+export function registerClipboardReader(clipboard: SytuiClipboard, reader: ClipboardReader): void {
+  READERS.set(clipboard, reader);
+}
+
+/** Offer a terminal reply to the clipboard of a running app; true when it was a clipboard reply. */
+export function acceptClipboardReply(clipboard: SytuiClipboard, reply: TerminalReply): boolean {
+  return READERS.get(clipboard)?.acceptReply(reply) ?? false;
+}

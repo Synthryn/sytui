@@ -11,7 +11,11 @@ export {
   useFocusRequest,
   useRenderContext,
 } from "./root-context.ts";
-export type { AppServices, ReactRootCommittedObserver } from "./root-context.ts";
+export type {
+  AppServices,
+  ReactRootCommittedObserver,
+  TerminalReplyRecord,
+} from "./root-context.ts";
 export type * from "./app-controls.ts";
 export { createDirectRoot } from "./direct/reconciler.ts";
 

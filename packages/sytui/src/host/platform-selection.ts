@@ -143,7 +143,11 @@ export function selectPlatformProfileFromAdapters(
         {
           kind: "conpty",
           adapter: adapters.conpty,
-          profile: encoderProfile({ kind: "ansi" }, evidence.noColor === true),
+          profile: encoderProfile(
+            { kind: "ansi" },
+            evidence.noColor === true,
+            osc8Evidence(evidence.capabilities, route),
+          ),
           rawMode: true,
           modes: applyMouseCapturePolicy(
             applyModeCapabilities(WINDOWS_MODES, evidence.capabilities, route),
@@ -169,7 +173,11 @@ export function selectPlatformProfileFromAdapters(
     {
       kind: "posix-tty",
       adapter: adapters.posixTty,
-      profile: encoderProfile({ kind: "terminfo", name: evidence.term }, evidence.noColor === true),
+      profile: encoderProfile(
+        { kind: "terminfo", name: evidence.term },
+        evidence.noColor === true,
+        osc8Evidence(evidence.capabilities, profile.route),
+      ),
       rawMode: true,
       modes: applyMouseCapturePolicy(
         applyModeCapabilities(profile.modes, evidence.capabilities, profile.route),
@@ -412,6 +420,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     "colorDepth",
     "cursor",
     "mouse",
+    "osc8",
     "route",
     "synchronizedOutput",
   ]);
@@ -490,8 +499,23 @@ export function capabilityRouteMatches(
   return capabilityRoute === route;
 }
 
-function encoderProfile(profile: EncoderProfile, noColor: boolean): PlatformEncoderProfile {
-  return Object.freeze(noColor ? { ...profile, noColor: true } : profile);
+function osc8Evidence(
+  capabilities: PlatformModeCapabilities | undefined,
+  route: PlatformRouteHint | undefined,
+): boolean {
+  return capabilities?.osc8 === true && capabilityRouteMatches(capabilities.route, route);
+}
+
+function encoderProfile(
+  profile: EncoderProfile,
+  noColor: boolean,
+  osc8: boolean,
+): PlatformEncoderProfile {
+  return Object.freeze({
+    ...profile,
+    ...(noColor ? { noColor: true } : {}),
+    ...(osc8 ? { osc8: true } : {}),
+  });
 }
 
 function sameEncoderProfileIdentity(left: EncoderProfile, right: EncoderProfile): boolean {

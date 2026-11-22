@@ -65,6 +65,8 @@ export interface PlatformModeCapabilities {
   readonly mouse?: boolean;
   /** Explicit route-scoped affirmative evidence for DEC synchronized output. */
   readonly synchronizedOutput?: boolean;
+  /** Explicit route-scoped affirmative evidence for OSC 8 hyperlinks; also enables the encoder option. */
+  readonly osc8?: boolean;
 }
 
 export interface PlatformProfileSelectionInput {

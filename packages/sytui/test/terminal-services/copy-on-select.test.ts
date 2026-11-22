@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TextSelectionController } from "../../src/controllers/text-selection.ts";
 import { copiesOnSelect, installCopyOnSelect } from "../../src/terminal-services/copy-on-select.ts";
+import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { resolveConfig } from "../../src/config/resolve.ts";
 import { validateConfig } from "../../src/config/validate.ts";
@@ -68,6 +69,7 @@ function selectionFixture() {
   });
   const writes: string[] = [];
   const clipboard = {
+    ...UNAVAILABLE_CLIPBOARD,
     write: (text: string) => {
       writes.push(text);
       return Promise.resolve({

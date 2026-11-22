@@ -17,6 +17,7 @@ import {
   createClipboardBindingLifecycle,
   registerClipboardBindingLifecycle,
 } from "../src/input-clipboard.ts";
+import { UNAVAILABLE_CLIPBOARD } from "../src/terminal-services/clipboard.ts";
 import type { SytuiInputEvent } from "../src/public-types.ts";
 
 const capabilities: SytuiCapabilityInspection = {
@@ -159,6 +160,7 @@ function createHarness(): Harness {
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     clipboard: {
+      ...UNAVAILABLE_CLIPBOARD,
       write: () =>
         Promise.resolve({
           ok: false as const,
