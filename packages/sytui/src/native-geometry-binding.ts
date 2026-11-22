@@ -20,7 +20,7 @@ const bindingsByPublic = incrementalIndex(
   (binding) => binding,
   true,
 );
-export const placementsByNativeNode = incrementalIndex(
+const placementsByNativeNode = incrementalIndex(
   (placement: NativeGeometryPlacement) => placement.nativeNode,
   (placement) => placement,
   true,
@@ -134,7 +134,7 @@ function patchBoundGeometry(
   return bound;
 }
 
-export const hitRegionKey = (region: NativeGeometryHitRegion): string =>
+const hitRegionKey = (region: NativeGeometryHitRegion): string =>
   `${region.target.node}:${region.target.generation}/${region.owner.node}:${region.owner.generation}`;
 
 export function boundGeometry(
@@ -197,7 +197,7 @@ interface BoundPlacementMemo {
 
 const BOUND_PLACEMENTS = new WeakMap<NativeGeometryPlacement, BoundPlacementMemo>();
 
-export function boundGeometryPlacement(
+function boundGeometryPlacement(
   placement: NativeGeometryPlacement,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
   placementNodes: Set<string>,

@@ -21,7 +21,7 @@ import { mimeForPath, parsePastedPaths } from "./pasted-paths.ts";
 import type { SequenceWriteOutcome } from "./send.ts";
 import { passthroughFor, wrapForMultiplexer } from "./sequences.ts";
 
-export const DEFAULT_READ_MIME_TYPES: readonly string[] = [
+const DEFAULT_READ_MIME_TYPES: readonly string[] = [
   "image/png",
   "image/jpeg",
   "image/webp",

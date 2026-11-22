@@ -51,7 +51,7 @@ export interface ClipboardPacket {
 }
 
 /** Strict standard base64: the alphabet only, padded to a multiple of four. */
-export function decodeBase64(text: string): Uint8Array | null {
+function decodeBase64(text: string): Uint8Array | null {
   if (text.length % 4 !== 0 || !BASE64.test(text)) return null;
   return Buffer.from(text, "base64");
 }
