@@ -263,33 +263,13 @@ impl LayoutAdapter {
             node_count: validated_nodes,
             stable_topology,
             scroll_intents: active_scroll_intents,
-        } = {
-            let previous = layout_cache.snapshot.as_ref();
-            // Subtrees the previous solve admitted unchanged are not walked again; a dirty id
-            // that was not met in the walked part sends the request through a full admission.
-            let skipping = previous
-                .filter(|snapshot| snapshot.request.viewport == request.viewport)
-                .filter(|_| requested_scroll_intents.is_empty());
-            let mut admitted = self.validate_dirty_ids(
-                &request,
-                dirty_ids,
-                &requested_scroll_intents,
-                previous,
-                skipping,
-                &mut scratch.admitted,
-            )?;
-            if admitted.is_none() {
-                admitted = self.validate_dirty_ids(
-                    &request,
-                    dirty_ids,
-                    &requested_scroll_intents,
-                    previous,
-                    None,
-                    &mut scratch.admitted,
-                )?;
-            }
-            admitted.ok_or_else(|| LayoutError::invalid("layout admission was incomplete"))?
-        };
+        } = self.admit_request(
+            &request,
+            dirty_ids,
+            &requested_scroll_intents,
+            layout_cache.snapshot.as_ref(),
+            &mut scratch.admitted,
+        )?;
         dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
         if dirty_ids.is_empty()
             && let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes)
@@ -343,20 +323,7 @@ impl LayoutAdapter {
         let rebuilt_metadata = if stable_topology {
             None
         } else {
-            Some((
-                complete_node_metadata(
-                    &output.result.placements,
-                    std::mem::take(&mut output.inherited_clips),
-                    previous.map(|snapshot| &snapshot.inherited_clips),
-                    "layout inherited clip is missing",
-                )?,
-                complete_node_metadata(
-                    &output.result.placements,
-                    std::mem::take(&mut output.containing_blocks),
-                    previous.map(|snapshot| &snapshot.containing_blocks),
-                    "layout containing block is missing",
-                )?,
-            ))
+            Some(rebuilt_node_metadata(&mut output, previous)?)
         };
         let overlays = request.overlays.clone();
         let parts = SnapshotParts {
@@ -369,6 +336,78 @@ impl LayoutAdapter {
         let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
         layout_cache.stats.record(work);
         Ok(presentation_result(result, &overlays))
+    }
+
+    /// Admit the request against the previous solve, walking unchanged subtrees only when the
+    /// dirty ids can all be met there; otherwise admit the whole request.
+    fn admit_request(
+        &self,
+        request: &LayoutRequest,
+        dirty_ids: &[u64],
+        requested_scroll_intents: &BTreeSet<(u64, u64)>,
+        previous: Option<&LayoutSnapshot>,
+        admitted_ids: &mut IdSet<u64>,
+    ) -> Result<ValidatedDirtyIds, LayoutError> {
+        // Subtrees the previous solve admitted unchanged are not walked again; a dirty id
+        // that was not met in the walked part sends the request through a full admission.
+        let skipping = previous
+            .filter(|snapshot| snapshot.request.viewport == request.viewport)
+            .filter(|_| requested_scroll_intents.is_empty());
+        let mut admitted = self.validate_dirty_ids(
+            request,
+            dirty_ids,
+            requested_scroll_intents,
+            previous,
+            skipping,
+            admitted_ids,
+        )?;
+        if admitted.is_none() {
+            admitted = self.validate_dirty_ids(
+                request,
+                dirty_ids,
+                requested_scroll_intents,
+                previous,
+                None,
+                admitted_ids,
+            )?;
+        }
+        admitted.ok_or_else(|| LayoutError::invalid("layout admission was incomplete"))
+    }
+
+    /// `Ok(None)` means a dirty id was not met while skipping unchanged subtrees.
+    fn check_dirty_ids(
+        &self,
+        dirty_ids: &[u64],
+        admitted_ids: &IdSet<u64>,
+        skipping: bool,
+    ) -> Result<Option<BTreeSet<u64>>, LayoutError> {
+        if dirty_ids.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout dirty ID count",
+                dirty_ids.len(),
+                self.limits.max_nodes,
+            ));
+        }
+        let mut ids = BTreeSet::new();
+        for id in dirty_ids {
+            if *id == 0 {
+                return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
+            }
+            if !admitted_ids.contains(id) {
+                if skipping {
+                    return Ok(None);
+                }
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is not present in the request"
+                )));
+            }
+            if !ids.insert(*id) {
+                return Err(LayoutError::invalid_owned(format!(
+                    "layout dirty ID {id} is duplicated"
+                )));
+            }
+        }
+        Ok(Some(ids))
     }
 
     fn validate_dirty_ids(
@@ -467,32 +506,9 @@ impl LayoutAdapter {
             }
         }
 
-        if dirty_ids.len() > self.limits.max_nodes {
-            return Err(LayoutError::limit(
-                "layout dirty ID count",
-                dirty_ids.len(),
-                self.limits.max_nodes,
-            ));
-        }
-        let mut ids = BTreeSet::new();
-        for id in dirty_ids {
-            if *id == 0 {
-                return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
-            }
-            if !admitted_ids.contains(id) {
-                if skipping.is_some() {
-                    return Ok(None);
-                }
-                return Err(LayoutError::invalid_owned(format!(
-                    "layout dirty ID {id} is not present in the request"
-                )));
-            }
-            if !ids.insert(*id) {
-                return Err(LayoutError::invalid_owned(format!(
-                    "layout dirty ID {id} is duplicated"
-                )));
-            }
-        }
+        let Some(ids) = self.check_dirty_ids(dirty_ids, admitted_ids, skipping.is_some())? else {
+            return Ok(None);
+        };
         Ok(Some(ValidatedDirtyIds {
             ids,
             node_count: admitted_nodes,
@@ -648,6 +664,26 @@ fn store_snapshot(
         });
     }
     Ok((result, work))
+}
+
+fn rebuilt_node_metadata(
+    output: &mut SolveOutput,
+    previous: Option<&LayoutSnapshot>,
+) -> Result<RebuiltMetadata, LayoutError> {
+    Ok((
+        complete_node_metadata(
+            &output.result.placements,
+            std::mem::take(&mut output.inherited_clips),
+            previous.map(|snapshot| &snapshot.inherited_clips),
+            "layout inherited clip is missing",
+        )?,
+        complete_node_metadata(
+            &output.result.placements,
+            std::mem::take(&mut output.containing_blocks),
+            previous.map(|snapshot| &snapshot.containing_blocks),
+            "layout containing block is missing",
+        )?,
+    ))
 }
 
 fn complete_node_metadata<T: Copy>(

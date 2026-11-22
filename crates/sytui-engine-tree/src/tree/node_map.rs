@@ -72,23 +72,22 @@ fn dirty_summary(range: &Range) -> DirtySummary {
 
 fn rich_bytes(range: &Range, measure: RichStyleMeasure) -> EngineResult<usize> {
     let facts = range.cache();
-    let (resident, clone) = match facts.rich.get() {
-        Some(sums) => sums,
-        None => {
-            let mut resident = 0_usize;
-            let mut clone = 0_usize;
-            for (_, node) in range.entries() {
-                let node_bytes = |measure| super::rich_residency::rich_node_bytes(node, measure);
-                resident = resident
-                    .checked_add(node_bytes(RichStyleMeasure::Resident)?)
-                    .ok_or_else(super::rich_residency::overflow)?;
-                clone = clone
-                    .checked_add(node_bytes(RichStyleMeasure::Clone)?)
-                    .ok_or_else(super::rich_residency::overflow)?;
-            }
-            facts.rich.set(Some((resident, clone)));
-            (resident, clone)
+    let (resident, clone) = if let Some(sums) = facts.rich.get() {
+        sums
+    } else {
+        let mut resident = 0_usize;
+        let mut clone = 0_usize;
+        for (_, node) in range.entries() {
+            let node_bytes = |measure| super::rich_residency::rich_node_bytes(node, measure);
+            resident = resident
+                .checked_add(node_bytes(RichStyleMeasure::Resident)?)
+                .ok_or_else(super::rich_residency::overflow)?;
+            clone = clone
+                .checked_add(node_bytes(RichStyleMeasure::Clone)?)
+                .ok_or_else(super::rich_residency::overflow)?;
         }
+        facts.rich.set(Some((resident, clone)));
+        (resident, clone)
     };
     Ok(match measure {
         RichStyleMeasure::Resident => resident,
@@ -100,6 +99,10 @@ fn rich_bytes(range: &Range, measure: RichStyleMeasure) -> EngineResult<usize> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeMap(ChunkedMap<Arc<RetainedNode>, RangeFacts>);
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "borrowed-key lookups keep the signatures of the map the callers were written against"
+)]
 impl NodeMap {
     pub(crate) const fn len(&self) -> usize {
         self.0.len()
@@ -207,8 +210,8 @@ impl NodeMap {
 impl std::ops::Index<&NodeId> for NodeMap {
     type Output = Arc<RetainedNode>;
 
-    fn index(&self, id: &NodeId) -> &Self::Output {
-        &self.0[id]
+    fn index(&self, index: &NodeId) -> &Self::Output {
+        &self.0[index]
     }
 }
 

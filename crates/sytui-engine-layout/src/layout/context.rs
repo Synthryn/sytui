@@ -163,17 +163,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let mut dirty = std::mem::take(&mut scratch.dirty);
         let mut seen = std::mem::take(&mut scratch.seen);
         let skipping = reuse.skipping && reuse.allow_reuse;
-        match reuse.previous.filter(|_| skipping) {
-            Some(previous) => {
-                fingerprints.clone_from(&previous.fingerprints);
-                counts.clone_from(&previous.counts);
-                sticky.clone_from(&previous.sticky);
-            }
-            None => {
-                fingerprints.clear();
-                counts.clear();
-                sticky.clear();
-            }
+        if let Some(previous) = reuse.previous.filter(|_| skipping) {
+            fingerprints.clone_from(&previous.fingerprints);
+            counts.clone_from(&previous.counts);
+            sticky.clone_from(&previous.sticky);
+        } else {
+            fingerprints.clear();
+            counts.clear();
+            sticky.clear();
         }
         dirty.clear();
         seen.clear();
