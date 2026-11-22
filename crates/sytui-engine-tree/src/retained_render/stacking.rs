@@ -95,14 +95,20 @@ impl Stacking<'_> {
         let Some(node) = state.nodes.get(&id) else { return ROOT };
         let outer = node.parent.map_or(ROOT, |parent| self.scope(parent, order));
         let is_positioned = keyword(node, "position").is_some_and(|word| word != "static");
-        let item = node.parent.and_then(|parent| state.nodes.get(&parent)).is_some_and(|parent| {
-            matches!(
-                keyword(parent, "display"),
-                Some("flex" | "inline-flex" | "grid" | "inline-grid")
-            )
-        });
+        // Whether the parent lays its children out as flex or grid items matters only to a node
+        // that carries a `z-index`, so the parent is looked up only then.
         let z_index = match node.styles.get("z-index") {
-            Some(PropertyValue::Integer(z)) if is_positioned || item => {
+            Some(PropertyValue::Integer(z))
+                if is_positioned
+                    || node.parent.and_then(|parent| state.nodes.get(&parent)).is_some_and(
+                        |parent| {
+                            matches!(
+                                keyword(parent, "display"),
+                                Some("flex" | "inline-flex" | "grid" | "inline-grid")
+                            )
+                        },
+                    ) =>
+            {
                 Some(i32::try_from(*z).unwrap_or(if *z < 0 { i32::MIN } else { i32::MAX }))
             }
             _ => None,

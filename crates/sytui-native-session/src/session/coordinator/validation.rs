@@ -14,12 +14,11 @@ pub(in crate::session) fn native_hit_regions(
     geometry: &NativeInteractionGeometry,
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
-    let mut actionable = ActionableMemo::default();
+    let mut facts = HitNodeFacts::of(engine);
     let mut slops = Vec::new();
     let mut regions = Vec::with_capacity(geometry.hit_regions.len());
     for (index, region) in geometry.hit_regions.iter().enumerate() {
-        let (hit, slop_pixels) =
-            native_hit_region(engine, region, bind_modal_scopes, &mut actionable)?;
+        let (hit, slop_pixels) = native_hit_region(&mut facts, region, bind_modal_scopes)?;
         if let Some(pixels) = slop_pixels {
             slops.push((index, pixels));
         }
@@ -83,10 +82,9 @@ fn apply_hit_slop(
 /// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_hit_region(
-    engine: &Engine,
+    facts: &mut HitNodeFacts,
     region: &NativeGeometryHitRegion,
     bind_modal_scope: bool,
-    actionable: &mut ActionableMemo,
 ) -> BindingResult<(HitRegion, Option<u32>)> {
     let target = native_geometry_handle(&region.target, "native hit target")?;
     let owner = native_geometry_handle(&region.owner, "native hit owner")?;
@@ -104,28 +102,14 @@ fn native_hit_region(
     };
     hit.paint_order = u64::from(region.paint_order);
     hit.visible = region.visible;
-    let node = engine.node_ref(target).map_err(|error| {
-        BindingError::invalid_input(format!("native hit target style failed: {error}"))
+    let node = facts.target(target)?;
+    let slop_pixels = node.slop_pixels;
+    hit.pointer_events = node.pointer_events.ok_or_else(|| {
+        BindingError::invalid_input("native hit target pointer-events style is unsupported")
     })?;
-    let slop_pixels = match node.properties().get("hitSlop") {
-        Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
-        _ => None,
-    }
-    .filter(|pixels| *pixels > 0);
-    hit.pointer_events =
-        match property_text(node.styles(), &["pointerEvents", "pointer-events"]).as_deref() {
-            None | Some("auto") => PointerEvents::Auto,
-            Some("none") => PointerEvents::None,
-            Some(_) => {
-                return Err(BindingError::invalid_input(
-                    "native hit target pointer-events style is unsupported",
-                ));
-            }
-        };
-    hit.disabled =
-        property_bool(node.styles(), "disabled") || property_bool(node.properties(), "disabled");
+    hit.disabled = node.disabled;
     hit.modal_backdrop = region.backdrop;
-    hit.actionable = actionable.within(engine, target, owner);
+    hit.actionable = facts.within_actionable(target, owner);
     hit.modal_scope = bind_modal_scope
         .then_some(region.modal_scope.as_ref())
         .flatten()
@@ -168,40 +152,99 @@ fn native_hit_region(
     Ok((hit, slop_pixels))
 }
 
-/// Whether a node, or an ancestor, owns a callback, remembered per node so the regions of one
-/// subtree share one walk up the tree.
-#[derive(Default)]
-struct ActionableMemo {
-    by_node: IdMap<(u64, u64), bool>,
+/// What a hit region reads of its node.
+struct NodeFacts {
+    generation: u64,
+    parent: Option<u64>,
+    callback: bool,
+    /// `None` when the node's `pointer-events` style is a value hit testing does not support.
+    pointer_events: Option<PointerEvents>,
+    disabled: bool,
+    slop_pixels: Option<u32>,
 }
 
-impl ActionableMemo {
-    /// An element is actionable when it, its semantic owner, or an ancestor owns a
-    /// callback; decorative nodes only paint and pass the pointer through.
-    fn within(&mut self, engine: &Engine, target: HostHandle, owner: HostHandle) -> bool {
-        [target, owner].into_iter().any(|start| self.chain(engine, start))
+/// The facts of every node, read in one pass over the tree, and whether each is actionable,
+/// remembered per node so the regions of one subtree share one walk up the tree.
+struct HitNodeFacts {
+    nodes: IdMap<u64, NodeFacts>,
+    actionable: IdMap<u64, bool>,
+}
+
+impl HitNodeFacts {
+    fn of(engine: &Engine) -> Self {
+        let mut nodes = IdMap::default();
+        engine.visit_nodes(|node| {
+            let pointer_events =
+                match property_text(node.styles(), &["pointerEvents", "pointer-events"]).as_deref()
+                {
+                    None | Some("auto") => Some(PointerEvents::Auto),
+                    Some("none") => Some(PointerEvents::None),
+                    Some(_) => None,
+                };
+            let slop_pixels = match node.properties().get("hitSlop") {
+                Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
+                _ => None,
+            }
+            .filter(|pixels| *pixels > 0);
+            nodes.insert(
+                node.handle().node().get(),
+                NodeFacts {
+                    generation: node.handle().generation().get(),
+                    parent: node.parent_id().map(NodeId::get),
+                    callback: node.callback_token().is_some(),
+                    pointer_events,
+                    disabled: property_bool(node.styles(), "disabled")
+                        || property_bool(node.properties(), "disabled"),
+                    slop_pixels,
+                },
+            );
+        });
+        Self { nodes, actionable: IdMap::default() }
     }
 
-    fn chain(&mut self, engine: &Engine, start: HostHandle) -> bool {
-        let key = |handle: HostHandle| (handle.node().get(), handle.generation().get());
+    /// The facts of `handle`'s node, refused as `Engine::node_ref` refuses a stale or absent one.
+    fn target(&self, handle: HostHandle) -> BindingResult<&NodeFacts> {
+        let refusal = |reason: &str| {
+            BindingError::invalid_input(format!("native hit target style failed: {reason}"))
+        };
+        let node = self
+            .nodes
+            .get(&handle.node().get())
+            .ok_or_else(|| refusal("retained node does not exist"))?;
+        if node.generation != handle.generation().get() {
+            return Err(refusal("retained node generation is stale"));
+        }
+        Ok(node)
+    }
+
+    /// An element is actionable when it, its semantic owner, or an ancestor owns a
+    /// callback; decorative nodes only paint and pass the pointer through.
+    fn within_actionable(&mut self, target: HostHandle, owner: HostHandle) -> bool {
+        [target, owner].into_iter().any(|start| self.chain(start))
+    }
+
+    fn chain(&mut self, start: HostHandle) -> bool {
+        if self.target(start).is_err() {
+            return false;
+        }
         let mut walked = Vec::new();
-        let mut current = Some(start);
+        let mut current = Some(start.node().get());
         let mut found = false;
-        while let Some(handle) = current {
-            if let Some(known) = self.by_node.get(&key(handle)) {
+        while let Some(id) = current {
+            if let Some(known) = self.actionable.get(&id) {
                 found = *known;
                 break;
             }
-            walked.push(key(handle));
-            let Ok(node) = engine.node_ref(handle) else { break };
-            if node.callback_token().is_some() {
+            walked.push(id);
+            let Some(node) = self.nodes.get(&id) else { break };
+            if node.callback {
                 found = true;
                 break;
             }
-            current = node.parent();
+            current = node.parent;
         }
-        for node in walked {
-            self.by_node.insert(node, found);
+        for id in walked {
+            self.actionable.insert(id, found);
         }
         found
     }

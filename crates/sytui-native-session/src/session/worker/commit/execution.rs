@@ -105,11 +105,9 @@ impl<'a> CommitExecution<'a> {
             None => &mut runtime.engine,
         };
         // The candidate replaces its base on success, so it takes the base's layout tree.
-        let cloned = base
-            .try_fork_rich_for_commit(&mut rich_budget)
-            .map_err(|error| {
-                BindingError::invalid_input(format!("native rich engine admission failed: {error}"))
-            });
+        let cloned = base.try_fork_rich_for_commit(&mut rich_budget).map_err(|error| {
+            BindingError::invalid_input(format!("native rich engine admission failed: {error}"))
+        });
         let mut candidate = reporter.report(cloned)?;
         if reporter.full_frame {
             candidate.reset_frame_baseline();

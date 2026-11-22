@@ -110,6 +110,15 @@ impl Engine {
         Ok(NodeSnapshotRef::from_retained(node, parent))
     }
 
+    /// Visits every retained node in node-id order with no per-node handle check, for a pass that
+    /// reads the whole tree once instead of looking each node up by handle. A visited view has no
+    /// [`NodeSnapshotRef::parent`] handle; [`NodeSnapshotRef::parent_id`] names the parent.
+    pub fn visit_nodes(&self, mut visit: impl FnMut(NodeSnapshotRef<'_>)) {
+        for node in self.state.nodes.values() {
+            visit(NodeSnapshotRef::from_retained(node, None));
+        }
+    }
+
     /// Set the measured terminal cell size that resolves pixel-derived lengths.
     ///
     /// `None` restores the 8x16 fallback. A changed value drops the retained
@@ -303,15 +312,15 @@ impl EngineState {
     pub(super) fn replace_hit_regions(&mut self, regions: &[HitRegion]) -> EngineResult<bool> {
         for region in regions {
             self.require_handle(region.target)?;
-            self.require_handle(region.owner)?;
+            if region.owner != region.target {
+                self.require_handle(region.owner)?;
+            }
             if let Some(scope) = region.modal_scope {
                 self.require_handle(scope)?;
             }
         }
-        if regions.iter().all(|region| {
-            self.cell_fallback_ancestor(region.target.node()).is_none()
-                && self.cell_fallback_ancestor(region.owner.node()).is_none()
-        }) {
+        // One scan of the tree stands in for the walk up every region's ancestors.
+        if !self.has_cell_fallback_node() {
             return self.hit_test.replace(regions);
         }
         let eligible: Vec<_> = regions

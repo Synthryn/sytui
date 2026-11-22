@@ -97,6 +97,11 @@ impl EngineState {
         None
     }
 
+    /// Whether any node is a cell-fallback container.
+    pub(crate) fn has_cell_fallback_node(&self) -> bool {
+        self.nodes.values().any(|node| is_cell_fallback(&node.properties))
+    }
+
     pub(crate) fn has_cell_fallback(&self, id: NodeId) -> bool {
         self.nodes.get(&id).is_some_and(|node| {
             node.children.iter().any(|child| {

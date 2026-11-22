@@ -120,9 +120,11 @@ impl Engine {
     pub fn set_style_state_evidence_in_place_with_rich_budget(
         &mut self,
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
-        budget: &mut dyn RichStyleBudget,
+        _budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<()> {
-        self.update_rich_in_place(budget, |state, _| state.replace_style_state_evidence(evidence))
+        // Evidence owns no rich style storage, so it needs no budget scope and none of the
+        // whole-tree measures a scope takes.
+        self.state.replace_style_state_evidence(evidence)
     }
 
     /// Configure runtime style evidence while constructing an engine.

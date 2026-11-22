@@ -107,6 +107,7 @@ pub struct NodeSnapshotRef<'a> {
     handle: HostHandle,
     kind: NodeKind,
     parent: Option<HostHandle>,
+    parent_id: Option<NodeId>,
     children: &'a [NodeId],
     callback: Option<CallbackToken>,
     styles: &'a BTreeMap<String, PropertyValue>,
@@ -121,6 +122,7 @@ impl<'a> NodeSnapshotRef<'a> {
             handle: node.handle,
             kind: node.kind,
             parent,
+            parent_id: node.parent,
             children: &node.children,
             callback: node.callback,
             styles: &node.styles,
@@ -139,6 +141,12 @@ impl<'a> NodeSnapshotRef<'a> {
     #[must_use]
     pub const fn parent(self) -> Option<HostHandle> {
         self.parent
+    }
+    /// Returns the parent node identifier, if the node has a parent. Unlike [`Self::parent`]
+    /// it is known for every view, including those [`Engine::visit_nodes`] hands out.
+    #[must_use]
+    pub const fn parent_id(self) -> Option<NodeId> {
+        self.parent_id
     }
     /// Returns the child node identifiers in order.
     #[must_use]
