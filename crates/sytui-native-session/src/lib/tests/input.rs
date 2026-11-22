@@ -291,7 +291,7 @@ fn input_the_parser_hands_back_is_fed_on_instead_of_refused() {
     // An OSC string with no terminator, long enough for the parser to discard it and return
     // the rest of the read, followed by ordinary typing.
     let mut bytes = b"\x1b]65536;".to_vec();
-    bytes.extend(std::iter::repeat_n(b'z', 6_000));
+    bytes.extend(std::iter::repeat_n(b'z', 12_000));
     bytes.extend_from_slice(b"\x1b[200~pasted\x1b[201~");
     let events = session.feed_input_handle(&bytes).expect("the whole read is accepted");
     assert!(events >= 1, "the input after the discarded sequence still arrives");

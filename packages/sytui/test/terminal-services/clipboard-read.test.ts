@@ -251,6 +251,7 @@ describe("ClipboardReader.read", () => {
     const tmux = terminal(2, png, { TMUX: "/tmp/t,1,0" });
     const receipt = await tmux.reader.read();
     expect(receipt).toMatchObject({ ok: true, transport: "osc5522-tmux" });
+    expect(tmux.sent.length).toBeGreaterThan(0);
     expect(tmux.sent.every((text) => text.startsWith("\u001bPtmux;"))).toBe(true);
     const mosh = terminal(2, png, { MOSH_CONNECTION: "1" });
     expect(await mosh.reader.read()).toMatchObject({ code: "SYTUI_CLIPBOARD_UNSUPPORTED" });

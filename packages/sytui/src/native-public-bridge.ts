@@ -91,12 +91,20 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
   return "native";
 }
 
+/** Whether `environment` replaces anything about the process terminal beyond declaring capability evidence. */
+function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"]): boolean {
+  if (environment === undefined) return false;
+  return Object.keys(environment).some((key) => key !== "capabilities");
+}
+
 /**
  * Default an interactive app on the process terminal to native-owned output,
  * the only route that can prove and use Kitty graphics. Injected streams,
  * custom environments, explicit sessions and non-TTY processes keep their
  * existing route; a native session that cannot be created degrades to the
- * host-writer path.
+ * host-writer path. An environment that only declares capability evidence
+ * (as `run()` does for hyperlinks) describes the same process terminal, so it
+ * keeps the native default.
  */
 export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
@@ -106,7 +114,7 @@ export function withDefaultNativeSession(
     advanced?.nativeSession !== undefined ||
     advanced?.input !== undefined ||
     advanced?.output !== undefined ||
-    advanced?.environment !== undefined ||
+    customizesTerminal(advanced?.environment) ||
     !process.stdin.isTTY ||
     !process.stdout.isTTY ||
     (environmentValue("TERM") ?? "").trim().toLowerCase() === "dumb"
