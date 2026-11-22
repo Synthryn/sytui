@@ -113,45 +113,77 @@ function hoverChain(
   return chain;
 }
 
-function directStyleStates(
-  bindings: readonly {
-    readonly publicNode: string;
-    readonly nativeNode: string;
-    readonly generation: string;
-  }[],
+type AccessibilityState =
+  InputInteractionArtifactSnapshot["accessibility"]["nodes"][number]["state"];
+
+/** What every node's style state reads besides the node's own binding and markers. */
+interface StyleBuild {
+  readonly nodes: DirectStyleNodes;
+  readonly focused: string | null;
+  readonly hovered: ReadonlySet<string>;
+  readonly active: string | undefined;
+  readonly flags: ReadonlyMap<string, AccessibilityState>;
+  readonly bound: ReadonlySet<string>;
+  readonly alive: ReadonlySet<bigint>;
+  /** Position of each bound native node in the binding list. */
+  readonly index: ReadonlyMap<string, number>;
+}
+
+function styleBuild(
+  bindings: readonly NativeTargetBinding[],
   artifacts: InputInteractionArtifactSnapshot,
   styleNodes: DirectStyleNodes,
+  defaultFocusTarget: bigint | null,
+): StyleBuild {
+  const nodes = withInitialFocus(styleNodes, artifacts, defaultFocusTarget);
+  return {
+    nodes,
+    focused: nodes.focused?.toString(10) ?? null,
+    hovered: hoverChain(nodes.hovered, artifacts),
+    active: nodes.active?.toString(10),
+    flags: new Map(artifacts.accessibility.nodes.map((node) => [node.id, node.state])),
+    bound: new Set(bindings.map((binding) => binding.nativeNode)),
+    alive: new Set(artifacts.parents.map((parent) => parent.childId)),
+    index: new Map(bindings.map((binding, position) => [binding.nativeNode, position])),
+  };
+}
+
+/** The style state of one bound node. */
+function boundState(
+  build: StyleBuild,
+  binding: NativeTargetBinding,
+  markered: DirectStyleEvidence | undefined,
+): NativeStyleStateEvidence {
+  const { nodes, focused, hovered, active } = build;
+  const flags = build.flags.get(binding.publicNode);
+  const within = nodes.focusWithin?.includes(BigInt(binding.nativeNode)) ?? false;
+  return {
+    node: binding.nativeNode,
+    generation: binding.generation,
+    focus: binding.nativeNode === focused,
+    focusVisible: binding.nativeNode === focused && nodes.focusVisible === true,
+    focusWithin: within,
+    ...(hovered.has(binding.publicNode) ? { hover: true } : {}),
+    ...(binding.publicNode === active ? { active: true } : {}),
+    ...(flags?.selected === true ? { selected: true } : {}),
+    ...(flags?.disabled === true ? { disabled: true } : {}),
+    ...(flags?.checked === true || ariaTrue(markered, "checked") ? { checked: true } : {}),
+    ...(flags?.expanded === true || ariaTrue(markered, "expanded") ? { expanded: true } : {}),
+    ...(markered === undefined ? {} : markers(markered)),
+  };
+}
+
+/**
+ * The states of live nodes that carry evidence or focus ownership but no binding: the frame being
+ * committed may predate nodes they name.
+ */
+function unboundStates(
+  build: StyleBuild,
   evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
   generationOf: (node: bigint) => bigint,
-  defaultFocusTarget: bigint | null,
-): readonly NativeStyleStateEvidence[] {
-  const nodes = withInitialFocus(styleNodes, artifacts, defaultFocusTarget);
-  const focused = nodes.focused?.toString(10) ?? null;
-  const hovered = hoverChain(nodes.hovered, artifacts);
-  const active = nodes.active?.toString(10);
-  const state = new Map(artifacts.accessibility.nodes.map((node) => [node.id, node.state]));
-  const bound = new Set(bindings.map((binding) => binding.nativeNode));
-  const states: NativeStyleStateEvidence[] = bindings.map((binding) => {
-    const flags = state.get(binding.publicNode);
-    const markered = evidence.get(BigInt(binding.nativeNode));
-    const within = nodes.focusWithin?.includes(BigInt(binding.nativeNode)) ?? false;
-    return {
-      node: binding.nativeNode,
-      generation: binding.generation,
-      focus: binding.nativeNode === focused,
-      focusVisible: binding.nativeNode === focused && nodes.focusVisible === true,
-      focusWithin: within,
-      ...(hovered.has(binding.publicNode) ? { hover: true } : {}),
-      ...(binding.publicNode === active ? { active: true } : {}),
-      ...(flags?.selected === true ? { selected: true } : {}),
-      ...(flags?.disabled === true ? { disabled: true } : {}),
-      ...(flags?.checked === true || ariaTrue(markered, "checked") ? { checked: true } : {}),
-      ...(flags?.expanded === true || ariaTrue(markered, "expanded") ? { expanded: true } : {}),
-      ...(markered === undefined ? {} : markers(markered)),
-    };
-  });
-  // Evidence and focus ownership are live; the frame being committed may predate nodes they name.
-  const alive = new Set(artifacts.parents.map((parent) => parent.childId));
+): NativeStyleStateEvidence[] {
+  const { nodes, bound, alive } = build;
+  const states: NativeStyleStateEvidence[] = [];
   for (const [node, markered] of evidence) {
     const id = node.toString(10);
     if (!bound.has(id) && alive.has(node)) {
@@ -166,11 +198,11 @@ function directStyleStates(
   const present = new Set(states.map((entry) => entry.node));
   for (const node of nodes.focusWithin ?? []) {
     const id = node.toString(10);
-    if (!present.has(id) && alive.has(node)) {
+    if (!bound.has(id) && !present.has(id) && alive.has(node)) {
       states.push({ node: id, generation: generationOf(node).toString(10), focusWithin: true });
     }
   }
-  return Object.freeze(states);
+  return states;
 }
 
 interface StyleInputs {
@@ -184,7 +216,8 @@ interface StyleInputs {
   readonly nodes: DirectStyleNodes;
 }
 
-function sameStyleInputs(previous: StyleInputs, next: StyleInputs): boolean {
+/** Whether every input but the evidence is the one the states were built from. */
+function sameStyleSources(previous: StyleInputs, next: StyleInputs): boolean {
   const { nodes: before } = previous;
   const { nodes: after } = next;
   return (
@@ -198,10 +231,19 @@ function sameStyleInputs(previous: StyleInputs, next: StyleInputs): boolean {
     before.hovered === after.hovered &&
     before.active === after.active &&
     before.focusVisible === after.focusVisible &&
-    sameNodes(before.focusWithin, after.focusWithin) &&
-    previous.evidence.size === next.evidence.size &&
-    [...next.evidence].every(([node, value]) => previous.evidence.get(node) === value)
+    sameNodes(before.focusWithin, after.focusWithin)
   );
+}
+
+/** The nodes whose evidence record is not the one the states were built from. */
+function changedEvidence(
+  previous: ReadonlyMap<bigint, DirectStyleEvidence>,
+  next: ReadonlyMap<bigint, DirectStyleEvidence>,
+): bigint[] {
+  const changed: bigint[] = [];
+  for (const [node, value] of next) if (previous.get(node) !== value) changed.push(node);
+  for (const node of previous.keys()) if (!next.has(node)) changed.push(node);
+  return changed;
 }
 
 function sameNodes(
@@ -227,8 +269,11 @@ export class DirectContextCache {
   #bindings: readonly NativeTargetBinding[] = [];
   #bindingByNode = new Map<string, NativeTargetBinding>();
   #inputs: StyleInputs | null = null;
+  #build: StyleBuild | null = null;
   #styles: readonly NativeStyleStateEvidence[] = [];
   #styleByNode = new Map<string, NativeStyleStateEvidence>();
+  /** The nodes of the entries after the bound ones. */
+  #unboundIds: readonly string[] = [];
 
   /** One binding per interaction target; a direct node's public and native ids coincide. */
   bindings(
@@ -272,26 +317,81 @@ export class DirectContextCache {
       evidence,
       nodes,
     };
-    if (this.#inputs !== null && sameStyleInputs(this.#inputs, inputs)) return this.#styles;
-    const byNode = new Map<string, NativeStyleStateEvidence>();
-    const list = directStyleStates(
-      bindings,
-      artifacts,
-      nodes,
-      evidence,
-      generationOf,
-      defaultFocusTarget,
-    ).map((state) => {
-      const known = this.#styleByNode.get(state.node);
-      const entry =
-        known !== undefined && sameNativeData(known, state) ? known : cloneNativeSnapshot(state);
-      byNode.set(state.node, entry);
-      return entry;
-    });
-    this.#styles = cloneNativeSnapshot(list);
-    this.#styleByNode = byNode;
+    const known = this.#inputs;
+    if (known !== null && sameStyleSources(known, inputs)) {
+      const changed = changedEvidence(known.evidence, evidence);
+      if (changed.length === 0) return this.#styles;
+      if (this.#patch(changed, bindings, evidence, generationOf)) {
+        // The root mutates its evidence map in place, so keep a copy to notice later changes.
+        this.#inputs = { ...inputs, evidence: new Map(evidence) };
+        return this.#styles;
+      }
+    }
+    this.#rebuild(bindings, artifacts, nodes, evidence, generationOf, defaultFocusTarget);
     // The root mutates its evidence map in place, so keep a copy to notice later changes.
     this.#inputs = { ...inputs, evidence: new Map(evidence) };
     return this.#styles;
+  }
+
+  #entry(state: NativeStyleStateEvidence): NativeStyleStateEvidence {
+    const known = this.#styleByNode.get(state.node);
+    return known !== undefined && sameNativeData(known, state) ? known : cloneNativeSnapshot(state);
+  }
+
+  #rebuild(
+    bindings: readonly NativeTargetBinding[],
+    artifacts: InputInteractionArtifactSnapshot,
+    nodes: DirectStyleNodes,
+    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    generationOf: (node: bigint) => bigint,
+    defaultFocusTarget: bigint | null,
+  ): void {
+    const build = styleBuild(bindings, artifacts, nodes, defaultFocusTarget);
+    const byNode = new Map<string, NativeStyleStateEvidence>();
+    const keep = (state: NativeStyleStateEvidence): NativeStyleStateEvidence => {
+      const entry = this.#entry(state);
+      byNode.set(state.node, entry);
+      return entry;
+    };
+    const head = bindings.map((binding) =>
+      keep(boundState(build, binding, evidence.get(BigInt(binding.nativeNode)))),
+    );
+    const tail = unboundStates(build, evidence, generationOf).map(keep);
+    this.#styles = cloneNativeSnapshot([...head, ...tail]);
+    this.#styleByNode = byNode;
+    this.#unboundIds = tail.map((entry) => entry.node);
+    // A binding list that names a node twice has no single position to patch.
+    this.#build = build.index.size === bindings.length ? build : null;
+  }
+
+  /**
+   * Re-derives only the entries of `changed` nodes (and the unbound ones, which are few) when the
+   * rest of the inputs are those of the last build; false when a full rebuild is needed.
+   */
+  #patch(
+    changed: readonly bigint[],
+    bindings: readonly NativeTargetBinding[],
+    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    generationOf: (node: bigint) => bigint,
+  ): boolean {
+    const build = this.#build;
+    const bound = bindings.length;
+    if (build === null || changed.length * 4 > bound) return false;
+    const entries = this.#styles.slice(0, bound);
+    for (const node of changed) {
+      const id = node.toString(10);
+      const position = build.index.get(id);
+      const binding = position === undefined ? undefined : bindings[position];
+      if (position === undefined || binding === undefined) continue;
+      const entry = this.#entry(boundState(build, binding, evidence.get(node)));
+      this.#styleByNode.set(id, entry);
+      entries[position] = entry;
+    }
+    const tail = unboundStates(build, evidence, generationOf).map((state) => this.#entry(state));
+    for (const id of this.#unboundIds) this.#styleByNode.delete(id);
+    for (const entry of tail) this.#styleByNode.set(entry.node, entry);
+    this.#unboundIds = tail.map((entry) => entry.node);
+    this.#styles = cloneNativeSnapshot([...entries, ...tail]);
+    return true;
   }
 }
