@@ -415,3 +415,36 @@ fn text_with_no_flow_style_wraps_at_words_and_its_content_shrinks_to_the_box() {
     let nowrap = LayoutTextPolicy { white_space: LayoutWhiteSpace::NoWrap, ..inline };
     assert_eq!(text_flow::flow_lines(text, &nowrap, 20, None), [text]);
 }
+
+#[test]
+fn overlay_owner_in_a_skipped_subtree_is_admitted() {
+    let mut kept = LayoutNode::new(2);
+    kept.width = LayoutLength::fixed(2);
+    kept.height = LayoutLength::fixed(1);
+    let mut owner = LayoutNode::new(4);
+    owner.width = LayoutLength::fixed(1);
+    owner.height = LayoutLength::fixed(1);
+    kept.push_child(owner);
+    let kept = std::rc::Rc::new(kept);
+    let request = |width: u32| {
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(6);
+        root.height = LayoutLength::fixed(1);
+        root.direction = LayoutAxis::Row;
+        root.children.push(std::rc::Rc::clone(&kept));
+        let mut sibling = LayoutNode::new(3);
+        sibling.width = LayoutLength::fixed(width);
+        sibling.height = LayoutLength::fixed(1);
+        root.push_child(sibling);
+        let mut request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root);
+        let rect = LayoutRect { x: 0, y: 0, width: 1, height: 1 };
+        request.overlays.push(LayoutOverlay::rectangle(100, 4, rect, 0, false));
+        request
+    };
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    adapter.solve_incremental(&request(1), &mut cache, &[1, 2, 3, 4]).expect("initial solve");
+    let changed = request(2);
+    let actual = adapter.solve_incremental(&changed, &mut cache, &[3]).expect("skipping solve");
+    assert_eq!(actual, LayoutAdapter::new().solve(&changed).expect("fresh solve"));
+}

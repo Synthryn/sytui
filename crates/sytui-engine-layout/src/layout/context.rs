@@ -481,6 +481,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    /// Whether `id` is a node of this request. Skipped subtrees are not walked, but skipping
+    /// needs an unchanged topology, so the previous solve's nodes are the request's nodes.
+    fn has_node(&self, id: u64) -> bool {
+        self.seen.contains(&id)
+            || (self.skipping
+                && self.previous.is_some_and(|previous| previous.placement_ranges.contains_key(&id)))
+    }
+
     pub(crate) fn validate_overlays(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {
         if overlays.len() > self.limits.max_nodes {
             return Err(LayoutError::limit(
@@ -491,7 +499,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
         let mut overlay_ids = BTreeSet::new();
         for overlay in overlays {
-            if overlay.id == 0 || self.seen.contains(&overlay.id) {
+            if overlay.id == 0 || self.has_node(overlay.id) {
                 return Err(LayoutError::invalid_owned(format!(
                     "overlay ID {} must be non-zero and distinct from nodes",
                     overlay.id
@@ -503,7 +511,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     overlay.id
                 )));
             }
-            if !self.seen.contains(&overlay.owner_id) {
+            if !self.has_node(overlay.owner_id) {
                 return Err(LayoutError::invalid_owned(format!(
                     "overlay owner {} does not exist",
                     overlay.owner_id
