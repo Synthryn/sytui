@@ -5,7 +5,6 @@ use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyVa
 
 use super::lowering::border_rects;
 use super::model::LengthScale;
-use super::planning::painter_positions;
 use super::validation::{
     STYLE_BORDER_BOTTOM_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH_CLASS,
     STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_PADDING_BOTTOM_CLASS,
@@ -130,7 +129,10 @@ fn painter_order_puts_a_layers_children_above_base_content_it_follows_in_source(
     .expect("paint");
     let order = paint.analyze_stacking().expect("order");
 
-    let positions = painter_positions(&order);
-    assert_eq!(positions.get(&2), Some(&0), "base content paints first");
-    assert_eq!(positions.get(&1), Some(&1), "the layer's child paints with its layer, after base");
+    assert_eq!(order.position_of_source_order(2), Some(0), "base content paints first");
+    assert_eq!(
+        order.position_of_source_order(1),
+        Some(1),
+        "the layer's child paints with its layer, after base"
+    );
 }

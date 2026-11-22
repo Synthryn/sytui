@@ -3,7 +3,7 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
- *          |list-10k|feed-10k|document-5000|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |list-10k|feed-10k|document-2000|document-5000|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
@@ -167,7 +167,13 @@ const SCENARIOS = {
   // 5,000-line document mounted whole and followed to its end: each key appends to the last line.
   "document-5000": {
     command: ["scripts/bench/pty-latency/fixtures/document-5000.mjs"],
-    ready: "tail ",
+    ready: "tail",
+    key: () => "j",
+  },
+  "document-2000": {
+    command: ["scripts/bench/pty-latency/fixtures/document-5000.mjs"],
+    ready: "tail",
+    env: { SYTUI_BENCH_LINES: "2000" },
     key: () => "j",
   },
   // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.

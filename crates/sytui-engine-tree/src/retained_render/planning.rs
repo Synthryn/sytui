@@ -416,24 +416,15 @@ fn drawn_text_orders(
         .collect()
 }
 
-/// Position of every paint node in global painter order. Analysis lists
-/// entries with contexts nested atomically, each context ordered by z-index,
-/// order hint and source order.
-pub(super) fn painter_positions(order: &PaintOrder<'_>) -> BTreeMap<usize, usize> {
-    order
-        .entries()
-        .iter()
-        .enumerate()
-        .map(|(position, entry)| (entry.source_order, position))
-        .collect()
-}
-
+/// Earliest position in global painter order among the paint nodes with `source_orders`. Analysis
+/// lists entries with contexts nested atomically, each context ordered by z-index, order hint and
+/// source order.
 fn first_painter_position(
-    painter: &BTreeMap<usize, usize>,
+    order: &PaintOrder<'_>,
     source_orders: impl Iterator<Item = usize>,
 ) -> usize {
     source_orders
-        .filter_map(|source_order| painter.get(&source_order).copied())
+        .filter_map(|source_order| order.position_of_source_order(source_order))
         .min()
         .unwrap_or(usize::MAX)
 }

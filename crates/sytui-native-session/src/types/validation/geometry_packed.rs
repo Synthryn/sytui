@@ -21,7 +21,8 @@ impl NativeInteractionGeometry {
 
     /// The packed entries that differ from `baseline`, the geometry the host last
     /// received. Returns `None` (send a full snapshot) when either side repeats a
-    /// key, because a keyed delta could then not reproduce the snapshot.
+    /// key, because a keyed delta could then not reproduce the snapshot. A baseline is
+    /// only ever kept once its keys are known to be distinct.
     pub(crate) fn packed_delta_from(
         &self,
         baseline: &Self,
@@ -29,18 +30,20 @@ impl NativeInteractionGeometry {
         if self.packed.is_some() || baseline.packed.is_some() {
             return Ok(None);
         }
-        let Some((placements, removed_placements)) =
-            keyed_delta(&baseline.placements, &self.placements, |placement| {
-                Some(placement.native_node.get())
-            })
-        else {
+        let Some((placements, removed_placements)) = keyed_delta(
+            &baseline.placements,
+            &self.placements,
+            |placement| Some(placement.native_node.get()),
+            true,
+        ) else {
             return Ok(None);
         };
-        let Some((hit_regions, removed_hit_regions)) =
-            keyed_delta(&baseline.hit_regions, &self.hit_regions, |region| {
-                Some((region.target.native_node.get(), region.owner.native_node.get()))
-            })
-        else {
+        let Some((hit_regions, removed_hit_regions)) = keyed_delta(
+            &baseline.hit_regions,
+            &self.hit_regions,
+            |region| Some((region.target.native_node.get(), region.owner.native_node.get())),
+            true,
+        ) else {
             return Ok(None);
         };
         pack(true, placements, hit_regions, &removed_placements, &removed_hit_regions).map(Some)
@@ -197,12 +200,30 @@ fn push_rect(words: &mut Vec<u32>, rect: Option<&NativeGeometryRect>) {
 /// holds that `current` dropped. `None` when an entry has no key, when either
 /// side repeats a key, or when applying the delta (drop removed keys, replace
 /// changed ones in place, append new ones) would not reproduce the order of
-/// `current`.
+/// `current`. A `unique_baseline` (its keys are known to be distinct) whose keys `current` repeats
+/// in the same order is compared entry by entry, with no key indexed.
 fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
     baseline: &[T],
     current: &'a [T],
     key: impl Fn(&T) -> Option<K>,
+    unique_baseline: bool,
 ) -> Option<(Vec<&'a T>, Vec<K>)> {
+    if unique_baseline && baseline.len() == current.len() {
+        let mut changed = Vec::new();
+        let mut same_keys = true;
+        for (old, item) in baseline.iter().zip(current) {
+            if key(old)? != key(item)? {
+                same_keys = false;
+                break;
+            }
+            if old != item {
+                changed.push(item);
+            }
+        }
+        if same_keys {
+            return Some((changed, Vec::new()));
+        }
+    }
     let mut previous = HashMap::with_capacity(baseline.len());
     for (position, item) in baseline.iter().enumerate() {
         if previous.insert(key(item)?, (position, item)).is_some() {
@@ -254,7 +275,7 @@ mod tests {
         };
         let current = own(current);
         let (changed, removed) =
-            keyed_delta(&own(baseline), &current, |(key, _)| Some(key.clone()))?;
+            keyed_delta(&own(baseline), &current, |(key, _)| Some(key.clone()), false)?;
         Some((changed.into_iter().cloned().collect(), removed))
     }
 
@@ -273,6 +294,19 @@ mod tests {
         assert!(delta(&[("a", 1)], &[("n", 0), ("a", 1)]).is_none());
         assert!(delta(&[("a", 1), ("a", 2)], &[("a", 1)]).is_none());
         assert!(delta(&[("a", 1)], &[("a", 1), ("a", 1)]).is_none());
+    }
+
+    #[test]
+    fn a_unique_baseline_compared_in_place_gives_the_indexed_delta() {
+        let baseline = [("a".to_owned(), 1_u8), ("b".to_owned(), 2), ("c".to_owned(), 3)];
+        let current = [("a".to_owned(), 1_u8), ("b".to_owned(), 7), ("c".to_owned(), 9)];
+        let key = |(key, _): &(String, u8)| Some(key.clone());
+        assert_eq!(
+            keyed_delta(&baseline, &current, key, true),
+            keyed_delta(&baseline, &current, key, false)
+        );
+        let moved = [("a".to_owned(), 1_u8), ("c".to_owned(), 3), ("b".to_owned(), 2)];
+        assert_eq!(keyed_delta(&baseline, &moved, key, true), None);
     }
 
     fn target(native: u64) -> NativeGeometryTarget {

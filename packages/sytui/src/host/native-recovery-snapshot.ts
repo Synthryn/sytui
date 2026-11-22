@@ -6,8 +6,12 @@ import { isNonEmptyString } from "../runtime/guards.ts";
 // Match the native 16 MiB resident-work ceiling; inner batches retain their wire bounds.
 export const MAX_NATIVE_MUTATION_COMMIT_BYTES = 16 * 1024 * 1024;
 export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_COMMIT_BYTES;
-/** Bounds detached metadata retained while a recovery barrier is open; commit contexts scale with retained nodes. */
-export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = MAX_NATIVE_RECOVERY_RETAINED_BYTES;
+/**
+ * Bounds detached metadata retained while a recovery barrier is open. A commit context costs about
+ * 430 graph bytes per retained node (target binding plus style state), so a 40,000-node document
+ * needs 17 MB: the bound is four times the raw byte ceiling.
+ */
+export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = 4 * MAX_NATIVE_RECOVERY_RETAINED_BYTES;
 
 const ARRAY_IS_ARRAY = Array.isArray;
 const ARRAY_INCLUDES = (array: readonly unknown[], value: unknown): boolean =>

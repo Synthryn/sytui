@@ -223,6 +223,11 @@ impl EngineState {
     /// hovered, pressed or focused node still arrives with that node named;
     /// a node that is gone has no style to resolve.
     pub(super) fn prune_style_state_evidence(&mut self) {
+        // Evidence goes stale only when the tree's structure or the evidence itself changed; a
+        // batch that touched neither leaves the whole map as the last prune found it.
+        if !(self.style_context_changed || self.style_state_changed) {
+            return;
+        }
         let stale: Vec<NodeId> = self
             .style_state_evidence
             .iter()

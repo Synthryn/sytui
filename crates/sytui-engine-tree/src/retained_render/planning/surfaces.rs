@@ -102,7 +102,6 @@ pub(super) fn rasterized_contexts(
     promotion: &crate::RasterPromotionPlan,
     (geometry, text): (&PixelGeometry, &TextRaster<'_>),
 ) -> Result<Vec<RasterizedContext>, FramePipelineError> {
-    let painter = super::painter_positions(order);
     let device = paint_rect(geometry.device_bounds());
     let mut raster_items = Vec::new();
     for (candidate, output) in candidates.iter().zip(outputs) {
@@ -114,7 +113,7 @@ pub(super) fn rasterized_contexts(
             Source::Context(context) => RasterizedContext {
                 source_order: context.source_order(),
                 painter_position: first_painter_position(
-                    &painter,
+                    order,
                     context.source_orders().iter().copied(),
                 ),
                 visible,
@@ -130,7 +129,7 @@ pub(super) fn rasterized_contexts(
             Source::Group(group) => RasterizedContext {
                 source_order: group.source_order,
                 painter_position: first_painter_position(
-                    &painter,
+                    order,
                     group.entries.iter().map(|entry| entry.source_order),
                 ),
                 visible,

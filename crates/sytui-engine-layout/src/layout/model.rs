@@ -701,31 +701,43 @@ impl LayoutResult {
         fingerprint_u64(&mut hash, u64::from(self.viewport.rows));
         fingerprint_u64(&mut hash, u64::try_from(self.placements.len()).unwrap_or(u64::MAX));
         for placement in &self.placements {
-            fingerprint_u64(&mut hash, placement.id);
-            fingerprint_u64(&mut hash, placement.generation);
-            fingerprint_option_u64(&mut hash, placement.owner_id);
-            fingerprint_rect(&mut hash, placement.rect);
-            fingerprint_rect(&mut hash, placement.content_rect);
-            match placement.clipped_rect {
-                Some(rect) => {
-                    fingerprint_u64(&mut hash, 1);
-                    fingerprint_rect(&mut hash, rect);
-                }
-                None => fingerprint_u64(&mut hash, 0),
-            }
-            fingerprint_u64(&mut hash, u64::from(placement.scroll_extent.width));
-            fingerprint_u64(&mut hash, u64::from(placement.scroll_extent.height));
-            fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.columns));
-            fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.rows));
-            fingerprint_bool(&mut hash, placement.scroll_axes.columns);
-            fingerprint_bool(&mut hash, placement.scroll_axes.rows);
-            fingerprint_bool(&mut hash, placement.visible);
-            fingerprint_bool(&mut hash, placement.is_overlay);
-            fingerprint_bool(&mut hash, placement.cell_fallback);
-            fingerprint_i32(&mut hash, placement.text_lead.unwrap_or(i32::MIN));
-            fingerprint_i32(&mut hash, placement.z_index);
-            fingerprint_u64(&mut hash, u64::try_from(placement.source_order).unwrap_or(u64::MAX));
+            fingerprint_u64(&mut hash, placement_digest(placement));
         }
         hash
     }
+}
+
+/// One placement's digest. Four independent chains keep the multiplies of a placement, and of
+/// the placements after it, in flight together; one serial chain over every word was the cost.
+fn placement_digest(placement: &LayoutPlacement) -> u64 {
+    let mut lanes = [14_695_981_039_346_656_037_u64; 4];
+    fingerprint_u64(&mut lanes[0], placement.id);
+    fingerprint_u64(&mut lanes[0], placement.generation);
+    fingerprint_option_u64(&mut lanes[0], placement.owner_id);
+    fingerprint_rect(&mut lanes[1], placement.rect);
+    fingerprint_rect(&mut lanes[1], placement.content_rect);
+    match placement.clipped_rect {
+        Some(rect) => {
+            fingerprint_u64(&mut lanes[2], 1);
+            fingerprint_rect(&mut lanes[2], rect);
+        }
+        None => fingerprint_u64(&mut lanes[2], 0),
+    }
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_extent.width));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_extent.height));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_offset.columns));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_offset.rows));
+    fingerprint_bool(&mut lanes[0], placement.scroll_axes.columns);
+    fingerprint_bool(&mut lanes[0], placement.scroll_axes.rows);
+    fingerprint_bool(&mut lanes[0], placement.visible);
+    fingerprint_bool(&mut lanes[0], placement.is_overlay);
+    fingerprint_bool(&mut lanes[0], placement.cell_fallback);
+    fingerprint_i32(&mut lanes[2], placement.text_lead.unwrap_or(i32::MIN));
+    fingerprint_i32(&mut lanes[2], placement.z_index);
+    fingerprint_u64(&mut lanes[1], u64::try_from(placement.source_order).unwrap_or(u64::MAX));
+    let mut digest = lanes[0];
+    for (lane, turn) in lanes.iter().skip(1).zip([13, 26, 39]) {
+        fingerprint_u64(&mut digest, lane.rotate_left(turn));
+    }
+    digest
 }

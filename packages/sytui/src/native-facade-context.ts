@@ -20,7 +20,8 @@ import type { SytuiMeasuredScroll, SytuiMeasuredScrollLookup } from "./public-ty
 
 interface NativeFacadeMeasuredScrollIndex {
   readonly commit: NativeAppliedCommit;
-  readonly targets: ReadonlyMap<string, SytuiMeasuredScroll>;
+  /** Built on the first lookup: most commits are never asked, and the index covers every placement. */
+  readonly targets: () => ReadonlyMap<string, SytuiMeasuredScroll>;
 }
 
 export interface NativeFacadeMeasuredScrollContext {
@@ -56,23 +57,29 @@ function nativeFacadeMeasuredScrollIndex(
     return null;
   }
 
-  const targets = new Map<string, SytuiMeasuredScroll>();
-  const duplicateNodes = new Set<string>();
-  for (const placement of geometry.placements) {
-    if (duplicateNodes.has(placement.node)) continue;
-    if (targets.has(placement.node)) {
-      targets.delete(placement.node);
-      duplicateNodes.add(placement.node);
-      continue;
+  let targets: Map<string, SytuiMeasuredScroll> | undefined;
+  const build = (): ReadonlyMap<string, SytuiMeasuredScroll> => {
+    if (targets !== undefined) return targets;
+    const built = new Map<string, SytuiMeasuredScroll>();
+    const duplicateNodes = new Set<string>();
+    for (const placement of geometry.placements) {
+      if (duplicateNodes.has(placement.node)) continue;
+      if (built.has(placement.node)) {
+        built.delete(placement.node);
+        duplicateNodes.add(placement.node);
+        continue;
+      }
+      const target: NativeGeometryTarget = Object.freeze({
+        node: placement.node,
+        generation: placement.generation,
+        nativeNode: placement.nativeNode,
+      });
+      built.set(placement.node, Object.freeze({ commit, target }));
     }
-    const target: NativeGeometryTarget = Object.freeze({
-      node: placement.node,
-      generation: placement.generation,
-      nativeNode: placement.nativeNode,
-    });
-    targets.set(placement.node, Object.freeze({ commit, target }));
-  }
-  return Object.freeze({ commit, targets });
+    targets = built;
+    return built;
+  };
+  return Object.freeze({ commit, targets: build });
 }
 
 /**
@@ -83,7 +90,7 @@ function nativeFacadeMeasuredScrollIndex(
 function nativeFacadeMeasuredScrollFor(
   index: NativeFacadeMeasuredScrollIndex | null,
   artifacts: InputInteractionArtifactSnapshot | null,
-  publicTargetIds: ReadonlySet<string>,
+  publicTargetIds: () => ReadonlySet<string>,
   viewport: UIViewport,
   publicNodeId: string,
 ): SytuiMeasuredScroll | null {
@@ -94,16 +101,18 @@ function nativeFacadeMeasuredScrollFor(
     artifacts.sceneRevision !== index.commit.sceneRevision ||
     viewport.columns !== index.commit.columns ||
     viewport.rows !== index.commit.rows ||
-    !publicTargetIds.has(publicNodeId)
+    !publicTargetIds().has(publicNodeId)
   ) {
     return null;
   }
-  return index.targets.get(publicNodeId) ?? null;
+  return index.targets().get(publicNodeId) ?? null;
 }
+
+const noTargetIds = (): ReadonlySet<string> => new Set();
 
 export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollContext {
   let artifacts: InputInteractionArtifactSnapshot | null = null;
-  let publicTargetIds: ReadonlySet<string> = new Set();
+  let publicTargetIds = noTargetIds;
   let index: NativeFacadeMeasuredScrollIndex | null = null;
   let motionFence: Readonly<{
     readonly sessionGeneration: string;
@@ -163,7 +172,9 @@ export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollC
     recordArtifacts: (nextArtifacts: InputInteractionArtifactSnapshot | null) => {
       if (nextArtifacts === null) return;
       artifacts = nextArtifacts;
-      publicTargetIds = new Set(nextArtifacts.targets.map((target) => target.nodeId.toString(10)));
+      let ids: ReadonlySet<string> | undefined;
+      publicTargetIds = () =>
+        (ids ??= new Set(nextArtifacts.targets.map((target) => target.nodeId.toString(10))));
     },
     acceptedCommitCallbacks,
   });

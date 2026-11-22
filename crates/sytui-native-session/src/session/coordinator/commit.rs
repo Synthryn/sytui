@@ -1,14 +1,14 @@
 //! Transaction commit on the coordinator: style context, receipts and the pending applied commit.
 
 use super::super::{
-    AnsiColorDepth, AuthoritySnapshot, BTreeSet, BindingError, BindingResult, CommitContext,
-    Engine, HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
+    AnsiColorDepth, AuthoritySnapshot, BindingError, BindingResult, CommitContext, Engine,
+    HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
     NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
     PatchableBatch, PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
     StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, collect_scene_handles, patchable_batch, semantic_focusable_node,
+    capability_observed_value, patchable_batch, semantic_focusable_node,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
@@ -470,7 +470,7 @@ pub(in crate::session) fn committed_focus(
     previous: Option<HostHandle>,
 ) -> BindingResult<Option<HostHandle>> {
     let mut explicit = None;
-    let mut blurred = BTreeSet::new();
+    let mut previous_blurred = false;
     for (identity, state) in style_states {
         match state.state(StyleLocalStateKey::Focus) {
             Some(true) => {
@@ -481,7 +481,10 @@ pub(in crate::session) fn committed_focus(
                 }
             }
             Some(false) => {
-                blurred.insert((identity.id, identity.generation));
+                previous_blurred |= previous.is_some_and(|focused| {
+                    focused.node().get() == identity.id
+                        && focused.generation().get() == identity.generation
+                });
             }
             None => {}
         }
@@ -503,7 +506,7 @@ pub(in crate::session) fn committed_focus(
     }
 
     let Some(previous) = previous else { return Ok(None) };
-    if blurred.contains(&(previous.node().get(), previous.generation().get())) {
+    if previous_blurred {
         return Ok(None);
     }
     Ok(semantic_focusable_node(engine, previous).then_some(previous))
@@ -513,10 +516,19 @@ pub(in crate::session) fn scene_handle(
     engine: &Engine,
     identity: StyleCacheNodeIdentity,
 ) -> Option<HostHandle> {
-    let handles = collect_scene_handles(engine).ok()?;
-    handles.into_iter().find(|handle| {
-        handle.node().get() == identity.id && handle.generation().get() == identity.generation
-    })
+    let mut found = None;
+    engine
+        .visit_scene(|node| {
+            let handle = node.handle();
+            let matches = handle.node().get() == identity.id
+                && handle.generation().get() == identity.generation;
+            if matches {
+                found = Some(handle);
+            }
+            !matches
+        })
+        .ok()?;
+    found
 }
 
 fn requires_physical_cursor_proof(
