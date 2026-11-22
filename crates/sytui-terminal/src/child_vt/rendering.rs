@@ -2,8 +2,8 @@
 
 use super::validation::{one_param, sgr_supported};
 use super::{
-    ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind, ChildVtErase,
-    ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtStyle,
+    ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind, ChildVtEdit,
+    ChildVtErase, ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtStyle,
     FLAG_DIAGNOSTIC_LIMIT_REPORTED, FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
     MAX_DIAGNOSTICS_PER_FEED,
 };
@@ -58,6 +58,17 @@ impl ChildVtParser {
             b'J' => self.erase_display(params, result),
             b'K' => self.erase_line(params, result),
             b'X' => self.erase_characters(params, result),
+            b'L' => self.edit(params, ChildVtEdit::InsertLines, result),
+            b'M' => self.edit(params, ChildVtEdit::DeleteLines, result),
+            b'@' => self.edit(params, ChildVtEdit::InsertCharacters, result),
+            b'P' => self.edit(params, ChildVtEdit::DeleteCharacters, result),
+            b'S' => self.edit(params, ChildVtEdit::ScrollUp, result),
+            b'T' => self.edit(params, ChildVtEdit::ScrollDown, result),
+            b'r' if !is_private && params.len() <= 2 => {
+                let top = params.first().copied().unwrap_or(0).max(1);
+                let bottom = params.get(1).copied().unwrap_or(0);
+                self.operation(ChildVtOperation::ScrollRegion { top, bottom }, result);
+            }
             b'm' if !is_private => self.style(params, result),
             b'h' | b'l' => self.mode(is_private, params, final_byte == b'h', result),
             b's' if !is_private && params.is_empty() => {
@@ -87,6 +98,19 @@ impl ChildVtParser {
     ) {
         if let Some(value) = one_param(params, 1) {
             self.operation(ChildVtOperation::Cursor(constructor(value)), result);
+        } else {
+            self.unsupported_csi(result, None);
+        }
+    }
+
+    fn edit(
+        &mut self,
+        params: &[u32],
+        constructor: fn(u32) -> ChildVtEdit,
+        result: &mut ChildVtFeed,
+    ) {
+        if let Some(value) = one_param(params, 1) {
+            self.operation(ChildVtOperation::Edit(constructor(value)), result);
         } else {
             self.unsupported_csi(result, None);
         }

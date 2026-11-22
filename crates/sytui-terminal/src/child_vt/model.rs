@@ -191,6 +191,23 @@ pub enum ChildVtErase {
     Characters(u32),
 }
 
+/// A line or character edit, or a scroll of the scroll region.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChildVtEdit {
+    /// Insert blank lines at the cursor row, pushing the rows below it out of the region.
+    InsertLines(u32),
+    /// Delete lines at the cursor row, pulling the rows below it up.
+    DeleteLines(u32),
+    /// Insert blank cells at the cursor, pushing the rest of the row right.
+    InsertCharacters(u32),
+    /// Delete cells at the cursor, pulling the rest of the row left.
+    DeleteCharacters(u32),
+    /// Scroll the region up, blanking its bottom rows.
+    ScrollUp(u32),
+    /// Scroll the region down, blanking its top rows.
+    ScrollDown(u32),
+}
+
 /// One accepted SGR operation. Parameters remain in wire order so the child
 /// cell model can apply the style grammar without reparsing escape bytes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -237,6 +254,16 @@ pub enum ChildVtOperation {
     AlternateScreen {
         /// Whether the alternate screen should be active.
         enabled: bool,
+    },
+    /// A line or character edit, or a scroll of the scroll region.
+    Edit(ChildVtEdit),
+    /// Set the scroll region to the one-based rows `top..=bottom` (`bottom` 0 is the last row) and
+    /// home the cursor.
+    ScrollRegion {
+        /// First row of the region, one-based.
+        top: u32,
+        /// Last row of the region, one-based; 0 means the last screen row.
+        bottom: u32,
     },
     /// Reset child cursor, modes, and style state.
     Reset,

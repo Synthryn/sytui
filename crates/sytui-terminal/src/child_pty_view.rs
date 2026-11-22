@@ -5,10 +5,7 @@
 use crate::{ChildVtCellRole, ChildVtModel, ChildVtScreenKind, ChildVtStyle};
 
 /// A child style with every SGR parameter resolved to a colour name or `#rrggbb`.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent SGR attribute"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an independent SGR attribute")]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ChildScreenStyle {
     /// Foreground: `default`, an ANSI colour name (`red`, `bright-red`) or `#rrggbb`.
@@ -74,16 +71,28 @@ impl ChildScreenView {
     pub fn of(model: &ChildVtModel) -> Self {
         let frame = model.frame();
         let columns = frame.columns();
+        let cursor = frame.cursor();
+        let cursor = cursor.visible.then_some((cursor.row, cursor.column));
+        let mut styles: Vec<ChildScreenStyle> = frame.styles().iter().map(resolve_style).collect();
+        // The cursor is its cell with colours swapped, in one extra style derived from the cell's own.
         let mut lines = Vec::with_capacity(frame.rows());
         for row in 0..frame.rows() {
             let mut runs: Vec<ChildScreenRun> = Vec::new();
-            for cell in &frame.cells()[row * columns..(row + 1) * columns] {
+            for (column, cell) in
+                frame.cells()[row * columns..(row + 1) * columns].iter().enumerate()
+            {
                 let text = match cell.role() {
                     ChildVtCellRole::Empty => " ",
                     ChildVtCellRole::Head { .. } => cell.display_text(),
                     ChildVtCellRole::Continuation { .. } => continue,
                 };
-                let style = cell.style().value();
+                let mut style = cell.style().value();
+                if cursor == Some((row, column)) {
+                    let mut derived = styles[style].clone();
+                    derived.inverse = !derived.inverse;
+                    styles.push(derived);
+                    style = styles.len() - 1;
+                }
                 match runs.last_mut() {
                     Some(run) if run.style == style => run.text.push_str(text),
                     _ => runs.push(ChildScreenRun { text: text.to_owned(), style }),
@@ -91,20 +100,20 @@ impl ChildScreenView {
             }
             lines.push(runs);
         }
-        let cursor = frame.cursor();
         Self {
             columns,
             rows: frame.rows(),
-            cursor: cursor.visible.then_some((cursor.row, cursor.column)),
+            cursor,
             alternate: frame.screen() == ChildVtScreenKind::Alternate,
-            styles: frame.styles().iter().map(resolve_style).collect(),
+            styles,
             lines,
             modes: ChildInputModes {
                 application_cursor: model.mode(true, 1),
                 bracketed_paste: model.mode(true, 2004),
-                mouse: [1003, 1002, 1000].into_iter().find(|mode| model.mode(true, *mode)).map_or(0, |mode| {
-                    u16::try_from(mode).unwrap_or(0)
-                }),
+                mouse: [1003, 1002, 1000]
+                    .into_iter()
+                    .find(|mode| model.mode(true, *mode))
+                    .map_or(0, |mode| u16::try_from(mode).unwrap_or(0)),
                 mouse_sgr: model.mode(true, 1006),
             },
         }
@@ -143,7 +152,8 @@ fn extended(params: &[u32], index: &mut usize) -> Option<String> {
             Some(color)
         }
         2 => {
-            let channel = |offset: usize| params.get(*index + offset).map(|value| (*value).min(255));
+            let channel =
+                |offset: usize| params.get(*index + offset).map(|value| (*value).min(255));
             let color = format!("#{:02x}{:02x}{:02x}", channel(2)?, channel(3)?, channel(4)?);
             *index += 4;
             Some(color)
@@ -204,7 +214,7 @@ mod tests {
 
     #[test]
     fn runs_merge_equal_styles_and_resolve_colours() {
-        let view = view(b"ab\x1b[1;31mc\x1b[38;5;196md\x1b[38;2;1;2;3me\x1b[0mf");
+        let view = view(b"\x1b[?25lab\x1b[1;31mc\x1b[38;5;196md\x1b[38;2;1;2;3me\x1b[0mf");
         let row = &view.lines[0];
         let texts: Vec<_> = row.iter().map(|run| run.text.as_str()).collect();
         assert_eq!(texts, ["ab", "c", "d", "e", "f"]);
@@ -215,6 +225,18 @@ mod tests {
         assert_eq!(styles[3].foreground, "#010203");
         assert_eq!(styles[4].foreground, "default");
         assert_eq!(view.lines[1].iter().map(|run| run.text.as_str()).collect::<String>(), "      ");
+    }
+
+    #[test]
+    fn the_visible_cursor_cell_swaps_colours_in_a_derived_style() {
+        let view = view(b"\x1b[31mab\x1b[1D");
+        let texts: Vec<_> = view.lines[0].iter().map(|run| run.text.as_str()).collect();
+        assert_eq!(texts, ["a", "b", "    "]);
+        let styles: Vec<_> = view.lines[0].iter().map(|run| &view.styles[run.style]).collect();
+        assert!(!styles[0].inverse);
+        assert!(styles[1].inverse);
+        assert_eq!(styles[1].foreground, "red");
+        assert_eq!(view.cursor, Some((0, 1)));
     }
 
     #[test]

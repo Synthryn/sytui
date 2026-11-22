@@ -174,7 +174,7 @@ impl InputParser {
             0x08 | 0x7f => self.emit_key(events, KeyEvent::plain(Key::Backspace)),
             0x09 => self.emit_key(events, KeyEvent::plain(Key::Tab)),
             0x0a | 0x0d => self.emit_key(events, KeyEvent::plain(Key::Enter)),
-            0x01..=0x1a => self.emit_key(events, Self::control_key(byte)),
+            0x01..=0x1a | 0x1c..=0x1f => self.emit_key(events, Self::control_key(byte)),
             _ => self.emit_control(
                 events,
                 InputControlKind::C0,
@@ -186,7 +186,13 @@ impl InputParser {
     }
 
     pub(super) fn control_key(byte: u8) -> KeyEvent {
-        let key = char::from_u32(u32::from(0x60_u8.saturating_add(byte))).unwrap_or('?');
+        let key = match byte {
+            0x1c => '\\',
+            0x1d => ']',
+            0x1e => '^',
+            0x1f => '_',
+            _ => char::from_u32(u32::from(0x60_u8.saturating_add(byte))).unwrap_or('?'),
+        };
         KeyEvent {
             key: Key::Control(key),
             modifiers: Modifiers::new(Modifiers::CONTROL).unwrap_or_else(|_| Modifiers::empty()),

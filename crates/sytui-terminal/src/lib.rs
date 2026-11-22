@@ -110,15 +110,15 @@ pub use child_pty::{
     MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_INTERRUPTED_WRITES, MAX_CHILD_PTY_OUTPUT_BYTES,
     MAX_CHILD_PTY_READ_BYTES,
 };
-pub use child_pty_view::{ChildInputModes, ChildScreenRun, ChildScreenStyle, ChildScreenView};
 pub use child_pty_input::{
     CHILD_PTY_PRIMARY_POINTER_ID, ChildPtyInputBridge, ChildPtyInputError, ChildPtyInputRecord,
     DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,
     MAX_CHILD_PTY_POINTER_CAPTURES,
 };
+pub use child_pty_view::{ChildInputModes, ChildScreenRun, ChildScreenStyle, ChildScreenView};
 pub use child_vt::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
-    ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits, ChildVtMode,
+    ChildVtEdit, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits, ChildVtMode,
     ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtStyle,
     DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
     DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,

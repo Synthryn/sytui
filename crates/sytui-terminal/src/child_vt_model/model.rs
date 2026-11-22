@@ -353,6 +353,9 @@ pub struct ChildVtScreen {
     pub(super) saved_cursor: Option<SavedCursor>,
     pub(super) style: ChildVtStyleId,
     pub(super) wrap_pending: bool,
+    /// First and last row (inclusive) of the scroll region.
+    pub(super) scroll_top: usize,
+    pub(super) scroll_bottom: usize,
 }
 
 impl ChildVtScreen {
@@ -367,6 +370,8 @@ impl ChildVtScreen {
             saved_cursor: None,
             style: ChildVtStyleId(0),
             wrap_pending: false,
+            scroll_top: 0,
+            scroll_bottom: rows.saturating_sub(1),
         }
     }
 }

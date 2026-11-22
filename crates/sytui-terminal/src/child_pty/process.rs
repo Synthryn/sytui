@@ -6,12 +6,12 @@ use std::thread;
 
 use crate::TerminalSize;
 
-use super::{CHILD_PTY_HANGUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyResizer,
     ChildPtySpawner,
 };
 use super::validation::{ChildPtyCommand, ChildPtyError, ChildPtyExit};
+use super::{CHILD_PTY_HANGUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
 
 #[cfg(all(not(unix), not(windows)))]
 pub(super) const fn unsupported_platform_name() -> &'static str {
@@ -243,7 +243,8 @@ fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
     use rustix::process::{Signal, kill_process_group, test_kill_process_group};
 
     let gone = |result: Result<(), rustix::io::Errno>| match result {
-        Err(rustix::io::Errno::SRCH) => Ok(true),
+        // macOS answers EPERM for a group that holds only zombies; there is nothing left to signal.
+        Err(rustix::io::Errno::SRCH | rustix::io::Errno::PERM) => Ok(true),
         Ok(()) => Ok(false),
         Err(error) => Err(error),
     };

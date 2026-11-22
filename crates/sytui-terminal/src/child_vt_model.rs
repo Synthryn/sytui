@@ -14,6 +14,9 @@ const _: () = assert!(unicode_width::UNICODE_VERSION.2 == 0);
 mod model;
 mod parsing;
 mod projection;
+mod region;
+#[cfg(test)]
+mod region_tests;
 mod state;
 #[cfg(test)]
 mod tests;

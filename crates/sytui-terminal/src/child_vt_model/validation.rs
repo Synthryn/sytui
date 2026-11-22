@@ -112,7 +112,9 @@ impl ChildVtModel {
             ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
                 state.potential_scroll_rows[screen_index(state.active)] = 0;
             }
-            ChildVtOperation::Erase(_) => {}
+            ChildVtOperation::Erase(_)
+            | ChildVtOperation::Edit(_)
+            | ChildVtOperation::ScrollRegion { .. } => {}
             ChildVtOperation::Reset => self.admit_reset(state),
         }
         Ok(())

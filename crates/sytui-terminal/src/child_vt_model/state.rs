@@ -30,6 +30,8 @@ impl ChildVtScreen {
         self.saved_cursor = None;
         self.style = style;
         self.wrap_pending = false;
+        self.scroll_top = 0;
+        self.scroll_bottom = self.rows - 1;
         if clear_scrollback {
             Arc::make_mut(&mut self.scrollback).clear();
         }
@@ -178,11 +180,13 @@ impl ChildVtModel {
             ChildVtOperation::Style(style) => self.apply_style_unchecked(style),
             ChildVtOperation::Mode(mode) => self.apply_mode_unchecked(*mode),
             ChildVtOperation::AlternateScreen { enabled } => self.set_alternate_screen(*enabled),
+            ChildVtOperation::Edit(edit) => self.apply_edit(*edit),
+            ChildVtOperation::ScrollRegion { top, bottom } => self.set_scroll_region(*top, *bottom),
             ChildVtOperation::Reset => self.reset(),
         }
     }
 
-    fn active_mut(&mut self) -> &mut ChildVtScreen {
+    pub(super) fn active_mut(&mut self) -> &mut ChildVtScreen {
         match self.active {
             ChildVtScreenKind::Primary => &mut self.primary,
             ChildVtScreenKind::Alternate => &mut self.alternate,
@@ -261,7 +265,13 @@ impl ChildVtModel {
         self.recount();
     }
 
-    fn insert_cells(&mut self, row: usize, column: usize, width: usize, style: ChildVtStyleId) {
+    pub(super) fn insert_cells(
+        &mut self,
+        row: usize,
+        column: usize,
+        width: usize,
+        style: ChildVtStyleId,
+    ) {
         let columns = self.columns();
         if width >= columns.saturating_sub(column) {
             self.clear_span_range(row, column, columns, style);
@@ -271,6 +281,7 @@ impl ChildVtModel {
         let start = row * columns;
         let previous = screen.cells[start..start + columns].to_vec();
         let mut next = vec![ChildVtCell::blank(style); columns];
+        next[..column].clone_from_slice(&previous[..column]);
         for (source, cell) in previous.iter().enumerate().take(columns - width).skip(column) {
             let destination = source + width;
             next[destination] = shifted_cell(cell, width);
@@ -327,57 +338,52 @@ impl ChildVtModel {
         }
     }
 
-    fn line_feed(&mut self, wrapped: bool) {
+    pub(super) fn line_feed(&mut self, wrapped: bool) {
         let screen = self.active_screen();
         let row = screen.cursor_position().0;
         let rows = screen.rows();
-        if row + 1 < rows {
+        if row == screen.scroll_bottom {
+            self.scroll_up();
+            if wrapped {
+                self.active_mut().cursor_column = 0;
+            }
+        } else if row + 1 < rows {
             let screen = self.active_mut();
             screen.cursor_row += 1;
             if wrapped {
                 screen.cursor_column = 0;
             }
             screen.wrap_pending = false;
-        } else {
-            self.scroll_up();
-            if wrapped {
-                self.active_mut().cursor_column = 0;
-            }
         }
     }
 
+    /// Scrolls the region up one row; a full-screen region keeps the outgoing row as scrollback.
     fn scroll_up(&mut self) {
-        let max_scrollback = self.limits.max_scrollback;
-        let style = self.active_screen().style;
-        let columns = self.columns();
-        let outgoing = self.active_screen().cells[..columns].to_vec();
-        let screen = self.active_mut();
-        if max_scrollback != 0 {
-            let scrollback = Arc::make_mut(&mut screen.scrollback);
-            if scrollback.len() == max_scrollback {
-                // ponytail: bounded row storage keeps the simple model; use a
-                // ring only if profiling makes oldest-row removal hot.
-                scrollback.remove(0);
+        let screen = self.active_screen();
+        let full = screen.scroll_top == 0 && screen.scroll_bottom + 1 == screen.rows;
+        if full {
+            let columns = self.columns();
+            let outgoing = self.active_screen().cells[..columns].to_vec();
+            let max_scrollback = self.limits.max_scrollback;
+            let screen = self.active_mut();
+            if max_scrollback != 0 {
+                let scrollback = Arc::make_mut(&mut screen.scrollback);
+                if scrollback.len() == max_scrollback {
+                    // ponytail: bounded row storage keeps the simple model; use a
+                    // ring only if profiling makes oldest-row removal hot.
+                    scrollback.remove(0);
+                }
+                scrollback.push(outgoing);
             }
-            scrollback.push(outgoing);
         }
-        let cells = Arc::make_mut(&mut screen.cells);
-        cells.rotate_left(columns);
-        let end = cells.len();
-        cells[end - columns..end].fill(ChildVtCell::blank(style));
-        screen.cursor_row = screen.rows - 1;
+        self.shift_region_rows(true, 1);
+        let screen = self.active_mut();
+        screen.cursor_row = screen.scroll_bottom;
         screen.wrap_pending = false;
-        self.recount();
     }
 
     fn scroll_down(&mut self) {
-        let style = self.active_screen().style;
-        let columns = self.columns();
-        let screen = self.active_mut();
-        let cells = Arc::make_mut(&mut screen.cells);
-        cells.rotate_right(columns);
-        cells[..columns].fill(ChildVtCell::blank(style));
-        self.recount();
+        self.shift_region_rows(false, 1);
     }
 
     fn apply_cursor(&mut self, cursor: ChildVtCursor) {
@@ -447,7 +453,7 @@ impl ChildVtModel {
             }
             ChildVtCursor::Index => self.line_feed(false),
             ChildVtCursor::ReverseIndex => {
-                if self.active_screen().cursor_row == 0 {
+                if self.active_screen().cursor_row == self.active_screen().scroll_top {
                     self.scroll_down();
                 } else {
                     self.active_mut().cursor_row -= 1;
@@ -508,7 +514,13 @@ impl ChildVtModel {
         self.recount();
     }
 
-    fn clear_span_range(&mut self, row: usize, start: usize, end: usize, style: ChildVtStyleId) {
+    pub(super) fn clear_span_range(
+        &mut self,
+        row: usize,
+        start: usize,
+        end: usize,
+        style: ChildVtStyleId,
+    ) {
         if start >= end {
             return;
         }

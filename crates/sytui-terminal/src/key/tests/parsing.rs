@@ -9,6 +9,14 @@ fn parses_control_and_arrow_keys() {
 }
 
 #[test]
+fn parses_the_legacy_control_punctuation_keys() {
+    assert_eq!(parse_key(b"\x1c"), Ok(Key::Control('\\')));
+    assert_eq!(parse_key(b"\x1d"), Ok(Key::Control(']')));
+    assert_eq!(parse_key(b"\x1e"), Ok(Key::Control('^')));
+    assert_eq!(parse_key(b"\x1f"), Ok(Key::Control('_')));
+}
+
+#[test]
 fn maps_kitty_keypad_codepoints_exactly() {
     let expected = [
         "kp-0",

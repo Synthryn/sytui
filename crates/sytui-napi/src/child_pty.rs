@@ -42,10 +42,7 @@ pub struct NativeChildPtyStatus {
 }
 
 /// A resolved style of the child screen.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent SGR attribute"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an independent SGR attribute")]
 #[napi(object)]
 #[derive(Debug)]
 pub struct NativeChildStyle {
@@ -76,10 +73,7 @@ pub struct NativeChildRun {
 }
 
 /// The drawable child screen and the input modes the child asked for.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each flag is an independent terminal mode"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an independent terminal mode")]
 #[napi(object)]
 #[derive(Debug)]
 pub struct NativeChildScreen {
@@ -158,7 +152,8 @@ impl NativeChildPty {
     /// Starts `options.executable` on a new PTY.
     #[napi(constructor)]
     pub fn new(options: NativeChildPtyOptions) -> napi::Result<Self> {
-        let mut spawn = ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
+        let mut spawn =
+            ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
         spawn.command.args = options.args;
         spawn.command.cwd = options.cwd.map(Into::into);
         Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)? })
@@ -169,9 +164,11 @@ impl NativeChildPty {
     pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
         let progress = self.inner.poll().map_err(fail)?;
         let snapshot = self.inner.snapshot();
+        // A non-zero exit is reported as a failure by the owner; the host sees an exit and its code.
         let state = match snapshot.state {
-            ChildPtyState::Exited => "exited",
+            _ if snapshot.exit.is_some() => "exited",
             ChildPtyState::Failed => "failed",
+            ChildPtyState::Exited => "exited",
             ChildPtyState::Closed => "closed",
             _ => "running",
         };
@@ -183,7 +180,10 @@ impl NativeChildPty {
             changed: progress.output_bytes > 0,
             exit_code: snapshot.exit.and_then(|exit| exit.code),
             signal: snapshot.exit.and_then(|exit| exit.signal),
-            error: snapshot.error.map(|error| error.to_string()),
+            error: snapshot
+                .error
+                .filter(|_| snapshot.exit.is_none())
+                .map(|error| error.to_string()),
         })
     }
 
