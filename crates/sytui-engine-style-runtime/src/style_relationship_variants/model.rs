@@ -571,7 +571,7 @@ struct ReverseKey {
 #[derive(Clone, Debug)]
 pub struct StyleRelationshipIndex {
     limits: StyleRelationshipLimits,
-    nodes: BTreeMap<NodeId, IndexedNode>,
+    nodes: sytui_engine_core::ChunkedMap<IndexedNode>,
     reverse: BTreeMap<ReverseKey, BTreeSet<NodeId>>,
     source_keys: BTreeMap<NodeId, BTreeSet<ReverseKey>>,
     visit_stats: StyleRelationshipVisitStats,
@@ -603,7 +603,7 @@ impl StyleRelationshipIndex {
     fn with_limits_unchecked(limits: StyleRelationshipLimits) -> Self {
         Self {
             limits,
-            nodes: BTreeMap::new(),
+            nodes: sytui_engine_core::ChunkedMap::default(),
             reverse: BTreeMap::new(),
             source_keys: BTreeMap::new(),
             visit_stats: StyleRelationshipVisitStats::default(),

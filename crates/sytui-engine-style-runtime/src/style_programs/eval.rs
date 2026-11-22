@@ -110,7 +110,7 @@ pub struct ProgramEval {
     /// Whether node evidence matches the retained tree.
     pub evidence_synced: bool,
     /// Evidence last fed for each node.
-    pub fed: BTreeMap<NodeId, ConditionNodeEvidence>,
+    pub fed: sytui_engine_core::ChunkedMap<ConditionNodeEvidence>,
     /// Terminal environment the conditions evaluate against.
     pub environment: ProgramEnvironment,
     /// Environment and viewport last fed to the condition engine.
@@ -149,7 +149,7 @@ impl Default for ProgramEval {
             conditions: native_conditions(),
             topology_stale: true,
             evidence_synced: false,
-            fed: BTreeMap::new(),
+            fed: sytui_engine_core::ChunkedMap::default(),
             environment: ProgramEnvironment::default(),
             environment_fed: None,
             container_columns: BTreeMap::new(),

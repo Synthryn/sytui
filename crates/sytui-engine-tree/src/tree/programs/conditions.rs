@@ -58,7 +58,7 @@ impl EngineState {
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
     ) -> EngineResult<()> {
-        let mut next = BTreeMap::new();
+        let mut next = sytui_engine_core::ChunkedMap::default();
         for (id, (_, context)) in &self.style_state_evidence {
             let node = NodeId::new(*id).map_err(|_| {
                 EngineError::invalid_input("style state evidence node ID is invalid")
@@ -116,7 +116,7 @@ impl EngineState {
             dirty.extend(invalidation.dirty);
         }
         let removed: Vec<NodeId> =
-            self.program_eval.fed.keys().filter(|node| !next.contains_key(node)).copied().collect();
+            self.program_eval.fed.iter().map(|(node, _)| *node).filter(|node| !next.contains_key(node)).collect();
         for node in removed {
             if let Some(handle) = self.nodes.get(&node).map(|n| n.handle) {
                 let relation = RelationshipNode::new(handle.node(), handle.generation());

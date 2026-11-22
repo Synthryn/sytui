@@ -76,7 +76,7 @@ pub(super) struct Environment {
 #[derive(Clone, Debug, Default)]
 pub struct StyleConditionEngine {
     index: StyleRelationshipIndex,
-    nodes: BTreeMap<NodeId, NodeRecord>,
+    nodes: sytui_engine_core::ChunkedMap<NodeRecord>,
     environment: Environment,
     generation: u64,
     frame: u64,
