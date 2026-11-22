@@ -376,8 +376,9 @@ fn a_distant_window_equals_the_same_lines_of_a_full_parse() {
 
 #[test]
 fn an_exhausted_parse_budget_is_incomplete_and_repeated_calls_converge() {
-    let code = big_rust(900);
-    let exact = tokens(&window("rust", &code, 800, usize::MAX));
+    // A unique first line: cached checkpoints survive for any source sharing a prefix, so a
+    // source other tests highlight in parallel could already be warm.
+    let code = format!("// convergence fixture\n{}", big_rust(900));
     let mut calls = 0;
     let converged = loop {
         let part = window("rust", &code, 800, 200);
@@ -390,6 +391,7 @@ fn an_exhausted_parse_budget_is_incomplete_and_repeated_calls_converge() {
         assert!(calls < 20, "did not converge");
     };
     assert!(calls > 1, "the first call should not reach line 800 on a 200 line budget");
+    let exact = tokens(&window("rust", &code, 800, usize::MAX));
     assert_eq!(tokens(&converged), exact);
 }
 

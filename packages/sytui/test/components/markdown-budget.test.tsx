@@ -50,7 +50,26 @@ function answer(lines: number): string {
 }
 
 const percentile = (values: readonly number[], p: number): number =>
-  [...values].sort((a, b) => a - b)[Math.floor(values.length * p)] ?? 0;
+  values.toSorted((a, b) => a - b)[Math.floor(values.length * p)] ?? 0;
+
+/** Render the blocks not built yet, the way the component reuses closed blocks. */
+function renderNew(
+  blocks: readonly Parameters<typeof renderBlock>[0][],
+  made: WeakSet<object>,
+  options: Parameters<typeof renderBlock>[2],
+): void {
+  blocks.forEach((block, index) => {
+    if (made.has(block)) return;
+    made.add(block);
+    renderBlock(block, index, options);
+  });
+}
+
+/** Every fourth append opens a paragraph; the rest extend the last one. */
+const chunk = (append: number): string => (append % 4 === 0 ? "\n\nNew paragraph" : " more words");
+
+/** The latest block count reported, or one window's worth before the first report. */
+const lastCount = (counts: readonly number[]): number => counts.at(-1) ?? 12;
 
 describe("streaming a 5,000-line answer", () => {
   afterEach(unmountAll);
@@ -77,11 +96,7 @@ describe("streaming a 5,000-line answer", () => {
     const costs: number[] = [];
     for (let end = 40; end <= doc.length; end += 40) {
       const started = performance.now();
-      stream.update(doc.slice(0, end), true).blocks.forEach((block, index) => {
-        if (made.has(block)) return;
-        made.add(block);
-        renderBlock(block, index, options);
-      });
+      renderNew(stream.update(doc.slice(0, end), true).blocks, made, options);
       costs.push(performance.now() - started);
     }
     expect(doc.split("\n").length).toBeGreaterThanOrEqual(5000);
@@ -106,14 +121,14 @@ describe("streaming a 5,000-line answer", () => {
     const mounted = await mount(view(source, 0), { columns: 100, rows: 40 });
     const frames: number[] = [];
     for (let append = 0; append < 20; append += 1) {
-      source += append % 4 === 0 ? "\n\nNew paragraph" : " more words";
+      source += chunk(append);
       const started = performance.now();
-      await mounted.rerender(view(source, Math.max(0, (counts.at(-1) ?? 12) - 12)));
+      await mounted.rerender(view(source, Math.max(0, lastCount(counts) - 12)));
       frames.push(performance.now() - started);
     }
     expect(counts.at(-1)).toBeGreaterThan(1400);
     // The count arrives after the frame it describes, so one more render brings the new tail into view.
-    await mounted.rerender(view(source, (counts.at(-1) ?? 12) - 12));
+    await mounted.rerender(view(source, lastCount(counts) - 12));
     expect(mounted.frame()).toContain("more words");
     // The whole answer takes ~750 ms a frame when mounted; the window takes a small fraction of that.
     expect(percentile(frames, 0.95)).toBeLessThan(150);

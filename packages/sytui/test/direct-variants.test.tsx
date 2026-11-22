@@ -512,7 +512,7 @@ describe("live restyle of a mounted screen", () => {
     await result.user.keyboard("{ArrowLeft}");
     await result.user.scroll(result.getByText("row00"), 3);
     expect(restyleHeld.text).toBe("ab");
-    expect(restyleHeld.scroll?.getScroll().offset.row).toBe(3);
+    expect(restyleHeld.scroll?.getScroll()?.offset.row).toBe(3);
     const app = observed.app();
     const focus = app.interaction.snapshot.focusedNodeId;
     const before = observed.snapshot();
@@ -523,7 +523,7 @@ describe("live restyle of a mounted screen", () => {
     expect(observed.cell("TAG").background).not.toEqual(tag);
     expect(after.cells).not.toEqual(before.cells);
     expect(after.cursor).toEqual(before.cursor);
-    expect(restyleHeld.scroll?.getScroll().offset.row).toBe(3);
+    expect(restyleHeld.scroll?.getScroll()?.offset.row).toBe(3);
     expect(result.frame()).toContain("row03");
     expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
     // The caret index survived: the next key lands between "a" and "b".

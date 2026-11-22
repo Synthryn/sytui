@@ -37,11 +37,15 @@ describe("Markdown", () => {
   it(
     "matches its doc module",
     async () => {
-      await checkDoc(
-        doc,
-        new URL("../../../../showcase/src/docs/markdown/markdown.doc.tsx", import.meta.url)
-          .pathname,
-      );
+      expect(
+        (
+          await checkDoc(
+            doc,
+            new URL("../../../../showcase/src/docs/markdown/markdown.doc.tsx", import.meta.url)
+              .pathname,
+          )
+        ).size,
+      ).toBeGreaterThan(0);
     },
     DOC_TIMEOUT,
   );
@@ -64,7 +68,7 @@ describe("Markdown", () => {
     ];
     const positions = order.map((word) => frame.indexOf(word));
     expect(positions.every((position) => position >= 0)).toBe(true);
-    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 
   it("gives the accessibility tree the roles of the document", async () => {
@@ -90,8 +94,8 @@ describe("Markdown", () => {
       SIZE,
     );
     const rows = view.frame().split("\n");
-    const header = rows.findIndex((row) => row.includes("Name") && row.includes("Kind"));
-    const body = rows.findIndex((row) => row.includes("Ada") && row.includes("Dev"));
+    const header = rows.findIndex((row) => /Name.*Kind/u.test(row));
+    const body = rows.findIndex((row) => /Ada.*Dev/u.test(row));
     expect(header).toBeGreaterThanOrEqual(0);
     expect(body).toBeGreaterThan(header);
     expect(rows[header]?.indexOf("Kind")).toBe(rows[body]?.indexOf("Dev"));

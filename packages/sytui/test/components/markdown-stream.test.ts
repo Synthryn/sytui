@@ -25,6 +25,15 @@ function counting(): { provider: MarkupProvider; parsed: number[] } {
 const paragraph = (index: number): string =>
   `Paragraph ${String(index)} with **bold** and \`code\`.`;
 
+/** Nodes as JSON without their source offsets, which differ between a stream and one parse. */
+function strip(nodes: readonly unknown[]): string {
+  return JSON.stringify(nodes, withoutOffsets);
+}
+
+function withoutOffsets(key: string, value: unknown): unknown {
+  return key === "start" || key === "end" ? undefined : value;
+}
+
 describe("MarkdownStream", () => {
   it("parses only the trailing open block when text is appended", () => {
     const { provider, parsed } = counting();
@@ -91,10 +100,6 @@ describe("MarkdownStream", () => {
       "end",
     ].join("\n");
     const stream = new MarkdownStream(real);
-    const strip = (nodes: readonly unknown[]): string =>
-      JSON.stringify(nodes, (key, value: unknown) =>
-        key === "start" || key === "end" ? undefined : value,
-      );
     for (let end = 1; end <= source.length; end += 7) {
       const streamed = stream.update(source.slice(0, end), true).blocks;
       expect(strip(streamed), `at ${String(end)}`).toBe(

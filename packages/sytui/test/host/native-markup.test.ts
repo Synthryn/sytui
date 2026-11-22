@@ -115,19 +115,25 @@ describe("native markup shim", () => {
   });
 });
 
+function requireNativeMarkup(): NonNullable<ReturnType<typeof loadNativeMarkup>> {
+  const provider = loadNativeMarkup();
+  if (provider === undefined) throw new Error("the native artifact has no markup provider");
+  return provider;
+}
+
 describe("loaded native markup", () => {
   it("is the real engine: it parses and highlights", () => {
-    const provider = loadNativeMarkup();
-    const [heading] = provider?.parseMarkdown("# Hi") ?? [];
+    const provider = requireNativeMarkup();
+    const [heading] = provider.parseMarkdown("# Hi");
     expect(heading).toMatchObject({ kind: "heading", level: 1, start: 0 });
-    const result = provider?.highlight({
+    const result = provider.highlight({
       language: "rust",
       code: "fn main() {}",
       firstLine: 0,
       lineLimit: 4,
       parseBudget: 100,
     });
-    expect(result?.language).toBe("Rust");
-    expect(result?.lines[0]?.[0]).toEqual({ text: "fn", class: "keyword" });
+    expect(result.language).toBe("Rust");
+    expect(result.lines[0]?.[0]).toEqual({ text: "fn", class: "keyword" });
   });
 });

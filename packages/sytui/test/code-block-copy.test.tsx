@@ -5,6 +5,22 @@ import { TextSelectionController } from "../src/controllers/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
+interface SpanAt {
+  readonly row: number;
+  readonly column: number;
+  readonly text: string;
+}
+
+/** The text of `spans`, joined per row in row order. */
+function textByRow(spans: readonly SpanAt[]): string[] {
+  const rows = new Map<number, string>();
+  for (const span of spans) rows.set(span.row, `${rows.get(span.row) ?? ""}${span.text}`);
+  return [...rows.values()];
+}
+
+/** Columns 1 and 2: the line number and the gap after it. */
+const inGutter = (span: SpanAt): boolean => span.column >= 1 && span.column <= 2;
+
 async function selectable(element: ReactElement) {
   const selection = new TextSelectionController({ active: true });
   const app = createHostedApp({
@@ -27,12 +43,10 @@ describe("copying code and Markdown", () => {
     );
     const copyable = spans.filter((span) => span.selectable);
     // The text of the selectable spans, row by row, is the code and nothing else.
-    const rows = new Map<number, string>();
-    for (const span of copyable) rows.set(span.row, `${rows.get(span.row) ?? ""}${span.text}`);
-    expect([...rows.values()].map((row) => row.trim())).toEqual(["const a = 1;", "const b = 2;"]);
+    expect(textByRow(copyable).map((row) => row.trim())).toEqual(["const a = 1;", "const b = 2;"]);
     // The gutter is drawn but is not selectable.
     // Column 0 is the block's padding, 1 the number and 2 the gap; the code starts at column 3.
-    const gutter = spans.filter((span) => span.column >= 1 && span.column <= 2);
+    const gutter = spans.filter(inGutter);
     expect(gutter.map((span) => span.text).join("")).toContain("1");
     expect(gutter.every((span) => span.selectable === false)).toBe(true);
   });
