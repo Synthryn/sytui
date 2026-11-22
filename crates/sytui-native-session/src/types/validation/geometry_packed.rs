@@ -7,7 +7,7 @@ use crate::error::{BindingError, BindingResult};
 
 use super::super::{
     NativeGeometryHitRegion, NativeGeometryPacked, NativeGeometryPlacement, NativeGeometryRect,
-    NativeGeometryTarget, NativeInteractionGeometry,
+    NativeGeometryTarget, NativeId, NativeInteractionGeometry, NativePointerEvents,
 };
 
 const PLACEMENT_WORDS: usize = 43;
@@ -31,17 +31,14 @@ impl NativeInteractionGeometry {
         }
         let Some((placements, removed_placements)) =
             keyed_delta(&baseline.placements, &self.placements, |placement| {
-                placement.native_node.parse::<u64>().ok()
+                Some(placement.native_node.get())
             })
         else {
             return Ok(None);
         };
         let Some((hit_regions, removed_hit_regions)) =
             keyed_delta(&baseline.hit_regions, &self.hit_regions, |region| {
-                Some((
-                    region.target.native_node.parse::<u64>().ok()?,
-                    region.owner.native_node.parse::<u64>().ok()?,
-                ))
+                Some((region.target.native_node.get(), region.owner.native_node.get()))
             })
         else {
             return Ok(None);
@@ -95,11 +92,11 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> 
             | flag(6, placement.modal_scope.is_some())
             | flag(7, anchor.is_some()),
     );
-    push_id(words, Some(&placement.node))?;
-    push_id(words, Some(&placement.generation))?;
-    push_id(words, placement.owner.as_deref())?;
-    push_id(words, Some(&placement.native_node))?;
-    push_id(words, placement.native_owner.as_deref())?;
+    push_id(words, Some(placement.node));
+    push_id(words, Some(placement.generation));
+    push_id(words, placement.owner);
+    push_id(words, Some(placement.native_node));
+    push_id(words, placement.native_owner);
     push_rect(words, Some(&placement.rect));
     push_rect(words, Some(&placement.content_rect));
     push_rect(words, placement.clipped_rect.as_ref());
@@ -111,8 +108,8 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> 
         signed_word(placement.z_index),
         placement.source_order,
     ]);
-    push_target(words, placement.modal_scope.as_ref())?;
-    push_target(words, anchor.map(|anchor| &anchor.child))?;
+    push_target(words, placement.modal_scope.as_ref());
+    push_target(words, anchor.map(|anchor| &anchor.child));
     words.extend([
         anchor.map_or(0, |anchor| anchor.intra_child_row),
         anchor.map_or(0, |anchor| anchor.viewport_row),
@@ -126,11 +123,7 @@ fn pack_hit_region(
     masks: &mut Vec<u8>,
     region: &NativeGeometryHitRegion,
 ) -> BindingResult<()> {
-    let pointer_events_none = match region.pointer_events.as_str() {
-        "auto" => false,
-        "none" => true,
-        _ => return Err(BindingError::internal("native hit region pointer-events is invalid")),
-    };
+    let pointer_events_none = region.pointer_events == NativePointerEvents::None;
     let mask = region.rounded_mask.as_ref();
     words.push(
         flag(0, region.clip_rect.is_some())
@@ -142,16 +135,16 @@ fn pack_hit_region(
             | flag(6, region.disabled)
             | flag(7, mask.is_some()),
     );
-    push_target(words, Some(&region.target))?;
-    push_target(words, Some(&region.owner))?;
+    push_target(words, Some(&region.target));
+    push_target(words, Some(&region.owner));
     push_rect(words, Some(&region.rect));
     push_rect(words, region.clip_rect.as_ref());
     push_rect(words, region.owner_span.as_ref());
     words.extend([region.scroll_offset.columns, region.scroll_offset.rows, region.paint_order]);
-    push_target(words, region.modal_scope.as_ref())?;
+    push_target(words, region.modal_scope.as_ref());
     push_rect(words, mask.map(|mask| &mask.bounds));
     words.push(mask.map_or(0, |mask| mask.depth));
-    push_id(words, mask.map(|mask| mask.shape_generation.as_str()))?;
+    push_shape_generation(words, mask.map(|mask| mask.shape_generation.as_str()))?;
     let mask_bytes = mask.map_or(&[][..], |mask| mask.data.as_slice());
     words.push(
         u32::try_from(mask_bytes.len())
@@ -175,7 +168,12 @@ fn id_words(value: u64) -> [u32; 2] {
     [u32::from_le_bytes([b0, b1, b2, b3]), u32::from_le_bytes([b4, b5, b6, b7])]
 }
 
-fn push_id(words: &mut Vec<u32>, value: Option<&str>) -> BindingResult<()> {
+fn push_id(words: &mut Vec<u32>, value: Option<NativeId>) {
+    words.extend(id_words(value.map_or(0, NativeId::get)));
+}
+
+/// A mask's shape generation is the one geometry identity that stays decimal text.
+fn push_shape_generation(words: &mut Vec<u32>, value: Option<&str>) -> BindingResult<()> {
     let value = value.map_or(Ok(0), str::parse::<u64>).map_err(|cause| {
         BindingError::internal("native geometry identity is not an unsigned 64-bit integer")
             .with_source(&cause)
@@ -184,10 +182,10 @@ fn push_id(words: &mut Vec<u32>, value: Option<&str>) -> BindingResult<()> {
     Ok(())
 }
 
-fn push_target(words: &mut Vec<u32>, target: Option<&NativeGeometryTarget>) -> BindingResult<()> {
-    push_id(words, target.map(|target| target.node.as_str()))?;
-    push_id(words, target.map(|target| target.generation.as_str()))?;
-    push_id(words, target.map(|target| target.native_node.as_str()))
+fn push_target(words: &mut Vec<u32>, target: Option<&NativeGeometryTarget>) {
+    push_id(words, target.map(|target| target.node));
+    push_id(words, target.map(|target| target.generation));
+    push_id(words, target.map(|target| target.native_node));
 }
 
 fn push_rect(words: &mut Vec<u32>, rect: Option<&NativeGeometryRect>) {
@@ -280,9 +278,9 @@ mod tests {
 
     fn target(native: u64) -> NativeGeometryTarget {
         NativeGeometryTarget {
-            node: (native + 1000).to_string(),
-            generation: String::from("3"),
-            native_node: native.to_string(),
+            node: NativeId(native + 1000),
+            generation: NativeId(3),
+            native_node: NativeId(native),
         }
     }
 
@@ -292,10 +290,10 @@ mod tests {
 
     fn placement(native: u64, row: i32) -> NativeGeometryPlacement {
         NativeGeometryPlacement {
-            node: (native + 1000).to_string(),
-            generation: String::from("3"),
+            node: NativeId(native + 1000),
+            generation: NativeId(3),
             owner: None,
-            native_node: native.to_string(),
+            native_node: NativeId(native),
             native_owner: None,
             rect: rect(1, row),
             content_rect: rect(2, row),
@@ -324,7 +322,7 @@ mod tests {
             paint_order: 0,
             backdrop: false,
             modal_scope: None,
-            pointer_events: String::from("auto"),
+            pointer_events: NativePointerEvents::Auto,
             disabled: false,
             rounded_mask: None,
         }
@@ -354,9 +352,9 @@ mod tests {
     #[test]
     fn a_placement_record_holds_every_field_at_its_documented_word() {
         let full = NativeGeometryPlacement {
-            node: u64::MAX.to_string(),
-            owner: Some(String::from("5")),
-            native_owner: Some(String::from("6")),
+            node: NativeId(u64::MAX),
+            owner: Some(NativeId(5)),
+            native_owner: Some(NativeId(6)),
             rect: rect(-4, -2),
             clipped_rect: Some(rect(0, -1)),
             scroll_extent: NativeGeometrySize { width: 11, height: 12 },
@@ -409,7 +407,7 @@ mod tests {
             paint_order: 12,
             backdrop: true,
             modal_scope: Some(target(8)),
-            pointer_events: String::from("none"),
+            pointer_events: NativePointerEvents::None,
             disabled: true,
             rounded_mask: Some(NativeGeometryMask {
                 bounds: rect(3, 4),
@@ -467,15 +465,17 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_key_or_an_unpackable_field_is_not_a_delta() {
+    fn a_repeated_key_or_an_unpackable_mask_is_not_a_delta() {
         let baseline = geometry(vec![placement(1, 0)], Vec::new());
         let repeated = geometry(vec![placement(1, 0), placement(1, 0)], Vec::new());
         assert_eq!(repeated.packed_delta_from(&baseline).expect("packed delta"), None);
-        let mut unknown = hit_region(1, 1);
-        unknown.pointer_events = String::from("all");
-        geometry(Vec::new(), vec![unknown]).packed_snapshot().unwrap_err();
-        let mut unnumbered = placement(1, 0);
-        unnumbered.generation = String::from("x");
-        geometry(vec![unnumbered], Vec::new()).packed_snapshot().unwrap_err();
+        let mut unnumbered = hit_region(1, 1);
+        unnumbered.rounded_mask = Some(NativeGeometryMask {
+            bounds: rect(0, 0),
+            depth: 1,
+            shape_generation: String::from("x"),
+            data: Vec::new(),
+        });
+        geometry(Vec::new(), vec![unnumbered]).packed_snapshot().unwrap_err();
     }
 }

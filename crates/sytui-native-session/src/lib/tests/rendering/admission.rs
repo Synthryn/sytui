@@ -118,7 +118,7 @@ fn admission_ack_does_not_execute_engine_before_drain() {
         .find(|placement| placement.node == "1")
         .expect("native root geometry");
     assert_eq!(root.generation, "1");
-    assert_eq!(root.owner, Some(String::from("18446744073709551615")));
+    assert_eq!(root.owner, Some(crate::NativeId(18446744073709551615)));
     assert_eq!(root.rect.column, 0);
     assert_eq!(root.rect.row, 0);
     assert_eq!(root.rect.width, 0);
@@ -207,7 +207,7 @@ fn draining_a_commit_assembles_one_bounded_frame_for_the_terminal_writer() {
         .find(|placement| placement.node == "2")
         .expect("native child geometry");
     assert_eq!(child.generation, "1");
-    assert_eq!(child.owner, Some(String::from("1")));
+    assert_eq!(child.owner, Some(crate::NativeId(1)));
     assert!(child.visible);
     assert_eq!(child.source_order, 2);
     assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(2));

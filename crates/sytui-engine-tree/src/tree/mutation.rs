@@ -174,6 +174,7 @@ impl EngineState {
 
         let mut pending_dirty = BTreeMap::new();
         let mut style_parameter_changed = false;
+        let mut invariants_untouched = true;
         let mut commit = None;
         for (index, operation) in operations.iter().enumerate() {
             if matches!(operation, Mutation::Commit { .. }) {
@@ -200,6 +201,7 @@ impl EngineState {
                     | Mutation::Delete { .. }
                     | Mutation::InsertBefore { .. }
             );
+            invariants_untouched &= leaves_invariants_untouched(operation);
             self.style_context_changed |= structural;
             self.program_eval.topology_stale |= structural;
             let targets = self.operation_targets(operation);
@@ -238,6 +240,9 @@ impl EngineState {
         self.refresh_after_batch(pending_dirty, budget, style_parameter_changed)?;
         self.finish_style_capture(transaction);
         self.last_transaction = Some(transaction);
+        if invariants_untouched {
+            return Ok(());
+        }
         self.validate_invariants()
     }
 
@@ -387,6 +392,25 @@ impl EngineState {
             self.intrinsic_measurements.invalidate_identity(current_id.get());
             current = parent;
         }
+    }
+}
+
+/// Whether `operation` cannot break what `validate_invariants` checks: tree shape, cell-fallback
+/// markers, overlay flags and media residency. A batch of only these skips the whole-tree scan.
+fn leaves_invariants_untouched(operation: &Mutation) -> bool {
+    match operation {
+        Mutation::SetText { .. }
+        | Mutation::InsertText { .. }
+        | Mutation::DeleteText { .. }
+        | Mutation::CallbackToken { .. } => true,
+        Mutation::SetProperty { name, value, .. } => {
+            !matches!(value, PropertyValue::Bytes(_))
+                && !matches!(name.as_str(), crate::rich_media::CELL_FALLBACK | "overlay")
+        }
+        Mutation::RemoveProperty { name, .. } => {
+            !matches!(name.as_str(), crate::rich_media::CELL_FALLBACK | "overlay")
+        }
+        _ => false,
     }
 }
 

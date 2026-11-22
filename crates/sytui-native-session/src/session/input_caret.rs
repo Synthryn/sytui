@@ -155,10 +155,15 @@ fn input_caret_point_is_visible_content(
     column: u32,
     row: u32,
 ) -> bool {
+    let (Some(native_node), Some(node), Some(generation)) =
+        (canonical_id(native_node), canonical_id(&target.node), canonical_id(&target.generation))
+    else {
+        return false;
+    };
     let Some(placement) = applied.applied.geometry.placements.iter().find(|placement| {
-        placement.native_node == native_node
-            && placement.node == target.node
-            && placement.generation == target.generation
+        placement.native_node.get() == native_node
+            && placement.node.get() == node
+            && placement.generation.get() == generation
     }) else {
         return false;
     };
@@ -169,6 +174,12 @@ fn input_caret_point_is_visible_content(
     // These same-commit rectangles already include ancestor scroll translation.
     native_geometry_rect_contains_cell(&placement.content_rect, column, row)
         && native_geometry_rect_contains_cell(clipped_rect, column, row)
+}
+
+/// The identity `text` spells in the one form native code writes: decimal digits, no sign or
+/// padding. Anything else names no placement.
+fn canonical_id(text: &str) -> Option<u64> {
+    text.parse::<u64>().ok().filter(|id| id.to_string() == text)
 }
 
 fn validate_input_caret_receipt(

@@ -4,7 +4,7 @@
 use napi_derive::napi;
 
 /// A bounded integer rectangle emitted by the native layout solver.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryRect {
     /// Zero-based left column.
@@ -17,8 +17,79 @@ pub struct NativeGeometryRect {
     pub height: u32,
 }
 
+/// A node or generation identity. The host reads it as decimal text; native code compares and
+/// copies it as the integer it is, so a geometry entry owns no heap memory.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NativeId(pub u64);
+
+impl NativeId {
+    /// The integer value.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl From<u64> for NativeId {
+    fn from(value: u64) -> Self {
+        Self(value)
+    }
+}
+
+/// Tests spell identities as the decimal text the host reads.
+#[cfg(test)]
+mod text_equality {
+    use super::NativeId;
+
+    impl PartialEq<str> for NativeId {
+        fn eq(&self, other: &str) -> bool {
+            self.0.to_string() == other
+        }
+    }
+
+    impl PartialEq<&str> for NativeId {
+        fn eq(&self, other: &&str) -> bool {
+            self.0.to_string() == *other
+        }
+    }
+
+    impl PartialEq<String> for NativeId {
+        fn eq(&self, other: &String) -> bool {
+            self.0.to_string() == *other
+        }
+    }
+}
+
+impl std::fmt::Display for NativeId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+/// The `pointer-events` value a hit region resolved to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "napi", napi(string_enum = "lowercase"))]
+pub enum NativePointerEvents {
+    /// The region takes pointer input.
+    #[default]
+    Auto,
+    /// The region passes pointer input through.
+    None,
+}
+
+impl NativePointerEvents {
+    /// The CSS keyword.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::None => "none",
+        }
+    }
+}
+
 /// Scrollable extent and effective offset for one native placement.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometrySize {
     /// Width in columns.
@@ -28,7 +99,7 @@ pub struct NativeGeometrySize {
 }
 
 /// Native cell offset applied while laying out descendants.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryScroll {
     /// Columns scrolled.
@@ -38,15 +109,15 @@ pub struct NativeGeometryScroll {
 }
 
 /// Generation-checked native identity retained by an applied geometry map.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryTarget {
-    /// Public node identifier, as decimal text.
-    pub node: String,
-    /// Node generation, as decimal text.
-    pub generation: String,
-    /// Native node identifier, as decimal text.
-    pub native_node: String,
+    /// Public node identifier.
+    pub node: NativeId,
+    /// Node generation.
+    pub generation: NativeId,
+    /// Native node identifier.
+    pub native_node: NativeId,
 }
 
 /// Commit identity and viewport that produced one native geometry snapshot.
@@ -68,7 +139,7 @@ pub struct NativeGeometryWitness {
 }
 
 /// Generation-bound direct child and row offsets for one visible scroll anchor.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryVisibleChildAnchor {
     /// Direct child that anchors the scroll position.
@@ -80,19 +151,19 @@ pub struct NativeGeometryVisibleChildAnchor {
 }
 
 /// One retained placement with its generation and bounded cell geometry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryPlacement {
-    /// Public node identifier, as decimal text.
-    pub node: String,
-    /// Node generation, as decimal text.
-    pub generation: String,
+    /// Public node identifier.
+    pub node: NativeId,
+    /// Node generation.
+    pub generation: NativeId,
     /// Public owner identifier, when the node has an owner.
-    pub owner: Option<String>,
-    /// Native node identifier, as decimal text.
-    pub native_node: String,
+    pub owner: Option<NativeId>,
+    /// Native node identifier.
+    pub native_node: NativeId,
     /// Native owner identifier, when the node has an owner.
-    pub native_owner: Option<String>,
+    pub native_owner: Option<NativeId>,
     /// Border box.
     pub rect: NativeGeometryRect,
     /// Content box.
@@ -144,7 +215,7 @@ pub struct NativeGeometryHitRegion {
     /// Generation-bound modal scope for this hit target, when present.
     pub modal_scope: Option<NativeGeometryTarget>,
     /// Resolved `pointer-events` value.
-    pub pointer_events: String,
+    pub pointer_events: NativePointerEvents,
     /// Whether the target is disabled.
     pub disabled: bool,
     /// Rounded-corner mask, when the region is not rectangular.

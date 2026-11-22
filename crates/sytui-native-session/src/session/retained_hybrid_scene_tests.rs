@@ -481,14 +481,14 @@ fn assert_hybrid_scene_initial_frame(session: &NativeSession) -> Vec<u64> {
         .iter()
         .find(|placement| placement.native_node == "91")
         .expect("modal placement");
-    assert_eq!(initial_modal.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("1"));
+    assert_eq!(initial_modal.modal_scope.as_ref().map(|scope| scope.node.get()), Some(1));
     let initial_backdrop = initial_applied
         .geometry
         .hit_regions
         .iter()
         .find(|region| region.backdrop)
         .expect("modal backdrop hit region");
-    assert_eq!(initial_backdrop.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("1"));
+    assert_eq!(initial_backdrop.modal_scope.as_ref().map(|scope| scope.node.get()), Some(1));
     assert_eq!(
         (
             initial_backdrop.rect.column,

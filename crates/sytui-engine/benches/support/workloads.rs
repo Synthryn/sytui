@@ -264,8 +264,9 @@ impl Transcript {
     }
 }
 
-/// Long document: a followed scroll view of `lines` one-row text lines in ten-line blocks;
-/// the last line streams. Mimics a Markdown render that is fully mounted.
+/// Long Markdown-shaped document: a followed scroll view of `lines` one-row paragraphs, each a
+/// row of five runs (two of them styled spans) the way the Markdown component mounts them;
+/// the last paragraph streams.
 #[derive(Clone, Debug)]
 pub(crate) struct Document {
     ids: Ids,
@@ -274,8 +275,6 @@ pub(crate) struct Document {
     stream_text: String,
     ticks: usize,
 }
-
-const DOCUMENT_BLOCK_LINES: usize = 10;
 
 impl Document {
     pub(crate) fn build(columns: u16, rows: u16, lines: usize) -> (Self, Vec<MutationBatch>) {
@@ -298,17 +297,18 @@ impl Document {
         let mut last_block = scroll;
         let mut stream_node = scroll;
         for line in 0..lines {
-            if line % DOCUMENT_BLOCK_LINES == 0 {
-                last_block = view(&mut ops, &mut ids, scroll);
-                ops.push(word(last_block, "direction", "column"));
-            }
-            stream_node = label(
-                &mut ops,
-                &mut ids,
-                last_block,
-                &format!("Line {line}: {}", PARAGRAPH[line % 2]),
-                &[],
-            );
+            last_block = view(&mut ops, &mut ids, scroll);
+            ops.push(word(last_block, "direction", "row"));
+            label(&mut ops, &mut ids, last_block, &format!("Line {line}: the "), &[]);
+            let strong = view(&mut ops, &mut ids, last_block);
+            label(&mut ops, &mut ids, strong, "retained", &[("emphasis", "bold")]);
+            label(&mut ops, &mut ids, last_block, " engine re-solves ", &[]);
+            let code = view(&mut ops, &mut ids, last_block);
+            ops.push(word(code, "background", "bright-black"));
+            ops.push(int(code, "padding-left", 1));
+            ops.push(int(code, "padding-right", 1));
+            label(&mut ops, &mut ids, code, "only", &[("foreground", "white")]);
+            stream_node = label(&mut ops, &mut ids, last_block, " what changed.", &[]);
         }
         ops.push(Mutation::SetProperty {
             handle: scroll,

@@ -2,7 +2,7 @@ use super::*;
 use sytui_native_session::{
     NativeAnsiSpan, NativeFrameCell, NativeGeometryHitRegion, NativeGeometryPlacement,
     NativeGeometryScroll, NativeGeometrySize, NativeGeometryVisibleChildAnchor,
-    NativeGeometryWitness,
+    NativeGeometryWitness, NativePointerEvents,
 };
 use sytui_protocol::{
     BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -358,19 +358,19 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
 
 fn witness_target(node: &str) -> NativeGeometryTarget {
     NativeGeometryTarget {
-        node: node.to_owned(),
-        generation: String::from("1"),
-        native_node: node.to_owned(),
+        node: NativeId(node.parse().expect("a numeric fixture node")),
+        generation: NativeId(1),
+        native_node: NativeId(node.parse().expect("a numeric fixture node")),
     }
 }
 
 fn witness_placement() -> NativeGeometryPlacement {
     let rect = NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 };
     NativeGeometryPlacement {
-        node: String::from("1"),
-        generation: String::from("1"),
+        node: NativeId(1),
+        generation: NativeId(1),
         owner: None,
-        native_node: String::from("1"),
+        native_node: NativeId(1),
         native_owner: None,
         rect: rect.clone(),
         content_rect: rect,
@@ -390,9 +390,9 @@ fn witness_placement() -> NativeGeometryPlacement {
 fn witness_visible_child_anchor() -> NativeGeometryVisibleChildAnchor {
     NativeGeometryVisibleChildAnchor {
         child: NativeGeometryTarget {
-            node: String::from("42"),
-            generation: String::from("5"),
-            native_node: String::from("9"),
+            node: NativeId(42),
+            generation: NativeId(5),
+            native_node: NativeId(9),
         },
         intra_child_row: 3,
         viewport_row: 7,
@@ -435,9 +435,9 @@ fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
     let mut placement = witness_placement();
     placement.visible_child_anchor = Some(NativeGeometryVisibleChildAnchor {
         child: NativeGeometryTarget {
-            node: String::from("42"),
-            generation: String::from("5"),
-            native_node: String::from("9"),
+            node: NativeId(42),
+            generation: NativeId(5),
+            native_node: NativeId(9),
         },
         intra_child_row: 3,
         viewport_row: 7,
@@ -469,7 +469,7 @@ fn witness_hit_region() -> NativeGeometryHitRegion {
         paint_order: 0,
         backdrop: false,
         modal_scope: None,
-        pointer_events: String::from("auto"),
+        pointer_events: NativePointerEvents::Auto,
         disabled: false,
         rounded_mask: None,
     }
@@ -542,7 +542,7 @@ fn applied_fingerprint_includes_visible_child_anchor_presence() {
 fn applied_fingerprint_includes_visible_child_anchor_node() {
     let before = witness_visible_child_anchor();
     let mut after = before.clone();
-    after.child.node = String::from("43");
+    after.child.node = NativeId(43);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
 
@@ -550,7 +550,7 @@ fn applied_fingerprint_includes_visible_child_anchor_node() {
 fn applied_fingerprint_includes_visible_child_anchor_generation() {
     let before = witness_visible_child_anchor();
     let mut after = before.clone();
-    after.child.generation = String::from("6");
+    after.child.generation = NativeId(6);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
 
@@ -558,7 +558,7 @@ fn applied_fingerprint_includes_visible_child_anchor_generation() {
 fn applied_fingerprint_includes_visible_child_anchor_native_node() {
     let before = witness_visible_child_anchor();
     let mut after = before.clone();
-    after.child.native_node = String::from("10");
+    after.child.native_node = NativeId(10);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
 

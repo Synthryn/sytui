@@ -4,6 +4,8 @@ mod frame_inspection;
 #[cfg(feature = "napi")]
 mod frame_napi;
 mod geometry_model;
+mod id_map;
+pub(crate) use id_map::IdMap;
 #[cfg(feature = "napi")]
 mod geometry_napi;
 mod inspection;
@@ -30,7 +32,9 @@ pub use geometry_model::NativeGeometryWitness;
 pub use geometry_model::NativeHitTestCaptureRequest;
 pub use geometry_model::NativeHitTestMask;
 pub use geometry_model::NativeHitTestReleaseRequest;
+pub use geometry_model::NativeId;
 pub use geometry_model::NativeInteractionGeometry;
+pub use geometry_model::NativePointerEvents;
 pub use inspection::{
     NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
     NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,

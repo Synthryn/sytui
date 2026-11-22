@@ -97,6 +97,23 @@ impl Engine {
         budget.reserve(self.rich_style_clone_reservation()?)?;
         Ok(self.clone())
     }
+
+    /// [`Self::try_clone_rich`] for a clone that is about to be solved and committed in this
+    /// engine's place: the retained layout tree moves into the clone instead of being deep-copied
+    /// by the clone's first solve. This engine keeps its scene and loses its layout reuse state, so
+    /// the clone must replace it, or a failed commit leaves it to rebuild on its next solve.
+    ///
+    /// # Errors
+    /// Refuses quota exhaustion or unrepresentable ownership before allocation.
+    pub fn try_fork_rich_for_commit(
+        &mut self,
+        budget: &mut dyn RichStyleBudget,
+    ) -> EngineResult<Self> {
+        budget.reserve(self.rich_style_clone_reservation()?)?;
+        let fork = self.fork_for_commit();
+        self.clear_layout_cache();
+        Ok(fork)
+    }
 }
 
 impl EngineState {

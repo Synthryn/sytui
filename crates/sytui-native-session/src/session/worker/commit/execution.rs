@@ -95,16 +95,18 @@ impl<'a> CommitExecution<'a> {
     /// outcome was published.
     pub(super) fn render(
         reporter: CommitReporter<'a>,
-        runtime: &WorkerRuntime,
+        runtime: &mut WorkerRuntime,
         pending: PendingCommit,
         mut rich_budget: RichExecutionBudget,
         mut completion: Option<FramePhaseTrace>,
     ) -> Option<Self> {
-        let cloned = runtime
-            .pending_engine
-            .as_ref()
-            .unwrap_or(&runtime.engine)
-            .try_clone_rich(&mut rich_budget)
+        let base = match runtime.pending_engine.as_mut() {
+            Some(pending_engine) => pending_engine,
+            None => &mut runtime.engine,
+        };
+        // The candidate replaces its base on success, so it takes the base's layout tree.
+        let cloned = base
+            .try_fork_rich_for_commit(&mut rich_budget)
             .map_err(|error| {
                 BindingError::invalid_input(format!("native rich engine admission failed: {error}"))
             });

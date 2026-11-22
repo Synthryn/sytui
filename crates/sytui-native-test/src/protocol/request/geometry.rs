@@ -3,7 +3,7 @@
 use super::super::{
     MAX_MASK_BYTES, MAX_MASKS, Map, NativeCommitContext, NativeGeometryMask, NativeGeometryRect,
     NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
-    NativeHitTestReleaseRequest, NativeTargetBinding, RequestError, Value,
+    NativeHitTestReleaseRequest, NativeId, NativeTargetBinding, RequestError, Value,
 };
 use super::{
     bytes::decode_bytes,
@@ -101,9 +101,19 @@ pub(crate) fn parse_target(value: &Value) -> Result<NativeGeometryTarget, Reques
         }
     }
     Ok(NativeGeometryTarget {
-        node: required_string(object, "node")?,
-        generation: required_string(object, "generation")?,
-        native_node: required_string_alias(object, "nativeNode", "native_node")?,
+        node: geometry_id(&required_string(object, "node")?, "node")?,
+        generation: geometry_id(&required_string(object, "generation")?, "generation")?,
+        native_node: geometry_id(
+            &required_string_alias(object, "nativeNode", "native_node")?,
+            "nativeNode",
+        )?,
+    })
+}
+
+/// A geometry identity: the decimal text of an unsigned 64-bit integer.
+fn geometry_id(text: &str, name: &str) -> Result<NativeId, RequestError> {
+    text.parse::<u64>().map(NativeId).map_err(|_| {
+        RequestError::invalid(format!("{name} must be an unsigned 64-bit integer string"))
     })
 }
 

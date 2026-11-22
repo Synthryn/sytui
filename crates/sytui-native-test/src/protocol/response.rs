@@ -285,17 +285,17 @@ pub(crate) fn geometry_json(value: &sytui_native_session::NativeInteractionGeome
 }
 
 pub(crate) fn placement_json(value: &sytui_native_session::NativeGeometryPlacement) -> Value {
-    json!({ "node": value.node, "generation": value.generation, "owner": value.owner, "nativeNode": value.native_node, "nativeOwner": value.native_owner, "rect": rect_json(&value.rect), "contentRect": rect_json(&value.content_rect), "clippedRect": value.clipped_rect.as_ref().map(rect_json), "scrollExtent": { "width": value.scroll_extent.width, "height": value.scroll_extent.height }, "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "isOverlay": value.is_overlay, "zIndex": value.z_index, "sourceOrder": value.source_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "visibleChildAnchor": value.visible_child_anchor.as_ref().map(|anchor| json!({ "child": target_json(&anchor.child), "intraChildRow": anchor.intra_child_row, "viewportRow": anchor.viewport_row })) })
+    json!({ "node": value.node.to_string(), "generation": value.generation.to_string(), "owner": value.owner.map(|owner| owner.to_string()), "nativeNode": value.native_node.to_string(), "nativeOwner": value.native_owner.map(|owner| owner.to_string()), "rect": rect_json(&value.rect), "contentRect": rect_json(&value.content_rect), "clippedRect": value.clipped_rect.as_ref().map(rect_json), "scrollExtent": { "width": value.scroll_extent.width, "height": value.scroll_extent.height }, "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "isOverlay": value.is_overlay, "zIndex": value.z_index, "sourceOrder": value.source_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "visibleChildAnchor": value.visible_child_anchor.as_ref().map(|anchor| json!({ "child": target_json(&anchor.child), "intraChildRow": anchor.intra_child_row, "viewportRow": anchor.viewport_row })) })
 }
 
 pub(crate) fn hit_region_json(value: &sytui_native_session::NativeGeometryHitRegion) -> Value {
-    json!({ "target": target_json(&value.target), "owner": target_json(&value.owner), "rect": rect_json(&value.rect), "clipRect": value.clip_rect.as_ref().map(rect_json), "ownerSpan": value.owner_span.as_ref().map(rect_json), "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "paintOrder": value.paint_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "pointerEvents": value.pointer_events, "disabled": value.disabled, "roundedMask": value.rounded_mask.as_ref().map(mask_json) })
+    json!({ "target": target_json(&value.target), "owner": target_json(&value.owner), "rect": rect_json(&value.rect), "clipRect": value.clip_rect.as_ref().map(rect_json), "ownerSpan": value.owner_span.as_ref().map(rect_json), "scrollOffset": { "columns": value.scroll_offset.columns, "rows": value.scroll_offset.rows }, "visible": value.visible, "paintOrder": value.paint_order, "backdrop": value.backdrop, "modalScope": value.modal_scope.as_ref().map(target_json), "pointerEvents": value.pointer_events.as_str(), "disabled": value.disabled, "roundedMask": value.rounded_mask.as_ref().map(mask_json) })
 }
 pub(crate) fn mask_json(value: &NativeGeometryMask) -> Value {
     json!({ "bounds": rect_json(&value.bounds), "depth": value.depth, "shapeGeneration": value.shape_generation, "data": encode_base64(&value.data) })
 }
 pub(crate) fn target_json(value: &NativeGeometryTarget) -> Value {
-    json!({ "node": value.node, "generation": value.generation, "nativeNode": value.native_node })
+    json!({ "node": value.node.to_string(), "generation": value.generation.to_string(), "nativeNode": value.native_node.to_string() })
 }
 pub(crate) fn rect_json(value: &NativeGeometryRect) -> Value {
     json!({ "column": value.column, "row": value.row, "width": value.width, "height": value.height })

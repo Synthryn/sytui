@@ -58,9 +58,9 @@ pub(super) fn applied_geometry_binds_public_targets_to_native_handles() {
         .find(|placement| placement.node == "9001")
         .expect("public root geometry");
     assert_eq!(root.native_node, "1");
-    assert_eq!(root.native_owner, Some(String::from("18446744073709551615")));
+    assert_eq!(root.native_owner, Some(crate::NativeId(18446744073709551615)));
     assert_eq!(root.generation, "1");
-    assert_eq!(root.owner, Some(String::from("18446744073709551615")));
+    assert_eq!(root.owner, Some(crate::NativeId(18446744073709551615)));
     assert_eq!(applied.geometry.witness.transaction, "1");
     assert_eq!(applied.geometry.witness.session_generation, "9");
     assert_eq!(applied.geometry.witness.scene_revision, "4");
@@ -252,15 +252,15 @@ pub(super) fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
         .iter()
         .find(|placement| placement.node == "9001")
         .expect("retained modal placement");
-    assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
-    assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.native_node.as_str()), Some("1"));
+    assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.node.get()), Some(9001));
+    assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.native_node.get()), Some(1));
     let modal = applied
         .geometry
         .placements
         .iter()
         .find(|placement| placement.native_node == "100")
         .expect("modal placement");
-    assert_eq!(modal.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
+    assert_eq!(modal.modal_scope.as_ref().map(|scope| scope.node.get()), Some(9001));
     let backdrop = applied
         .geometry
         .hit_regions
@@ -268,8 +268,8 @@ pub(super) fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
         .find(|region| region.backdrop)
         .expect("modal backdrop hit region");
     assert_eq!(backdrop.target.node, "9002");
-    assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
-    assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.generation.as_str()), Some("1"));
+    assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.node.get()), Some(9001));
+    assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.generation.get()), Some(1));
     assert_eq!(session.feed_input_handle(b"\x1b[<0;2;1M").expect("modal pointer input"), 1);
     let input = drain_ready_input(&session, 1);
     assert_eq!(input.events[0].target.as_ref().expect("modal native target").node, "9001");
@@ -440,11 +440,11 @@ pub(super) fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
     )
     .expect("stale bindings do not fail the commit");
 
-    let nodes: Vec<&str> =
-        geometry.placements.iter().map(|placement| placement.node.as_str()).collect();
-    assert!(nodes.contains(&"9001"), "the live binding applies: {nodes:?}");
-    assert!(!nodes.contains(&"9002"), "an older generation binds nothing: {nodes:?}");
-    assert!(!nodes.contains(&"9077"), "a removed node binds nothing: {nodes:?}");
+    let nodes: Vec<u64> =
+        geometry.placements.iter().map(|placement| placement.node.get()).collect();
+    assert!(nodes.contains(&9001), "the live binding applies: {nodes:?}");
+    assert!(!nodes.contains(&9002), "an older generation binds nothing: {nodes:?}");
+    assert!(!nodes.contains(&9077), "a removed node binds nothing: {nodes:?}");
 }
 
 #[test]

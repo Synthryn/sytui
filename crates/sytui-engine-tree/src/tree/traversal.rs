@@ -107,15 +107,12 @@ impl EngineState {
         self.nodes
             .values()
             .filter(|node| {
-                if self.is_detached_node(node.handle.node()) {
-                    return false;
-                }
                 let revision = node
                     .dirty
                     .structural_revision()
                     .max(node.dirty.layout_revision())
                     .max(node.dirty.text_revision());
-                revision > self.layout_revision
+                revision > self.layout_revision && !self.is_detached_node(node.handle.node())
             })
             .map(|node| node.handle.node().get())
             .collect()

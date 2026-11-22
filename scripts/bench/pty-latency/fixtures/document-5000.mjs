@@ -1,40 +1,37 @@
-// A 5,000-line document mounted whole in a followed ScrollArea (a rendered Markdown answer): each
-// key appends a token to its last line, the streaming case where only the last block changes.
+// A 5,000-line Markdown answer mounted whole in a followed scroll view: each key appends a token
+// to the last paragraph, the streaming case where only the last block changes.
 import { createElement as h, useSyncExternalStore } from "react";
-import { ScrollArea, run } from "sytui";
+import { Markdown, run } from "sytui";
 
-const LINES = 5000;
-const BLOCK_LINES = 10;
+const LINES = Number(process.env.SYTUI_BENCH_LINES ?? 5000);
 let tokens = 0;
 const listeners = new Set();
 const subscribe = (listener) => (listeners.add(listener), () => listeners.delete(listener));
 
-function Tail() {
+const lines = Array.from(
+  { length: LINES },
+  (_, line) => `Line ${line}: the **retained** engine re-solves \`only\` what changed.`,
+);
+const settled = lines.join("\n\n");
+
+function Document() {
   const value = useSyncExternalStore(subscribe, () => tokens);
-  return h("text", null, `tail ${"token ".repeat(value)}`);
+  return h(Markdown, { source: `${settled}\n\ntail${" token".repeat(value)}`, streaming: true });
 }
 
-const blocks = Array.from({ length: LINES / BLOCK_LINES }, (_, block) =>
+run(
   h(
-    "view",
-    { key: block, direction: "column" },
-    ...Array.from({ length: BLOCK_LINES }, (_, line) =>
-      block === LINES / BLOCK_LINES - 1 && line === BLOCK_LINES - 1
-        ? h(Tail, { key: line })
-        : h(
-            "text",
-            { key: line },
-            `Line ${block * BLOCK_LINES + line}: the retained engine re-solves only what changed.`,
-          ),
-    ),
+    "div",
+    { className: "flex flex-col h-full w-full overflow-y-auto", followEnd: true, offsetRow: LINES * 2 },
+    h(Document),
   ),
-);
-run(h(ScrollArea, { followEnd: true, offsetRow: LINES }, ...blocks), {
-  interactionOptions: {
-    onKey: () => {
-      tokens += 1;
-      for (const listener of listeners) listener();
-      return true;
+  {
+    interactionOptions: {
+      onKey: () => {
+        tokens += 1;
+        for (const listener of listeners) listener();
+        return true;
+      },
     },
   },
-});
+);

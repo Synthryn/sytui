@@ -523,9 +523,9 @@ pub(crate) fn sync_retained_targets(server: &mut Server, applied: &NativeApplied
     server.retained_targets.clear();
     for placement in &applied.geometry.placements {
         server.retained_targets.insert(TargetKey {
-            node: placement.node.clone(),
-            generation: placement.generation.clone(),
-            native_node: placement.native_node.clone(),
+            node: placement.node.to_string(),
+            generation: placement.generation.to_string(),
+            native_node: placement.native_node.to_string(),
         });
     }
     for region in &applied.geometry.hit_regions {

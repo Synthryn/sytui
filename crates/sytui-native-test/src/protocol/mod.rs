@@ -17,9 +17,9 @@ use sytui_native_session::{
     BindingError, BindingErrorKind, CommitAck, NativeAppliedCommit, NativeAuthoritySnapshot,
     NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeGeometryMask, NativeGeometryRect,
     NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
-    NativeHitTestReleaseRequest, NativeInputAdmission, NativeInputEvent, NativeInputObservation,
-    NativeOutputChunkData, NativeReadyPublicationClock, NativeSession, NativeTargetBinding,
-    NativeTerminalObservation, NativeWorkerCompletionReceipt,
+    NativeHitTestReleaseRequest, NativeId, NativeInputAdmission, NativeInputEvent,
+    NativeInputObservation, NativeOutputChunkData, NativeReadyPublicationClock, NativeSession,
+    NativeTargetBinding, NativeTerminalObservation, NativeWorkerCompletionReceipt,
 };
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, MAX_BATCH_BYTES, MAX_EVENT_BYTES};
 
@@ -291,9 +291,9 @@ pub(crate) struct TargetKey {
 impl TargetKey {
     fn from_target(target: &NativeGeometryTarget) -> Self {
         Self {
-            node: target.node.clone(),
-            generation: target.generation.clone(),
-            native_node: target.native_node.clone(),
+            node: target.node.to_string(),
+            generation: target.generation.to_string(),
+            native_node: target.native_node.to_string(),
         }
     }
 }

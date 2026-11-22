@@ -2,9 +2,9 @@
 
 use super::super::{
     BTreeMap, BTreeSet, BindingError, BindingResult, InputEvent, Key, LayoutOverlay,
-    NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
-    NativeInteractionGeometry, ProtocolSemanticEvent, StyleCacheNodeIdentity,
-    StyleLocalVariantContext, TargetBinding, TerminalInputEvent, VecDeque,
+    NativeGeometryHitRegion, NativeGeometryPlacement, NativeInteractionGeometry,
+    ProtocolSemanticEvent, StyleCacheNodeIdentity, StyleLocalVariantContext, TargetBinding,
+    TerminalInputEvent, VecDeque,
 };
 use super::{CommitContext, PendingCommit, PendingInput, PendingWork};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
@@ -206,44 +206,11 @@ pub(crate) fn pending_commit_resident_bytes_for(
     Ok(total)
 }
 
-pub(crate) fn native_geometry_target_resident_bytes(
-    target: &NativeGeometryTarget,
-) -> BindingResult<usize> {
-    let mut total = 0;
-    add_string_capacity(&mut total, &target.node)?;
-    add_string_capacity(&mut total, &target.generation)?;
-    add_string_capacity(&mut total, &target.native_node)?;
-    Ok(total)
-}
-
-pub(crate) fn native_geometry_placement_resident_bytes(
-    placement: &NativeGeometryPlacement,
-) -> BindingResult<usize> {
-    let mut total = 0;
-    add_string_capacity(&mut total, &placement.node)?;
-    add_string_capacity(&mut total, &placement.generation)?;
-    add_optional_string_capacity(&mut total, placement.owner.as_ref())?;
-    add_string_capacity(&mut total, &placement.native_node)?;
-    add_optional_string_capacity(&mut total, placement.native_owner.as_ref())?;
-    if let Some(modal_scope) = placement.modal_scope.as_ref() {
-        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
-    }
-    if let Some(anchor) = placement.visible_child_anchor.as_ref() {
-        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&anchor.child)?)?;
-    }
-    Ok(total)
-}
-
+/// Heap bytes a hit region owns beyond its inline size: only a rounded mask holds any.
 pub(crate) fn native_geometry_hit_region_resident_bytes(
     region: &NativeGeometryHitRegion,
 ) -> BindingResult<usize> {
     let mut total = 0;
-    add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&region.target)?)?;
-    add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&region.owner)?)?;
-    if let Some(modal_scope) = region.modal_scope.as_ref() {
-        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
-    }
-    add_resident_bytes(&mut total, region.pointer_events.capacity())?;
     if let Some(mask) = region.rounded_mask.as_ref() {
         add_resident_bytes(&mut total, mask.data.capacity())?;
         add_string_capacity(&mut total, &mask.shape_generation)?;
@@ -265,9 +232,6 @@ pub(crate) fn native_interaction_geometry_resident_bytes(
         add_string_capacity(&mut total, condition)?;
     }
     add_capacity::<NativeGeometryPlacement>(&mut total, geometry.placements.capacity())?;
-    for placement in &geometry.placements {
-        add_resident_bytes(&mut total, native_geometry_placement_resident_bytes(placement)?)?;
-    }
     add_capacity::<NativeGeometryHitRegion>(&mut total, geometry.hit_regions.capacity())?;
     for region in &geometry.hit_regions {
         add_resident_bytes(&mut total, native_geometry_hit_region_resident_bytes(region)?)?;

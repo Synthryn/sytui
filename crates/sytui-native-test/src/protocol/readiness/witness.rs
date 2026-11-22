@@ -71,9 +71,9 @@ pub(crate) fn fingerprint_optional_rect(hasher: &mut Sha256, value: Option<&Nati
 }
 
 pub(crate) fn fingerprint_target(hasher: &mut Sha256, value: &NativeGeometryTarget) {
-    fingerprint_string(hasher, &value.node);
-    fingerprint_string(hasher, &value.generation);
-    fingerprint_string(hasher, &value.native_node);
+    fingerprint_string(hasher, &value.node.to_string());
+    fingerprint_string(hasher, &value.generation.to_string());
+    fingerprint_string(hasher, &value.native_node.to_string());
 }
 
 pub(crate) fn fingerprint_optional_target(
@@ -123,11 +123,17 @@ pub(crate) fn fingerprint_geometry(
     }
     fingerprint_len(hasher, value.placements.len());
     for placement in &value.placements {
-        fingerprint_string(hasher, &placement.node);
-        fingerprint_string(hasher, &placement.generation);
-        fingerprint_optional_string(hasher, placement.owner.as_ref());
-        fingerprint_string(hasher, &placement.native_node);
-        fingerprint_optional_string(hasher, placement.native_owner.as_ref());
+        fingerprint_string(hasher, &placement.node.to_string());
+        fingerprint_string(hasher, &placement.generation.to_string());
+        fingerprint_optional_string(
+            hasher,
+            placement.owner.map(|owner| owner.to_string()).as_ref(),
+        );
+        fingerprint_string(hasher, &placement.native_node.to_string());
+        fingerprint_optional_string(
+            hasher,
+            placement.native_owner.map(|owner| owner.to_string()).as_ref(),
+        );
         fingerprint_rect(hasher, &placement.rect);
         fingerprint_rect(hasher, &placement.content_rect);
         fingerprint_optional_rect(hasher, placement.clipped_rect.as_ref());
@@ -163,7 +169,7 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_u32(hasher, region.paint_order);
         fingerprint_bool(hasher, region.backdrop);
         fingerprint_optional_target(hasher, region.modal_scope.as_ref());
-        fingerprint_string(hasher, &region.pointer_events);
+        fingerprint_string(hasher, region.pointer_events.as_str());
         fingerprint_bool(hasher, region.disabled);
         fingerprint_optional_mask(hasher, region.rounded_mask.as_ref());
     }

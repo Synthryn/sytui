@@ -21,7 +21,7 @@
  * Measures the app + PTY boundary only, not a terminal emulator's parse/render time.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -448,6 +448,8 @@ export async function measure({
   let frame = null;
   if (profileDir !== null) {
     try {
+      // `SYTUI_BENCH_KEEP_PROFILE=path` keeps the per-frame records for stage-by-stage reading.
+      if (process.env.SYTUI_BENCH_KEEP_PROFILE) copyFileSync(profileFile, process.env.SYTUI_BENCH_KEEP_PROFILE);
       frame = round(summarize(inputFrameTotals(readFileSync(profileFile, "utf8"))));
     } catch {
       frame = null;

@@ -6,6 +6,7 @@ use super::super::{
     NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
     SessionId, VisualLayer, property_bool, property_text,
 };
+use crate::types::IdMap;
 use sytui_protocol::PropertyValue;
 
 pub(in crate::session) fn native_hit_regions(
@@ -13,20 +14,34 @@ pub(in crate::session) fn native_hit_regions(
     geometry: &NativeInteractionGeometry,
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
-    let regions = geometry
-        .hit_regions
-        .iter()
-        .map(|region| native_hit_region(engine, region, bind_modal_scopes))
-        .collect::<BindingResult<Vec<_>>>()?;
-    apply_hit_slop(engine, regions)
+    let mut actionable = ActionableMemo::default();
+    let mut slops = Vec::new();
+    let mut regions = Vec::with_capacity(geometry.hit_regions.len());
+    for (index, region) in geometry.hit_regions.iter().enumerate() {
+        let (hit, slop_pixels) =
+            native_hit_region(engine, region, bind_modal_scopes, &mut actionable)?;
+        if let Some(pixels) = slop_pixels {
+            slops.push((index, pixels));
+        }
+        regions.push(hit);
+    }
+    apply_hit_slop(engine, regions, &slops)
 }
 
 /// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
 const REFERENCE_CELL: (u32, u32) = (8, 16);
 
 /// Grows every region whose node has a `hitSlop` property (a minimum hit size in pixels) to the
-/// whole cells covering it, clipped to the parent region's visible rectangle.
-fn apply_hit_slop(engine: &Engine, mut regions: Vec<HitRegion>) -> BindingResult<Vec<HitRegion>> {
+/// whole cells covering it, clipped to the parent region's visible rectangle. `slops` lists the
+/// `(region index, pixels)` of those regions, found while the regions were built.
+fn apply_hit_slop(
+    engine: &Engine,
+    mut regions: Vec<HitRegion>,
+    slops: &[(usize, u32)],
+) -> BindingResult<Vec<HitRegion>> {
+    if slops.is_empty() {
+        return Ok(regions);
+    }
     let (cell_width, cell_height) =
         engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
     let first_by_node = regions.iter().enumerate().fold(
@@ -38,19 +53,12 @@ fn apply_hit_slop(engine: &Engine, mut regions: Vec<HitRegion>) -> BindingResult
     );
     let slop_error =
         |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
-    let mut slops = Vec::with_capacity(regions.len());
-    for region in &regions {
+    let mut areas = Vec::with_capacity(slops.len());
+    for (index, pixels) in slops {
+        let region = &regions[*index];
         let node = engine.node_ref(region.target).map_err(|error| {
             BindingError::invalid_input(format!("native hit target style failed: {error}"))
         })?;
-        let pixels = match node.properties().get("hitSlop") {
-            Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
-            _ => None,
-        };
-        let Some(pixels) = pixels.filter(|pixels| *pixels > 0) else {
-            slops.push(None);
-            continue;
-        };
         let parent = node
             .parent()
             .and_then(|parent| first_by_node.get(&parent.node().get()))
@@ -59,24 +67,27 @@ fn apply_hit_slop(engine: &Engine, mut regions: Vec<HitRegion>) -> BindingResult
             Some(parent) => parent.visible_bounds().map_err(slop_error)?,
             None => region.rect,
         };
-        slops.push(Some(
+        areas.push((
+            *index,
             region
                 .hit_slop_area(pixels.div_ceil(cell_width), pixels.div_ceil(cell_height), bounds)
                 .map_err(slop_error)?,
         ));
     }
-    for (region, slop) in regions.iter_mut().zip(slops) {
-        region.slop = slop;
+    for (index, area) in areas {
+        regions[index].slop = Some(area);
     }
     Ok(regions)
 }
 
+/// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(in crate::session) fn native_hit_region(
+fn native_hit_region(
     engine: &Engine,
     region: &NativeGeometryHitRegion,
     bind_modal_scope: bool,
-) -> BindingResult<HitRegion> {
+    actionable: &mut ActionableMemo,
+) -> BindingResult<(HitRegion, Option<u32>)> {
     let target = native_geometry_handle(&region.target, "native hit target")?;
     let owner = native_geometry_handle(&region.owner, "native hit owner")?;
     let mut hit = HitRegion::new(target, owner, native_interaction_rect(&region.rect));
@@ -96,6 +107,11 @@ pub(in crate::session) fn native_hit_region(
     let node = engine.node_ref(target).map_err(|error| {
         BindingError::invalid_input(format!("native hit target style failed: {error}"))
     })?;
+    let slop_pixels = match node.properties().get("hitSlop") {
+        Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
+        _ => None,
+    }
+    .filter(|pixels| *pixels > 0);
     hit.pointer_events =
         match property_text(node.styles(), &["pointerEvents", "pointer-events"]).as_deref() {
             None | Some("auto") => PointerEvents::Auto,
@@ -109,7 +125,7 @@ pub(in crate::session) fn native_hit_region(
     hit.disabled =
         property_bool(node.styles(), "disabled") || property_bool(node.properties(), "disabled");
     hit.modal_backdrop = region.backdrop;
-    hit.actionable = within_actionable(engine, target, owner);
+    hit.actionable = actionable.within(engine, target, owner);
     hit.modal_scope = bind_modal_scope
         .then_some(region.modal_scope.as_ref())
         .flatten()
@@ -149,23 +165,46 @@ pub(in crate::session) fn native_hit_region(
                 })?,
         );
     }
-    Ok(hit)
+    Ok((hit, slop_pixels))
 }
 
-/// An element is actionable when it, its semantic owner, or an ancestor owns a
-/// callback; decorative nodes only paint and pass the pointer through.
-fn within_actionable(engine: &Engine, target: HostHandle, owner: HostHandle) -> bool {
-    [target, owner].into_iter().any(|start| {
+/// Whether a node, or an ancestor, owns a callback, remembered per node so the regions of one
+/// subtree share one walk up the tree.
+#[derive(Default)]
+struct ActionableMemo {
+    by_node: IdMap<(u64, u64), bool>,
+}
+
+impl ActionableMemo {
+    /// An element is actionable when it, its semantic owner, or an ancestor owns a
+    /// callback; decorative nodes only paint and pass the pointer through.
+    fn within(&mut self, engine: &Engine, target: HostHandle, owner: HostHandle) -> bool {
+        [target, owner].into_iter().any(|start| self.chain(engine, start))
+    }
+
+    fn chain(&mut self, engine: &Engine, start: HostHandle) -> bool {
+        let key = |handle: HostHandle| (handle.node().get(), handle.generation().get());
+        let mut walked = Vec::new();
         let mut current = Some(start);
+        let mut found = false;
         while let Some(handle) = current {
-            let Ok(node) = engine.node_ref(handle) else { return false };
+            if let Some(known) = self.by_node.get(&key(handle)) {
+                found = *known;
+                break;
+            }
+            walked.push(key(handle));
+            let Ok(node) = engine.node_ref(handle) else { break };
             if node.callback_token().is_some() {
-                return true;
+                found = true;
+                break;
             }
             current = node.parent();
         }
-        false
-    })
+        for node in walked {
+            self.by_node.insert(node, found);
+        }
+        found
+    }
 }
 
 pub(in crate::session) fn topmost_modal_scope(
@@ -180,27 +219,17 @@ pub(in crate::session) fn topmost_modal_scope(
             placement
                 .modal_scope
                 .as_ref()
-                .map(|scope| (placement.z_index, placement.source_order, scope.clone()))
+                .map(|scope| (placement.z_index, placement.source_order, scope))
         })
         .max_by_key(|(z_index, source_order, _)| (*z_index, *source_order));
     let Some((_, _, scope)) = scope else { return Ok(None) };
     let session = engine
         .session()
         .ok_or_else(|| BindingError::invalid_state("native modal scope has no session"))?;
-    let node = scope.native_node.parse::<u64>().map_err(|cause| {
-        BindingError::invalid_input("native modal scope node is not an unsigned 64-bit integer")
-            .with_source(&cause)
-    })?;
-    let node = NodeId::new(node).map_err(|cause| {
+    let node = NodeId::new(scope.native_node.get()).map_err(|cause| {
         BindingError::invalid_input("native modal scope node is invalid").with_source(&cause)
     })?;
-    let generation = scope.generation.parse::<u64>().map_err(|cause| {
-        BindingError::invalid_input(
-            "native modal scope generation is not an unsigned 64-bit integer",
-        )
-        .with_source(&cause)
-    })?;
-    let generation = NodeGeneration::new(generation).map_err(|cause| {
+    let generation = NodeGeneration::new(scope.generation.get()).map_err(|cause| {
         BindingError::invalid_input("native modal scope generation is invalid").with_source(&cause)
     })?;
     Ok(Some(HostHandle::new(session, node, generation)))
@@ -210,25 +239,13 @@ pub(in crate::session) fn native_geometry_handle(
     target: &NativeGeometryTarget,
     label: &str,
 ) -> BindingResult<HostHandle> {
-    let node = target.native_node.parse::<u64>().map_err(|cause| {
-        ({
-            BindingError::internal(format!("{label} native node is not an unsigned 64-bit integer"))
-        })
-        .with_source(&cause)
-    })?;
-    let generation = target.generation.parse::<u64>().map_err(|cause| {
-        ({
-            BindingError::internal(format!("{label} generation is not an unsigned 64-bit integer"))
-        })
-        .with_source(&cause)
-    })?;
     let session = SessionId::new(1).map_err(|cause| {
         BindingError::internal("native hit session generation is invalid").with_source(&cause)
     })?;
-    let node = NodeId::new(node).map_err(|cause| {
+    let node = NodeId::new(target.native_node.get()).map_err(|cause| {
         BindingError::internal(format!("{label} native node is invalid")).with_source(&cause)
     })?;
-    let generation = NodeGeneration::new(generation).map_err(|cause| {
+    let generation = NodeGeneration::new(target.generation.get()).map_err(|cause| {
         BindingError::internal(format!("{label} generation is invalid")).with_source(&cause)
     })?;
     Ok(HostHandle::new(session, node, generation))

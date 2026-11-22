@@ -8,10 +8,11 @@ use sytui_engine::{
 
 use crate::error::{BindingError, BindingResult};
 
+use super::super::id_map::{IdMap, IdSet};
 use super::super::{
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect, NativeGeometryScroll,
     NativeGeometrySize, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
-    NativeGeometryWitness, NativeInteractionGeometry, TargetBinding,
+    NativeGeometryWitness, NativeId, NativeInteractionGeometry, NativePointerEvents, TargetBinding,
 };
 
 impl NativeInteractionGeometry {
@@ -69,11 +70,11 @@ impl NativeInteractionGeometry {
         if bindings.is_empty() {
             return Ok(self.clone());
         }
-        let placements_by_native = placements_by_native(&self.placements)?;
-        let by_native = live_target_bindings(bindings, &placements_by_native)?;
+        let index_by_native = placement_index_by_native(&self.placements);
+        let by_native = live_target_bindings(bindings, &self.placements, &index_by_native)?;
         let placements = bound_placements(&self.placements, &by_native)?;
         let hit_regions =
-            bound_hit_regions(&self.placements, paint_levels, &by_native, &placements_by_native);
+            bound_hit_regions(&self.placements, paint_levels, &by_native, &index_by_native);
         Ok(Self {
             geometry_hash: self.geometry_hash.clone(),
             witness: self.witness.clone(),
@@ -117,12 +118,17 @@ impl NativeInteractionGeometry {
     /// True when every placement and hit-region key is unique, so a host that
     /// received this snapshot in full can apply keyed deltas against it.
     pub(crate) fn is_delta_baseline(&self) -> bool {
-        let mut placements = std::collections::HashSet::with_capacity(self.placements.len());
+        let mut placements =
+            IdSet::with_capacity_and_hasher(self.placements.len(), Default::default());
         let mut hit_regions = std::collections::HashSet::with_capacity(self.hit_regions.len());
         self.packed.is_none()
-            && self.placements.iter().all(|placement| placements.insert(&placement.native_node))
+            && self
+                .placements
+                .iter()
+                .all(|placement| placements.insert(placement.native_node.get()))
             && self.hit_regions.iter().all(|region| {
-                hit_regions.insert((&region.target.native_node, &region.owner.native_node))
+                hit_regions
+                    .insert((region.target.native_node.get(), region.owner.native_node.get()))
             })
     }
 }
@@ -224,9 +230,9 @@ fn visible_scroll_anchors_by_owner(
         }
         let visible_anchor = NativeGeometryVisibleChildAnchor {
             child: NativeGeometryTarget {
-                node: child.id.to_string(),
-                generation: child.generation.to_string(),
-                native_node: child.id.to_string(),
+                node: NativeId(child.id),
+                generation: NativeId(child.generation),
+                native_node: NativeId(child.id),
             },
             intra_child_row: anchor.intra_child_row,
             viewport_row: anchor.viewport_row,
@@ -240,22 +246,13 @@ fn visible_scroll_anchors_by_owner(
     Ok(visible_anchors)
 }
 
-fn placements_by_native(
-    placements: &[NativeGeometryPlacement],
-) -> BindingResult<BTreeMap<u64, &NativeGeometryPlacement>> {
-    placements
-        .iter()
-        .map(|placement| {
-            placement
-                .native_node
-                .parse::<u64>()
-                .map(|native_node| (native_node, placement))
-                .map_err(|cause| {
-                    BindingError::internal("native geometry node is not an unsigned 64-bit integer")
-                        .with_source(&cause)
-                })
-        })
-        .collect::<BindingResult<BTreeMap<_, _>>>()
+/// The position of each placement by its native node; a repeated node keeps its last position.
+fn placement_index_by_native(placements: &[NativeGeometryPlacement]) -> IdMap<u64, usize> {
+    let mut index = IdMap::with_capacity_and_hasher(placements.len(), Default::default());
+    for (position, placement) in placements.iter().enumerate() {
+        index.insert(placement.native_node.get(), position);
+    }
+    index
 }
 
 /// The bindings whose node this geometry places, by native node.
@@ -265,22 +262,19 @@ fn placements_by_native(
 /// does. Such a binding has nothing to bind and is left out.
 fn live_target_bindings<'a>(
     bindings: &'a [TargetBinding],
-    placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
-) -> BindingResult<BTreeMap<u64, &'a TargetBinding>> {
-    let mut seen = BTreeSet::new();
-    let mut live = BTreeMap::new();
+    placements: &[NativeGeometryPlacement],
+    index_by_native: &IdMap<u64, usize>,
+) -> BindingResult<IdMap<u64, &'a TargetBinding>> {
+    let mut seen = IdSet::with_capacity_and_hasher(bindings.len(), Default::default());
+    let mut live = IdMap::with_capacity_and_hasher(bindings.len(), Default::default());
     for binding in bindings {
         if !seen.insert(binding.native_node) {
             return Err(BindingError::invalid_input(
                 "native target bindings contain duplicate native nodes",
             ));
         }
-        let Some(placement) = placements_by_native.get(&binding.native_node) else { continue };
-        let generation = placement.generation.parse::<u64>().map_err(|cause| {
-            BindingError::internal("native geometry generation is not an unsigned 64-bit integer")
-                .with_source(&cause)
-        })?;
-        if generation == binding.generation {
+        let Some(position) = index_by_native.get(&binding.native_node) else { continue };
+        if placements[*position].generation.get() == binding.generation {
             live.insert(binding.native_node, binding);
         }
     }
@@ -289,58 +283,39 @@ fn live_target_bindings<'a>(
 
 fn bound_placements(
     source: &[NativeGeometryPlacement],
-    by_native: &BTreeMap<u64, &TargetBinding>,
+    by_native: &IdMap<u64, &TargetBinding>,
 ) -> BindingResult<Vec<NativeGeometryPlacement>> {
-    let mut public_nodes = BTreeSet::new();
+    let mut public_nodes = IdSet::with_capacity_and_hasher(source.len(), Default::default());
     source
         .iter()
         .map(|placement| {
-            let native_node = placement.native_node.parse::<u64>().map_err(|cause| {
-                BindingError::internal("native geometry node is not an unsigned 64-bit integer")
-                    .with_source(&cause)
-            })?;
-            let binding = by_native.get(&native_node).copied();
-            let public_node = binding
-                .map_or_else(|| placement.node.clone(), |binding| binding.public_node.to_string());
-            if !public_nodes.insert(public_node.clone()) {
+            let public_node = by_native
+                .get(&placement.native_node.get())
+                .map_or(placement.node, |binding| NativeId(binding.public_node));
+            if !public_nodes.insert(public_node.get()) {
                 return Err(BindingError::invalid_input(
                     "native target bindings produce duplicate public nodes",
                 ));
             }
-            let owner = placement.owner.as_ref().map(|owner| {
-                let native_owner =
-                    placement.native_owner.as_deref().unwrap_or(owner).parse::<u64>().ok();
-                native_owner
-                    .and_then(|native_owner| by_native.get(&native_owner).copied())
-                    .map_or_else(|| owner.clone(), |binding| binding.public_node.to_string())
+            let owner = placement.owner.map(|owner| {
+                let native_owner = placement.native_owner.unwrap_or(owner);
+                by_native
+                    .get(&native_owner.get())
+                    .map_or(owner, |binding| NativeId(binding.public_node))
             });
             Ok(NativeGeometryPlacement {
                 node: public_node,
-                generation: placement.generation.clone(),
                 owner,
-                native_node: placement.native_node.clone(),
-                native_owner: placement.native_owner.clone(),
-                rect: placement.rect.clone(),
-                content_rect: placement.content_rect.clone(),
-                clipped_rect: placement.clipped_rect.clone(),
-                scroll_extent: placement.scroll_extent.clone(),
-                scroll_offset: placement.scroll_offset.clone(),
-                visible: placement.visible,
-                is_overlay: placement.is_overlay,
-                z_index: placement.z_index,
-                source_order: placement.source_order,
-                backdrop: placement.backdrop,
                 modal_scope: placement
                     .modal_scope
-                    .as_ref()
                     .map(|scope| bound_geometry_target(scope, by_native)),
-                visible_child_anchor: placement.visible_child_anchor.as_ref().map(|anchor| {
+                visible_child_anchor: placement.visible_child_anchor.map(|anchor| {
                     NativeGeometryVisibleChildAnchor {
-                        child: bound_geometry_target(&anchor.child, by_native),
-                        intra_child_row: anchor.intra_child_row,
-                        viewport_row: anchor.viewport_row,
+                        child: bound_geometry_target(anchor.child, by_native),
+                        ..anchor
                     }
                 }),
+                ..*placement
             })
         })
         .collect()
@@ -349,19 +324,15 @@ fn bound_placements(
 fn bound_hit_regions(
     placements: &[NativeGeometryPlacement],
     paint_levels: &[i32],
-    by_native: &BTreeMap<u64, &TargetBinding>,
-    placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
+    by_native: &IdMap<u64, &TargetBinding>,
+    index_by_native: &IdMap<u64, usize>,
 ) -> Vec<NativeGeometryHitRegion> {
-    let mut paint_order = placements.iter().enumerate().collect::<Vec<_>>();
-    let modal_group_order: BTreeMap<String, u32> = placements
+    let modal_group_order: IdMap<u64, u32> = placements
         .iter()
         .filter_map(|placement| {
-            placement
-                .modal_scope
-                .as_ref()
-                .map(|scope| (scope.native_node.clone(), placement.source_order))
+            placement.modal_scope.map(|scope| (scope.native_node.get(), placement.source_order))
         })
-        .fold(BTreeMap::new(), |mut groups, (scope, source_order)| {
+        .fold(IdMap::default(), |mut groups, (scope, source_order)| {
             groups
                 .entry(scope)
                 .and_modify(|current| *current = (*current).min(source_order))
@@ -372,11 +343,12 @@ fn bound_hit_regions(
     // the source order is the order the painter stacks the boxes in.
     // shortcut: a stacking context's own text ranks with its box, under its negative
     // z-index children; upgrade when a region can rank its text apart from its box.
-    paint_order.sort_by_key(|(index, placement)| {
+    let mut paint_sequence = (0..placements.len()).collect::<Vec<_>>();
+    paint_sequence.sort_by_key(|index| {
+        let placement = &placements[*index];
         let group = placement
             .modal_scope
-            .as_ref()
-            .and_then(|scope| modal_group_order.get(&scope.native_node).copied())
+            .and_then(|scope| modal_group_order.get(&scope.native_node.get()).copied())
             .unwrap_or(placement.source_order);
         (
             placement.z_index,
@@ -386,68 +358,58 @@ fn bound_hit_regions(
             placement.source_order,
         )
     });
-    let paint_order = paint_order
-        .into_iter()
-        .enumerate()
-        .filter_map(|(index, (_, placement))| {
-            u32::try_from(index).ok().map(|order| (placement.native_node.clone(), order))
-        })
-        .collect::<BTreeMap<_, _>>();
+    // A repeated native node ranks at its last position, as the lookup by node always did.
+    let mut paint_order = vec![0_u32; placements.len()];
+    let mut order_by_native = IdMap::with_capacity_and_hasher(placements.len(), Default::default());
+    for (order, index) in paint_sequence.into_iter().enumerate() {
+        if let Ok(order) = u32::try_from(order) {
+            order_by_native.insert(placements[index].native_node.get(), order);
+        }
+    }
+    for (slot, placement) in paint_order.iter_mut().zip(placements) {
+        *slot = order_by_native.get(&placement.native_node.get()).copied().unwrap_or(0);
+    }
     placements
         .iter()
-        .filter_map(|placement| {
-            let native_node = placement.native_node.parse::<u64>().ok()?;
-            let target_native = if placement.is_overlay {
-                placement.native_owner.as_deref()?.parse::<u64>().ok()?
-            } else {
-                native_node
-            };
-            let target_placement = placements_by_native.get(&target_native).copied()?;
-            let target_binding = by_native.get(&target_native).copied()?;
-            let owner_native = placement
-                .native_owner
-                .as_deref()
-                .unwrap_or(placement.native_node.as_str())
-                .parse::<u64>()
-                .ok()?;
-            let owner_placement = placements_by_native.get(&owner_native).copied();
-            let owner_binding = by_native.get(&owner_native).copied();
+        .zip(paint_order)
+        .filter_map(|(placement, paint_order)| {
+            let target_native =
+                if placement.is_overlay { placement.native_owner? } else { placement.native_node };
+            let target_placement = placements.get(*index_by_native.get(&target_native.get())?)?;
+            let target_binding = by_native.get(&target_native.get()).copied()?;
+            let owner_native = placement.native_owner.unwrap_or(placement.native_node);
+            let owner_placement =
+                index_by_native.get(&owner_native.get()).and_then(|index| placements.get(*index));
+            let owner_binding = by_native.get(&owner_native.get()).copied();
             let target = NativeGeometryTarget {
-                node: target_binding.public_node.to_string(),
-                generation: target_placement.generation.clone(),
-                native_node: target_native.to_string(),
+                node: NativeId(target_binding.public_node),
+                generation: target_placement.generation,
+                native_node: target_native,
             };
-            let owner = owner_binding.map_or_else(
-                || target.clone(),
-                |owner_binding| NativeGeometryTarget {
-                    node: owner_binding.public_node.to_string(),
-                    generation: owner_placement.map_or_else(
-                        || placement.generation.clone(),
-                        |owner| owner.generation.clone(),
-                    ),
-                    native_node: owner_native.to_string(),
-                },
-            );
+            let owner = owner_binding.map_or(target, |owner_binding| NativeGeometryTarget {
+                node: NativeId(owner_binding.public_node),
+                generation: owner_placement.map_or(placement.generation, |owner| owner.generation),
+                native_node: owner_native,
+            });
             Some(NativeGeometryHitRegion {
                 target,
                 owner,
-                rect: placement.rect.clone(),
-                clip_rect: placement.clipped_rect.clone(),
-                owner_span: owner_placement.and_then(|owner| owner.clipped_rect.clone()),
+                rect: placement.rect,
+                clip_rect: placement.clipped_rect,
+                owner_span: owner_placement.and_then(|owner| owner.clipped_rect),
                 // Layout placements already contain every ancestor scroll
                 // translation. Reapplying this placement's own offset at the
                 // hit-test boundary would move the region twice (and would
                 // also move a scroll container's own hit box).
                 scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
                 visible: placement.visible,
-                paint_order: paint_order.get(&placement.native_node).copied().unwrap_or(0),
+                paint_order,
                 backdrop: placement.backdrop,
                 modal_scope: placement
                     .modal_scope
-                    .as_ref()
-                    .or(target_placement.modal_scope.as_ref())
+                    .or(target_placement.modal_scope)
                     .map(|scope| bound_geometry_target(scope, by_native)),
-                pointer_events: String::from("auto"),
+                pointer_events: NativePointerEvents::Auto,
                 disabled: false,
                 rounded_mask: None,
             })
@@ -463,16 +425,20 @@ fn native_geometry_placement(
     placements: &[LayoutPlacement],
     visible_child_anchor: Option<NativeGeometryVisibleChildAnchor>,
 ) -> BindingResult<NativeGeometryPlacement> {
-    let modal_scope = modal_scopes
-        .get(&placement.id)
-        .map(|scope_id| modal_scope_target(*scope_id, placements))
-        .transpose()?;
+    let modal_scope = if modal_scopes.is_empty() {
+        None
+    } else {
+        modal_scopes
+            .get(&placement.id)
+            .map(|scope_id| modal_scope_target(*scope_id, placements))
+            .transpose()?
+    };
     Ok(NativeGeometryPlacement {
-        node: placement.id.to_string(),
-        generation: placement.generation.to_string(),
-        owner: placement.owner_id.map(|owner| owner.to_string()),
-        native_node: placement.id.to_string(),
-        native_owner: placement.owner_id.map(|owner| owner.to_string()),
+        node: NativeId(placement.id),
+        generation: NativeId(placement.generation),
+        owner: placement.owner_id.map(NativeId),
+        native_node: NativeId(placement.id),
+        native_owner: placement.owner_id.map(NativeId),
         rect: native_geometry_rect(placement.rect),
         content_rect: native_geometry_rect(placement.content_rect),
         clipped_rect: placement.clipped_rect.map(native_geometry_rect),
@@ -490,7 +456,7 @@ fn native_geometry_placement(
         source_order: u32::try_from(placement.source_order).map_err(|_| {
             BindingError::internal("native layout source order exceeds Node-API range")
         })?,
-        backdrop: backdrop_ids.contains(&placement.id),
+        backdrop: !backdrop_ids.is_empty() && backdrop_ids.contains(&placement.id),
         modal_scope,
         visible_child_anchor,
     })
@@ -500,6 +466,15 @@ fn derive_modal_scopes(
     placements: &[LayoutPlacement],
     backdrop_ids: &BTreeSet<u64>,
 ) -> BindingResult<BTreeMap<u64, u64>> {
+    // Without a backdrop or a modal-layer overlay no placement has a modal scope, and the
+    // identity index below is the one pass over every placement that would prove it.
+    if backdrop_ids.is_empty()
+        && !placements.iter().any(|placement| {
+            placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
+        })
+    {
+        return Ok(BTreeMap::new());
+    }
     let by_id =
         placements.iter().map(|placement| (placement.id, placement)).collect::<BTreeMap<_, _>>();
     let mut modal_roots = BTreeSet::new();
@@ -586,26 +561,21 @@ fn modal_scope_target(
             ))
         })?;
     Ok(NativeGeometryTarget {
-        node: scope.id.to_string(),
-        generation: scope.generation.to_string(),
-        native_node: scope.id.to_string(),
+        node: NativeId(scope.id),
+        generation: NativeId(scope.generation),
+        native_node: NativeId(scope.id),
     })
 }
 
 fn bound_geometry_target(
-    target: &NativeGeometryTarget,
-    by_native: &BTreeMap<u64, &TargetBinding>,
+    target: NativeGeometryTarget,
+    by_native: &IdMap<u64, &TargetBinding>,
 ) -> NativeGeometryTarget {
-    let public_node = target
-        .native_node
-        .parse::<u64>()
-        .ok()
-        .and_then(|native_node| by_native.get(&native_node).copied())
-        .map_or_else(|| target.node.clone(), |binding| binding.public_node.to_string());
     NativeGeometryTarget {
-        node: public_node,
-        generation: target.generation.clone(),
-        native_node: target.native_node.clone(),
+        node: by_native
+            .get(&target.native_node.get())
+            .map_or(target.node, |binding| NativeId(binding.public_node)),
+        ..target
     }
 }
 
