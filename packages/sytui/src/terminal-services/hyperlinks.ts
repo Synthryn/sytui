@@ -43,19 +43,16 @@ export function hyperlinksEnabled(
 }
 
 /**
- * The terminal environment with OSC 8 declared, which is what lets the engine write links: the
- * route-scoped capability evidence the host seeds as `osc-8`. Unchanged when links are off or the
- * caller declared `osc8` itself; an unscoped capability declaration stays as given, since evidence
- * only applies to the route it names.
+ * The terminal environment with OSC 8 hyperlinks declared, which is what lets the engine write
+ * links. It sets `hyperlinks` rather than capability evidence, so nothing else about the terminal
+ * (cursor authority, the native route) changes. Unchanged when links are off or the caller already
+ * declared `osc8` or `hyperlinks` itself.
  */
 export function withHyperlinks(
   environment: SytuiTerminalEnvironment | undefined,
   enabled: boolean,
-  ambientRoute: NonNullable<SytuiTerminalEnvironment["route"]> | undefined,
 ): SytuiTerminalEnvironment | undefined {
-  const declared = environment?.capabilities;
-  if (!enabled || declared?.osc8 !== undefined) return environment;
-  if (declared !== undefined && declared.route === undefined) return environment;
-  const route = declared?.route ?? environment?.route ?? ambientRoute ?? "direct";
-  return { ...environment, capabilities: { ...declared, route, osc8: true } };
+  if (!enabled || environment?.capabilities?.osc8 !== undefined) return environment;
+  if (environment?.hyperlinks !== undefined) return environment;
+  return { ...environment, hyperlinks: true };
 }

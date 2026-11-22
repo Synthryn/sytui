@@ -23,7 +23,7 @@ async function linkOutput(
   const runtime = createNodeTerminalApp({
     ...factoryOptions(new FactoryInput(), new FactoryOutput()),
     environment: {
-      ...withHyperlinks(undefined, on, undefined),
+      ...withHyperlinks(undefined, on),
       inputIsTTY: true,
       noColor: false,
       outputIsTTY: true,

@@ -146,7 +146,7 @@ export function selectPlatformProfileFromAdapters(
           profile: encoderProfile(
             { kind: "ansi" },
             evidence.noColor === true,
-            osc8Evidence(evidence.capabilities, route),
+            evidence.hyperlinks || osc8Evidence(evidence.capabilities, route),
           ),
           rawMode: true,
           modes: applyMouseCapturePolicy(
@@ -176,7 +176,7 @@ export function selectPlatformProfileFromAdapters(
       profile: encoderProfile(
         { kind: "terminfo", name: evidence.term },
         evidence.noColor === true,
-        osc8Evidence(evidence.capabilities, profile.route),
+        evidence.hyperlinks || osc8Evidence(evidence.capabilities, profile.route),
       ),
       rawMode: true,
       modes: applyMouseCapturePolicy(
@@ -300,6 +300,7 @@ interface ProfileSelectionEvidence {
   readonly term: unknown;
   readonly route: unknown;
   readonly capabilities: PlatformModeCapabilities | undefined;
+  readonly hyperlinks: boolean;
   readonly mouseCapture: PlatformMouseCapturePolicy | undefined;
   readonly conptyBuild: unknown;
 }
@@ -320,6 +321,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     "route",
     "term",
     "capabilities",
+    "hyperlinks",
     "mouseCapture",
     "nativeObservation",
   ]);
@@ -350,7 +352,10 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     if (capabilities === null) return null;
     const mouseCapture = properties.get("mouseCapture");
     if (mouseCapture !== undefined && !isMouseCapturePolicy(mouseCapture)) return null;
+    const hyperlinks = properties.get("hyperlinks");
+    if (hyperlinks !== undefined && typeof hyperlinks !== "boolean") return null;
     return {
+      hyperlinks: hyperlinks === true,
       platform: properties.get("platform"),
       inputIsTTY: properties.get("inputIsTTY"),
       outputIsTTY: properties.get("outputIsTTY"),

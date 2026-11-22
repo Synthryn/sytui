@@ -19,7 +19,6 @@ import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on
 import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
 import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
-import { readAmbientRoute } from "./host/terminal-factory.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -75,7 +74,6 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
   const hyperlinks = withHyperlinks(
     options.advanced?.environment,
     hyperlinksEnabled(config.hyperlinks, detectEnvironment(), processEnvironment()),
-    readAmbientRoute(),
   );
   const environmentOption = hyperlinks === undefined ? {} : { environment: hyperlinks };
   return {

@@ -76,35 +76,18 @@ describe("hyperlinksEnabled", () => {
 });
 
 describe("withHyperlinks", () => {
-  it("declares OSC 8 on the direct route", () => {
-    expect(withHyperlinks(undefined, true, undefined)).toEqual({
-      capabilities: { route: "direct", osc8: true },
-    });
-  });
-
-  it("scopes the evidence to the route the host will pick", () => {
-    expect(withHyperlinks(undefined, true, "ssh")?.capabilities).toEqual({
-      route: "ssh",
-      osc8: true,
-    });
-    expect(withHyperlinks({ route: "tmux" }, true, "ssh")?.capabilities?.route).toBe("tmux");
-  });
-
-  it("adds to the caller's route-scoped evidence and leaves its own osc8 alone", () => {
+  it("declares hyperlinks without capability evidence, so cursor authority is untouched", () => {
+    expect(withHyperlinks(undefined, true)).toEqual({ hyperlinks: true });
     const own = { capabilities: { route: "direct", mouse: true } } as const;
-    expect(withHyperlinks(own, true, undefined)?.capabilities).toEqual({
-      route: "direct",
-      mouse: true,
-      osc8: true,
-    });
-    const off = { capabilities: { route: "direct", osc8: false } } as const;
-    expect(withHyperlinks(off, true, undefined)).toBe(off);
+    expect(withHyperlinks(own, true)).toEqual({ ...own, hyperlinks: true });
   });
 
-  it("changes nothing when links are off or the evidence is unscoped", () => {
-    expect(withHyperlinks(undefined, false, "ssh")).toBeUndefined();
-    const unscoped = { capabilities: { mouse: true } };
-    expect(withHyperlinks(unscoped, true, undefined)).toBe(unscoped);
+  it("leaves the caller's own declaration and the off setting alone", () => {
+    const off = { capabilities: { route: "direct", osc8: false } } as const;
+    expect(withHyperlinks(off, true)).toBe(off);
+    const declined = { hyperlinks: false };
+    expect(withHyperlinks(declined, true)).toBe(declined);
+    expect(withHyperlinks(undefined, false)).toBeUndefined();
   });
 });
 
@@ -135,14 +118,14 @@ describe("the host with declared hyperlink evidence", () => {
   });
 
   it("records osc-8 evidence and turns the encoder option on", () => {
-    const runtime = mount(withHyperlinks(undefined, true, undefined));
+    const runtime = mount(withHyperlinks(undefined, true));
     expect(runtime.capabilities.get("osc-8")).toMatchObject({ state: "observed" });
     expect(runtime.selection.profile).toMatchObject({ osc8: true });
     runtime.app.dispose();
   });
 
   it("records nothing, and the encoder option stays off, without it", () => {
-    const runtime = mount(withHyperlinks(undefined, false, undefined));
+    const runtime = mount(withHyperlinks(undefined, false));
     expect(runtime.capabilities.get("osc-8")).toMatchObject({ state: "unknown" });
     expect(runtime.selection.profile).not.toHaveProperty("osc8");
     runtime.app.dispose();

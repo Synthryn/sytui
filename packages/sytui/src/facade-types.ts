@@ -335,6 +335,12 @@ export interface SytuiTerminalEnvironment {
   }>;
   /** Optional environment-level physical mouse policy for host integrations. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;
+  /**
+   * The terminal opens OSC 8 hyperlinks. Unlike `capabilities`, this declares
+   * nothing else about the terminal; `run()` sets it from the `hyperlinks`
+   * setting.
+   */
+  readonly hyperlinks?: boolean;
   readonly noColor?: boolean;
   readonly outputIsTTY?: boolean;
   readonly platform?: string;

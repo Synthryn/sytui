@@ -170,6 +170,7 @@ function resolveNodeEnvironment<State, Root>(
     ...(hostEnvironment.capabilities === undefined
       ? {}
       : { capabilities: hostEnvironment.capabilities }),
+    ...(hostEnvironment.hyperlinks === true ? { hyperlinks: true } : {}),
     ...(hostEnvironment.nativeObservation === undefined
       ? {}
       : { nativeObservation: hostEnvironment.nativeObservation }),
@@ -177,6 +178,13 @@ function resolveNodeEnvironment<State, Root>(
     ...(hostEnvironment.term === undefined ? {} : { term: hostEnvironment.term }),
     ...(route === undefined ? {} : { route }),
   });
+}
+
+/** The `hyperlinks` declaration carried into the host environment; only `true` means anything. */
+function hyperlinkHint(
+  environment: Readonly<{ readonly hyperlinks?: unknown }> | undefined,
+): Readonly<{ hyperlinks?: true }> {
+  return environment?.hyperlinks === true ? { hyperlinks: true } : {};
 }
 
 function hasRawMode(input: StdioInputStream): boolean {
@@ -260,6 +268,7 @@ function resolveHostEnvironment(
       ...(environment?.capabilities === undefined
         ? {}
         : { capabilities: environment.capabilities }),
+      ...hyperlinkHint(environment),
       ...(dimensions === null ? {} : { dimensions }),
       ...(configuredNativeObservation === undefined
         ? {}
