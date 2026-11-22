@@ -1,0 +1,236 @@
+/** @jsxImportSource sytui */
+import { createRef, type ReactElement, type RefObject } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  VirtualFeed,
+  type VirtualFeedHandle,
+  type VirtualFeedProps,
+  type VirtualFeedVisibleRange,
+} from "../../src/components/virtual-feed/index.ts";
+import doc from "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx";
+import { render, type RenderResult } from "../../src/testing.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+
+interface Message {
+  readonly id: number;
+  /** Rows the message takes. */
+  readonly lines: number;
+}
+
+/** Heights 1..4 by id, the mix a conversation has. */
+const mixed = (count: number, from = 0): Message[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: from + index,
+    lines: 1 + ((from + index) % 4),
+  }));
+
+const body = (message: Message): ReactElement => (
+  <div>
+    {Array.from({ length: message.lines }, (_, line) => (
+      <div key={line}>{line === 0 ? `m${message.id}` : `m${message.id}.${line}`}</div>
+    ))}
+  </div>
+);
+
+interface Probe {
+  tail: boolean[];
+  leaves: number;
+  starts: number;
+  range: VirtualFeedVisibleRange | null;
+}
+
+type FeedOptions = Partial<VirtualFeedProps<Message>>;
+
+interface Mount {
+  result: RenderResult;
+  handle: RefObject<VirtualFeedHandle | null>;
+  probe: Probe;
+  /** Rerenders the feed with a new item list. */
+  update: (list: readonly Message[]) => Promise<void>;
+  /** Items the feed has rendered since the last `rendered.clear()`. */
+  rendered: Set<number>;
+}
+
+let mounted: RenderResult | null = null;
+
+async function mountFeed(
+  items: readonly Message[],
+  options: FeedOptions = {},
+  size = { columns: 20, rows: 10 },
+): Promise<Mount> {
+  const handle = createRef<VirtualFeedHandle>();
+  const probe: Probe = { tail: [], leaves: 0, starts: 0, range: null };
+  const rendered = new Set<number>();
+  const element = (list: readonly Message[]): ReactElement => (
+    <VirtualFeed
+      ref={handle}
+      items={list}
+      getKey={(message) => message.id}
+      renderItem={(message) => {
+        rendered.add(message.id);
+        return body(message);
+      }}
+      aria-label="feed"
+      onTailChange={(atTail) => probe.tail.push(atTail)}
+      onLeaveTail={() => (probe.leaves += 1)}
+      onStartReached={() => (probe.starts += 1)}
+      onVisibleRangeChange={(range) => (probe.range = range)}
+      {...options}
+    />
+  );
+  mounted = await render(element(items), size);
+  const result = mounted;
+  return { result, handle, probe, rendered, update: (list) => result.rerender(element(list)) };
+}
+
+const lines = (result: RenderResult): string[] => result.frame().split("\n");
+const tick = async (): Promise<void> => {
+  await mounted?.user.advanceTime(0);
+};
+/** The id of the first message with a row in the frame. */
+const secondLine = (result: RenderResult): string => lines(result)[1] ?? "";
+/** `list` with the messages `ids` made `rows` rows tall. */
+const grow = (list: readonly Message[], ids: readonly number[], rows: number): Message[] =>
+  list.map((message) => (ids.includes(message.id) ? { ...message, lines: rows } : message));
+const wrapped = (message: Message): ReactElement => (
+  <div>{`m${message.id} ${"word ".repeat(2 + (message.id % 7) * 4)}`}</div>
+);
+const firstId = (result: RenderResult): number =>
+  Number(/m(\d+)/u.exec(lines(result)[0] ?? "")?.[1] ?? Number.NaN);
+
+describe("VirtualFeed", () => {
+  afterEach(async () => {
+    await mounted?.unmount();
+    mounted = null;
+  });
+
+  it("opens at the tail of 100,000 items and mounts only a window", async () => {
+    const { result, probe, rendered } = await mountFeed(mixed(100_000));
+    await tick();
+    expect(lines(result).at(-1)).toBe("m99999.3");
+    expect(rendered.size).toBeLessThan(200);
+    expect(probe.range?.last).toBe(99_999);
+  });
+
+  it("reaches any item of 100,000, past the 32,768-row native ceiling", async () => {
+    const { result, handle } = await mountFeed(mixed(100_000));
+    for (const target of [60_000, 99_000, 40_001, 0]) {
+      handle.current?.scrollToIndex(target, "start");
+      await tick();
+      expect(firstId(result)).toBe(target);
+    }
+  });
+
+  it("keeps the first visible item put while an item above the viewport grows", async () => {
+    const { result, handle, update } = await mountFeed(mixed(1000));
+    handle.current?.scrollToIndex(500, "start");
+    await tick();
+    const before = lines(result);
+    expect(firstId(result)).toBe(500);
+    const grown = grow(mixed(1000), [498, 499], 9);
+    await update(grown);
+    await tick();
+    expect(lines(result)).toEqual(before);
+  });
+
+  it("follows the tail while at it and stops once the user scrolls away", async () => {
+    const { result, probe, handle, update } = await mountFeed(mixed(200));
+    await tick();
+    let list = mixed(201);
+    await update(list);
+    await tick();
+    expect(lines(result).at(-1)).toBe("m200");
+    expect(probe.leaves).toBe(0);
+    // A streaming item at the tail grows and the tail still shows its last row.
+    list = grow(list, [200], 6);
+    await update(list);
+    await tick();
+    expect(lines(result).at(-1)).toBe("m200.5");
+    await result.user.scroll(result.getByText("m200.2"), -6);
+    await tick();
+    expect(probe.leaves).toBe(1);
+    expect(handle.current?.isAtTail()).toBe(false);
+    const away = lines(result);
+    await update([...list, ...mixed(3, 201)]);
+    await tick();
+    expect(lines(result)).toEqual(away);
+    handle.current?.jumpToTail();
+    await tick();
+    expect(lines(result).at(-1)).toBe("m203.3");
+    expect(handle.current?.isAtTail()).toBe(true);
+    expect(probe.tail.at(-1)).toBe(true);
+    await update([...list, ...mixed(4, 201)]);
+    await tick();
+    expect(lines(result).at(-1)).toBe("m204");
+  });
+
+  it("does not follow the tail when followTail is off", async () => {
+    const { result, update } = await mountFeed(mixed(200), { followTail: false });
+    await tick();
+    const before = lines(result);
+    await update(mixed(205));
+    await tick();
+    expect(lines(result)).toEqual(before);
+  });
+
+  it("prepends an older page without moving the viewport", async () => {
+    const { result, probe, handle, update } = await mountFeed(mixed(100, 1000));
+    handle.current?.scrollToIndex(0, "start");
+    await tick();
+    const before = lines(result);
+    expect(probe.starts).toBeGreaterThan(0);
+    await update([...mixed(100, 900), ...mixed(100, 1000)]);
+    await tick();
+    expect(lines(result)).toEqual(before);
+    expect(firstId(result)).toBe(1000);
+    // The older page is there to scroll up into.
+    await result.user.scroll(result.getByText(secondLine(result)), -3);
+    await tick();
+    expect(firstId(result)).toBeLessThan(1000);
+    expect(firstId(result)).toBeGreaterThanOrEqual(900);
+  });
+
+  it("keeps the first visible item when a resize rewraps the items", async () => {
+    const { result, handle } = await mountFeed(
+      mixed(500),
+      { renderItem: wrapped },
+      { columns: 24, rows: 10 },
+    );
+    handle.current?.scrollToIndex(250, "start");
+    await tick();
+    expect(firstId(result)).toBe(250);
+    for (const columns of [60, 12, 40]) {
+      await result.user.resize(columns, 10);
+      await tick();
+      expect(firstId(result)).toBe(250);
+    }
+  });
+
+  it("applies the tuning props: a larger overscan mounts more items", async () => {
+    const small = await mountFeed(mixed(5000), { overscan: 0.25 });
+    await tick();
+    const few = small.rendered.size;
+    await mounted?.unmount();
+    const large = await mountFeed(mixed(5000), { overscan: 12 });
+    await tick();
+    expect(large.rendered.size).toBeGreaterThan(few);
+  });
+
+  it("opens at the head with initialPosition head", async () => {
+    const { result } = await mountFeed(mixed(1000), { initialPosition: "head" });
+    await tick();
+    expect(firstId(result)).toBe(0);
+  });
+
+  it(
+    "documents itself",
+    async () => {
+      const file = new URL(
+        "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx",
+        import.meta.url,
+      ).pathname;
+      expect(await checkDoc(doc, file)).toBeInstanceOf(Set);
+    },
+    DOC_TIMEOUT,
+  );
+});

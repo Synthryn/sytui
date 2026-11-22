@@ -1,0 +1,303 @@
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Dispatch,
+  type Ref,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import type { Key } from "react-stately";
+import type { DirectHandle } from "../../react/index.ts";
+import type { LayoutEvent } from "../shared/events.ts";
+import { useEvent } from "../shared/utils.ts";
+import type { VirtualFeedAlign, VirtualFeedHandle, VirtualFeedProps } from "./types.ts";
+import { edgeWindow, planWindow, windowAround, windowOf, type FeedWindow } from "./window.ts";
+
+interface Pending {
+  readonly kind: "tail" | "index";
+  readonly index: number;
+  readonly align: VirtualFeedAlign;
+}
+
+interface Placed {
+  readonly top: number;
+  readonly height: number;
+}
+
+/** What the feed's scroll container and its items need from the host logic. */
+export interface FeedHost {
+  /** Spread on the scroll container. */
+  readonly rootProps: {
+    readonly ref: (handle: DirectHandle | null) => void;
+    readonly onLayoutChange: (event: LayoutEvent) => void;
+    readonly onKeyDown: (event: { key: string; preventDefault(): void }) => void;
+  };
+  /** Called with an item's key and handle as it mounts (handle) and unmounts (null). */
+  readonly register: (key: Key, handle: DirectHandle | null) => void;
+  /** An item was laid out. */
+  readonly request: () => void;
+}
+
+/** A scroll target that does not move when the item is already in view (`nearest`) or aligns it. */
+function targetOffset(
+  align: VirtualFeedAlign,
+  offset: number,
+  viewport: number,
+  placed: Placed,
+): number {
+  const { top, height } = placed;
+  if (align === "start") return offset + top;
+  if (align === "end") return offset + top + height - viewport;
+  if (align === "center") return offset + top - Math.floor((viewport - height) / 2);
+  if (top < 0) return offset + top;
+  return top + height > viewport ? offset + top + height - viewport : offset;
+}
+
+interface ReportState {
+  atTail: boolean;
+  reachedStart: boolean;
+  first: number;
+  last: number;
+}
+
+/** Raises the callbacks for what the viewport now shows, once per change. */
+function report<T>(
+  props: VirtualFeedProps<T>,
+  state: ReportState,
+  win: FeedWindow,
+  view: {
+    readonly viewport: number;
+    readonly offset: number;
+    readonly extent: number;
+    readonly margin: number;
+    readonly first: number;
+    readonly lastVisible: number;
+  },
+): void {
+  const { viewport, offset, extent, margin, first, lastVisible } = view;
+  const atTail = win.end >= props.items.length && offset + viewport >= extent;
+  if (atTail !== state.atTail) {
+    state.atTail = atTail;
+    props.onTailChange?.(atTail);
+    if (!atTail) props.onLeaveTail?.();
+  }
+  const reachedStart = win.start === 0 && offset < margin;
+  if (reachedStart && !state.reachedStart) props.onStartReached?.();
+  state.reachedStart = reachedStart;
+  if (first >= 0 && (first !== state.first || lastVisible !== state.last)) {
+    state.first = first;
+    state.last = lastVisible;
+    props.onVisibleRangeChange?.({ first, last: lastVisible });
+  }
+}
+
+/** Where item `index` sits in the viewport, from the host's last accepted frame; null before it is placed. */
+function placementOf<T>(
+  items: readonly T[],
+  getKey: (item: T, index: number) => Key,
+  handles: ReadonlyMap<Key, DirectHandle>,
+  containerRow: number,
+  index: number,
+): Placed | null {
+  const item = items[index];
+  const rect = item === undefined ? undefined : handles.get(getKey(item, index))?.getRect();
+  if (rect === null || rect === undefined) return null;
+  return { top: rect.row - containerRow, height: rect.height };
+}
+
+/** The handles of the mounted items by key, and the ref callback that fills it. */
+function useHandleRegistry(): readonly [
+  ReadonlyMap<Key, DirectHandle>,
+  (key: Key, handle: DirectHandle | null) => void,
+] {
+  const [handles] = useState(() => new Map<Key, DirectHandle>());
+  const register = useCallback(
+    (key: Key, handle: DirectHandle | null): void => {
+      if (handle === null) handles.delete(key);
+      else handles.set(key, handle);
+    },
+    [handles],
+  );
+  return [handles, register];
+}
+
+type Jump = (target: Pending) => void;
+
+/** The imperative handle of a feed and the Home/End keys of its container. */
+function useFeedControls(
+  ref: Ref<VirtualFeedHandle> | undefined,
+  jump: Jump,
+  count: number,
+  state: RefObject<ReportState>,
+): (event: { key: string; preventDefault(): void }) => void {
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpToTail: () => jump({ kind: "tail", index: 0, align: "end" }),
+      scrollToIndex: (index, align = "nearest") =>
+        jump({ kind: "index", index: Math.max(0, Math.min(Math.trunc(index), count - 1)), align }),
+      isAtTail: () => state.current.atTail,
+    }),
+    [jump, count, state],
+  );
+  return useCallback(
+    (event) => {
+      if (event.key === "Home") {
+        event.preventDefault();
+        jump({ kind: "index", index: 0, align: "start" });
+      } else if (event.key === "End") {
+        event.preventDefault();
+        jump({ kind: "tail", index: 0, align: "end" });
+      }
+    },
+    [jump],
+  );
+}
+
+interface FeedTuning {
+  readonly overscan: number;
+  readonly estimatedItemHeight: number;
+  readonly initialItems: number;
+  readonly followTail: boolean;
+  readonly startAtTail: boolean;
+}
+
+/**
+ * The host side of a `VirtualFeed`: reads the geometry the host reports for the container and the
+ * mounted items, moves the mounted window, runs jumps and raises the tail and range callbacks.
+ */
+export function useFeedHost<T>(
+  props: VirtualFeedProps<T>,
+  tuning: FeedTuning,
+  current: FeedWindow,
+  setWin: Dispatch<SetStateAction<FeedWindow>>,
+  ref: Ref<VirtualFeedHandle> | undefined,
+): FeedHost {
+  const { items, getKey } = props;
+  const { overscan, estimatedItemHeight, initialItems, followTail, startAtTail } = tuning;
+  const root = useRef<DirectHandle | null>(null);
+  const pending = useRef<Pending | null>(
+    startAtTail ? { kind: "tail", index: 0, align: "end" } : null,
+  );
+  const trimmed = useRef(false);
+  const scheduled = useRef(false);
+  /** A window change was issued and the host has not reported a frame for it yet. */
+  const awaiting = useRef(false);
+  const shifted = useRef("");
+  const last = useRef({ viewport: 0, offset: 0, extent: 0 });
+  const state = useRef({ atTail: true, reachedStart: false, first: -1, last: -1 });
+  const [handles, register] = useHandleRegistry();
+  const placement = (index: number, containerRow: number): Placed | null =>
+    placementOf(items, getKey, handles, containerRow, index);
+
+  /** Scrolls when the target is laid out; returns whether the pending jump is done. */
+  const settle = (): boolean => {
+    const wanted = pending.current;
+    const handle = root.current;
+    if (wanted === null || handle === null) return true;
+    const { viewport, offset, extent } = last.current;
+    if (wanted.kind === "tail") {
+      if (current.end < items.length) return false;
+      handle.scrollTo(Math.max(0, extent - viewport));
+      return true;
+    }
+    const placed = placement(wanted.index, root.current?.getRect()?.row ?? 0);
+    if (placed === null || wanted.index < current.start || wanted.index >= current.end)
+      return false;
+    handle.scrollTo(Math.max(0, targetOffset(wanted.align, offset, viewport, placed)));
+    return true;
+  };
+
+  /** Re-reads the host's geometry of the viewport and the mounted items and acts on it. */
+  const process = useEvent((): void => {
+    scheduled.current = false;
+    const scroll = root.current?.getScroll();
+    if (scroll === null || scroll === undefined) return;
+    const { viewport } = last.current;
+    const offset = scroll.offset.row;
+    const extent = scroll.extent.height;
+    last.current = { viewport, offset, extent };
+    const heights: (number | null)[] = [];
+    let first = -1;
+    let lastVisible = -1;
+    const containerRow = root.current?.getRect()?.row ?? 0;
+    for (let index = current.start; index < current.end; index += 1) {
+      const placed = placement(index, containerRow);
+      heights.push(placed === null ? null : placed.height);
+      if (placed !== null && placed.top + placed.height > 0 && placed.top < viewport) {
+        if (first < 0) first = index;
+        lastVisible = index;
+      }
+    }
+    // A jump this pass issued moves the offset: plan the window from the frame that shows it.
+    if (pending.current !== null && settle()) {
+      pending.current = null;
+      return;
+    }
+    // A jump asks the host for an offset it keeps even when trimming leaves less content: restate
+    // the real one, or a feed that does not follow its tail would follow it.
+    if (trimmed.current) {
+      trimmed.current = false;
+      if (!followTail) root.current?.scrollTo(offset);
+    }
+    if (heights.includes(null)) return;
+    const margin = Math.ceil(overscan * viewport);
+    const next = planWindow(
+      current,
+      items.length,
+      { viewport, offset, extent, heights },
+      margin,
+      estimatedItemHeight,
+    );
+    if (next !== null) {
+      trimmed.current = next.start > current.start;
+      awaiting.current = true;
+      setWin(windowOf(items, getKey, next.start, next.end));
+    }
+    report(props, state.current, current, { ...last.current, margin, first, lastVisible });
+  });
+
+  /** Item and container layout events arrive in bursts: one pass after the burst. */
+  const request = useCallback((): void => {
+    awaiting.current = false;
+    if (scheduled.current) return;
+    scheduled.current = true;
+    queueMicrotask(() => process());
+  }, [process]);
+  const onLayoutChange = useCallback(
+    (event: LayoutEvent): void => {
+      last.current = { ...last.current, viewport: event.contentRect.height };
+      request();
+    },
+    [request],
+  );
+
+  const jump = useEvent((target: Pending): void => {
+    pending.current = target;
+    if (settle()) {
+      pending.current = null;
+      return;
+    }
+    awaiting.current = true;
+    setWin(
+      target.kind === "tail"
+        ? edgeWindow(items, getKey, initialItems, "tail")
+        : windowAround(items, getKey, target.index, initialItems),
+    );
+  });
+  // A prepended page moves the window without moving any mounted item: no frame follows it.
+  useEffect(() => {
+    const signature = `${current.start}:${String(current.anchorKey)}:${current.count}`;
+    if (shifted.current === signature) return;
+    shifted.current = signature;
+    if (!awaiting.current) process();
+  });
+  const onKeyDown = useFeedControls(ref, jump, items.length, state);
+  const rootRef = useCallback((handle: DirectHandle | null): void => {
+    root.current = handle;
+  }, []);
+  return { rootProps: { ref: rootRef, onLayoutChange, onKeyDown }, register, request };
+}

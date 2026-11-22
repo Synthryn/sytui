@@ -269,6 +269,8 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "TreeContext",
     "TreeItem",
     "TreeItemContent",
+    "VIRTUAL_FEED_DEFAULTS",
+    "VirtualFeed",
     "VirtualRows",
     "Virtualizer",
     "VirtualizerContext",

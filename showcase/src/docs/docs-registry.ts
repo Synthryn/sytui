@@ -1,4 +1,5 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import virtualFeedDoc from "./virtual-feed/virtual-feed.doc.tsx";
 import canvasDoc from "./canvas/canvas.doc.tsx";
 import chartDoc from "./chart/chart.doc.tsx";
 import imageDoc from "./image/image.doc.tsx";
@@ -174,6 +175,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   withParts(tableDoc, tableHeaderDoc, columnDoc, tableBodyDoc, rowDoc, cellDoc),
   selectionIndicatorDoc,
   withParts(sharedElementTransitionDoc, sharedElementDoc),
+  virtualFeedDoc,
   canvasDoc,
   chartDoc,
   imageDoc,

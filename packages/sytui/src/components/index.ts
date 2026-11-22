@@ -158,6 +158,14 @@ export {
 export * from "./calendar/index.ts";
 export * from "./range-calendar/index.ts";
 export {
+  VIRTUAL_FEED_DEFAULTS,
+  VirtualFeed,
+  type VirtualFeedAlign,
+  type VirtualFeedHandle,
+  type VirtualFeedProps,
+  type VirtualFeedVisibleRange,
+} from "./virtual-feed/index.ts";
+export {
   ListLayout,
   TableLayout,
   VirtualRows,

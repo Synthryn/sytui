@@ -98,6 +98,7 @@ nav = [
       { "SharedElementTransition" = "components/shared-element-transition.md" },
       { "Sheet" = "components/sheet.md" },
       { "Tooltip" = "components/tooltip.md" },
+      { "VirtualFeed" = "components/virtual-feed.md" },
     ] },
   ] },
   # components:end

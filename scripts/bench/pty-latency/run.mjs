@@ -3,7 +3,7 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
- *          |list-10k|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |list-10k|feed-10k|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
@@ -157,6 +157,12 @@ const SCENARIOS = {
     command: ["showcase/dist/main.js", "shared-element-transition"],
     ready: SHOWCASE_READY,
     key: () => clickAt(73, 17),
+  },
+  // 10,000-message transcript opened at its tail: wheel up through the history and back, twelve reports a step.
+  "feed-10k": {
+    command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
+    ready: "msg 9999",
+    key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
   },
   // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
   "list-10k": {

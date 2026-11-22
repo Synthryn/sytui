@@ -159,6 +159,7 @@ frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
 | Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame)           | p95 <= 20 ms                                        |
 | Keypress to first output byte (`leaf-2000-direct`, `list-10k`)             | p50 <= 33 ms, p95 <= 50 ms                          |
 | List key update, 10,000 rows (`list-10k-frame`)                            | p95 <= 28 ms                                        |
+| Wheel scroll, 10,000 mixed-height messages (`feed-10k-frame`)              | p95 <= 33 ms                                        |
 | Frame interval of a running transform transition                           | p95 <= 20 ms                                        |
 | Select arrow press, open list, back and forth (`select-spam`)              | p50 <= 80 ms, p95 <= 150 ms                         |
 | Colour area drag sweep (`colorarea-drag`), first byte; JS + native frame   | p50 <= 50 ms, p95 <= 80 ms; frame p95 <= 70 ms      |
@@ -167,6 +168,7 @@ frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
 | Cold start to first complete frame (Counter)                               | <= 300 ms                                           |
 | Cold start to first complete frame (showcase)                              | <= 600 ms                                           |
 | Cold mount to first frame (10,000-row list)                                | <= 571 ms                                           |
+| Cold mount to first frame (10,000-message transcript, `feed-10k`)          | <= 1000 ms                                          |
 | Idle CPU over 5 s after startup (Counter, showcase)                        | <= 1% (Counter), <= 2% (showcase, nothing animated) |
 | Idle CPU, showcase Button page (pending spinner, 4 wakes a second)         | <= 8%                                               |
 | RSS after showcase start, peak over the scenario                           | <= 228 MB, <= 306 MB                                |

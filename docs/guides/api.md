@@ -552,7 +552,8 @@ likely to meet:
 An `Input` keeps the beginning of a paste that is larger than it can hold. Text the engine
 measures is laid out no wider than the box bound. A frame that passes the other bounds is refused
 and the app ends with an error naming the bound, so show long content through `Virtualizer` or a
-window of it, not as one element.
+window of it, not as one element. A conversation of any length, with items of
+different heights that grow while they stream, is a `VirtualFeed`.
 
 ## Testing
 

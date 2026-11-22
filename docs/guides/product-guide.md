@@ -18,20 +18,20 @@ part with `className` (Tailwind utilities), with state exposed as `data-*`
 attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
 render props. Compound components compose from their parts, as in React Aria.
 
-| Group         | Components                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typography    | `CodeBlock`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                     |
-| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                       |
-| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                |
-| Number        | `NumberField`, `Slider`                                                                                                                                    |
-| Forms         | `Form`, `Label`, `FieldError`                                                                                                                              |
-| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`           |
-| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                          |
-| Layout        | `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `Separator` |
-| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                             |
-| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                     |
-| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                |
-| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                              |
+| Group         | Components                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typography    | `CodeBlock`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                                    |
+| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                                      |
+| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                               |
+| Number        | `NumberField`, `Slider`                                                                                                                                                   |
+| Forms         | `Form`, `Label`, `FieldError`                                                                                                                                             |
+| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`                          |
+| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                                         |
+| Layout        | `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `VirtualFeed`, `Separator` |
+| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                                            |
+| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                                    |
+| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                               |
+| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                                             |
 
 HTML tags (`div`, `span`, `p`, ...) are the intrinsics for everything the
 components do not cover. A disabled, pending or invalid control keeps its
