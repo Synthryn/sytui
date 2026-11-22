@@ -87,7 +87,7 @@ pub fn engine_state_clone_count_for_test() -> usize {
 pub struct EngineState {
     limits: Limits,
     retained_node_limit: usize,
-    pub(crate) nodes: BTreeMap<NodeId, std::sync::Arc<RetainedNode>>,
+    pub(crate) nodes: NodeMap,
     pub(crate) roots: Vec<NodeId>,
     session: Option<SessionId>,
     handles: Option<HandleArena>,
@@ -142,6 +142,8 @@ mod inheritance;
 mod model;
 mod mutation;
 mod native_text_cache;
+mod node_map;
+pub(crate) use node_map::NodeMap;
 mod programs;
 #[cfg(test)]
 mod retention_tests;

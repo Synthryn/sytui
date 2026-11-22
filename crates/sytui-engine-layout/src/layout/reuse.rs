@@ -40,7 +40,7 @@ impl SolveContext<'_, '_> {
             return Ok(false);
         };
         let key = (node.id, node.generation);
-        if self.subtree_dirty.get(&key).copied().unwrap_or(true) {
+        if self.subtree_dirty.get(&key).copied().unwrap_or(!self.skipping) {
             return Ok(false);
         }
         let Some(path) = previous.node_paths.get(&key) else {

@@ -1,6 +1,7 @@
 //! Engine error type, handle arena, invalidation flags, perf spans and bounded-budget helpers.
 #![deny(missing_docs)]
 
+mod chunked_map;
 mod error;
 mod graphics_content_hash;
 mod handles;
@@ -9,6 +10,7 @@ pub mod perf_spans;
 mod rich_style_budget;
 mod saturating;
 
+pub use chunked_map::{Chunk, ChunkedMap};
 pub use error::{EngineError, EngineErrorKind};
 pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
 pub use handles::HandleArena;

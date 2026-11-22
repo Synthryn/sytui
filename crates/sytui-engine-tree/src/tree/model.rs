@@ -253,7 +253,7 @@ impl EngineState {
             retained_node_limit,
             session: None,
             handles: None,
-            nodes: BTreeMap::new(),
+            nodes: super::node_map::NodeMap::default(),
             roots: Vec::new(),
             detached: BTreeSet::new(),
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),

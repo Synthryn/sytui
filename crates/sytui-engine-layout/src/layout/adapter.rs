@@ -189,6 +189,7 @@ impl LayoutAdapter {
                 dirty_ids: &BTreeSet::new(),
                 scroll_intents: &BTreeSet::new(),
                 allow_reuse: false,
+                skipping: false,
             },
         )
         .map(|output| presentation_result(output.result, &request.overlays))
@@ -262,13 +263,33 @@ impl LayoutAdapter {
             node_count: validated_nodes,
             stable_topology,
             scroll_intents: active_scroll_intents,
-        } = self.validate_dirty_ids(
-            &request,
-            dirty_ids,
-            &requested_scroll_intents,
-            layout_cache.snapshot.as_ref().map(|snapshot| &snapshot.request.root),
-            &mut scratch.admitted,
-        )?;
+        } = {
+            let previous = layout_cache.snapshot.as_ref();
+            // Subtrees the previous solve admitted unchanged are not walked again; a dirty id
+            // that was not met in the walked part sends the request through a full admission.
+            let skipping = previous
+                .filter(|snapshot| snapshot.request.viewport == request.viewport)
+                .filter(|_| requested_scroll_intents.is_empty());
+            let mut admitted = self.validate_dirty_ids(
+                &request,
+                dirty_ids,
+                &requested_scroll_intents,
+                previous,
+                skipping,
+                &mut scratch.admitted,
+            )?;
+            if admitted.is_none() {
+                admitted = self.validate_dirty_ids(
+                    &request,
+                    dirty_ids,
+                    &requested_scroll_intents,
+                    previous,
+                    None,
+                    &mut scratch.admitted,
+                )?;
+            }
+            admitted.ok_or_else(|| LayoutError::invalid("layout admission was incomplete"))?
+        };
         dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
         if dirty_ids.is_empty()
             && let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes)
@@ -299,6 +320,7 @@ impl LayoutAdapter {
                 dirty_ids: &dirty_ids,
                 scroll_intents: &active_scroll_intents,
                 allow_reuse,
+                skipping: stable_topology && requested_scroll_intents.is_empty(),
             },
         )?;
         let node_paths = reusable_metadata.map_or_else(
@@ -354,10 +376,12 @@ impl LayoutAdapter {
         request: &LayoutRequest,
         dirty_ids: &[u64],
         requested_scroll_intents: &BTreeSet<(u64, u64)>,
-        previous_root: Option<&super::model::LayoutNode>,
+        previous: Option<&LayoutSnapshot>,
+        skipping: Option<&LayoutSnapshot>,
         admitted_ids: &mut IdSet<u64>,
-    ) -> Result<ValidatedDirtyIds, LayoutError> {
+    ) -> Result<Option<ValidatedDirtyIds>, LayoutError> {
         self.limits.validate()?;
+        let previous_root = previous.map(|snapshot| &snapshot.request.root);
 
         admitted_ids.clear();
         let mut active_scroll_intents = BTreeSet::new();
@@ -366,6 +390,21 @@ impl LayoutAdapter {
         // Stable preorder identities keep the prior path and placement-range maps valid.
         let mut same_topology = previous_root.is_some();
         while let Some((node, previous_node, depth)) = stack.pop() {
+            // The very allocation the previous solve admitted: counted, not walked.
+            if let (Some(snapshot), Some(previous_node)) = (skipping, previous_node)
+                && std::ptr::eq(previous_node, node)
+                && let Some(count) = snapshot.counts.get(&(node.id, node.generation))
+            {
+                admitted_nodes = admitted_nodes.saturating_add(*count);
+                if admitted_nodes > self.limits.max_nodes {
+                    return Err(LayoutError::limit(
+                        "layout node count",
+                        admitted_nodes,
+                        self.limits.max_nodes,
+                    ));
+                }
+                continue;
+            }
             if previous_node.is_none_or(|previous_node| {
                 previous_node.id != node.id
                     || previous_node.generation != node.generation
@@ -441,6 +480,9 @@ impl LayoutAdapter {
                 return Err(LayoutError::invalid("layout dirty IDs must be non-zero"));
             }
             if !admitted_ids.contains(id) {
+                if skipping.is_some() {
+                    return Ok(None);
+                }
                 return Err(LayoutError::invalid_owned(format!(
                     "layout dirty ID {id} is not present in the request"
                 )));
@@ -451,12 +493,12 @@ impl LayoutAdapter {
                 )));
             }
         }
-        Ok(ValidatedDirtyIds {
+        Ok(Some(ValidatedDirtyIds {
             ids,
             node_count: admitted_nodes,
             stable_topology: same_topology,
             scroll_intents: active_scroll_intents,
-        })
+        }))
     }
 
     fn solve_internal(
@@ -475,7 +517,7 @@ impl LayoutAdapter {
         context.validate_node(&request.root, previous_root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
-        context.tree.sync(&request.root, request.viewport)?;
+        context.tree.sync(&request.root, request.viewport, context.skipping)?;
         let visits = context.tree.compute(request.viewport, context.measurement_cache)?;
         context.measurement_visits = context.measurement_visits.saturating_add(visits);
         let root = context.tree.solved(request.root.id)?;
@@ -502,13 +544,14 @@ impl LayoutAdapter {
             placements: context.placements,
             active_conditions,
         };
-        scratch.counts = context.subtree_counts;
         scratch.dirty = context.subtree_dirty;
         scratch.seen = context.seen;
         Ok(SolveOutput {
             result,
             work: context.work,
             fingerprints: context.subtree_fingerprints,
+            counts: context.subtree_counts,
+            sticky: context.subtree_sticky,
             inherited_clips: context.inherited_clips,
             containing_blocks: context.containing_blocks,
         })
@@ -555,7 +598,15 @@ fn store_snapshot(
         visible_scroll_anchors,
         rebuilt_metadata,
     } = parts;
-    let SolveOutput { result, work, fingerprints, inherited_clips, containing_blocks } = output;
+    let SolveOutput {
+        result,
+        work,
+        fingerprints,
+        counts,
+        sticky,
+        inherited_clips,
+        containing_blocks,
+    } = output;
     if stable_topology {
         let Some(snapshot) = layout_cache.snapshot.as_mut() else {
             return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
@@ -566,6 +617,8 @@ fn store_snapshot(
         snapshot.result.placements.clone_from(&result.placements);
         snapshot.result.active_conditions.clone_from(&result.active_conditions);
         scratch.fingerprints = std::mem::replace(&mut snapshot.fingerprints, fingerprints);
+        scratch.counts = std::mem::replace(&mut snapshot.counts, counts);
+        scratch.sticky = std::mem::replace(&mut snapshot.sticky, sticky);
         snapshot.node_paths = node_paths;
         snapshot.placement_ranges = placement_ranges;
         snapshot.visible_scroll_anchors = visible_scroll_anchors;
@@ -578,11 +631,15 @@ fn store_snapshot(
         };
         if let Some(old) = layout_cache.snapshot.take() {
             scratch.fingerprints = old.fingerprints;
+            scratch.counts = old.counts;
+            scratch.sticky = old.sticky;
         }
         layout_cache.snapshot = Some(LayoutSnapshot {
             request: request.into_owned(),
             result: result.clone(),
             fingerprints,
+            counts,
+            sticky,
             node_paths,
             placement_ranges,
             visible_scroll_anchors,

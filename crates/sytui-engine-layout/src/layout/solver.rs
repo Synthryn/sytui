@@ -62,11 +62,15 @@ struct Entry {
     leaf: Option<Leaf>,
     kids: Vec<NodeId>,
     epoch: u64,
-    /// The shared request leaf this entry mirrors; the same allocation under the same parent
-    /// context and depth needs no re-lowering.
+    /// The shared request node this entry mirrors; the same allocation under the same parent
+    /// context and depth needs no re-lowering, nor do the entries below it.
     source: Option<Rc<LayoutNode>>,
     parent: ParentContext,
     depth: usize,
+    /// Nodes mirrored at or below this one.
+    subtree: usize,
+    /// The viewport-rooted nodes below this one, in the order a walk of it meets them.
+    overlays: Vec<NodeId>,
 }
 
 /// What a node's style depends on in its parent.
@@ -104,6 +108,10 @@ pub(crate) struct LayoutTree {
     entries: IdMap<u64, Entry>,
     epoch: u64,
     overlays: Vec<NodeId>,
+    /// Whether the next walk visits every node, so the entries it reaches are all current.
+    full_walk: bool,
+    /// Entries the last walk reached.
+    walk_visited: usize,
 }
 
 /// Lower one retained node to its runtime style.
@@ -514,6 +522,8 @@ impl LayoutTree {
             entries: IdMap::default(),
             epoch: 0,
             overlays: Vec::new(),
+            full_walk: true,
+            walk_visited: 0,
         })
     }
 
@@ -522,11 +532,19 @@ impl LayoutTree {
         &mut self,
         root: &LayoutNode,
         viewport: LayoutViewport,
+        skipping: bool,
     ) -> Result<(), LayoutError> {
-        self.epoch = self.epoch.wrapping_add(1);
-        self.overlays.clear();
-        let mut visited = 0_usize;
-        let root_node = self.sync_node(root, None, FRAME, 0, Some(viewport), &mut visited)?;
+        self.full_walk = !skipping;
+        let mut root_node = self.walk(root, viewport)?.0;
+        let mut visited = self.walk_visited;
+        if visited != self.entries.len() && !self.full_walk {
+            // Entries lie outside the walk: nodes left the tree. An unchanged subtree the walk
+            // skipped keeps its entries' epochs, so a full walk must mark every live entry
+            // before the stale ones are swept.
+            self.full_walk = true;
+            root_node = self.walk(root, viewport)?.0;
+            visited = self.walk_visited;
+        }
         let mut kids = Vec::with_capacity(1 + self.overlays.len());
         kids.push(root_node);
         kids.extend(self.overlays.iter().copied());
@@ -551,6 +569,20 @@ impl LayoutTree {
             self.sweep()?;
         }
         Ok(())
+    }
+
+    /// One mirroring walk of `root`; reports the runtime node and the entries it reached.
+    fn walk(
+        &mut self,
+        root: &LayoutNode,
+        viewport: LayoutViewport,
+    ) -> Result<(NodeId, usize), LayoutError> {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.overlays.clear();
+        let mut visited = 0_usize;
+        let node = self.sync_node(root, None, FRAME, 0, Some(viewport), &mut visited)?;
+        self.walk_visited = visited;
+        Ok((node, visited))
     }
 
     fn sweep(&mut self) -> Result<(), LayoutError> {
@@ -582,17 +614,22 @@ impl LayoutTree {
         root: Option<LayoutViewport>,
         visited: &mut usize,
     ) -> Result<NodeId, LayoutError> {
+        let walked_before = *visited;
         *visited += 1;
-        if let (true, Some(shared)) = (node.children.is_empty(), shared)
+        if let Some(shared) = shared
             && let Some(entry) = self.entries.get_mut(&node.id).filter(|entry| {
                 entry.parent == parent
                     && entry.depth == depth
                     && entry.source.as_ref().is_some_and(|source| Rc::ptr_eq(source, shared))
+                    && (node.children.is_empty() || !self.full_walk)
             })
         {
             entry.epoch = self.epoch;
+            *visited += entry.subtree.saturating_sub(1);
+            self.overlays.extend_from_slice(&entry.overlays);
             return Ok(entry.node);
         }
+        let overlays_before = self.overlays.len();
         let mut order: Vec<&Rc<LayoutNode>> = node.children.iter().collect();
         if order.iter().any(|child| child.order != 0) {
             order.sort_by_key(|child| child.order);
@@ -631,7 +668,10 @@ impl LayoutTree {
             entry.epoch = epoch;
             entry.parent = parent;
             entry.depth = depth;
-            entry.source = shared.filter(|_| node.children.is_empty()).cloned();
+            entry.source = shared.cloned();
+            entry.subtree = *visited - walked_before;
+            entry.overlays.clear();
+            entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
             if entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
@@ -661,9 +701,11 @@ impl LayoutTree {
                 leaf,
                 kids,
                 epoch,
-                source: shared.filter(|_| node.children.is_empty()).cloned(),
+                source: shared.cloned(),
                 parent,
                 depth,
+                subtree: *visited - walked_before,
+                overlays: self.overlays[overlays_before..].to_vec(),
             },
         );
         Ok(created)

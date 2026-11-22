@@ -68,13 +68,7 @@ fn style_corner_radii(
 /// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
 /// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
 /// nothing; a descendant may reveal itself with `visibility: visible`.
-pub(super) fn is_hidden(
-    nodes: &std::collections::BTreeMap<
-        sytui_protocol::NodeId,
-        std::sync::Arc<crate::node::RetainedNode>,
-    >,
-    node: &crate::node::RetainedNode,
-) -> bool {
+pub(super) fn is_hidden(nodes: &crate::tree::NodeMap, node: &crate::node::RetainedNode) -> bool {
     let mut current = node;
     // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
     for _ in 0..=nodes.len() {
@@ -105,10 +99,7 @@ pub(super) fn inherits_background(node: &crate::node::RetainedNode) -> bool {
 /// a nonopaque background that lets the underlay show through. A terminal
 /// `default` background is an explicit opaque fill and is inherited as such.
 pub(super) fn inherited_background(
-    nodes: &std::collections::BTreeMap<
-        sytui_protocol::NodeId,
-        std::sync::Arc<crate::node::RetainedNode>,
-    >,
+    nodes: &crate::tree::NodeMap,
     node: &crate::node::RetainedNode,
 ) -> PaintColor {
     let mut current = node;

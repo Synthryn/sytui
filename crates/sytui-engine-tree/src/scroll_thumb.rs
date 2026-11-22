@@ -6,8 +6,7 @@
 //! thumb's top margin and height from the container's offset and extent, so the thumb moves in
 //! the frame that moves the content, with no host round trip.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::BTreeSet;
 
 use sytui_protocol::PropertyValue;
 
@@ -71,7 +70,7 @@ fn integer(node: &RetainedNode, name: &str) -> Option<u32> {
 /// The edits that bring every live thumb to the rows its container's solved scroll state asks for.
 /// `linked` holds every node that ever carried `scrollId` or `scrollThumbFor`.
 pub(crate) fn thumb_edits(
-    nodes: &BTreeMap<NodeId, Arc<RetainedNode>>,
+    nodes: &crate::tree::NodeMap,
     linked: &BTreeSet<NodeId>,
     placements: &[LayoutPlacement],
 ) -> Vec<ScrollThumbEdit> {

@@ -120,6 +120,25 @@ impl IntrinsicMeasurementCache {
         }
     }
 
+    /// Move every entry out to the returned cache, leaving this one empty with the same budgets
+    /// and cumulative counters. The memo is keyed by its inputs, so an empty one is correct.
+    #[must_use]
+    pub fn take_entries(&mut self) -> Self {
+        let rest = Self {
+            limits: self.limits,
+            entries: BTreeMap::new(),
+            eviction_order: None,
+            by_node: BTreeMap::new(),
+            weight: 0,
+            tick: self.tick,
+            hits: self.hits,
+            misses: self.misses,
+            evictions: self.evictions,
+            visits: self.visits,
+        };
+        std::mem::replace(self, rest)
+    }
+
     /// Remove every cached result while retaining cumulative counters.
     pub fn clear(&mut self) {
         self.entries.clear();

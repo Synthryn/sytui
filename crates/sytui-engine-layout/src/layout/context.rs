@@ -48,6 +48,7 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
 pub(crate) struct SolveScratch {
     pub(crate) fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) counts: IdMap<(u64, u64), usize>,
+    pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) dirty: IdMap<(u64, u64), bool>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) admitted: IdSet<u64>,
@@ -89,6 +90,9 @@ pub(crate) struct ReuseInputs<'previous> {
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
     pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
     pub(crate) allow_reuse: bool,
+    /// Whether the tree keeps the previous solve's topology and no scroll intent is pending, so
+    /// the subtrees it left unchanged can be skipped.
+    pub(crate) skipping: bool,
 }
 
 /// Where the line a group of inline runs is on began: the first run's box and exact offset.
@@ -114,6 +118,12 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
+    /// Nodes with a sticky box at or below them, as the retained maps carry them.
+    pub(crate) subtree_sticky: IdSet<(u64, u64)>,
+    /// Whether subtrees the previous solve already admitted, validated and mirrored are skipped:
+    /// the maps above start as copies of the previous solve's and only changed nodes update them,
+    /// and a node missing from `subtree_dirty` sits in such a subtree and is unchanged.
+    pub(crate) skipping: bool,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
     pub(crate) seen: IdSet<u64>,
@@ -149,10 +159,22 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
         let mut fingerprints = std::mem::take(&mut scratch.fingerprints);
         let mut counts = std::mem::take(&mut scratch.counts);
+        let mut sticky = std::mem::take(&mut scratch.sticky);
         let mut dirty = std::mem::take(&mut scratch.dirty);
         let mut seen = std::mem::take(&mut scratch.seen);
-        fingerprints.clear();
-        counts.clear();
+        let skipping = reuse.skipping && reuse.allow_reuse;
+        match reuse.previous.filter(|_| skipping) {
+            Some(previous) => {
+                fingerprints.clone_from(&previous.fingerprints);
+                counts.clone_from(&previous.counts);
+                sticky.clone_from(&previous.sticky);
+            }
+            None => {
+                fingerprints.clear();
+                counts.clear();
+                sticky.clear();
+            }
+        }
         dirty.clear();
         seen.clear();
         Ok(Self {
@@ -168,6 +190,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_fingerprints: fingerprints,
             subtree_counts: counts,
             subtree_dirty: dirty,
+            subtree_sticky: sticky,
+            skipping,
             inherited_clips: IdMap::default(),
             containing_blocks: IdMap::default(),
             seen,
@@ -181,12 +205,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         })
     }
 
+    /// Admit `node` and its subtree, recording each node's fingerprint, count and dirtiness;
+    /// reports whether a sticky box sits at or below `node`.
     pub(crate) fn validate_node(
         &mut self,
         node: &LayoutNode,
         previous: Option<&LayoutNode>,
         depth: usize,
-    ) -> Result<(), LayoutError> {
+    ) -> Result<bool, LayoutError> {
+        if let Some(admitted) = self.admitted_subtree(node, previous) {
+            return admitted;
+        }
         if depth >= self.limits.max_depth {
             return Err(LayoutError::limit("layout depth", depth + 1, self.limits.max_depth));
         }
@@ -219,9 +248,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         if retained_fingerprint.is_none() {
             self.validate_fields(node)?;
         }
+        let mut sticky_below = false;
         for (index, child) in node.children.iter().enumerate() {
             let previous_child = previous.and_then(|previous| previous.children.get(index));
-            self.validate_node(child, previous_child.map(|child| &**child), depth + 1)?;
+            sticky_below |=
+                self.validate_node(child, previous_child.map(|child| &**child), depth + 1)?;
         }
         let fingerprint = match retained_fingerprint {
             Some(fingerprint) => fingerprint,
@@ -240,15 +271,57 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
         // A sticky box and its ancestors depend on their scrollports, not only on their own
         // fingerprints, so they are never copied from the previous solve.
+        sticky_below |= node.position == LayoutPosition::Sticky;
         let subtree_dirty = self.dirty_ids.contains(&node.id)
-            || node.position == LayoutPosition::Sticky
-            || node.children.iter().any(|child| {
-                self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(true)
-            });
+            || sticky_below
+            || node.children.iter().any(|child| self.child_dirty(child));
         self.subtree_fingerprints.insert(key, fingerprint);
         self.subtree_counts.insert(key, subtree_count);
         self.subtree_dirty.insert(key, subtree_dirty);
-        Ok(())
+        if sticky_below {
+            self.subtree_sticky.insert(key);
+        } else {
+            self.subtree_sticky.remove(&key);
+        }
+        Ok(sticky_below)
+    }
+
+    /// Whether a node's subtree must be placed anew: it changed, or it was not admitted this
+    /// solve. A node missing from the map while skipping sits in an unchanged subtree.
+    pub(crate) fn child_dirty(&self, child: &LayoutNode) -> bool {
+        self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(!self.skipping)
+    }
+
+    /// The admission of a subtree that is the very allocation the previous solve admitted: its
+    /// nodes, fingerprints and counts are already in the maps, and it cannot have changed.
+    fn admitted_subtree(
+        &mut self,
+        node: &LayoutNode,
+        previous: Option<&LayoutNode>,
+    ) -> Option<Result<bool, LayoutError>> {
+        let key = (node.id, node.generation);
+        if !self.skipping
+            || !previous.is_some_and(|previous| std::ptr::eq(previous, node))
+            || self.subtree_sticky.contains(&key)
+            || !self.subtree_fingerprints.contains_key(&key)
+        {
+            return None;
+        }
+        let count = self.subtree_counts.get(&key).copied()?;
+        self.work.validated_nodes = self.work.validated_nodes.saturating_add(1);
+        self.node_count = match self.node_count.checked_add(count) {
+            Some(total) if total <= self.limits.max_nodes => total,
+            Some(total) => {
+                return Some(Err(LayoutError::limit(
+                    "layout node count",
+                    total,
+                    self.limits.max_nodes,
+                )));
+            }
+            None => return Some(Err(LayoutError::overflow())),
+        };
+        self.subtree_dirty.insert(key, false);
+        Some(Ok(false))
     }
 
     fn validate_fields(&self, node: &LayoutNode) -> Result<(), LayoutError> {

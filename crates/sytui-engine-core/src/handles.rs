@@ -7,7 +7,7 @@ use std::{
 
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
-use crate::{EngineError, EngineResult};
+use crate::{ChunkedMap, EngineError, EngineResult};
 
 /// Released slots kept exactly (with their generation); older ones are folded into `retired`.
 const MAX_RELEASED_SLOTS: usize = 256;
@@ -27,7 +27,7 @@ const MAX_RETIRED_RANGES: usize = 1024;
 pub struct HandleArena {
     session: SessionId,
     next_node: u64,
-    slots: BTreeMap<NodeId, HandleSlot>,
+    slots: ChunkedMap<HandleSlot>,
     free: BTreeSet<NodeId>,
     /// Release sequence to node, oldest first; one entry per `Released` slot.
     released: BTreeMap<u64, NodeId>,
@@ -53,7 +53,7 @@ impl HandleArena {
         Self {
             session,
             next_node: next_node.get(),
-            slots: BTreeMap::new(),
+            slots: ChunkedMap::default(),
             free: BTreeSet::new(),
             released: BTreeMap::new(),
             release_sequence: 0,

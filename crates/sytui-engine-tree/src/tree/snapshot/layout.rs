@@ -255,16 +255,21 @@ impl Engine {
     }
 
     /// Clone this engine for a fallible commit, moving the retained layout
-    /// tree into the clone so its solve edits it in place instead of
-    /// deep-copying a tree still shared with `self`.
+    /// cache and the intrinsic measurement memo into the clone so its solve
+    /// edits them in place instead of deep-copying state `self` is about to
+    /// drop.
     ///
-    /// `self` keeps its scene but loses its layout reuse state: on commit
-    /// success drop it, on failure call [`Self::clear_layout_cache`] on it so
-    /// the next solve rebuilds rather than reusing a tree it does not own.
+    /// `self` keeps its scene but starts empty layout and measurement caches:
+    /// on commit success drop it; on failure its next solve rebuilds.
     #[must_use]
     pub fn fork_for_commit(&mut self) -> Self {
+        let layout_cache = self.state.layout_cache.take_retained();
+        let measurements = self.state.intrinsic_measurements.take_entries();
+        let layout_revision = std::mem::take(&mut self.state.layout_revision);
         let mut fork = self.clone();
-        self.state.layout_cache.transfer_tree(&mut fork.state.layout_cache);
+        fork.state.layout_cache = layout_cache;
+        fork.state.intrinsic_measurements = measurements;
+        fork.state.layout_revision = layout_revision;
         fork
     }
 

@@ -151,9 +151,7 @@ impl Engine {
 
     /// Clears selected dirty categories for every retained node.
     pub fn clear_dirty_all(&mut self, flags: DirtyFlags) {
-        for node in self.state.nodes.values_mut() {
-            std::sync::Arc::make_mut(node).dirty.clear(flags);
-        }
+        self.state.nodes.clear_dirty(flags);
     }
 
     /// Clears every dirty category for every retained node.

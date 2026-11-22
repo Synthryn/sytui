@@ -15,10 +15,10 @@ mod style_programs_tests;
 mod tree;
 
 use sytui_engine_core::{
-    BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyState, EngineError, EngineErrorKind,
-    EngineResult, GraphicsResourceContentHash, HandleArena, InvalidationRevision, RichStyleBudget,
-    RichStyleMeasure, RichStyleScope, Span, Stage, release_rich, reserve_rich, reserve_rich_vector,
-    vector_bytes,
+    BTREE_NODE_ALLOCATION_FLOOR, Chunk, ChunkedMap, DirtyFlags, DirtyState, EngineError,
+    EngineErrorKind, EngineResult, GraphicsResourceContentHash, HandleArena, InvalidationRevision,
+    RichStyleBudget, RichStyleMeasure, RichStyleScope, Span, Stage, release_rich, reserve_rich,
+    reserve_rich_vector, vector_bytes,
 };
 use sytui_engine_css::style_css;
 use sytui_engine_frame::{

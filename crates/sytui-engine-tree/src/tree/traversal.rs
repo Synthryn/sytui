@@ -18,12 +18,7 @@ impl Engine {
     /// Returns the retained handles some category was dirtied on after revision `since`, in
     /// identifier order. Text and merged styles only change together with such a mark.
     pub fn dirtied_since(&self, since: InvalidationRevision) -> Vec<HostHandle> {
-        self.state
-            .nodes
-            .values()
-            .filter(|node| node.dirty.revision() > since)
-            .map(|node| node.handle)
-            .collect()
+        self.state.nodes.dirtied_after(since).map(|node| node.handle).collect()
     }
 
     /// Visits nodes reachable from retained roots in deterministic preorder.
@@ -105,15 +100,8 @@ impl EngineState {
                 .collect();
         }
         self.nodes
-            .values()
-            .filter(|node| {
-                let revision = node
-                    .dirty
-                    .structural_revision()
-                    .max(node.dirty.layout_revision())
-                    .max(node.dirty.text_revision());
-                revision > self.layout_revision && !self.is_detached_node(node.handle.node())
-            })
+            .layout_dirtied_after(self.layout_revision)
+            .filter(|node| !self.is_detached_node(node.handle.node()))
             .map(|node| node.handle.node().get())
             .collect()
     }

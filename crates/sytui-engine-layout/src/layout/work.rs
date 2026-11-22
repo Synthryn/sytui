@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::ScratchSlot;
-use super::helpers::IdMap;
+use super::helpers::{IdMap, IdSet};
 use super::model::{
     LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
@@ -99,9 +99,12 @@ impl LayoutCache {
         self.snapshot = None;
     }
 
-    /// Move the retained layout tree into `to`, leaving this cache without one.
-    pub fn transfer_tree(&mut self, to: &mut Self) {
-        to.tree = self.tree.take();
+    /// Move the retained result, tree and scratch buffers out to the returned cache, leaving
+    /// this one empty with the same cumulative counters.
+    #[must_use]
+    pub fn take_retained(&mut self) -> Self {
+        let rest = Self { stats: self.stats, ..Self::default() };
+        std::mem::replace(self, rest)
     }
 
     /// Return whether one prior layout result is available for reuse.
@@ -232,6 +235,11 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
     pub(crate) result: LayoutResult,
     pub(crate) fingerprints: IdMap<(u64, u64), u64>,
+    /// Admitted nodes under each node, itself included.
+    pub(crate) counts: IdMap<(u64, u64), usize>,
+    /// Nodes with a sticky box at or below them: their placement depends on a scrollport, so
+    /// they are never copied from an earlier solve.
+    pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,

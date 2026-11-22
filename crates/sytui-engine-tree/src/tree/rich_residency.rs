@@ -110,18 +110,13 @@ impl Engine {
         budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<Self> {
         budget.reserve(self.rich_style_clone_reservation()?)?;
-        let fork = self.fork_for_commit();
-        self.clear_layout_cache();
-        Ok(fork)
+        Ok(self.fork_for_commit())
     }
 }
 
 impl EngineState {
     pub(super) fn rich_style_bytes(&self, measure: RichStyleMeasure) -> EngineResult<usize> {
-        let mut total = 0_usize;
-        for node in self.nodes.values() {
-            total = total.checked_add(rich_node_bytes(node, measure)?).ok_or_else(overflow)?;
-        }
+        let mut total = self.nodes.rich_bytes(measure)?;
         total = total
             .checked_add(self.style_theme.rich_style_bytes(measure).ok_or_else(overflow)?)
             .ok_or_else(overflow)?;
@@ -287,6 +282,6 @@ pub(super) fn remove_style_value(
     Ok(removed)
 }
 
-fn overflow() -> EngineError {
+pub(super) fn overflow() -> EngineError {
     EngineError::invalid_input("rich style resident-byte accounting overflowed")
 }

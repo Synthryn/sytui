@@ -83,11 +83,17 @@ struct Stacking<'a> {
     state: &'a crate::EngineState,
     contexts: Vec<Context>,
     scopes: BTreeMap<NodeId, Scope>,
+    /// Whether any node can form a context or lift itself to a layer; when none can, every node
+    /// stacks in the root context with no lift and no scope needs resolving.
+    shaped: bool,
 }
 
 impl Stacking<'_> {
     /// `order` places a context whose root has no placement of its own.
     fn scope(&mut self, id: NodeId, order: u64) -> Scope {
+        if !self.shaped {
+            return ROOT;
+        }
         if let Some(scope) = self.scopes.get(&id) {
             return *scope;
         }
@@ -180,6 +186,7 @@ fn stack<'a, 'p>(
         state,
         contexts: vec![Context { floor: 0, items: Vec::new() }],
         scopes: BTreeMap::new(),
+        shaped: state.nodes.shapes_stacking(),
     };
     for (index, node_id, placement) in placements {
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
