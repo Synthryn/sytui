@@ -51,21 +51,47 @@ impl EngineState {
                 "style state evidence exceeds the retained node limit",
             ));
         }
-        let mut next = BTreeMap::new();
-        for (identity, context) in evidence {
-            if identity.id == 0 || identity.generation == 0 {
-                return Err(EngineError::invalid_input(
-                    "style state evidence identities must be non-zero",
-                ));
-            }
-            if next.insert(identity.id, (identity.generation, context.clone())).is_some() {
+        // Only entries that differ are written, so a commit that repeats the evidence of the last
+        // one copies none of it and the retained map stays shared with the engine it forked from.
+        let mut seen = std::collections::HashSet::with_capacity(evidence.len());
+        let mut ids = Vec::with_capacity(evidence.len());
+        for (identity, _) in evidence {
+            let id = NodeId::new(identity.id)
+                .ok()
+                .filter(|_| identity.generation != 0)
+                .ok_or_else(|| {
+                    EngineError::invalid_input("style state evidence identities must be non-zero")
+                })?;
+            if !seen.insert(identity.id) {
                 return Err(EngineError::invalid_input(
                     "style state evidence contains duplicate node identities",
                 ));
             }
+            ids.push(id);
         }
-        self.style_state_changed |= self.style_state_evidence != next;
-        self.style_state_evidence = next;
+        let mut changed = false;
+        for ((identity, context), id) in evidence.iter().zip(ids) {
+            let same = self.style_state_evidence.get(&id).is_some_and(|(generation, known)| {
+                *generation == identity.generation && known == context
+            });
+            if !same {
+                self.style_state_evidence.insert(id, (identity.generation, context.clone()));
+                changed = true;
+            }
+        }
+        if seen.len() != self.style_state_evidence.len() {
+            let gone: Vec<NodeId> = self
+                .style_state_evidence
+                .iter()
+                .map(|(id, _)| *id)
+                .filter(|id| !seen.contains(&id.get()))
+                .collect();
+            for id in gone {
+                self.style_state_evidence.remove(&id);
+            }
+            changed = true;
+        }
+        self.style_state_changed |= changed;
         Ok(())
     }
 
@@ -197,13 +223,20 @@ impl EngineState {
     /// hovered, pressed or focused node still arrives with that node named;
     /// a node that is gone has no style to resolve.
     pub(super) fn prune_style_state_evidence(&mut self) {
-        let nodes = &self.nodes;
-        self.style_state_evidence.retain(|node_id, (generation, _)| {
-            NodeId::new(*node_id)
-                .ok()
-                .and_then(|id| nodes.get(&id))
-                .is_some_and(|node| node.handle.generation().get() == *generation)
-        });
+        let stale: Vec<NodeId> = self
+            .style_state_evidence
+            .iter()
+            .filter(|(node_id, (generation, _))| {
+                !self
+                    .nodes
+                    .get(node_id)
+                    .is_some_and(|node| node.handle.generation().get() == *generation)
+            })
+            .map(|(node_id, _)| *node_id)
+            .collect();
+        for node_id in stale {
+            self.style_state_evidence.remove(&node_id);
+        }
     }
 
     pub(super) fn style_context_for_node(
@@ -222,8 +255,7 @@ impl EngineState {
             .with_state(identity, generation)
             .with_relationship(relationship, generation)
             .without_relationship_states();
-        if let Some((evidence_generation, evidence)) = self.style_state_evidence.get(&node_id.get())
-        {
+        if let Some((evidence_generation, evidence)) = self.style_state_evidence.get(&node_id) {
             if *evidence_generation != generation {
                 return Err(EngineError::invalid_input(
                     "style state evidence references a stale node generation",
@@ -283,7 +315,7 @@ impl EngineState {
         let mut present = false;
         for source in sources {
             present = true;
-            let evidence = self.style_state_evidence.get(&source.get()).map(|(_, value)| value);
+            let evidence = self.style_state_evidence.get(&source).map(|(_, value)| value);
             for (index, state) in StyleLocalStateKey::ALL.into_iter().enumerate() {
                 let observed = evidence.and_then(|value| {
                     if state == StyleLocalStateKey::Hover
@@ -306,7 +338,7 @@ impl EngineState {
     }
 
     pub(super) fn state_active(&self, node_id: NodeId, state: StyleLocalStateKey) -> bool {
-        let Some((_, evidence)) = self.style_state_evidence.get(&node_id.get()) else {
+        let Some((_, evidence)) = self.style_state_evidence.get(&node_id) else {
             return false;
         };
         evidence.state(state) == Some(true)

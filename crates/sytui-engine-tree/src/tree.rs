@@ -117,7 +117,7 @@ pub struct EngineState {
     scroll_links: BTreeSet<NodeId>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
-    style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,
+    style_state_evidence: sytui_engine_core::ChunkedMap<(u64, StyleLocalVariantContext)>,
     style_context_changed: bool,
     style_state_changed: bool,
     style_theme: StyleTheme,

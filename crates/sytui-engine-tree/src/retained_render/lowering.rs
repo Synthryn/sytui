@@ -271,25 +271,22 @@ pub(super) fn context_has_raster_output(
     text: &TextRaster<'_>,
 ) -> bool {
     context.source_orders().iter().any(|source_order| {
-        order.entries().iter().any(|entry| {
-            entry.source_order == *source_order
-                && match entry.node {
-                    PaintNode::Path(path) => path.is_drawable(),
-                    PaintNode::Rect(rect) => rect.fill.alpha != 0,
-                    PaintNode::RoundedRect(rect) => rect.fill.alpha != 0,
-                    PaintNode::Gradient(gradient) => {
-                        gradient.stops.iter().any(|stop| stop.color.alpha != 0)
-                    }
-                    PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
-                    PaintNode::NativeTextAnchor(_) => text.will_draw(order, entry),
-                    PaintNode::Image(image) => image.decoded.is_some(),
-                    PaintNode::CellSurface(_)
-                    | PaintNode::Clip(_)
-                    | PaintNode::ClipChain(_)
-                    | PaintNode::Transform(_)
-                    | PaintNode::OpacityGroup(_)
-                    | PaintNode::Custom(_) => false,
-                }
+        order.entry_with_source_order(*source_order).is_some_and(|entry| match entry.node {
+            PaintNode::Path(path) => path.is_drawable(),
+            PaintNode::Rect(rect) => rect.fill.alpha != 0,
+            PaintNode::RoundedRect(rect) => rect.fill.alpha != 0,
+            PaintNode::Gradient(gradient) => {
+                gradient.stops.iter().any(|stop| stop.color.alpha != 0)
+            }
+            PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
+            PaintNode::NativeTextAnchor(_) => text.will_draw(order, entry),
+            PaintNode::Image(image) => image.decoded.is_some(),
+            PaintNode::CellSurface(_)
+            | PaintNode::Clip(_)
+            | PaintNode::ClipChain(_)
+            | PaintNode::Transform(_)
+            | PaintNode::OpacityGroup(_)
+            | PaintNode::Custom(_) => false,
         })
     })
 }

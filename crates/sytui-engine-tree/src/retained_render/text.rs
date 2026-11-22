@@ -366,7 +366,11 @@ impl<'a> TextRaster<'a> {
     ) -> Option<(&'a crate::node::RetainedNode, &'a LayoutPlacement)> {
         let node = self.state.nodes.get(&NodeId::new(anchor.resource.get()).ok()?)?;
         let order = usize::try_from(anchor.stacking.order).ok()?;
-        let placement = self.layout.placements.iter().find(|value| value.source_order == order)?;
+        // Placements come in source order, so a dense numbering finds its placement by position.
+        let placement = match self.layout.placements.get(order) {
+            Some(value) if value.source_order == order => value,
+            _ => self.layout.placements.iter().find(|value| value.source_order == order)?,
+        };
         Some((node, placement))
     }
 

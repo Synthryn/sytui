@@ -225,7 +225,7 @@ impl EngineState {
             .style_state_evidence
             .iter()
             .filter(|(_, (_, context))| context.container().is_some())
-            .map(|(id, _)| *id)
+            .map(|(id, _)| id.get())
             .collect();
         let mut measured = BTreeMap::new();
         for placement in &result.placements {

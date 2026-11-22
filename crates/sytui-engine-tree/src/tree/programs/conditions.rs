@@ -1,10 +1,9 @@
 //! Condition engine upkeep for the tree: topology, evidence feeding and initial CSS flow.
 
 use super::{
-    BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineError,
-    EngineResult, EngineState, HostHandle, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE,
-    RelationshipNode, StyleRelationshipMutation, Subject, ThemeScopeId, condition_error,
-    condition_evidence,
+    BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineResult,
+    EngineState, HostHandle, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE, RelationshipNode,
+    StyleRelationshipMutation, Subject, ThemeScopeId, condition_error, condition_evidence,
 };
 
 impl EngineState {
@@ -59,11 +58,8 @@ impl EngineState {
         dirty: &mut BTreeSet<ConditionTarget>,
     ) -> EngineResult<()> {
         let mut next = sytui_engine_core::ChunkedMap::default();
-        for (id, (_, context)) in &self.style_state_evidence {
-            let node = NodeId::new(*id).map_err(|_| {
-                EngineError::invalid_input("style state evidence node ID is invalid")
-            })?;
-            next.insert(node, condition_evidence(context).map_err(condition_error)?);
+        for (node, (_, context)) in &self.style_state_evidence {
+            next.insert(*node, condition_evidence(context).map_err(condition_error)?);
         }
         // CSS `:hover`, `:active` and `:focus-within` also match every ancestor of the owner.
         let owners: Vec<(NodeId, [bool; 3])> = next
@@ -115,8 +111,13 @@ impl EngineState {
                 .map_err(condition_error)?;
             dirty.extend(invalidation.dirty);
         }
-        let removed: Vec<NodeId> =
-            self.program_eval.fed.iter().map(|(node, _)| *node).filter(|node| !next.contains_key(node)).collect();
+        let removed: Vec<NodeId> = self
+            .program_eval
+            .fed
+            .iter()
+            .map(|(node, _)| *node)
+            .filter(|node| !next.contains_key(node))
+            .collect();
         for node in removed {
             if let Some(handle) = self.nodes.get(&node).map(|n| n.handle) {
                 let relation = RelationshipNode::new(handle.node(), handle.generation());

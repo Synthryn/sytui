@@ -130,7 +130,14 @@ fn analyze_stacking(list: &PaintIR) -> Result<PaintOrder<'_>, PaintOrderError> {
 
     let mut entries = Vec::with_capacity(list.node_count());
     flatten_context(&contexts, PaintContextId::new(0), 0, &mut entries)?;
-    Ok(PaintOrder { contexts, entries })
+    let mut by_source_order = Vec::new();
+    for (position, entry) in entries.iter().enumerate() {
+        if by_source_order.len() <= entry.source_order {
+            by_source_order.resize(entry.source_order + 1, usize::MAX);
+        }
+        by_source_order[entry.source_order] = position;
+    }
+    Ok(PaintOrder { contexts, entries, by_source_order })
 }
 
 impl<'a> PaintOrderEntry<'a> {

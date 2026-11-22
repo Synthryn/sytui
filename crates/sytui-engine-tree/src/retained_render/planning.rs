@@ -392,10 +392,17 @@ pub(super) fn align_to_cells(
 /// Placement orders of the text anchors in `context` that its surface draws.
 /// Paint entries a promoted context owns, in stacking order.
 fn context_entries<'o, 'a>(
-    context: &'o RasterPromotionContext,
+    context: &RasterPromotionContext,
     order: &'o PaintOrder<'a>,
 ) -> impl Iterator<Item = &'o crate::PaintOrderEntry<'a>> {
-    order.entries().iter().filter(|entry| context.source_orders().contains(&entry.source_order))
+    let mut positions: Vec<usize> = context
+        .source_orders()
+        .iter()
+        .filter_map(|source_order| order.position_of_source_order(*source_order))
+        .collect();
+    positions.sort_unstable();
+    positions.dedup();
+    positions.into_iter().filter_map(|position| order.entries().get(position))
 }
 
 fn drawn_text_orders(
@@ -403,10 +410,7 @@ fn drawn_text_orders(
     order: &PaintOrder<'_>,
     text: &TextRaster<'_>,
 ) -> Vec<u64> {
-    order
-        .entries()
-        .iter()
-        .filter(|entry| context.source_orders().contains(&entry.source_order))
+    context_entries(context, order)
         .filter(|entry| text.will_draw(order, entry))
         .map(|entry| entry.node.stacking().order)
         .collect()

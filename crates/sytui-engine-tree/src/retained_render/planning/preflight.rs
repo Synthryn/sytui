@@ -129,11 +129,7 @@ pub(super) fn preflight_raster_work(
         let context_pixels = totals.charge_surface(budget, bounds.width, bounds.height)?;
         let context_work = surface_work(
             context_pixels,
-            order
-                .entries()
-                .iter()
-                .filter(|entry| context.source_orders().contains(&entry.source_order))
-                .map(|entry| entry.node),
+            super::context_entries(context, order).map(|entry| entry.node),
         )?;
         totals.add_work(context_work)?;
     }

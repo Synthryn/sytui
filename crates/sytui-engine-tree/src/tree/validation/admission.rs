@@ -33,7 +33,7 @@ impl EngineState {
             crate::StyleLocalVariantPredicate::State(state) => self.state_active(node, *state),
             crate::StyleLocalVariantPredicate::Data { key, value } => {
                 self.style_state_evidence
-                    .get(&node.get())
+                    .get(&node)
                     .and_then(|(_, evidence)| evidence.data_state(key))
                     == Some(value.as_str())
             }
@@ -46,9 +46,7 @@ impl EngineState {
         key: &str,
         value: &str,
     ) -> bool {
-        self.style_state_evidence
-            .get(&node.get())
-            .and_then(|(_, evidence)| evidence.data_state(key))
+        self.style_state_evidence.get(&node).and_then(|(_, evidence)| evidence.data_state(key))
             == Some(value)
     }
 

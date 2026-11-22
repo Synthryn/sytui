@@ -347,6 +347,8 @@ impl<'a> PaintStackingContext<'a> {
 pub struct PaintOrder<'a> {
     pub(super) contexts: Vec<PaintStackingContext<'a>>,
     pub(super) entries: Vec<PaintOrderEntry<'a>>,
+    /// Entry position by source order (`usize::MAX` where no entry has it), so a lookup is one read.
+    pub(super) by_source_order: Vec<usize>,
 }
 
 impl<'a> PaintOrder<'a> {
@@ -373,6 +375,18 @@ impl<'a> PaintOrder<'a> {
     #[must_use]
     pub fn entries(&self) -> &[PaintOrderEntry<'a>] {
         &self.entries
+    }
+
+    /// Return the position in [`Self::entries`] of the entry with `source_order`.
+    #[must_use]
+    pub fn position_of_source_order(&self, source_order: usize) -> Option<usize> {
+        self.by_source_order.get(source_order).copied().filter(|position| *position != usize::MAX)
+    }
+
+    /// Return the entry with `source_order`; source orders are unique within one order.
+    #[must_use]
+    pub fn entry_with_source_order(&self, source_order: usize) -> Option<&PaintOrderEntry<'a>> {
+        self.entries.get(self.position_of_source_order(source_order)?)
     }
 
     /// Return an iterator over the analyzed entries.
