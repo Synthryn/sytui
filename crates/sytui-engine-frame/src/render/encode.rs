@@ -471,7 +471,7 @@ fn patch_link(options: &AnsiEncodeOptions, patch: &SpanPatch, style: AnsiStyle) 
     }
 }
 
-/// Make `want` the open OSC 8 link: close the one open, open the new one. An id no longer in
+/// Make `want` the open OSC 8 link: close the one open, open the new one. An id missing from
 /// the table writes unlinked text.
 fn write_link(output: &mut String, open: &mut u32, want: u32) {
     if *open == want {

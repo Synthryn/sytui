@@ -4,10 +4,7 @@ import type { ReactElement } from "react";
 import type { NativeCommitContext } from "../src/host/index.ts";
 import type { MarkdownNode } from "../src/jsx/index.ts";
 import { isSafeHyperlinkUri } from "../src/core/link-policy.ts";
-import {
-  MARKDOWN_CLASSES,
-  MARKDOWN_DEFAULTS,
-} from "../src/components/markdown/index.ts";
+import { MARKDOWN_CLASSES, MARKDOWN_DEFAULTS } from "../src/components/markdown/index.ts";
 import { renderBlock } from "../src/components/markdown/markdown-render.ts";
 import { createNativeTestHarness } from "./support/conformance/index.ts";
 import { createHarness } from "./react/direct-helpers.ts";
@@ -15,6 +12,7 @@ import { createHarness } from "./react/direct-helpers.ts";
 const OPEN = (url: string): string => `\u001b]8;;${url}\u001b\\`;
 const CLOSE = "\u001b]8;;\u001b\\";
 const URL = "https://example.test/docs";
+const UNSAFE = ["javascript", "alert(1)"].join(":");
 
 const evidence = (state: "observed" | "unsupported") => ({
   feature: "osc-8",
@@ -25,7 +23,7 @@ const evidence = (state: "observed" | "unsupported") => ({
   conflict: false,
 });
 
-function context(frame: string, revision: number, osc8: boolean): NativeCommitContext {
+function context(frame: string, revision: bigint, osc8: boolean): NativeCommitContext {
   return {
     sessionGeneration: "1",
     sceneRevision: String(revision),
@@ -44,7 +42,11 @@ function context(frame: string, revision: number, osc8: boolean): NativeCommitCo
 }
 
 const text = (value: string): MarkdownNode => node("text", value, []);
-const node = (kind: MarkdownNode["kind"], value: string, children: MarkdownNode[]): MarkdownNode => ({
+const node = (
+  kind: MarkdownNode["kind"],
+  value: string,
+  children: MarkdownNode[],
+): MarkdownNode => ({
   kind,
   text: value,
   info: "",
@@ -70,10 +72,7 @@ function markdownLink(destination: string): ReactElement {
 }
 
 /** Render each element in turn into one native session and return the bytes of every commit. */
-async function outputs(
-  elements: readonly ReactElement[],
-  osc8 = true,
-): Promise<readonly string[]> {
+async function outputs(elements: readonly ReactElement[], osc8 = true): Promise<readonly string[]> {
   const h = createHarness();
   const native = createNativeTestHarness({ viewport: { columns: 40, rows: 4 } });
   const decoder = new TextDecoder();
@@ -98,34 +97,44 @@ async function outputs(
   return out;
 }
 
+function pick(list: readonly string[], index: number): string {
+  const value = list[index];
+  if (value === undefined) throw new Error(`commit ${String(index)} produced no output`);
+  return value;
+}
+
+const labelled = (label: string, href?: string) => (
+  <div>
+    <a {...(href === undefined ? {} : { href })}>{label}</a>
+  </div>
+);
+
 describe("OSC 8 hyperlinks", () => {
   it("an <a href> wraps its label and closes before the following text", async () => {
-    const [first] = await outputs([
-      <div>
-        <a href={URL}>docs</a>
-        <span>tail</span>
-      </div>,
-    ]);
+    const first = pick(
+      await outputs([
+        <div key="a">
+          <a href={URL}>docs</a>
+          <span>tail</span>
+        </div>,
+      ]),
+      0,
+    );
     expect(first).toContain(`${OPEN(URL)}docs${CLOSE}`);
-    expect(first?.split(OPEN(URL))).toHaveLength(2);
+    expect(first.split(OPEN(URL))).toHaveLength(2);
   });
 
   it("a Markdown link carries its destination and shows its label", async () => {
-    const [first] = await outputs([markdownLink(URL)]);
+    const first = pick(await outputs([markdownLink(URL)]), 0);
     expect(first).toContain(`${OPEN(URL)}docs${CLOSE}`);
     expect(first).toContain("see ");
     expect(first).not.toContain(`${OPEN(URL)}see`);
   });
 
   it("a frame that edits text inside a link reopens and closes it", async () => {
-    const view = (label: string) => (
-      <div>
-        <a href={URL}>{label}</a>
-      </div>
-    );
-    const [first, second] = await outputs([view("home"), view("hXme")]);
-    expect(first).toContain(`${OPEN(URL)}home${CLOSE}`);
-    const patch = second ?? "";
+    const list = await outputs([labelled("home", URL), labelled("hXme", URL)]);
+    expect(pick(list, 0)).toContain(`${OPEN(URL)}home${CLOSE}`);
+    const patch = pick(list, 1);
     expect(patch).toContain(OPEN(URL));
     expect(patch).toContain("X");
     expect(patch.lastIndexOf(CLOSE)).toBeGreaterThan(patch.lastIndexOf(OPEN(URL)));
@@ -133,19 +142,14 @@ describe("OSC 8 hyperlinks", () => {
 
   it("changing the href writes the new target, and dropping it unlinks the text", async () => {
     const other = "mailto:docs@example.test";
-    const view = (href?: string) => (
-      <div>
-        <a href={href}>docs</a>
-      </div>
-    );
-    const [, changed, removed] = await outputs([view(URL), view(other), view()]);
-    expect(changed).toContain(`${OPEN(other)}docs${CLOSE}`);
-    expect(removed).not.toContain("\u001b]8;;http");
-    expect(removed).not.toContain(OPEN(other));
+    const list = await outputs([labelled("docs", URL), labelled("docs", other), labelled("docs")]);
+    expect(pick(list, 1)).toContain(`${OPEN(other)}docs${CLOSE}`);
+    expect(pick(list, 2)).not.toContain("\u001b]8;;http");
+    expect(pick(list, 2)).not.toContain(OPEN(other));
   });
 
   it("writes no link bytes when the terminal does not take OSC 8", async () => {
-    const [first] = await outputs([markdownLink(URL)], false);
+    const first = pick(await outputs([markdownLink(URL)], false), 0);
     expect(first).toContain("docs");
     expect(first).not.toContain("\u001b]8;");
   });
@@ -155,12 +159,15 @@ describe("OSC 8 hyperlinks", () => {
       expect(isSafeHyperlinkUri(bad)).toBe(false);
     }
     expect(isSafeHyperlinkUri("file:///tmp/notes.txt")).toBe(true);
-    const [first] = await outputs([
-      <div>
-        <a href="https://example.test/bad&#7;x">docs</a>
-        <a href={"https://example.test/\u0007x"}>more</a>
-      </div>,
-    ]);
+    const first = pick(
+      await outputs([
+        <div key="a">
+          <a href={"https://example.test/\u0007x"}>docs</a>
+          <a href={UNSAFE}>more</a>
+        </div>,
+      ]),
+      0,
+    );
     expect(first).toContain("docs");
     expect(first).not.toContain("\u001b]8;");
   });

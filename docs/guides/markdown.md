@@ -55,9 +55,15 @@ learns the block count from `onBlockCount`.
 ## Links and copying
 
 A link is an `a` element with `href`, so it takes focus and Enter or a click calls
-`onOpenLink(uri)`. Only `http`, `https` and `mailto` addresses pass the terminal-safe link
-policy; any other scheme is drawn as plain text. SyTUI does not yet emit OSC 8 hyperlink
-escapes from cells, so a terminal that opens links on its own sees the visible address only.
+`onOpenLink(uri)`. Only `http`, `https`, `mailto` and `file` addresses pass the terminal-safe
+link policy (no control characters or whitespace); any other scheme is drawn as plain text.
+
+The engine also writes the address into the terminal as an OSC 8 hyperlink around the label,
+so a terminal that opens links on its own opens it with a click. Any element with an `href`
+property links the text beneath it. The link is written only when the output profile sets
+`osc8` and the capability snapshot reports `osc-8` as observed; terminals without OSC 8 never
+receive the sequence. A link is closed at the end of its run, line and frame, so it never stays
+open across a frame.
 
 A focused document copies on `copyKey` (`y` by default, so Ctrl+C stays the application's
 interrupt): `copyAs="source"` writes the Markdown source and `"rendered"` the text as drawn,
