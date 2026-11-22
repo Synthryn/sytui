@@ -1,6 +1,6 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
 
-import { styleEvidenceOf, type DirectStyleEvidence } from "./style-evidence.ts";
+import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit } from "./commit.ts";
@@ -78,7 +78,7 @@ export class DirectSink {
   /** Host scroll requests so far: a scroll moves what an overlay is anchored to without any commit of the tree. */
   scrollRequests = 0;
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
-  readonly styleEvidence = new Map<bigint, DirectStyleEvidence>();
+  readonly styleEvidence = new StyleEvidenceMap();
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
   readonly classContexts = new Map<bigint, ClassContext>();
   readonly #options: DirectSinkOptions;

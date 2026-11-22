@@ -17,7 +17,7 @@ export { createDirectRoot } from "./direct/reconciler.ts";
 
 export type { DirectRoot, NativeStyleProblem } from "./direct/reconciler.ts";
 export type { ComponentTiming } from "./direct/fiber-timings.ts";
-export type { DirectStyleEvidence } from "./direct/style-evidence.ts";
+export type { DirectStyleEvidence, StyleEvidenceMap } from "./direct/style-evidence.ts";
 export {
   bindInstanceFocus,
   focusHostOf,

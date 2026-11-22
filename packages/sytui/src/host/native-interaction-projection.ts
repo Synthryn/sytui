@@ -1,3 +1,4 @@
+import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
@@ -205,6 +206,14 @@ export function isRenderProjection(
   );
 }
 
+const NO_PLACEMENTS: NativeInteractionGeometry["placements"] = Object.freeze([]);
+// The last placement of a node wins, as when the map was filled in order.
+const geometryPlacements = incrementalIndex(
+  (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
+  (placement) => placement,
+  false,
+);
+
 function projectNativeTargets(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
@@ -212,9 +221,7 @@ function projectNativeTargets(
   readonly enabledTargetIds: ReadonlySet<string>;
   readonly targets: readonly InputInteractionArtifactSnapshot["targets"][number][];
 } {
-  const placements = new Map(
-    evidence.commit.geometry?.placements.map((placement) => [placement.node, placement]) ?? [],
-  );
+  const placements = geometryPlacements(evidence.commit.geometry?.placements ?? NO_PLACEMENTS);
   const revealable = scrollRevealableNodeIds(placements);
   const targets = Object.freeze(
     artifacts.targets.map((target) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DirectContextCache } from "../src/direct-style-states.ts";
 import type { DirectStyleEvidence } from "../src/react/index.ts";
+import { StyleEvidenceMap } from "../src/react/direct/style-evidence.ts";
 import { artifacts, target } from "./host/native-interaction-fixtures.ts";
 
 const COUNT = 40;
@@ -27,11 +28,15 @@ function scene() {
   };
 }
 
-function statesOf(
-  cache: DirectContextCache,
-  evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
-  snapshot = scene(),
-) {
+function evidenceMap(
+  entries: Iterable<readonly [bigint, DirectStyleEvidence]> = [],
+): StyleEvidenceMap {
+  const map = new StyleEvidenceMap();
+  for (const [node, evidence] of entries) map.set(node, evidence);
+  return map;
+}
+
+function statesOf(cache: DirectContextCache, evidence: StyleEvidenceMap, snapshot = scene()) {
   const bindings = cache.bindings(snapshot, generationOf);
   return cache.styleStates(bindings, snapshot, idle, evidence, generationOf, null);
 }
@@ -44,13 +49,13 @@ describe("direct style states", () => {
     const cache = new DirectContextCache();
     const first = statesOf(
       cache,
-      new Map([
+      evidenceMap([
         [1n, shared],
         [2n, evidenceOf("a")],
       ]),
       snapshot,
     );
-    const changed = new Map([
+    const changed = evidenceMap([
       [1n, shared],
       [2n, evidenceOf("b")],
     ]);
@@ -63,18 +68,18 @@ describe("direct style states", () => {
   it("follows evidence that appears, disappears or belongs to an unbound node", () => {
     const snapshot = scene();
     const cache = new DirectContextCache();
-    statesOf(cache, new Map([[1n, shared]]), snapshot);
+    statesOf(cache, evidenceMap([[1n, shared]]), snapshot);
     const steps = [
-      new Map([
+      evidenceMap([
         [1n, shared],
         [900n, evidenceOf("loose")],
       ]),
-      new Map([
+      evidenceMap([
         [900n, evidenceOf("loose")],
         [3n, evidenceOf("late")],
       ]),
-      new Map<bigint, DirectStyleEvidence>(),
-      new Map([[2n, evidenceOf("again")]]),
+      evidenceMap(),
+      evidenceMap([[2n, evidenceOf("again")]]),
     ];
     for (const evidence of steps) {
       expect(statesOf(cache, evidence, snapshot)).toEqual(
@@ -86,8 +91,36 @@ describe("direct style states", () => {
   it("returns the previous states when nothing they read changed", () => {
     const snapshot = scene();
     const cache = new DirectContextCache();
-    const evidence = new Map([[1n, shared]]);
+    const evidence = evidenceMap([[1n, shared]]);
     const first = statesOf(cache, evidence, snapshot);
-    expect(statesOf(cache, new Map(evidence), snapshot)).toBe(first);
+    expect(statesOf(cache, evidence, snapshot)).toBe(first);
+    // A write that leaves every record as it was keeps the states the session already has.
+    evidence.set(1n, shared);
+    expect(statesOf(cache, evidence, snapshot)).toBe(first);
+  });
+
+  it("patches an evidence map mutated in place exactly as a fresh build derives it", () => {
+    const snapshot = scene();
+    const cache = new DirectContextCache();
+    const live = evidenceMap([
+      [1n, shared],
+      [900n, evidenceOf("loose")],
+    ]);
+    statesOf(cache, live, snapshot);
+    let seed = 11;
+    const next = (): number => {
+      seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+      return seed / 4_294_967_296;
+    };
+    for (let step = 0; step < 300; step += 1) {
+      // One to three writes: a bound node, the unbound live node, or a node that does not exist.
+      for (let write = 0, count = 1 + Math.floor(next() * 3); write < count; write += 1) {
+        const node = [1n, 2n, 3n, 7n, 40n, 900n, 901n][Math.floor(next() * 7)] ?? 1n;
+        if (next() < 0.35) live.delete(node);
+        else live.set(node, evidenceOf(`v${step}-${write}`));
+      }
+      const patched = statesOf(cache, live, snapshot);
+      expect(patched).toEqual(statesOf(new DirectContextCache(), evidenceMap(live), snapshot));
+    }
   });
 });

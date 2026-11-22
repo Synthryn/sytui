@@ -13,6 +13,7 @@ import type {
   NativeIdentityIndex,
   NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
+import { incrementalIndex } from "./incremental-index.ts";
 import { success, failure } from "../runtime/result.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
@@ -329,35 +330,24 @@ function nativeRegionVisible(region: NativeGeometryHitRegion): boolean {
   return region.visible && region.rect.width > 0 && region.rect.height > 0;
 }
 
-interface ArtifactTargetIndex {
-  readonly byNode: ReadonlyMap<string, InteractionTarget>;
-  readonly parents: ReadonlyMap<string, bigint | null | undefined>;
-}
-
-// Validation looks up every placement and hit region, so scan the targets once per snapshot.
-const ARTIFACT_TARGET_INDEXES = new WeakMap<object, ArtifactTargetIndex>();
-
-function artifactTargetIndex(artifacts: InputInteractionArtifactSnapshot): ArtifactTargetIndex {
-  let index = ARTIFACT_TARGET_INDEXES.get(artifacts.targets);
-  if (index === undefined) {
-    const byNode = new Map<string, InteractionTarget>();
-    const parents = new Map<string, bigint | null | undefined>();
-    for (const target of artifacts.targets) {
-      const key = target.nodeId.toString(10);
-      if (!byNode.has(key)) byNode.set(key, target);
-      parents.set(key, target.parentId);
-    }
-    index = { byNode, parents };
-    ARTIFACT_TARGET_INDEXES.set(artifacts.targets, index);
-  }
-  return index;
-}
+// Validation looks up every placement and hit region: each snapshot's targets are indexed from the
+// previous snapshot's index.
+const artifactTargetsByNode = incrementalIndex(
+  (target: InteractionTarget) => target.nodeId.toString(10),
+  (target) => target,
+  true,
+);
+const artifactParentsByNode = incrementalIndex(
+  (target: InteractionTarget) => target.nodeId.toString(10),
+  (target) => target.parentId,
+  false,
+);
 
 export function artifactTarget(
   artifacts: InputInteractionArtifactSnapshot,
   node: string,
 ): InteractionTarget | undefined {
-  return artifactTargetIndex(artifacts).byNode.get(node);
+  return artifactTargetsByNode(artifacts.targets).get(node);
 }
 
 export function artifactOwnerMatches(
@@ -367,7 +357,7 @@ export function artifactOwnerMatches(
 ): boolean {
   // Most regions are owned by their own target: no index, no set.
   if (targetId === ownerId) return true;
-  const { parents } = artifactTargetIndex(artifacts);
+  const parents = artifactParentsByNode(artifacts.targets);
   const seen = new Set<string>();
   let current: bigint | null = targetId;
   while (current !== null) {
@@ -385,7 +375,7 @@ function nearestModalScope(
   scopes: ReadonlySet<string>,
   artifacts: InputInteractionArtifactSnapshot,
 ): string | null {
-  const { parents } = artifactTargetIndex(artifacts);
+  const parents = artifactParentsByNode(artifacts.targets);
   const seen = new Set<string>();
   let current: string | null = nodeId;
   while (current !== null) {

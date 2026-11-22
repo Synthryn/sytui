@@ -11,11 +11,28 @@ import type {
   NativeInteractionTarget,
   NativeTargetBinding,
 } from "./host/index.ts";
+import { incrementalIndex } from "./host/incremental-index.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-private.ts";
 
 export { MAX_NATIVE_INPUT_ADMISSIONS };
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
+
+const bindingsByNative = incrementalIndex(
+  (binding: NativeTargetBinding) => binding.nativeNode,
+  (binding) => binding,
+  true,
+);
+const bindingsByPublic = incrementalIndex(
+  (binding: NativeTargetBinding) => binding.publicNode,
+  (binding) => binding,
+  true,
+);
+const placementsByNativeNode = incrementalIndex(
+  (placement: NativeGeometryPlacement) => placement.nativeNode,
+  (placement) => placement,
+  true,
+);
 
 function boundGeometry(
   geometry: NativeInteractionGeometry | undefined,
@@ -25,21 +42,19 @@ function boundGeometry(
   if (bindings.length > MAX_NATIVE_TARGET_BINDINGS) {
     throw new Error("native target binding map exceeds its bounded limit");
   }
-  const byNative = new Map<string, NativeTargetBinding>();
-  const publicNodes = new Set<string>();
-  for (const binding of bindings) {
-    if (byNative.has(binding.nativeNode) || publicNodes.has(binding.publicNode)) {
-      throw new Error("native target binding map contains duplicate nodes");
-    }
-    byNative.set(binding.nativeNode, binding);
-    publicNodes.add(binding.publicNode);
+  const byNative = bindingsByNative(bindings);
+  if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
+    throw new Error("native target binding map contains duplicate nodes");
   }
-  const placementsByNative = new Map<string, NativeGeometryPlacement>();
-  for (const placement of geometry.placements) {
-    if (placementsByNative.has(placement.nativeNode)) {
-      throw new Error(`native geometry contains duplicate native node ${placement.nativeNode}`);
+  const placementsByNative = placementsByNativeNode(geometry.placements);
+  if (placementsByNative.size !== geometry.placements.length) {
+    const seen = new Set<string>();
+    for (const placement of geometry.placements) {
+      if (seen.has(placement.nativeNode)) {
+        throw new Error(`native geometry contains duplicate native node ${placement.nativeNode}`);
+      }
+      seen.add(placement.nativeNode);
     }
-    placementsByNative.set(placement.nativeNode, placement);
   }
   const placementNodes = new Set<string>();
   const placements = geometry.placements.map((placement) =>
@@ -130,6 +145,8 @@ interface BoundHitRegionMemo {
   readonly ownerBinding: NativeTargetBinding | undefined;
   readonly modalBinding: NativeTargetBinding | undefined;
   readonly result: NativeGeometryHitRegion;
+  /** The target/owner pair of `result`, the key duplicate regions are found by. */
+  readonly key: string;
 }
 
 const BOUND_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, BoundHitRegionMemo>();
@@ -167,16 +184,20 @@ function boundGeometryHitRegion(
       ? undefined
       : bindings.get(region.modalScope.nativeNode);
   const known = BOUND_HIT_REGIONS.get(region);
-  const result =
+  let result: NativeGeometryHitRegion;
+  let key: string;
+  if (
     known !== undefined &&
     known.targetPlacement === targetPlacement &&
     known.ownerPlacement === ownerPlacement &&
     sameBinding(known.targetBinding, targetBinding) &&
     sameBinding(known.ownerBinding, ownerBinding) &&
     sameBinding(known.modalBinding, modalBinding)
-      ? known.result
-      : bindHitRegion(region, index, bindings, targetPlacement, ownerPlacement);
-  if (known?.result !== result) {
+  ) {
+    ({ result, key } = known);
+  } else {
+    result = bindHitRegion(region, index, bindings, targetPlacement, ownerPlacement);
+    key = `${result.target.node}:${result.target.generation}/${result.owner.node}:${result.owner.generation}`;
     BOUND_HIT_REGIONS.set(region, {
       targetPlacement,
       ownerPlacement,
@@ -184,9 +205,9 @@ function boundGeometryHitRegion(
       ownerBinding,
       modalBinding,
       result,
+      key,
     });
   }
-  const key = `${result.target.node}:${result.target.generation}/${result.owner.node}:${result.owner.generation}`;
   if (hitRegionKeys.has(key))
     throw new Error(`native geometry contains duplicate hit region ${key}`);
   hitRegionKeys.add(key);
@@ -283,33 +304,22 @@ function boundGeometryScope(
   return renamedTarget(geometryTarget, binding?.publicNode ?? geometryTarget.node);
 }
 
-// Evidence building looks up every node, so index each source array once instead of rescanning it.
-function firstByKeyIndex<Item extends object>(
-  keyOf: (item: Item) => string,
-): (items: readonly Item[]) => ReadonlyMap<string, Item> {
-  const cache = new WeakMap<readonly Item[], ReadonlyMap<string, Item>>();
-  return (items) => {
-    const cached = cache.get(items);
-    if (cached !== undefined) return cached;
-    const index = new Map<string, Item>();
-    for (const item of items) {
-      const key = keyOf(item);
-      if (!index.has(key)) index.set(key, item);
-    }
-    cache.set(items, index);
-    return index;
-  };
-}
-
-const placementsByNode = firstByKeyIndex(
+// Evidence building looks up every node: each source array is indexed from the previous one's index.
+const placementsByNode = incrementalIndex(
   (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
+  (placement) => placement,
+  true,
 );
-const hitRegionsByNode = firstByKeyIndex(
+const hitRegionsByNode = incrementalIndex(
   (candidate: NonNullable<NativeInteractionGeometry["hitRegions"]>[number]) =>
     candidate.target.node,
+  (candidate) => candidate,
+  true,
 );
-const targetsByNode = firstByKeyIndex(
+const targetsByNode = incrementalIndex(
   (entry: InputInteractionArtifactSnapshot["targets"][number]) => entry.nodeId.toString(10),
+  (entry) => entry,
+  true,
 );
 
 function placementFor(
@@ -553,8 +563,9 @@ function nativeHitRegions(
       nativeHitRegionForArtifact(commit, region, nativeGeometry),
     );
   }
+  const session = BigInt(commit.sessionGeneration);
   return nativeGeometry.hitRegions.map((region) =>
-    nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region),
+    nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region, session),
   );
 }
 
@@ -651,13 +662,14 @@ function nativeHitRegionForGeometry(
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry,
   region: NativeGeometryHitRegion,
+  session: bigint,
 ): NativeInteractionHitRegion {
   const placements = placementsByNode(nativeGeometry.placements);
+  const artifactTargets = targetsByNode(artifacts.targets);
   const targetPlacement = placements.get(region.target.node);
   const ownerPlacement = placements.get(region.owner.node);
-  const targetArtifact = targetsByNode(artifacts.targets).get(region.target.node);
+  const targetArtifact = artifactTargets.get(region.target.node);
   const known = GEOMETRY_HIT_REGIONS.get(region);
-  const session = BigInt(commit.sessionGeneration);
   if (
     known !== undefined &&
     targetArtifact !== undefined &&
@@ -667,7 +679,7 @@ function nativeHitRegionForGeometry(
     known.layer === targetArtifact.layer &&
     known.pointerEvents === targetArtifact.pointerEvents &&
     known.disabled === targetArtifact.disabled &&
-    targetsByNode(artifacts.targets).has(region.owner.node)
+    artifactTargets.has(region.owner.node)
   ) {
     return known.result;
   }

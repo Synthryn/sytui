@@ -1,4 +1,4 @@
-import type { DirectStyleEvidence, NativeStyleProblem } from "./react/index.ts";
+import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
@@ -50,7 +50,7 @@ export interface DirectFrameHost {
   /** The overlays currently mounted, which the facade plans after each natural commit. */
   overlays(): readonly DirectOverlayRequest[];
   /** The attribute and marker evidence of every direct node that has some, by native node id. */
-  styleEvidence(): ReadonlyMap<bigint, DirectStyleEvidence>;
+  styleEvidence(): StyleEvidenceMap;
   /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */
   reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
   /** The hover owner and pressed node the tree was last styled with. */

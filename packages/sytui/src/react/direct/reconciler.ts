@@ -21,7 +21,7 @@ import type {
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
 import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
 import { DirectSink } from "./sink.ts";
-import type { DirectStyleEvidence } from "./style-evidence.ts";
+import type { StyleEvidenceMap } from "./style-evidence.ts";
 
 assertReactCompatibility();
 
@@ -145,7 +145,7 @@ export interface DirectRoot extends DirectCommitSource {
   readonly handles: ReadonlyMap<string, SliceHandle>;
 
   /** The committed attribute and marker evidence of every emitted node that has some, by native node id. */
-  readonly styleEvidence: ReadonlyMap<bigint, DirectStyleEvidence>;
+  readonly styleEvidence: StyleEvidenceMap;
   /** Attributes the native evaluator's diagnostics to the component that owns each node; strict policies throw the first. */
   reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
   /** Declares or updates a native theme scope (`ThemeProvider`); sent ahead of the commit's attaches. */

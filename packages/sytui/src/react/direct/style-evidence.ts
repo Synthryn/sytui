@@ -124,3 +124,54 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
     ...(disabled === undefined ? {} : { disabled }),
   };
 }
+
+/** The most changes a journal replays; past it the reader rebuilds from the whole map. */
+const MAX_JOURNAL = 4096;
+
+/**
+ * The evidence of every emitted node, with an ordered journal of its changes since the last
+ * `takeChanges`, so a reader of a steady scene visits the nodes that changed and not the whole map.
+ * Built empty: a constructor that took entries would call `set` before the journal exists.
+ */
+export class StyleEvidenceMap extends Map<bigint, DirectStyleEvidence> {
+  #journal: [bigint, boolean][] = [];
+  #overflowed = false;
+
+  override set(node: bigint, evidence: DirectStyleEvidence): this {
+    this.#record(node, false);
+    return super.set(node, evidence);
+  }
+
+  override delete(node: bigint): boolean {
+    const had = super.delete(node);
+    if (had) this.#record(node, true);
+    return had;
+  }
+
+  override clear(): void {
+    super.clear();
+    this.#journal = [];
+    this.#overflowed = true;
+  }
+
+  /**
+   * Every `[node, removed]` change since the previous call, in order, so replaying them on a copy
+   * of the map as it was reproduces its entry order; null when the journal overflowed.
+   */
+  takeChanges(): readonly (readonly [bigint, boolean])[] | null {
+    const changes = this.#overflowed ? null : this.#journal;
+    this.#journal = [];
+    this.#overflowed = false;
+    return changes;
+  }
+
+  #record(node: bigint, removed: boolean): void {
+    if (this.#overflowed) return;
+    if (this.#journal.length >= MAX_JOURNAL) {
+      this.#journal = [];
+      this.#overflowed = true;
+      return;
+    }
+    this.#journal.push([node, removed]);
+  }
+}

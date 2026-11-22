@@ -1,3 +1,4 @@
+import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
@@ -302,32 +303,19 @@ export function nodeKey(nodeId: bigint): string {
 
 type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
 
-const ARTIFACT_REGION_INDEXES = new WeakMap<
-  InputInteractionArtifactSnapshot["hitRegions"],
-  ReadonlyMap<bigint, ReadonlyMap<bigint, ArtifactRegion>>
->();
+// The first region of each target/owner pair, as `Array.find` would match it.
+const artifactRegionsByPair = incrementalIndex(
+  (region: ArtifactRegion) => `${region.targetId}/${region.ownerId}`,
+  (region) => region,
+  true,
+);
 
 export function matchingArtifactRegion(
   artifacts: InputInteractionArtifactSnapshot,
   target: NativeInteractionTarget,
   owner: NativeInteractionTarget,
 ): InputInteractionArtifactSnapshot["hitRegions"][number] | undefined {
-  let index = ARTIFACT_REGION_INDEXES.get(artifacts.hitRegions);
-  if (index === undefined) {
-    const byTarget = new Map<bigint, Map<bigint, ArtifactRegion>>();
-    for (const region of artifacts.hitRegions) {
-      let byOwner = byTarget.get(region.targetId);
-      if (byOwner === undefined) {
-        byOwner = new Map();
-        byTarget.set(region.targetId, byOwner);
-      }
-      // Match Array.find's first record when a target/owner has several regions.
-      if (!byOwner.has(region.ownerId)) byOwner.set(region.ownerId, region);
-    }
-    index = byTarget;
-    ARTIFACT_REGION_INDEXES.set(artifacts.hitRegions, index);
-  }
-  return index.get(target.node)?.get(owner.node);
+  return artifactRegionsByPair(artifacts.hitRegions).get(`${target.node}/${owner.node}`);
 }
 
 export function targetError(

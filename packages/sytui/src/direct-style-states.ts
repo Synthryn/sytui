@@ -5,7 +5,7 @@ import type {
   NativeTargetBinding,
 } from "./host/index.ts";
 import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publication-private.ts";
-import type { DirectStyleEvidence } from "./react/index.ts";
+import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectStyleNodes } from "./direct-events.ts";
 
 // One-entry memo keyed by the identity of its inputs, so it is correct for every app sharing it.
@@ -174,31 +174,35 @@ function boundState(
 }
 
 /**
- * The states of live nodes that carry evidence or focus ownership but no binding: the frame being
- * committed may predate nodes they name.
+ * The state of a live node that carries evidence but no binding: the frame being committed may
+ * predate nodes the evidence names.
  */
-function unboundStates(
+function unboundState(
   build: StyleBuild,
-  evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+  node: bigint,
+  markered: DirectStyleEvidence,
+  generationOf: (node: bigint) => bigint,
+): NativeStyleStateEvidence | undefined {
+  const id = node.toString(10);
+  if (build.bound.has(id) || !build.alive.has(node)) return undefined;
+  return {
+    node: id,
+    generation: generationOf(node).toString(10),
+    focusWithin: build.nodes.focusWithin?.includes(node) ?? false,
+    ...markers(markered),
+  };
+}
+
+/** The states of live nodes that own focus but have neither a binding nor evidence of their own. */
+function focusOnlyStates(
+  build: StyleBuild,
+  withEvidence: ReadonlyMap<string, unknown>,
   generationOf: (node: bigint) => bigint,
 ): NativeStyleStateEvidence[] {
-  const { nodes, bound, alive } = build;
   const states: NativeStyleStateEvidence[] = [];
-  for (const [node, markered] of evidence) {
+  for (const node of build.nodes.focusWithin ?? []) {
     const id = node.toString(10);
-    if (!bound.has(id) && alive.has(node)) {
-      states.push({
-        node: id,
-        generation: generationOf(node).toString(10),
-        focusWithin: nodes.focusWithin?.includes(node) ?? false,
-        ...markers(markered),
-      });
-    }
-  }
-  const present = new Set(states.map((entry) => entry.node));
-  for (const node of nodes.focusWithin ?? []) {
-    const id = node.toString(10);
-    if (!bound.has(id) && !present.has(id) && alive.has(node)) {
+    if (!build.bound.has(id) && !withEvidence.has(id) && build.alive.has(node)) {
       states.push({ node: id, generation: generationOf(node).toString(10), focusWithin: true });
     }
   }
@@ -212,7 +216,8 @@ interface StyleInputs {
   readonly focusScopes: InputInteractionArtifactSnapshot["focusScopes"];
   readonly parents: InputInteractionArtifactSnapshot["parents"];
   readonly defaultFocusTarget: bigint | null;
-  readonly evidence: ReadonlyMap<bigint, DirectStyleEvidence>;
+  /** The map the states were built from; its journal says what changed since. */
+  readonly evidence: StyleEvidenceMap;
   readonly nodes: DirectStyleNodes;
 }
 
@@ -233,17 +238,6 @@ function sameStyleSources(previous: StyleInputs, next: StyleInputs): boolean {
     before.focusVisible === after.focusVisible &&
     sameNodes(before.focusWithin, after.focusWithin)
   );
-}
-
-/** The nodes whose evidence record is not the one the states were built from. */
-function changedEvidence(
-  previous: ReadonlyMap<bigint, DirectStyleEvidence>,
-  next: ReadonlyMap<bigint, DirectStyleEvidence>,
-): bigint[] {
-  const changed: bigint[] = [];
-  for (const [node, value] of next) if (previous.get(node) !== value) changed.push(node);
-  for (const node of previous.keys()) if (!next.has(node)) changed.push(node);
-  return changed;
 }
 
 function sameNodes(
@@ -272,8 +266,10 @@ export class DirectContextCache {
   #build: StyleBuild | null = null;
   #styles: readonly NativeStyleStateEvidence[] = [];
   #styleByNode = new Map<string, NativeStyleStateEvidence>();
-  /** The nodes of the entries after the bound ones. */
-  #unboundIds: readonly string[] = [];
+  /** The entries after the bound ones that come from evidence, in the evidence map's order. */
+  #unbound = new Map<string, NativeStyleStateEvidence>();
+  /** The entries after those: nodes that own focus and nothing else. */
+  #focusOnly: readonly NativeStyleStateEvidence[] = [];
 
   /** One binding per interaction target; a direct node's public and native ids coincide. */
   bindings(
@@ -303,7 +299,7 @@ export class DirectContextCache {
     bindings: readonly NativeTargetBinding[],
     artifacts: InputInteractionArtifactSnapshot,
     nodes: DirectStyleNodes,
-    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    evidence: StyleEvidenceMap,
     generationOf: (node: bigint) => bigint,
     defaultFocusTarget: bigint | null,
   ): readonly NativeStyleStateEvidence[] {
@@ -317,19 +313,17 @@ export class DirectContextCache {
       evidence,
       nodes,
     };
+    // Every call takes the journal, so it always starts at the states last returned.
+    const changes = evidence.takeChanges();
     const known = this.#inputs;
-    if (known !== null && sameStyleSources(known, inputs)) {
-      const changed = changedEvidence(known.evidence, evidence);
-      if (changed.length === 0) return this.#styles;
-      if (this.#patch(changed, bindings, evidence, generationOf)) {
-        // The root mutates its evidence map in place, so keep a copy to notice later changes.
-        this.#inputs = { ...inputs, evidence: new Map(evidence) };
-        return this.#styles;
+    this.#inputs = inputs;
+    if (known !== null && known.evidence === evidence && changes !== null) {
+      if (sameStyleSources(known, inputs)) {
+        if (changes.length === 0) return this.#styles;
+        if (this.#patch(changes, bindings, evidence, generationOf)) return this.#styles;
       }
     }
     this.#rebuild(bindings, artifacts, nodes, evidence, generationOf, defaultFocusTarget);
-    // The root mutates its evidence map in place, so keep a copy to notice later changes.
-    this.#inputs = { ...inputs, evidence: new Map(evidence) };
     return this.#styles;
   }
 
@@ -342,7 +336,7 @@ export class DirectContextCache {
     bindings: readonly NativeTargetBinding[],
     artifacts: InputInteractionArtifactSnapshot,
     nodes: DirectStyleNodes,
-    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    evidence: StyleEvidenceMap,
     generationOf: (node: bigint) => bigint,
     defaultFocusTarget: bigint | null,
   ): void {
@@ -356,42 +350,70 @@ export class DirectContextCache {
     const head = bindings.map((binding) =>
       keep(boundState(build, binding, evidence.get(BigInt(binding.nativeNode)))),
     );
-    const tail = unboundStates(build, evidence, generationOf).map(keep);
-    this.#styles = cloneNativeSnapshot([...head, ...tail]);
+    const unbound = new Map<string, NativeStyleStateEvidence>();
+    for (const [node, markered] of evidence) {
+      const state = unboundState(build, node, markered, generationOf);
+      if (state !== undefined) unbound.set(state.node, keep(state));
+    }
+    const focusOnly = focusOnlyStates(build, unbound, generationOf).map(keep);
+    this.#styles = cloneNativeSnapshot([...head, ...unbound.values(), ...focusOnly]);
     this.#styleByNode = byNode;
-    this.#unboundIds = tail.map((entry) => entry.node);
+    this.#unbound = unbound;
+    this.#focusOnly = focusOnly;
     // A binding list that names a node twice has no single position to patch.
     this.#build = build.index.size === bindings.length ? build : null;
   }
 
   /**
-   * Re-derives only the entries of `changed` nodes (and the unbound ones, which are few) when the
-   * rest of the inputs are those of the last build; false when a full rebuild is needed.
+   * Replays the journal of evidence changes on the last build: re-derives the entries of the nodes
+   * it names, in the order a fresh build gives them, when the rest of the inputs are those of
+   * the last build; false when a full rebuild is needed.
    */
   #patch(
-    changed: readonly bigint[],
+    changes: readonly (readonly [bigint, boolean])[],
     bindings: readonly NativeTargetBinding[],
-    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    evidence: StyleEvidenceMap,
     generationOf: (node: bigint) => bigint,
   ): boolean {
     const build = this.#build;
     const bound = bindings.length;
-    if (build === null || changed.length * 4 > bound) return false;
+    if (build === null || changes.length * 4 > bound) return false;
     const entries = this.#styles.slice(0, bound);
-    for (const node of changed) {
+    for (const [node, removed] of changes) {
       const id = node.toString(10);
       const position = build.index.get(id);
-      const binding = position === undefined ? undefined : bindings[position];
-      if (position === undefined || binding === undefined) continue;
-      const entry = this.#entry(boundState(build, binding, evidence.get(node)));
-      this.#styleByNode.set(id, entry);
-      entries[position] = entry;
+      if (position !== undefined) {
+        const binding = bindings[position];
+        if (binding === undefined) continue;
+        const entry = this.#entry(boundState(build, binding, evidence.get(node)));
+        this.#styleByNode.set(id, entry);
+        entries[position] = entry;
+        continue;
+      }
+      const markered = removed ? undefined : evidence.get(node);
+      const state = markered && unboundState(build, node, markered, generationOf);
+      if (state) {
+        const entry = this.#entry(state);
+        this.#styleByNode.set(id, entry);
+        this.#unbound.set(id, entry);
+      } else {
+        this.#styleByNode.delete(id);
+        this.#unbound.delete(id);
+      }
     }
-    const tail = unboundStates(build, evidence, generationOf).map((state) => this.#entry(state));
-    for (const id of this.#unboundIds) this.#styleByNode.delete(id);
-    for (const entry of tail) this.#styleByNode.set(entry.node, entry);
-    this.#unboundIds = tail.map((entry) => entry.node);
-    this.#styles = cloneNativeSnapshot([...entries, ...tail]);
+    for (const entry of this.#focusOnly) this.#styleByNode.delete(entry.node);
+    this.#focusOnly = focusOnlyStates(build, this.#unbound, generationOf).map((state) =>
+      this.#entry(state),
+    );
+    for (const entry of this.#focusOnly) this.#styleByNode.set(entry.node, entry);
+    const next = [...entries, ...this.#unbound.values(), ...this.#focusOnly];
+    // Entries are shared records, so a patch that changed none keeps the array the session has.
+    if (
+      next.length !== this.#styles.length ||
+      next.some((entry, at) => entry !== this.#styles[at])
+    ) {
+      this.#styles = cloneNativeSnapshot(next);
+    }
     return true;
   }
 }
