@@ -118,7 +118,6 @@ describe("native markup shim", () => {
 describe("loaded native markup", () => {
   it("is the real engine: it parses and highlights", () => {
     const provider = loadNativeMarkup();
-    expect(provider).toBeDefined();
     const [heading] = provider?.parseMarkdown("# Hi") ?? [];
     expect(heading).toMatchObject({ kind: "heading", level: 1, start: 0 });
     const result = provider?.highlight({

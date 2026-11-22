@@ -43,13 +43,13 @@ pub enum Kind {
     List,
     /// A list item; `info` is `checked` or `unchecked` for a task item, empty otherwise.
     Item,
-    /// A thematic break.
+    /// A horizontal rule (`---`) between blocks.
     ThematicBreak,
     /// A table; `info` is the comma-separated column alignments.
     Table,
     /// A table row; `flag` is set on the header row.
     TableRow,
-    /// A table cell.
+    /// One cell inside a table row.
     TableCell,
 }
 

@@ -30,7 +30,7 @@ export interface MarkdownClasses {
   readonly alertCaution: string;
   /** An unordered list. */
   readonly list: string;
-  /** An ordered list. */
+  /** The `ol` element of a numbered list. */
   readonly orderedList: string;
   readonly item: string;
   /** The bullet, number or task box before an item. */

@@ -31,7 +31,7 @@ pub enum TokenClass {
     Constant,
     /// Keywords and storage modifiers.
     Keyword,
-    /// Operators.
+    /// Operator symbols such as `+`, `=` and `=>`.
     Operator,
     /// Separators and brackets.
     Punctuation,
