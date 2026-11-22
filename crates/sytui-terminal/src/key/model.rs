@@ -350,7 +350,7 @@ impl Default for InputParserLimits {
             max_events_per_feed: DEFAULT_MAX_EVENTS_PER_FEED,
             max_sequence_bytes: 8_192,
             max_csi_bytes: 512,
-            max_osc_bytes: 4_096,
+            max_osc_bytes: 8_192,
             max_dcs_bytes: 4_096,
             max_apc_bytes: 4_096,
             max_paste_bytes: 1_048_576,

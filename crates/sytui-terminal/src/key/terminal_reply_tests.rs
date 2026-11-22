@@ -419,3 +419,36 @@ fn the_escape_is_the_first_counted_byte_and_the_byte_past_the_limit_is_input_aga
         assert_eq!(without_errors(events), [text("ghij")], "split at {split}");
     }
 }
+
+#[test]
+fn a_clipboard_data_chunk_is_one_reply_at_every_split() {
+    // A full 4096-byte chunk is 5464 base64 bytes, past the old 4096-byte string limit.
+    let chunk = "A".repeat(5464);
+    let input = format!("\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n;{chunk}\x1b\\");
+    for split in (0..=input.len()).step_by(997) {
+        let mut parser = InputParser::new();
+        let mut events = feed(&mut parser, &input.as_bytes()[..split], 1);
+        events.extend(feed(&mut parser, &input.as_bytes()[split..], 2));
+        let expected = InputEvent::Reply {
+            kind: InputReplyKind::Osc,
+            command: String::from("5522"),
+            payload: format!("type=read:status=DATA:mime=aW1hZ2UvcG5n;{chunk}"),
+        };
+        assert_eq!(events, [expected], "split at {split}");
+    }
+}
+
+#[test]
+fn a_clipboard_mode_report_is_a_reply_and_other_modes_stay_controls() {
+    let mut parser = InputParser::new();
+    let events = feed(&mut parser, b"\x1b[?5522;2$y\x1b[?1049;2$y", 1);
+    assert_eq!(
+        events[0],
+        InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: String::from("y"),
+            payload: String::from("5522;2"),
+        }
+    );
+    assert!(!matches!(events[1], InputEvent::Reply { .. }), "{events:?}");
+}
