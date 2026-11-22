@@ -1,0 +1,173 @@
+import { Buffer } from "node:buffer";
+
+import {
+  HIGHLIGHT_CLASSES,
+  HIGHLIGHT_MAX_BYTES,
+  HIGHLIGHT_MAX_WINDOW_LINES,
+  MARKDOWN_MAX_BYTES,
+  type HighlightClass,
+  type HighlightRequest,
+  type HighlightResult,
+  type HighlightToken,
+  type MarkdownNode,
+  type MarkdownNodeKind,
+  type MarkupProvider,
+} from "../jsx/index.ts";
+
+import { invalidNativeArtifact } from "./native-loader-error.ts";
+import { isRecord } from "../runtime/guards.ts";
+
+const MAX_U32 = 0xffff_ffff;
+const MAX_DEPTH = 256;
+
+const NODE_KINDS: ReadonlySet<string> = new Set<MarkdownNodeKind>([
+  "text",
+  "inlineCode",
+  "emphasis",
+  "strong",
+  "strikethrough",
+  "link",
+  "image",
+  "softBreak",
+  "hardBreak",
+  "paragraph",
+  "heading",
+  "blockQuote",
+  "codeBlock",
+  "list",
+  "item",
+  "thematicBreak",
+  "table",
+  "tableRow",
+  "tableCell",
+]);
+const TOKEN_CLASSES: ReadonlySet<string> = new Set<HighlightClass>(HIGHLIGHT_CLASSES);
+
+type NativeCall = (...args: readonly unknown[]) => unknown;
+
+/** Native markup functions as exported by the loaded artifact, before shim validation. */
+export interface NativeMarkupExports {
+  readonly markdownParse: NativeCall;
+  readonly highlightCode: NativeCall;
+}
+
+/**
+ * Thin validated shim over the native Markdown and highlight exports: it admits a request
+ * before any string crosses the boundary and re-validates every result against that request,
+ * so a malformed or stale artifact fails closed instead of reaching a renderer.
+ */
+export function nativeMarkupProvider(
+  exports: NativeMarkupExports,
+  artifactPath: string,
+): MarkupProvider {
+  const invalid = (message: string): Error => invalidNativeArtifact(message, artifactPath);
+  return Object.freeze({
+    parseMarkdown(source: string): readonly MarkdownNode[] {
+      admitText(source, "markdown source", MARKDOWN_MAX_BYTES);
+      const output = exports.markdownParse({ source });
+      if (!Array.isArray(output)) throw invalid("the artifact returned an invalid markdown tree");
+      let cursor = 0;
+      return (output as readonly unknown[]).map((raw): MarkdownNode => {
+        const node = checkedNode(raw, 0, invalid);
+        if (node.start < cursor || node.end < node.start || node.end > source.length) {
+          throw invalid("the artifact returned markdown blocks outside the source");
+        }
+        cursor = node.end;
+        return node;
+      });
+    },
+    highlight(request: HighlightRequest): HighlightResult {
+      const { language, code, firstLine, lineLimit, parseBudget } = request;
+      if (typeof language !== "string") throw new TypeError("highlight language must be a string");
+      admitText(code, "highlight code", HIGHLIGHT_MAX_BYTES);
+      if (!isU32(firstLine)) throw new RangeError("highlight firstLine must be a uint32");
+      if (!isU32(lineLimit) || lineLimit < 1 || lineLimit > HIGHLIGHT_MAX_WINDOW_LINES) {
+        throw new RangeError(
+          `highlight lineLimit must be 1..=${String(HIGHLIGHT_MAX_WINDOW_LINES)}`,
+        );
+      }
+      if (!isU32(parseBudget)) throw new RangeError("highlight parseBudget must be a uint32");
+      const output = exports.highlightCode({ language, code, firstLine, lineLimit, parseBudget });
+      return checkedHighlight(output, firstLine, lineLimit, invalid);
+    },
+  });
+}
+
+function admitText(text: unknown, label: string, maxBytes: number): asserts text is string {
+  if (typeof text !== "string") throw new TypeError(`${label} must be a string`);
+  // A lone surrogate cannot cross the UTF-8 boundary without silent replacement.
+  if (!text.isWellFormed()) throw new TypeError(`${label} must be well-formed Unicode`);
+  const bytes = Buffer.byteLength(text);
+  if (bytes > maxBytes) {
+    throw new RangeError(
+      `${label} is ${String(bytes)} bytes; the native limit is ${String(maxBytes)}`,
+    );
+  }
+}
+
+function isU32(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_U32;
+}
+
+function checkedNode(
+  raw: unknown,
+  depth: number,
+  invalid: (message: string) => Error,
+): MarkdownNode {
+  if (depth > MAX_DEPTH) throw invalid("the artifact returned a markdown tree that is too deep");
+  if (!isRecord(raw)) throw invalid("the artifact returned an invalid markdown node");
+  const { kind, text, info, level, flag, start, end, children } = raw;
+  if (
+    typeof kind !== "string" ||
+    !NODE_KINDS.has(kind) ||
+    typeof text !== "string" ||
+    typeof info !== "string" ||
+    !isU32(level) ||
+    typeof flag !== "boolean" ||
+    !isU32(start) ||
+    !isU32(end) ||
+    !Array.isArray(children)
+  ) {
+    throw invalid("the artifact returned an invalid markdown node");
+  }
+  const nested = (children as readonly unknown[]).map((child) =>
+    checkedNode(child, depth + 1, invalid),
+  );
+  return { kind: kind as MarkdownNodeKind, text, info, level, flag, start, end, children: nested };
+}
+
+function checkedHighlight(
+  output: unknown,
+  firstLine: number,
+  lineLimit: number,
+  invalid: (message: string) => Error,
+): HighlightResult {
+  if (!isRecord(output) || !Array.isArray(output.lines)) {
+    throw invalid("the artifact returned an invalid highlight window");
+  }
+  const { language, totalLines, complete } = output;
+  if (typeof language !== "string" || !isU32(totalLines) || typeof complete !== "boolean") {
+    throw invalid("the artifact returned an invalid highlight window");
+  }
+  const rawLines = output.lines as readonly unknown[];
+  const expected = Math.min(lineLimit, Math.max(0, totalLines - firstLine));
+  if (rawLines.length !== expected) {
+    throw invalid("the artifact returned a highlight window with the wrong line count");
+  }
+  const lines = rawLines.map((line) => {
+    if (!isRecord(line) || !Array.isArray(line.tokens)) {
+      throw invalid("the artifact returned an invalid highlight line");
+    }
+    return (line.tokens as readonly unknown[]).map((token): HighlightToken => {
+      if (
+        !isRecord(token) ||
+        typeof token.text !== "string" ||
+        !TOKEN_CLASSES.has(String(token.class))
+      ) {
+        throw invalid("the artifact returned an invalid highlight token");
+      }
+      return { text: token.text, class: token.class as HighlightClass };
+    });
+  });
+  return { language, totalLines, complete, lines };
+}

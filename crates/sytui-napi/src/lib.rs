@@ -42,6 +42,10 @@ pub use core::{
     NativeTextSelection, NativeTextSelectionPoint,
 };
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
+pub use core::{
+    NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest, NativeHighlightToken,
+    NativeMarkdownNode, NativeMarkdownRequest,
+};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
 pub use core::{
@@ -72,6 +76,26 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 #[napi]
 pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
+}
+
+/// Parses Markdown into its top-level block tree with UTF-16 source offsets.
+///
+/// # Errors
+///
+/// Returns a binding error when the source is over budget.
+#[napi]
+pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<NativeMarkdownNode>> {
+    core::native_markdown_parse(request).map_err(Into::into)
+}
+
+/// Highlights one window of code lines into token classes.
+///
+/// # Errors
+///
+/// Returns a binding error when the request is malformed or over budget.
+#[napi]
+pub fn highlight_code(request: NativeHighlightRequest) -> napi::Result<NativeHighlightOutput> {
+    core::native_highlight_code(request).map_err(Into::into)
 }
 
 /// Refusal and disposal messages the host classifies by text, owned by the Rust core.

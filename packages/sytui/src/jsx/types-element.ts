@@ -1,6 +1,7 @@
 import type { SemanticRole, SemanticRoleSemantics } from "../spec/index.ts";
 import type { StyleTheme } from "../core/style-types.ts";
 import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
+import type { MarkupProvider } from "./markup.ts";
 import type { TextWrapProvider } from "./text-wrap.ts";
 
 export type UIKey = string | number | bigint;
@@ -108,6 +109,11 @@ export interface RenderContext {
    * the host has no native wrapping, in which case wrapped text fails closed.
    */
   readonly textWrap?: TextWrapProvider;
+  /**
+   * Rust-canonical Markdown parsing and syntax highlighting from the host's native engine;
+   * absent when the host has none, in which case `Markdown` and `CodeBlock` fail closed.
+   */
+  readonly markup?: MarkupProvider;
   /**
    * Native layout's placed widths. When present, each viewport factory lays out at the width the
    * host's layout gives its element instead of the frame width; absent, factories see the frame.

@@ -1,4 +1,4 @@
-import type { TextWrapProvider } from "../jsx/index.ts";
+import type { MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeMessages } from "./native-messages.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
@@ -66,6 +66,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly MotionAuthoring?: new () => unknown;
   readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
+  readonly markdownParse?: (...args: readonly unknown[]) => unknown;
+  readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
 
@@ -140,6 +142,8 @@ export interface NativeBinding {
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
+  /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
+  readonly markup?: MarkupProvider;
   /** Messages the Rust core owns and the host classifies native errors by. */
   readonly messages: NativeMessages;
 }

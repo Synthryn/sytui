@@ -14,7 +14,8 @@ import { FocusManager } from "../core/interaction-focus.ts";
 import { HitTester } from "../core/interaction-pointer.ts";
 import { type StyleEnvironment } from "../core/style-types.ts";
 import type { NativeTerminalObservation } from "./native-public-types.ts";
-import type { TextWrapProvider } from "../jsx/index.ts";
+import type { MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
+import { loadNativeMarkup } from "./native-markup-loader.ts";
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
   createTerminalApp,
@@ -49,6 +50,8 @@ export interface TerminalFrameRenderContext {
   readonly styleEnvironment: Readonly<StyleEnvironment>;
   /** Rust-canonical text wrapping from the native artifact; absent without one. */
   readonly textWrap?: TextWrapProvider;
+  /** Rust-canonical Markdown parsing and syntax highlighting from the native artifact; absent without one. */
+  readonly markup?: MarkupProvider;
 }
 
 /** The minimal source contract needed to connect a state store to a terminal app. */
@@ -511,6 +514,7 @@ export function createTerminalAppFacade<State, Root>(
   const beforeRender = { callback: (): void => undefined };
   let textWrap: TextWrapProvider | undefined;
   let textWrapLoaded = false;
+  let markup: MarkupProvider | undefined;
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
@@ -518,10 +522,12 @@ export function createTerminalAppFacade<State, Root>(
       beforeRender.callback();
       if (!textWrapLoaded) {
         textWrap = loadNativeTextWrap();
+        markup = loadNativeMarkup();
         textWrapLoaded = true;
       }
       const sourceContext: TerminalFrameRenderContext = {
         ...(textWrap === undefined ? {} : { textWrap }),
+        ...(markup === undefined ? {} : { markup }),
         ...(context.height === undefined ? {} : { height: context.height }),
         ...(context.terminalWidth === undefined || context.terminalHeight === undefined
           ? {}

@@ -8,6 +8,8 @@
 pub mod custom_surface;
 pub mod error;
 #[cfg(feature = "napi")]
+pub mod markup;
+#[cfg(feature = "napi")]
 pub mod motion;
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub mod sealed_executable;
@@ -33,6 +35,11 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
+#[cfg(feature = "napi")]
+pub use markup::{
+    NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest, NativeHighlightToken,
+    NativeMarkdownNode, NativeMarkdownRequest, native_highlight_code, native_markdown_parse,
+};
 #[cfg(feature = "napi")]
 pub use motion::{
     NativeMotionAnimation, NativeMotionAuthoring, NativeMotionColor,

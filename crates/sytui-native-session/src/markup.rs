@@ -1,0 +1,181 @@
+//! Node-API records for bounded Markdown parsing and syntax highlighting.
+//!
+//! Both queries are pure data: they read no session, frame, input or selection authority. A
+//! parse result is a block tree with UTF-16 source offsets; a highlight result is a window of
+//! token-class lines, so the data crossing into JavaScript is bounded by the request.
+
+use napi_derive::napi;
+use sytui_engine_markup::{Highlight, Node, Window};
+
+use crate::{BindingError, BindingResult};
+
+/// Most UTF-8 bytes of Markdown one parse admits.
+pub const MARKDOWN_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Most UTF-8 bytes of code one highlight admits.
+pub const HIGHLIGHT_MAX_BYTES: usize = 16 * 1024 * 1024;
+/// Most lines one highlight window materializes.
+pub const HIGHLIGHT_MAX_WINDOW_LINES: u32 = 4096;
+
+/// Request the block tree of one Markdown document.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeMarkdownRequest {
+    /// The Markdown source. Must be well-formed Unicode.
+    pub source: String,
+}
+
+/// One node of a parsed Markdown document.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeMarkdownNode {
+    /// The node kind, camelCase: `paragraph`, `heading`, `codeBlock`, `inlineCode`, ...
+    pub kind: String,
+    /// Literal text, code or destination, by kind.
+    pub text: String,
+    /// Info string, link title, alert kind or table alignments, by kind.
+    pub info: String,
+    /// Heading level or first list number.
+    pub level: u32,
+    /// Ordered list, header row or tight paragraph, by kind.
+    pub flag: bool,
+    /// UTF-16 offset where the node starts in the source (top-level blocks only).
+    pub start: u32,
+    /// UTF-16 offset where the node ends in the source (top-level blocks only).
+    pub end: u32,
+    /// Child nodes.
+    pub children: Vec<NativeMarkdownNode>,
+}
+
+/// Request one window of highlighted lines.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeHighlightRequest {
+    /// The language name or alias of a fence info string; empty or unknown means plain text.
+    pub language: String,
+    /// The whole code. Must be well-formed Unicode.
+    pub code: String,
+    /// Zero-based first line of the window.
+    pub first_line: u32,
+    /// Most lines in the window, `1..=HIGHLIGHT_MAX_WINDOW_LINES`.
+    pub line_limit: u32,
+    /// Most lines parsed only to reach the window; progress is remembered between calls.
+    pub parse_budget: u32,
+}
+
+/// One run of text with a token class.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeHighlightToken {
+    /// The text of the run, without a line terminator.
+    pub text: String,
+    /// The token class, camelCase: `keyword`, `string`, `comment`, ...
+    pub class: String,
+}
+
+/// One highlighted line.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeHighlightLine {
+    /// Consecutive runs; their text joined is the line.
+    pub tokens: Vec<NativeHighlightToken>,
+}
+
+/// A highlighted window and the size of the whole input.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeHighlightOutput {
+    /// The grammar used; empty when the text is plain.
+    pub language: String,
+    /// Lines in the whole input.
+    pub total_lines: u32,
+    /// Whether the window is highlighted; `false` means the parse budget ran out first.
+    pub complete: bool,
+    /// The window's lines, plain when `complete` is false.
+    pub lines: Vec<NativeHighlightLine>,
+}
+
+/// Parse Markdown into its top-level blocks.
+///
+/// # Errors
+///
+/// Returns an invalid-input error when the source exceeds [`MARKDOWN_MAX_BYTES`].
+pub fn native_markdown_parse(
+    request: NativeMarkdownRequest,
+) -> BindingResult<Vec<NativeMarkdownNode>> {
+    let NativeMarkdownRequest { source } = request;
+    if source.len() > MARKDOWN_MAX_BYTES {
+        return Err(BindingError::invalid_input(format!(
+            "markdown source is {} bytes; the native limit is {MARKDOWN_MAX_BYTES}",
+            source.len()
+        )));
+    }
+    sytui_engine_markup::parse(&source).into_iter().map(native_node).collect()
+}
+
+/// Highlight one window of lines.
+///
+/// # Errors
+///
+/// Returns an invalid-input error when the code or window is outside the bounded contract.
+pub fn native_highlight_code(
+    request: NativeHighlightRequest,
+) -> BindingResult<NativeHighlightOutput> {
+    let NativeHighlightRequest { language, code, first_line, line_limit, parse_budget } = request;
+    if code.len() > HIGHLIGHT_MAX_BYTES {
+        return Err(BindingError::invalid_input(format!(
+            "code is {} bytes; the native limit is {HIGHLIGHT_MAX_BYTES}",
+            code.len()
+        )));
+    }
+    if line_limit == 0 || line_limit > HIGHLIGHT_MAX_WINDOW_LINES {
+        return Err(BindingError::invalid_input(format!(
+            "highlight line limit must be 1..={HIGHLIGHT_MAX_WINDOW_LINES}"
+        )));
+    }
+    let window = Window {
+        first_line: first_line as usize,
+        line_limit: line_limit as usize,
+        parse_budget: parse_budget as usize,
+    };
+    native_highlight(sytui_engine_markup::highlight(&language, &code, window))
+}
+
+fn native_highlight(highlight: Highlight) -> BindingResult<NativeHighlightOutput> {
+    let lines = highlight
+        .lines
+        .into_iter()
+        .map(|line| NativeHighlightLine {
+            tokens: line
+                .into_iter()
+                .map(|token| NativeHighlightToken {
+                    text: token.text,
+                    class: token.class.name().to_owned(),
+                })
+                .collect(),
+        })
+        .collect();
+    Ok(NativeHighlightOutput {
+        language: highlight.language,
+        total_lines: to_u32(highlight.total_lines, "highlight total lines")?,
+        complete: highlight.complete,
+        lines,
+    })
+}
+
+fn native_node(node: Node) -> BindingResult<NativeMarkdownNode> {
+    Ok(NativeMarkdownNode {
+        kind: node.kind.name().to_owned(),
+        text: node.text,
+        info: node.info,
+        level: node.level,
+        flag: node.flag,
+        start: to_u32(node.start, "markdown start")?,
+        end: to_u32(node.end, "markdown end")?,
+        children: node.children.into_iter().map(native_node).collect::<BindingResult<_>>()?,
+    })
+}
+
+fn to_u32(value: usize, what: &str) -> BindingResult<u32> {
+    u32::try_from(value)
+        .map_err(|_overflow| BindingError::internal(format!("{what} exceeds uint32")))
+}

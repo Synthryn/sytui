@@ -19,6 +19,7 @@ standalone = []
 napi = { version = "3", default-features = false, features = ["napi4"], optional = true }
 napi-derive = { version = "3", default-features = false, features = ["strict"], optional = true }
 sytui-engine = { workspace = true }
+sytui-engine-markup = { workspace = true }
 sytui-frontend = { workspace = true }
 sytui-protocol = { workspace = true }
 sytui-terminal = { workspace = true }

@@ -52,6 +52,7 @@ importing `sytui_engine::Name`. A crate depends only on crates listed before it:
 | `sytui-engine-style-runtime` | style parameters, programs, relationship variants, cache, authoring             |
 | `sytui-engine-inspection`    | style, paint and graphics inspection snapshots                                  |
 | `sytui-engine-grid`          | grid track, placement and intrinsic planners                                    |
+| `sytui-engine-markup`        | `CommonMark` and GFM block parser, token-class syntax highlighter               |
 | `sytui-engine-frame`         | screen, compositor, frame diff, ANSI render, trace, raster canvas, hit testing  |
 | `sytui-engine-tree`          | retained tree and render, layout mapping, rich media, modal focus, cell backend |
 | `sytui-engine-runtime`       | commit scheduler and headless engine                                            |

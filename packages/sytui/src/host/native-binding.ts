@@ -28,6 +28,7 @@ import {
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
 import { admitNativeMessages } from "./native-messages.ts";
+import { nativeMarkupProvider } from "./native-markup.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
 import { logSetting, rendererSetting } from "../env/env.ts";
 type NativeSessionConstructor = new () => unknown;
@@ -392,6 +393,8 @@ export function asNativeBinding(
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
+  const nativeMarkdownParse = candidate.markdownParse;
+  const nativeHighlightCode = candidate.highlightCode;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
     throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
@@ -427,6 +430,17 @@ export function asNativeBinding(
             {
               wrapWindow: (request) => Reflect.apply(nativeWrapWindow, undefined, [request]),
               wrapRowCount: (request) => Reflect.apply(nativeWrapRowCount, undefined, [request]),
+            },
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...(typeof nativeMarkdownParse === "function" && typeof nativeHighlightCode === "function"
+      ? {
+          markup: nativeMarkupProvider(
+            {
+              markdownParse: (request) => Reflect.apply(nativeMarkdownParse, undefined, [request]),
+              highlightCode: (request) => Reflect.apply(nativeHighlightCode, undefined, [request]),
             },
             artifactPath,
           ),

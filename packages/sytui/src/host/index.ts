@@ -274,6 +274,7 @@ export {
   resolveNativeArtifactPath,
 } from "./native.ts";
 export type { NativeRenderBackend, NativeTerminalObservation } from "./native.ts";
+export { loadNativeMarkup } from "./native-markup-loader.ts";
 export { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 export { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
