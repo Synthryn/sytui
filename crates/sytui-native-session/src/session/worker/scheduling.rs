@@ -170,7 +170,7 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit
     }
 }
 
-/// Waits on the nearest timed duty (reply poll, deferred upload, caret blink) or for a
+/// Waits on the nearest timed duty (reply poll, deferred upload) or for a
 /// notification, running the duty that came due; `None` ends the worker.
 fn wait_for_idle_work<'a>(
     guard: std::sync::MutexGuard<'a, SessionState>,
@@ -182,9 +182,7 @@ fn wait_for_idle_work<'a>(
 ) -> Option<std::sync::MutexGuard<'a, SessionState>> {
     let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
     let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
-    let blink_wait =
-        if guard.output_desynchronized { None } else { super::caret_blink::wait(runtime) };
-    let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).chain(blink_wait).min() else {
+    let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).min() else {
         return signal.wait(guard).ok();
     };
     let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
@@ -203,9 +201,6 @@ fn wait_for_idle_work<'a>(
     }
     if deferred_wait == Some(wait) {
         execute_deferred_uploads(state, signal, notifier, runtime, cancel);
-    }
-    if blink_wait == Some(wait) {
-        super::caret_blink::flip(runtime, cancel);
     }
     Some(crate::lock::lock(state))
 }

@@ -75,7 +75,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:pty-harness":
       "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs",
     "test:lifecycle:pty":
-      "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
+      "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/idle-caret-pty.test.mjs",
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });
