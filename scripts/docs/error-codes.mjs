@@ -23,22 +23,38 @@ export function scanErrorCodes(environmentNames, files = sourceFiles(), read = r
   for (const path of files) {
     const lines = read(path).split("\n");
     for (const [index, line] of lines.entries()) {
-      for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"/gu)) {
-        const code = match[1];
-        if (environmentNames.has(code) || codes.has(code) || !code.slice(6).includes("_")) continue;
+      // A quoted code, or an unquoted object key such as `SYTUI_X: Object.freeze({ received: "..." })`.
+      for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"|^\s*(SYTUI_[A-Z0-9_]+):/gu)) {
+        const code = match[1] ?? match[2];
+        if (environmentNames.has(code) || !code.slice(6).includes("_")) continue;
+        const known = codes.get(code);
+        // A later place that names the code can still supply the message the first one lacks.
+        if (known !== undefined && known.message !== "") continue;
         if (code.startsWith("SYTUI_TEST_") || line.slice(0, match.index).endsWith("env!("))
           continue;
-        const window = lines
-          .slice(index, index + 8)
+        // The entry ends where the next code starts, so its neighbour's strings are not read as its own.
+        const following = lines.slice(index, index + 8);
+        const next = following.findIndex(
+          (text, at) => at > 0 && /\bSYTUI_[A-Z0-9]+_[A-Z0-9_]+\b/u.test(text),
+        );
+        const window = following
+          .slice(0, next < 0 ? following.length : next)
           .join(" ")
           .replace(match[0], "");
         const text = (pattern) => pattern.exec(window)?.[1] ?? "";
+        const stated =
+          text(/\b(?:received|message)\s*:\s*["`]([^"`\n]+)["`]/u) ||
+          (/^\s*,\s*["`]([^"`\n]+)["`]/u.exec(line.slice(match.index + match[0].length))?.[1] ??
+            "");
+        // Only an explicit message upgrades a code seen before; any long string would be a guess.
+        const message = known === undefined ? stated || text(/"([^"\n]{12,}\s[^"\n]*)"/u) : stated;
+        if (known !== undefined && message === "") continue;
         codes.set(code, {
           code,
           area: code.split("_")[1],
           file: path,
-          message:
-            text(/\b(?:received|message)\s*:\s*"([^"\n]+)"/u) || text(/"([^"\n]{12,}\s[^"\n]*)"/u),
+          // A template literal's `${value}` holes read as an ellipsis.
+          message: message.replaceAll(/\$\{[^}]*\}/gu, "\u2026"),
           remedy: text(/\bremedy\s*:\s*"([^"\n]+)"/u),
         });
       }

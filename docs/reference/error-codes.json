@@ -17,50 +17,50 @@
     "code": "SYTUI_ACCESSIBILITY_HOST_CLOSED",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host is closed",
+    "remedy": "create a fresh optional accessibility host"
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
+    "message": "optional accessibility host revision is incompatible",
     "remedy": ""
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host line exceeded its configured boundary",
+    "remedy": "split the message or increase the explicitly configured line limit"
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_NEGOTIATION_REQUIRED",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host peer has not completed revision negotiation",
+    "remedy": "exchange the line protocol hello before sending accessibility actions"
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host protocol line was malformed",
+    "remedy": "send one canonical JSON hello, action, or resync line"
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host transport failed",
+    "remedy": "repair the injected transport or leave the optional feature unavailable"
   },
   {
     "code": "SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE",
     "area": "ACCESSIBILITY",
     "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "",
-    "remedy": ""
+    "message": "optional accessibility host is unavailable",
+    "remedy": "install a compatible cooperating host before enabling the optional feature"
   },
   {
     "code": "SYTUI_ADAPTER_INPUT_INVALID",
@@ -80,22 +80,22 @@
     "code": "SYTUI_APP_ACTION_HANDLER_MISSING",
     "area": "APP",
     "file": "packages/sytui/src/input-binding-errors.ts",
-    "message": "",
+    "message": "no action handler is registered for …",
     "remedy": ""
   },
   {
     "code": "SYTUI_APP_ARTIFACT_FAILURE",
     "area": "APP",
-    "file": "packages/sytui/src/host/app-error.ts",
-    "message": "",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "terminal interaction artifacts rejected",
+    "remedy": "repair the rendered interaction artifacts and run it again"
   },
   {
     "code": "SYTUI_APP_ENCODE_FAILURE",
     "area": "APP",
-    "file": "packages/sytui/src/host/app-error.ts",
-    "message": "",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "terminal transaction encoding failed",
+    "remedy": "repair the terminal app boundary and run it again"
   },
   {
     "code": "SYTUI_APP_FAILURE",
@@ -121,16 +121,16 @@
   {
     "code": "SYTUI_APP_RENDER_FAILURE",
     "area": "APP",
-    "file": "packages/sytui/src/direct-app-assembly.ts",
-    "message": "",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "terminal app render failed",
+    "remedy": "repair the terminal app boundary and run it again"
   },
   {
     "code": "SYTUI_APP_WRITE_FAILURE",
     "area": "APP",
     "file": "packages/sytui/src/error-boundary.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal app write failed",
+    "remedy": "repair terminal output and run it again"
   },
   {
     "code": "SYTUI_AXIS_LIMIT_EXCEEDED",
@@ -219,120 +219,120 @@
   {
     "code": "SYTUI_CLIPBOARD_BUSY",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the terminal is busy with another clipboard request",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_CANCELLED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "invalid terminal route",
-    "remedy": "construct the provider from current route evidence"
+    "message": "clipboard operation cancelled",
+    "remedy": "retry the clipboard operation after cancellation has settled"
   },
   {
     "code": "SYTUI_CLIPBOARD_CONTEXT_INVALID",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "",
-    "remedy": ""
+    "message": "malformed clipboard operation context",
+    "remedy": "invoke the provider with the context it supplied for this operation"
   },
   {
     "code": "SYTUI_CLIPBOARD_DENIED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the terminal or the user refused clipboard access",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_EMPTY",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the clipboard has none of the requested types",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_PAYLOAD_INVALID",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": ";  const ROUTE_ERROR_SUMMARIES = Object.freeze({   SYTUI_CLIPBOARD_ROUTE_INVALID: Object.freeze({     expected: ",
-    "remedy": ""
+    "message": "malformed clipboard text",
+    "remedy": "retry with well-formed Unicode text"
   },
   {
     "code": "SYTUI_CLIPBOARD_PAYLOAD_LIMIT",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "invalid terminal route",
-    "remedy": ""
+    "message": "clipboard payload exceeds the route limit",
+    "remedy": "retry with a smaller clipboard payload"
   },
   {
     "code": "SYTUI_CLIPBOARD_PERMISSION_DENIED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "",
-    "remedy": ""
+    "message": "clipboard route policy denied the operation",
+    "remedy": "request explicit permission or use a trusted native provider"
   },
   {
     "code": "SYTUI_CLIPBOARD_READ_FAILED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
+    "message": "the terminal sent a malformed packet",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_ROUTE_INVALID",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "",
-    "remedy": ""
+    "message": "invalid terminal route",
+    "remedy": "construct the provider from current route evidence"
   },
   {
     "code": "SYTUI_CLIPBOARD_ROUTE_STALE",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "",
-    "remedy": ""
+    "message": "stale or missing terminal route identity",
+    "remedy": "discard the operation and recreate the provider after the route changes"
   },
   {
     "code": "SYTUI_CLIPBOARD_TIMEOUT",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
+    "message": "the terminal did not answer within … ms",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_TOO_LARGE",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "clipboard data is larger than … bytes",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_TRANSPORT_FAILED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "invalid terminal route",
-    "remedy": "construct the provider from current route evidence"
+    "message": "clipboard transport failed",
+    "remedy": "repair the injected clipboard transport before retrying"
   },
   {
     "code": "SYTUI_CLIPBOARD_UNAVAILABLE",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "",
-    "remedy": ""
+    "message": "clipboard transport unavailable",
+    "remedy": "configure a native or explicitly enabled OSC 52 transport"
   },
   {
     "code": "SYTUI_CLIPBOARD_UNSUPPORTED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
+    "message": "Mosh drops clipboard protocol sequences",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_WRITE_FAILED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/react/app-controls.ts",
-    "message": "",
+    "file": "packages/sytui/src/terminal-services/clipboard.ts",
+    "message": "clipboard text cannot be encoded",
     "remedy": ""
   },
   {
@@ -374,28 +374,28 @@
     "code": "SYTUI_CONFIG_INVALID",
     "area": "CONFIG",
     "file": "packages/sytui/src/config/load.ts",
-    "message": "default-export the object returned by defineConfig()",
+    "message": "…: expected a default export (export default defineConfig({ ... }))",
     "remedy": "default-export the object returned by defineConfig()"
   },
   {
     "code": "SYTUI_CONFIG_LOAD_FAILED",
     "area": "CONFIG",
     "file": "packages/sytui/src/config/load.ts",
-    "message": "fix the error in the config file or remove it",
+    "message": "… could not be loaded",
     "remedy": "fix the error in the config file or remove it"
   },
   {
     "code": "SYTUI_CONFIG_TYPESCRIPT_UNSUPPORTED",
     "area": "CONFIG",
     "file": "packages/sytui/src/config/load.ts",
-    "message": "run under Node 22.18+ or 24 (type stripping; erasable syntax only), tsx or bun, or rename the file to sytui.config.mjs",
+    "message": "… could not be loaded: this runtime cannot run TypeScript config files",
     "remedy": "run under Node 22.18+ or 24 (type stripping; erasable syntax only), tsx or bun, or rename the file to sytui.config.mjs"
   },
   {
     "code": "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
     "area": "CONTRACT",
     "file": "packages/sytui/src/core/style-registry-normalize.ts",
-    "message": ")           ? ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -409,7 +409,7 @@
     "code": "SYTUI_CSS_INVALID_VALUE",
     "area": "CSS",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": ",             Self::VariableCycle => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -423,21 +423,21 @@
     "code": "SYTUI_CSS_UNRESOLVED_VARIABLE",
     "area": "CSS",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": ",             Self::LimitExceeded => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_CSS_UNSUPPORTED_PROPERTY",
     "area": "CSS",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": ",             Self::RouteLimited => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_CSS_UNSUPPORTED_VALUE",
     "area": "CSS",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": ",             Self::InvalidValue => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -521,7 +521,7 @@
     "code": "SYTUI_EVENT_INVALID_UTF8",
     "area": "EVENT",
     "file": "packages/sytui/src/host/event-decoder.ts",
-    "message": "",
+    "message": "text is not valid UTF-8",
     "remedy": ""
   },
   {
@@ -633,15 +633,15 @@
     "code": "SYTUI_HOST_HANDLE_FAILURE",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal handle operation failed",
+    "remedy": "repair or replace the injected terminal handle"
   },
   {
     "code": "SYTUI_HOST_HANDLE_REFUSED",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal handle refused the request",
+    "remedy": "correct route configuration or inject an available terminal handle"
   },
   {
     "code": "SYTUI_HOST_INVALID_STATE",
@@ -654,36 +654,36 @@
     "code": "SYTUI_HOST_OPEN_FAILURE",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal host open failed",
+    "remedy": "close the route and create a fresh terminal host"
   },
   {
     "code": "SYTUI_HOST_ROUTE_MISMATCH",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal route evidence mismatch",
+    "remedy": "rebuild the host from current route evidence"
   },
   {
     "code": "SYTUI_HOST_TEARDOWN_FAILURE",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal host teardown failed",
+    "remedy": "discard the route and verify terminal restoration before reopening it"
   },
   {
     "code": "SYTUI_HOST_TEARDOWN_TIMEOUT",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal host teardown deadline elapsed",
+    "remedy": "discard the route and complete restoration before reopening it"
   },
   {
     "code": "SYTUI_HOST_TEARDOWN_UNCERTAIN",
     "area": "HOST",
     "file": "packages/sytui/src/host/host-node-contracts.ts",
-    "message": "",
-    "remedy": ""
+    "message": "terminal host teardown could not be confirmed",
+    "remedy": "discard the route and verify terminal restoration before reopening it"
   },
   {
     "code": "SYTUI_HOST_TRANSACTION_INVALID",
@@ -717,42 +717,42 @@
     "code": "SYTUI_INPUT_INVALID_TIMESTAMP",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),         InputErrorCode::MalformedControl => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_INPUT_LIMIT_EXCEEDED",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),         InputErrorCode::Truncated => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_INPUT_MALFORMED_CONTROL",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),         InputErrorCode::LimitExceeded => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_INPUT_MALFORMED_UTF8",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),         InputErrorCode::SequenceTimeout => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),     } }  pub(crate) fn error_class_name(class: InputErrorClass) -> String {     match class {         InputErrorClass::InvalidInput => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_INPUT_SEQUENCE_TIMEOUT",
     "area": "INPUT",
     "file": "crates/sytui-native-session/src/session/input/names.rs",
-    "message": "),         InputErrorCode::RouteTailQuarantined => String::from(",
+    "message": "",
     "remedy": ""
   },
   {
@@ -787,7 +787,7 @@
     "code": "SYTUI_KEYMAP_PARSE_FAILED",
     "area": "KEYMAP",
     "file": "packages/sytui/src/keymap.ts",
-    "message": "",
+    "message": "parse a key sequence",
     "remedy": ""
   },
   {
@@ -969,7 +969,7 @@
     "code": "SYTUI_MOTION_INTERPOLATION_ARITHMETIC_OVERFLOW",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::MissingValue => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -983,14 +983,14 @@
     "code": "SYTUI_MOTION_INTERPOLATION_INVALID_PROGRESS",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::PropertyMismatch => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_INTERPOLATION_INVALID_TIMING",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::BoundsExceeded => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1004,35 +1004,35 @@
     "code": "SYTUI_MOTION_INTERPOLATION_PROPERTY_MISMATCH",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::InvalidTiming => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_INTERPOLATION_UNSUPPORTED_VALUE",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::ArithmeticOverflow => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_INTERPOLATION_VALUE_KIND_MISMATCH",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "message": ",             Self::UnsupportedValue => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_INVALID_VALUE",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::UnsupportedProperty => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_LIMIT_EXCEEDED",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::MissingKeyframes => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1046,7 +1046,7 @@
     "code": "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::UnsupportedProperty => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1060,21 +1060,21 @@
     "code": "SYTUI_MOTION_UNKNOWN_PROPERTY",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::LimitExceeded => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_UNSUPPORTED_PROPERTY",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::Duplicate => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_MOTION_VALUE_KIND_MISMATCH",
     "area": "MOTION",
     "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "message": ",             Self::MotionDisabled => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1088,64 +1088,64 @@
     "code": "SYTUI_NAPI_INVALID_INPUT",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
-    "message": ",             Self::StaleGeneration => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NAPI_INVALID_STATE",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
-    "message": ",             Self::NodeLimitExceeded { .. } => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NAPI_NODE_LIMIT_EXCEEDED",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
-    "message": ",             Self::Internal => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NAPI_STALE_GENERATION",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
-    "message": ",             Self::Unsupported => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NAPI_UNSUPPORTED",
     "area": "NAPI",
     "file": "crates/sytui-native-session/src/error.rs",
-    "message": ",         }     }      #[cfg(feature = ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NATIVE_API_UNSUPPORTED",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/motion.ts",
-    "message": "the loaded native artifact does not expose bounded motion authoring",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "the native runtime API is unsupported",
+    "remedy": "use a supported Node or Bun version and rebuild the package"
   },
   {
     "code": "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/native-artifact.ts",
-    "message": ";  export type NativeLibc = ",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "native artifact integrity verification failed",
+    "remedy": "discard the incomplete artifact and install or build a fresh package"
   },
   {
     "code": "SYTUI_NATIVE_ARTIFACT_INVALID",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/motion.ts",
-    "message": "the native motion authoring handle has an invalid shape",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "native artifact metadata or result was invalid",
+    "remedy": "rebuild or install the complete native package and run it again"
   },
   {
     "code": "SYTUI_NATIVE_ARTIFACT_MISSING",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/native-artifact-load-validation.ts",
-    "message": "",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "the selected native artifact is missing",
+    "remedy": "install or rebuild a package containing the selected artifact cell"
   },
   {
     "code": "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED",
@@ -1165,7 +1165,7 @@
     "code": "SYTUI_NATIVE_FRAME_INSPECTION_UNAVAILABLE",
     "area": "NATIVE",
     "file": "packages/sytui/src/host/native-frame-inspection-access.ts",
-    "message": ") {     super(`the loaded native artifact does not export ${method}; ${REMEDY}`);     this.name = ",
+    "message": ") {     super(`the loaded native artifact does not export …; …`);     this.name = ",
     "remedy": ""
   },
   {
@@ -1185,16 +1185,16 @@
   {
     "code": "SYTUI_NATIVE_LOAD_FAILED",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/native-loader-error.ts",
-    "message": "",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "the native artifact failed to load",
+    "remedy": "verify the runtime, platform cell, checksum, and provenance, then rebuild"
   },
   {
     "code": "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
     "area": "NATIVE",
-    "file": "packages/sytui/src/host/native-artifact.ts",
-    "message": ";  export type NativeLibc = ",
-    "remedy": ""
+    "file": "packages/sytui/src/error-boundary.ts",
+    "message": "the native platform cell is unsupported",
+    "remedy": "use a declared artifact cell or build and package that cell"
   },
   {
     "code": "SYTUI_NATIVE_STYLE_INSPECTION_INPUT",
@@ -1228,14 +1228,14 @@
     "code": "SYTUI_NATIVE_TEST_INVALID_INPUT",
     "area": "NATIVE",
     "file": "crates/sytui-native-test/src/protocol/mod.rs",
-    "message": ",             Self::Unsupported => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_NATIVE_TEST_INVALID_STATE",
     "area": "NATIVE",
     "file": "crates/sytui-native-test/src/protocol/mod.rs",
-    "message": ",             Self::Internal => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1263,29 +1263,29 @@
     "code": "SYTUI_PLATFORM_BUILD_UNSUPPORTED",
     "area": "PLATFORM",
     "file": "packages/sytui/src/host/platform-adapter.ts",
-    "message": "",
-    "remedy": ""
+    "message": "unsupported declared platform build",
+    "remedy": "supply a tested platform build configuration or select another route"
   },
   {
     "code": "SYTUI_PLATFORM_CONFIGURATION_INVALID",
     "area": "PLATFORM",
     "file": "packages/sytui/src/host/platform-adapter.ts",
-    "message": "",
-    "remedy": ""
+    "message": "invalid platform route configuration",
+    "remedy": "supply a complete versioned platform route configuration"
   },
   {
     "code": "SYTUI_PLATFORM_ROUTE_MISMATCH",
     "area": "PLATFORM",
     "file": "packages/sytui/src/host/platform-adapter.ts",
-    "message": "",
-    "remedy": ""
+    "message": "platform route evidence mismatch",
+    "remedy": "rebuild the platform route from current evidence"
   },
   {
     "code": "SYTUI_PLATFORM_VERSION_UNSUPPORTED",
     "area": "PLATFORM",
     "file": "packages/sytui/src/host/platform-adapter.ts",
-    "message": "",
-    "remedy": ""
+    "message": "unsupported platform adapter version",
+    "remedy": "select a supported platform adapter version"
   },
   {
     "code": "SYTUI_PROBE_CLOSED",
@@ -1368,7 +1368,7 @@
     "code": "SYTUI_REVISION_MALFORMED",
     "area": "REVISION",
     "file": "packages/sytui/src/spec/errors.ts",
-    "message": ";  type ContractErrorClass =   | ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1382,7 +1382,7 @@
     "code": "SYTUI_SESSION_CLOSED",
     "area": "SESSION",
     "file": "packages/sytui/src/host/session-lifecycle.ts",
-    "message": "an opening terminal session",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1438,28 +1438,28 @@
     "code": "SYTUI_SSH_CAPABILITIES_IN_USE",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "message": ");     claims.push(modesLease);     parserLease = claimLease(parser, owner, ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_SSH_CLOSED",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-io.ts",
-    "message": "",
+    "message": "resize cancelled during shutdown",
     "remedy": ""
   },
   {
     "code": "SYTUI_SSH_ENVIRONMENT_INVALID",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "message": "",
+    "message": "invalid environment object",
     "remedy": ""
   },
   {
     "code": "SYTUI_SSH_INVALID_ROUTE",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "message": "",
+    "message": "an SSH route hop is required",
     "remedy": ""
   },
   {
@@ -1472,8 +1472,8 @@
   {
     "code": "SYTUI_SSH_INVALID_STREAM",
     "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-lifecycle.ts",
-    "message": "",
+    "file": "packages/sytui/src/host/ssh-session-validation.ts",
+    "message": "invalid resize transport",
     "remedy": ""
   },
   {
@@ -1494,7 +1494,7 @@
     "code": "SYTUI_SSH_PAYLOAD_LIMIT",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "message": "",
+    "message": "… input bytes",
     "remedy": ""
   },
   {
@@ -1529,7 +1529,7 @@
     "code": "SYTUI_SSH_SERVER_INVALID_CHANNEL",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-server.ts",
-    "message": "",
+    "message": "invalid channel ID",
     "remedy": ""
   },
   {
@@ -1543,7 +1543,7 @@
     "code": "SYTUI_SSH_STREAM_IN_USE",
     "area": "SSH",
     "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "message": ");     claims.push(capabilitiesLease);     modesLease = claimLease(modes, owner, ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1564,7 +1564,7 @@
     "code": "SYTUI_STYLE_AMBIGUOUS_VALUE",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::InvalidVariable => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1606,7 +1606,7 @@
     "code": "SYTUI_STYLE_CONTEXT_ONLY_PROPERTY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::AmbiguousValue => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1620,7 +1620,7 @@
     "code": "SYTUI_STYLE_CYCLE",
     "area": "STYLE",
     "file": "packages/sytui/src/core/style-registry-normalize.ts",
-    "message": ";   const result = contractFailure({     class: revision ? ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1655,21 +1655,21 @@
     "code": "SYTUI_STYLE_EXTENSION_CONFLICT",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::LimitExceeded => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_EXTENSION_CYCLE",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::Tokenizer => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_EXTENSION_REVISION",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::ExtensionCycle => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1697,21 +1697,21 @@
     "code": "SYTUI_STYLE_INVALID_VALUE",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::UnsupportedFunction => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_INVALID_VARIABLE",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::ExtensionRevision => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_INVALID_VARIANT",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::ExtensionConflict => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1760,7 +1760,7 @@
     "code": "SYTUI_STYLE_ROUTE_LIMITED",
     "area": "STYLE",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": ",             Self::UnresolvedVariable => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1872,21 +1872,21 @@
     "code": "SYTUI_STYLE_UNKNOWN_CLASS",
     "area": "STYLE",
     "file": "packages/sytui/src/react/direct/classes.ts",
-    "message": ";  const UNKNOWN_REASON = ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_UNKNOWN_PROPERTY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::ContextOnlyProperty => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_UNKNOWN_UTILITY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::UnsupportedProperty => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1900,7 +1900,7 @@
     "code": "SYTUI_STYLE_UNSUPPORTED_CAPABILITY",
     "area": "STYLE",
     "file": "packages/sytui/src/core/style-validation-primitives.ts",
-    "message": ") {     return ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1914,14 +1914,14 @@
     "code": "SYTUI_STYLE_UNSUPPORTED_FUNCTION",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::InvalidVariant => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "message": ",             Self::InvalidValue => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1935,14 +1935,14 @@
     "code": "SYTUI_THEME_CYCLE",
     "area": "THEME",
     "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "message": ",             Self::DepthExceeded => ",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_THEME_DEPTH_EXCEEDED",
     "area": "THEME",
     "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "message": ",             Self::UnknownProperty => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -1963,7 +1963,7 @@
     "code": "SYTUI_THEME_UNRESOLVED",
     "area": "THEME",
     "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "message": ",             Self::SchemaMismatch => ",
+    "message": "",
     "remedy": ""
   },
   {
@@ -2047,7 +2047,7 @@
     "code": "SYTUI_WRITER_SINK_FAILURE",
     "area": "WRITER",
     "file": "packages/sytui/src/host/writer.ts",
-    "message": "",
+    "message": "unknown sink close failure",
     "remedy": ""
   },
   {

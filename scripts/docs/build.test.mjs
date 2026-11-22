@@ -76,7 +76,7 @@ void test("the error-code list is current and a code without cause and fix fails
   const undocumented = { ...notes, errorExplanations: {} };
   assert.match(
     checkErrorCodes(undocumented).join("\n"),
-    /SYTUI_NATIVE_LOAD_FAILED .* has no cause and fix/u,
+    /SYTUI_CLIPBOARD_BUSY .* has no cause and fix/u,
   );
   const { SYTUI_ACCESSIBILITY_BRIDGE_CLOSED: _dropped, ...rest } = notes.errorExplanations;
   assert.match(
