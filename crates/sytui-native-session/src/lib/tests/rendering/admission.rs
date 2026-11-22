@@ -118,7 +118,7 @@ fn admission_ack_does_not_execute_engine_before_drain() {
         .find(|placement| placement.node == "1")
         .expect("native root geometry");
     assert_eq!(root.generation, "1");
-    assert_eq!(root.owner, Some(crate::NativeId(18446744073709551615)));
+    assert_eq!(root.owner, Some(crate::NativeId(u64::MAX)));
     assert_eq!(root.rect.column, 0);
     assert_eq!(root.rect.row, 0);
     assert_eq!(root.rect.width, 0);

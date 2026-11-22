@@ -22,7 +22,11 @@ function Document() {
 run(
   h(
     "div",
-    { className: "flex flex-col h-full w-full overflow-y-auto", followEnd: true, offsetRow: LINES * 2 },
+    {
+      className: "flex flex-col h-full w-full overflow-y-auto",
+      followEnd: true,
+      offsetRow: LINES * 2,
+    },
     h(Document),
   ),
   {

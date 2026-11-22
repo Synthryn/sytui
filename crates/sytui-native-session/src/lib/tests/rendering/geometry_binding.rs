@@ -58,9 +58,9 @@ pub(super) fn applied_geometry_binds_public_targets_to_native_handles() {
         .find(|placement| placement.node == "9001")
         .expect("public root geometry");
     assert_eq!(root.native_node, "1");
-    assert_eq!(root.native_owner, Some(crate::NativeId(18446744073709551615)));
+    assert_eq!(root.native_owner, Some(crate::NativeId(u64::MAX)));
     assert_eq!(root.generation, "1");
-    assert_eq!(root.owner, Some(crate::NativeId(18446744073709551615)));
+    assert_eq!(root.owner, Some(crate::NativeId(u64::MAX)));
     assert_eq!(applied.geometry.witness.transaction, "1");
     assert_eq!(applied.geometry.witness.session_generation, "9");
     assert_eq!(applied.geometry.witness.scene_revision, "4");

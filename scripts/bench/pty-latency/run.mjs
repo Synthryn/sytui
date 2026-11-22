@@ -449,7 +449,8 @@ export async function measure({
   if (profileDir !== null) {
     try {
       // `SYTUI_BENCH_KEEP_PROFILE=path` keeps the per-frame records for stage-by-stage reading.
-      if (process.env.SYTUI_BENCH_KEEP_PROFILE) copyFileSync(profileFile, process.env.SYTUI_BENCH_KEEP_PROFILE);
+      if (process.env.SYTUI_BENCH_KEEP_PROFILE)
+        copyFileSync(profileFile, process.env.SYTUI_BENCH_KEEP_PROFILE);
       frame = round(summarize(inputFrameTotals(readFileSync(profileFile, "utf8"))));
     } catch {
       frame = null;
