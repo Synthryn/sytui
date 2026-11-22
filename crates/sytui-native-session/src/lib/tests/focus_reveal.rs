@@ -343,8 +343,7 @@ fn thumb(applied: &crate::NativeAppliedCommit) -> (i32, u32) {
         .iter()
         .find(|placement| placement.node == "14")
         .assert_value("thumb placement")
-        .rect
-        .clone();
+        .rect;
     (rect.row, rect.height)
 }
 

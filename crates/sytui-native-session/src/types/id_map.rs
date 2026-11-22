@@ -21,9 +21,9 @@ impl Hasher for IdHasher {
         }
     }
 
-    fn write_u64(&mut self, value: u64) {
+    fn write_u64(&mut self, i: u64) {
         // The golden-ratio multiply spreads consecutive identities over the table's high bits.
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     }
 }
 

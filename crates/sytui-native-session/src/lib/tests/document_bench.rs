@@ -16,12 +16,10 @@ use sytui_engine::SaturatingFrom;
 
 use super::{prelude::*, support::*};
 
-#[path = "../../../../sytui-engine/benches/support/workloads.rs"]
-#[expect(dead_code, reason = "The replay uses only the document workload.")]
-mod workloads;
+use crate::bench_workloads as workloads;
 
-const COLUMNS: u32 = 150;
-const ROWS: u32 = 45;
+const COLUMNS: u16 = 150;
+const ROWS: u16 = 45;
 /// Operations per commit while mounting: a protocol batch holds at most 64 KiB of text.
 const PIECE_OPERATIONS: usize = 400;
 const WARMUP: usize = 20;
@@ -42,8 +40,8 @@ fn context(
         session_generation: String::from("1"),
         scene_revision: transaction.to_string(),
         root_epoch: String::from("0"),
-        columns: COLUMNS,
-        rows: ROWS,
+        columns: u32::from(COLUMNS),
+        rows: u32::from(ROWS),
         frame: None,
         unicode_profile: None,
         style_states: None,
@@ -145,7 +143,7 @@ impl Replay {
                 .assert_value("a receipt for the commit");
             last = Some((micros, receipt));
         }
-        last.expect("a batch holds operations")
+        last.assert_value("a batch holds operations")
     }
 }
 
@@ -159,7 +157,7 @@ fn percentile(values: &mut [f64], fraction: f64) -> f64 {
 #[test]
 #[ignore = "benchmark: run explicitly in release mode"]
 fn document_bench() {
-    let (mut document, initial) = workloads::Document::build(COLUMNS as u16, ROWS as u16, lines());
+    let (mut document, initial) = workloads::Document::build(COLUMNS, ROWS, lines());
     let mut replay = Replay { session: NativeSession::with_event_limit(4), transaction: 0 };
     replay.session.enable_completion_receipts_handle().assert_value("receipts");
     for batch in &initial {

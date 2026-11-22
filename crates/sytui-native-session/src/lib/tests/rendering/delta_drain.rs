@@ -148,7 +148,7 @@ pub(super) fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_h
             let shared = repeated.get_or_insert_with(|| {
                 let mut geometry =
                     event.applied.as_ref().assert_value("applied").geometry.as_ref().clone();
-                let placement = geometry.placements.first().assert_value("placement").clone();
+                let placement = *geometry.placements.first().assert_value("placement");
                 geometry.placements.push(placement);
                 std::sync::Arc::new(geometry)
             });

@@ -372,7 +372,7 @@ fn witness_placement() -> NativeGeometryPlacement {
         owner: None,
         native_node: NativeId(1),
         native_owner: None,
-        rect: rect.clone(),
+        rect,
         content_rect: rect,
         clipped_rect: None,
         scroll_extent: NativeGeometrySize { width: 1, height: 1 },
@@ -459,7 +459,7 @@ fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
 fn witness_hit_region() -> NativeGeometryHitRegion {
     let target = witness_target("1");
     NativeGeometryHitRegion {
-        target: target.clone(),
+        target,
         owner: target,
         rect: NativeGeometryRect { column: 0, row: 0, width: 1, height: 1 },
         clip_rect: None,
@@ -541,7 +541,7 @@ fn applied_fingerprint_includes_visible_child_anchor_presence() {
 #[test]
 fn applied_fingerprint_includes_visible_child_anchor_node() {
     let before = witness_visible_child_anchor();
-    let mut after = before.clone();
+    let mut after = before;
     after.child.node = NativeId(43);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
@@ -549,7 +549,7 @@ fn applied_fingerprint_includes_visible_child_anchor_node() {
 #[test]
 fn applied_fingerprint_includes_visible_child_anchor_generation() {
     let before = witness_visible_child_anchor();
-    let mut after = before.clone();
+    let mut after = before;
     after.child.generation = NativeId(6);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
@@ -557,7 +557,7 @@ fn applied_fingerprint_includes_visible_child_anchor_generation() {
 #[test]
 fn applied_fingerprint_includes_visible_child_anchor_native_node() {
     let before = witness_visible_child_anchor();
-    let mut after = before.clone();
+    let mut after = before;
     after.child.native_node = NativeId(10);
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
@@ -565,7 +565,7 @@ fn applied_fingerprint_includes_visible_child_anchor_native_node() {
 #[test]
 fn applied_fingerprint_includes_visible_child_anchor_intra_child_row() {
     let before = witness_visible_child_anchor();
-    let mut after = before.clone();
+    let mut after = before;
     after.intra_child_row = 4;
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
@@ -573,7 +573,7 @@ fn applied_fingerprint_includes_visible_child_anchor_intra_child_row() {
 #[test]
 fn applied_fingerprint_includes_visible_child_anchor_viewport_row() {
     let before = witness_visible_child_anchor();
-    let mut after = before.clone();
+    let mut after = before;
     after.viewport_row = 8;
     assert_anchor_change_changes_applied_witness(Some(before), Some(after));
 }
@@ -585,7 +585,7 @@ fn applied_fingerprint_is_deterministic_for_unchanged_visible_child_anchor() {
         kind: String::from("commit"),
         transaction: String::from("1"),
         node_count: 1,
-        applied: Some(applied_identity_with_anchor(Some(value.clone()))),
+        applied: Some(applied_identity_with_anchor(Some(value))),
         style_diagnostics: None,
     }]);
     let actual = [NativeEvent {

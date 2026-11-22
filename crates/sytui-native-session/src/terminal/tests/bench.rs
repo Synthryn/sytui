@@ -22,9 +22,7 @@ use sytui_protocol::MutationBatch;
 
 use super::super::NativeTerminal;
 
-#[path = "../../../../sytui-engine/benches/support/workloads.rs"]
-#[expect(dead_code, reason = "The Kitty replay uses only the transcript and dashboard workloads.")]
-mod workloads;
+use crate::bench_workloads as workloads;
 
 const COLUMNS: u16 = 120;
 const ROWS: u16 = 40;

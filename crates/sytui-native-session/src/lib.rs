@@ -91,5 +91,11 @@ pub use types::*;
 #[path = "lib/tests/mod.rs"]
 mod tests;
 
+/// The engine benches' workloads, shared by the Kitty replay and the document benchmark.
+#[cfg(test)]
+#[path = "../../sytui-engine/benches/support/workloads.rs"]
+#[expect(dead_code, reason = "The native replays use only some of the shared workloads.")]
+mod bench_workloads;
+
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use tests::support::TestValueExt;

@@ -1,6 +1,9 @@
 //! Conversion of layout and hit-test results to native geometry records.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    hash::BuildHasherDefault,
+};
 
 use sytui_engine::{
     LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor,
@@ -119,7 +122,7 @@ impl NativeInteractionGeometry {
     /// received this snapshot in full can apply keyed deltas against it.
     pub(crate) fn is_delta_baseline(&self) -> bool {
         let mut placements =
-            IdSet::with_capacity_and_hasher(self.placements.len(), Default::default());
+            IdSet::with_capacity_and_hasher(self.placements.len(), BuildHasherDefault::default());
         let mut hit_regions = std::collections::HashSet::with_capacity(self.hit_regions.len());
         self.packed.is_none()
             && self
@@ -248,7 +251,8 @@ fn visible_scroll_anchors_by_owner(
 
 /// The position of each placement by its native node; a repeated node keeps its last position.
 fn placement_index_by_native(placements: &[NativeGeometryPlacement]) -> IdMap<u64, usize> {
-    let mut index = IdMap::with_capacity_and_hasher(placements.len(), Default::default());
+    let mut index =
+        IdMap::with_capacity_and_hasher(placements.len(), BuildHasherDefault::default());
     for (position, placement) in placements.iter().enumerate() {
         index.insert(placement.native_node.get(), position);
     }
@@ -265,8 +269,8 @@ fn live_target_bindings<'a>(
     placements: &[NativeGeometryPlacement],
     index_by_native: &IdMap<u64, usize>,
 ) -> BindingResult<IdMap<u64, &'a TargetBinding>> {
-    let mut seen = IdSet::with_capacity_and_hasher(bindings.len(), Default::default());
-    let mut live = IdMap::with_capacity_and_hasher(bindings.len(), Default::default());
+    let mut seen = IdSet::with_capacity_and_hasher(bindings.len(), BuildHasherDefault::default());
+    let mut live = IdMap::with_capacity_and_hasher(bindings.len(), BuildHasherDefault::default());
     for binding in bindings {
         if !seen.insert(binding.native_node) {
             return Err(BindingError::invalid_input(
@@ -285,7 +289,8 @@ fn bound_placements(
     source: &[NativeGeometryPlacement],
     by_native: &IdMap<u64, &TargetBinding>,
 ) -> BindingResult<Vec<NativeGeometryPlacement>> {
-    let mut public_nodes = IdSet::with_capacity_and_hasher(source.len(), Default::default());
+    let mut public_nodes =
+        IdSet::with_capacity_and_hasher(source.len(), BuildHasherDefault::default());
     source
         .iter()
         .map(|placement| {
@@ -360,7 +365,8 @@ fn bound_hit_regions(
     });
     // A repeated native node ranks at its last position, as the lookup by node always did.
     let mut paint_order = vec![0_u32; placements.len()];
-    let mut order_by_native = IdMap::with_capacity_and_hasher(placements.len(), Default::default());
+    let mut order_by_native =
+        IdMap::with_capacity_and_hasher(placements.len(), BuildHasherDefault::default());
     for (order, index) in paint_sequence.into_iter().enumerate() {
         if let Ok(order) = u32::try_from(order) {
             order_by_native.insert(placements[index].native_node.get(), order);

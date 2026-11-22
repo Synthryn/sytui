@@ -65,7 +65,7 @@ fn pack<'a>(
         removed_hit_regions: Vec::with_capacity(removed_hit_regions.len().saturating_mul(4)),
     };
     for placement in placements {
-        pack_placement(&mut packed.placements, placement)?;
+        pack_placement(&mut packed.placements, placement);
     }
     for region in hit_regions {
         pack_hit_region(&mut packed.hit_regions, &mut packed.masks, region)?;
@@ -80,7 +80,7 @@ fn pack<'a>(
     Ok(packed)
 }
 
-fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> BindingResult<()> {
+fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) {
     let anchor = placement.visible_child_anchor.as_ref();
     words.push(
         flag(0, placement.owner.is_some())
@@ -114,7 +114,6 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> 
         anchor.map_or(0, |anchor| anchor.intra_child_row),
         anchor.map_or(0, |anchor| anchor.viewport_row),
     ]);
-    Ok(())
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]

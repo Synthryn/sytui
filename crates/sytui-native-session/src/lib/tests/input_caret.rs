@@ -301,9 +301,9 @@ fn capture_caret_input(session: &NativeSession, pointer_id: &str) {
         .find(|placement| placement.node == "9002")
         .assert_value("input placement");
     let target = crate::NativeGeometryTarget {
-        node: placement.node.clone(),
-        generation: placement.generation.clone(),
-        native_node: placement.native_node.clone(),
+        node: placement.node,
+        generation: placement.generation,
+        native_node: placement.native_node,
     };
     assert!(
         session
@@ -316,7 +316,7 @@ fn capture_caret_input(session: &NativeSession, pointer_id: &str) {
                 columns: applied.columns,
                 rows: applied.rows,
                 geometry_hash: applied.geometry.geometry_hash,
-                placement: target.clone(),
+                placement: target,
                 target,
             })
             .assert_value("pointer capture")

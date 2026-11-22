@@ -472,7 +472,7 @@ fn rounded_mask(session: &NativeSession) -> NativeHitTestMask {
     let state = session.state.lock().expect("state lock");
     let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
     let region = applied.geometry.hit_regions.first().expect("hit region");
-    let bounds = region.clip_rect.clone().unwrap_or_else(|| region.rect.clone());
+    let bounds = region.clip_rect.unwrap_or(region.rect);
     let pixels = usize::try_from(bounds.width * bounds.height).expect("mask size");
     NativeHitTestMask {
         transaction: applied.transaction.clone(),
@@ -482,8 +482,8 @@ fn rounded_mask(session: &NativeSession) -> NativeHitTestMask {
         columns: applied.columns,
         rows: applied.rows,
         geometry_hash: applied.geometry.geometry_hash.clone(),
-        region: region.target.clone(),
-        target: region.target.clone(),
+        region: region.target,
+        target: region.target,
         mask: NativeGeometryMask {
             bounds,
             depth: 1,
