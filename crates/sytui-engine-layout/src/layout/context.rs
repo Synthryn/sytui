@@ -486,7 +486,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     fn has_node(&self, id: u64) -> bool {
         self.seen.contains(&id)
             || (self.skipping
-                && self.previous.is_some_and(|previous| previous.placement_ranges.contains_key(&id)))
+                && self
+                    .previous
+                    .is_some_and(|previous| previous.placement_ranges.contains_key(&id)))
     }
 
     pub(crate) fn validate_overlays(&self, overlays: &[LayoutOverlay]) -> Result<(), LayoutError> {
