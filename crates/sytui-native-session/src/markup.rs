@@ -16,6 +16,16 @@ pub const HIGHLIGHT_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Most lines one highlight window materializes.
 pub const HIGHLIGHT_MAX_WINDOW_LINES: u32 = 4096;
 
+/// Request the line diff of two texts.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeDiffRequest {
+    /// The old text. Must be well-formed Unicode.
+    pub old: String,
+    /// The new text. Must be well-formed Unicode.
+    pub new: String,
+}
+
 /// Request the block tree of one Markdown document.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -95,6 +105,23 @@ pub struct NativeHighlightOutput {
     pub complete: bool,
     /// The window's lines, plain when `complete` is false.
     pub lines: Vec<NativeHighlightLine>,
+}
+
+/// Diff two texts into one unified hunk that holds every line.
+///
+/// # Errors
+///
+/// Returns an invalid-input error when either text exceeds [`HIGHLIGHT_MAX_BYTES`].
+pub fn native_diff_text(request: NativeDiffRequest) -> BindingResult<String> {
+    let NativeDiffRequest { old, new } = request;
+    if old.len() > HIGHLIGHT_MAX_BYTES || new.len() > HIGHLIGHT_MAX_BYTES {
+        return Err(BindingError::invalid_input(format!(
+            "diff texts are {} and {} bytes; the native limit is {HIGHLIGHT_MAX_BYTES} each",
+            old.len(),
+            new.len()
+        )));
+    }
+    Ok(sytui_engine_markup::diff(&old, &new))
 }
 
 /// Parse Markdown into its top-level blocks.

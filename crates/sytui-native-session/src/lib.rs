@@ -37,8 +37,9 @@ pub use custom_surface::{
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 #[cfg(feature = "napi")]
 pub use markup::{
-    NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest, NativeHighlightToken,
-    NativeMarkdownNode, NativeMarkdownRequest, native_highlight_code, native_markdown_parse,
+    NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
+    NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest, native_diff_text,
+    native_highlight_code, native_markdown_parse,
 };
 #[cfg(feature = "napi")]
 pub use motion::{

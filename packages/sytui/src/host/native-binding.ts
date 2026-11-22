@@ -397,6 +397,7 @@ export function asNativeBinding(
   const nativeWrapRowCount = candidate.wrapRowCount;
   const nativeMarkdownParse = candidate.markdownParse;
   const nativeHighlightCode = candidate.highlightCode;
+  const nativeDiffText = candidate.diffText;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
     throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
@@ -437,12 +438,15 @@ export function asNativeBinding(
           ),
         }
       : {}),
-    ...(typeof nativeMarkdownParse === "function" && typeof nativeHighlightCode === "function"
+    ...(typeof nativeMarkdownParse === "function" &&
+    typeof nativeHighlightCode === "function" &&
+    typeof nativeDiffText === "function"
       ? {
           markup: nativeMarkupProvider(
             {
               markdownParse: (request) => Reflect.apply(nativeMarkdownParse, undefined, [request]),
               highlightCode: (request) => Reflect.apply(nativeHighlightCode, undefined, [request]),
+              diffText: (request) => Reflect.apply(nativeDiffText, undefined, [request]),
             },
             artifactPath,
           ),

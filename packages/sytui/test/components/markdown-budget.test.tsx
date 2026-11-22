@@ -82,6 +82,7 @@ describe("streaming a 5,000-line answer", () => {
         return real.parseMarkdown(source);
       },
       highlight: (request) => real.highlight(request),
+      diff: (oldText, newText) => real.diff(oldText, newText),
     };
     const doc = answer(5000);
     const stream = new MarkdownStream(provider);

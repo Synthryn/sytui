@@ -68,6 +68,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
+  readonly diffText?: (...args: readonly unknown[]) => unknown;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
 

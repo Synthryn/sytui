@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  HIGHLIGHT_MAX_BYTES,
   HIGHLIGHT_MAX_WINDOW_LINES,
   MARKDOWN_MAX_BYTES,
   type MarkupProvider,
@@ -19,6 +20,10 @@ function shim(exports: Partial<Exports>): { provider: MarkupProvider; calls: unk
       markdownParse: (...args) => {
         calls.push(args[0]);
         return exports.markdownParse === undefined ? [] : exports.markdownParse(...args);
+      },
+      diffText: (...args) => {
+        calls.push(args[0]);
+        return exports.diffText === undefined ? "" : exports.diffText(...args);
       },
       highlightCode: (...args) => {
         calls.push(args[0]);
@@ -92,6 +97,14 @@ describe("native markup shim", () => {
     ]);
   });
 
+  it("refuses diff texts before they cross the boundary and a non-string result", () => {
+    const { provider, calls } = shim({});
+    expect(() => provider.diff("a\ud800", "")).toThrow(TypeError);
+    expect(() => provider.diff("", "x".repeat(HIGHLIGHT_MAX_BYTES + 1))).toThrow(RangeError);
+    expect(calls).toEqual([]);
+    expect(() => shim({ diffText: () => 1 }).provider.diff("a", "b")).toThrow(NativeLoaderError);
+  });
+
   it("returns the validated window and refuses a wrong line count or an unknown class", () => {
     const window = {
       language: "TypeScript",
@@ -135,5 +148,6 @@ describe("loaded native markup", () => {
     });
     expect(result.language).toBe("Rust");
     expect(result.lines[0]?.[0]).toEqual({ text: "fn", class: "keyword" });
+    expect(provider.diff("a\nb\n", "a\nc\n")).toBe("@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
   });
 });

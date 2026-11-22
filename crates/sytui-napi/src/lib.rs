@@ -41,11 +41,11 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
-pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{
-    NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest, NativeHighlightToken,
-    NativeMarkdownNode, NativeMarkdownRequest,
+    NativeDiffRequest, NativeHighlightLine, NativeHighlightOutput, NativeHighlightRequest,
+    NativeHighlightToken, NativeMarkdownNode, NativeMarkdownRequest,
 };
+pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
 pub use core::{
@@ -86,6 +86,16 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
 #[napi]
 pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<NativeMarkdownNode>> {
     core::native_markdown_parse(request).map_err(Into::into)
+}
+
+/// Diffs two texts into one unified hunk that holds every line.
+///
+/// # Errors
+///
+/// Returns a binding error when either text is over budget.
+#[napi]
+pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
+    core::native_diff_text(request).map_err(Into::into)
 }
 
 /// Highlights one window of code lines into token classes.

@@ -18,6 +18,7 @@ function counting(): { provider: MarkupProvider; parsed: number[] } {
       return real.parseMarkdown(source);
     },
     highlight: (request) => real.highlight(request),
+    diff: (oldText, newText) => real.diff(oldText, newText),
   };
   return { provider, parsed };
 }

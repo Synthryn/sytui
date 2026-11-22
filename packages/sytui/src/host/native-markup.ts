@@ -57,6 +57,7 @@ type NativeCall = (...args: readonly unknown[]) => unknown;
 export interface NativeMarkupExports {
   readonly markdownParse: NativeCall;
   readonly highlightCode: NativeCall;
+  readonly diffText: NativeCall;
 }
 
 /**
@@ -83,6 +84,13 @@ export function nativeMarkupProvider(
         cursor = node.end;
         return node;
       });
+    },
+    diff(oldText: string, newText: string): string {
+      admitText(oldText, "diff old text", HIGHLIGHT_MAX_BYTES);
+      admitText(newText, "diff new text", HIGHLIGHT_MAX_BYTES);
+      const output = exports.diffText({ old: oldText, new: newText });
+      if (typeof output !== "string") throw invalid("the artifact returned an invalid diff");
+      return output;
     },
     highlight(request: HighlightRequest): HighlightResult {
       const { language, code, firstLine, lineLimit, parseBudget } = request;

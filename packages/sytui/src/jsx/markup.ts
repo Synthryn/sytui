@@ -137,11 +137,16 @@ export interface HighlightResult {
   readonly lines: readonly (readonly HighlightToken[])[];
 }
 
-/** Host-supplied, native-backed Markdown and highlighting. Both methods are synchronous and pure. */
+/** Host-supplied, native-backed Markdown, highlighting and diffing. Every method is synchronous and pure. */
 export interface MarkupProvider {
   /** The top-level blocks of `source`, with `start` and `end` offsets into it. */
   parseMarkdown(source: string): readonly MarkdownNode[];
   highlight(request: HighlightRequest): HighlightResult;
+  /**
+   * The line diff of `oldText` into `newText` as one unified hunk holding every line, each
+   * prefixed by a space, `-` or `+` under an `@@ -1,n +1,m @@` header; `""` when both are empty.
+   */
+  diff(oldText: string, newText: string): string;
 }
 
 /** Raised when Markdown or code is rendered but the host supplied no provider. */
