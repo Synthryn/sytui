@@ -318,20 +318,24 @@ impl LayoutMapper {
         let authored = node.text.take();
         let flows = flows_by_default(retained);
         node.text = if retained.children.is_empty() && (flows || authored.is_some()) {
-            Self::node_text(retained).map(|content| LayoutText {
-                content: Arc::from(content),
-                policy: match authored {
-                    Some(ref authored) if !flows => authored.policy,
-                    _ => LayoutTextPolicy {
-                        inline: retained.styles.is_empty() && retained.class_source.is_empty(),
-                        ..retained.resolved_flow
+            // Empty element text takes no row, as before it flowed; an authored style keeps its line.
+            Self::node_text(retained)
+                .filter(|content| authored.is_some() || !content.is_empty())
+                .map(|content| LayoutText {
+                    content: Arc::from(content),
+                    policy: match authored {
+                        Some(ref authored) if !flows => authored.policy,
+                        _ => LayoutTextPolicy {
+                            inline: retained.styles.is_empty() && retained.class_source.is_empty(),
+                            ..retained.resolved_flow
+                        },
                     },
-                },
-                size: authored
-                    .as_ref()
-                    .map_or_else(|| self.layout_size(&retained.styles), |authored| authored.size),
-                measure: self.text_measure(retained),
-            })
+                    size: authored.as_ref().map_or_else(
+                        || self.layout_size(&retained.styles),
+                        |authored| authored.size,
+                    ),
+                    measure: self.text_measure(retained),
+                })
         } else {
             None
         };
