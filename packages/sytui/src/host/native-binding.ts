@@ -28,6 +28,7 @@ import {
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
 import { admitNativeMessages } from "./native-messages.ts";
+import { nativeChildProcessProvider } from "./native-child-process.ts";
 import { nativeMarkupProvider } from "./native-markup.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
 import { logSetting, rendererSetting } from "../env/env.ts";
@@ -398,6 +399,7 @@ export function asNativeBinding(
   const nativeMarkdownParse = candidate.markdownParse;
   const nativeHighlightCode = candidate.highlightCode;
   const nativeDiffText = candidate.diffText;
+  const nativeChildPty = candidate.NativeChildPty;
   const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
     throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
@@ -451,6 +453,9 @@ export function asNativeBinding(
             artifactPath,
           ),
         }
+      : {}),
+    ...(typeof nativeChildPty === "function"
+      ? { childProcess: nativeChildProcessProvider(nativeChildPty, artifactPath) }
       : {}),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);

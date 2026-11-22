@@ -1,6 +1,7 @@
 import type { SemanticRole, SemanticRoleSemantics } from "../spec/index.ts";
 import type { StyleTheme } from "../core/style-types.ts";
 import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
+import type { ChildProcessProvider } from "./child-process.ts";
 import type { MarkupProvider } from "./markup.ts";
 import type { TextWrapProvider } from "./text-wrap.ts";
 
@@ -114,6 +115,11 @@ export interface RenderContext {
    * absent when the host has none, in which case `Markdown` and `CodeBlock` fail closed.
    */
   readonly markup?: MarkupProvider;
+  /**
+   * Native child processes on their own PTY, for `TerminalSurface`; absent when the host has none
+   * (no native artifact, or a platform without PTYs), in which case a hosted surface fails closed.
+   */
+  readonly childProcess?: ChildProcessProvider;
   /**
    * Native layout's placed widths. When present, each viewport factory lays out at the width the
    * host's layout gives its element instead of the frame width; absent, factories see the frame.

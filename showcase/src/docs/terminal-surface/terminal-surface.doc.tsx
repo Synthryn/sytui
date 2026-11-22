@@ -150,6 +150,40 @@ const doc: ComponentDoc = {
       default: '"running" | "loading"',
       description: "Lifecycle of the child; only running and exited show the frame.",
     },
+    {
+      name: "command",
+      type: "string",
+      description:
+        "Runs this executable (never through a shell) on its own PTY in the surface, for example `lazygit` or `nvim`. The child's output reaches only the surface, never the parent terminal; unmounting ends its whole process group.",
+    },
+    {
+      name: "args",
+      type: "readonly string[]",
+      default: "[]",
+      description: "Arguments of `command`.",
+    },
+    {
+      name: "cwd",
+      type: "string",
+      description: "Working directory of `command`; the app's by default.",
+    },
+    {
+      name: "escapeChord",
+      type: "string",
+      default: '"ctrl+\\\\"',
+      description:
+        "While the surface has focus every key and pointer report goes to the child except this chord, which returns focus to the app.",
+    },
+    {
+      name: "onEscape",
+      type: "() => void",
+      description: "Called after the escape chord moved focus out of the surface.",
+    },
+    {
+      name: "onExit",
+      type: "(exit: { code, signal }) => void",
+      description: "Called once when the child ends by itself.",
+    },
     { name: "error", type: "string", description: "Shown when the state is failed." },
     { name: "label", type: "string", default: '"terminal"', description: "Accessible name." },
     {

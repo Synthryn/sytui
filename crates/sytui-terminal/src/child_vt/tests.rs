@@ -429,5 +429,5 @@ fn terminal_questions_become_reports_and_edits_become_edit_operations() {
             ChildVtOperation::Edit(ChildVtEdit::ScrollDown(4)),
         ]
     );
-    assert!(feed.diagnostics.is_empty());
+    assert_eq!(feed.diagnostics.len(), 0);
 }

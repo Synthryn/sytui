@@ -16,6 +16,12 @@ import {
 } from "./terminal-surface-types.ts";
 import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
 import {
+  screenRows,
+  useHostedChild,
+  type HostedChild,
+  type TerminalSurfaceProcessProps,
+} from "./terminal-surface-hosted.ts";
+import {
   toIntrinsicProps,
   useRenderProps,
   type RenderProps,
@@ -34,10 +40,8 @@ export interface TerminalSurfaceRenderProps extends RenderValues {
   state: TerminalSurfaceState;
 }
 
-export interface TerminalSurfaceProps extends Omit<
-  RenderProps<TerminalSurfaceRenderProps>,
-  "children"
-> {
+export interface TerminalSurfaceProps
+  extends Omit<RenderProps<TerminalSurfaceRenderProps>, "children">, TerminalSurfaceProcessProps {
   id?: string;
   /** The child's current frame; wrap it in a `CellSurface` to replace it frame by frame. */
   frame?: CellSurfaceFrame | null;
@@ -172,7 +176,11 @@ function bodyRows(
   frame: CellSurfaceFrame | null,
   state: TerminalSurfaceState,
   rows: number,
+  hosted: HostedChild | null,
 ): ReactNode[] {
+  if (hosted?.screen !== undefined && (state === "running" || state === "exited")) {
+    return screenRows(hosted.screen).slice(0, rows);
+  }
   if (frame === null || (state !== "running" && state !== "exited")) {
     const line = statusLine(props, state, frame !== null);
     return line === undefined ? [] : [textRow(line, "status")];
@@ -196,20 +204,29 @@ function valueText(
   return `${state} ${size}${history > 0 ? ` with ${String(history)} scrollback rows` : ""}`;
 }
 
-/**
- * Presents a caller-owned child terminal frame: its cells and styles are laid out as text rows
- * inside a native `custom-surface` node, so the surface renders on the cell route and takes part in
- * layout, selection and accessibility like any other element. The child keeps ownership of its
- * rendering; nothing is restyled.
- */
-export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
+/** The snapshot, surface and frame the caller supplied, in the order the props rank them. */
+function suppliedSource(props: TerminalSurfaceProps): {
+  readonly snapshot: Snapshot | undefined;
+  readonly surface: CellSurface | undefined;
+  readonly frame: CellSurfaceFrame | null;
+} {
   const snapshot = props.controller?.snapshot;
   const surface = snapshot?.surface ?? props.surface;
   const frame =
     surface?.disposed === true ? null : (surface?.frame ?? snapshot?.frame ?? props.frame ?? null);
-  const scrollback = snapshot?.scrollback ?? props.scrollback ?? [];
-  const state = props.state ?? snapshot?.state ?? (frame === null ? "loading" : "running");
-  const shown = frame !== null && (state === "running" || state === "exited");
+  return { snapshot, surface, frame };
+}
+
+/**
+ * Presents a child terminal: its cells and styles are laid out as text rows inside a native
+ * `custom-surface` node, so the surface renders on the cell route and takes part in layout,
+ * selection and accessibility like any other element. The frame comes from the caller (`frame`,
+ * `surface`, `controller`) or from a child process the surface runs itself (`command`), which lives
+ * exactly as long as the surface is mounted. The child keeps ownership of its rendering; nothing is
+ * restyled.
+ */
+export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
+  const { snapshot, surface, frame } = suppliedSource(props);
   const label = safeText(props.label, "terminal", 16_384);
   const columns = boundedCells(
     props.columns ?? frame?.columns ?? 80,
@@ -221,23 +238,38 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
     "TerminalSurface rows",
     MAX_TERMINAL_SURFACE_ROWS,
   );
-  const children = bodyRows(props, snapshot, frame, state, rows);
+  const hosted = useHostedChild(props, columns, rows);
+  const state =
+    props.state ?? hosted?.state ?? snapshot?.state ?? (frame === null ? "loading" : "running");
+  const shown = (frame !== null || hosted?.screen !== undefined) && isShown(state);
+  const error = props.error ?? hosted?.error;
+  const children = bodyRows(
+    error === undefined ? props : { ...props, error },
+    snapshot,
+    frame,
+    state,
+    rows,
+    hosted,
+  );
   const resolved = useRenderProps({
     ...props,
     children: undefined,
     values: { isDisabled: !shown, state },
     defaultClassName: TERMINAL_SURFACE_CLASS_NAME,
   });
-  const value = valueText(state, frame, scrollback.length);
+  const history = (snapshot?.scrollback ?? props.scrollback ?? []).length;
   return createElement(
     "custom-surface",
     {
       ...toIntrinsicProps({
         ...props,
+        onEscape: undefined,
+        onExit: undefined,
         ...resolved,
+        ...hosted?.handlers,
         role: "region",
         "aria-label": label,
-        "aria-valuetext": value,
+        "aria-valuetext": valueText(state, frame, history),
         "aria-disabled": !shown,
         children: undefined,
         style: { ...resolved.style, width: cells(columns), height: cells(rows) },
@@ -247,4 +279,8 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
     },
     ...children,
   );
+}
+
+function isShown(state: TerminalSurfaceState): boolean {
+  return state === "running" || state === "exited";
 }

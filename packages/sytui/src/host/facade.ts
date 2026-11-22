@@ -14,7 +14,8 @@ import { FocusManager } from "../core/interaction-focus.ts";
 import { HitTester } from "../core/interaction-pointer.ts";
 import { type StyleEnvironment } from "../core/style-types.ts";
 import type { NativeTerminalObservation } from "./native-public-types.ts";
-import type { MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
+import type { ChildProcessProvider, MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
+import { loadNativeChildProcess } from "./native-child-process-loader.ts";
 import { loadNativeMarkup } from "./native-markup-loader.ts";
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
@@ -52,6 +53,8 @@ export interface TerminalFrameRenderContext {
   readonly textWrap?: TextWrapProvider;
   /** Rust-canonical Markdown parsing and syntax highlighting from the native artifact; absent without one. */
   readonly markup?: MarkupProvider;
+  /** Native child processes for a hosted `TerminalSurface`; absent without a native artifact. */
+  readonly childProcess?: ChildProcessProvider;
 }
 
 /** The minimal source contract needed to connect a state store to a terminal app. */
@@ -515,6 +518,7 @@ export function createTerminalAppFacade<State, Root>(
   let textWrap: TextWrapProvider | undefined;
   let textWrapLoaded = false;
   let markup: MarkupProvider | undefined;
+  let childProcess: ChildProcessProvider | undefined;
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
@@ -523,11 +527,13 @@ export function createTerminalAppFacade<State, Root>(
       if (!textWrapLoaded) {
         textWrap = loadNativeTextWrap();
         markup = loadNativeMarkup();
+        childProcess = loadNativeChildProcess();
         textWrapLoaded = true;
       }
       const sourceContext: TerminalFrameRenderContext = {
         ...(textWrap === undefined ? {} : { textWrap }),
         ...(markup === undefined ? {} : { markup }),
+        ...(childProcess === undefined ? {} : { childProcess }),
         ...(context.height === undefined ? {} : { height: context.height }),
         ...(context.terminalWidth === undefined || context.terminalHeight === undefined
           ? {}

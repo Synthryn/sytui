@@ -106,6 +106,13 @@ export interface DirectKeyEvent {
   stopImmediatePropagation(): void;
 }
 
+/** The event the focused element's `onPaste` receives for a paste no input took. */
+export interface DirectPasteEvent {
+  readonly type: "paste";
+  readonly text: string;
+  readonly target: DirectHandle;
+}
+
 /** The event `onPress`, `onPressStart` and `onPressEnd` receive. */
 export interface DirectPressEvent {
   readonly type: "press" | "pressstart" | "pressend";
@@ -416,7 +423,7 @@ class Events implements DirectInputHooks {
     const event = record.event;
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
     if (event.type === "text") return this.#text(event);
-    if (event.type === "paste") return this.#input.paste(event);
+    if (event.type === "paste") return this.#input.paste(event) || this.#elementPaste(event.text);
     return this.#preRoute(keyOfRecord(event), false);
   }
 
@@ -569,6 +576,18 @@ class Events implements DirectInputHooks {
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
     return consumed;
+  }
+
+  /** A paste no input took goes to the focused element's `onPaste`; true when it had one. */
+  #elementPaste(text: string): boolean {
+    const node = this.#graph.focusedNode();
+    const target = node === null ? undefined : this.#graph.resolve(node);
+    const handler = target === undefined ? null : propFunction(target, "onPaste");
+    if (target === undefined || handler === null) return false;
+    const event: DirectPasteEvent = { type: "paste", text, target: publicInstanceOf(target) };
+    this.#batch(() => handler(event));
+    this.syncFocus();
+    return true;
   }
 
   /** Tells the global key observers; true when one consumed the stroke. */

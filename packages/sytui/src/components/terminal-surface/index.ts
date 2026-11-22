@@ -8,6 +8,7 @@ export {
   type TerminalSurfaceRenderProps,
   type TerminalSurfaceState,
 } from "./terminal-surface.ts";
+export type { TerminalSurfaceProcessProps } from "./terminal-surface-hosted.ts";
 export {
   TERMINAL_SURFACE_DISCLOSURE,
   TERMINAL_SURFACE_PROTOCOL,

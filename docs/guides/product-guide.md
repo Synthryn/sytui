@@ -317,9 +317,36 @@ const points = [
 await run(<Chart label="Deploys per day" points={points} width={30} />).waitUntilExit();
 ```
 
-`TerminalSurface` presents a caller-owned child-terminal cell frame. It never
-owns a PTY or child process, emits parent terminal protocol bytes or replaces
-the host lifecycle; process supervision stays in the application.
+`TerminalSurface` shows a child terminal inside a box. Give it a `frame`, a
+`surface` or a `controller` to present a child terminal you run yourself, or
+give it a `command` to let SyTUI run the child:
+
+```tsx
+import { TerminalSurface } from "sytui";
+
+<TerminalSurface command="lazygit" cwd={repo} columns={100} rows={30} onExit={close} />;
+```
+
+The child runs on its own pseudo-terminal, owned by the native engine. Its
+output goes through a Rust VT parser into a cell model and is drawn as text in
+the box; nothing it writes ever reaches the parent terminal, so it cannot move
+the cursor, switch the screen, enable mouse reporting or change modes of the
+host. Colours, the alternate screen, scroll regions, application cursor keys,
+mouse reporting (SGR and legacy) and bracketed paste work. Images and other
+string protocols (OSC, DCS, APC) are consumed and dropped.
+
+While the surface has focus, every key and pointer report goes to the child
+except the escape chord (`escapeChord`, default `ctrl+\`), which returns focus to
+the app and calls `onEscape`. A terminal without the Kitty keyboard protocol
+sends `ctrl+\` as the control byte 0x1c, which SyTUI also reports as that key.
+The box size is `columns` by `rows` (default 80 by 24); changing them resizes
+the child's PTY. `onExit` reports the exit code or signal once.
+
+Unmounting the surface ends the child's whole process group: SIGHUP, then
+SIGKILL after 250 ms to whatever ignored it. When the child exits by itself the
+same sweep takes its background jobs with it. No descendant outlives the
+surface. PTY hosting is available on macOS and Linux; on Windows (no ConPTY
+yet) a hosted surface shows the `unsupported` state.
 
 ## Diagnostics
 

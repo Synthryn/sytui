@@ -1,4 +1,5 @@
-import type { MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
+import type { NativeChildPtyConstructor } from "./native-child-process.ts";
+import type { ChildProcessProvider, MarkupProvider, TextWrapProvider } from "../jsx/index.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeMessages } from "./native-messages.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
@@ -69,6 +70,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
+  readonly NativeChildPty?: NativeChildPtyConstructor;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
 
@@ -145,6 +147,8 @@ export interface NativeBinding {
   readonly textWrap?: TextWrapProvider;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
+  /** Child processes on their own PTY, absent when the artifact predates them or has no PTYs. */
+  readonly childProcess?: ChildProcessProvider;
   /** Messages the Rust core owns and the host classifies native errors by. */
   readonly messages: NativeMessages;
 }

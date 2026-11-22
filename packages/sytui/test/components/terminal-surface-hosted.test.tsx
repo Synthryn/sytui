@@ -1,0 +1,112 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TerminalSurface } from "../../src/components/index.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const shell = (script: string): readonly string[] => ["-c", script];
+const surface = (script: string, extra: Record<string, unknown> = {}) =>
+  h(TerminalSurface, { command: "sh", args: shell(script), columns: 40, rows: 6, ...extra });
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("TerminalSurface running a child process", () => {
+  afterEach(unmountAll);
+
+  it("draws what the child prints, with its colours, and keeps it off the parent terminal", async () => {
+    const view = await mount(surface("printf 'plain \\033[31mred\\033[0m'; sleep 30"), {
+      painted: true,
+    });
+    await vi.waitFor(() => expect(view.frame()).toContain("plain red"));
+    expect(view.cell("red").foreground).not.toEqual(view.cell("plain").foreground);
+  });
+
+  it("forwards keys to the child while the surface has focus", async () => {
+    const view = await mount(surface("read line; echo GOT=$line; sleep 30"));
+    await view.user.press(view.getByRole("region", { name: "terminal" }));
+    await view.user.keyboard("abc{Enter}");
+    await vi.waitFor(() => expect(view.frame()).toContain("GOT=abc"));
+  });
+
+  it("returns focus to the app on the escape chord and stops forwarding", async () => {
+    const onEscape = vi.fn<() => void>();
+    const view = await mount(
+      surface("while read line; do echo GOT=$line; done", { escapeChord: "ctrl+g", onEscape }),
+    );
+    const region = view.getByRole("region", { name: "terminal" });
+    await view.user.press(region);
+    await view.user.keyboard("a{Enter}");
+    await vi.waitFor(() => expect(view.frame()).toContain("GOT=a"));
+    await view.user.keyboard("{Ctrl+g}");
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    await view.user.keyboard("b{Enter}");
+    await view.user.keyboard("c");
+    expect(view.frame()).not.toContain("GOT=b");
+  });
+
+  it("resizes the child terminal when the box changes", async () => {
+    const view = await mount(
+      surface("echo SIZE=$(stty size); read x; echo SIZE=$(stty size); sleep 30"),
+    );
+    await vi.waitFor(() => expect(view.frame()).toContain("SIZE=6 40"));
+    await view.rerender(
+      surface("echo SIZE=$(stty size); read x; echo SIZE=$(stty size); sleep 30", {
+        columns: 50,
+        rows: 8,
+      }),
+    );
+    await view.user.press(view.getByRole("region", { name: "terminal" }));
+    await view.user.keyboard("{Enter}");
+    await vi.waitFor(() => expect(view.frame()).toContain("SIZE=8 50"));
+  });
+
+  it("reports the exit once and keeps the final screen", async () => {
+    const onExit = vi.fn<(exit: { code: number | null; signal: number | null }) => void>();
+    const view = await mount(surface("echo bye; exit 3", { onExit }));
+    await vi.waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    expect(onExit).toHaveBeenCalledWith({ code: 3, signal: null });
+    expect(view.frame()).toContain("bye");
+  });
+
+  it("ends the whole process group on unmount: no descendant survives", async () => {
+    const view = await mount(surface("(trap '' HUP; exec sleep 300) & echo GC=$!; wait"));
+    let pid = 0;
+    await vi.waitFor(() => {
+      const found = /GC=(\d+)(?:\s|$)/u.exec(view.frame());
+      expect(found).not.toBeNull();
+      pid = Number(found?.[1]);
+    });
+    expect(alive(pid)).toBe(true);
+    await view.unmount();
+    await vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 5000 });
+  });
+
+  it("pastes into the focused child, bracketed only when the child asked for it", async () => {
+    const view = await mount(surface("printf '\\033[?2004hREADY'; cat -v", { rows: 4 }));
+    await vi.waitFor(() => expect(view.frame()).toContain("READY"));
+    await view.user.press(view.getByRole("region", { name: "terminal" }));
+    await view.user.keyboard("\u001b[200~pasted\u001b[201~");
+    await vi.waitFor(() => expect(view.frame()).toContain("^[[200~pasted^[[201~"));
+  });
+
+  it("pastes plain text into a child that did not ask for brackets", async () => {
+    const view = await mount(surface("cat -v", { rows: 4 }));
+    await view.user.press(view.getByRole("region", { name: "terminal" }));
+    await view.user.keyboard("\u001b[200~pasted\u001b[201~");
+    await vi.waitFor(() => expect(view.frame()).toContain("pasted"));
+    expect(view.frame()).not.toContain("200~");
+  });
+
+  it("shows why a command that cannot start failed", async () => {
+    const view = await mount(
+      h(TerminalSurface, { command: "/nonexistent/sytui-no-such-command", columns: 40, rows: 3 }),
+    );
+    await vi.waitFor(() => expect(view.frame()).toMatch(/NotFound|No such|spawn/iu));
+  });
+});

@@ -1,0 +1,93 @@
+/**
+ * Host-neutral contract for a child process on its own pseudo-terminal.
+ *
+ * Spawning, the PTY, the VT parser and the screen model are owned by the native engine. The child's
+ * bytes never reach the parent terminal; TypeScript only reads the drawable screen and writes input
+ * bytes. A handle must be closed: closing ends the child's whole process group.
+ */
+
+/** Most cells wide or high a child terminal admits. */
+export const CHILD_PROCESS_MAX_DIMENSION = 512;
+
+export interface ChildProcessOptions {
+  /** Executable path or name; never passed through a shell. */
+  readonly executable: string;
+  readonly args: readonly string[];
+  /** Working directory; the parent's when absent. */
+  readonly cwd?: string;
+  readonly columns: number;
+  readonly rows: number;
+}
+
+export type ChildProcessState = "running" | "exited" | "failed" | "closed";
+
+export interface ChildProcessStatus {
+  readonly state: ChildProcessState;
+  /** The screen changed since the previous poll. */
+  readonly changed: boolean;
+  /** Exit code of a child that exited by itself. */
+  readonly exitCode: number | null;
+  /** Signal that ended the child. */
+  readonly signal: number | null;
+  readonly error: string | null;
+}
+
+/** A style with colours resolved to `default`, an ANSI name (`red`, `bright-red`) or `#rrggbb`. */
+export interface ChildScreenStyle {
+  readonly foreground: string;
+  readonly background: string;
+  readonly bold: boolean;
+  readonly dim: boolean;
+  readonly italic: boolean;
+  readonly underline: boolean;
+  readonly inverse: boolean;
+}
+
+/** Adjacent cells of one row that share a style. */
+export interface ChildScreenRun {
+  readonly text: string;
+  /** Index into `ChildScreen.styles`. */
+  readonly style: number;
+}
+
+/** The child's drawable screen and the input modes it asked for. */
+export interface ChildScreen {
+  readonly columns: number;
+  readonly rows: number;
+  /** Visible cursor cell, or null. */
+  readonly cursor: Readonly<{ row: number; column: number }> | null;
+  readonly alternate: boolean;
+  readonly applicationCursor: boolean;
+  readonly bracketedPaste: boolean;
+  /** Pointer reporting: 0 off, 1000 press and release, 1002 drag, 1003 any motion. */
+  readonly mouse: 0 | 1000 | 1002 | 1003;
+  readonly mouseSgr: boolean;
+  readonly styles: readonly ChildScreenStyle[];
+  readonly lines: readonly (readonly ChildScreenRun[])[];
+}
+
+export interface ChildProcessHandle {
+  /** Consumes pending child output without blocking. */
+  poll(): ChildProcessStatus;
+  screen(): ChildScreen;
+  /** Writes encoded input bytes to the child. */
+  write(bytes: Uint8Array): void;
+  /** Resizes the PTY and the screen together. */
+  resize(columns: number, rows: number): void;
+  /** Ends the child's process group (SIGHUP, then SIGKILL after a grace period). Idempotent. */
+  close(): void;
+}
+
+export interface ChildProcessProvider {
+  spawn(options: ChildProcessOptions): ChildProcessHandle;
+}
+
+/** Raised when a child process is requested but the host supplied no provider. */
+export class ChildProcessUnavailableError extends Error {
+  constructor() {
+    super(
+      "TerminalSurface needs a native child-process provider: render under a SyTUI host with a native artifact on a platform with PTYs (Windows ConPTY is not available)",
+    );
+    this.name = "ChildProcessUnavailableError";
+  }
+}
