@@ -42,10 +42,14 @@ fn screen_text(child: &ChildPty) -> String {
 }
 
 fn wait_for_text(child: &mut ChildPty, needle: &str) {
-    wait_until(needle, || {
+    for _ in 0..TICKS {
         child.poll().expect("poll");
-        screen_text(child).contains(needle)
-    });
+        if screen_text(child).contains(needle) {
+            return;
+        }
+        thread::park_timeout(TICK);
+    }
+    panic!("timed out waiting for {needle:?}; the screen shows {:?}", screen_text(child));
 }
 
 /// The pid the script printed as `GC=<pid>`, followed by a space or the end of the line.
@@ -127,4 +131,15 @@ fn close_finishes_while_the_child_has_unread_output() {
     child.close().expect("close");
     assert_eq!(child.snapshot().state, ChildPtyState::Closed);
     assert!(!child.snapshot().child_active);
+}
+
+#[test]
+fn the_child_sees_an_xterm_terminal_and_gets_its_questions_answered() {
+    let mut child = shell(
+        "echo TERM=$TERM COLORTERM=$COLORTERM; stty raw -echo; printf 'hi\\033[6n'; \
+         r=$(dd bs=1 count=6 2>/dev/null); stty sane; printf 'REPLY=%s' \"${r#?}\"; sleep 5",
+    );
+    wait_for_text(&mut child, "TERM=xterm-256color COLORTERM=truecolor");
+    wait_for_text(&mut child, "REPLY=[2;3R");
+    child.close().expect("close");
 }

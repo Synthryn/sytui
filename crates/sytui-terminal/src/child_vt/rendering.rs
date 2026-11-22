@@ -3,9 +3,9 @@
 use super::validation::{one_param, sgr_supported};
 use super::{
     ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind, ChildVtEdit,
-    ChildVtErase, ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtStyle,
-    FLAG_DIAGNOSTIC_LIMIT_REPORTED, FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
-    MAX_DIAGNOSTICS_PER_FEED,
+    ChildVtErase, ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtReport,
+    ChildVtStyle, FLAG_DIAGNOSTIC_LIMIT_REPORTED, FLAG_OPERATION_LIMIT_REPORTED,
+    FLAG_TEXT_LIMIT_REPORTED, MAX_DIAGNOSTICS_PER_FEED,
 };
 
 impl ChildVtParser {
@@ -36,6 +36,10 @@ impl ChildVtParser {
             return;
         }
         let is_private = private.is_some();
+        if is_private && final_byte == b'n' && params == [996] {
+            self.operation(ChildVtOperation::Report(ChildVtReport::ColorScheme), result);
+            return;
+        }
         if is_private && !matches!(final_byte, b'h' | b'l') {
             self.diagnostic(
                 result,
@@ -58,6 +62,15 @@ impl ChildVtParser {
             b'J' => self.erase_display(params, result),
             b'K' => self.erase_line(params, result),
             b'X' => self.erase_characters(params, result),
+            b'n' if params == [5] => {
+                self.operation(ChildVtOperation::Report(ChildVtReport::Status), result);
+            }
+            b'n' if params == [6] => {
+                self.operation(ChildVtOperation::Report(ChildVtReport::CursorPosition), result);
+            }
+            b'c' if params.is_empty() || params == [0] => {
+                self.operation(ChildVtOperation::Report(ChildVtReport::DeviceAttributes), result);
+            }
             b'L' => self.edit(params, ChildVtEdit::InsertLines, result),
             b'M' => self.edit(params, ChildVtEdit::DeleteLines, result),
             b'@' => self.edit(params, ChildVtEdit::InsertCharacters, result),

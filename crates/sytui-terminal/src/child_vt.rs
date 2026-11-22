@@ -46,7 +46,7 @@ mod validation;
 pub use model::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
     ChildVtEdit, ChildVtErase, ChildVtFeed, ChildVtLimits, ChildVtMode, ChildVtOperation,
-    ChildVtParser, ChildVtParserState, ChildVtStyle,
+    ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle,
 };
 pub use validation::{ChildVtError, ChildVtLimit};
 

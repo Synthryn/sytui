@@ -208,6 +208,19 @@ pub enum ChildVtEdit {
     ScrollDown(u32),
 }
 
+/// A question the child asked the terminal; the owner of the PTY answers it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChildVtReport {
+    /// Device status (`CSI 5 n`): is the terminal working.
+    Status,
+    /// Cursor position (`CSI 6 n`).
+    CursorPosition,
+    /// Primary device attributes (`CSI c`).
+    DeviceAttributes,
+    /// Preferred colour scheme (`CSI ? 996 n`).
+    ColorScheme,
+}
+
 /// One accepted SGR operation. Parameters remain in wire order so the child
 /// cell model can apply the style grammar without reparsing escape bytes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -265,6 +278,8 @@ pub enum ChildVtOperation {
         /// Last row of the region, one-based; 0 means the last screen row.
         bottom: u32,
     },
+    /// A question the child asked; it changes no screen state.
+    Report(ChildVtReport),
     /// Reset child cursor, modes, and style state.
     Reset,
 }

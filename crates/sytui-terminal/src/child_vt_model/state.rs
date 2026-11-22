@@ -182,6 +182,7 @@ impl ChildVtModel {
             ChildVtOperation::Style(style) => self.apply_style_unchecked(style),
             ChildVtOperation::Mode(mode) => self.apply_mode_unchecked(*mode),
             ChildVtOperation::AlternateScreen { enabled } => self.set_alternate_screen(*enabled),
+            ChildVtOperation::Report(_) => {}
             ChildVtOperation::Edit(edit) => self.apply_edit(*edit),
             ChildVtOperation::ScrollRegion { top, bottom } => self.set_scroll_region(*top, *bottom),
             ChildVtOperation::Reset => self.reset(),

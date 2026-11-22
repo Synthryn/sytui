@@ -405,3 +405,29 @@ fn parser_is_deterministic_for_bounded_arbitrary_bytes() {
     assert_eq!(left.feed(&input), right.feed(&input));
     assert_eq!(left.end_of_stream(), right.end_of_stream());
 }
+
+#[test]
+fn terminal_questions_become_reports_and_edits_become_edit_operations() {
+    use crate::{ChildVtEdit, ChildVtReport};
+
+    let feed = parse_child_vt(b"\x1b[5n\x1b[6n\x1b[c\x1b[0c\x1b[?996n\x1b[2;4r\x1b[r\x1b[3L\x1b[M\x1b[2@\x1b[P\x1b[S\x1b[4T");
+    assert_eq!(
+        feed.operations,
+        [
+            ChildVtOperation::Report(ChildVtReport::Status),
+            ChildVtOperation::Report(ChildVtReport::CursorPosition),
+            ChildVtOperation::Report(ChildVtReport::DeviceAttributes),
+            ChildVtOperation::Report(ChildVtReport::DeviceAttributes),
+            ChildVtOperation::Report(ChildVtReport::ColorScheme),
+            ChildVtOperation::ScrollRegion { top: 2, bottom: 4 },
+            ChildVtOperation::ScrollRegion { top: 1, bottom: 0 },
+            ChildVtOperation::Edit(ChildVtEdit::InsertLines(3)),
+            ChildVtOperation::Edit(ChildVtEdit::DeleteLines(1)),
+            ChildVtOperation::Edit(ChildVtEdit::InsertCharacters(2)),
+            ChildVtOperation::Edit(ChildVtEdit::DeleteCharacters(1)),
+            ChildVtOperation::Edit(ChildVtEdit::ScrollUp(1)),
+            ChildVtOperation::Edit(ChildVtEdit::ScrollDown(4)),
+        ]
+    );
+    assert!(feed.diagnostics.is_empty());
+}

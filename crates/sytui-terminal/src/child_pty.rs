@@ -9,6 +9,7 @@ use std::time::Duration;
 mod io;
 mod lifecycle;
 mod process;
+mod reports;
 mod shutdown;
 mod validation;
 

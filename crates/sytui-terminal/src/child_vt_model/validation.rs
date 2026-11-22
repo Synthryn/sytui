@@ -114,6 +114,7 @@ impl ChildVtModel {
             }
             ChildVtOperation::Erase(_)
             | ChildVtOperation::Edit(_)
+            | ChildVtOperation::Report(_)
             | ChildVtOperation::ScrollRegion { .. } => {}
             ChildVtOperation::Reset => self.admit_reset(state),
         }

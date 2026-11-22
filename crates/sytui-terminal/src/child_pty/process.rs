@@ -23,6 +23,28 @@ pub(super) const fn unsupported_platform_name() -> &'static str {
     "windows"
 }
 
+/// Variables that name the terminal or multiplexer the host runs in.
+#[cfg(unix)]
+const HOST_TERMINAL_VARIABLES: [&str; 17] = [
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    "KITTY_WINDOW_ID",
+    "KITTY_PID",
+    "KITTY_PUBLIC_KEY",
+    "WEZTERM_EXECUTABLE",
+    "WEZTERM_PANE",
+    "GHOSTTY_RESOURCES_DIR",
+    "GHOSTTY_BIN_DIR",
+    "ITERM_SESSION_ID",
+    "WT_SESSION",
+    "VTE_VERSION",
+    "TMUX",
+    "TMUX_PANE",
+    "STY",
+    "ZELLIJ",
+    "ZELLIJ_SESSION_NAME",
+];
+
 #[cfg(unix)]
 /// Spawner that starts children on a POSIX pseudo-terminal.
 #[derive(Clone, Copy, Debug, Default)]
@@ -87,6 +109,12 @@ fn spawn_posix(
     if let Some(cwd) = &command.cwd {
         process.current_dir(cwd);
     }
+    // The child sees an xterm-compatible terminal, not the one the host runs in: it must not pick
+    // another terminal's protocols (graphics, multiplexer passthrough) from inherited identity.
+    for name in HOST_TERMINAL_VARIABLES {
+        process.env_remove(name);
+    }
+    process.env("TERM", "xterm-256color").env("COLORTERM", "truecolor");
     process.stdin(Stdio::from(stdin)).stdout(Stdio::from(stdout)).stderr(Stdio::from(stderr));
     // SAFETY: the closure only invokes async-signal-safe POSIX setup before
     // exec. It owns the cloned slave descriptor and does not touch parent

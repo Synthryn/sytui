@@ -539,7 +539,7 @@ impl ChildPty {
                 self.output_bytes = actual;
                 let feed = self.parser.feed(&bytes);
                 self.record_feed(&feed, progress);
-                if let Err(error) = self.model.apply_feed(&feed) {
+                if let Err(error) = self.apply_feed_answering(&feed) {
                     let error = ChildPtyError::Model(error);
                     #[expect(
                         clippy::let_underscore_must_use,
