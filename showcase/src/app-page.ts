@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { SytuiEnvironment, SytuiNotify } from "sytui";
 import type { Clipboard } from "./page.tsx";
 import type { ThemeMode, TokenName, TokenSet } from "./theme.ts";
 
@@ -11,6 +12,10 @@ export interface AppPageProps {
   readonly setToken: (name: TokenName, value: string) => void;
   readonly resetTokens: () => void;
   readonly clipboard?: Clipboard | undefined;
+  /** The detected terminal environment; detected from the process environment when absent. */
+  readonly environment?: SytuiEnvironment | undefined;
+  /** Sends a desktop notification; absent without a terminal. */
+  readonly notify?: SytuiNotify | undefined;
 }
 
 /** A showcase page outside the component registry: a tool or a workflow screen. */

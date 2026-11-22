@@ -19,7 +19,6 @@ mod child_pty_input;
 mod child_vt;
 mod child_vt_model;
 mod child_vt_surface;
-mod clipboard;
 mod clock;
 mod config;
 mod cursor_position_probe;
@@ -48,6 +47,7 @@ use kitty::transfer::temp_file as kitty_temp_file;
 mod lifecycle;
 mod motion;
 mod output;
+mod passthrough;
 mod platform;
 mod probe_coordination;
 mod probe_dispatcher;
@@ -137,10 +137,6 @@ pub use child_vt_surface::{
     ChildVtSurfaceState, ChildVtSurfaceUpdate, DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES,
     DEFAULT_CHILD_VT_SURFACE_REGION_CELLS, MAX_CHILD_VT_SURFACE_INPUT_BYTES,
     MAX_CHILD_VT_SURFACE_REGION_CELLS,
-};
-pub use clipboard::{
-    ClipboardWriteError, MAX_CLIPBOARD_WRITE_BYTES, encode_osc52_clipboard_write,
-    wrap_tmux_passthrough,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use cursor_position_probe::{
@@ -251,6 +247,7 @@ pub use motion::{
     MotionHandle, MotionOwner, MotionOwnerError, MotionStart, MotionStartRequest,
     MotionTransitionValue,
 };
+pub use passthrough::wrap_tmux_passthrough;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,

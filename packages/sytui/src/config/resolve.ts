@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE } from "../components/shared/i18n.ts";
 import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
 import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
 import type { Environment } from "../env/env.ts";
+import type { SytuiMultiplexer } from "../react/index.ts";
 
 function profileOf(layer: SytuiConfig): SytuiProfileConfig | undefined {
   return typeof layer.profile === "boolean" ? { enabled: layer.profile } : layer.profile;
@@ -14,6 +15,7 @@ function profileEnabled(layer: SytuiConfig): boolean | undefined {
 }
 
 const DEFAULT_BUDGET_MS = 16;
+const DEFAULT_COPY_HOSTS: readonly SytuiMultiplexer[] = Object.freeze(["tmux", "rex", "herdr"]);
 
 /** The terminal environment's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, such as `de_DE.UTF-8`) as a BCP 47 tag, if it names one. */
 export function localeFromSystem(env: Environment): string | undefined {
@@ -123,5 +125,8 @@ export function resolveConfig(layers: {
     frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,
     mouse: pick((layer) => layer.mouse) ?? "auto",
     locale: pick((layer) => layer.locale) ?? layers.system ?? DEFAULT_LOCALE,
+    copyOnSelect: pick((layer) => layer.copyOnSelect) ?? "auto",
+    copyHosts: pick((layer) => layer.copyHosts) ?? DEFAULT_COPY_HOSTS,
+    notifications: pick((layer) => layer.notifications) ?? "auto",
   };
 }

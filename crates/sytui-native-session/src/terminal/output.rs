@@ -125,20 +125,8 @@ impl NativeTerminal {
 
     /// Write one complete control sequence, such as a clipboard write, through
     /// the same bounded writer as frames. Terminals that forbid VT controls
-    /// (`TERM=dumb` or unset) refuse it before any byte is written.
-    /// Write one OSC 52 clipboard sequence, wrapped for the route the terminal sits behind.
-    pub(crate) fn write_clipboard_sequence(
-        &mut self,
-        osc: &[u8],
-        cancel: &AtomicBool,
-    ) -> BindingResult<()> {
-        if self.behind_tmux {
-            let wrapped = sytui_terminal::wrap_tmux_passthrough(osc);
-            return self.write_control_sequence(&wrapped, cancel);
-        }
-        self.write_control_sequence(osc, cancel)
-    }
-
+    /// (`TERM=dumb` or unset) refuse it before any byte is written. The host
+    /// wraps the sequence for the route the terminal sits behind.
     pub(crate) fn write_control_sequence(
         &mut self,
         bytes: &[u8],

@@ -169,7 +169,7 @@ export function installNativeLoadedSessionMethods(
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
-  installNativeLoadedClipboardMethod(target, handle, receiverGuard);
+  installNativeLoadedTerminalSequenceMethod(target, handle, receiverGuard);
   installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
   installNativeLoadedFrameWarningsMethod(target, handle, receiverGuard);
   installNativeLoadedCompletionReceiptMethods(target, handle, receiverGuard);
@@ -216,16 +216,16 @@ export function installNativeLoadedSessionMethods(
   }
 }
 
-function installNativeLoadedClipboardMethod(
+function installNativeLoadedTerminalSequenceMethod(
   target: NativeSessionHandle,
   handle: NativeSessionHandle,
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
-  if (handle.writeClipboardText === undefined) return;
-  defineProperty(target, "writeClipboardText", {
-    value: function (this: unknown, text: string) {
+  if (handle.writeTerminalSequence === undefined) return;
+  defineProperty(target, "writeTerminalSequence", {
+    value: function (this: unknown, sequence: Uint8Array) {
       receiverGuard(this);
-      return handle.writeClipboardText?.(text);
+      return handle.writeTerminalSequence?.(sequence);
     },
   });
 }

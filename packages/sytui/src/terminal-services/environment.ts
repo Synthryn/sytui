@@ -1,0 +1,310 @@
+import { processEnvironment, type Environment } from "../env/env.ts";
+import type {
+  SytuiCapabilityInspection,
+  SytuiDetection,
+  SytuiEnvironment,
+  SytuiGraphicsRoute,
+  SytuiMultiplexer,
+  SytuiTerminalName,
+} from "../react/index.ts";
+
+export interface DetectEnvironmentOptions {
+  /** The variables to read; defaults to the process environment. */
+  readonly environment?: Environment;
+  /** Probe evidence of the running app; without it every field comes from variables alone. */
+  readonly capabilities?: Pick<SytuiCapabilityInspection, "get">;
+}
+
+function isSet(environment: Environment, name: string): boolean {
+  return (environment[name] ?? "") !== "";
+}
+
+function firstSet(environment: Environment, names: readonly string[]): string | undefined {
+  return names.find((name) => isSet(environment, name));
+}
+
+const undetermined = <Value>(value: Value, source: string): SytuiDetection<Value> =>
+  Object.freeze({ value, confidence: "unknown", source });
+const inferred = <Value>(value: Value, source: string): SytuiDetection<Value> =>
+  Object.freeze({ value, confidence: "inferred", source });
+const declared = <Value>(value: Value, source: string): SytuiDetection<Value> =>
+  Object.freeze({ value, confidence: "declared", source });
+const observed = <Value>(value: Value, source: string): SytuiDetection<Value> =>
+  Object.freeze({ value, confidence: "observed", source });
+
+const SSH_VARIABLES = ["SSH_TTY", "SSH_CONNECTION", "SSH_CLIENT"] as const;
+const MOSH_VARIABLES = ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"] as const;
+
+// Order is the precedence when markers nest: a multiplexer that rewrites the stream (tmux,
+// screen) sits closer to the app than a host that only hosts the terminal.
+const MULTIPLEXER_MARKERS: readonly (readonly [SytuiMultiplexer, readonly string[]])[] = [
+  ["tmux", ["TMUX"]],
+  ["screen", ["STY"]],
+  ["zellij", ["ZELLIJ", "ZELLIJ_SESSION_NAME"]],
+  ["herdr", ["HERDR_PANE_ID", "HERDR_WORKSPACE_ID"]],
+  ["cmux", ["CMUX_SURFACE_ID", "CMUX_WORKSPACE_ID"]],
+  ["rex", ["REX_SESSION", "REX_SERVER"]],
+];
+
+const TERM_PROGRAMS: Readonly<Record<string, SytuiTerminalName>> = {
+  apple_terminal: "apple",
+  ghostty: "ghostty",
+  "iterm.app": "iterm",
+  vscode: "vscode",
+  wezterm: "wezterm",
+};
+
+const TERMINAL_MARKERS: readonly (readonly [SytuiTerminalName, readonly string[]])[] = [
+  ["kitty", ["KITTY_WINDOW_ID"]],
+  ["ghostty", ["GHOSTTY_RESOURCES_DIR"]],
+  ["wezterm", ["WEZTERM_PANE", "WEZTERM_EXECUTABLE"]],
+  ["iterm", ["ITERM_SESSION_ID"]],
+  ["alacritty", ["ALACRITTY_SOCKET"]],
+  ["windows-terminal", ["WT_SESSION"]],
+  ["konsole", ["KONSOLE_VERSION"]],
+  ["vte", ["VTE_VERSION"]],
+];
+
+function terminalFromTerm(term: string): SytuiTerminalName | undefined {
+  if (term === "xterm-kitty") return "kitty";
+  if (term === "xterm-ghostty") return "ghostty";
+  if (term === "wezterm") return "wezterm";
+  if (term === "alacritty" || term.startsWith("alacritty-")) return "alacritty";
+  if (term === "foot" || term.startsWith("foot-")) return "foot";
+  return undefined;
+}
+
+function detectMultiplexer(environment: Environment): SytuiDetection<SytuiMultiplexer | null> {
+  for (const [name, variables] of MULTIPLEXER_MARKERS) {
+    const marker = firstSet(environment, variables);
+    if (marker !== undefined) return declared(name, marker);
+  }
+  const term = environment["TERM"] ?? "";
+  if (environment["TERM_PROGRAM"] === "tmux" || term === "tmux" || term.startsWith("tmux-")) {
+    return inferred("tmux", "TERM_PROGRAM or TERM names tmux");
+  }
+  if (term === "screen" || term.startsWith("screen-") || term.startsWith("screen.")) {
+    return inferred("screen", `TERM=${term}`);
+  }
+  return inferred(null, "no multiplexer variable");
+}
+
+function detectTerminal(
+  environment: Environment,
+  carried: boolean,
+): SytuiDetection<SytuiTerminalName> {
+  // Variables a multiplexer or an SSH hop carried over name the terminal that started it,
+  // which may no longer be the one attached.
+  const direct = (value: SytuiTerminalName, source: string): SytuiDetection<SytuiTerminalName> =>
+    carried ? inferred(value, `${source} (may be carried over)`) : declared(value, source);
+  const program = environment["TERM_PROGRAM"];
+  const named = program === undefined ? undefined : TERM_PROGRAMS[program.toLowerCase()];
+  if (named !== undefined) return direct(named, `TERM_PROGRAM=${program ?? ""}`);
+  for (const [name, variables] of TERMINAL_MARKERS) {
+    const marker = firstSet(environment, variables);
+    if (marker !== undefined) return direct(name, marker);
+  }
+  if (environment["LC_TERMINAL"] === "iTerm2") return inferred("iterm", "LC_TERMINAL=iTerm2");
+  const term = environment["TERM"] ?? "";
+  const fromTerm = terminalFromTerm(term);
+  if (fromTerm !== undefined) return inferred(fromTerm, `TERM=${term}`);
+  return undetermined("unknown", "no terminal marker");
+}
+
+const KITTY_GRAPHICS: readonly SytuiTerminalName[] = ["kitty", "ghostty", "wezterm"];
+// WezTerm speaks the protocol but ships it off.
+const KITTY_KEYBOARD: readonly SytuiTerminalName[] = [
+  "alacritty",
+  "foot",
+  "ghostty",
+  "iterm",
+  "kitty",
+];
+const LEGACY_KEYBOARD: readonly SytuiTerminalName[] = [
+  "apple",
+  "konsole",
+  "vscode",
+  "vte",
+  "windows-terminal",
+];
+const OSC52: readonly SytuiTerminalName[] = [
+  "alacritty",
+  "foot",
+  "ghostty",
+  "kitty",
+  "konsole",
+  "wezterm",
+  "windows-terminal",
+];
+// iTerm2 gates OSC 52 behind a profile setting and VS Code's terminal behind a user setting.
+const OSC52_UNAVAILABLE: readonly SytuiTerminalName[] = ["apple", "vte"];
+
+function detectGraphics(
+  environment: Environment,
+  terminal: SytuiTerminalName,
+  multiplexer: SytuiMultiplexer | null,
+  mosh: boolean,
+  ssh: boolean,
+  capabilities: DetectEnvironmentOptions["capabilities"],
+): SytuiEnvironment["graphics"] {
+  const kittyOptIn =
+    environment["SYTUI_GRAPHICS"] === "kitty" || environment["SYTUI_RENDERER"] === "kitty";
+  let route: SytuiDetection<SytuiGraphicsRoute>;
+  if (environment["SYTUI_RENDERER"] === "cell") {
+    route = declared("cell-override", "SYTUI_RENDERER=cell");
+  } else if (mosh) {
+    route = declared("mosh", "MOSH_*");
+  } else if (multiplexer === "tmux" && kittyOptIn) {
+    route = declared("tmux-kitty", "TMUX with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
+  } else if (multiplexer === "tmux" || multiplexer === "screen" || multiplexer === "zellij") {
+    route = declared("multiplexer", `${multiplexer} marker`);
+  } else if (ssh) {
+    route = declared("ssh", "SSH_*");
+  } else {
+    route = inferred("direct", "no multiplexer, Mosh or SSH marker");
+  }
+  const images = capabilities?.get("images");
+  let renderer: SytuiDetection<"cell" | "kitty" | "unknown">;
+  if (images?.state === "observed") {
+    renderer = observed("kitty", "capability: images");
+  } else if (images?.state === "unsupported") {
+    renderer = observed("cell", "capability: images");
+  } else if (route.value === "tmux-kitty") {
+    renderer = declared("kitty", route.source);
+  } else if (route.value !== "direct" && route.value !== "ssh") {
+    renderer = inferred("cell", `${route.value} route stays on cells without proof`);
+  } else if (KITTY_GRAPHICS.includes(terminal)) {
+    renderer = inferred("kitty", `${terminal} speaks the Kitty graphics protocol`);
+  } else {
+    renderer = undetermined("unknown", "graphics are probed when the app starts");
+  }
+  return Object.freeze({ renderer, route });
+}
+
+function legacyKeyboard(source: string): Pick<SytuiEnvironment, "keyboardProtocol" | "superKey"> {
+  return {
+    keyboardProtocol: inferred("legacy", source),
+    superKey: inferred("unavailable", source),
+  };
+}
+
+function detectKeyboard(
+  terminal: SytuiTerminalName,
+  multiplexer: SytuiMultiplexer | null,
+  mosh: boolean,
+): Pick<SytuiEnvironment, "keyboardProtocol" | "superKey"> {
+  if (mosh) return legacyKeyboard("Mosh does not carry the Kitty keyboard protocol");
+  if (multiplexer === "tmux" || multiplexer === "screen") {
+    return legacyKeyboard(`${multiplexer} does not relay the Kitty keyboard protocol`);
+  }
+  if (KITTY_KEYBOARD.includes(terminal)) {
+    const source = `${terminal} speaks the Kitty keyboard protocol`;
+    return {
+      keyboardProtocol: inferred("kitty", source),
+      superKey: inferred("unbound-only", source),
+    };
+  }
+  if (LEGACY_KEYBOARD.includes(terminal))
+    return legacyKeyboard(`${terminal} has no Kitty keyboard protocol`);
+  const source = terminal === "wezterm" ? "WezTerm ships the protocol off" : "terminal not known";
+  return {
+    keyboardProtocol: undetermined("unknown", source),
+    superKey: undetermined("unknown", source),
+  };
+}
+
+function detectClipboard(
+  terminal: SytuiTerminalName,
+  mosh: boolean,
+  capabilities: DetectEnvironmentOptions["capabilities"],
+): SytuiEnvironment["clipboard"] {
+  const record = capabilities?.get("clipboard");
+  if (record?.state === "observed") return observed("osc52", "capability: clipboard");
+  if (record?.state === "unsupported") return observed("unavailable", "capability: clipboard");
+  if (mosh) return inferred("unavailable", "Mosh drops OSC 52");
+  if (OSC52.includes(terminal)) return inferred("osc52", `${terminal} accepts OSC 52 writes`);
+  if (OSC52_UNAVAILABLE.includes(terminal))
+    return inferred("unavailable", `${terminal} ignores OSC 52`);
+  return undetermined("unknown", "OSC 52 support depends on terminal settings");
+}
+
+const NOTIFICATION_ROUTES: Readonly<
+  Record<SytuiTerminalName, readonly [SytuiEnvironment["notifications"]["value"], string]>
+> = {
+  kitty: ["osc99", "kitty notification protocol"],
+  ghostty: ["osc9", "ghostty reads OSC 9"],
+  wezterm: ["osc9", "wezterm reads OSC 9"],
+  iterm: ["osc9", "iterm reads OSC 9"],
+  foot: ["osc777", "foot reads OSC 777"],
+  apple: ["none", "apple has no notification sequence"],
+  vscode: ["none", "vscode has no notification sequence"],
+  "windows-terminal": ["none", "windows-terminal has no notification sequence"],
+  alacritty: ["osc777", "fallback: terminals that do not read it ignore it"],
+  konsole: ["osc777", "fallback: terminals that do not read it ignore it"],
+  vte: ["osc777", "fallback: terminals that do not read it ignore it"],
+  unknown: ["osc777", "fallback: terminals that do not read it ignore it"],
+};
+
+function detectNotifications(
+  terminal: SytuiTerminalName,
+  mosh: boolean,
+): SytuiEnvironment["notifications"] {
+  if (mosh) return inferred("none", "Mosh drops unknown OSC sequences");
+  const [value, source] = NOTIFICATION_ROUTES[terminal];
+  return source.startsWith("fallback") ? undetermined(value, source) : inferred(value, source);
+}
+
+/**
+ * Detect the terminal environment from variables and, when given, the probe evidence of the running
+ * app. Pure: it reads only its arguments. `useEnvironment()` is this with the app's own evidence.
+ */
+export function detectEnvironment(options: DetectEnvironmentOptions = {}): SytuiEnvironment {
+  const environment = options.environment ?? processEnvironment();
+  const capabilities = options.capabilities;
+  const sshVariable = firstSet(environment, SSH_VARIABLES);
+  const ssh =
+    sshVariable === undefined
+      ? inferred(false, "no SSH_TTY, SSH_CONNECTION or SSH_CLIENT")
+      : sshVariable === "SSH_TTY"
+        ? declared(true, sshVariable)
+        : inferred(true, sshVariable);
+  const moshVariable = firstSet(environment, MOSH_VARIABLES);
+  const mosh =
+    moshVariable === undefined
+      ? inferred(false, "no MOSH_* variable")
+      : declared(true, moshVariable);
+  const multiplexer = detectMultiplexer(environment);
+  const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
+  const terminal = detectTerminal(environment, carried);
+  return Object.freeze({
+    ssh,
+    mosh,
+    multiplexer,
+    terminal,
+    graphics: detectGraphics(
+      environment,
+      terminal.value,
+      multiplexer.value,
+      mosh.value,
+      ssh.value,
+      capabilities,
+    ),
+    ...detectKeyboard(terminal.value, multiplexer.value, mosh.value),
+    clipboard: detectClipboard(terminal.value, mosh.value, capabilities),
+    notifications: detectNotifications(terminal.value, mosh.value),
+  });
+}
+
+/**
+ * A reader that returns the same object while the detection is unchanged, so a component reading
+ * it at every render keeps a stable value.
+ */
+export function stableEnvironment(read: () => SytuiEnvironment): () => SytuiEnvironment {
+  let last: { readonly key: string; readonly value: SytuiEnvironment } | null = null;
+  return () => {
+    const value = read();
+    const key = JSON.stringify(value);
+    if (last?.key !== key) last = { key, value };
+    return last.value;
+  };
+}

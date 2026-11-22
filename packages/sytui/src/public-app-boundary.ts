@@ -156,6 +156,7 @@ export function adaptPublicApp<State>(
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
     clipboard: app.clipboard,
+    notify: app.notify,
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;
     },

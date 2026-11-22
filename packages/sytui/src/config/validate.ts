@@ -8,6 +8,9 @@ export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as 
 const RENDERERS = ["auto", "kitty", "cell"] as const;
 const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
+const AUTO = ["auto"] as const;
+const NOTIFICATIONS = ["auto", "off", "osc99", "osc9", "osc777"] as const;
+const COPY_HOSTS = ["cmux", "herdr", "rex", "screen", "tmux", "zellij"] as const;
 const MAX_TEXT = 4096;
 
 const CONFIG_KEYS = [
@@ -20,6 +23,9 @@ const CONFIG_KEYS = [
   "frameBudgetMs",
   "mouse",
   "locale",
+  "copyOnSelect",
+  "copyHosts",
+  "notifications",
 ] as const;
 
 type Record_ = Readonly<Record<string, unknown>>;
@@ -134,6 +140,22 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
     out.frameBudgetMs = positive(input.frameBudgetMs, `${root}.frameBudgetMs`);
   if (input.mouse !== undefined) out.mouse = oneOf(input.mouse, `${root}.mouse`, MOUSE_POLICIES);
   if (input.locale !== undefined) out.locale = locale(input.locale, `${root}.locale`);
+  if (input.copyOnSelect !== undefined) {
+    out.copyOnSelect =
+      typeof input.copyOnSelect === "boolean"
+        ? input.copyOnSelect
+        : oneOf(input.copyOnSelect, `${root}.copyOnSelect`, AUTO);
+  }
+  if (input.copyHosts !== undefined) {
+    if (!Array.isArray(input.copyHosts)) {
+      throw configError(`${root}.copyHosts`, "expected an array of multiplexer names");
+    }
+    out.copyHosts = input.copyHosts.map((host: unknown, index) =>
+      oneOf(host, `${root}.copyHosts[${index}]`, COPY_HOSTS),
+    );
+  }
+  if (input.notifications !== undefined)
+    out.notifications = oneOf(input.notifications, `${root}.notifications`, NOTIFICATIONS);
   return out;
 }
 

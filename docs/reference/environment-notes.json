@@ -48,7 +48,7 @@
     "TERM": {
       "values": "terminal name",
       "default": "unset",
-      "effect": "Capability evidence; `TERM=dumb` disables control sequences."
+      "effect": "Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences."
     },
     "COLORTERM": {
       "values": "`truecolor`, `24bit`, ...",
@@ -58,7 +58,7 @@
     "TERM_PROGRAM": {
       "values": "terminal program name",
       "default": "unset",
-      "effect": "Terminal identity evidence for capability decisions."
+      "effect": "Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal."
     },
     "LC_ALL": {
       "values": "locale such as `de_DE.UTF-8`",
@@ -113,7 +113,7 @@
     "MOSH_CONNECTION": {
       "values": "non-empty",
       "default": "unset",
-      "effect": "With `MOSH_IP` and `MOSH_PORT`, marks mosh, which changes how the clipboard is reached inside tmux."
+      "effect": "With `MOSH_IP` and `MOSH_PORT`, marks mosh, which drops clipboard and notification sequences: they are never wrapped for a multiplexer."
     },
     "MOSH_IP": {
       "values": "non-empty",
@@ -129,6 +129,101 @@
       "values": "`production`",
       "default": "unset",
       "effect": "Switches development-only warnings off."
+    },
+    "SSH_CONNECTION": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "`useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not."
+    },
+    "SSH_CLIENT": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "`useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not."
+    },
+    "ZELLIJ_SESSION_NAME": {
+      "values": "session name",
+      "default": "unset",
+      "effect": "Marks a Zellij session, as `ZELLIJ` does, for `useEnvironment()`."
+    },
+    "HERDR_PANE_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: \"auto\"` leaves copying to it."
+    },
+    "HERDR_WORKSPACE_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Herdr workspace, as `HERDR_PANE_ID` does."
+    },
+    "CMUX_SURFACE_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a cmux surface; `useEnvironment()` reports the cmux multiplexer."
+    },
+    "CMUX_WORKSPACE_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a cmux workspace, as `CMUX_SURFACE_ID` does."
+    },
+    "REX_SESSION": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: \"auto\"` leaves copying to it."
+    },
+    "REX_SERVER": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Rex session, as `REX_SESSION` does."
+    },
+    "KITTY_WINDOW_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Terminal identity evidence: Kitty. Behind a multiplexer or SSH it may name the terminal that started the session, so it is only inferred there."
+    },
+    "GHOSTTY_RESOURCES_DIR": {
+      "values": "path",
+      "default": "unset",
+      "effect": "Terminal identity evidence: Ghostty."
+    },
+    "WEZTERM_PANE": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Terminal identity evidence: WezTerm."
+    },
+    "WEZTERM_EXECUTABLE": {
+      "values": "path",
+      "default": "unset",
+      "effect": "Terminal identity evidence: WezTerm."
+    },
+    "ITERM_SESSION_ID": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Terminal identity evidence: iTerm2."
+    },
+    "LC_TERMINAL": {
+      "values": "terminal name",
+      "default": "unset",
+      "effect": "`iTerm2` is terminal identity evidence for iTerm2, and survives SSH where `TERM_PROGRAM` does not."
+    },
+    "ALACRITTY_SOCKET": {
+      "values": "path",
+      "default": "unset",
+      "effect": "Terminal identity evidence: Alacritty."
+    },
+    "WT_SESSION": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Terminal identity evidence: Windows Terminal."
+    },
+    "KONSOLE_VERSION": {
+      "values": "version",
+      "default": "unset",
+      "effect": "Terminal identity evidence: Konsole."
+    },
+    "VTE_VERSION": {
+      "values": "version",
+      "default": "unset",
+      "effect": "Terminal identity evidence: a VTE terminal such as GNOME Terminal."
     }
   },
   "errorExplanations": {

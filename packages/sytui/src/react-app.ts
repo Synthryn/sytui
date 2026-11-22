@@ -15,6 +15,8 @@ import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { validateConfigArgument } from "./config/validate.ts";
 import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
+import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
+import { detectEnvironment, stableEnvironment } from "./terminal-services/environment.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -166,7 +168,11 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   };
   const services: AppServices = {
     exit,
-    clipboard: { write: async (text) => started().clipboard.write(text) },
+    clipboard: { write: async (text, target) => started().clipboard.write(text, target) },
+    notify: async (notification) => started().notify({ route: notifications, ...notification }),
+    environment: stableEnvironment(() =>
+      detectEnvironment({ capabilities: started().capabilities }),
+    ),
     capabilities: {
       get snapshot() {
         return started().capabilities.snapshot;
@@ -178,23 +184,32 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       supports: (feature) => started().capabilities.supports(feature),
     },
   };
+  let notifications: SytuiResolvedConfig["notifications"] = "auto";
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
   observeRejection(configured.promise);
   let pending = element;
   let mounted: MountedRoot | null = null;
+  let stopCopyOnSelect: (() => void) | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
     const settings = nativeSettings(config);
+    notifications = config.notifications;
     const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), services, config.locale);
     const root = mounted;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
+      if (running.textSelection !== undefined) {
+        stopCopyOnSelect = installCopyOnSelect(running.textSelection, running.clipboard, () =>
+          copiesOnSelect(config.copyOnSelect, config.copyHosts, detectEnvironment()),
+        );
+      }
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
       if (exitRequested) exit();
     }).finally(() => {
+      stopCopyOnSelect?.();
       root.unmount();
 
       root.finishProfile();

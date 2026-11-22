@@ -3,6 +3,7 @@ import { TokenEditor } from "./tokens.tsx";
 import { PeopleTable } from "./directory.tsx";
 import { EditorLayout } from "./editor.tsx";
 import { SettingsForm } from "./settings.tsx";
+import { TerminalEnvironment } from "./environment.tsx";
 
 /** The pages beside the component docs: a theme tool and three app screens built from SyTUI components. */
 export const APP_PAGES: readonly AppPage[] = [
@@ -13,6 +14,14 @@ export const APP_PAGES: readonly AppPage[] = [
     description:
       "Edit the theme colours live and export them as a Tailwind v4 @theme block, copied over OSC 52.",
     Page: TokenEditor,
+  },
+  {
+    name: "Terminal environment",
+    slug: "terminal-environment",
+    group: "Tools",
+    description:
+      "What useEnvironment() detects: SSH, multiplexer, terminal, graphics, keyboard, clipboard and notifications, each with its confidence and source.",
+    Page: TerminalEnvironment,
   },
   {
     name: "Settings form",

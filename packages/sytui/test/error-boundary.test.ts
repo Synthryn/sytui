@@ -1,3 +1,4 @@
+import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { at } from "../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
@@ -122,6 +123,7 @@ function createSourceApp(): SytuiApp<null> {
       },
     },
     capabilities,
+    notify: UNAVAILABLE_NOTIFY,
     clipboard: {
       write: () =>
         Promise.resolve({

@@ -174,7 +174,7 @@ pub(crate) enum WorkerOperationKind {
     HostRouteBinding,
     MouseModeLease,
     #[cfg(test)]
-    ClipboardWrite,
+    SequenceWrite,
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 import type { SytuiColorDepth, SytuiTheme } from "../public-types.ts";
 import type { SytuiMouseCapturePolicy } from "../facade-types.ts";
 import type { LogLevel } from "../core/logging.ts";
+import type { SytuiMultiplexer, SytuiNotificationSetting } from "../react/index.ts";
 
 /** Diagnostic logging; `SYTUI_LOG=<level>[,file=<path>]` overrides it for one run. */
 export interface SytuiLoggingConfig {
@@ -51,6 +52,15 @@ export interface SytuiConfig {
    * `LC_ALL`, `LC_MESSAGES` or `LANG`, else `en-US`.
    */
   readonly locale?: string;
+  /**
+   * Copy the selection to the clipboard (OSC 52) when a pointer selection ends. `auto` skips the
+   * hosts in `copyHosts`, which already copy. Default `auto`.
+   */
+  readonly copyOnSelect?: boolean | "auto";
+  /** The multiplexers and hosts that copy a selection themselves, so `copyOnSelect: "auto"` leaves it to them. Default `tmux`, `rex`, `herdr`. */
+  readonly copyHosts?: readonly SytuiMultiplexer[];
+  /** The notification sequence `notify` uses: `auto` follows the detected terminal, `off` emits nothing. Default `auto`. */
+  readonly notifications?: SytuiNotificationSetting;
 }
 
 /** Every setting after merging; `theme` and `colorDepth` stay absent when nobody set them. */
@@ -69,4 +79,7 @@ export interface SytuiResolvedConfig {
   readonly frameBudgetMs: number;
   readonly mouse: SytuiMouseCapturePolicy;
   readonly locale: string;
+  readonly copyOnSelect: boolean | "auto";
+  readonly copyHosts: readonly SytuiMultiplexer[];
+  readonly notifications: SytuiNotificationSetting;
 }

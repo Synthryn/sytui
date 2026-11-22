@@ -1,6 +1,11 @@
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
-import type { SytuiCapabilityInspection, SytuiClipboard } from "./app-controls.ts";
+import type {
+  SytuiCapabilityInspection,
+  SytuiClipboard,
+  SytuiEnvironment,
+  SytuiNotify,
+} from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
@@ -115,6 +120,10 @@ export interface AppServices extends AppControls {
   readonly clipboard: SytuiClipboard;
   /** Live, route-scoped capability evidence of the running application. */
   readonly capabilities: SytuiCapabilityInspection;
+  /** Desktop notification; reports unavailable until the application is running. */
+  readonly notify: SytuiNotify;
+  /** The detected terminal environment; the same object while nothing detected has changed. */
+  readonly environment: () => SytuiEnvironment;
 }
 
 const AppContext = React.createContext<AppServices | null>(null);
@@ -173,6 +182,20 @@ export function useClipboard(): SytuiClipboard {
 /** The clipboard of the running application, or `undefined` where no `run()` application hosts the root. */
 export function useOptionalClipboard(): SytuiClipboard | undefined {
   return React.useContext(AppContext)?.clipboard;
+}
+
+/** Desktop notifications through the terminal of the running application. */
+export function useNotify(): SytuiNotify {
+  return useAppServices("useNotify").notify;
+}
+
+/**
+ * What the terminal environment is (SSH, multiplexer, terminal, graphics, keyboard, clipboard,
+ * notifications), each field with its confidence. Read at render: evidence that arrives later
+ * shows on the next render.
+ */
+export function useEnvironment(): SytuiEnvironment {
+  return useAppServices("useEnvironment").environment();
 }
 
 /** Terminal capability evidence of the running application. */

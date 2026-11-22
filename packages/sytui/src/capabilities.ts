@@ -24,8 +24,23 @@ export type {
   SytuiPointerCapability,
   SytuiCapabilityInspection,
   SytuiClipboard,
+  SytuiClipboardTarget,
+  SytuiClipboardWriteOptions,
   SytuiClipboardWriteReceipt,
+  SytuiConfidence,
+  SytuiDetection,
+  SytuiEnvironment,
+  SytuiGraphicsRoute,
+  SytuiMultiplexer,
+  SytuiNotificationRoute,
+  SytuiNotificationSetting,
+  SytuiNotificationUrgency,
+  SytuiNotify,
+  SytuiNotifyOptions,
+  SytuiNotifyReceipt,
+  SytuiTerminalName,
 } from "./react/index.ts";
+export type { DetectEnvironmentOptions } from "./terminal-services/environment.ts";
 
 /**
  * Public, route-scoped terminal capability evidence.

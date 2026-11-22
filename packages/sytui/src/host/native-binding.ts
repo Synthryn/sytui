@@ -206,7 +206,9 @@ export function loadedNativeSession(
     >;
     declare readonly readFrameInspection?: NonNullable<NativeSessionHandle["readFrameInspection"]>;
     declare readonly setMouseModeLease?: NonNullable<NativeSessionHandle["setMouseModeLease"]>;
-    declare readonly writeClipboardText?: NonNullable<NativeSessionHandle["writeClipboardText"]>;
+    declare readonly writeTerminalSequence?: NonNullable<
+      NativeSessionHandle["writeTerminalSequence"]
+    >;
     declare readonly mouseModeRestoreStatus?: NonNullable<
       NativeSessionHandle["mouseModeRestoreStatus"]
     >;

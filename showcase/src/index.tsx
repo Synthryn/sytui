@@ -24,8 +24,12 @@ import {
   type DirectHandle,
   useApp,
   useClipboard,
+  useEnvironment,
+  useNotify,
   useRenderContext,
   type SytuiClipboard,
+  type SytuiEnvironment,
+  type SytuiNotify,
 } from "sytui";
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
@@ -77,6 +81,10 @@ const NAV_WIDTH = "w-[28ch] shrink-0";
 export interface ShowcaseProps {
   /** Where "Copy source" writes; without one it reports that copying needs a terminal. */
   clipboard?: Pick<SytuiClipboard, "write">;
+  /** The environment the Terminal environment page shows; detected from the process environment without one. */
+  environment?: SytuiEnvironment;
+  /** Sends the Terminal environment page's test notification; without one it says it needs a terminal. */
+  notify?: SytuiNotify;
   /** The `slug` of the page shown first; the first component by default. */
   initialSlug?: string;
   initialMode?: ThemeMode;
@@ -343,6 +351,8 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
                   tokens={tokens}
                   setTokens={setTokens}
                   clipboard={props.clipboard}
+                  environment={props.environment}
+                  notify={props.notify}
                   cells={props.renderer === "cell"}
                 />
               </ScrollPanel>
@@ -423,6 +433,8 @@ function PageBody(props: {
     ) => Readonly<Record<ThemeMode, TokenSet>>,
   ) => void;
   clipboard: ShowcaseProps["clipboard"];
+  environment: ShowcaseProps["environment"];
+  notify: ShowcaseProps["notify"];
   cells: boolean;
 }): ReactElement | null {
   const { doc, mode } = props;
@@ -448,6 +460,8 @@ function PageBody(props: {
       }
       resetTokens={() => props.setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))}
       clipboard={props.clipboard}
+      environment={props.environment}
+      notify={props.notify}
     />
   );
 }
@@ -501,6 +515,8 @@ function RunningShowcase(props: ShowcaseProps): ReactElement {
     <Showcase
       {...props}
       clipboard={useClipboard()}
+      environment={useEnvironment()}
+      notify={useNotify()}
       onRendererChange={(next, state) => {
         props.onRendererChange?.(next, state);
         app.exit();

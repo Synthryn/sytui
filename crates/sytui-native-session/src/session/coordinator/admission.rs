@@ -18,6 +18,9 @@ use super::super::{
 use std::sync::Arc;
 use sytui_terminal::{InputParser, ProbeGeneration};
 
+/// Largest control sequence one terminal write accepts: a 1 MiB clipboard text as base64, plus its envelope.
+const MAX_TERMINAL_SEQUENCE_BYTES: usize = 2 * 1024 * 1024;
+
 impl NativeSession {
     /// Queue one generation-fenced native mouse-mode lease command on the terminal worker.
     ///
@@ -130,21 +133,22 @@ impl NativeSession {
         Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
     }
 
-    /// Queue an OSC 52 clipboard write on the terminal worker, serialized with
-    /// frames for the current terminal generation.
+    /// Queue one complete terminal control sequence (a clipboard write or a
+    /// notification, already wrapped for the route by the host) on the terminal
+    /// worker, serialized with frames for the current terminal generation.
     ///
-    /// The completion acknowledges after the sequence is written. OSC 52 has no
-    /// reply, so the terminal's acceptance of the clipboard stays unconfirmed.
+    /// The completion acknowledges after the sequence is written. These
+    /// sequences have no reply, so the terminal's acceptance stays unconfirmed.
     ///
     /// # Errors
     ///
-    /// Returns an error when the text is too large, the session or worker is
-    /// unavailable, the terminal is not physical, output recovery is pending, or
-    /// the work queue is full.
+    /// Returns an error when the sequence is empty or too large, the session or
+    /// worker is unavailable, the terminal is not physical, output recovery is
+    /// pending, or the work queue is full.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub fn write_clipboard_text_handle(
+    pub fn write_terminal_sequence_handle(
         &self,
-        text: &str,
+        sequence: &[u8],
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
         let _dispatch = self
@@ -166,14 +170,15 @@ impl NativeSession {
             })?;
             if observation.headless || !observation.output_is_terminal {
                 return Err(BindingError::invalid_state(
-                    "native clipboard write requires a physical terminal",
+                    "native terminal sequence write requires a physical terminal",
                 ));
             }
-            // The worker wraps the sequence for the terminal's route (tmux).
-            let payload = sytui_terminal::encode_osc52_clipboard_write(text).map_err(|cause| {
-                BindingError::invalid_input("native clipboard text exceeds the write bound")
-                    .with_source(&cause)
-            })?;
+            if sequence.is_empty() || sequence.len() > MAX_TERMINAL_SEQUENCE_BYTES {
+                return Err(BindingError::invalid_input(
+                    "native terminal sequence is empty or exceeds the write bound",
+                ));
+            }
+            let payload = sequence.to_vec();
             let generation = ProbeGeneration::new(
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
@@ -193,7 +198,7 @@ impl NativeSession {
                 })?;
             let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
             state.work.push_back(PendingWork::TerminalControl {
-                command: NativeTerminalControl::ClipboardWrite { generation, payload },
+                command: NativeTerminalControl::SequenceWrite { generation, payload },
                 completion: completion_sender,
                 resident_bytes,
             });

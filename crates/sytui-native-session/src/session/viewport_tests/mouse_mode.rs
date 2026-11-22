@@ -1,10 +1,10 @@
 use super::*;
 
 #[test]
-fn clipboard_write_refuses_a_headless_terminal() {
+fn sequence_write_refuses_a_headless_terminal() {
     let session = NativeSession::with_event_limit(4);
-    let error = session.write_clipboard_text_handle("copied").err().expect("refused");
-    assert_eq!(error.message(), "native clipboard write requires a physical terminal");
+    let error = session.write_terminal_sequence_handle(b"\x1b]9;hi\x07").err().expect("refused");
+    assert_eq!(error.message(), "native terminal sequence write requires a physical terminal");
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -225,14 +225,14 @@ fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-fn refused_clipboard_write_fails_alone_and_frames_continue() {
+fn refused_sequence_write_fails_alone_and_frames_continue() {
     let session = NativeSession::with_event_limit(8);
     session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
     let _ = drain_ready_events(&session, 8);
     // A physical observation whose terminal forbids VT controls (TERM=dumb).
     mark_test_terminal_physical(&session);
 
-    let completion = session.write_clipboard_text_handle("copied").expect("admitted");
+    let completion = session.write_terminal_sequence_handle(b"\x1b]9;hi\x07").expect("admitted");
     let error = completion.wait_until_complete_handle().expect_err("refused by the worker");
     assert_eq!(error.message(), "native terminal control sequences are disabled for this terminal");
     assert!(!error.is_output_fenced());

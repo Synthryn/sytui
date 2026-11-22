@@ -1,3 +1,4 @@
+import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { expect, vi } from "vitest";
 import {
   CapabilityLedger,
@@ -565,6 +566,7 @@ function appFixture(
     },
     interaction,
     capabilities,
+    notify: UNAVAILABLE_NOTIFY,
     clipboard: {
       write: () =>
         Promise.resolve({

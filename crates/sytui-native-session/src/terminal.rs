@@ -70,7 +70,7 @@ pub(super) enum NativeGraphicsRoute {
     Unknown,
 }
 
-/// Whether the terminal sits behind tmux, which forwards OSC 52 only inside a
+/// Whether the terminal sits behind tmux, which forwards graphics only inside a
 /// DCS passthrough. Mosh drops the sequence either way, so it is never wrapped.
 pub(super) fn behind_tmux(mut present: impl FnMut(&str) -> bool) -> bool {
     !["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) && present("TMUX")
@@ -237,7 +237,7 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     graphics_route: NativeGraphicsRoute,
-    /// Clipboard writes are wrapped for tmux (see [`behind_tmux`]).
+    /// Kitty placements are wrapped for tmux (see [`behind_tmux`]).
     behind_tmux: bool,
     vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,

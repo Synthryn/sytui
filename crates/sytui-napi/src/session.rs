@@ -42,8 +42,8 @@ pub struct NativeTerminalControlTask {
 }
 
 impl NativeTerminalControlTask {
-    fn admit_clipboard_write(session: &CoreNativeSession, text: &str) -> Self {
-        Self { completion: session.write_clipboard_text_handle(text) }
+    fn admit_sequence_write(session: &CoreNativeSession, sequence: &[u8]) -> Self {
+        Self { completion: session.write_terminal_sequence_handle(sequence) }
     }
 
     fn admit_mouse_mode(session: &CoreNativeSession, operation: &str) -> Self {
@@ -478,12 +478,16 @@ impl NativeSession {
         AsyncTask::new(NativeTerminalControlTask::admit_mouse_mode(&self.inner, &operation))
     }
 
-    /// Writes `text` to the system clipboard with OSC 52 on the worker that
+    /// Writes one complete control sequence, such as an OSC 52 clipboard write or a
+    /// notification already wrapped for the terminal's route, on the worker that
     /// writes frames, so it never interleaves with one. The promise resolves after
     /// the sequence is written; terminals send no acceptance reply.
     #[napi]
-    pub fn write_clipboard_text(&self, text: String) -> AsyncTask<NativeTerminalControlTask> {
-        AsyncTask::new(NativeTerminalControlTask::admit_clipboard_write(&self.inner, &text))
+    pub fn write_terminal_sequence(
+        &self,
+        sequence: Buffer,
+    ) -> AsyncTask<NativeTerminalControlTask> {
+        AsyncTask::new(NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
     }
 }
 

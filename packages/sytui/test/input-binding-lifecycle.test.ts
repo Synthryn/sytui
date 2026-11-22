@@ -1,3 +1,4 @@
+import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -155,6 +156,7 @@ function createHarness(): Harness {
     interaction,
     keymap: null,
     capabilities,
+    notify: UNAVAILABLE_NOTIFY,
     clipboard: {
       write: () =>
         Promise.resolve({

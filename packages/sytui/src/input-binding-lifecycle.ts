@@ -30,6 +30,7 @@ function withInputBindingCleanup<State>(
     keymap: app.keymap,
     capabilities: app.capabilities,
     clipboard: app.clipboard,
+    notify: app.notify,
     get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
       return app.styleEnvironment;
     },

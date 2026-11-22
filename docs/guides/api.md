@@ -412,6 +412,9 @@ export default defineConfig({
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough
+  copyOnSelect: "auto", // auto | true | false
+  copyHosts: ["tmux", "rex", "herdr"], // hosts that copy a selection themselves
+  notifications: "auto", // auto | off | osc99 | osc9 | osc777
 });
 ```
 
@@ -446,6 +449,93 @@ Unset, images are sent as sRGB, except in Ghostty on macOS
 cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
 `window-colorspace = display-p3`.
+
+## Terminal environment, clipboard and notifications
+
+Three hooks report and use the terminal the app runs in. All three need an app started with `run`.
+`detectEnvironment()` is the non-hook accessor: it reads the process environment (or the
+`environment` you pass) and, when you pass the app's `capabilities`, its probe evidence.
+
+```tsx
+import { detectEnvironment, useClipboard, useEnvironment, useNotify } from "sytui";
+
+export function Status() {
+  const environment = useEnvironment();
+  const clipboard = useClipboard();
+  const notify = useNotify();
+  return (
+    <button
+      onClick={() => {
+        void clipboard.write("copied", { target: "clipboard" });
+        void notify({ title: "Build", body: "finished", urgency: "normal" });
+      }}
+    >
+      {environment.terminal.value} {environment.multiplexer.value ?? "no multiplexer"}
+    </button>
+  );
+}
+
+export const outsideReact = detectEnvironment({ environment: { TERM_PROGRAM: "ghostty" } });
+```
+
+### `useEnvironment()`
+
+Returns `{ ssh, mosh, multiplexer, terminal, graphics, keyboardProtocol, superKey, clipboard,
+notifications }`. Each field is `{ value, confidence, source }`. `confidence` is one of:
+
+- `observed`: the terminal reported it (a probe reply or live behaviour in the capability ledger);
+- `declared`: a variable names exactly this value (`TMUX`, `KITTY_WINDOW_ID`, `SSH_TTY`);
+- `inferred`: derived from other evidence (`TERM`, a per-terminal table, the absence of markers, or a
+  marker a multiplexer or SSH hop may have carried over from another terminal);
+- `unknown`: no evidence; `value` is the safe default.
+
+`source` names the evidence, for example `SSH_TTY`, `TERM=xterm-kitty` or `capability: images`. The
+hook returns the same object while nothing detected has changed; evidence that arrives later (a
+graphics probe answer) shows on the next render.
+
+| Field               | Values                                                                                                                          | Rules                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ssh`               | `boolean`                                                                                                                       | `SSH_TTY` is declared; `SSH_CONNECTION` or `SSH_CLIENT` alone is inferred; no marker is inferred `false`.                                                                                                                                       |
+| `mosh`              | `boolean`                                                                                                                       | Any of `MOSH_CONNECTION`, `MOSH_IP`, `MOSH_PORT`. Mosh drops clipboard and notification sequences.                                                                                                                                              |
+| `multiplexer`       | `tmux`, `screen`, `zellij`, `herdr`, `cmux`, `rex`, `null`                                                                      | `TMUX`, `STY`, `ZELLIJ`/`ZELLIJ_SESSION_NAME`, `HERDR_PANE_ID`/`HERDR_WORKSPACE_ID`, `CMUX_SURFACE_ID`/`CMUX_WORKSPACE_ID`, `REX_SESSION`/`REX_SERVER`, in that precedence; `TERM`/`TERM_PROGRAM` is the inferred fallback for tmux and screen. |
+| `terminal`          | `kitty`, `ghostty`, `wezterm`, `iterm`, `apple`, `alacritty`, `foot`, `vte`, `konsole`, `windows-terminal`, `vscode`, `unknown` | `TERM_PROGRAM`, then a terminal's own variables (`KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `WEZTERM_PANE`, `ITERM_SESSION_ID`, ...), then `LC_TERMINAL`, then `TERM`. Declared only when nothing could have carried it over.                  |
+| `graphics.route`    | `direct`, `ssh`, `multiplexer`, `mosh`, `tmux-kitty`, `cell-override`                                                           | The route the native session selects, from the same variables.                                                                                                                                                                                  |
+| `graphics.renderer` | `kitty`, `cell`, `unknown`                                                                                                      | Observed from the `images` capability when the session has proof; otherwise the route and the terminal decide.                                                                                                                                  |
+| `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                    | Inferred from the terminal; tmux, screen and Mosh are `legacy`. No probe reply reaches TypeScript, so this is never `observed`.                                                                                                                 |
+| `superKey`          | `unbound-only`, `unavailable`, `unknown`                                                                                        | `unbound-only`: Super/Cmd chords arrive through the Kitty keyboard protocol except the ones the terminal binds itself. See [Limitations](../limitations.md#super-and-cmd).                                                                      |
+| `clipboard`         | `osc52`, `unavailable`, `unknown`                                                                                               | The `clipboard` capability when observed; otherwise a per-terminal table.                                                                                                                                                                       |
+| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                               | Kitty reads OSC 99; Ghostty, WezTerm and iTerm2 read OSC 9; foot reads OSC 777; Apple Terminal, VS Code, Windows Terminal and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                          |
+
+### `useClipboard()`
+
+`clipboard.write(text, { target })` writes one OSC 52 sequence after the frames queued before it.
+`target` is `"clipboard"` (default) or `"primary"`. The text is at most 1 MiB of UTF-8 and well
+formed. Behind tmux the sequence is wrapped in a DCS passthrough with every ESC doubled; behind
+screen it is wrapped in a plain DCS, one envelope per 512 bytes. The receipt reports
+`transport: "osc52" | "osc52-tmux" | "osc52-screen"` and `acceptance: "unconfirmed"`: terminals
+send no reply, and tmux forwards the wrapped form only with `allow-passthrough on`.
+
+`copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag ends on a
+non-empty selection. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
+already copy a selection themselves; `true` and `false` decide outright.
+
+### `useNotify()`
+
+`notify({ title, body, urgency })` writes one desktop-notification sequence and resolves to
+`{ emitted: true, route, wrap, acceptance: "unconfirmed" }` or `{ emitted: false, reason, message }`
+with `reason` one of `disabled`, `unsupported`, `invalid`, `unavailable`, `failed`. `emitted`
+means the sequence reached the terminal, not that it was shown. The route follows
+`environment.notifications` unless the `notifications` setting (or the `route` option of one call)
+forces `osc99`, `osc9` or `osc777`, or turns notifications `off`:
+
+| Route    | Bytes                                                                                            | Urgency             |
+| -------- | ------------------------------------------------------------------------------------------------ | ------------------- |
+| `osc99`  | `ESC ] 99 ; i=<id>:d=0:u=<n> ; <title> ESC \` then `ESC ] 99 ; i=<id>:d=1:p=body ; <body> ESC \` | `u=0`, `u=1`, `u=2` |
+| `osc9`   | `ESC ] 9 ; <title>: <body> BEL`                                                                  | not carried         |
+| `osc777` | `ESC ] 777 ; notify ; <title> ; <body> BEL` (a `;` in the title becomes `,`)                     | not carried         |
+
+The title is at most 256 characters and the body 4096; control characters become spaces so text
+cannot end the sequence early. Native OS delivery stays in the application.
 
 ## Limits
 

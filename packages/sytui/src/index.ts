@@ -56,12 +56,15 @@ export {
 } from "./source-scheduler.ts";
 
 export { run, type RunOptions, type SytuiHandle } from "./react-app.ts";
+export { detectEnvironment } from "./terminal-services/environment.ts";
 export {
   useAction,
   useApp,
   useCapabilities,
   useClipboard,
+  useEnvironment,
   useFocusRequest,
+  useNotify,
   useRenderContext,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";

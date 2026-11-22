@@ -107,6 +107,49 @@ therefore covers a different number of cells on different terminals (a 48 px tar
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
 
+### Super and Cmd
+
+SyTUI enables the Kitty keyboard protocol (`CSI > 31 u`) and decodes Super (modifier bit 8) into the
+`super` modifier. A key chord spells it `super+shift+p`; `cmd` and `command` are aliases of `super`,
+and `meta` stays a separate modifier. What reaches the app depends on the terminal:
+
+| Terminal                              | Super/Cmd chords                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Kitty                                 | Delivered, except chords Kitty binds itself (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W and the like on macOS).                   |
+| Ghostty                               | Delivered for chords Ghostty does not bind; Cmd chords it binds (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W) never reach the app. |
+| iTerm2, foot, Alacritty               | Speak the protocol; the terminal's own shortcuts win, so treat Super as `unbound-only`.                                  |
+| WezTerm                               | The protocol is off unless `enable_kitty_keyboard = true`; without it Super does not arrive.                             |
+| Apple Terminal, VTE, Konsole, VS Code | No Kitty keyboard protocol: Super never arrives. Bind another modifier.                                                  |
+| tmux, screen, Mosh                    | They do not relay the Kitty keyboard protocol: Super never arrives, whatever the outer terminal is.                      |
+| Linux desktops                        | The window manager often owns Super; a chord it binds never reaches the terminal.                                        |
+
+`useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
+evidence. Pick a Super binding only as an addition to a chord every terminal delivers.
+
+Hyper is still refused before command matching: handle the raw key event instead.
+
+### Clipboard, notifications and multiplexers
+
+- **OSC 52.** Terminals accept clipboard writes by default (Kitty, Ghostty, WezTerm, Alacritty,
+  foot, Windows Terminal, Konsole), gate them behind a setting (iTerm2: "Applications in terminal
+  may access clipboard"; VS Code), or ignore them (Apple Terminal, VTE). Over SSH the local
+  terminal receives the sequence, so the clipboard it fills is the local one. Mosh drops it.
+- **tmux.** Clipboard and notification sequences go through a DCS passthrough that tmux forwards
+  only with `set -g allow-passthrough on` (tmux 3.3 or newer). A tmux that handles OSC 52 itself
+  (`set-clipboard on`) is the alternative; write the passthrough form only when you set the former.
+- **screen.** Sequences go through a plain DCS split into 512-byte envelopes; screen concatenates
+  them.
+- **Zellij, Herdr, Rex, cmux.** SyTUI writes the bare sequence: these hosts either forward OSC 52,
+  OSC 9 and OSC 777 or consume them themselves, and offer no passthrough to wrap them in.
+- **Nested hosts.** Variables cannot say which host is innermost: the precedence is tmux, screen,
+  Zellij, Herdr, cmux, Rex. `useEnvironment().multiplexer.value` reports the first match.
+- **Stale identity.** Inside tmux, screen or over SSH, `TERM_PROGRAM` and terminal variables name
+  the terminal that started the session, which may no longer be the attached one; the terminal is
+  then only `inferred`.
+- **Notifications.** Only Kitty reads urgency (OSC 99). iTerm2, Ghostty and WezTerm show OSC 9 as a
+  single message, so the title and body are joined. A terminal that reads none of the sequences
+  ignores them; Apple Terminal, VS Code, Windows Terminal and Mosh are treated as having none.
+
 ## Behaviour notes
 
 Behaviour the components and engine guarantee, or do not.

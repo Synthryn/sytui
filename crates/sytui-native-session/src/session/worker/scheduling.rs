@@ -314,7 +314,7 @@ fn fail_misrouted_terminal_control(
 const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
         NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
-        NativeTerminalControl::ClipboardWrite { .. } => WorkerOperationKind::ClipboardWrite,
+        NativeTerminalControl::SequenceWrite { .. } => WorkerOperationKind::SequenceWrite,
     }
 }
 
@@ -341,7 +341,7 @@ fn execute_terminal_control(
         Some(Ok(_)) => validate_terminal_control_generation(state, command),
         _ => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
     };
-    if matches!(command, NativeTerminalControl::ClipboardWrite { .. }) {
+    if matches!(command, NativeTerminalControl::SequenceWrite { .. }) {
         drop(dispatch.take());
     }
     #[cfg(test)]
@@ -359,8 +359,8 @@ fn execute_terminal_control(
                 NativeTerminalControl::MouseModeLease(lease) => {
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
-                NativeTerminalControl::ClipboardWrite { payload, .. } => {
-                    runtime.terminal.write_clipboard_sequence(payload, cancel)
+                NativeTerminalControl::SequenceWrite { payload, .. } => {
+                    runtime.terminal.write_control_sequence(payload, cancel)
                 }
             };
             match written {
@@ -368,7 +368,7 @@ fn execute_terminal_control(
                 // A clipboard write that left no partial output fails alone;
                 // the terminal and later frames are unaffected.
                 Err(error)
-                    if matches!(command, NativeTerminalControl::ClipboardWrite { .. })
+                    if matches!(command, NativeTerminalControl::SequenceWrite { .. })
                         && !error.is_output_fenced() =>
                 {
                     Err(error)

@@ -28,6 +28,9 @@ The page is a component name; the theme ids are `dark`, `light`, `nord`, `dracul
 - **Token editor** edits the colour tokens of the active mode live (ColorPicker, ColorField,
   ColorSwatchPicker) and exports a Tailwind v4 `@theme { ... }` block, copied over OSC 52. Radius
   and spacing tokens do not apply to a cell grid.
+- **Terminal environment** shows what `useEnvironment()` detects (SSH, multiplexer, terminal,
+  graphics, keyboard protocol, Super key, clipboard, notifications), each with its confidence and
+  source, and sends a test notification or copies the report from the terminal it runs in.
 - **Settings form** (validation, Toast), **Directory** (search, sort, selection, detail Sheet) and
   **Editor layout** (Tree, Tabs, Menu) are workflows built only from SyTUI components.
 

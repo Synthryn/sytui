@@ -456,10 +456,11 @@ export interface NativeSessionHandle {
   /** Resolves only after the native worker writes and flushes the lease command. */
   readonly setMouseModeLease?: (request: NativeMouseModeLeaseRequest) => Promise<void>;
   /**
-   * Writes text to the system clipboard with OSC 52, serialized with frames.
-   * Resolves after the sequence is written; terminals send no acceptance reply.
+   * Writes one complete control sequence (an OSC 52 clipboard write, a notification), already
+   * wrapped for the terminal's route, serialized with frames. Resolves after the sequence is
+   * written; terminals send no acceptance reply.
    */
-  readonly writeClipboardText?: (text: string) => Promise<void>;
+  readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /**

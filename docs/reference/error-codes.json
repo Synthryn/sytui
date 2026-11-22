@@ -275,15 +275,15 @@
   {
     "code": "SYTUI_CLIPBOARD_UNAVAILABLE",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/app-clipboard.ts",
-    "message": "clipboard writes need a native physical terminal",
+    "file": "packages/sytui/src/host/clipboard.ts",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_WRITE_FAILED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/app-clipboard.ts",
-    "message": "native clipboard write failed",
+    "file": "packages/sytui/src/react/app-controls.ts",
+    "message": "",
     "remedy": ""
   },
   {

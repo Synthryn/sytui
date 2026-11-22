@@ -552,7 +552,6 @@ export function nativeOptionalSessionMethods(
   const pendingReadyEvents = value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pendingReadyInputEvents;
   const setMouseModeLease = value.setMouseModeLease;
-  const writeClipboardText = value.writeClipboardText;
   const mouseModeRestoreStatus = value.mouseModeRestoreStatus;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
@@ -599,18 +598,7 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
-    ...(isFunction(writeClipboardText)
-      ? {
-          writeClipboardText: guardedNativeMethod<[string], Promise<void>>(receiverGuard, (text) =>
-            nativeTerminalControlPromise(
-              writeClipboardText.call(value, text),
-              "clipboard write",
-              artifactPath,
-              invalidArtifact,
-            ),
-          ),
-        }
-      : {}),
+    ...nativeOptionalTerminalSequence(value, artifactPath, invalidArtifact, receiverGuard),
     ...(isFunction(mouseModeRestoreStatus)
       ? {
           mouseModeRestoreStatus: guardedNativeMethod<[], NativeMouseModeRestoreStatus>(
@@ -667,6 +655,28 @@ function nativeMouseModeRestoreStatus(
 ): NativeMouseModeRestoreStatus {
   if (value === "ConfirmedRestored" || value === "Unknown") return value;
   throw invalidArtifact("the artifact returned an invalid mouse mode restore status", artifactPath);
+}
+
+function nativeOptionalTerminalSequence(
+  value: NativeSessionValue,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+  receiverGuard: NativeSessionReceiverGuard,
+): Pick<NativeSessionHandle, "writeTerminalSequence"> {
+  const writeTerminalSequence = value.writeTerminalSequence;
+  if (!isFunction(writeTerminalSequence)) return {};
+  return {
+    writeTerminalSequence: guardedNativeMethod<[Uint8Array], Promise<void>>(
+      receiverGuard,
+      (sequence) =>
+        nativeTerminalControlPromise(
+          writeTerminalSequence.call(value, sequence),
+          "terminal sequence write",
+          artifactPath,
+          invalidArtifact,
+        ),
+    ),
+  };
 }
 
 function nativeOptionalFailedCommitMethods(

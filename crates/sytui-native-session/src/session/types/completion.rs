@@ -51,15 +51,15 @@ pub enum NativeMouseModeLeaseCommand {
 pub(crate) enum NativeTerminalControl {
     /// Acquire or release native mouse reporting.
     MouseModeLease(NativeMouseModeLeaseCommand),
-    /// Write one encoded clipboard sequence for this terminal generation.
-    ClipboardWrite { generation: ProbeGeneration, payload: Vec<u8> },
+    /// Write one complete control sequence for this terminal generation.
+    SequenceWrite { generation: ProbeGeneration, payload: Vec<u8> },
 }
 
 impl NativeTerminalControl {
     pub(crate) fn generation(&self) -> &ProbeGeneration {
         match self {
             Self::MouseModeLease(command) => command.generation(),
-            Self::ClipboardWrite { generation, .. } => generation,
+            Self::SequenceWrite { generation, .. } => generation,
         }
     }
 }

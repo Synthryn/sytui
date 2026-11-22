@@ -120,7 +120,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly enableFrameInspection?: (...args: readonly unknown[]) => unknown;
   readonly readFrameInspection?: (...args: readonly unknown[]) => unknown;
   readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
-  readonly writeClipboardText?: (...args: readonly unknown[]) => unknown;
+  readonly writeTerminalSequence?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly enableCompletionReceipts?: (...args: readonly unknown[]) => unknown;
   readonly completionReceipt?: (...args: readonly unknown[]) => unknown;
@@ -171,7 +171,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "bindHostRouteWitness"
   | "nativeVectorGraphicsEvidence"
   | "setMouseModeLease"
-  | "writeClipboardText"
+  | "writeTerminalSequence"
   | "mouseModeRestoreStatus"
   | "lastFrameWarnings"
   | "enableCompletionReceipts"

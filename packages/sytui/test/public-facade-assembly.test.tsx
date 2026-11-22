@@ -96,6 +96,7 @@ describe("sytui public facade", () => {
       "invalidate",
       "keymap",
       "lastError",
+      "notify",
       "run",
       "snapshot",
       "start",

@@ -3,7 +3,7 @@ import type * as PublicTypes from "./public-types.ts";
 import type { NativeSessionHandle } from "./host/index.ts";
 import type { UIActionRegistry } from "./jsx/index.ts";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
-import type { SytuiCapabilityInspection, SytuiClipboard } from "./capabilities.ts";
+import type { SytuiCapabilityInspection, SytuiClipboard, SytuiNotify } from "./capabilities.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 
 declare const SYTUI_APP_STATE: unique symbol;
@@ -565,6 +565,8 @@ export interface SytuiApp<State> {
   readonly capabilities: SytuiCapabilityInspection;
   /** Terminal clipboard, available on a physical native terminal. */
   readonly clipboard: SytuiClipboard;
+  /** Desktop notification through the terminal, available on a physical native terminal. */
+  readonly notify: SytuiNotify;
   /** Immutable application keymap published alongside scene bindings. */
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment>;

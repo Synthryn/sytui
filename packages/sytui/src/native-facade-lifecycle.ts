@@ -1,6 +1,9 @@
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
-import { nativeClipboard } from "./app-clipboard.ts";
+import { nativeClipboard } from "./terminal-services/clipboard.ts";
+import { detectEnvironment } from "./terminal-services/environment.ts";
+import { nativeNotify } from "./terminal-services/notify.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
+import type { SytuiEnvironment } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
@@ -35,6 +38,7 @@ export function attachNativeFacade<State>(
     resolveRunStart = null;
     resolve?.();
   };
+  const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns);
   return Object.freeze({
     get snapshot() {
@@ -43,7 +47,8 @@ export function attachNativeFacade<State>(
     interaction: app.interaction,
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
-    clipboard: nativeClipboard(bridge),
+    clipboard: nativeClipboard(bridge, environment),
+    notify: nativeNotify(bridge, environment),
     keymap: app.keymap,
     get styleEnvironment() {
       return app.styleEnvironment;

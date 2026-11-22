@@ -266,7 +266,7 @@ fn route_mismatch_rejects_native_graphics_and_keeps_cell_output() {
 }
 
 #[test]
-fn clipboard_sequence_is_wrapped_only_behind_tmux() {
+fn tmux_marks_the_route_unless_mosh_does() {
     use crate::terminal::behind_tmux;
 
     assert!(behind_tmux(|name| name == "TMUX"));
@@ -274,18 +274,6 @@ fn clipboard_sequence_is_wrapped_only_behind_tmux() {
     assert!(!behind_tmux(|name| name == "STY" || name == "ZELLIJ"));
     assert!(!behind_tmux(|name| name == "TMUX" || name == "MOSH_CONNECTION"));
     assert!(!behind_tmux(|_| false));
-
-    let osc = sytui_terminal::encode_osc52_clipboard_write("hi").expect("encoded");
-    for (tmux, expected) in
-        [(true, b"\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\".to_vec()), (false, osc.clone())]
-    {
-        let mut terminal =
-            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
-        terminal.behind_tmux = tmux;
-        terminal.vt_controls_allowed = true;
-        terminal.write_clipboard_sequence(&osc, &AtomicBool::new(false)).expect("written");
-        assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
-    }
 }
 
 #[test]

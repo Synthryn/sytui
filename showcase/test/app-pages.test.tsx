@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
-import { componentThemeCss } from "sytui";
+import { componentThemeCss, detectEnvironment } from "sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";
@@ -363,6 +363,54 @@ describe("header", () => {
     }
     const tiny = await mount("keyboard", 20, 12);
     expect(tiny.frame().split("\n").slice(1, 4).join("\n")).toContain("Search");
+  });
+});
+
+describe("terminal environment", () => {
+  const environment = detectEnvironment({
+    environment: {
+      TERM_PROGRAM: "ghostty",
+      TMUX: "/tmp/tmux-1/default,1,0",
+      SSH_TTY: "/dev/pts/1",
+    },
+  });
+
+  it("shows each detected field with its confidence and source", async () => {
+    const view = await mount("terminal-environment", 150, 60, { environment });
+    const frame = view.frame().replace(/\s+/gu, " ");
+    expect(frame).toContain("multiplexer tmux declared TMUX");
+    expect(frame).toContain("ssh true declared SSH_TTY");
+    expect(frame).toContain("terminal ghostty inferred TERM_PROGRAM=ghostty");
+  });
+
+  it("detects from the process environment when none is given", async () => {
+    const view = await mount("terminal-environment");
+    expect(view.frame()).toContain("graphics renderer");
+  });
+
+  it("copies the report and reports the notification route", async () => {
+    const sent: string[] = [];
+    const view = await mount("terminal-environment", 150, 60, {
+      environment,
+      notify: (options) => {
+        sent.push(options.title);
+        return Promise.resolve({
+          emitted: true as const,
+          route: "osc9" as const,
+          wrap: "tmux" as const,
+          acceptance: "unconfirmed" as const,
+        });
+      },
+    });
+    await view.user.press(view.getByRole("button", { name: "Copy report" }));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain(
+      "terminal: ghostty (inferred, TERM_PROGRAM=ghostty (may be carried over))",
+    );
+    expect(written[0]).toContain("multiplexer: tmux (declared, TMUX)");
+    await view.user.press(view.getByRole("button", { name: "Send test notification" }));
+    expect(sent).toEqual(["SyTUI"]);
+    expect(view.queryByText(/Sent over osc9 through tmux/u)).not.toBeNull();
   });
 });
 

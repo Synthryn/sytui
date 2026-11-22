@@ -100,6 +100,9 @@ describe("config", () => {
         frameBudgetMs: 16,
         mouse: "auto",
         locale: "en-US",
+        copyOnSelect: "auto",
+        copyHosts: ["tmux", "rex", "herdr"],
+        notifications: "auto",
       });
     });
     it("parses the environment one-offs", () => {
