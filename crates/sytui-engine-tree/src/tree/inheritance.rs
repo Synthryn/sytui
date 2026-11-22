@@ -37,6 +37,17 @@ fn own_emphasis(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     }
 }
 
+/// The link of a node: its own `href` when it has one (an unsafe address links nothing, and
+/// stops the parent's link too), otherwise its parent's.
+fn resolve_link(properties: &BTreeMap<String, PropertyValue>, parent: Option<u32>) -> u32 {
+    match properties.get("href") {
+        Some(PropertyValue::Text(value)) => {
+            sytui_engine_text::intern_link(value.as_str()).unwrap_or(0)
+        }
+        _ => parent.unwrap_or(0),
+    }
+}
+
 /// The emphasis of a node: its parent's words, then its own that the parent lacks.
 fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
     match (own, parent) {
@@ -131,6 +142,7 @@ impl EngineState {
                 own_emphasis(&node.styles),
                 parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
             );
+            let link = resolve_link(&node.properties, parent.map(|parent| parent.resolved_link));
             // A style the layout mapping refuses is reported there; here it inherits nothing.
             let flow = compose_flow(
                 node.kind,
@@ -140,6 +152,7 @@ impl EngineState {
             if node.resolved_foreground == foreground
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
+                && node.resolved_link == link
                 && node.resolved_flow == flow
             {
                 continue;
@@ -156,6 +169,7 @@ impl EngineState {
                 node.resolved_foreground = foreground;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;
+                node.resolved_link = link;
                 node.resolved_flow = flow;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;

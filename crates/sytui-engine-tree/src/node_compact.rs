@@ -16,6 +16,7 @@ pub(crate) fn compact_style_for_node(node: &RetainedNode) -> TextStyle {
             node,
         ),
     )
+    .with_link(node.resolved_link)
 }
 
 /// A compact colour after the node's `filter` chain (the terminal default has no RGB).

@@ -5,7 +5,7 @@
  */
 
 const URI_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/u;
-const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", "mailto"]);
+const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", "mailto", "file"]);
 
 /** CellLink URIs use the same bounded length as the CellFrame contract. */
 const MAX_HYPERLINK_URI_LENGTH = 16_384;
@@ -23,7 +23,7 @@ type HyperlinkUriSafety =
 
 /**
  * Classifies a URI for terminal hyperlink emission without resolving or
- * fetching it. Only conservative web and email schemes are linkable.
+ * fetching it. Only conservative web, email and file schemes are linkable.
  */
 function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
   if (typeof uri !== "string") {
@@ -95,5 +95,6 @@ function hasSafeUriShape(uri: string, scheme: string): boolean {
     const authority = payload.slice(2).split(/[/?#]/u, 1)[0] ?? "";
     return authority.length > 0 && !authority.includes("@");
   }
+  if (scheme === "file") return payload.startsWith("//");
   return payload.length > 0 && !payload.startsWith("//");
 }

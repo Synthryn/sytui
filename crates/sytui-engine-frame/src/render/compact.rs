@@ -66,11 +66,11 @@ pub fn compact_style_from_parts(
 /// it: a concealed reversed cell would still show a block of its foreground.
 pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
     if style.id() == 0 {
-        TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
+        style.with_id(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
     } else if style.id() & COMPACT_STYLE_MARKER == 0 {
         style
     } else {
-        TextStyle::new(style.id() & !COMPACT_INVERSE | COMPACT_CONCEAL)
+        style.with_id(style.id() & !COMPACT_INVERSE | COMPACT_CONCEAL)
     }
 }
 
@@ -79,7 +79,7 @@ pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
     if style.id() & COMPACT_STYLE_MARKER == 0 {
         style
     } else {
-        TextStyle::new(style.id() & !COMPACT_INVERSE)
+        style.with_id(style.id() & !COMPACT_INVERSE)
     }
 }
 
@@ -89,9 +89,9 @@ pub(crate) const fn without_background(style: TextStyle) -> TextStyle {
     if id & COMPACT_STYLE_MARKER == 0 {
         style
     } else if compact_uses_new_layout(id) {
-        TextStyle::new(id & !COMPACT_BACKGROUND_MASK)
+        style.with_id(id & !COMPACT_BACKGROUND_MASK)
     } else {
-        TextStyle::new(id & !COMPACT_INDEXED_BACKGROUND_MASK)
+        style.with_id(id & !COMPACT_INDEXED_BACKGROUND_MASK)
     }
 }
 
@@ -177,7 +177,7 @@ fn blend_compact_style(
         return style;
     }
     let attributes = style.id() & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
-    TextStyle::new(
+    style.with_id(
         COMPACT_STYLE_MARKER
             | attributes
             | (compact_color_field(foreground) << COMPACT_FOREGROUND_SHIFT)
@@ -250,7 +250,7 @@ pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) 
         id &= !COMPACT_INDEXED_BACKGROUND_MASK;
         id |= compact_color_field(background) << COMPACT_INDEXED_BACKGROUND_SHIFT;
     }
-    TextStyle::new(id)
+    style.with_id(id)
 }
 
 fn compact_attributes(emphasis: Option<&str>) -> u64 {

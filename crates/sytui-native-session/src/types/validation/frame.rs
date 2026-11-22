@@ -282,6 +282,9 @@ fn native_frame_hash(
     fingerprint_frame_bytes(&mut hash, profile.id.as_bytes());
     for cell in screen.cells() {
         fingerprint_frame_u64(&mut hash, cell.style().id());
+        if cell.style().link() != 0 {
+            fingerprint_frame_u64(&mut hash, u64::from(cell.style().link()));
+        }
         match cell.role() {
             CellRole::Empty => fingerprint_frame_u64(&mut hash, 0),
             CellRole::Head => fingerprint_frame_u64(&mut hash, 1),

@@ -5,6 +5,7 @@
 mod config;
 mod image_decode;
 mod line_layout;
+mod links;
 mod text_cache;
 mod text_delta;
 mod text_raster;
@@ -19,6 +20,7 @@ pub use line_layout::{
     WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
     wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
+pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target};
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
     TextCacheStats,

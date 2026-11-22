@@ -3,9 +3,9 @@
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
-    DiffOperation, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR,
-    SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code, fmt,
-    style_sequence,
+    DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
+    SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
+    fmt, style_sequence,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -76,6 +76,10 @@ pub fn encode_frame_diff_with_options(
             check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
         }
         if !options.plain_output {
+            close_link(
+                replacement_context.output.output,
+                &mut replacement_context.output.carry.link,
+            );
             replacement_context.output.output.push_str(RESET_STYLE);
         }
         // The terminal cursor is the text caret: park it after every frame because the
@@ -112,6 +116,8 @@ fn encode_style_replacement(
     context: &mut ReplacementContext<'_>,
     replacement: &StyleSpanReplacement,
 ) -> Result<(), AnsiEncodeError> {
+    // Fill cells are never part of a link.
+    close_link(context.output.output, &mut context.output.carry.link);
     let carried = if context.options.capabilities.cursor {
         TerminalCarry::default()
     } else {
@@ -195,6 +201,8 @@ struct TerminalCarry {
     /// Positioned output: the SGR state the terminal is known to be in, so style
     /// changes are written as deltas. `None` until the frame writes its first style.
     pen: Option<AnsiStyle>,
+    /// The OSC 8 link target id written text currently joins; zero when none is open.
+    link: u32,
 }
 
 struct ReplacementContext<'a> {
@@ -242,9 +250,13 @@ fn encode_replacement(
         if old_width > columns.saturating_sub(column) {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
+        if cursor != Some((row, column)) {
+            close_link(context.output.output, &mut carry.link);
+        }
         write_cursor(context.output.output, cursor, row, column);
         let style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
         write_style(context.output.output, &mut carry.pen, style, depth);
+        write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
         let byte_start = context.output.output.len();
         push_patch_text(context.output.output, patch, style);
         let byte_end = context.output.output.len();
@@ -259,6 +271,7 @@ fn encode_replacement(
         }
         let clears_tail = old_width > patch.width;
         if clears_tail {
+            close_link(context.output.output, &mut carry.link);
             context.output.output.push_str(RESET_STYLE);
             carry.pen = Some(AnsiStyle::plain());
             for _ in 0..old_width.saturating_sub(patch.width) {
@@ -273,6 +286,7 @@ fn encode_replacement(
         if old_width > columns.saturating_sub(column) {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
+        close_link(context.output.output, &mut carry.link);
         write_cursor(context.output.output, cursor, row, column);
         context.output.output.push_str(RESET_STYLE);
         carry.pen = Some(AnsiStyle::plain());
@@ -357,8 +371,11 @@ fn encode_non_positioned_replacement(
         && context.plain_cursor.row == row
         && context.plain_cursor.column == column;
     let mut active = std::mem::take(&mut context.carry.style);
-    if !adjacent && active.take().is_some() {
-        context.output.push_str(RESET_STYLE);
+    if !adjacent {
+        close_link(context.output, &mut context.carry.link);
+        if active.take().is_some() {
+            context.output.push_str(RESET_STYLE);
+        }
     }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
@@ -367,6 +384,11 @@ fn encode_non_positioned_replacement(
         if active.as_deref() != Some(style.as_str()) {
             context.output.push_str(&style);
         }
+        write_link(
+            context.output,
+            &mut context.carry.link,
+            patch_link(options, patch, patch_style),
+        );
         let byte_start = context.output.len();
         push_patch_text(context.output, patch, patch_style);
         let byte_end = context.output.len();
@@ -381,6 +403,7 @@ fn encode_non_positioned_replacement(
         }
         let clears_tail = old_width > patch.width;
         if clears_tail {
+            close_link(context.output, &mut context.carry.link);
             context.output.push_str(RESET_STYLE);
             for _ in 0..old_width.saturating_sub(patch.width) {
                 context.output.push(' ');
@@ -392,6 +415,7 @@ fn encode_non_positioned_replacement(
         }
         context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
     } else {
+        close_link(context.output, &mut context.carry.link);
         if active.is_some() {
             context.output.push_str(RESET_STYLE);
         }
@@ -435,6 +459,38 @@ fn check_output_limit(actual: usize, maximum: usize) -> Result<(), AnsiEncodeErr
         return Err(AnsiEncodeError::OutputLimitExceeded { actual, maximum });
     }
     Ok(())
+}
+
+/// The link a patch's cells join: none unless the terminal takes OSC 8, and never on blanks
+/// standing in for concealed glyphs.
+fn patch_link(options: &AnsiEncodeOptions, patch: &SpanPatch, style: AnsiStyle) -> u32 {
+    if options.capabilities.osc8 && !options.plain_output && !style.conceal {
+        patch.style.link()
+    } else {
+        0
+    }
+}
+
+/// Make `want` the open OSC 8 link: close the one open, open the new one. An id no longer in
+/// the table writes unlinked text.
+fn write_link(output: &mut String, open: &mut u32, want: u32) {
+    if *open == want {
+        return;
+    }
+    close_link(output, open);
+    if let Some(target) = sytui_engine_text::link_target(want) {
+        output.push_str("\x1b]8;;");
+        output.push_str(&target);
+        output.push_str("\x1b\\");
+        *open = want;
+    }
+}
+
+/// Close the open OSC 8 link, if any.
+fn close_link(output: &mut String, open: &mut u32) {
+    if std::mem::take(open) != 0 {
+        output.push_str(END_LINK);
+    }
 }
 
 /// Write a patch's cells. A concealed patch writes blanks: Kitty and other

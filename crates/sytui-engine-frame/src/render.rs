@@ -17,6 +17,8 @@ pub use encode::*;
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
 const RESET_STYLE: &str = "\x1b[0m";
+// OSC 8 with an empty target ends the open hyperlink.
+const END_LINK: &str = "\x1b]8;;\x1b\\";
 const SHOW_CURSOR: &str = "\x1b[?25h";
 const HIDE_CURSOR: &str = "\x1b[?25l";
 // A bar is drawn in the terminal's text layer. Kitty paints a block cursor below the images that

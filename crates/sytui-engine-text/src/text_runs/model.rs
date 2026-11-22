@@ -13,13 +13,32 @@ pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFram
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TextStyle {
     id: u64,
+    link: u32,
 }
 
 impl TextStyle {
     /// Construct a style from a stable host-owned identity.
     #[must_use]
     pub const fn new(id: u64) -> Self {
-        Self { id }
+        Self { id, link: 0 }
+    }
+
+    /// Return the same style carrying a different host-owned identity and the same link.
+    #[must_use]
+    pub const fn with_id(self, id: u64) -> Self {
+        Self { id, link: self.link }
+    }
+
+    /// Return the interned hyperlink target (see [`crate::intern_link`]); zero means none.
+    #[must_use]
+    pub const fn link(self) -> u32 {
+        self.link
+    }
+
+    /// Return the same style linking to an interned target; zero removes the link.
+    #[must_use]
+    pub const fn with_link(self, link: u32) -> Self {
+        Self { id: self.id, link }
     }
 
     /// Return the stable style identity.
@@ -368,7 +387,7 @@ impl GlyphId {
     #[must_use]
     pub fn restyled(self, style: TextStyle) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for value in [self.0, style.id()] {
+        for value in [self.0, style.id(), u64::from(style.link())] {
             for byte in value.to_le_bytes() {
                 hash ^= u64::from(byte);
                 hash = hash.wrapping_mul(0x0100_0000_01b3);

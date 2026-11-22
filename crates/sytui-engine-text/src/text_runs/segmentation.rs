@@ -400,6 +400,7 @@ impl GlyphId {
         }
         for value in [
             input.style.id(),
+            u64::from(input.style.link()),
             input.run_index as u64,
             input.source_range.0 as u64,
             input.source_range.1 as u64,

@@ -409,6 +409,7 @@ fn run_payload(runs: &[TextRun]) -> Vec<u8> {
     let mut payload = Vec::new();
     for run in runs {
         payload.extend_from_slice(&run.style().id().to_le_bytes());
+        payload.extend_from_slice(&run.style().link().to_le_bytes());
         payload.extend_from_slice(&(run.bytes().len() as u64).to_le_bytes());
         payload.extend_from_slice(run.bytes());
         run.append_cache_key(&mut payload);
