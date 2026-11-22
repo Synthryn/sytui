@@ -309,7 +309,7 @@ fn a_window_returns_only_its_lines_and_the_total() {
     assert_eq!(text, ["c", "d"]);
     let past =
         highlight("rust", code, Window { first_line: 9, line_limit: 3, parse_budget: usize::MAX });
-    assert!(past.lines.is_empty());
+    assert_eq!(past.lines.len(), 0);
 }
 
 #[test]
@@ -341,7 +341,13 @@ fn a_very_long_line_is_left_plain_and_the_next_line_still_parses() {
 fn big_rust(lines: usize) -> String {
     let mut code = String::new();
     for i in 0..lines {
-        code.push_str(&format!("fn f{i}(a: u32) -> u32 {{ a + {i} }} // n{i}\n"));
+        code.push_str("fn f");
+        code.push_str(&i.to_string());
+        code.push_str("(a: u32) -> u32 { a + ");
+        code.push_str(&i.to_string());
+        code.push_str(" } // n");
+        code.push_str(&i.to_string());
+        code.push('\n');
     }
     code
 }

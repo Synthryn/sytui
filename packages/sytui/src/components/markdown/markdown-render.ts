@@ -340,7 +340,7 @@ function blocks(
 }
 
 /** The text of inline nodes without any markup. */
-export function plainText(nodes: readonly MarkdownNode[]): string {
+function plainText(nodes: readonly MarkdownNode[]): string {
   return nodes
     .map((node) => {
       if (node.kind === "text" || node.kind === "inlineCode") return node.text;

@@ -18,7 +18,7 @@ fn show(node: &Node) -> String {
         }
         Kind::Link => parts.push(format!("->{}", node.text)),
         Kind::List => {
-            parts.push(if node.flag { format!("ol@{}", node.level) } else { "ul".into() })
+            parts.push(if node.flag { format!("ol@{}", node.level) } else { "ul".into() });
         }
         Kind::Item if !node.info.is_empty() => parts.push(node.info.clone()),
         Kind::Paragraph if node.flag => parts.push("tight".into()),
@@ -211,6 +211,6 @@ fn parsing_the_tail_from_the_last_block_start_matches_parsing_the_whole() {
 
 #[test]
 fn empty_and_blank_sources_have_no_blocks() {
-    assert!(parse("").is_empty());
-    assert!(parse("\n\n  \n").is_empty());
+    assert_eq!(parse("").len(), 0);
+    assert_eq!(parse("\n\n  \n").len(), 0);
 }
