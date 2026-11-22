@@ -16,6 +16,8 @@ export interface CodeBlockClasses {
   readonly code: string;
   /** Added to `code` when `wrap` is off: the line is clipped, not folded. */
   readonly codeClipped: string;
+  /** Added to `code` when `wrap` is on: the runs of a line flow onto further rows, breaking between runs. */
+  readonly codeWrapped: string;
   /** The note under a capped block that says how many lines are hidden. */
   readonly more: string;
   /** Token classes by highlight class; theme tokens by default. */
@@ -71,8 +73,9 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   line: "flex flex-row",
   lineHighlighted: "bg-accent",
   gutter: "text-muted-foreground text-right",
-  code: "font-mono flex-1 flex flex-row flex-wrap",
-  codeClipped: "flex-nowrap overflow-hidden whitespace-nowrap",
+  code: "font-mono flex-1 flex flex-row",
+  codeClipped: "flex-nowrap overflow-hidden",
+  codeWrapped: "flex-wrap",
   more: "text-muted-foreground italic",
   tokens: TOKEN_CLASSES,
 });

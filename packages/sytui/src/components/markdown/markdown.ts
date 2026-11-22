@@ -1,8 +1,8 @@
-import { createElement, useRef, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
-import { useOptionalClipboard, useRenderContext } from "../../react/index.ts";
+import { createElement, useEffect, useState, type ReactElement, type Ref } from "react";
+import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
-import type { KeyboardEvent } from "../shared/events.ts";
+import type { DirectKeyEvent } from "../../direct-events.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {
   MARKDOWN_CLASSES,
@@ -11,8 +11,21 @@ import {
   type MarkdownDefaults,
   type MarkdownMarkers,
 } from "./markdown-defaults.ts";
-import { renderBlock, renderedText, type MarkdownRenderOptions } from "./markdown-render.ts";
+import {
+  OpenLinkContext,
+  renderBlock,
+  renderedText,
+  type MarkdownRenderOptions,
+} from "./markdown-render.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
+
+/** A window of top-level blocks. */
+export interface MarkdownRange {
+  /** Zero-based first block drawn. */
+  readonly first: number;
+  /** Blocks drawn. */
+  readonly count: number;
+}
 
 export interface MarkdownProps {
   id?: string;
@@ -22,8 +35,18 @@ export interface MarkdownProps {
   streaming?: boolean;
   /** What copying returns, `source` Markdown or `rendered` text. Default `MARKDOWN_DEFAULTS.copyAs`. */
   copyAs?: MarkdownDefaults["copyAs"];
-  /** The document takes focus and copies on Ctrl+C. Default `MARKDOWN_DEFAULTS.copyable`. */
+  /** The document takes focus and copies on `copyKey`. Default `MARKDOWN_DEFAULTS.copyable`. */
   copyable?: boolean;
+  /** The key that copies a focused document, such as `y` or `ctrl+shift+c`. Default `MARKDOWN_DEFAULTS.copyKey`. */
+  copyKey?: string;
+  /**
+   * Mount only these top-level blocks, numbered from 0; the rest are parsed but not drawn. The
+   * engine lays out every mounted node on each frame, so a viewer over a very long answer
+   * mounts the window it shows and gives the rest their height itself.
+   */
+  range?: MarkdownRange;
+  /** Called with the number of top-level blocks whenever it changes. */
+  onBlockCount?: (count: number) => void;
   /** Called with the text the copy key wrote to the clipboard. */
   onCopy?: (text: string) => void;
   /** Called with the destination of a pressed link; links are not pressable without it. */
@@ -40,61 +63,62 @@ export interface MarkdownProps {
   codeBlock?: Partial<CodeBlockProps>;
   /** Added to the root's classes. */
   className?: string;
+  slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
 
-type Record_ = Readonly<Record<string, unknown>>;
+/** Slot context of `Markdown`: a parent supplies the props of the documents below it. */
+export const MarkdownContext = createSlotContext<MarkdownProps, DirectHandle>();
 
-/** Whether two option records hold the same values, so an inline literal does not drop the render cache. */
-function sameValues(left: Record_, right: Record_): boolean {
-  const keys = Object.keys(left);
+/** Whether `event` is the key `spec` names: `y`, `ctrl+c`, `ctrl+shift+c`. */
+function pressed(event: DirectKeyEvent, spec: string): boolean {
+  const parts = spec.toLowerCase().split("+");
+  const key = parts.pop();
+  const held = new Set(event.modifiers.map((name) => name.toLowerCase()));
   return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => {
-      const a = left[key];
-      const b = right[key];
-      return Object.is(a, b) || (isPlain(a) && isPlain(b) && sameValues(a, b));
-    })
+    event.key.toLowerCase() === key &&
+    held.size === parts.length &&
+    parts.every((name) => held.has(name))
   );
 }
 
-function isPlain(value: unknown): value is Record_ {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** Whether two option values are equal, so an inline literal does not drop the render cache. */
+function same(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) {
+    return false;
+  }
+  const entries = Object.entries(left);
+  return (
+    entries.length === Object.keys(right).length &&
+    entries.every(([key, value]) => same(value, Reflect.get(right, key)))
+  );
 }
 
 /** Blocks as elements, kept while the options stay the same so a closed block renders once. */
 class ElementCache {
   #options: MarkdownRenderOptions | null = null;
-  #elements = new WeakMap<MarkdownNode, ReactElement | null>();
+  #elements = new WeakMap<MarkdownNode, ReactElement>();
 
-  render(nodes: readonly MarkdownNode[], options: MarkdownRenderOptions): ReactElement[] {
-    if (this.#options === null || !sameOptions(this.#options, options)) {
+  render(
+    nodes: readonly MarkdownNode[],
+    first: number,
+    options: MarkdownRenderOptions,
+  ): ReactElement[] {
+    if (this.#options === null || !same(this.#options, options)) {
       this.#options = options;
       this.#elements = new WeakMap();
     }
     const used = this.#options;
-    const out: ReactElement[] = [];
-    nodes.forEach((node, index) => {
+    return nodes.map((node, index) => {
       let element = this.#elements.get(node);
       if (element === undefined) {
-        element = renderBlock(node, index, used);
+        element = renderBlock(node, first + index, used);
         this.#elements.set(node, element);
       }
-      if (element !== null) out.push(element);
+      return element;
     });
-    return out;
   }
-}
-
-function sameOptions(left: MarkdownRenderOptions, right: MarkdownRenderOptions): boolean {
-  return (
-    left.openLink === right.openLink &&
-    left.imageLabel === right.imageLabel &&
-    left.alertTitle === right.alertTitle &&
-    sameValues(left.classes as unknown as Record_, right.classes as unknown as Record_) &&
-    sameValues(left.markers as unknown as Record_, right.markers as unknown as Record_) &&
-    sameValues(left.codeBlock as Record_, right.codeBlock as Record_)
-  );
 }
 
 /**
@@ -104,59 +128,61 @@ function sameOptions(left: MarkdownRenderOptions, right: MarkdownRenderOptions):
  * appended to `source` parses only the trailing open block.
  */
 export function Markdown(props: MarkdownProps): ReactElement {
-  const context = useRenderContext();
-  const markup = context.markup;
+  const [merged, ref] = useContextProps(props, MarkdownContext);
+  const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
   const clipboard = useOptionalClipboard();
-  const stream = useRef<MarkdownStream | null>(null);
-  const cache = useRef<ElementCache | null>(null);
-  if (stream.current === null) stream.current = new MarkdownStream(markup);
-  if (cache.current === null) cache.current = new ElementCache();
+  const [stream] = useState(() => new MarkdownStream(markup));
+  const [cache] = useState(() => new ElementCache());
   const {
     source,
     streaming = MARKDOWN_DEFAULTS.streaming,
     copyAs = MARKDOWN_DEFAULTS.copyAs,
     copyable = MARKDOWN_DEFAULTS.copyable,
+    copyKey = MARKDOWN_DEFAULTS.copyKey,
     imageLabel = MARKDOWN_DEFAULTS.imageLabel,
     alertTitle = MARKDOWN_DEFAULTS.alertTitle,
-  } = props;
-  const parsed = stream.current.update(source, streaming);
-  const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...props.markers };
-  const classes: MarkdownClasses = { ...MARKDOWN_CLASSES, ...props.classes };
-  // One stable callback reaches the latest handler, so a new inline handler keeps the cache.
-  const latest = useRef(props.onOpenLink);
-  latest.current = props.onOpenLink;
-  const stable = useRef((uri: string): void => latest.current?.(uri));
-  const press = props.onOpenLink === undefined ? undefined : stable.current;
-  const elements = cache.current.render(parsed.blocks, {
+    onOpenLink,
+    onCopy,
+    onBlockCount,
+    range,
+  } = merged;
+  const parsed = stream.update(source, streaming);
+  const blockCount = parsed.blocks.length;
+  useEffect(() => {
+    onBlockCount?.(blockCount);
+  }, [onBlockCount, blockCount]);
+  const markers: MarkdownMarkers = { ...MARKDOWN_DEFAULTS.markers, ...merged.markers };
+  const classes: MarkdownClasses = { ...MARKDOWN_CLASSES, ...merged.classes };
+  const shown = range === undefined ? 0 : Math.max(0, range.first);
+  const drawn =
+    range === undefined
+      ? parsed.blocks
+      : parsed.blocks.slice(shown, shown + Math.max(0, range.count));
+  const elements = cache.render(drawn, shown, {
     classes,
     markers,
     imageLabel,
     alertTitle,
-    codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...props.codeBlock },
-    openLink: press,
+    codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
   });
-  const copy = (): string => (copyAs === "source" ? source : renderedText(parsed.blocks, markers));
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const copyKey = event.key.toLowerCase() === "c" && event.modifiers.includes("ctrl");
-    if (!copyKey) {
-      event.continuePropagation();
-      return;
-    }
-    const text = copy();
+  const onKeyDown = (event: DirectKeyEvent): void => {
+    if (!pressed(event, copyKey)) return;
+    const text = copyAs === "source" ? source : renderedText(parsed.blocks, markers);
     void clipboard?.write(text);
-    props.onCopy?.(text);
+    onCopy?.(text);
   };
   return createElement(
     "div",
     {
-      ...(props.id === undefined ? {} : { id: props.id }),
-      ref: props.ref,
-      className: props.className === undefined ? classes.root : `${classes.root} ${props.className}`,
+      ...(merged.id === undefined ? {} : { id: merged.id }),
+      ref,
+      className:
+        merged.className === undefined ? classes.root : `${classes.root} ${merged.className}`,
       "data-markdown": "document",
       "data-copy-as": copyAs,
       ...(copyable ? { tabIndex: 0, onKeyDown } : {}),
     },
-    ...elements,
+    createElement(OpenLinkContext.Provider, { value: onOpenLink }, ...elements),
   );
 }

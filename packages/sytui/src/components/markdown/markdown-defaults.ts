@@ -70,6 +70,8 @@ export interface MarkdownDefaults {
   readonly copyAs: "rendered" | "source";
   /** The document takes focus and answers the copy key. */
   readonly copyable: boolean;
+  /** The key that copies a focused document: a key name with optional `ctrl+`, `shift+` and `alt+` prefixes. */
+  readonly copyKey: string;
   /** Parts of a link are pressable. */
   readonly linksPressable: boolean;
   readonly markers: MarkdownMarkers;
@@ -125,6 +127,7 @@ export const MARKDOWN_DEFAULTS: MarkdownDefaults = Object.freeze({
   streaming: false,
   copyAs: "rendered",
   copyable: true,
+  copyKey: "y",
   linksPressable: true,
   markers: Object.freeze({
     bullets: Object.freeze(["\u2022", "\u25e6", "\u25aa"]),

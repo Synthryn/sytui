@@ -1,0 +1,178 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Markdown } from "../../src/components/markdown/index.ts";
+import doc from "../../../../showcase/src/docs/markdown/markdown.doc.tsx";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const SIZE = { painted: true, columns: 60, rows: 30 } as const;
+
+const ANSWER = [
+  "# Release notes",
+  "",
+  "Draws **bold** and `chip` with a [link](https://example.com/x).",
+  "",
+  "- first",
+  "- second",
+  "",
+  "1. one",
+  "2. two",
+  "",
+  "| Name | Kind |",
+  "| :--- | ---: |",
+  "| Markdown | component |",
+  "",
+  "> quoted words",
+  "",
+  "```ts",
+  "const answer: number = 42;",
+  "```",
+  "",
+  "---",
+].join("\n");
+
+describe("Markdown", () => {
+  afterEach(unmountAll);
+
+  it(
+    "matches its doc module",
+    async () => {
+      await checkDoc(
+        doc,
+        new URL("../../../../showcase/src/docs/markdown/markdown.doc.tsx", import.meta.url)
+          .pathname,
+      );
+    },
+    DOC_TIMEOUT,
+  );
+
+  it("draws every construct of the answer as text in document order", async () => {
+    const view = await mount(h(Markdown, { source: ANSWER }), SIZE);
+    const frame = view.frame();
+    const order = [
+      "Release notes",
+      "bold",
+      "link",
+      "first",
+      "second",
+      "one",
+      "two",
+      "Name",
+      "Markdown",
+      "quoted words",
+      "const answer",
+    ];
+    const positions = order.map((word) => frame.indexOf(word));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  });
+
+  it("gives the accessibility tree the roles of the document", async () => {
+    const view = await mount(h(Markdown, { source: ANSWER }), SIZE);
+    const roles = view.accessibility().nodes.map((node) => node.role);
+    for (const role of ["heading", "list", "listitem", "row", "columnheader", "cell", "link"]) {
+      expect(roles, role).toContain(role);
+    }
+    view.getByRole("heading", { name: "Release notes" });
+    view.getByRole("link", { name: "link" });
+  });
+
+  it("places list markers before their text and numbers an ordered list", async () => {
+    const view = await mount(h(Markdown, { source: "- first\n- second\n\n1. one\n2. two" }), SIZE);
+    const rows = view.frame().split("\n");
+    expect(rows.find((row) => row.includes("first"))).toMatch(/^\s*\u2022 first/u);
+    expect(rows.find((row) => row.includes("two"))).toMatch(/^\s*2\. two/u);
+  });
+
+  it("lays a table out in columns with the header above the body", async () => {
+    const view = await mount(
+      h(Markdown, { source: "| Name | Kind |\n| --- | --- |\n| Ada | Dev |" }),
+      SIZE,
+    );
+    const rows = view.frame().split("\n");
+    const header = rows.findIndex((row) => row.includes("Name") && row.includes("Kind"));
+    const body = rows.findIndex((row) => row.includes("Ada") && row.includes("Dev"));
+    expect(header).toBeGreaterThanOrEqual(0);
+    expect(body).toBeGreaterThan(header);
+    expect(rows[header]?.indexOf("Kind")).toBe(rows[body]?.indexOf("Dev"));
+  });
+
+  it("calls onOpenLink with the address of a pressed link", async () => {
+    const opened: string[] = [];
+    const view = await mount(
+      h(Markdown, {
+        source: "[docs](https://example.com/x)",
+        onOpenLink: (uri: string) => opened.push(uri),
+      }),
+      SIZE,
+    );
+    await view.user.press(view.getByRole("link", { name: "docs" }));
+    expect(opened).toEqual(["https://example.com/x"]);
+  });
+
+  it("draws a link whose scheme the terminal refuses as plain text, not a link", async () => {
+    const view = await mount(h(Markdown, { source: "[bad](javascript:alert(1))" }), SIZE);
+    expect(view.frame()).toContain("bad");
+    expect(view.queryByRole("link", { name: "bad" })).toBeNull();
+  });
+
+  it("colours a chip with the muted surface and a link with the ring colour", async () => {
+    const view = await mount(
+      h(Markdown, { source: "a `chip` and [link](https://example.com)" }),
+      SIZE,
+    );
+    expect(view.cell("chip").background).not.toEqual(view.cell("a ").background);
+    expect(view.cell("link").underline).toBe(true);
+  });
+
+  it("repaints from the class map: a replaced heading class changes the drawn heading", async () => {
+    const view = await mount(h(Markdown, { source: "# Title" }), SIZE);
+    const before = view.cell("Title").foreground;
+    await view.rerender(
+      h(Markdown, { source: "# Title", classes: { heading1: "text-destructive font-bold" } }),
+    );
+    expect(view.cell("Title").foreground).not.toEqual(before);
+  });
+
+  it("copies the rendered text with the copy key and the source with copyAs source", async () => {
+    const source = "# Title\n\nSome **bold** text";
+    const copied: string[] = [];
+    const view = await mount(
+      h(Markdown, { source, onCopy: (text: string) => copied.push(text) }),
+      SIZE,
+    );
+    await view.user.keyboard("{Tab}y");
+    await view.rerender(
+      h(Markdown, { source, copyAs: "source", onCopy: (text: string) => copied.push(text) }),
+    );
+    await view.user.keyboard("y");
+    expect(copied).toEqual(["Title\n\nSome bold text", source]);
+  });
+
+  it("is not focusable and ignores the copy key when copyable is off", async () => {
+    const copied: string[] = [];
+    const view = await mount(
+      h(Markdown, { source: "text", copyable: false, onCopy: (text: string) => copied.push(text) }),
+      SIZE,
+    );
+    await view.user.keyboard("{Tab}y");
+    expect(copied).toEqual([]);
+  });
+
+  it("grows by streaming: appended text appears and earlier blocks stay drawn", async () => {
+    const view = await mount(
+      h(Markdown, { source: "# Title\n\nfirst paragraph", streaming: true }),
+      SIZE,
+    );
+    await view.rerender(
+      h(Markdown, { source: "# Title\n\nfirst paragraph\n\nsecond **bo", streaming: true }),
+    );
+    expect(view.frame()).toContain("first paragraph");
+    expect(view.frame()).toContain("second **bo");
+    await view.rerender(
+      h(Markdown, { source: "# Title\n\nfirst paragraph\n\nsecond **bold**", streaming: true }),
+    );
+    expect(view.frame()).toContain("second bold");
+    expect(view.frame()).not.toContain("**");
+  });
+});

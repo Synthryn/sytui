@@ -1,0 +1,172 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { CodeBlock, CODE_BLOCK_CLASSES } from "../../src/components/code-block/index.ts";
+import doc from "../../../../showcase/src/docs/code-block/code-block.doc.tsx";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const SIZE = { painted: true, columns: 60, rows: 14 } as const;
+
+/** The rows of the frame without the one cell of padding the block's root class gives. */
+const rowsOf = (view: { frame: () => string }): string[] =>
+  view
+    .frame()
+    .split("\n")
+    .map((row) => row.slice(1));
+const SNIPPET = "// note\nconst x: number = 42;\nfunction f(a: string) { return `t`; }";
+
+describe("CodeBlock", () => {
+  afterEach(unmountAll);
+
+  it(
+    "matches its doc module",
+    async () => {
+      await checkDoc(
+        doc,
+        new URL("../../../../showcase/src/docs/code-block/code-block.doc.tsx", import.meta.url)
+          .pathname,
+      );
+    },
+    DOC_TIMEOUT,
+  );
+
+  it("draws the code one row per line with its indentation kept", async () => {
+    const view = await mount(h(CodeBlock, { language: "ts", code: "if (a) {\n  b();\n}\n" }), SIZE);
+    expect(rowsOf(view).map((row) => row.trimEnd())).toEqual(["if (a) {", "  b();", "}"]);
+  });
+
+  it("colours keywords, strings, numbers and comments by the theme tokens of their classes", async () => {
+    const view = await mount(h(CodeBlock, { language: "ts", code: SNIPPET }), SIZE);
+    const keyword = view.cell("const");
+    const number = view.cell("42");
+    const comment = view.cell("// note");
+    expect(keyword.bold).toBe(true);
+    expect(comment.italic).toBe(true);
+    expect(new Set([keyword.foreground, number.foreground, comment.foreground]).size).toBe(3);
+  });
+
+  it("repaints a token class from the class table and nothing else", async () => {
+    const plain = await mount(h(CodeBlock, { language: "ts", code: SNIPPET }), SIZE);
+    const before = { keyword: plain.cell("const").foreground, number: plain.cell("42").foreground };
+    await plain.rerender(
+      h(CodeBlock, {
+        language: "ts",
+        code: SNIPPET,
+        classes: { tokens: { keyword: "text-destructive" } },
+      }),
+    );
+    expect(plain.cell("const").foreground).not.toEqual(before.keyword);
+    expect(plain.cell("const").bold).toBe(false);
+    expect(plain.cell("42").foreground).toEqual(before.number);
+  });
+
+  it("draws a plain block for an unknown language", async () => {
+    const view = await mount(
+      h(CodeBlock, { language: "no-such-language", code: "const x = 1;" }),
+      SIZE,
+    );
+    expect(view.cell("const").foreground).toEqual(view.cell("1").foreground);
+    expect(view.cell("const").bold).toBe(false);
+  });
+
+  it("draws a right-aligned line-number gutter that starts where firstLineNumber says", async () => {
+    const code = Array.from({ length: 12 }, (_, i) => `l${String(i)}`).join("\n");
+    const view = await mount(h(CodeBlock, { code, lineNumbers: true, firstLineNumber: 5 }), SIZE);
+    const rows = rowsOf(view);
+    expect(rows[0]).toBe(" 5 l0");
+    expect(rows[11]).toBe("16 l11");
+  });
+
+  it("marks the lines highlightLines names", async () => {
+    const view = await mount(
+      h(CodeBlock, { code: "a\nb\nc\nd", highlightLines: [2, [4, 4]] }),
+      SIZE,
+    );
+    const tinted = (label: string) => view.cell(label).background;
+    expect(tinted("b")).not.toEqual(tinted("a"));
+    expect(tinted("d")).toEqual(tinted("b"));
+    expect(tinted("c")).toEqual(tinted("a"));
+  });
+
+  it("clips a long line unless wrap folds it between tokens", async () => {
+    const code = "const alpha = beta + gamma + delta + epsilon + zeta + eta;";
+    const clipped = await mount(h(CodeBlock, { code, language: "ts" }), { ...SIZE, columns: 30 });
+    expect(clipped.frame().split("\n")).toHaveLength(1);
+    const folded = await mount(h(CodeBlock, { code, language: "ts", wrap: true }), {
+      ...SIZE,
+      columns: 30,
+    });
+    const rows = rowsOf(folded).map((row) => row.trim());
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.join(" ").replaceAll(/\s+/gu, " ")).toBe(code);
+  });
+
+  it("names the language above the lines when showLanguage is set", async () => {
+    const view = await mount(h(CodeBlock, { code: "x", language: "py", showLanguage: true }), SIZE);
+    expect(rowsOf(view)[0]).toBe("Python");
+  });
+
+  it("caps the lines it draws and says how many are hidden", async () => {
+    const code = Array.from({ length: 30 }, (_, i) => `row${String(i)}`).join("\n");
+    const view = await mount(h(CodeBlock, { code, maxLines: 10 }), SIZE);
+    const rows = rowsOf(view);
+    expect(rows).toHaveLength(11);
+    expect(rows[10]).toBe("... 20 more lines");
+    const custom = await mount(
+      h(CodeBlock, { code, maxLines: 10, moreLabel: (hidden: number) => `+${String(hidden)}` }),
+      SIZE,
+    );
+    expect(rowsOf(custom)[10]).toBe("+20");
+  });
+
+  it("draws only the range it is given and numbers it from its own position", async () => {
+    const code = Array.from({ length: 5000 }, (_, i) => `line ${String(i + 1)}`).join("\n");
+    const view = await mount(
+      h(CodeBlock, { code, lineNumbers: true, range: { first: 2998, count: 3 } }),
+      SIZE,
+    );
+    expect(rowsOf(view)).toEqual(["2999 line 2999", "3000 line 3000", "3001 line 3001"]);
+  });
+
+  it("highlights a window far into a large input after the budgeted parses converge", async () => {
+    const code = Array.from({ length: 1200 }, (_, i) => `const v${String(i)} = ${String(i)};`).join(
+      "\n",
+    );
+    const view = await mount(
+      h(CodeBlock, { language: "ts", code, range: { first: 1000, count: 4 }, parseBudget: 300 }),
+      SIZE,
+    );
+    // The first render could not reach line 1000 on a 300 line budget, so it showed plain text; the
+    // timers the block sets continue the parse until the window is coloured.
+    const deadline = Date.now() + 15_000;
+    while (!view.cell("const").bold && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(view.cell("const").bold).toBe(true);
+    expect(rowsOf(view)[0]).toBe("const v1000 = 1000;");
+  }, 30_000);
+
+  it("takes every default from CODE_BLOCK_CLASSES, so a theme can re-skin the block as a whole", () => {
+    expect(Object.keys(CODE_BLOCK_CLASSES.tokens)).toEqual([
+      "plain",
+      "comment",
+      "string",
+      "escape",
+      "number",
+      "constant",
+      "keyword",
+      "operator",
+      "punctuation",
+      "function",
+      "type",
+      "variable",
+      "property",
+      "tag",
+      "attribute",
+      "inserted",
+      "deleted",
+      "heading",
+      "invalid",
+    ]);
+  });
+});

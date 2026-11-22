@@ -20,7 +20,7 @@ render props. Compound components compose from their parts, as in React Aria.
 
 | Group         | Components                                                                                                                                                 |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typography    | `Heading`, `Keyboard`, `Text`                                                                                                                              |
+| Typography    | `CodeBlock`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                     |
 | Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                       |
 | Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                |
 | Number        | `NumberField`, `Slider`                                                                                                                                    |

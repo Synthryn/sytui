@@ -188,3 +188,74 @@ fn to_u32(value: usize, what: &str) -> BindingResult<u32> {
     u32::try_from(value)
         .map_err(|_overflow| BindingError::internal(format!("{what} exceeds uint32")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::BindingErrorKind;
+
+    fn request(
+        language: &str,
+        code: &str,
+        first_line: u32,
+        line_limit: u32,
+    ) -> NativeHighlightRequest {
+        NativeHighlightRequest {
+            language: language.to_owned(),
+            code: code.to_owned(),
+            first_line,
+            line_limit,
+            parse_budget: 1000,
+        }
+    }
+
+    #[test]
+    fn a_text_node_carries_only_its_kind_and_text() {
+        let blocks = native_markdown_parse(NativeMarkdownRequest { source: "hi **b**".to_owned() })
+            .expect("parse");
+        let [paragraph] = blocks.as_slice() else { panic!("one block expected") };
+        assert_eq!(paragraph.kind, "paragraph");
+        assert_eq!((paragraph.start, paragraph.end), (Some(0), Some(8)));
+        let children = paragraph.children.as_deref().expect("children");
+        assert_eq!(children[0].kind, "text");
+        assert_eq!(children[0].text.as_deref(), Some("hi "));
+        assert_eq!(children[0].info, None);
+        assert_eq!(children[0].level, None);
+        assert_eq!(children[0].flag, None);
+        assert_eq!((children[0].start, children[0].end), (None, None));
+        assert!(children[0].children.is_none());
+    }
+
+    #[test]
+    fn a_source_over_the_limit_is_refused_before_parsing() {
+        let source = "a".repeat(MARKDOWN_MAX_BYTES + 1);
+        let error = native_markdown_parse(NativeMarkdownRequest { source }).expect_err("limit");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn a_highlight_window_maps_classes_to_their_names() {
+        let output =
+            native_highlight_code(request("rust", "fn a() {}\nlet b = 1;", 0, 2)).expect("ok");
+        assert_eq!(output.language, "Rust");
+        assert_eq!(output.total_lines, 2);
+        assert!(output.complete);
+        assert_eq!(output.lines[0].tokens[0].text, "fn");
+        assert_eq!(output.lines[0].tokens[0].class, "keyword");
+    }
+
+    #[test]
+    fn highlight_windows_and_code_outside_the_contract_are_refused() {
+        for bad in
+            [request("rust", "x", 0, 0), request("rust", "x", 0, HIGHLIGHT_MAX_WINDOW_LINES + 1)]
+        {
+            let error = native_highlight_code(bad).expect_err("window");
+            assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        }
+        let big = request("rust", &"a".repeat(HIGHLIGHT_MAX_BYTES + 1), 0, 1);
+        assert_eq!(
+            native_highlight_code(big).expect_err("size").kind(),
+            BindingErrorKind::InvalidInput
+        );
+    }
+}

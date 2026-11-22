@@ -37,8 +37,10 @@ import formDoc from "./form/form.doc.tsx";
 import gridListItemDoc from "./grid-list/grid-list-item.doc.tsx";
 import gridListDoc from "./grid-list/grid-list.doc.tsx";
 import groupDoc from "./group/group.doc.tsx";
+import codeBlockDoc from "./code-block/code-block.doc.tsx";
 import headingDoc from "./heading/heading.doc.tsx";
 import keyboardDoc from "./keyboard/keyboard.doc.tsx";
+import markdownDoc from "./markdown/markdown.doc.tsx";
 import labelDoc from "./label/label.doc.tsx";
 import linkDoc from "./link/link.doc.tsx";
 import listBoxItemDoc from "./list-box/list-box-item.doc.tsx";
@@ -133,8 +135,10 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   formDoc,
   withParts(gridListDoc, gridListItemDoc),
   groupDoc,
+  codeBlockDoc,
   headingDoc,
   keyboardDoc,
+  markdownDoc,
   labelDoc,
   linkDoc,
   withParts(listBoxDoc, listBoxItemDoc, listBoxSectionDoc, dropIndicatorDoc),

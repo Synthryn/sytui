@@ -1,5 +1,6 @@
 export {
   CodeBlock,
+  CodeBlockContext,
   type CodeBlockLineSelector,
   type CodeBlockProps,
   type CodeBlockRange,

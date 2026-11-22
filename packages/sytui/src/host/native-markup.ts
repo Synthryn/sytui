@@ -20,7 +20,7 @@ import { isRecord } from "../runtime/guards.ts";
 const MAX_U32 = 0xffff_ffff;
 const MAX_DEPTH = 256;
 
-const NODE_KINDS: ReadonlySet<string> = new Set<MarkdownNodeKind>([
+const NODE_KINDS: ReadonlySet<unknown> = new Set<MarkdownNodeKind>([
   "text",
   "inlineCode",
   "emphasis",
@@ -41,7 +41,15 @@ const NODE_KINDS: ReadonlySet<string> = new Set<MarkdownNodeKind>([
   "tableRow",
   "tableCell",
 ]);
-const TOKEN_CLASSES: ReadonlySet<string> = new Set<HighlightClass>(HIGHLIGHT_CLASSES);
+const TOKEN_CLASSES: ReadonlySet<unknown> = new Set<HighlightClass>(HIGHLIGHT_CLASSES);
+
+function isNodeKind(value: unknown): value is MarkdownNodeKind {
+  return NODE_KINDS.has(value);
+}
+
+function isHighlightClass(value: unknown): value is HighlightClass {
+  return TOKEN_CLASSES.has(value);
+}
 
 type NativeCall = (...args: readonly unknown[]) => unknown;
 
@@ -116,10 +124,17 @@ function checkedNode(
 ): MarkdownNode {
   if (depth > MAX_DEPTH) throw invalid("the artifact returned a markdown tree that is too deep");
   if (!isRecord(raw)) throw invalid("the artifact returned an invalid markdown node");
-  const { kind, text, info, level, flag, start, end, children } = raw;
+  // The artifact omits a field left at its default; a present one must have its type.
+  const { kind } = raw;
+  const text = raw.text ?? "";
+  const info = raw.info ?? "";
+  const level = raw.level ?? 0;
+  const flag = raw.flag ?? false;
+  const start = raw.start ?? 0;
+  const end = raw.end ?? 0;
+  const children = raw.children ?? [];
   if (
-    typeof kind !== "string" ||
-    !NODE_KINDS.has(kind) ||
+    !isNodeKind(kind) ||
     typeof text !== "string" ||
     typeof info !== "string" ||
     !isU32(level) ||
@@ -133,7 +148,7 @@ function checkedNode(
   const nested = (children as readonly unknown[]).map((child) =>
     checkedNode(child, depth + 1, invalid),
   );
-  return { kind: kind as MarkdownNodeKind, text, info, level, flag, start, end, children: nested };
+  return { kind, text, info, level, flag, start, end, children: nested };
 }
 
 function checkedHighlight(
@@ -159,14 +174,10 @@ function checkedHighlight(
       throw invalid("the artifact returned an invalid highlight line");
     }
     return (line.tokens as readonly unknown[]).map((token): HighlightToken => {
-      if (
-        !isRecord(token) ||
-        typeof token.text !== "string" ||
-        !TOKEN_CLASSES.has(String(token.class))
-      ) {
+      if (!isRecord(token) || typeof token.text !== "string" || !isHighlightClass(token.class)) {
         throw invalid("the artifact returned an invalid highlight token");
       }
-      return { text: token.text, class: token.class as HighlightClass };
+      return { text: token.text, class: token.class };
     });
   });
   return { language, totalLines, complete, lines };

@@ -1,4 +1,4 @@
-export { Markdown, type MarkdownProps } from "./markdown.ts";
+export { Markdown, MarkdownContext, type MarkdownProps, type MarkdownRange } from "./markdown.ts";
 export {
   MARKDOWN_CLASSES,
   MARKDOWN_DEFAULTS,

@@ -1,6 +1,7 @@
 import { createElement, useEffect, useReducer, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
-import { useRenderContext } from "../../react/index.ts";
+import { useRenderContext, type DirectHandle } from "../../react/index.ts";
+import { startTimer } from "../../runtime/timers.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
   MarkupUnavailableError,
@@ -55,15 +56,25 @@ export interface CodeBlockProps {
   moreLabel?: CodeBlockDefaults["moreLabel"];
   /** Added to the root's classes. */
   className?: string;
+  slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
 
+/** Slot context of `CodeBlock`: a parent supplies the props of the blocks below it. */
+export const CodeBlockContext = createSlotContext<CodeBlockProps, DirectHandle>();
+
 function mergedClasses(overrides: CodeBlockProps["classes"]): CodeBlockClasses {
   if (overrides === undefined) return CODE_BLOCK_CLASSES;
-  return { ...CODE_BLOCK_CLASSES, ...overrides, tokens: { ...CODE_BLOCK_CLASSES.tokens, ...overrides.tokens } };
+  return {
+    ...CODE_BLOCK_CLASSES,
+    ...overrides,
+    tokens: { ...CODE_BLOCK_CLASSES.tokens, ...overrides.tokens },
+  };
 }
 
-function marked(selectors: readonly CodeBlockLineSelector[] | undefined): (line: number) => boolean {
+function marked(
+  selectors: readonly CodeBlockLineSelector[] | undefined,
+): (line: number) => boolean {
   if (selectors === undefined || selectors.length === 0) return () => false;
   return (line) =>
     selectors.some((selector) =>
@@ -81,11 +92,16 @@ function codeLine(
   const runs = tokens.length === 0 ? [{ text: " ", class: "plain" as const }] : tokens;
   return createElement(
     "div",
-    { key, className: clipped ? `${classes.code} ${classes.codeClipped}` : classes.code },
+    { key, className: `${classes.code} ${clipped ? classes.codeClipped : classes.codeWrapped}` },
     ...runs.map((token, index) =>
       createElement(
         "span",
-        { key: index, className: classes.tokens[token.class], selectable: true, "data-token": token.class },
+        {
+          key: index,
+          className: classes.tokens[token.class],
+          selectable: true,
+          "data-token": token.class,
+        },
         token.text,
       ),
     ),
@@ -99,6 +115,7 @@ function codeLine(
  * not selectable: a copy holds the code only.
  */
 export function CodeBlock(props: CodeBlockProps): ReactElement {
+  const [merged, ref] = useContextProps(props, CodeBlockContext);
   const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
   const [, again] = useReducer((tick: number) => tick + 1, 0);
@@ -112,10 +129,10 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     maxLines = CODE_BLOCK_DEFAULTS.maxLines,
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
     moreLabel = CODE_BLOCK_DEFAULTS.moreLabel,
-  } = props;
-  const classes = mergedClasses(props.classes);
-  const first = props.range?.first ?? 0;
-  const limit = Math.min(props.range?.count ?? maxLines, HIGHLIGHT_MAX_WINDOW_LINES);
+  } = merged;
+  const classes = mergedClasses(merged.classes);
+  const first = merged.range?.first ?? 0;
+  const limit = Math.min(merged.range?.count ?? maxLines, HIGHLIGHT_MAX_WINDOW_LINES);
   const result: HighlightResult = markup.highlight({
     language,
     code,
@@ -127,10 +144,10 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   // where the last stopped, so a timer asks again until the window is highlighted.
   useEffect(() => {
     if (result.complete) return undefined;
-    const timer = setTimeout(again, 0);
-    return () => clearTimeout(timer);
-  });
-  const isMarked = marked(props.highlightLines);
+    const timer = startTimer(again, 0);
+    return () => timer.cancel();
+  }, [result]);
+  const isMarked = marked(merged.highlightLines);
   const lastNumber = firstLineNumber + first + result.lines.length - 1;
   const width = String(Math.max(lastNumber, 1)).length;
   const lines = result.lines.map((tokens, index) => {
@@ -156,13 +173,15 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       body,
     );
   });
-  const hidden = props.range === undefined ? Math.max(0, result.totalLines - first - result.lines.length) : 0;
-  const rootClass = props.className === undefined ? classes.root : `${classes.root} ${props.className}`;
+  const hidden =
+    merged.range === undefined ? Math.max(0, result.totalLines - first - result.lines.length) : 0;
+  const rootClass =
+    merged.className === undefined ? classes.root : `${classes.root} ${merged.className}`;
   return createElement(
     "div",
     {
-      ...(props.id === undefined ? {} : { id: props.id }),
-      ref: props.ref,
+      ...(merged.id === undefined ? {} : { id: merged.id }),
+      ref,
       className: rootClass,
       "data-code-block": result.language === "" ? "plain" : result.language,
     },
