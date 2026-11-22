@@ -18,20 +18,20 @@ part with `className` (Tailwind utilities), with state exposed as `data-*`
 attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
 render props. Compound components compose from their parts, as in React Aria.
 
-| Group         | Components                                                                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typography    | `CodeBlock`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                                    |
-| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                                      |
-| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                               |
-| Number        | `NumberField`, `Slider`                                                                                                                                                   |
-| Forms         | `Form`, `Label`, `FieldError`                                                                                                                                             |
-| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`                          |
-| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                                         |
-| Layout        | `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `VirtualFeed`, `Separator` |
-| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                                            |
-| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                                    |
-| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                               |
-| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                                             |
+| Group         | Components                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typography    | `CodeBlock`, `DiffView`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                                          |
+| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                                                        |
+| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                                                 |
+| Number        | `NumberField`, `Slider`                                                                                                                                                                     |
+| Forms         | `Form`, `Label`, `FieldError`                                                                                                                                                               |
+| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`                                            |
+| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                                                           |
+| Layout        | `CommandPalette`, `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `VirtualFeed`, `Separator` |
+| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                                                              |
+| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                                                      |
+| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                                                 |
+| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                                                               |
 
 HTML tags (`div`, `span`, `p`, ...) are the intrinsics for everything the
 components do not cover. A disabled, pending or invalid control keeps its
@@ -227,6 +227,49 @@ await run(
 
 `Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
 queue from any handler and the region announces and dismisses each notice.
+
+## Diffs and the command palette
+
+`DiffView` draws a unified patch, or the diff of two texts that the native engine computes, with
+line numbers, syntax highlighting and long unchanged runs folded into a button that expands
+them. A copy holds the code without gutters or markers. See [Markdown, code and diffs](markdown.md).
+
+```tsx
+import { DiffView } from "sytui";
+
+export const Change = ({ before, after }: { before: string; after: string }) => (
+  <DiffView oldText={before} newText={after} fileName="app.ts" mode="split" />
+);
+```
+
+`CommandPalette` is a modal search built from `ModalOverlay`, `Autocomplete` and `ListBox`.
+Static items are fuzzy-ranked and grouped by their source's title; a source that is a function
+of the query is asked on each keystroke and may return a promise. Escape closes it and focus
+returns to what opened it.
+
+```tsx
+import { CommandPalette } from "sytui";
+
+export const Palette = ({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) => (
+  <CommandPalette
+    isOpen={open}
+    onOpenChange={setOpen}
+    onAction={(item) => console.log("run", item.id)}
+    sources={[
+      {
+        id: "commands",
+        title: "Commands",
+        items: [{ id: "new", label: "New session", shortcut: "Ctrl+N" }],
+      },
+      {
+        id: "files",
+        title: "Files",
+        items: async (query) => (query === "" ? [] : [{ id: query, label: `${query}.ts` }]),
+      },
+    ]}
+  />
+);
+```
 
 ## Images, charts and the cell fallback
 

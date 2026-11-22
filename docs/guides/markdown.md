@@ -1,9 +1,9 @@
-# Markdown and code
+# Markdown, code and diffs
 
 `Markdown` draws CommonMark and GFM as SyTUI elements. `CodeBlock` draws source code with
-syntax highlighting. Both ask the native engine for the heavy part, the Markdown parser and the
+syntax highlighting, and `DiffView` draws diffs. All ask the native engine for the heavy part, the Markdown parser and the
 language grammars, and map the result to HTML-vocabulary elements styled with Tailwind classes.
-Every class, marker, label and default is configuration, so an app re-skins both without
+Every class, marker, label and default is configuration, so an app re-skins them without
 touching a component.
 
 ```tsx
@@ -88,6 +88,35 @@ window far into a huge input shows plain text for the render that cannot reach i
 lines per second, so reaching line 50,000 takes a few seconds of budgeted renders, not one
 frame.
 
+## DiffView
+
+```tsx
+<DiffView patch={gitDiff} mode="split" />
+<DiffView oldText={before} newText={after} fileName="app.ts" />
+```
+
+`DiffView` draws a unified diff as one element per row: an optional file row, an `@@` hunk row,
+and each line with its old and new numbers, a `+`, `-` or space marker and the code, highlighted
+by the same engine highlighter as `CodeBlock` (the language comes from `language`, else from the
+file extension). Added and removed rows are tinted through `classes`, which use theme tokens
+only.
+
+A `patch` is read as `git diff` or `diff -u` output: several files, several hunks, and a bare
+hunk all work. With `oldText` and `newText` the native engine runs a Myers line diff and the
+whole file is shown. The search is bounded at 1,024 edited lines; a pair that differs more shows
+the changed middle as one removed block and one added block, which is a correct but not minimal
+diff.
+
+Unchanged runs longer than `context` lines (3) on either side of a change fold into a button that
+reads `... N unchanged lines`; Enter, Space or a click expands it. `context={Infinity}` folds
+nothing. `mode="split"` pairs each run of removals with the additions after it, old on the left
+and new on the right, and falls back to unified when the view is narrower than `splitMinWidth`
+(80 columns), so neither side gets an unreadable width.
+
+Gutters and markers are not selectable, so a selection copies the code only. In split mode a
+selection that crosses both sides copies both. `range={{ first, count }}` draws a window of rows
+and highlights only the lines in it; `maxRows` caps the rows drawn without one.
+
 ## Customization map
 
 | Choice                       | Where                                                             |
@@ -102,3 +131,7 @@ frame.
 | Gutter, wrap, language label | `lineNumbers`, `wrap`, `showLanguage`                             |
 | Line cap, parse budget       | `maxLines`, `parseBudget`                                         |
 | Defaults for every document  | `MarkdownContext`, `CodeBlockContext`                             |
+| Diff classes and defaults    | `DiffView` `classes`, `DIFF_VIEW_CLASSES`, `DIFF_VIEW_DEFAULTS`   |
+| Diff layout and folding      | `mode`, `splitMinWidth`, `context`, `lineNumbers`, `fileHeaders`  |
+| Diff window                  | `range`, `maxRows`, `parseBudget`                                 |
+| Defaults for every diff      | `DiffViewContext`                                                 |

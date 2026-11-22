@@ -1,0 +1,177 @@
+import { useEffect, useMemo, useState } from "react";
+import { fuzzyMatch } from "./fuzzy.ts";
+
+/** One command, file, session or any other result the palette can run. */
+export interface CommandPaletteItem {
+  /** Unique within its source. */
+  readonly id: string;
+  /** The text matched against the query and drawn as the result. */
+  readonly label: string;
+  /** The group title; default: the source's `title`. Items sharing a title share a group. */
+  readonly group?: string;
+  /** Text after the label; not matched against the query. */
+  readonly description?: string;
+  /** The key binding hint drawn as a chip, `Ctrl+K`. */
+  readonly shortcut?: string;
+  /** Who contributed the item, drawn after the label. */
+  readonly owner?: string;
+  /** Extra words the query may match without being drawn. */
+  readonly keywords?: string;
+  readonly isDisabled?: boolean;
+}
+
+/** What an asynchronous source returns for one query. */
+export type CommandPaletteItems = readonly CommandPaletteItem[];
+
+/** A set of results: a list the palette ranks, or a function the palette asks on each query. */
+export interface CommandPaletteSource {
+  /** Unique among the sources; it scopes the item ids. */
+  readonly id: string;
+  /** The title of the group the source's items are drawn under. */
+  readonly title?: string;
+  /**
+   * Items the palette fuzzy-matches and ranks itself; or a function of the query that returns
+   * them, synchronously or as a promise. The items a function returns are drawn in that order
+   * unfiltered: the source does its own matching. A request is cancelled through `signal` when
+   * the query changes or the palette closes.
+   */
+  readonly items:
+    | CommandPaletteItems
+    | ((query: string, signal: AbortSignal) => CommandPaletteItems | Promise<CommandPaletteItems>);
+}
+
+export interface Result {
+  readonly key: string;
+  readonly item: CommandPaletteItem;
+  readonly source: CommandPaletteSource;
+  readonly positions: readonly number[];
+}
+
+export interface Group {
+  readonly title: string;
+  readonly results: Result[];
+}
+
+/** What a source's function last returned for the current query. */
+export type Loaded =
+  | { readonly state: "loading" }
+  | { readonly state: "ready"; readonly items: CommandPaletteItems }
+  | { readonly state: "failed" };
+
+const keyOf = (source: CommandPaletteSource, item: CommandPaletteItem): string =>
+  `${String(source.id.length)}:${source.id}:${item.id}`;
+
+/** Static items matching `query`, best first; every item in its own order for an empty query. */
+function rankStatic(
+  source: CommandPaletteSource,
+  items: CommandPaletteItems,
+  query: string,
+): Result[] {
+  const ranked: { result: Result; score: number }[] = [];
+  for (const item of items) {
+    const label = fuzzyMatch(query, item.label);
+    const extra =
+      label === null ? fuzzyMatch(query, `${item.keywords ?? ""} ${item.owner ?? ""}`) : null;
+    const hit = label ?? extra;
+    if (hit === null) continue;
+    ranked.push({
+      result: {
+        key: keyOf(source, item),
+        item,
+        source,
+        positions: label === null ? [] : label.positions,
+      },
+      // A match only in the hidden words ranks below any match in the label.
+      score: label === null ? hit.score - 1000 : hit.score,
+    });
+  }
+  // `Array.prototype.sort` is stable, so equal scores keep the source's order.
+  if (query !== "") ranked.sort((a, b) => b.score - a.score);
+  return ranked.map((entry) => entry.result);
+}
+
+type Settle = (id: string, value: Loaded) => void;
+
+/** Asks one function source about `query`: a list settles at once, a promise after it resolves. */
+function ask(
+  id: string,
+  fetch: (query: string, signal: AbortSignal) => CommandPaletteItems | Promise<CommandPaletteItems>,
+  query: string,
+  signal: AbortSignal,
+  settle: Settle,
+): void {
+  let answer: CommandPaletteItems | Promise<CommandPaletteItems>;
+  try {
+    answer = fetch(query, signal);
+  } catch {
+    settle(id, { state: "failed" });
+    return;
+  }
+  if (!(answer instanceof Promise)) {
+    settle(id, { state: "ready", items: answer });
+    return;
+  }
+  settle(id, { state: "loading" });
+  void answer
+    .then((items) => settle(id, { state: "ready", items }))
+    .catch(() => settle(id, { state: "failed" }));
+}
+
+/**
+ * What each function source answered for the current query. Each is asked again on every query;
+ * `signal` drops a stale answer.
+ */
+export function useLoaded(
+  sources: readonly CommandPaletteSource[],
+  query: string,
+): ReadonlyMap<string, Loaded> {
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, Loaded>>(new Map());
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const settle: Settle = (id, value) => {
+      if (!signal.aborted) setLoaded((now) => new Map(now).set(id, value));
+    };
+    for (const source of sources) {
+      if (typeof source.items === "function") ask(source.id, source.items, query, signal, settle);
+    }
+    return () => controller.abort();
+  }, [sources, query]);
+  return loaded;
+}
+
+/** The results of every source, grouped by title in source order, at most `maxResults` in all. */
+export function useGroups(
+  sources: readonly CommandPaletteSource[],
+  loaded: ReadonlyMap<string, Loaded>,
+  query: string,
+  maxResults: number,
+): Group[] {
+  return useMemo(() => {
+    const byTitle = new Map<string, Group>();
+    let count = 0;
+    for (const source of sources) {
+      const state = loaded.get(source.id);
+      let found: Result[] = [];
+      if (typeof source.items !== "function") {
+        found = rankStatic(source, source.items, query);
+      } else if (state?.state === "ready") {
+        found = state.items.map((item) => ({
+          key: keyOf(source, item),
+          item,
+          source,
+          positions: [],
+        }));
+      }
+      for (const result of found) {
+        if (count >= maxResults) break;
+        const title = result.item.group ?? source.title ?? "";
+        const group = byTitle.get(title) ?? { title, results: [] };
+        byTitle.set(title, group);
+        group.results.push(result);
+        count += 1;
+      }
+    }
+    return [...byTitle.values()];
+  }, [sources, loaded, query, maxResults]);
+}

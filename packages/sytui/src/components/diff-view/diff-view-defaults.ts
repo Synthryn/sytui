@@ -1,0 +1,98 @@
+import type { HighlightClass } from "../../jsx/index.ts";
+import { CODE_BLOCK_CLASSES } from "../code-block/index.ts";
+
+/** The classes of every element a `DiffView` draws; each is replaceable through `classes`. */
+export interface DiffViewClasses {
+  /** The view: a column of rows. */
+  readonly root: string;
+  /** The file row naming the old and new file. */
+  readonly file: string;
+  /** The `@@` row opening a hunk. */
+  readonly hunk: string;
+  /** One row: gutters, marker and code side by side (unified) or two sides (split). */
+  readonly line: string;
+  /** One side of a split row, added to `line`'s children. */
+  readonly side: string;
+  /** Added to a row or side holding an added line. */
+  readonly lineAdded: string;
+  /** Added to a row or side holding a removed line. */
+  readonly lineRemoved: string;
+  /** Added to a split side with no line opposite a change. */
+  readonly sideEmpty: string;
+  /** A line-number column; never part of a copy. */
+  readonly gutter: string;
+  /** The `+`, `-` or space before the code; never part of a copy. */
+  readonly marker: string;
+  readonly markerAdded: string;
+  readonly markerRemoved: string;
+  /** The code of one line. */
+  readonly code: string;
+  /** The button standing for a folded run of unchanged lines. */
+  readonly collapsed: string;
+  /** The note under a capped view that says how many rows are hidden. */
+  readonly more: string;
+  /** The note of a diff with no changed line. */
+  readonly empty: string;
+  /** Token classes by highlight class; code block tokens by default. */
+  readonly tokens: Readonly<Record<HighlightClass, string>>;
+}
+
+/** Every default of `DiffView`; a prop, when given, replaces the value of the same name. */
+export interface DiffViewDefaults {
+  /** `"split"` shows old and new side by side when there is room, else unified. */
+  readonly mode: "unified" | "split";
+  /** Narrowest view in columns that keeps `"split"`; narrower falls back to unified. */
+  readonly splitMinWidth: number;
+  /** Unchanged lines kept around a change; longer runs fold. `Infinity` folds nothing. */
+  readonly context: number;
+  readonly lineNumbers: boolean;
+  /** Draw a row naming each file of a patch. */
+  readonly fileHeaders: boolean;
+  /** Most rows drawn when no `range` is given. */
+  readonly maxRows: number;
+  /** Most lines the highlighter may parse only to reach the drawn window, per render. */
+  readonly parseBudget: number;
+  /** Text between a gutter and what follows. */
+  readonly gutterGap: string;
+  /** The label of a collapsed run; receives the hidden line count. */
+  readonly collapsedLabel: (hidden: number) => string;
+  /** The note under a capped view; receives the hidden row count. */
+  readonly moreLabel: (hidden: number) => string;
+  /** The note of a diff with no changed line. */
+  readonly emptyLabel: string;
+}
+
+export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
+  root: "flex flex-col bg-card px-1",
+  file: "text-foreground font-bold",
+  hunk: "text-primary",
+  line: "flex flex-row",
+  side: "flex flex-row flex-1 min-w-0",
+  lineAdded: "bg-ring/20",
+  lineRemoved: "bg-destructive/20",
+  sideEmpty: "bg-muted",
+  gutter: "text-muted-foreground text-right",
+  marker: "text-muted-foreground",
+  markerAdded: "text-ring font-bold",
+  markerRemoved: "text-destructive font-bold",
+  code: "font-mono flex-1 flex flex-row flex-nowrap overflow-hidden",
+  collapsed:
+    "text-muted-foreground italic data-[focus-visible]:bg-secondary data-[hovered]:bg-muted",
+  more: "text-muted-foreground italic",
+  empty: "text-muted-foreground italic",
+  tokens: CODE_BLOCK_CLASSES.tokens,
+});
+
+export const DIFF_VIEW_DEFAULTS: DiffViewDefaults = Object.freeze({
+  mode: "unified",
+  splitMinWidth: 80,
+  context: 3,
+  lineNumbers: true,
+  fileHeaders: true,
+  maxRows: 500,
+  parseBudget: 1000,
+  gutterGap: " ",
+  collapsedLabel: (hidden: number) => `... ${String(hidden)} unchanged lines`,
+  moreLabel: (hidden: number) => `... ${String(hidden)} more rows`,
+  emptyLabel: "No changes",
+});

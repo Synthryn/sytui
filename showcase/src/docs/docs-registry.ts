@@ -39,6 +39,8 @@ import gridListItemDoc from "./grid-list/grid-list-item.doc.tsx";
 import gridListDoc from "./grid-list/grid-list.doc.tsx";
 import groupDoc from "./group/group.doc.tsx";
 import codeBlockDoc from "./code-block/code-block.doc.tsx";
+import commandPaletteDoc from "./command-palette/command-palette.doc.tsx";
+import diffViewDoc from "./diff-view/diff-view.doc.tsx";
 import headingDoc from "./heading/heading.doc.tsx";
 import keyboardDoc from "./keyboard/keyboard.doc.tsx";
 import markdownDoc from "./markdown/markdown.doc.tsx";
@@ -137,6 +139,8 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   withParts(gridListDoc, gridListItemDoc),
   groupDoc,
   codeBlockDoc,
+  commandPaletteDoc,
+  diffViewDoc,
   headingDoc,
   keyboardDoc,
   markdownDoc,

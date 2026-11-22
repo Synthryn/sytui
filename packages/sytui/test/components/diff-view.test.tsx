@@ -1,0 +1,211 @@
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { DiffView } from "../../src/components/diff-view/index.ts";
+import { TextSelectionController } from "../../src/controllers/index.ts";
+import { createHostedApp } from "../../src/react-app.ts";
+import doc from "../../../../showcase/src/docs/diff-view/diff-view.doc.tsx";
+import { appOptions, TestInput, TestOutput } from "../public-facade-fixtures.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const SIZE = { painted: true, columns: 60, rows: 24 } as const;
+
+const PATCH = [
+  "--- a/src/a.ts",
+  "+++ b/src/a.ts",
+  "@@ -1,4 +1,4 @@",
+  " const a = 1;",
+  "-const b = 2;",
+  "+const b = 3;",
+  " const c = 4;",
+  " const d = 5;",
+  "",
+].join("\n");
+
+const rows = (view: { frame: () => string }): string[] =>
+  view
+    .frame()
+    .split("\n")
+    .map((row) => row.trimEnd());
+
+/** `count` lines `line 1` .. `line count`, with line `changed` replaced when given. */
+const lines = (count: number, changed?: number): string =>
+  Array.from({ length: count }, (_, i) =>
+    i + 1 === changed ? "CHANGED" : `line ${String(i + 1)}`,
+  ).join("\n") + "\n";
+
+describe("DiffView", () => {
+  afterEach(unmountAll);
+
+  it(
+    "matches its doc module",
+    async () => {
+      expect(
+        (
+          await checkDoc(
+            doc,
+            new URL("../../../../showcase/src/docs/diff-view/diff-view.doc.tsx", import.meta.url)
+              .pathname,
+          )
+        ).size,
+      ).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
+
+  it("draws a unified patch with a file row, hunk header, numbers, markers and code", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH }), SIZE);
+    const text = rows(view).map((row) => row.slice(1));
+    expect(text.slice(0, 7)).toEqual([
+      "src/a.ts",
+      "@@ -1,4 +1,4 @@",
+      "1 1   const a = 1;",
+      "2   - const b = 2;",
+      "  2 + const b = 3;",
+      "3 3   const c = 4;",
+      "4 4   const d = 5;",
+    ]);
+  });
+
+  it("tints added and removed rows and colours their markers", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH }), SIZE);
+    const added = view.cell("const b = 3;");
+    const removed = view.cell("const b = 2;");
+    const context = view.cell("const a = 1;");
+    expect(added.background).not.toEqual(context.background);
+    expect(removed.background).not.toEqual(context.background);
+    expect(added.background).not.toEqual(removed.background);
+  });
+
+  it("highlights the code with the engine's token classes", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH }), SIZE);
+    expect(view.cell("const a").bold).toBe(true);
+  });
+
+  it("draws split mode with the old side left and the new side right of one row", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH, mode: "split", splitMinWidth: 40 }), {
+      ...SIZE,
+      columns: 80,
+    });
+    const text = rows(view).map((row) => row.slice(1));
+    const [changed] = text.filter((row) => row.includes("const b = 2;"));
+    expect(changed).toMatch(/- const b = 2;\s+2 \+ const b = 3;/);
+    expect(text.filter((row) => row.includes("const b")).length).toBe(1);
+    const [context] = text.filter((row) => row.includes("const a = 1;"));
+    expect(context).toMatch(/const a = 1;.*const a = 1;/);
+  });
+
+  it("falls back to unified when the view is narrower than splitMinWidth", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH, mode: "split" }), SIZE);
+    expect(rows(view).filter((row) => row.includes("const b")).length).toBe(2);
+  });
+
+  it("diffs two texts in the engine and folds the long unchanged runs", async () => {
+    const view = await mount(
+      h(DiffView, { oldText: lines(30), newText: lines(30, 15), fileName: "x.txt" }),
+      SIZE,
+    );
+    const text = rows(view);
+    expect(text.some((row) => row.includes("... 11 unchanged lines"))).toBe(true);
+    expect(text.some((row) => row.includes("line 12"))).toBe(true);
+    expect(text.some((row) => row.includes("line 5"))).toBe(false);
+    expect(text.some((row) => row.includes("CHANGED"))).toBe(true);
+  });
+
+  it("expands a folded run when its button is pressed", async () => {
+    const view = await mount(
+      h(DiffView, { oldText: lines(30), newText: lines(30, 15), fileName: "x.txt" }),
+      { ...SIZE, rows: 50 },
+    );
+    await view.user.press(view.getByRole("button", { name: "... 11 unchanged lines" }));
+    const text = rows(view);
+    expect(text.some((row) => row.includes("... 11 unchanged lines"))).toBe(false);
+    expect(text.some((row) => row.includes("line 5"))).toBe(true);
+    // The run after the change is a separate fold and stays folded.
+    expect(text.some((row) => row.includes("... 12 unchanged lines"))).toBe(true);
+    expect(text.some((row) => row.includes("line 30"))).toBe(false);
+  });
+
+  it("folds nothing when context is Infinity", async () => {
+    const view = await mount(
+      h(DiffView, { oldText: lines(30), newText: lines(30, 15), context: Infinity }),
+      { ...SIZE, rows: 50 },
+    );
+    expect(rows(view).some((row) => row.includes("unchanged lines"))).toBe(false);
+  });
+
+  it("says so when nothing changed", async () => {
+    const view = await mount(h(DiffView, { oldText: "a\n", newText: "a\n" }), SIZE);
+    expect(view.frame()).toContain("No changes");
+  });
+
+  it("draws only the window of rows a range names", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH, range: { first: 2, count: 2 } }), SIZE);
+    const text = rows(view).join("\n");
+    expect(text).toContain("const a = 1;");
+    expect(text).toContain("const b = 2;");
+    expect(text).not.toContain("const c = 4;");
+    expect(text).not.toContain("@@");
+  });
+
+  it("refuses to draw without a patch or both texts", async () => {
+    await expect(mount(h(DiffView, { oldText: "a" }), SIZE)).rejects.toThrow(
+      /patch, or both oldText and newText/,
+    );
+  });
+});
+
+interface SpanAt {
+  readonly row: number;
+  readonly text: string;
+  readonly selectable?: boolean;
+}
+
+async function spansOf(element: ReactElement): Promise<readonly SpanAt[]> {
+  const selection = new TextSelectionController({ active: true });
+  const output = new TestOutput();
+  output.columns = 100;
+  output.rows = 20;
+  const app = createHostedApp({
+    ...appOptions(new TestInput(), output),
+    element,
+    textSelection: selection,
+  });
+  await app.start();
+  await app.whenIdle();
+  const spans = selection.snapshot.frame?.spans ?? [];
+  await app.close();
+  return spans;
+}
+
+function byRow(spans: readonly SpanAt[]): string[] {
+  const out = new Map<number, string>();
+  for (const span of spans) out.set(span.row, `${out.get(span.row) ?? ""}${span.text}`);
+  return [...out.values()].map((row) => row.trim());
+}
+
+describe("copying a diff", () => {
+  it("leaves the line numbers and markers out of what a unified selection copies", async () => {
+    const spans = await spansOf(h(DiffView, { patch: PATCH, fileHeaders: false }));
+    const copyable = spans.filter((span) => span.selectable === true);
+    expect(byRow(copyable)).toEqual([
+      "const a = 1;",
+      "const b = 2;",
+      "const b = 3;",
+      "const c = 4;",
+      "const d = 5;",
+    ]);
+    const drawn = spans.filter((span) => span.selectable !== true).map((span) => span.text);
+    expect(drawn.join("")).toContain("@@ -1,4 +1,4 @@");
+  });
+
+  it("copies the code of both sides, without gutters, from a split selection", async () => {
+    const spans = await spansOf(
+      h(DiffView, { patch: PATCH, mode: "split", splitMinWidth: 10, fileHeaders: false }),
+    );
+    const copyable = spans.filter((span) => span.selectable === true);
+    const rowsCopied = byRow(copyable);
+    expect(rowsCopied).toContain("const b = 2;const b = 3;");
+    expect(rowsCopied.every((row) => !/^[0-9+-]/.test(row))).toBe(true);
+  });
+});
