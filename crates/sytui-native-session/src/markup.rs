@@ -25,25 +25,28 @@ pub struct NativeMarkdownRequest {
 }
 
 /// One node of a parsed Markdown document.
+///
+/// Fields a node leaves at their default are omitted, so a plain text run crosses the boundary as
+/// two properties instead of eight.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeMarkdownNode {
     /// The node kind, camelCase: `paragraph`, `heading`, `codeBlock`, `inlineCode`, ...
     pub kind: String,
-    /// Literal text, code or destination, by kind.
-    pub text: String,
-    /// Info string, link title, alert kind or table alignments, by kind.
-    pub info: String,
-    /// Heading level or first list number.
-    pub level: u32,
-    /// Ordered list, header row or tight paragraph, by kind.
-    pub flag: bool,
+    /// Literal text, code or destination, by kind; omitted when empty.
+    pub text: Option<String>,
+    /// Info string, link title, alert kind or table alignments, by kind; omitted when empty.
+    pub info: Option<String>,
+    /// Heading level or first list number; omitted when zero.
+    pub level: Option<u32>,
+    /// Ordered list, header row or tight paragraph, by kind; omitted when false.
+    pub flag: Option<bool>,
     /// UTF-16 offset where the node starts in the source (top-level blocks only).
-    pub start: u32,
+    pub start: Option<u32>,
     /// UTF-16 offset where the node ends in the source (top-level blocks only).
-    pub end: u32,
-    /// Child nodes.
-    pub children: Vec<NativeMarkdownNode>,
+    pub end: Option<u32>,
+    /// Child nodes; omitted when there are none.
+    pub children: Option<Vec<NativeMarkdownNode>>,
 }
 
 /// Request one window of highlighted lines.
@@ -163,15 +166,21 @@ fn native_highlight(highlight: Highlight) -> BindingResult<NativeHighlightOutput
 }
 
 fn native_node(node: Node) -> BindingResult<NativeMarkdownNode> {
+    let children = if node.children.is_empty() {
+        None
+    } else {
+        Some(node.children.into_iter().map(native_node).collect::<BindingResult<Vec<_>>>()?)
+    };
+    let span = node.end > 0;
     Ok(NativeMarkdownNode {
         kind: node.kind.name().to_owned(),
-        text: node.text,
-        info: node.info,
-        level: node.level,
-        flag: node.flag,
-        start: to_u32(node.start, "markdown start")?,
-        end: to_u32(node.end, "markdown end")?,
-        children: node.children.into_iter().map(native_node).collect::<BindingResult<_>>()?,
+        text: Some(node.text).filter(|text| !text.is_empty()),
+        info: Some(node.info).filter(|info| !info.is_empty()),
+        level: Some(node.level).filter(|level| *level != 0),
+        flag: node.flag.then_some(true),
+        start: if span { Some(to_u32(node.start, "markdown start")?) } else { None },
+        end: if span { Some(to_u32(node.end, "markdown end")?) } else { None },
+        children,
     })
 }
 
