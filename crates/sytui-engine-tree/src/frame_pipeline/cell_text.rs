@@ -348,7 +348,8 @@ fn overlay_text_frame(
             let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
             shape.frame(node, text, (plan.width, height), None, profile, Some(plan.max_rows))?
         } else {
-            let run = text_run_for_node(node, text)?;
+            let painted = painted_flow_text(node, text, (plan.width, false), None)?;
+            let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
             let buffer = TextRunBuffer::new(&[run], profile)?;
             buffer.layout_with_row_limit_and_alignment(
                 plan.width,

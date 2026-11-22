@@ -8,7 +8,7 @@
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 
-use sytui_engine::{Engine, LayoutViewport};
+use sytui_engine::{Engine, LayoutOverlay, LayoutRect, LayoutViewport};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
@@ -62,4 +62,40 @@ fn a_flow_style_on_the_box_reaches_the_text_inside_it() {
 fn truncate_on_the_box_ends_the_one_line_of_text_with_an_ellipsis() {
     let truncate = [("truncate", PropertyValue::Bool(true))];
     assert_eq!(rows_of(WORDS, &truncate), ["alpha bet\u{2026}"]);
+}
+
+#[test]
+fn overlay_text_moves_a_word_that_does_not_fit_to_the_next_row() {
+    let (root, owner) = (handle(1), handle(2));
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: owner, parent: root, text: text("Apply change?") },
+            style(root, "width", PropertyValue::Integer(10)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(owner, "width", PropertyValue::Integer(1)),
+            style(owner, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let rect = LayoutRect { x: 0, y: 0, width: 8, height: 2 };
+    engine
+        .layout_with_overlays(
+            LayoutViewport { columns: 10, rows: 2 },
+            vec![LayoutOverlay::rectangle(90, owner.node().get(), rect, 1, false)],
+        )
+        .expect("overlay layout");
+    let frame = engine.commit_frame(10).expect("frame");
+    let row = |row| {
+        (0..10)
+            .map(|column| frame.screen().text_at(row, column).unwrap_or(" ").to_owned())
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    };
+    assert_eq!([row(0), row(1)], ["Apply", "change?"]);
 }
