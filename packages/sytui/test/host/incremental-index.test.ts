@@ -49,8 +49,8 @@ describe("incrementalIndex", () => {
         seen.push(items);
         expect([...index(items)]).toEqual([...naive(items, firstWins)]);
         // An earlier array still indexes as itself after its map moved on.
-        const older = seen[Math.floor(next() * seen.length)];
-        if (older !== undefined) expect([...index(older)]).toEqual([...naive(older, firstWins)]);
+        const older = seen[Math.floor(next() * seen.length)] ?? items;
+        expect([...index(older)]).toEqual([...naive(older, firstWins)]);
       }
     });
   }

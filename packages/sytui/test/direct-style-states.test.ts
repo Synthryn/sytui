@@ -114,10 +114,13 @@ describe("direct style states", () => {
     };
     for (let step = 0; step < 300; step += 1) {
       // One to three writes: a bound node, the unbound live node, or a node that does not exist.
-      for (let write = 0, count = 1 + Math.floor(next() * 3); write < count; write += 1) {
-        const node = [1n, 2n, 3n, 7n, 40n, 900n, 901n][Math.floor(next() * 7)] ?? 1n;
-        if (next() < 0.35) live.delete(node);
-        else live.set(node, evidenceOf(`v${step}-${write}`));
+      for (let write = 0; write < 1 + Math.floor(next() * 3); write += 1) {
+        const node = BigInt([1, 2, 3, 7, 40, 900, 901][Math.floor(next() * 7)] ?? 1);
+        const writes = [
+          () => live.delete(node),
+          () => live.set(node, evidenceOf(`v${step}-${write}`)),
+        ];
+        writes[Number(next() >= 0.35)]?.call(live);
       }
       const patched = statesOf(cache, live, snapshot);
       expect(patched).toEqual(statesOf(new DirectContextCache(), evidenceMap(live), snapshot));
