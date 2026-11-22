@@ -168,9 +168,9 @@ impl<V: Clone, C: Clone + Default> ChunkedMap<V, C> {
 impl<V, C> std::ops::Index<&NodeId> for ChunkedMap<V, C> {
     type Output = V;
 
-    fn index(&self, id: &NodeId) -> &Self::Output {
+    fn index(&self, index: &NodeId) -> &Self::Output {
         #[expect(clippy::expect_used, reason = "indexing is for entries the caller knows exist")]
-        self.get(id).expect("entry exists")
+        self.get(index).expect("entry exists")
     }
 }
 
