@@ -408,8 +408,8 @@ reflows inside whatever pane holds it:
 ```tsx
 <aside className="w-full @container">
   <div className="flex flex-col gap-1 @md:flex-row">
-    <Avatar />
-    <Details />
+    <span>Ada Lovelace</span>
+    <span className="text-muted-foreground">Analytical Engine</span>
   </div>
 </aside>
 ```
