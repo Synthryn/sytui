@@ -56,7 +56,7 @@ pub struct NativeChildStyle {
     pub dim: bool,
     /// Italic slant.
     pub italic: bool,
-    /// Underline.
+    /// Single underline on the cell.
     pub underline: bool,
     /// Swapped colours.
     pub inverse: bool,
@@ -89,7 +89,7 @@ pub struct NativeChildScreen {
     pub alternate: bool,
     /// Application cursor keys.
     pub application_cursor: bool,
-    /// Bracketed paste.
+    /// Pastes arrive wrapped in `ESC [200~` ... `ESC [201~` (mode 2004).
     pub bracketed_paste: bool,
     /// Pointer reporting: 0 off, 1000, 1002 or 1003.
     pub mouse: u32,

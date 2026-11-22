@@ -324,6 +324,10 @@ give it a `command` to let SyTUI run the child:
 ```tsx
 import { TerminalSurface } from "sytui";
 
+const repo = process.cwd();
+const close = (exit: { readonly code: number | null }) =>
+  console.log(`lazygit exited with ${String(exit.code)}`);
+
 <TerminalSurface command="lazygit" cwd={repo} columns={100} rows={30} onExit={close} />;
 ```
 

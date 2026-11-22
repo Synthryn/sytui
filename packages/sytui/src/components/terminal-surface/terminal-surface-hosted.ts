@@ -1,11 +1,5 @@
-import {
-  createElement,
-  useEffect,
-  useMemo,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactElement,
-} from "react";
+import * as React from "react";
+import { createElement, useEffect, useMemo, type CSSProperties, type ReactElement } from "react";
 import type { ChildScreen, ChildScreenStyle } from "../../jsx/index.ts";
 import type { DirectKeyEvent, DirectPasteEvent, DirectPointerEvent } from "../../direct-events.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
@@ -85,7 +79,8 @@ export function useHostedChild(
           }),
     [provider, command, args, cwd, onExit],
   );
-  const snapshot = useSyncExternalStore(
+  // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
+  const snapshot = React.useSyncExternalStore(
     session?.subscribe ?? subscribeNothing,
     session?.getSnapshot ?? idleSnapshot,
   );

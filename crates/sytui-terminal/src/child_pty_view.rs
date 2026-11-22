@@ -18,7 +18,7 @@ pub struct ChildScreenStyle {
     pub dim: bool,
     /// Italic slant.
     pub italic: bool,
-    /// Underline.
+    /// Single underline on the cell.
     pub underline: bool,
     /// Swapped foreground and background.
     pub inverse: bool,
@@ -38,7 +38,7 @@ pub struct ChildScreenRun {
 pub struct ChildInputModes {
     /// Application cursor keys (DECCKM).
     pub application_cursor: bool,
-    /// Bracketed paste.
+    /// Pastes arrive wrapped in `ESC [200~` ... `ESC [201~` (mode 2004).
     pub bracketed_paste: bool,
     /// Pointer reporting level: 0 off, 1000 press/release, 1002 drag, 1003 any motion.
     pub mouse: u16,
