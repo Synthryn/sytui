@@ -3,7 +3,6 @@ import type {
   NativeCommitEvidence,
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
-  NativeGeometryTarget,
   NativeInteractionGeometry,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,
@@ -11,298 +10,19 @@ import type {
   NativeInteractionTarget,
   NativeTargetBinding,
 } from "./host/index.ts";
+import { recordArrayPatch } from "./host/array-patch.ts";
 import { incrementalIndex } from "./host/incremental-index.ts";
+import {
+  MAX_PATCHED_ENTRIES,
+  boundGeometry,
+  replacedBy,
+  sameFixedPlacement,
+  sameHitRegionPair,
+  sameRecords,
+} from "./native-geometry-binding.ts";
 import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-private.ts";
 
 export { MAX_NATIVE_INPUT_ADMISSIONS };
-
-const MAX_NATIVE_TARGET_BINDINGS = 65_536;
-
-const bindingsByNative = incrementalIndex(
-  (binding: NativeTargetBinding) => binding.nativeNode,
-  (binding) => binding,
-  true,
-);
-const bindingsByPublic = incrementalIndex(
-  (binding: NativeTargetBinding) => binding.publicNode,
-  (binding) => binding,
-  true,
-);
-const placementsByNativeNode = incrementalIndex(
-  (placement: NativeGeometryPlacement) => placement.nativeNode,
-  (placement) => placement,
-  true,
-);
-
-function boundGeometry(
-  geometry: NativeInteractionGeometry | undefined,
-  bindings: readonly NativeTargetBinding[],
-): NativeInteractionGeometry | undefined {
-  if (geometry === undefined) return undefined;
-  if (bindings.length > MAX_NATIVE_TARGET_BINDINGS) {
-    throw new Error("native target binding map exceeds its bounded limit");
-  }
-  const byNative = bindingsByNative(bindings);
-  if (byNative.size !== bindings.length || bindingsByPublic(bindings).size !== bindings.length) {
-    throw new Error("native target binding map contains duplicate nodes");
-  }
-  const placementsByNative = placementsByNativeNode(geometry.placements);
-  if (placementsByNative.size !== geometry.placements.length) {
-    const seen = new Set<string>();
-    for (const placement of geometry.placements) {
-      if (seen.has(placement.nativeNode)) {
-        throw new Error(`native geometry contains duplicate native node ${placement.nativeNode}`);
-      }
-      seen.add(placement.nativeNode);
-    }
-  }
-  const placementNodes = new Set<string>();
-  const placements = geometry.placements.map((placement) =>
-    boundGeometryPlacement(placement, byNative, placementNodes),
-  );
-  const hitRegionKeys = new Set<string>();
-  const hitRegions = geometry.hitRegions?.map((region, index) =>
-    boundGeometryHitRegion(region, index, byNative, placementsByNative, hitRegionKeys),
-  );
-  return Object.freeze({
-    ...geometry,
-    placements: Object.freeze(placements),
-    ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
-  });
-}
-
-// The assembler keeps unchanged geometry objects identical across commits, so a bound entry is
-// reused while the bindings it resolved stay the same.
-interface BoundPlacementMemo {
-  readonly node: string;
-  readonly owner: string | null;
-  readonly modalNode: string | undefined;
-  readonly modalGeneration: string | undefined;
-  readonly result: NativeGeometryPlacement;
-}
-
-const BOUND_PLACEMENTS = new WeakMap<NativeGeometryPlacement, BoundPlacementMemo>();
-
-function boundGeometryPlacement(
-  placement: NativeGeometryPlacement,
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  placementNodes: Set<string>,
-): NativeGeometryPlacement {
-  const binding = bindings.get(placement.nativeNode);
-  if (binding !== undefined && binding.generation !== placement.generation) {
-    throw new Error(`native target binding generation mismatch for ${placement.nativeNode}`);
-  }
-  const node = binding?.publicNode ?? placement.node;
-  if (placementNodes.has(node)) throw new Error(`native geometry contains duplicate node ${node}`);
-  placementNodes.add(node);
-  const ownerBinding =
-    placement.nativeOwner === null ? undefined : bindings.get(placement.nativeOwner);
-  const owner = ownerBinding?.publicNode ?? placement.owner;
-  const modalBinding =
-    placement.modalScope === undefined || placement.modalScope === null
-      ? undefined
-      : bindings.get(placement.modalScope.nativeNode);
-  const modalNode = modalBinding?.publicNode;
-  const modalGeneration = modalBinding?.generation;
-  const known = BOUND_PLACEMENTS.get(placement);
-  if (
-    known !== undefined &&
-    known.node === node &&
-    known.owner === owner &&
-    known.modalNode === modalNode &&
-    known.modalGeneration === modalGeneration
-  ) {
-    return known.result;
-  }
-  const modalScope = boundOptionalGeometryScope(
-    placement.modalScope,
-    bindings,
-    `placement ${placement.nativeNode} modal scope`,
-  );
-  // Bindings that rename nothing leave a frozen placement as its own bound form.
-  if (
-    node === placement.node &&
-    owner === placement.owner &&
-    modalScope === placement.modalScope &&
-    Object.isFrozen(placement)
-  ) {
-    return placement;
-  }
-  const result = Object.freeze({
-    ...placement,
-    node,
-    owner,
-    ...(modalScope === undefined ? {} : { modalScope }),
-  });
-  BOUND_PLACEMENTS.set(placement, { node, owner, modalNode, modalGeneration, result });
-  return result;
-}
-
-interface BoundHitRegionMemo {
-  readonly targetPlacement: NativeGeometryPlacement;
-  readonly ownerPlacement: NativeGeometryPlacement;
-  readonly targetBinding: NativeTargetBinding | undefined;
-  readonly ownerBinding: NativeTargetBinding | undefined;
-  readonly modalBinding: NativeTargetBinding | undefined;
-  readonly result: NativeGeometryHitRegion;
-  /** The target/owner pair of `result`, the key duplicate regions are found by. */
-  readonly key: string;
-}
-
-const BOUND_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, BoundHitRegionMemo>();
-
-// A binding contributes its public node and generation; both are part of the reuse key.
-const sameBinding = (
-  left: NativeTargetBinding | undefined,
-  right: NativeTargetBinding | undefined,
-): boolean =>
-  left === right ||
-  (left !== undefined &&
-    right !== undefined &&
-    left.publicNode === right.publicNode &&
-    left.generation === right.generation);
-
-function boundGeometryHitRegion(
-  region: NativeGeometryHitRegion,
-  index: number,
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  placements: ReadonlyMap<string, NativeGeometryPlacement>,
-  hitRegionKeys: Set<string>,
-): NativeGeometryHitRegion {
-  const targetPlacement = placements.get(region.target.nativeNode);
-  if (targetPlacement === undefined) {
-    throw new Error(`native geometry is missing hit region ${index} target placement`);
-  }
-  const ownerPlacement = placements.get(region.owner.nativeNode);
-  if (ownerPlacement === undefined) {
-    throw new Error(`native geometry is missing hit region ${index} owner placement`);
-  }
-  const targetBinding = bindings.get(region.target.nativeNode);
-  const ownerBinding = bindings.get(region.owner.nativeNode);
-  const modalBinding =
-    region.modalScope === undefined || region.modalScope === null
-      ? undefined
-      : bindings.get(region.modalScope.nativeNode);
-  const known = BOUND_HIT_REGIONS.get(region);
-  let result: NativeGeometryHitRegion;
-  let key: string;
-  if (
-    known !== undefined &&
-    known.targetPlacement === targetPlacement &&
-    known.ownerPlacement === ownerPlacement &&
-    sameBinding(known.targetBinding, targetBinding) &&
-    sameBinding(known.ownerBinding, ownerBinding) &&
-    sameBinding(known.modalBinding, modalBinding)
-  ) {
-    ({ result, key } = known);
-  } else {
-    result = bindHitRegion(region, index, bindings, targetPlacement, ownerPlacement);
-    key = `${result.target.node}:${result.target.generation}/${result.owner.node}:${result.owner.generation}`;
-    BOUND_HIT_REGIONS.set(region, {
-      targetPlacement,
-      ownerPlacement,
-      targetBinding,
-      ownerBinding,
-      modalBinding,
-      result,
-      key,
-    });
-  }
-  if (hitRegionKeys.has(key))
-    throw new Error(`native geometry contains duplicate hit region ${key}`);
-  hitRegionKeys.add(key);
-  return result;
-}
-
-function bindHitRegion(
-  region: NativeGeometryHitRegion,
-  index: number,
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  targetPlacement: NativeGeometryPlacement,
-  ownerPlacement: NativeGeometryPlacement,
-): NativeGeometryHitRegion {
-  const boundTarget = boundGeometryTarget(
-    region.target,
-    targetPlacement,
-    bindings.get(region.target.nativeNode),
-    `hit region ${index} target`,
-  );
-  const owner = boundGeometryTarget(
-    region.owner,
-    ownerPlacement,
-    bindings.get(region.owner.nativeNode),
-    `hit region ${index} owner`,
-  );
-  const modalScope = boundOptionalGeometryScope(
-    region.modalScope,
-    bindings,
-    `hit region ${index} modal scope`,
-  );
-  if (
-    boundTarget === region.target &&
-    owner === region.owner &&
-    modalScope === region.modalScope &&
-    Object.isFrozen(region)
-  ) {
-    return region;
-  }
-  return Object.freeze({
-    ...region,
-    target: boundTarget,
-    owner,
-    ...(modalScope === undefined ? {} : { modalScope }),
-  });
-}
-
-function boundOptionalGeometryScope(
-  scope: NativeGeometryTarget | null | undefined,
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  label: string,
-): NativeGeometryTarget | null | undefined {
-  if (scope === undefined || scope === null) return scope;
-  return boundGeometryScope(scope, bindings, label);
-}
-
-function boundGeometryTarget(
-  geometryTarget: NativeGeometryHitRegion["target"],
-  placement: NativeGeometryPlacement,
-  binding: NativeTargetBinding | undefined,
-  label: string,
-): NativeGeometryHitRegion["target"] {
-  if (binding !== undefined && binding.generation !== geometryTarget.generation) {
-    throw new Error(`native target binding generation mismatch for ${label}`);
-  }
-  if (placement.generation !== geometryTarget.generation) {
-    throw new Error(`native geometry generation mismatch for ${label}`);
-  }
-  const node = binding?.publicNode ?? placement.node;
-  if (geometryTarget.node !== placement.node && geometryTarget.node !== node) {
-    throw new Error(`native geometry node mismatch for ${label}`);
-  }
-  return renamedTarget(geometryTarget, node);
-}
-
-/** `record` itself when it keeps its node and nothing can change it, else a frozen renamed copy. */
-function renamedTarget(
-  record: NativeGeometryHitRegion["target"],
-  node: string,
-): NativeGeometryHitRegion["target"] {
-  return node === record.node && Object.isFrozen(record)
-    ? record
-    : Object.freeze({ ...record, node });
-}
-
-function boundGeometryScope(
-  geometryTarget: NativeGeometryHitRegion["target"],
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  label: string,
-): NativeGeometryHitRegion["target"] {
-  const binding = bindings.get(geometryTarget.nativeNode);
-  if (binding !== undefined && binding.generation !== geometryTarget.generation) {
-    throw new Error(`native target binding generation mismatch for ${label}`);
-  }
-  return renamedTarget(geometryTarget, binding?.publicNode ?? geometryTarget.node);
-}
 
 // Evidence building looks up every node: each source array is indexed from the previous one's index.
 const placementsByNode = incrementalIndex(
@@ -407,24 +127,6 @@ interface EvidenceCore {
 // so the previous commit's derived arrays are returned as they are.
 let lastEvidenceCore: EvidenceCore | undefined;
 
-/**
- * The same array, or the same records in the same order. A record stands for its content only once
- * nothing can change what evidence reads from it, which `fixed` decides.
- */
-function sameRecords<Item extends object>(
-  known: readonly Item[],
-  next: readonly Item[],
-  fixed: (record: Item) => boolean,
-): boolean {
-  if (known === next) return true;
-  if (known.length !== next.length) return false;
-  for (let index = 0; index < next.length; index += 1) {
-    const record = next[index];
-    if (record === undefined || record !== known[index] || !fixed(record)) return false;
-  }
-  return true;
-}
-
 // Evidence reads only a scope's directional routes.
 const fixedScope = (scope: InputInteractionArtifactSnapshot["focusScopes"][number]): boolean =>
   Object.isFrozen(scope) && (scope.directional === undefined || Object.isFrozen(scope.directional));
@@ -476,6 +178,15 @@ export function nativeEvidence(
   }
   const core =
     reused ??
+    patchEvidenceCore(
+      lastEvidenceCore,
+      commit,
+      artifacts,
+      geometry,
+      targetBindings,
+      nativeGeometry,
+      session,
+    ) ??
     deriveEvidenceCore(commit, artifacts, geometry, targetBindings, nativeGeometry, session);
   lastEvidenceCore = core;
   return Object.freeze({
@@ -551,6 +262,151 @@ function deriveEvidenceCore(
     nativeHitRegions: hitRegions,
     focusCandidates: Object.freeze(focusCandidates),
   };
+}
+
+type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
+
+// Where each node is the target or owner of an artifact hit region, indexed once per array.
+const ARTIFACT_REGION_POSITIONS = new WeakMap<
+  readonly ArtifactRegion[],
+  ReadonlyMap<string, readonly number[]>
+>();
+
+function artifactRegionPositions(
+  regions: readonly ArtifactRegion[],
+): ReadonlyMap<string, readonly number[]> {
+  const known = ARTIFACT_REGION_POSITIONS.get(regions);
+  if (known !== undefined) return known;
+  const built = new Map<string, number[]>();
+  const add = (node: bigint, position: number): void => {
+    const key = node.toString(10);
+    const positions = built.get(key);
+    if (positions === undefined) built.set(key, [position]);
+    else if (positions.at(-1) !== position) positions.push(position);
+  };
+  regions.forEach((region, position) => {
+    add(region.targetId, position);
+    add(region.ownerId, position);
+  });
+  ARTIFACT_REGION_POSITIONS.set(regions, built);
+  return built;
+}
+
+/**
+ * The evidence core of the commit that replaced a few placements and hit regions of the last
+ * core's geometry, under the same semantic artifacts and bindings. A replaced placement that keeps
+ * its node and generation leaves every target and focus candidate as it was; only the hit regions
+ * that read a replaced placement or region are built again. `undefined` when anything else moved.
+ */
+function patchEvidenceCore(
+  core: EvidenceCore | undefined,
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  geometry: NativeInteractionGeometry | undefined,
+  bindings: readonly NativeTargetBinding[],
+  nativeGeometry: NativeInteractionGeometry | undefined,
+  session: bigint,
+): EvidenceCore | undefined {
+  if (
+    core === undefined ||
+    geometry === undefined ||
+    nativeGeometry === undefined ||
+    core.boundPlacements === undefined ||
+    core.session !== session ||
+    !sameRecords(core.targets, artifacts.targets, Object.isFrozen) ||
+    core.hitRegionSource !== artifacts.hitRegions ||
+    !sameRecords(core.focusScopes, artifacts.focusScopes, fixedScope) ||
+    !sameRecords(core.bindings, bindings, Object.isFrozen)
+  ) {
+    return undefined;
+  }
+  const placementPositions = replacedBy(
+    nativeGeometry.placements,
+    core.boundPlacements,
+    sameFixedPlacement,
+  );
+  const regionPositions = replacedBy(
+    nativeGeometry.hitRegions,
+    core.boundHitRegions,
+    sameHitRegionPair,
+  );
+  if (placementPositions === undefined || regionPositions === undefined) return undefined;
+  const patchedRegions = patchNativeHitRegions(
+    core,
+    commit,
+    artifacts,
+    nativeGeometry,
+    session,
+    placementPositions,
+    regionPositions,
+  );
+  if (patchedRegions === undefined) return undefined;
+  return {
+    ...core,
+    placements: geometry.placements,
+    geometryHitRegions: geometry.hitRegions,
+    boundPlacements: nativeGeometry.placements,
+    boundHitRegions: nativeGeometry.hitRegions,
+    nativeHitRegions: patchedRegions,
+  };
+}
+
+function patchNativeHitRegions(
+  core: EvidenceCore,
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  nativeGeometry: NativeInteractionGeometry,
+  session: bigint,
+  placementPositions: readonly number[],
+  regionPositions: readonly number[],
+): readonly NativeInteractionHitRegion[] | undefined {
+  if (placementPositions.length === 0 && regionPositions.length === 0) return core.nativeHitRegions;
+  const previous = core.nativeHitRegions;
+  const patched = [...previous];
+  const changed = new Set<number>();
+  if (nativeGeometry.hitRegions === undefined || artifacts.hitRegions.length > 0) {
+    // Each artifact region builds exactly one evidence region from its target and owner nodes.
+    if (previous.length !== artifacts.hitRegions.length) return undefined;
+    const byNode = artifactRegionPositions(artifacts.hitRegions);
+    const nodes = [
+      ...placementPositions.map((position) => nativeGeometry.placements[position]?.node),
+      ...regionPositions.map((position) => nativeGeometry.hitRegions?.[position]?.target.node),
+    ];
+    for (const node of nodes) {
+      if (node === undefined) return undefined;
+      for (const position of byNode.get(node) ?? []) changed.add(position);
+    }
+    if (changed.size > MAX_PATCHED_ENTRIES) return undefined;
+    for (const position of changed) {
+      const region = artifacts.hitRegions[position];
+      const built =
+        region === undefined ? [] : nativeHitRegionForArtifact(commit, region, nativeGeometry);
+      const [only] = built;
+      if (only === undefined || built.length !== 1) return undefined;
+      patched[position] = only;
+    }
+  } else {
+    if (previous.length !== nativeGeometry.hitRegions.length) return undefined;
+    for (const position of regionPositions) {
+      const region = nativeGeometry.hitRegions[position];
+      if (region === undefined) return undefined;
+      patched[position] = nativeHitRegionForGeometry(
+        commit,
+        artifacts,
+        nativeGeometry,
+        region,
+        session,
+      );
+      changed.add(position);
+    }
+  }
+  const next = Object.freeze(patched);
+  recordArrayPatch(
+    next,
+    previous,
+    [...changed].toSorted((a, b) => a - b),
+  );
+  return next;
 }
 
 function nativeHitRegions(

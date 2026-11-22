@@ -10,11 +10,35 @@ import {
   type NativeInteractionGeometry,
 } from "./native-geometry.ts";
 import { unpackNativeGeometry } from "./native-geometry-packed.ts";
+import { recordArrayPatch } from "./array-patch.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 function hitRegionKey(region: NativeGeometryHitRegion): string {
   return `${region.target.nativeNode}/${region.owner.nativeNode}`;
+}
+
+function keyOfEntry(entry: NativeGeometryPlacement | NativeGeometryHitRegion): string {
+  return "nativeNode" in entry ? entry.nativeNode : hitRegionKey(entry);
+}
+
+/**
+ * The list position each of `changed` replaces, or `undefined` when one is new to the list (so
+ * the list grows) or two share a position.
+ */
+function replacedPositions(
+  changed: readonly (NativeGeometryPlacement | NativeGeometryHitRegion)[],
+  positions: ReadonlyMap<string, number>,
+): number[] | undefined {
+  const replaced: number[] = [];
+  const seen = new Set<number>();
+  for (const entry of changed) {
+    const position = positions.get(keyOfEntry(entry));
+    if (position === undefined || seen.has(position)) return undefined;
+    seen.add(position);
+    replaced.push(position);
+  }
+  return replaced;
 }
 
 /** Whether two decoded geometry values hold the same data. */
@@ -83,6 +107,9 @@ export class NativeGeometryAssembler {
   #primed = false;
   #placementList: readonly NativeGeometryPlacement[] = Object.freeze([]);
   #hitRegionList: readonly NativeGeometryHitRegion[] | undefined;
+  /** Where each native node (hit region key) sits in its list; built when a patch first needs it. */
+  #placementPositions: Map<string, number> | undefined;
+  #hitRegionPositions: Map<string, number> | undefined;
 
   reset(): void {
     this.#placements.clear();
@@ -90,6 +117,8 @@ export class NativeGeometryAssembler {
     this.#hitRegions = undefined;
     this.#hitRegionList = undefined;
     this.#placementList = Object.freeze([]);
+    this.#placementPositions = undefined;
+    this.#hitRegionPositions = undefined;
     this.#primed = false;
   }
 
@@ -150,11 +179,10 @@ export class NativeGeometryAssembler {
       fail,
     );
     if (placementsChanged) {
-      this.#placementList = Object.freeze([...this.#placements.values()]);
-      validateNativeGeometryVisibleChildAnchors(this.#placementList, artifactPath, fail);
+      this.#refreshPlacements(packed.placements, packed.removedPlacements, artifactPath, fail);
     }
     if (hitRegionsChanged && this.#hitRegions !== undefined) {
-      this.#hitRegionList = Object.freeze([...this.#hitRegions.values()]);
+      this.#refreshHitRegions(packed.hitRegions, packed.removedHitRegions);
     }
     return Object.freeze({
       ...envelope,
@@ -193,6 +221,82 @@ export class NativeGeometryAssembler {
     return placements === full.placements && hitRegions === full.hitRegions
       ? full
       : Object.freeze({ ...full, placements, ...(hitRegions === undefined ? {} : { hitRegions }) });
+  }
+
+  /**
+   * Rebuilds the placement list after a merge. A merge that only replaced entries keeps their
+   * order (a `Map` entry set again keeps its place), so the list is the last one with those
+   * positions replaced, and the replaced positions are recorded for consumers.
+   */
+  #refreshPlacements(
+    changed: readonly NativeGeometryPlacement[],
+    removed: readonly string[],
+    artifactPath: string,
+    fail: NativeGeometryFailure,
+  ): void {
+    const previous = this.#placementList;
+    const positions = removed.length === 0 ? this.#positions(previous, "placement") : undefined;
+    const replaced = positions === undefined ? undefined : replacedPositions(changed, positions);
+    if (replaced === undefined) {
+      this.#placementList = Object.freeze([...this.#placements.values()]);
+      this.#placementPositions = undefined;
+      validateNativeGeometryVisibleChildAnchors(this.#placementList, artifactPath, fail);
+      return;
+    }
+    const next = [...previous];
+    replaced.forEach((position, at) => {
+      const placement = changed[at];
+      if (placement !== undefined) next[position] = placement;
+    });
+    this.#placementList = Object.freeze(next);
+    recordArrayPatch(this.#placementList, previous, replaced);
+    validateNativeGeometryVisibleChildAnchors(
+      this.#placementList,
+      artifactPath,
+      fail,
+      new Set(changed.map((placement) => placement.nativeNode)),
+      (nativeNode) => this.#placements.get(nativeNode),
+    );
+  }
+
+  #refreshHitRegions(
+    changed: readonly NativeGeometryHitRegion[],
+    removed: readonly string[],
+  ): void {
+    const previous = this.#hitRegionList;
+    const positions =
+      previous === undefined || removed.length > 0
+        ? undefined
+        : this.#positions(previous, "hitRegion");
+    const replaced = positions === undefined ? undefined : replacedPositions(changed, positions);
+    if (previous === undefined || replaced === undefined) {
+      this.#hitRegionList = Object.freeze([...(this.#hitRegions?.values() ?? [])]);
+      this.#hitRegionPositions = undefined;
+      return;
+    }
+    const next = [...previous];
+    replaced.forEach((position, at) => {
+      const region = changed[at];
+      if (region !== undefined) next[position] = region;
+    });
+    this.#hitRegionList = Object.freeze(next);
+    recordArrayPatch(this.#hitRegionList, previous, replaced);
+  }
+
+  /** The position of each entry of `list` by its key, indexed once per list rebuild. */
+  #positions(
+    list: readonly (NativeGeometryPlacement | NativeGeometryHitRegion)[],
+    kind: "placement" | "hitRegion",
+  ): Map<string, number> {
+    const known = kind === "placement" ? this.#placementPositions : this.#hitRegionPositions;
+    if (known !== undefined) return known;
+    const built = new Map<string, number>();
+    list.forEach((entry, position) => {
+      built.set(keyOfEntry(entry), position);
+    });
+    if (kind === "placement") this.#placementPositions = built;
+    else this.#hitRegionPositions = built;
+    return built;
   }
 
   #mergePlacements(

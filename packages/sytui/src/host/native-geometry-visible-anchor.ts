@@ -48,19 +48,46 @@ export function parseNativeGeometryVisibleChildAnchor(
   });
 }
 
+/**
+ * Checks every visible-child anchor against the placement it names. With `changed` (the native
+ * nodes of the placements that differ from the last checked list) only the anchors that name a
+ * changed placement or sit on one are checked: the rest compare unchanged placements, and passed.
+ * `lookup` finds a placement by native node; without it the list is indexed on first use.
+ */
 export function validateNativeGeometryVisibleChildAnchors(
   placements: readonly NativeGeometryPlacement[],
   artifactPath: string,
   fail: NativeGeometryFailure,
+  changed?: ReadonlySet<string>,
+  lookup?: (nativeNode: string) => NativeGeometryPlacement | undefined,
 ): void {
-  const placementsByTarget = new Map<string, NativeGeometryPlacement>();
-  for (const placement of placements) {
-    placementsByTarget.set(nativeGeometryTargetKey(placement), placement);
-  }
+  let indexed: Map<string, NativeGeometryPlacement> | undefined;
+  const find =
+    lookup ??
+    ((nativeNode: string): NativeGeometryPlacement | undefined => {
+      if (indexed === undefined) {
+        indexed = new Map();
+        for (const placement of placements) indexed.set(placement.nativeNode, placement);
+      }
+      return indexed.get(nativeNode);
+    });
   for (const owner of placements) {
     const anchor = owner.visibleChildAnchor;
     if (anchor === undefined || anchor === null) continue;
-    const child = placementsByTarget.get(nativeGeometryTargetKey(anchor.child));
+    if (
+      changed !== undefined &&
+      !changed.has(owner.nativeNode) &&
+      !changed.has(anchor.child.nativeNode)
+    ) {
+      continue;
+    }
+    const named = find(anchor.child.nativeNode);
+    const child =
+      named !== undefined &&
+      named.node === anchor.child.node &&
+      named.generation === anchor.child.generation
+        ? named
+        : undefined;
     if (
       owner.isOverlay !== child?.isOverlay ||
       !owner.visible ||
@@ -78,8 +105,4 @@ export function validateNativeGeometryVisibleChildAnchors(
       );
     }
   }
-}
-
-function nativeGeometryTargetKey(target: NativeGeometryTarget): string {
-  return `${target.node}\u0000${target.generation}\u0000${target.nativeNode}`;
 }

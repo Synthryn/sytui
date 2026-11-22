@@ -1,9 +1,12 @@
+import { patchedPositions } from "./array-patch.ts";
+import { geometryHasModalScope } from "./native-modal-presence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InteractionRect, VisualLayer } from "../core/interaction-pointer.ts";
 import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
+import { carryRegionPairs, regionsReadingArtifacts } from "./native-region-pairs.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
@@ -11,6 +14,7 @@ import {
   artifactOwnerMatches,
   artifactTarget,
   validateNativeModalGeometry,
+  validateNativeModalGeometryDelta,
 } from "./native-modal-scope.ts";
 import { success, failure } from "../runtime/result.ts";
 
@@ -110,30 +114,6 @@ function canonicalTransaction(value: string): string {
   return parsed.toString(10);
 }
 
-const MODAL_SCOPE_PLACEMENTS = new WeakMap<object, boolean>();
-const MODAL_SCOPE_REGIONS = new WeakMap<object, boolean>();
-
-// The assembler reuses unchanged placement and hit-region arrays, so each is scanned once.
-function geometryHasModalScope(geometry: NativeInteractionGeometry | undefined): boolean {
-  if (geometry === undefined) return false;
-  let placements = MODAL_SCOPE_PLACEMENTS.get(geometry.placements);
-  if (placements === undefined) {
-    placements = geometry.placements.some(
-      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-    );
-    MODAL_SCOPE_PLACEMENTS.set(geometry.placements, placements);
-  }
-  if (placements || geometry.hitRegions === undefined) return placements;
-  let regions = MODAL_SCOPE_REGIONS.get(geometry.hitRegions);
-  if (regions === undefined) {
-    regions = geometry.hitRegions.some(
-      (region) => region.modalScope !== undefined && region.modalScope !== null,
-    );
-    MODAL_SCOPE_REGIONS.set(geometry.hitRegions, regions);
-  }
-  return regions;
-}
-
 export function hasNativeModalGeometry(
   geometry: NativeInteractionEvidence["commit"]["geometry"],
 ): boolean {
@@ -159,6 +139,8 @@ interface ValidatedEvidence {
   readonly placements: NativeInteractionGeometry["placements"] | undefined;
   readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
   readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
+  /** The geometry held no modal scope, so a commit that replaced a few entries need not recheck all. */
+  readonly noModalScope: boolean;
 }
 
 // A text-only commit republishes the same target, hit-region and focus arrays against the same
@@ -650,7 +632,14 @@ function validateEvidenceContents(
     ) ?? recentValidations.find(elsewhere);
   if (known !== undefined) {
     if (known.artifactHitRegions !== artifacts.hitRegions) {
-      for (const region of evidence.hitRegions ?? []) {
+      const regions = evidence.hitRegions ?? [];
+      const reading = regionsReadingArtifacts(
+        regions,
+        known.artifactHitRegions,
+        artifacts.hitRegions,
+      );
+      for (const region of reading === undefined ? regions : reading.map((at) => regions[at])) {
+        if (region === undefined) continue;
         const outside = outsideArtifactHitMap(artifacts, region.target, region.owner);
         if (outside !== null) return outside;
       }
@@ -658,6 +647,14 @@ function validateEvidenceContents(
     }
     return success({ byNode: known.byNode, sceneRevision, commit });
   }
+  const patched = validatePatchedEvidence(
+    artifacts,
+    evidence,
+    expectedSession,
+    sceneRevision,
+    commit,
+  );
+  if (patched !== undefined) return patched;
   const targets = validateEvidenceTargets(
     artifacts,
     evidence,
@@ -700,8 +697,101 @@ function validateEvidenceContents(
     placements,
     geometryHitRegions,
     byNode: targets.value.byNode,
+    noModalScope: modalGeometry.value,
   });
   return targets;
+}
+
+/** The most replaced entries rechecked one by one before the whole evidence is checked again. */
+const MAX_PATCHED_RECHECKS = 64;
+
+/**
+ * Evidence that only replaced hit regions and placements of evidence that passed under the same
+ * semantic arrays and witnesses (the commit that rewrote one node's text): the replaced entries
+ * are rechecked alone. `undefined` when the evidence differs from any checked one in more.
+ */
+function validatePatchedEvidence(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+  sceneRevision: string,
+  commit: NativeCommitEvidence,
+): InteractionResult<NativeIdentityIndex> | undefined {
+  const geometry = evidence.commit.geometry;
+  if (geometry === undefined) return undefined;
+  for (const base of recentValidations.entries()) {
+    if (
+      !base.noModalScope ||
+      base.session !== expectedSession ||
+      base.artifactTargets !== artifacts.targets ||
+      base.artifactFocusScopes !== artifacts.focusScopes ||
+      base.targets !== evidence.targets ||
+      base.focusCandidates !== evidence.focusCandidates ||
+      base.placements === undefined ||
+      base.hitRegions === undefined ||
+      evidence.hitRegions === undefined
+    ) {
+      continue;
+    }
+    const placementPositions = patchedPositions(geometry.placements, base.placements);
+    const geometryRegionPositions = replacedOrSame(geometry.hitRegions, base.geometryHitRegions);
+    const replacedRegions = patchedPositions(evidence.hitRegions, base.hitRegions);
+    const reading = regionsReadingArtifacts(
+      evidence.hitRegions,
+      base.artifactHitRegions,
+      artifacts.hitRegions,
+    );
+    if (
+      placementPositions === undefined ||
+      geometryRegionPositions === undefined ||
+      replacedRegions === undefined ||
+      reading === undefined
+    ) {
+      continue;
+    }
+    carryRegionPairs(evidence.hitRegions, base.hitRegions);
+    const regionPositions = [...new Set([...replacedRegions, ...reading])];
+    if (
+      placementPositions.length + geometryRegionPositions.length + regionPositions.length >
+      MAX_PATCHED_RECHECKS
+    ) {
+      continue;
+    }
+    const index: NativeIdentityIndex = { byNode: base.byNode, sceneRevision, commit };
+    const modal = validateNativeModalGeometryDelta(
+      artifacts,
+      geometry,
+      index,
+      placementPositions,
+      geometryRegionPositions,
+    );
+    if (modal === undefined) continue;
+    if (!modal.ok) return modal;
+    for (const position of regionPositions) {
+      const region = evidence.hitRegions?.[position];
+      if (region === undefined) return undefined;
+      const valid = validateHitRegion(artifacts, region, expectedSession, index);
+      if (!valid.ok) return valid;
+    }
+    recentValidations.remember({
+      ...base,
+      artifactHitRegions: artifacts.hitRegions,
+      hitRegions: evidence.hitRegions,
+      placements: geometry.placements,
+      geometryHitRegions: geometry.hitRegions,
+    });
+    return success(index);
+  }
+  return undefined;
+}
+
+/** The positions `next` replaced in `base`, `[]` when both are absent or the same array. */
+function replacedOrSame(
+  next: readonly object[] | undefined,
+  base: readonly object[] | undefined,
+): readonly number[] | undefined {
+  if (next === undefined || base === undefined) return next === base ? [] : undefined;
+  return patchedPositions(next, base);
 }
 
 /** Validate target witnesses and native geometry for one committed TS frame. */

@@ -147,7 +147,10 @@ export function projectNativeModalFocusScopes(
   );
 }
 
-/** Reject modal geometry that is stale, unrelated, or not generation-bound. */
+/**
+ * Reject modal geometry that is stale, unrelated, or not generation-bound. The value is true when
+ * the geometry holds no modal scope at all.
+ */
 export function validateNativeModalGeometry(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
@@ -178,6 +181,54 @@ export function validateNativeModalGeometry(
     }
     validatePlacementAssignments(geometry.placements, artifacts, scopeNodes);
     validateHitAssignments(geometry.hitRegions ?? [], artifacts, scopeNodes);
+    return success(false);
+  } catch (cause: unknown) {
+    return failure(
+      routeError(
+        "interaction-hit-test-invalid",
+        "interaction.native.evidence.modal-scope",
+        "generation-bound modal scopes owned by the current committed scene",
+        cause instanceof Error ? cause.message : "malformed native modal scope",
+        "rebuild modal hit and focus geometry from the acknowledged native commit",
+      ),
+    );
+  }
+}
+
+/**
+ * [`validateNativeModalGeometry`] for geometry that only replaced the placements and hit regions
+ * at the given positions of geometry that held no modal scope, under the same artifacts and
+ * witnesses: the replaced entries are checked alone. `undefined` when a replaced entry names a
+ * modal scope, which the caller must then check against the whole geometry.
+ */
+export function validateNativeModalGeometryDelta(
+  artifacts: InputInteractionArtifactSnapshot,
+  geometry: NativeInteractionGeometry,
+  index: NativeIdentityIndex,
+  placementPositions: readonly number[],
+  regionPositions: readonly number[],
+): InteractionResult<boolean> | undefined {
+  const placements = placementPositions.flatMap((position) => geometry.placements[position] ?? []);
+  const regions = regionPositions.flatMap((position) => geometry.hitRegions?.[position] ?? []);
+  try {
+    const scopeNodes = new Set<string>();
+    validatePlacementScopes(placements, artifacts, index, scopeNodes);
+    validateHitScopes(regions, artifacts, index, scopeNodes);
+    if (scopeNodes.size > 0) return undefined;
+    if (
+      placements.some(
+        (placement) =>
+          artifactTarget(artifacts, placement.node)?.layer === "modal" &&
+          nativePlacementVisible(placement),
+      ) ||
+      regions.some(
+        (region) =>
+          artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
+          nativeRegionVisible(region),
+      )
+    ) {
+      throw new TypeError("visible native modal geometry has no current modal scope");
+    }
     return success(true);
   } catch (cause: unknown) {
     return failure(

@@ -15,6 +15,11 @@ export class RecentMemo<Entry> {
     return this.#entries.find(matches);
   }
 
+  /** The remembered entries, newest last. */
+  entries(): readonly Entry[] {
+    return this.#entries;
+  }
+
   remember(entry: Entry): void {
     this.#entries.push(entry);
     if (this.#entries.length > this.#capacity) this.#entries.shift();
