@@ -281,6 +281,9 @@ pub struct LayoutTextPolicy {
     /// A run of a longer line: its leading and trailing spaces are part of that line, not
     /// trimmed as the ends of a block of text are.
     pub keep_edge_spaces: bool,
+    /// The content of its parent box rather than a box of its own: where words may break it
+    /// shrinks below its longest word, so a long token breaks at the parent's width.
+    pub inline: bool,
 }
 
 impl LayoutTextPolicy {

@@ -162,9 +162,11 @@ impl LayoutCache {
     /// The retained result when a request with dirty ids solves to the retained geometry.
     ///
     /// A leaf whose text changed without changing its measured size maps to a request that
-    /// differs from the retained one only in `content_revision`, a measurement-cache key that
-    /// content-derived measurements cannot disagree with. The solved geometry is a pure
-    /// function of the rest, so neither validation nor a solve can change the result. Invalid
+    /// differs from the retained one only in its text and in `content_revision`, a
+    /// measurement-cache key that content-derived measurements cannot disagree with. Text that
+    /// fits its retained box whole is laid out the same whatever its words, so the solved
+    /// geometry is a pure function of the rest and neither validation nor a solve can change
+    /// the result. Invalid
     /// dirty ids (zero, repeated, absent) decline so the full path reports them.
     pub(crate) fn unchanged_result_for_dirty(
         &mut self,
@@ -181,7 +183,7 @@ impl LayoutCache {
         let valid = dirty_ids
             .iter()
             .all(|id| *id != 0 && snapshot.placement_ranges.contains_key(id) && seen.insert(*id));
-        if !valid {
+        if !valid || !dirty_text_fits(snapshot, &request.root, dirty_ids) {
             return None;
         }
         // Later incremental mappings reuse this root; a stale `content_revision` would key
@@ -237,8 +239,31 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
 }
 
-/// Whether two layout trees differ at most in `content_revision`. Shared subtrees compare by
-/// pointer; only nodes on a changed path are copied (children by reference count) to compare
+/// Whether every dirty text leaf still fits its retained content box on one measured extent: its
+/// intrinsic size, equal to the retained one, is inside the box, so no word wraps or clips.
+fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u64]) -> bool {
+    dirty_ids.iter().all(|id| {
+        let Some((start, _)) = snapshot.placement_ranges.get(id).copied() else { return false };
+        let Some(placement) = snapshot.result.placements.get(start) else { return false };
+        let Some(path) = snapshot.node_paths.get(&(placement.id, placement.generation)) else {
+            return false;
+        };
+        let node = path
+            .iter()
+            .try_fold(root, |node, index| node.children.get(*index).map(|child| &**child));
+        match node {
+            Some(node) if node.text.is_some() => node.intrinsic.is_some_and(|size| {
+                size.width <= placement.content_rect.width
+                    && size.height <= placement.content_rect.height
+            }),
+            Some(_) => true,
+            None => false,
+        }
+    })
+}
+
+/// Whether two layout trees differ at most in their text and `content_revision`. Shared subtrees
+/// compare by pointer; only nodes on a changed path are copied (children by reference count) to compare
 /// the remaining fields.
 fn same_layout(left: &LayoutNode, right: &LayoutNode) -> bool {
     left.children.len() == right.children.len()
@@ -252,6 +277,9 @@ fn same_layout(left: &LayoutNode, right: &LayoutNode) -> bool {
                 let mut copy = node.clone();
                 copy.children.clear();
                 copy.content_revision = 0;
+                if let Some(text) = copy.text.as_mut() {
+                    text.content = Arc::from("");
+                }
                 copy
             };
             shallow(left) == shallow(right)

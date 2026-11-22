@@ -14,6 +14,7 @@
 //! descendant adds to what it inherits and cannot switch it off.
 use super::{BTreeMap, DirtyFlags, EngineState, NodeGeneration, NodeId, PropertyValue};
 use crate::style_css::{MAX_FILTER_FUNCTIONS, chain_text, parse_chain};
+use crate::{LayoutTextPolicy, NodeKind};
 
 fn own_foreground(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     match styles.get("foreground") {
@@ -68,6 +69,46 @@ fn compose_filter(own: Option<&str>, parent: Option<&str>) -> Option<String> {
     Some(joined)
 }
 
+/// The flow policy of a node: each inherited property it does not author comes from its parent.
+/// `truncate` and `line-clamp` stay with the node that authors them, except that a text child
+/// with no flow style of its own is the line they act on, so it takes its parent's.
+fn compose_flow(
+    kind: NodeKind,
+    own: LayoutTextPolicy,
+    parent: Option<LayoutTextPolicy>,
+) -> LayoutTextPolicy {
+    let Some(parent) = parent else { return own };
+    let default = LayoutTextPolicy::default();
+    let bare = kind == NodeKind::Text && own == default;
+    LayoutTextPolicy {
+        white_space: if own.white_space == default.white_space {
+            parent.white_space
+        } else {
+            own.white_space
+        },
+        wrap: if own.wrap == default.wrap { parent.wrap } else { own.wrap },
+        overflow_wrap: if own.overflow_wrap == default.overflow_wrap {
+            parent.overflow_wrap
+        } else {
+            own.overflow_wrap
+        },
+        word_break: if own.word_break == default.word_break {
+            parent.word_break
+        } else {
+            own.word_break
+        },
+        transform: if own.transform == default.transform {
+            parent.transform
+        } else {
+            own.transform
+        },
+        truncate: if bare { parent.truncate } else { own.truncate },
+        line_clamp: if bare { parent.line_clamp } else { own.line_clamp },
+        keep_edge_spaces: false,
+        inline: false,
+    }
+}
+
 impl EngineState {
     /// Recompute the resolved foreground, filter chain and emphasis of every node in `pending_dirty` and
     /// of the descendants a change reaches.
@@ -90,20 +131,34 @@ impl EngineState {
                 own_emphasis(&node.styles),
                 parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
             );
+            // A style the layout mapping refuses is reported there; here it inherits nothing.
+            let flow = compose_flow(
+                node.kind,
+                crate::layout_mapping::text_policy(&node.styles).unwrap_or_default(),
+                parent.map(|parent| parent.resolved_flow),
+            );
             if node.resolved_foreground == foreground
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
+                && node.resolved_flow == flow
             {
                 continue;
             }
             let key = (node.handle.node(), node.handle.generation());
+            // A different flow policy re-wraps the text it reaches, so layout runs again too.
+            let flags = if node.resolved_flow == flow {
+                DirtyFlags::PAINT
+            } else {
+                DirtyFlags::PAINT | DirtyFlags::LAYOUT | DirtyFlags::TEXT
+            };
             let children = node.children.clone();
             if let Some(node) = self.node_mut(id) {
                 node.resolved_foreground = foreground;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;
+                node.resolved_flow = flow;
             }
-            *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= DirtyFlags::PAINT;
+            *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;
             stack.extend(children);
         }
     }

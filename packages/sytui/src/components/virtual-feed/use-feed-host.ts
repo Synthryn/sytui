@@ -157,6 +157,32 @@ function useFeedControls(
   );
 }
 
+/**
+ * The container's layout events: they keep the viewport rows current and ask for a pass. A new
+ * width rewraps every item, and content that shrank cannot hold the first visible item where it
+ * was, so the pass over the new frame brings that item back to the top.
+ */
+function useLayoutEvents(
+  lastRef: RefObject<{ viewport: number; offset: number; extent: number }>,
+  pendingRef: RefObject<Pending | null>,
+  stateRef: RefObject<ReportState>,
+  request: () => void,
+): (event: LayoutEvent) => void {
+  const width = useRef(0);
+  return useCallback(
+    (event) => {
+      const { width: columns, height } = event.contentRect;
+      const rewrapped = width.current !== 0 && columns !== width.current;
+      width.current = columns;
+      lastRef.current = { ...lastRef.current, viewport: height };
+      if (rewrapped && stateRef.current.first >= 0 && !stateRef.current.atTail)
+        pendingRef.current = { kind: "index", index: stateRef.current.first, align: "start" };
+      request();
+    },
+    [lastRef, pendingRef, stateRef, request],
+  );
+}
+
 interface FeedTuning {
   readonly overscan: number;
   readonly estimatedItemHeight: number;
@@ -267,13 +293,7 @@ export function useFeedHost<T>(
     scheduled.current = true;
     queueMicrotask(() => process());
   }, [process]);
-  const onLayoutChange = useCallback(
-    (event: LayoutEvent): void => {
-      last.current = { ...last.current, viewport: event.contentRect.height };
-      request();
-    },
-    [request],
-  );
+  const onLayoutChange = useLayoutEvents(last, pending, state, request);
 
   const jump = useEvent((target: Pending): void => {
     pending.current = target;

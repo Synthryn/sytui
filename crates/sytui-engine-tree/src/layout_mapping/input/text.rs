@@ -3,8 +3,8 @@
 use super::{
     BTreeMap, LayoutAutoMargin, LayoutDisplay, LayoutMappingError, LayoutMargin, LayoutNode,
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
-    LayoutWordBreak, MAX_UNICODE_INPUT_BYTES, MarginSide, PropertyValue, RetainedNode,
-    UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
+    LayoutWordBreak, MAX_UNICODE_INPUT_BYTES, MEASURE_HEIGHT, MEASURE_WIDTH, MarginSide, NodeKind,
+    PropertyValue, RetainedNode, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
 };
 
 /// Entries and key bytes one thread keeps for repeated non-ASCII measurements.
@@ -165,6 +165,29 @@ pub(crate) fn text_policy(
         apply_text_policy(&mut policy, key, value)?;
     }
     Ok(policy)
+}
+
+/// Whether the text of `node` wraps and clips by the flow policy it inherits though it authors
+/// none: the text of an element. An input's text, source-mapped text and text a host measured
+/// keep their own sizing.
+pub(crate) fn flows_by_default(node: &RetainedNode) -> bool {
+    node.kind == NodeKind::Text
+        && !crate::frame_pipeline::has_source_text(node)
+        && !node.properties.contains_key("value")
+        && !node.properties.contains_key("inputFocused")
+        && measurement_token(&node.properties, &MEASURE_WIDTH).is_none()
+        && measurement_token(&node.properties, &MEASURE_HEIGHT).is_none()
+}
+
+/// The flow policy cell paint draws `node` with, and whether the node's text flows by default.
+pub(crate) fn paint_policy(
+    node: &RetainedNode,
+) -> Result<(LayoutTextPolicy, bool), LayoutMappingError> {
+    if flows_by_default(node) {
+        Ok((node.resolved_flow, true))
+    } else {
+        text_policy(&node.styles).map(|policy| (policy, false))
+    }
 }
 
 /// The face a node's text is drawn in as proportional pixel text on the pixel route, whose

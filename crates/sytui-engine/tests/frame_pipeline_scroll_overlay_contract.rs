@@ -505,8 +505,10 @@ fn layout_with_overlays_rejects_nonretained_owner_before_cache_mutation() {
 fn repeated_overlay_sources_are_cached_and_row_bounded() {
     let root = handle(1);
     let owner = handle(2);
+    // Rows of one letter: breaking a longer word in a one-column box adds a newline, which
+    // would carry text sized exactly at the limit over it.
     let mut source = "x\n".repeat(usize::try_from(MAX_TEXT_BYTES).expect("text limit") / 2 - 1);
-    source.push_str("xx");
+    source.push('x');
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![

@@ -173,6 +173,16 @@ fn wrap_line(
     }
 }
 
+/// Whether the author lets a word be cut to fit (`break-words`, `break-all`); without it a word
+/// that is wider than its box overflows, as in CSS.
+fn breaks_inside_words(policy: &LayoutTextPolicy) -> bool {
+    policy.word_break == LayoutWordBreak::BreakAll
+        || matches!(
+            policy.overflow_wrap,
+            LayoutOverflowWrap::BreakWord | LayoutOverflowWrap::Anywhere
+        )
+}
+
 fn longest_word(text: &str, measure: Option<&TextMeasure>) -> usize {
     text.split_whitespace().map(|word| width(word, measure)).max().unwrap_or(0)
 }
@@ -216,7 +226,13 @@ pub(crate) fn flow_lines(
     if !wraps(policy) {
         return logical;
     }
-    let columns = if columns == 0 { longest_word(text, measure).max(1) } else { columns };
+    let columns = if columns > 0 {
+        columns
+    } else if policy.inline && breaks_inside_words(policy) {
+        1
+    } else {
+        longest_word(text, measure).max(1)
+    };
     let mut lines = Vec::new();
     for line in &logical {
         lines.extend(wrap_line(line, columns, policy, measure));

@@ -219,7 +219,9 @@ impl SolveContext<'_, '_> {
         }
         let old_end =
             previous_owner.scroll_extent.height.saturating_sub(previous_owner.content_rect.height);
-        if previous_owner.scroll_offset.rows >= old_end {
+        // Only a container that follows its end keeps to it; elsewhere a viewport that content
+        // shrank down to the end still holds the child it showed.
+        if node.follow_end && previous_owner.scroll_offset.rows >= old_end {
             return Some(ScrollAnchor::End);
         }
 

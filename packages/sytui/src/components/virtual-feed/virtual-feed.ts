@@ -111,7 +111,8 @@ export function VirtualFeed<T>(props: VirtualFeedProps<T>): ReactElement {
       role: "feed",
       tabIndex: 0,
       className: scrollable({ className }).className,
-      followEnd: followTail,
+      // Only the newest item can be followed: a window short of it ends where its content does.
+      followEnd: followTail && current.end >= items.length,
       ...host.rootProps,
     },
     ...rows,

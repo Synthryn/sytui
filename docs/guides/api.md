@@ -87,7 +87,10 @@ the rest.
 | `input`, `textarea`                                                                                                                                                    | The text input; `textarea` is multiline.                                                          |
 | `hr`, `br`                                                                                                                                                             | A rule and a line break.                                                                          |
 
-Strings go directly inside any container: `<div>Hello</div>`.
+Strings go directly inside any container: `<div>Hello</div>`. Text wraps at word boundaries to the
+width of the box that holds it, with no class. `whitespace-nowrap` keeps one line, `truncate` and
+`line-clamp-N` end it with an ellipsis, and `break-words` or `break-all` cut a word wider than the
+box (otherwise it overflows). These classes on a box reach the text inside it, as in CSS.
 
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,

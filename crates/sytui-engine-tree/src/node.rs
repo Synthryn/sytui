@@ -215,6 +215,11 @@ pub(crate) struct RetainedNode {
     /// ancestor's, as CSS inherits weight and style and propagates decorations. Maintained
     /// with `resolved_foreground`.
     pub(crate) resolved_emphasis: Option<String>,
+    /// The text-flow policy this node's own text draws and measures with: `white-space`,
+    /// `text-wrap`, `overflow-wrap`, `word-break` and `text-transform` inherited from the
+    /// ancestors, `truncate` and `line-clamp` from the node itself (a bare text child takes its
+    /// parent's). Maintained with `resolved_foreground`.
+    pub(crate) resolved_flow: crate::LayoutTextPolicy,
     pub(crate) dirty: DirtyState,
 }
 
@@ -237,6 +242,7 @@ impl RetainedNode {
             resolved_foreground: None,
             resolved_filter: None,
             resolved_emphasis: None,
+            resolved_flow: crate::LayoutTextPolicy::default(),
             dirty: DirtyState::default(),
         }
     }

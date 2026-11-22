@@ -294,7 +294,7 @@ fn painted_flow_text(
     {
         return Ok(None);
     }
-    let mut policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
+    let (mut policy, flows) = crate::layout_mapping::paint_policy(node).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
     })?;
     policy.keep_edge_spaces = keep_edge_spaces;
@@ -302,9 +302,13 @@ fn painted_flow_text(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    // Unit text keeps its measured intrinsic size until a flow property is authored; the
-    // widths of proportional text always come from the flow, which breaks lines like a page.
-    Ok((policy.is_authored() || proportional.is_some())
+    // Element text draws as written while every line fits; proportional text always comes from
+    // the flow, which breaks lines like a page.
+    let fits = flows
+        && !policy.is_authored()
+        && proportional.is_none()
+        && crate::layout_mapping::text_cells(text).is_ok_and(|(widest, _)| widest <= width);
+    Ok((!fits && (flows || policy.is_authored() || proportional.is_some()))
         .then(|| crate::paint_text(text, &policy, width, ascii, proportional)))
 }
 

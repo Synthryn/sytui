@@ -315,15 +315,25 @@ impl LayoutMapper {
             // not) fills it, so percentages of descendants resolve against the viewport.
             node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
         }
-        node.text = match node.text.take() {
-            Some(authored) if retained.children.is_empty() => {
-                Self::node_text(retained).map(|content| LayoutText {
-                    content: Arc::from(content),
-                    measure: self.text_measure(retained),
-                    ..authored
-                })
-            }
-            _ => None,
+        let authored = node.text.take();
+        let flows = flows_by_default(retained);
+        node.text = if retained.children.is_empty() && (flows || authored.is_some()) {
+            Self::node_text(retained).map(|content| LayoutText {
+                content: Arc::from(content),
+                policy: match authored {
+                    Some(ref authored) if !flows => authored.policy,
+                    _ => LayoutTextPolicy {
+                        inline: retained.styles.is_empty() && retained.class_source.is_empty(),
+                        ..retained.resolved_flow
+                    },
+                },
+                size: authored
+                    .as_ref()
+                    .map_or_else(|| self.layout_size(&retained.styles), |authored| authored.size),
+                measure: self.text_measure(retained),
+            })
+        } else {
+            None
         };
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
         if is_overlay {

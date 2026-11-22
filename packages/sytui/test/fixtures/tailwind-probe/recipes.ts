@@ -106,6 +106,9 @@ function standard(options: Standard): Scene {
 }
 
 const WORDS = "Ab cd ef gh ij kl mn op";
+const LONG_WORD = "Abcdefghijklmnopqrstuvwxyz";
+// Longer than two rows at either route's widths, so a clamp of two rows hides some of it.
+const LONG_TEXT = `${WORDS} ${WORDS} ${WORDS}`;
 function words(classes: string, probe = "w-[80px] h-[128px] bg-blue-600", content = WORDS) {
   return h(
     "view",
@@ -190,6 +193,7 @@ const CONTROLS: Readonly<Record<string, string>> = {
   "bg-transparent": "bg-red-500",
   "text-ellipsis": "text-clip",
   "whitespace-nowrap": "whitespace-normal",
+  "break-words": "[overflow-wrap:normal]",
   "text-center": "text-left",
   "text-right": "text-left",
   "bg-linear-to-r": "bg-linear-to-b",
@@ -524,7 +528,14 @@ export function recipe(row: Row): Recipe {
   if (special !== null) scene = special.scene;
   else if (textual) {
     const short = /^text-(?:center|right)$/u.test(name);
-    const content = short ? "Ab" : WORDS;
+    // Text wraps at word boundaries without any class; only a word wider than the box shows `break-words`.
+    const content = short
+      ? "Ab"
+      : name === "break-words"
+        ? LONG_WORD
+        : name.startsWith("line-clamp")
+          ? LONG_TEXT
+          : WORDS;
     const base =
       "w-[80px] h-[128px] bg-blue-600" +
       (name === "text-ellipsis" ? " overflow-hidden whitespace-nowrap" : "");

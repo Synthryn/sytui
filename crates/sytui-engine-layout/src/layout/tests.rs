@@ -390,3 +390,28 @@ fn a_wrapped_line_starts_its_first_run_on_a_cell() {
     assert_eq!(lead_of(&result, 3), Some(0), "a run that opens a line is on a cell");
     assert_eq!(lead_of(&result, 4), Some(450 - 218 - 3 * 64), "later runs follow it");
 }
+
+#[test]
+fn text_with_no_flow_style_wraps_at_words_and_its_content_shrinks_to_the_box() {
+    let policy = LayoutTextPolicy::default();
+    let text = "alpha beta gamma delta epsilon zeta";
+    assert_eq!(
+        text_flow::flow_lines(text, &policy, 20, None),
+        ["alpha beta gamma ", "delta epsilon zeta"]
+    );
+    // A box of its own never narrows below its longest word, nor does the content of a parent
+    // box unless the author lets words break; then one long token breaks at the parent's width.
+    let token = "abcdefghijklmnopqrstuvwxyz ok";
+    assert!(text_flow::measure(token, &policy, 0, None).0 >= 26);
+    let inline = LayoutTextPolicy { inline: true, ..policy };
+    assert!(text_flow::measure(token, &inline, 0, None).0 >= 26);
+    let breaking = LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..inline };
+    assert!(text_flow::measure(token, &breaking, 0, None).0 <= 2);
+    assert_eq!(
+        text_flow::flow_lines(token, &breaking, 10, None),
+        ["abcdefghij", "klmnopqrst", "uvwxyz ok"]
+    );
+    // `nowrap` keeps the line whole.
+    let nowrap = LayoutTextPolicy { white_space: LayoutWhiteSpace::NoWrap, ..inline };
+    assert_eq!(text_flow::flow_lines(text, &nowrap, 20, None), [text]);
+}
