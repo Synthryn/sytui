@@ -1010,7 +1010,6 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "sytui-native-session",
- "sytui-terminal",
 ]
 
 [[package]]

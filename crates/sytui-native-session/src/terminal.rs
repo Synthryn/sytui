@@ -25,9 +25,12 @@ use std::collections::VecDeque;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-#[cfg(test)]
-use sytui_terminal::TerminalSize;
 use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
+/// The embedded child terminal, re-exported so the Node-API binding stays a thin layer over the
+/// native session.
+pub use sytui_terminal::{
+    ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
+};
 
 use crate::BindingError;
 use crate::config::{self, Renderer};

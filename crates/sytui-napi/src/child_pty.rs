@@ -5,7 +5,7 @@
 
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
-use sytui_terminal::{
+use sytui_native_session::terminal::{
     ChildPty, ChildPtyError, ChildPtyOptions, ChildPtyState, ChildScreenView, TerminalSize,
 };
 
