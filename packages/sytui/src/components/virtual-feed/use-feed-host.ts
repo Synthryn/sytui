@@ -94,6 +94,37 @@ function report<T>(
   }
 }
 
+/**
+ * Scrolls to the end unless already there: a request lands on the next frame as given, so asking
+ * for the current offset would pin it even if that frame shrinks the viewport.
+ */
+function scrollToTail(
+  handle: DirectHandle,
+  view: { readonly viewport: number; readonly offset: number; readonly extent: number },
+): void {
+  const end = Math.max(0, view.extent - view.viewport);
+  if (end !== view.offset) handle.scrollTo(end);
+}
+
+/**
+ * The feed was at its tail and the viewport shrank or content grew without the offset moving: the
+ * frame applied an offset requested before that change. The user did not scroll, so it stays.
+ * `repinned` holds the geometry last re-pinned for, so one geometry re-pins once.
+ */
+function lostTail(
+  state: ReportState,
+  before: number,
+  view: { readonly viewport: number; readonly offset: number; readonly extent: number },
+  repinned: RefObject<string>,
+): boolean {
+  const key = `${view.extent}:${view.viewport}`;
+  if (!state.atTail || view.offset !== before || view.offset >= view.extent - view.viewport)
+    return false;
+  if (repinned.current === key) return false;
+  repinned.current = key;
+  return true;
+}
+
 /** Where item `index` sits in the viewport, from the host's last accepted frame; null before it is placed. */
 function placementOf<T>(
   items: readonly T[],
@@ -214,6 +245,7 @@ export function useFeedHost<T>(
   const awaiting = useRef(false);
   const shifted = useRef("");
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
+  const repinned = useRef("");
   const state = useRef({ atTail: true, reachedStart: false, first: -1, last: -1 });
   const [handles, register] = useHandleRegistry();
   const placement = (index: number, containerRow: number): Placed | null =>
@@ -224,15 +256,15 @@ export function useFeedHost<T>(
     const wanted = pending.current;
     const handle = root.current;
     if (wanted === null || handle === null) return true;
-    const { viewport, offset, extent } = last.current;
     if (wanted.kind === "tail") {
       if (current.end < items.length) return false;
-      handle.scrollTo(Math.max(0, extent - viewport));
+      scrollToTail(handle, last.current);
       return true;
     }
     const placed = placement(wanted.index, root.current?.getRect()?.row ?? 0);
     if (placed === null || wanted.index < current.start || wanted.index >= current.end)
       return false;
+    const { viewport, offset } = last.current;
     handle.scrollTo(Math.max(0, targetOffset(wanted.align, offset, viewport, placed)));
     return true;
   };
@@ -242,10 +274,15 @@ export function useFeedHost<T>(
     scheduled.current = false;
     const scroll = root.current?.getScroll();
     if (scroll === null || scroll === undefined) return;
-    const { viewport } = last.current;
+    const { viewport, offset: before } = last.current;
     const offset = scroll.offset.row;
     const extent = scroll.extent.height;
     last.current = { viewport, offset, extent };
+    const following = followTail && pending.current === null && current.end >= items.length;
+    if (following && lostTail(state.current, before, last.current, repinned)) {
+      root.current?.scrollTo(extent - viewport);
+      return;
+    }
     const heights: (number | null)[] = [];
     let first = -1;
     let lastVisible = -1;
