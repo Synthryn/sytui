@@ -32,12 +32,18 @@ fn lines() -> usize {
     std::env::var("SYTUI_BENCH_LINES").ok().and_then(|value| value.parse().ok()).unwrap_or(5_000)
 }
 
+/// Whether the replay runs on the trusted Kitty graphics route (`SYTUI_BENCH_ROUTE=kitty`), the
+/// route a Kitty terminal takes, instead of the plain cell route.
+fn kitty() -> bool {
+    std::env::var("SYTUI_BENCH_ROUTE").is_ok_and(|route| route == "kitty")
+}
+
 fn context(
     transaction: u64,
     bindings: Vec<crate::NativeTargetBinding>,
 ) -> crate::NativeCommitContext {
     crate::NativeCommitContext {
-        session_generation: String::from("1"),
+        session_generation: String::from(if kitty() { "8" } else { "1" }),
         scene_revision: transaction.to_string(),
         root_epoch: String::from("0"),
         columns: u32::from(COLUMNS),
@@ -49,7 +55,7 @@ fn context(
         overlays: None,
         color_depth: None,
         no_color: None,
-        profile: Some(crate::NativeOutputProfile {
+        profile: (!kitty()).then(|| crate::NativeOutputProfile {
             kind: String::from("ansi"),
             name: None,
             color_depth: None,
@@ -158,7 +164,17 @@ fn percentile(values: &mut [f64], fraction: f64) -> f64 {
 #[ignore = "benchmark: run explicitly in release mode"]
 fn document_bench() {
     let (mut document, initial) = workloads::Document::build(COLUMNS, ROWS, lines());
-    let mut replay = Replay { session: NativeSession::with_event_limit(4), transaction: 0 };
+    let session = if kitty() {
+        NativeSession::with_event_limit_and_trusted_graphics(4)
+    } else {
+        NativeSession::with_event_limit(4)
+    };
+    if kitty() {
+        session.resize_handle(u32::from(COLUMNS), u32::from(ROWS)).assert_value("resize");
+        wait_for_ready_input_count(&session, 1);
+        let _ = session.drain_input_events_with_provenance_handle(u32::MAX).assert_value("drain");
+    }
+    let mut replay = Replay { session, transaction: 0 };
     replay.session.enable_completion_receipts_handle().assert_value("receipts");
     for batch in &initial {
         replay.commit(batch);
@@ -198,6 +214,13 @@ fn document_bench() {
             report.push(',');
         }
         write!(report, "\"{name}\":{:.0}", percentile(column, 0.5)).expect("write to a String");
+    }
+    report.push_str("},\"phaseP95Us\":{");
+    for (index, (name, column)) in names.iter().zip(phases.iter_mut()).enumerate() {
+        if index > 0 {
+            report.push(',');
+        }
+        write!(report, "\"{name}\":{:.0}", percentile(column, 0.95)).expect("write to a String");
     }
     report.push_str("}}");
     writeln!(std::io::stderr(), "{report}").expect("report");

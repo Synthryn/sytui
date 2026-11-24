@@ -276,6 +276,24 @@ pub(crate) struct Document {
     ticks: usize,
 }
 
+/// Ticks per streamed line of the document; `SYTUI_BENCH_LINE_TICKS` raises it so a run holds one
+/// streaming paragraph and no frame mounts a node.
+fn document_line_ticks() -> usize {
+    std::env::var("SYTUI_BENCH_LINE_TICKS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(LINE_TICKS)
+}
+
+/// Ticks after which a streaming paragraph is emptied in place (no node mounts), so a long run
+/// keeps its text as short as a short one; zero (the default) never empties it.
+fn document_text_reset_ticks() -> usize {
+    std::env::var("SYTUI_BENCH_TEXT_RESET")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
 impl Document {
     pub(crate) fn build(columns: u16, rows: u16, lines: usize) -> (Self, Vec<MutationBatch>) {
         let mut ids = Ids::new();
@@ -324,10 +342,14 @@ impl Document {
     pub(crate) fn stream_tick(&mut self) -> Vec<Mutation> {
         self.ticks += 1;
         let mut ops = Vec::new();
-        if self.ticks.is_multiple_of(LINE_TICKS) {
+        if self.ticks.is_multiple_of(document_line_ticks()) {
             self.stream_text = String::new();
             self.stream_node =
                 label(&mut ops, &mut self.ids, self.last_block, &self.stream_text, &[]);
+        }
+        let reset = document_text_reset_ticks();
+        if reset > 0 && self.ticks.is_multiple_of(reset) {
+            self.stream_text.clear();
         }
         self.stream_text.push_str(STREAM_TOKEN);
         ops.push(Mutation::SetText { handle: self.stream_node, text: text(&self.stream_text) });
