@@ -6,7 +6,7 @@
 //! cursor report has run, then until the last challenge settles or expires.
 
 use std::collections::VecDeque;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::super::coordinator::cursor_admission_waits_for_proof;
 use super::super::types::PendingWork;
@@ -14,6 +14,20 @@ use crate::terminal::NativeTerminal;
 use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
+
+/// Longest the first layout waits for the startup probes to settle.
+const FIRST_COMMIT_GRAPHICS_HOLD: Duration = Duration::from_millis(100);
+
+/// Whether the first commit still waits for startup graphics proof. The hold is
+/// anchored at the first query and, once `now` passes it, stays released.
+pub(super) fn first_commit_waits_for_graphics(
+    terminal: &NativeTerminal,
+    deadline: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    terminal.graphics_probe_in_flight()
+        && now < *deadline.get_or_insert_with(|| now + FIRST_COMMIT_GRAPHICS_HOLD)
+}
 
 pub(super) enum CursorGate {
     /// Run the front of the queue.
@@ -29,6 +43,7 @@ pub(super) enum CursorGate {
 pub(super) fn gate_commit_on_cursor_proof(
     work: &VecDeque<PendingWork>,
     terminal: &NativeTerminal,
+    wait_for_graphics: bool,
 ) -> CursorGate {
     let Some(PendingWork::Commit(pending)) = work.front() else { return CursorGate::Run };
     // Shutdown must not wait for a terminal that never answers startup probes.
@@ -47,8 +62,9 @@ pub(super) fn gate_commit_on_cursor_proof(
     }) {
         return CursorGate::Run;
     }
-    if !terminal.cursor_probe_in_flight()
-        || !cursor_admission_waits_for_proof(terminal, &pending.context)
+    if !wait_for_graphics
+        && (!terminal.cursor_probe_in_flight()
+            || !cursor_admission_waits_for_proof(terminal, &pending.context))
     {
         return CursorGate::Run;
     }
@@ -58,7 +74,7 @@ pub(super) fn gate_commit_on_cursor_proof(
             PendingWork::Input(input) => matches!(
                 &input.record.event,
                 InputEvent::Reply { kind, command, .. }
-                    if *kind == InputReplyKind::Csi && command == "R"
+                    if wait_for_graphics || (*kind == InputReplyKind::Csi && command == "R")
             ),
             PendingWork::Commit(_) | PendingWork::TerminalControl { .. } => false,
         })
@@ -73,7 +89,7 @@ mod tests {
         CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
         SessionId, TransactionId,
     };
-    use sytui_terminal::TerminalInputEvent;
+    use sytui_terminal::{ProbeGeneration, TerminalInputEvent};
 
     fn commit() -> PendingWork {
         let root = HostHandle::new(
@@ -119,20 +135,90 @@ mod tests {
         })
     }
 
+    fn reply(kind: InputReplyKind, command: &str) -> PendingWork {
+        input(InputEvent::Reply { kind, command: command.to_owned(), payload: String::new() })
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deadline test anchors to a real monotonic instant."
+    )]
     #[test]
-    fn first_commit_runs_while_the_startup_probes_are_in_flight() {
+    fn first_commit_hold_releases_at_its_deadline_and_stays_released() {
         let terminal = NativeTerminal::new_probing_for_test();
-        assert!(terminal.cursor_probe_in_flight());
-        let work = VecDeque::from([commit()]);
-        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal), CursorGate::Run));
+        assert!(terminal.graphics_probe_in_flight());
+        let start = Instant::now();
+        let mut deadline = None;
+        assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, start));
+        assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
+        let before =
+            start + FIRST_COMMIT_GRAPHICS_HOLD.checked_sub(Duration::from_millis(1)).unwrap();
+        assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, before));
+        let at = start + FIRST_COMMIT_GRAPHICS_HOLD;
+        assert!(!first_commit_waits_for_graphics(&terminal, &mut deadline, at));
+        // The anchor never moves, so a probe that re-arms later cannot re-hold the layout.
+        assert!(!first_commit_waits_for_graphics(&terminal, &mut deadline, at + CURSOR_WAIT_SLICE));
+        assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deadline test anchors to a real monotonic instant."
+    )]
+    #[test]
+    fn first_commit_hold_releases_when_probes_settle_and_never_holds_without_probes() {
+        let mut probing = NativeTerminal::new_probing_for_test();
+        let now = Instant::now();
+        assert!(first_commit_waits_for_graphics(&probing, &mut None, now));
+        probing.disable_graphics_probes();
+        assert!(!first_commit_waits_for_graphics(&probing, &mut None, now));
+
+        let injected = NativeTerminal::new_injected(80, 24, 1_024).expect("terminal");
+        assert!(!first_commit_waits_for_graphics(&injected, &mut None, now));
     }
 
     #[test]
-    fn shutdown_releases_the_commit_without_reordering_input() {
+    fn held_commit_runs_the_work_that_advances_probes_and_otherwise_waits() {
+        let terminal = NativeTerminal::new_probing_for_test();
+        let generation = ProbeGeneration::new(1, "direct").expect("generation");
+        let bind = || PendingWork::HostRouteBinding {
+            witness: None,
+            generation: generation.clone(),
+            resident_bytes: 0,
+        };
+
+        let mut work = VecDeque::from([commit()]);
+        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Wait));
+
+        work.push_back(input(InputEvent::Text("x".to_owned())));
+        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Wait));
+
+        work.push_back(reply(InputReplyKind::Apc, "Gi=31"));
+        assert!(matches!(
+            gate_commit_on_cursor_proof(&work, &terminal, true),
+            CursorGate::Prefer(2)
+        ));
+        // Without the graphics hold only a cursor report may overtake the commit.
+        assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, false), CursorGate::Run));
+
+        work.push_back(bind());
+        assert!(matches!(
+            gate_commit_on_cursor_proof(&work, &terminal, true),
+            CursorGate::Prefer(2)
+        ));
+        work.remove(2);
+        assert!(matches!(
+            gate_commit_on_cursor_proof(&work, &terminal, true),
+            CursorGate::Prefer(2)
+        ));
+    }
+
+    #[test]
+    fn shutdown_releases_the_held_commit_without_reordering_input() {
         let terminal = NativeTerminal::new_probing_for_test();
         for signal in [TerminalSignal::Interrupt, TerminalSignal::Terminate] {
             let work = VecDeque::from([commit(), input(InputEvent::Signal(signal))]);
-            assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal), CursorGate::Run));
+            assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Run));
         }
     }
 }

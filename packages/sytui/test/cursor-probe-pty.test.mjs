@@ -55,7 +55,7 @@ test(
     assert.ok(run.headerAt !== null && run.firstReplyAt !== null, run.summary());
     assert.ok(
       run.headerAt < run.firstReplyAt,
-      `first frame ${run.headerAt} came after the first reply ${run.firstReplyAt}: ${run.summary()}`,
+      `first frame ${String(run.headerAt)} came after the first reply ${String(run.firstReplyAt)}: ${run.summary()}`,
     );
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     // A reply the application did not consume would show up as printed text.

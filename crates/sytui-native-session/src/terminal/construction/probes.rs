@@ -497,8 +497,7 @@ impl NativeTerminal {
         self.start_next_graphics_probe()
     }
 
-    /// Whether startup can still prove the pixel route.
-    #[cfg(test)]
+    /// Keep the first layout on hold while startup can still prove the pixel route.
     pub(crate) fn graphics_probe_in_flight(&self) -> bool {
         !self.renders_kitty_graphics()
             && (self.cursor_probe_in_flight()
