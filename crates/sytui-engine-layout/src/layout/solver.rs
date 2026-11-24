@@ -108,6 +108,8 @@ pub(crate) struct LayoutTree {
     full_walk: bool,
     /// Entries the last walk reached.
     walk_visited: usize,
+    /// The node the last solve computed from; rounding accumulates from its location.
+    solved_root: NodeId,
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
@@ -283,9 +285,17 @@ impl Measure<'_> {
     }
 }
 
+/// The runtime's own rounding: halves go up, so a negative half rounds toward zero.
+fn nearest(value: f32) -> f32 {
+    (value + 0.5).floor()
+}
+
 impl LayoutTree {
     pub(crate) fn new() -> Result<Self, LayoutError> {
         let mut tree = TaffyTree::new();
+        // Rounding a whole tree after every solve costs more than the solve; `solved` rounds the
+        // nodes a caller reads, with the arithmetic the runtime would have applied.
+        tree.disable_rounding();
         let frame = Self::runtime(tree.new_leaf(Style::default()))?;
         Ok(Self {
             tree,
@@ -297,6 +307,7 @@ impl LayoutTree {
             overlays: Vec::new(),
             full_walk: true,
             walk_visited: 0,
+            solved_root: frame,
         })
     }
 
@@ -490,6 +501,7 @@ impl LayoutTree {
         available: Size<AvailableSpace>,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<usize, LayoutError> {
+        self.solved_root = root;
         let mut measure = Measure { cache, visits: 0, error: None };
         Self::runtime(self.tree.compute_layout_with_measure(
             root,
@@ -560,25 +572,45 @@ impl LayoutTree {
         self.run(node, available, cache)
     }
 
-    /// Where the runtime parent of an absolutely positioned node sits inside the node's containing
-    /// block. The runtime places such a node relative to its containing block's border box, which is
-    /// the parent's only when the parent is positioned.
-    fn containing_block_offset(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
-        let mut offset = Point::ZERO;
-        if Self::runtime(self.tree.style(node))?.position != Position::Absolute {
-            return Ok(offset);
-        }
+    /// The node a node's location is relative to: its runtime parent, or for an absolutely
+    /// positioned node its containing block, the nearest ancestor that is not static.
+    fn location_parent(&self, node: NodeId) -> Result<Option<NodeId>, LayoutError> {
+        let absolute = Self::runtime(self.tree.style(node))?.position == Position::Absolute;
         let mut ancestor = self.tree.parent(node);
         while let Some(current) = ancestor {
-            if Self::runtime(self.tree.style(current))?.position != Position::Static {
-                break;
+            if !absolute || Self::runtime(self.tree.style(current))?.position != Position::Static {
+                return Ok(Some(current));
             }
-            let location = Self::runtime(self.tree.layout(current))?.location;
-            offset.x += location.x;
-            offset.y += location.y;
             ancestor = self.tree.parent(current);
         }
-        Ok(offset)
+        Ok(None)
+    }
+
+    /// Unrounded position of `node`'s border box measured from the origin of the last solve.
+    fn cumulative(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+        let mut total = Point::ZERO;
+        let mut current = Some(node);
+        while let Some(at) = current {
+            let location = self.tree.unrounded_layout(at).location;
+            total.x += location.x;
+            total.y += location.y;
+            current = if at == self.solved_root { None } else { self.location_parent(at)? };
+        }
+        Ok(total)
+    }
+
+    /// `node`'s location relative to its location parent after cumulative rounding, so cells
+    /// never gain or lose a fraction across siblings.
+    fn rounded_location(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+        let parent = match self.location_parent(node)? {
+            Some(parent) if node != self.solved_root => self.cumulative(parent)?,
+            _ => Point::ZERO,
+        };
+        let own = self.tree.unrounded_layout(node).location;
+        Ok(Point {
+            x: nearest(parent.x + own.x) - nearest(parent.x),
+            y: nearest(parent.y + own.y) - nearest(parent.y),
+        })
     }
 
     /// Solved border box of a mirrored node relative to its runtime parent.
@@ -587,13 +619,34 @@ impl LayoutTree {
             .entries
             .get(&id)
             .ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))?;
-        let layout: &Layout = Self::runtime(self.tree.layout(entry.node))?;
-        let origin = self.containing_block_offset(entry.node)?;
+        let node = entry.node;
+        let layout: &Layout = self.tree.unrounded_layout(node);
+        let parent = match self.location_parent(node)? {
+            Some(parent) if node != self.solved_root => self.cumulative(parent)?,
+            _ => Point::ZERO,
+        };
+        let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
+        let mut location =
+            Point { x: nearest(x) - nearest(parent.x), y: nearest(y) - nearest(parent.y) };
+        // The runtime places an absolute node against its containing block's border box, which
+        // is the parent's only when the parent is positioned.
+        if Self::runtime(self.tree.style(node))?.position == Position::Absolute {
+            let mut ancestor = self.tree.parent(node);
+            while let Some(current) = ancestor {
+                if Self::runtime(self.tree.style(current))?.position != Position::Static {
+                    break;
+                }
+                let offset = self.rounded_location(current)?;
+                location.x -= offset.x;
+                location.y -= offset.y;
+                ancestor = self.tree.parent(current);
+            }
+        }
         Ok(SolvedBox {
-            x: cells(layout.location.x - origin.x),
-            y: cells(layout.location.y - origin.y),
-            width: cells(layout.size.width),
-            height: cells(layout.size.height),
+            x: cells(location.x),
+            y: cells(location.y),
+            width: cells(nearest(x + layout.size.width) - nearest(x)),
+            height: cells(nearest(y + layout.size.height) - nearest(y)),
             margin: [
                 cells(layout.margin.top),
                 cells(layout.margin.right),

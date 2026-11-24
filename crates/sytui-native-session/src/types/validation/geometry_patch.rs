@@ -6,9 +6,7 @@ use super::super::{
     NativeGeometryPlacement, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
     NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
-use super::geometry::{
-    native_geometry_rect, native_scroll_extent, native_scroll_offset,
-};
+use super::geometry::{native_geometry_rect, native_scroll_extent, native_scroll_offset};
 
 /// The anchors of the scroll owners at these positions, replacing the ones the owners held.
 type ChangedAnchors = Vec<(usize, NativeGeometryVisibleChildAnchor)>;
