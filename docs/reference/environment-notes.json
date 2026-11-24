@@ -224,6 +224,11 @@
       "values": "version",
       "default": "unset",
       "effect": "Terminal identity evidence: a VTE terminal such as GNOME Terminal."
+    },
+    "SYTUI_WRITE_RETRY_MS": {
+      "values": "milliseconds",
+      "default": "2000",
+      "effect": "How long one stalled mode, probe or control write waits for the terminal to drain before it fails; progress renews the wait. Frames keep their own shorter window."
     }
   },
   "errorExplanations": {
