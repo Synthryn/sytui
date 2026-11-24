@@ -1,11 +1,11 @@
 import { validateProgramOperation } from "./program-slice.ts";
 import { validateAuthoringPacket, validateAuthoringPreferences } from "./style-authoring-slice.ts";
-import { SliceMutationError } from "./mutation-slice-error.ts";
 import { validateCustomPaintNode } from "./custom-paint-slice.ts";
 import { validatePropertyValue } from "./mutation-value-slice.ts";
 import { validateStyleParameterId, validateStyleParameterValue } from "./style-parameter-slice.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import { assertU64, assertU32 } from "./slice-io.ts";
+import { textByteLength } from "./text-bytes.ts";
 
 export function validateMutationOperation(operation: SliceMutation): void {
   if (isStyleFamily(operation)) {
@@ -145,13 +145,6 @@ function validateHandle(handle: SliceHandle): void {
 // Empty names, empty insert text, zero-length deletes and identical handles are rejected by
 // the Rust codec (sytui-protocol `validate_operation`); only range and size checks stay here
 // because DataView writes would otherwise wrap an out-of-range value into a different valid one.
-function validateText(text: string): Uint8Array {
-  if (typeof text !== "string") {
-    throw new SliceMutationError("invalid-text", "text must be a string");
-  }
-  const bytes = new TextEncoder().encode(text);
-  if (bytes.byteLength > 65_536) {
-    throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
-  }
-  return bytes;
+function validateText(text: string): void {
+  textByteLength(text);
 }

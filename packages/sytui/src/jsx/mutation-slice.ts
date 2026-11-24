@@ -26,6 +26,7 @@ import {
   readProgramOperation,
 } from "./program-slice.ts";
 import { validateMutationOperation } from "./mutation-validation.ts";
+import { textByteLength } from "./text-bytes.ts";
 import {
   assertU64,
   readHandle,
@@ -50,6 +51,7 @@ import {
   propertyValueMediaBytes,
   propertyValueTextBytes,
   readPropertyValue,
+  validatePropertyValue,
   type SlicePropertyValue,
 } from "./mutation-value-slice.ts";
 import {
@@ -334,6 +336,9 @@ function validateBatch(batch: SliceMutationBatch): void {
     ) {
       requireAuthoringRevision(batch.revision);
     }
+    if (operation.kind === "set-property" || operation.kind === "set-style") {
+      validatePropertyValue(operation.value);
+    }
     aggregateTextBytes += operationTextBytes(operation);
     if (aggregateTextBytes > SLICE_MAX_TEXT_BYTES) {
       throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
@@ -371,17 +376,17 @@ function operationTextBytes(operation: SliceMutation): number {
     case "create-text":
     case "set-text":
     case "insert-text":
-      return encodeText(operation.text).byteLength;
+      return textByteLength(operation.text);
     case "set-property":
     case "set-style":
-      return encodeText(operation.name).byteLength + propertyValueTextBytes(operation.value);
+      return textByteLength(operation.name) + propertyValueTextBytes(operation.value);
     case "remove-property":
     case "remove-style":
-      return encodeText(operation.name).byteLength;
+      return textByteLength(operation.name);
     case "set-style-parameter":
       return styleParameterValueTextBytes(operation.value);
     case "set-style-classes":
-      return encodeText(operation.source).byteLength;
+      return textByteLength(operation.source);
     case "set-custom-paint":
       return operation.value === null ? 0 : customPaintTextBytes(operation.value);
     case "set-theme-scope":

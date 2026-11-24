@@ -6,7 +6,27 @@ import {
 } from "../../jsx/index.ts";
 import type { DirectCommit, InteractionDelta } from "./contract.ts";
 
-/** Ends `operations` with the commit op and encodes the SYC1 envelope (splits oversized batches). */
+/** A commit over `operations` (the commit op last) whose SYC1 envelope, splitting oversized batches, is encoded on first read. */
+export function lazyCommit(
+  operations: readonly SliceMutation[],
+  revision: bigint,
+  handles: ReadonlyMap<string, SliceHandle>,
+  interaction: InteractionDelta | null,
+): DirectCommit {
+  let encoded: Uint8Array | undefined;
+  return Object.freeze({
+    operations,
+    get encoded(): Uint8Array {
+      encoded ??= encodeSliceMutationCommit({ revision: SLICE_PROTOCOL_REVISION, operations });
+      return encoded;
+    },
+    revision,
+    handles,
+    interaction,
+  });
+}
+
+/** Ends `operations` with the commit op. */
 export function sealCommit(
   operations: SliceMutation[],
   transaction: bigint,
@@ -15,6 +35,5 @@ export function sealCommit(
   interaction: InteractionDelta | null,
 ): DirectCommit {
   operations.push({ kind: "commit", transaction });
-  const encoded = encodeSliceMutationCommit({ revision: SLICE_PROTOCOL_REVISION, operations });
-  return Object.freeze({ encoded, revision, handles, interaction });
+  return lazyCommit(operations, revision, handles, interaction);
 }

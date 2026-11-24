@@ -127,7 +127,9 @@ export interface InteractionDelta {
 }
 
 export interface DirectCommit {
-  /** SYC1, ready for `commitWithContext`. */
+  /** The mutations, the commit operation last: a frame that merges takes concatenates these instead of decoding `encoded`. */
+  readonly operations: readonly SliceMutation[];
+  /** SYC1, ready for `commitWithContext`; encoded on first read, so a take that is merged into a later one never pays for it. */
   readonly encoded: Uint8Array;
   /** Commit counter from 1n; becomes the native `sceneRevision`. */
   readonly revision: bigint;

@@ -1,9 +1,6 @@
 import { NativeMutationTransactionAllocator } from "../src/host/index.ts";
-import {
-  SLICE_PROTOCOL_REVISION,
-  decodeSliceMutationCommit,
-  encodeSliceMutationCommit,
-} from "../src/jsx/index.ts";
+import { decodeSliceMutationCommit } from "../src/jsx/index.ts";
+import { lazyCommit } from "../src/react/direct/commit.ts";
 import type { DirectCommit } from "../src/react/index.ts";
 import { describe, expect, it, vi } from "vitest";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
@@ -23,18 +20,16 @@ function setup() {
     onCommitted: undefined,
     requestFrame,
   });
-  const commit = (text: string): DirectCommit => ({
-    encoded: encodeSliceMutationCommit({
-      revision: SLICE_PROTOCOL_REVISION,
-      operations: [
+  const commit = (text: string): DirectCommit =>
+    lazyCommit(
+      [
         { kind: "set-text", handle, text },
         { kind: "commit", transaction: transactionAllocator.allocate() },
       ],
-    }),
-    revision: 1n,
-    handles: new Map(),
-    interaction: null,
-  });
+      1n,
+      new Map(),
+      null,
+    );
   return { publisher, commit, requestFrame };
 }
 
@@ -43,6 +38,11 @@ function texts(output: SytuiRenderOutput): unknown[] {
   return decodeSliceMutationCommit(output.direct.encoded).operations.flatMap((op) =>
     op.kind === "set-text" ? [op.text] : [],
   );
+}
+
+function operationKinds(output: SytuiRenderOutput): string[] {
+  if (output.direct === undefined) throw new Error("direct payload missing");
+  return decodeSliceMutationCommit(output.direct.encoded).operations.map((op) => op.kind);
 }
 
 function markSubmitted(output: SytuiRenderOutput): void {
@@ -64,6 +64,18 @@ describe("direct frame publisher", () => {
     next.onAbort?.();
     const again = publisher.publish(context);
     expect(texts(again)).toEqual(["one", "two"]);
+  });
+
+  it("carries a restaged take and the staged one in one frame, in order", () => {
+    const { publisher, commit } = setup();
+    publisher.stage(commit("one"));
+    publisher.restage(commit("two"));
+    const frame = publisher.publish(context);
+    expect(texts(frame)).toEqual(["one", "two"]);
+    // Exactly one commit operation closes the merged batch.
+    const kinds = operationKinds(frame);
+    expect(kinds.filter((kind) => kind === "commit")).toHaveLength(1);
+    expect(kinds.at(-1)).toBe("commit");
   });
 
   it("sends an empty commit when nothing changed and does not replay a submitted frame", () => {

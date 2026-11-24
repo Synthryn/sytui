@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { createElement, useState, type ReactElement } from "react";
-import { encodeSliceMutationCommit, SLICE_PROTOCOL_REVISION } from "../src/jsx/index.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import { createHostedApp } from "../src/react-app.ts";
@@ -299,12 +298,7 @@ describe("developer profiling", () => {
     profiler.attachSession({ enableCompletionReceipts, completionReceipt });
     expect(enableCompletionReceipts).toHaveBeenCalledOnce();
     profiler.input("pointer");
-    profiler.published(
-      encodeSliceMutationCommit({
-        revision: SLICE_PROTOCOL_REVISION,
-        operations: [{ kind: "commit", transaction: 7n }],
-      }),
-    );
+    profiler.published([{ kind: "commit", transaction: 7n }], 0);
     // Nothing is written until the native commit completes the record.
     expect(records(file)).toEqual([]);
     profiler.applied("7");

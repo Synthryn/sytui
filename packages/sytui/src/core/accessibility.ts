@@ -88,13 +88,16 @@ export interface AccessibilityView {
   readonly semanticHash: string;
 }
 
+/** Snapshots this module built and validated; frozen, so a later projection need not validate them again. */
+const VALIDATED_SNAPSHOTS = new WeakSet<object>();
+
 export function createAccessibilitySnapshot(
   input: AccessibilityProjectionInput,
 ): ContractResult<AccessibilitySnapshot> {
   try {
     validateProjectionInput(input);
     const previousSnapshot = input.previousSnapshot ?? null;
-    if (previousSnapshot !== null) {
+    if (previousSnapshot !== null && !VALIDATED_SNAPSHOTS.has(previousSnapshot)) {
       const previousValidation = validateContractValue("AccessibilitySnapshot", previousSnapshot);
       if (!previousValidation.ok) return previousValidation;
     }
@@ -176,6 +179,7 @@ export function createAccessibilitySnapshot(
     });
     const validated = validateContractValue("AccessibilitySnapshot", snapshot);
     if (!validated.ok) return validated;
+    VALIDATED_SNAPSHOTS.add(snapshot);
     return contractSuccess(snapshot);
   } catch (cause: unknown) {
     return accessibilityFailure(cause);

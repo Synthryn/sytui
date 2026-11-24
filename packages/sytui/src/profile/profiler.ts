@@ -1,4 +1,4 @@
-import { decodeSliceMutationCommit } from "../jsx/index.ts";
+import type { SliceMutation } from "../jsx/index.ts";
 import type { ComponentTiming } from "../react/index.ts";
 import {
   appendLogRecord,
@@ -76,7 +76,7 @@ function topComponents(components: Iterable<ComponentTiming>, count: number): Co
   return [...components].toSorted((a, b) => b.selfMs - a.selfMs).slice(0, count);
 }
 
-function describeOperations(encoded: Uint8Array): {
+function describeOperations(operations: readonly SliceMutation[]): {
   readonly transaction: string | null;
   readonly ops: number;
   readonly nodes: number;
@@ -84,7 +84,7 @@ function describeOperations(encoded: Uint8Array): {
   const nodes = new Set<bigint>();
   let transaction: string | null = null;
   let ops = 0;
-  for (const operation of decodeSliceMutationCommit(encoded).operations) {
+  for (const operation of operations) {
     if (operation.kind === "commit") {
       transaction = operation.transaction.toString(10);
       continue;
@@ -188,9 +188,9 @@ export class FrameProfiler {
   }
 
   /** The frame's encoded mutations are staged for the native session. */
-  published(encoded: Uint8Array): void {
+  published(operations: readonly SliceMutation[], encodedBytes: number): void {
     const now = performance.now();
-    const { transaction, ops, nodes } = describeOperations(encoded);
+    const { transaction, ops, nodes } = describeOperations(operations);
     const record: FrameRecord = {
       frame: (this.#frames += 1),
       transaction,
@@ -203,7 +203,7 @@ export class FrameProfiler {
       components: [...this.#components.values()],
       ops,
       nodes,
-      encodedBytes: encoded.byteLength,
+      encodedBytes,
     };
     // A frame without changes leaves its input pending once: the change it caused lands in the next frame.
     const empty = ops === 0 && this.#reactCommits === 0;

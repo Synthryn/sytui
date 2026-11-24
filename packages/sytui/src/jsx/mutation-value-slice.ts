@@ -9,6 +9,7 @@ import {
 } from "./paint-value-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
+import { textByteLength } from "./text-bytes.ts";
 
 const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 /** Maximum bytes in one binary media property value, budgeted apart from text. */
@@ -55,7 +56,7 @@ export function validatePropertyValue(input: unknown): asserts input is SlicePro
     case "text":
       if (typeof value.value !== "string")
         throw new SliceMutationError("invalid-text", "text must be a string");
-      encodeText(value.value);
+      textByteLength(value.value);
       return;
     case "bytes":
       if (!(value.value instanceof Uint8Array) || value.value.byteLength > SLICE_MAX_MEDIA_BYTES) {
@@ -73,14 +74,13 @@ export function validatePropertyValue(input: unknown): asserts input is SlicePro
   }
 }
 
+/** The text bytes of an already validated property value. */
 export function propertyValueTextBytes(value: SlicePropertyValue): number {
-  if (value.kind === "gradient" || value.kind === "shadow") return 0;
-  validatePropertyValue(value);
-  return value.kind === "text" ? textEncoder.encode(value.value).byteLength : 0;
+  return value.kind === "text" ? textByteLength(value.value) : 0;
 }
 
+/** The media bytes of an already validated property value. */
 export function propertyValueMediaBytes(value: SlicePropertyValue): number {
-  validatePropertyValue(value);
   return value.kind === "bytes" ? value.value.byteLength : 0;
 }
 
