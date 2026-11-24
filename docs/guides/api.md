@@ -408,17 +408,23 @@ By default `run` loads and runs the official Tailwind compiler at every start (t
 milliseconds). An app whose class vocabulary is known at build time can ship the compiled
 stylesheet instead:
 
-```ts
-import { compileTailwindSnapshot, parseTailwindSnapshot, tailwindSnapshotKey } from "sytui";
+```tsx
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { compileTailwindSnapshot, parseTailwindSnapshot, run, tailwindSnapshotKey } from "sytui";
+
+const options = {};
+const classStrings = ["p-4 text-fg", "bg-surface rounded-md"];
 
 // Build time: the same `tailwind` options as `run`, plus every class string the app draws.
-const snapshot = await compileTailwindSnapshot({ theme }, classStrings);
-writeFileSync(`snapshots/${snapshot.key}.json`, JSON.stringify(snapshot));
+const built = await compileTailwindSnapshot(options, classStrings);
+writeFileSync(`snapshots/${built.key}.json`, JSON.stringify(built));
 
 // Start time: load the file named after the current configuration, if there is one.
-const file = `snapshots/${tailwindSnapshotKey({ theme })}.json`;
+const file = `snapshots/${tailwindSnapshotKey(options)}.json`;
 const snapshot = existsSync(file) ? parseTailwindSnapshot(readFileSync(file, "utf8")) : undefined;
-run(<App />, { tailwind: { theme, ...(snapshot && { snapshot }) } });
+await run(<span className="p-4 text-fg">ready</span>, {
+  tailwind: { ...options, ...(snapshot && { snapshot }) },
+}).waitUntilExit();
 ```
 
 A snapshot is used only when its `key` equals the key of the `tailwind` options and the packaged
