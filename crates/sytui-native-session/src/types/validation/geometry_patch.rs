@@ -7,7 +7,7 @@ use super::super::{
     NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
 use super::geometry::{
-    native_geometry_rect, native_scroll_extent, native_scroll_offset, reported_placements,
+    native_geometry_rect, native_scroll_extent, native_scroll_offset,
 };
 
 /// The anchors of the scroll owners at these positions, replacing the ones the owners held.
@@ -35,7 +35,7 @@ impl NativeInteractionGeometry {
         scroll_anchors: &[LayoutVisibleChildAnchor],
         witness: NativeGeometryWitness,
     ) -> Option<GeometryPatch> {
-        let reported = reported_placements(&layout.placements);
+        let reported = &layout.placements;
         let count = self.placements.len();
         if reported.len() != count || self.packed.is_some() {
             return None;
@@ -70,7 +70,7 @@ impl NativeInteractionGeometry {
         if anchored != scroll_anchors.len() {
             return None;
         }
-        self.moved_by(&reported, witness, (&moved, changed_anchors), layout)
+        self.moved_by(reported, witness, (&moved, changed_anchors), layout)
     }
 
     /// `None` when the hit regions do not follow the placements in order, a region for each

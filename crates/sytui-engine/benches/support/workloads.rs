@@ -278,6 +278,10 @@ pub(crate) struct Document {
 
 /// Ticks per streamed line of the document; `SYTUI_BENCH_LINE_TICKS` raises it so a run holds one
 /// streaming paragraph and no frame mounts a node.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The benchmark workload reads its tuning from the environment."
+)]
 fn document_line_ticks() -> usize {
     std::env::var("SYTUI_BENCH_LINE_TICKS")
         .ok()
@@ -287,11 +291,12 @@ fn document_line_ticks() -> usize {
 
 /// Ticks after which a streaming paragraph is emptied in place (no node mounts), so a long run
 /// keeps its text as short as a short one; zero (the default) never empties it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The benchmark workload reads its tuning from the environment."
+)]
 fn document_text_reset_ticks() -> usize {
-    std::env::var("SYTUI_BENCH_TEXT_RESET")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0)
+    std::env::var("SYTUI_BENCH_TEXT_RESET").ok().and_then(|value| value.parse().ok()).unwrap_or(0)
 }
 
 impl Document {
