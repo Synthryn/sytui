@@ -556,7 +556,6 @@ interface PosixTerminalProfile {
     | typeof INFERRED_MUX_MODES
     | typeof MUX_MODES
     | typeof SCREEN_MODES
-    | typeof SSH_MODES
     | typeof VT100_MODES;
   readonly route?: PlatformRouteHint;
 }

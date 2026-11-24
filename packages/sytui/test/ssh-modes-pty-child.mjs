@@ -20,4 +20,4 @@ function App() {
 }
 
 const mouseCapture = process.env.SYTUI_TEST_MOUSE_CAPTURE;
-await run(h(App), mouseCapture === undefined ? {} : { mouseCapture }).waitUntilExit();
+await run(h(App), mouseCapture === undefined ? {} : { advanced: { mouseCapture } }).waitUntilExit();

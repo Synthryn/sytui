@@ -73,8 +73,16 @@ const tail = (session) => JSON.stringify(session.output.slice(-300));
 
 /** Click the view and paste into it; both reach the app only when the modes are on. */
 async function clickAndPaste(session) {
-  await waitFor(session, () => session.output.includes("modes-ready"), () => tail(session));
-  await waitFor(session, () => session.output.includes(SGR), () => `no mouse mode: ${tail(session)}`);
+  await waitFor(
+    session,
+    () => session.output.includes("modes-ready"),
+    () => tail(session),
+  );
+  await waitFor(
+    session,
+    () => session.output.includes(SGR),
+    () => `no mouse mode: ${tail(session)}`,
+  );
   const clicked = session.output.length;
   session.terminal.write("\u001b[<0;2;1M");
   await sleep(50);
@@ -114,23 +122,29 @@ test("SSH with a silent terminal still draws and keeps the modes inert", testOpt
   }
 });
 
-test("SSH with mouseCapture passthrough leaves mouse reporting off", testOptions, async () => {
-  assert.ok(nodePty, "node-pty is required");
-  const session = start({
-    ssh: true,
-    answers: true,
-    extraEnv: { SYTUI_TEST_MOUSE_CAPTURE: "passthrough" },
-  });
-  try {
-    await waitFor(session, () => session.output.includes("modes-ready"), () => tail(session));
-    await waitFor(session, () => session.output.includes(PASTE), () => tail(session));
-    await sleep(500);
-    assert.ok(!session.output.includes(MOUSE), "mouse reporting stayed off");
-    assert.ok(!session.output.includes(SGR), "SGR mouse stayed off");
-  } finally {
-    session.terminal.kill();
-  }
-});
+test(
+  "SSH with mouseCapture passthrough leaves mouse and paste reporting off",
+  testOptions,
+  async () => {
+    assert.ok(nodePty, "node-pty is required");
+    const session = start({
+      ssh: true,
+      answers: true,
+      extraEnv: { SYTUI_TEST_MOUSE_CAPTURE: "passthrough" },
+    });
+    try {
+      await waitFor(
+        session,
+        () => session.output.includes("modes-ready"),
+        () => tail(session),
+      );
+      await sleep(1_000);
+      for (const mode of [MOUSE, SGR, PASTE]) assert.ok(!session.output.includes(mode), mode);
+    } finally {
+      session.terminal.kill();
+    }
+  },
+);
 
 test("a local terminal keeps mouse and bracketed paste on", testOptions, async () => {
   assert.ok(nodePty, "node-pty is required");

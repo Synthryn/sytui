@@ -246,7 +246,7 @@ describe("terminal app factory", () => {
     await expect(app.start()).rejects.toBe(failure);
   });
 
-  it("downgrades an ambient SSH PTY to the route-safe mode floor", async () => {
+  it("requests mouse and bracketed paste on an ambient SSH PTY", async () => {
     await withSshTty(async () => {
       const runtime = createNodeTerminalApp({
         ...factoryOptions(new FactoryInput(), new FactoryOutput()),
@@ -263,7 +263,7 @@ describe("terminal app factory", () => {
       expect(runtime.selection).toMatchObject({
         kind: "posix-tty",
         route: "ssh",
-        modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
+        modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
       });
       await expect(runtime.host.open()).resolves.toMatchObject({ state: "active" });
       expect(runtime.host.snapshot.acceptedRoute).toMatchObject({
@@ -292,7 +292,7 @@ describe("terminal app factory", () => {
     expect(runtime.selection).toMatchObject({
       kind: "posix-tty",
       route: "tmux",
-      modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: true },
+      modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
     });
     await expect(runtime.host.open()).resolves.toMatchObject({ state: "active" });
     expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain(
@@ -444,14 +444,14 @@ describe("terminal app factory", () => {
       route: "tmux" as const,
       capabilities: {},
       mouseCapture: "auto" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "SSH without a mouse witness in capture mode",
       route: "ssh" as const,
       capabilities: {},
       mouseCapture: "capture" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "tmux with a matching mouse witness in auto mode",
@@ -472,7 +472,7 @@ describe("terminal app factory", () => {
       route: "tmux" as const,
       capabilities: { mouse: true, route: "ssh" as const },
       mouseCapture: "capture" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "SSH in passthrough mode despite a positive witness",
@@ -514,7 +514,7 @@ describe("terminal app factory", () => {
           outputIsTTY: true,
           platform: "linux",
           rawModeAvailable: true,
-          route: "tmux",
+          route: "screen",
           term: "xterm-256color",
         },
         mouseCapture: "capture",
