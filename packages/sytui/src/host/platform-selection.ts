@@ -39,17 +39,21 @@ const DIRECT_MODES = Object.freeze({
   mouse: true,
 });
 
-// A multiplexer or SSH session is an active route peer. These modes are the
-// portable floor until a route-scoped probe or explicit caller evidence says
-// that a stronger mode is available.
+// A multiplexer or SSH session is an active route peer. Mouse (SGR) and bracketed
+// paste are requested by default: a terminal that lacks a private mode ignores
+// its DECSET, so an unanswered or unsupported request is inert. Negative
+// evidence (`capabilities`, `mouseCapture: "passthrough"`) still turns them off.
 const MUX_MODES = Object.freeze({
   alternateScreen: true,
-  bracketedPaste: false,
+  bracketedPaste: true,
   cursor: true,
-  mouse: false,
+  mouse: true,
 });
 
-const SSH_MODES = Object.freeze({
+const SSH_MODES = MUX_MODES;
+
+// A TERM name alone is an identity hint, not a route witness: stay at the portable floor.
+const INFERRED_MUX_MODES = Object.freeze({
   alternateScreen: true,
   bracketedPaste: false,
   cursor: true,
@@ -549,6 +553,7 @@ interface PosixTerminalProfile {
     | typeof ANSI_MODES
     | typeof DIRECT_MODES
     | typeof LINUX_MODES
+    | typeof INFERRED_MUX_MODES
     | typeof MUX_MODES
     | typeof SCREEN_MODES
     | typeof SSH_MODES
@@ -582,9 +587,9 @@ function posixProfile(
   // TERM names can provide a conservative mode floor, but they are identity
   // hints rather than route witnesses. Only an explicit route hint may appear
   // in the selected topology; this also keeps route:"direct" authoritative.
-  if (inferredRoute === "tmux") return { modes: MUX_MODES };
+  if (inferredRoute === "tmux") return { modes: INFERRED_MUX_MODES };
   if (inferredRoute === "screen") return { modes: SCREEN_MODES };
-  if (inferredRoute === "zellij") return { modes: MUX_MODES };
+  if (inferredRoute === "zellij") return { modes: INFERRED_MUX_MODES };
   if (terminalFamily(normalized, "linux")) return { modes: LINUX_MODES };
   if (terminalFamily(normalized, "ansi")) return { modes: ANSI_MODES };
   if (terminalFamily(normalized, "vt100")) return { modes: VT100_MODES };

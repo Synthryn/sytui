@@ -31,7 +31,7 @@ export type PlatformConfigurationRevision = typeof CONFIGURATION_REVISION;
  *
  * `auto` keeps the route-derived mode floor. `capture` opts into application
  * mouse reports only when the selected route has negotiated that capability;
- * it never upgrades an unproven peer route. `passthrough` leaves terminal
+ * peer routes request it by default and `capabilities.mouse: false` turns it off. `passthrough` leaves terminal
  * selection and other terminal-owned pointer gestures untouched.
  */
 export type PlatformMouseCapturePolicy = "auto" | "capture" | "passthrough";

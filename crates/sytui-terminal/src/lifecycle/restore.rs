@@ -11,6 +11,11 @@ use crate::output::{
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
+/// SGR mouse encoding and bracketed paste share one lease: an application that takes
+/// pointer reports also wants pasted text delimited, and both are released together.
+const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h";
+const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l";
+
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where
     IO: TerminalIo,
@@ -67,9 +72,14 @@ where
 
     fn set_mouse_mode(&mut self, tracking: bool, enabled: bool) -> Result<(), SessionError> {
         let (current, retry, enable_bytes, disable_bytes) = if tracking {
-            (self.mouse_tracking, RETRY_MOUSE_TRACKING, b"\x1b[?1003h", b"\x1b[?1003l")
+            (self.mouse_tracking, RETRY_MOUSE_TRACKING, &b"\x1b[?1003h"[..], &b"\x1b[?1003l"[..])
         } else {
-            (self.sgr_mouse, RETRY_SGR_MOUSE, b"\x1b[?1006h", b"\x1b[?1006l")
+            (
+                self.sgr_mouse,
+                RETRY_SGR_MOUSE,
+                SGR_MOUSE_AND_PASTE_ENABLE,
+                SGR_MOUSE_AND_PASTE_DISABLE,
+            )
         };
         if current == enabled && self.control_retry & retry == 0 {
             return Ok(());
@@ -304,7 +314,7 @@ where
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(b"\x1b[?1006l") {
+            match self.write_control(SGR_MOUSE_AND_PASTE_DISABLE) {
                 Ok(()) => {
                     self.sgr_mouse = false;
                     self.control_retry &= !RETRY_SGR_MOUSE;

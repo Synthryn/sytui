@@ -29,12 +29,12 @@ const ROUTE_CAPABILITY_DECLARATIONS = [
   {
     route: "tmux",
     term: "xterm-256color",
-    modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
+    modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
   },
   {
     route: "ssh",
     term: "xterm-256color",
-    modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
+    modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
   },
   {
     route: "pipe",
@@ -248,7 +248,7 @@ describe("SyTUI platform adapters", () => {
     });
   });
 
-  it("requires route-scoped capability evidence before capturing mouse reports", () => {
+  it("captures mouse reports on a peer route unless evidence or policy says off", () => {
     const base = {
       mouseCapture: "capture" as const,
       platform: "linux",
@@ -259,7 +259,8 @@ describe("SyTUI platform adapters", () => {
       route: "tmux" as const,
       term: "xterm-256color",
     };
-    expect(selectPlatformProfile(base).modes.mouse).toBe(false);
+    expect(selectPlatformProfile(base).modes.mouse).toBe(true);
+    expect(selectPlatformProfile({ ...base, mouseCapture: "passthrough" }).modes.mouse).toBe(false);
     expect(
       selectPlatformProfile({
         ...base,
@@ -422,7 +423,7 @@ describe("SyTUI platform adapters", () => {
     }
   });
 
-  it("keeps active route peers on a conservative mode floor", () => {
+  it("requests mouse and bracketed paste by default on SSH, tmux and zellij, not screen", () => {
     const base = {
       inputIsTTY: true,
       noColor: false,
@@ -433,10 +434,11 @@ describe("SyTUI platform adapters", () => {
     } as const;
     const expectedModes = {
       alternateScreen: true,
-      bracketedPaste: false,
+      bracketedPaste: true,
       cursor: true,
-      mouse: false,
+      mouse: true,
     } as const;
+    const screenModes = { ...expectedModes, bracketedPaste: false, mouse: false } as const;
 
     for (const routeHint of ["tmux", "zellij", "ssh"] as const) {
       const selected = selectPlatformProfile({ ...base, route: routeHint });
@@ -444,7 +446,7 @@ describe("SyTUI platform adapters", () => {
       expect(createPlatformRouteEvidence(selected).topology[0]).toMatchObject({ kind: routeHint });
     }
     const screen = selectPlatformProfile({ ...base, route: "screen" });
-    expect(screen).toMatchObject({ kind: "posix-tty", route: "screen", modes: expectedModes });
+    expect(screen).toMatchObject({ kind: "posix-tty", route: "screen", modes: screenModes });
     expect(createPlatformRouteEvidence(screen).topology[0]).toMatchObject({ kind: "screen" });
 
     const pipe = selectPlatformProfile({ ...base, route: "pipe" });
@@ -546,7 +548,12 @@ describe("SyTUI platform adapters", () => {
         route: routeHint,
         profile: { kind: "terminfo", name: term },
         rawMode: true,
-        modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
+        modes: {
+          alternateScreen: true,
+          bracketedPaste: routeHint !== "screen",
+          cursor: true,
+          mouse: routeHint !== "screen",
+        },
       });
       expect(createPlatformRouteEvidence(selected).topology[0]).toMatchObject({
         kind: routeHint,
@@ -585,8 +592,18 @@ describe("SyTUI platform adapters", () => {
       capabilities: { mouse: true, route: "screen" },
     });
 
-    expect(selected.modes.mouse).toBe(false);
-    expect(selected.modes.bracketedPaste).toBe(false);
+    expect(selected.modes.mouse).toBe(true);
+    expect(selected.modes.bracketedPaste).toBe(true);
+    const off = selectPlatformProfile({
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      route: "tmux",
+      term: "xterm-256color",
+      capabilities: { bracketedPaste: false, mouse: false, route: "tmux" },
+    });
+    expect(off.modes).toMatchObject({ bracketedPaste: false, mouse: false });
   });
 
   it("refuses malformed route and mode evidence instead of widening controls", () => {

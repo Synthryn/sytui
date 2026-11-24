@@ -49,7 +49,7 @@ fn suspend_resume_reacquires_the_mouse_mode_lease() {
 
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l"
+        b"\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[?1006l\x1b[?2004l\x1b[?1003l\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[?1006l\x1b[?2004l\x1b[?1003l"
     );
 }
 

@@ -114,14 +114,14 @@ describe("SyTUI public mouse capture policy", () => {
       route: "tmux" as const,
       capabilities: {},
       mouseCapture: "auto" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "SSH without evidence in capture mode",
       route: "ssh" as const,
       capabilities: {},
       mouseCapture: "capture" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "tmux with matching evidence in auto mode",
@@ -142,7 +142,7 @@ describe("SyTUI public mouse capture policy", () => {
       route: "tmux" as const,
       capabilities: { mouse: true, route: "ssh" as const },
       mouseCapture: "capture" as const,
-      expected: false,
+      expected: true,
     },
     {
       label: "SSH in passthrough mode",

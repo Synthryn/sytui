@@ -46,19 +46,15 @@ export function applyMouseCaptureStyle(
 function routeMouseCapability(advanced: SytuiAdvancedAppOptions | undefined): boolean | undefined {
   const environment = advanced?.environment;
   const capabilities = environment?.capabilities;
-  if (capabilities === undefined) {
-    return isPeerRoute(environment?.route) ? false : undefined;
-  }
   const route = environment?.route;
+  // Peer routes request mouse reports by default; only screen stays off without evidence.
+  const unproven = route === "screen" ? false : undefined;
+  if (capabilities === undefined) return unproven;
   const capabilityRoute = capabilities.route;
   if (route === undefined || route === "direct") {
     return capabilityRoute === undefined || capabilityRoute === "direct"
       ? capabilities.mouse
       : undefined;
   }
-  return capabilityRoute === route ? capabilities.mouse : false;
-}
-
-function isPeerRoute(route: NonNullable<SytuiAdvancedAppOptions["environment"]>["route"]): boolean {
-  return route === "ssh" || route === "tmux" || route === "zellij" || route === "screen";
+  return capabilityRoute === route ? capabilities.mouse : unproven;
 }
