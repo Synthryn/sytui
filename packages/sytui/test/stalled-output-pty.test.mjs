@@ -21,6 +21,8 @@ const INTERRUPT_DEADLINE_MS = 3_000;
 const STALL_FAILURE_DEADLINE_MS = 3_000;
 /** How long a tiny live view may take to fill the deepest terminal queue (Linux pipes and ptys). */
 const QUEUE_FILL_DEADLINE_MS = 60_000;
+/** How long the reader stays away at startup; shorter than the writers' bounded wait. */
+const STARTUP_STALL_MS = 400;
 const TIMEOUT_MS = 30_000;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
@@ -120,6 +122,27 @@ test(
       "progress did not resume after the stall",
     );
     assert.ok(run.alive());
+  },
+);
+
+test(
+  "a reader that stalls through startup delays the run and never fails it",
+  testOptions,
+  async (t) => {
+    const run = await startChild(t, "prefilled");
+    // Paused at once: the child fills the terminal's queue, then starts against a full terminal.
+    run.pause();
+    await run.until(() => run.lastEvent("filled") !== null, "the output queue never filled");
+    await sleep(STARTUP_STALL_MS);
+    run.resume();
+    await run.until(
+      () => run.lastEvent("ready") !== null || !run.alive(),
+      "the run neither became ready nor ended",
+    );
+    assert.equal(run.lastEvent("run-error"), null, run.summary());
+    assert.ok(run.lastEvent("ready") !== null && run.alive(), run.summary());
+    // The mouse lease was delivered once the reader drained.
+    await run.until(() => run.output().includes("\u001b[?1003h"), "the mouse lease never arrived");
   },
 );
 

@@ -15,7 +15,7 @@ import { createElement as h, useState } from "react";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
-// the terminal's output queue itself when the parent asks.
+// the terminal's output queue itself when the parent asks; `prefilled` fills it before the start.
 const sidecar = process.env.SYTUI_TEST_STALL_SIDECAR;
 const mode = process.env.SYTUI_TEST_STALL_MODE ?? "live";
 if (sidecar === undefined) throw new Error("SYTUI_TEST_STALL_SIDECAR is required");
@@ -42,6 +42,9 @@ function Screen() {
     ),
   );
 }
+// `prefilled` leaves the terminal's output queue full while the app starts, as a reader that
+// stalls under load does: the startup mode writes then meet a terminal that cannot take a byte.
+if (mode === "prefilled") fillTerminal();
 const app = createHostedApp({ element: h(Screen) });
 process.once("exit", () => record("exit"));
 const running = app.run();
@@ -49,6 +52,12 @@ let working = true;
 const stopped = () => !working;
 
 const loop = (async () => {
+  if (mode === "prefilled") {
+    await app.start();
+    await app.whenIdle();
+    record("ready");
+    return;
+  }
   if (mode === "idle") {
     await app.start();
     await app.whenIdle();
