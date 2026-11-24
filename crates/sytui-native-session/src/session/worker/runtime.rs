@@ -38,6 +38,10 @@ pub(crate) struct WorkerRuntime {
     pub(crate) focused_node: Option<HostHandle>,
     /// Follow-up frames still owed to image uploads the last commit deferred.
     pub(crate) deferred_uploads: Option<DeferredUploads>,
+    /// The color depth of the last frame written to the terminal. A frame encoded at another
+    /// depth repaints every cell: its diff against the earlier frame would be empty where only
+    /// the colors the encoder could write changed.
+    pub(crate) encoded_color_depth: Option<sytui_engine::AnsiColorDepth>,
     pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     pub(crate) render_delay_hook: Option<Arc<RenderDelayHook>>,
@@ -118,6 +122,7 @@ impl WorkerRuntime {
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
             deferred_uploads: None,
+            encoded_color_depth: None,
             ready_publication_clock,
             #[cfg(test)]
             render_delay_hook,

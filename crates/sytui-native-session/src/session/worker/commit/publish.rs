@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use sytui_engine::{CommittedFrame, Engine, FramePhase, FramePhaseTrace};
 
+use super::super::super::coordinator::frame_color_depth;
 use super::super::super::inspection::InspectionWitness;
 #[cfg(test)]
 use super::super::super::types::WorkerPanicPoint;
@@ -93,7 +94,11 @@ impl CommitExecution<'_> {
             },
         );
         match output_result {
-            Ok(output) => Some(WrittenFrame { output, deferred_cells, reserved_bytes }),
+            Ok(output) => {
+                runtime.encoded_color_depth =
+                    Some(frame_color_depth(&runtime.terminal, &self.pending.context));
+                Some(WrittenFrame { output, deferred_cells, reserved_bytes })
+            }
             Err(error) => {
                 release_reserved_completed_event(reporter.state, reporter.signal, reserved_bytes);
                 // The commit failure is already published; tell the waiting

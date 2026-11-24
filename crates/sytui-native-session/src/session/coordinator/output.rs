@@ -7,16 +7,24 @@ use super::super::{
     PixelGeometryGeneration, PixelGeometryWitness, capability_value,
 };
 
+/// The color depth a frame committed under `context` is encoded at.
+pub(in crate::session) fn frame_color_depth(
+    terminal: &NativeTerminal,
+    context: &CommitContext,
+) -> AnsiColorDepth {
+    let terminal_color_depth = ansi_color_depth(terminal.capabilities().color_depth);
+    effective_color_depth(terminal_color_depth, terminal.is_headless(), context)
+        .unwrap_or(AnsiColorDepth::Monochrome)
+}
+
 pub(in crate::session) fn frame_options(
     terminal: &NativeTerminal,
     columns: u16,
     context: &CommitContext,
 ) -> BindingResult<FramePipelineOptions> {
     let terminal_capabilities = terminal.capabilities();
-    let terminal_color_depth = ansi_color_depth(terminal_capabilities.color_depth);
     let profile = context.profile.as_ref();
-    let color_depth = effective_color_depth(terminal_color_depth, terminal.is_headless(), context)
-        .unwrap_or(AnsiColorDepth::Monochrome);
+    let color_depth = frame_color_depth(terminal, context);
     let headless = terminal.is_headless();
     // A headless session has no terminal probe. Keep its implicit fallback
     // control-free; an explicit profile or color request is the host's proof

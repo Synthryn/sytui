@@ -2,8 +2,9 @@
 
 use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
-use sytui_engine::{Engine, FramePhase, FramePhaseTrace};
+use sytui_engine::{AnsiColorDepth, Engine, FramePhase, FramePhaseTrace};
 
+use super::super::coordinator::frame_color_depth;
 use super::super::types::{PendingCommit, SessionState};
 use super::super::{CommittedFrameError, DEFAULT_OUTPUT_BYTES, KittyFrameEnvelope};
 use super::clocks::NativeWorkerCompletionReceipt;
@@ -34,7 +35,15 @@ pub(crate) fn execute_commit(
     let rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
     runtime.deferred_uploads = None;
-    if runtime.terminal.needs_positioned_repaint() {
+    // A frame at another color depth than the last one written repaints everything: the cells
+    // the earlier depth could not show (a monochrome route that later proves truecolor) do not
+    // differ in the model, so a sparse diff would leave them unpainted. A drop to monochrome
+    // keeps the colors on screen: a route that fails its color proof for a moment would
+    // otherwise blank the screen until the proof returns.
+    let depth = frame_color_depth(&runtime.terminal, &pending.context);
+    let depth_changed = depth != AnsiColorDepth::Monochrome
+        && runtime.encoded_color_depth.is_some_and(|encoded| encoded != depth);
+    if runtime.terminal.needs_positioned_repaint() || depth_changed {
         pending.context.full_frame = true;
     }
     let reporter = CommitReporter {

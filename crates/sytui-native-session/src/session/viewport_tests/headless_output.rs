@@ -381,3 +381,72 @@ fn admission_and_drains_remain_responsive_while_worker_render_is_delayed() {
         2
     );
 }
+
+/// An ANSI frame at `depth` with the cursor controls a sparse repaint needs.
+fn depth_context(transaction: u64, depth: &str) -> NativeCommitContext {
+    let mut commit = context(transaction);
+    commit.profile = Some(NativeOutputProfile {
+        kind: String::from("ansi"),
+        name: None,
+        color_depth: None,
+        no_color: None,
+        osc8: None,
+    });
+    commit.color_depth = Some(depth.to_owned());
+    commit.modes = Some(NativeTerminalModes {
+        alternate_screen: false,
+        bracketed_paste: false,
+        cursor: true,
+        mouse: false,
+    });
+    commit
+}
+
+/// The second commit of a session whose first frame was drawn at `first` and whose second, with
+/// no change to the scene, is drawn at `second`.
+fn output_after_depth_change(first: &str, second: &str) -> String {
+    let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
+    session
+        .commit_with_context_handle(&styled_root_batch(1), depth_context(1, first))
+        .assert_value("first frame accepted");
+    drain_ready_events(&session, 1);
+    session.drain_output_handle(u32::MAX).assert_value("first frame output");
+    let unchanged = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit { transaction: TransactionId::new(2).assert_value("transaction") }],
+    )
+    .assert_value("unchanged batch")
+    .encode()
+    .assert_value("encoded unchanged batch");
+    session
+        .commit_with_context_handle(&unchanged, depth_context(2, second))
+        .assert_value("second frame accepted");
+    drain_ready_events(&session, 1);
+    String::from_utf8(session.drain_output_handle(u32::MAX).assert_value("second frame output"))
+        .assert_value("ANSI output")
+}
+
+#[test]
+fn a_frame_at_a_deeper_color_depth_repaints_every_cell() {
+    // A remote route draws monochrome until the terminal proves truecolor. The scene does not
+    // change then, so a sparse diff would leave the colors it could not write unpainted.
+    let upgraded = output_after_depth_change("monochrome", "truecolor");
+    assert!(upgraded.contains("\x1b[2J"), "{upgraded:?}");
+    assert!(upgraded.contains("styled"), "{upgraded:?}");
+    assert!(upgraded.contains("38;2;"), "{upgraded:?}");
+}
+
+#[test]
+fn a_frame_at_the_same_color_depth_stays_sparse() {
+    let unchanged = output_after_depth_change("truecolor", "truecolor");
+    assert!(!unchanged.contains("styled"), "{unchanged:?}");
+    assert!(!unchanged.contains("\x1b[2J"), "{unchanged:?}");
+}
+
+#[test]
+fn a_frame_that_drops_to_monochrome_keeps_the_colors_on_screen() {
+    // A route that fails its color proof for a moment must not blank the screen with a repaint
+    // that has no colors; the repaint comes when the proof returns.
+    let dropped = output_after_depth_change("truecolor", "monochrome");
+    assert!(!dropped.contains("\x1b[2J"), "{dropped:?}");
+}
