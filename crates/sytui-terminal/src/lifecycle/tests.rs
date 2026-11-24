@@ -11,6 +11,8 @@ use crate::{
 mod mouse;
 mod output_cleanup;
 mod session;
+#[cfg(unix)]
+mod stalled_reader;
 mod suspend;
 mod writer;
 
