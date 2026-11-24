@@ -44,8 +44,6 @@ pub(super) const DEFAULT_COLUMNS: u16 = 80;
 pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
-/// Bounded retry window for nonblocking physical PTY output.
-const PHYSICAL_WRITE_RETRY_DEADLINE_MS: u64 = 250;
 /// Bounded reply window for runtime Kitty uploads and placements.
 const RUNTIME_KITTY_REPLY_DEADLINE_MS: u64 = 5_000;
 /// Maximum runtime Kitty replies retained across frames.

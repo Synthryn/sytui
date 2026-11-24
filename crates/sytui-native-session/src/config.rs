@@ -59,6 +59,19 @@ pub(crate) fn image_color_space_setting() -> Option<String> {
     std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
 }
 
+/// `SYTUI_WRITE_RETRY_MS`: how long one stalled write to the physical terminal waits for it to
+/// drain before it fails (progress renews the wait). Unset or unparsable keeps the default.
+pub(crate) fn write_retry_deadline_ms() -> u64 {
+    std::env::var("SYTUI_WRITE_RETRY_MS")
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(DEFAULT_WRITE_RETRY_DEADLINE_MS)
+}
+
+/// Default window a stalled terminal reader may delay one write, long enough to ride out a
+/// loaded host or a slow remote link without aborting the app.
+const DEFAULT_WRITE_RETRY_DEADLINE_MS: u64 = 2_000;
+
 pub(crate) fn terminal_program() -> Option<String> {
     std::env::var("TERM_PROGRAM").ok()
 }

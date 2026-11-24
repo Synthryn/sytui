@@ -146,6 +146,9 @@ pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
         .flatten()
 }
 
+/// How long one stalled mode or cursor control write waits for the terminal to drain by default.
+pub(super) const DEFAULT_CONTROL_RETRY_DEADLINE_MS: u64 = 2_000;
+
 /// Longest single wait for output readiness; cancellation is polled between waits.
 const WRITE_READY_WAIT: Duration = Duration::from_millis(10);
 
@@ -433,6 +436,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) mouse_tracking: bool,
     pub(super) sgr_mouse: bool,
     pub(super) control_retry: u8,
+    pub(super) control_retry_deadline_ms: u64,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,

@@ -60,6 +60,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_retry() {
     io.fail_after_bytes(12, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.set_control_retry_deadline_ms(0);
 
     assert_eq!(
         session.acquire_mouse_mode_lease(),
@@ -82,6 +83,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
     io.fail_after_bytes(12, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.set_control_retry_deadline_ms(0);
 
     assert_eq!(
         session.acquire_mouse_mode_lease(),
@@ -103,6 +105,7 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
     io.fail_after_bytes(28, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.set_control_retry_deadline_ms(0);
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
 
     assert_eq!(
@@ -156,6 +159,7 @@ fn partial_mouse_retry_preserves_active_sync_and_cursor_modes() {
     io.fail_after_bytes(26, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.set_control_retry_deadline_ms(0);
     session.set_synchronized_output(true).expect("sync output enabled");
     session.set_cursor_visible(false).expect("cursor hidden");
 
@@ -237,4 +241,37 @@ fn headless_session_rejects_mouse_mode_lease_without_writing() {
         Err(SessionError::Platform(PlatformError::Unsupported))
     );
     assert_eq!(session.io().output(), []);
+}
+
+#[test]
+fn stalled_mouse_lease_write_waits_for_the_reader_and_delivers() {
+    let mut io = FakeTerminalIo::default();
+    io.observe_writability();
+    for _ in 0..40 {
+        io.queue_write_result(Err(TerminalIoError::WouldBlock));
+    }
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+
+    session.acquire_mouse_mode_lease().expect("a stalled reader only delays the lease");
+
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?2004h");
+    assert!(session.io().writable_waits() >= 40);
+    assert!(session.mouse_tracking && session.sgr_mouse);
+}
+
+#[test]
+fn stalled_mouse_lease_write_fails_only_after_the_deadline() {
+    let mut io = FakeTerminalIo::default();
+    for _ in 0..5_000 {
+        io.queue_write_result(Err(TerminalIoError::WouldBlock));
+    }
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+
+    assert_eq!(
+        session.acquire_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert_eq!(session.io().output(), b"");
 }

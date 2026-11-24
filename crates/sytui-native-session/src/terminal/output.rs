@@ -8,7 +8,6 @@ use sytui_terminal::{
 
 use super::{
     KittyGraphicsCleanup, NativeMouseModeRestoreStatus, NativeTerminal, NativeTerminalBackend,
-    PHYSICAL_WRITE_RETRY_DEADLINE_MS,
 };
 use crate::{BindingError, BindingResult};
 
@@ -162,7 +161,7 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(PHYSICAL_WRITE_RETRY_DEADLINE_MS)
+            policy.with_retry_deadline_ms(crate::config::write_retry_deadline_ms())
         } else {
             policy
         };

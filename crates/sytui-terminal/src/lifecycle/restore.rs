@@ -3,7 +3,7 @@
 use super::model::{
     ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_OUTPUT,
     RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError,
-    SuspendSnapshot, TerminalSession,
+    SuspendSnapshot, TerminalSession, retry_deadline, wait_for_write_retry,
 };
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
@@ -457,14 +457,26 @@ where
         Ok(())
     }
 
+    /// Sets how long one mode or cursor control write waits while the terminal does not drain.
+    /// Progress renews the wait; `0` makes a stalled write fail at once.
+    pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
+        self.control_retry_deadline_ms = milliseconds;
+    }
+
     fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
         let mut offset = 0;
+        let mut deadline = retry_deadline(self.control_retry_deadline_ms);
         while offset < bytes.len() {
-            let written = self
-                .io
-                .write(&bytes[offset..])
-                .map_err(|error| ControlWriteError { error, accepted: offset })?;
+            let written = match self.io.write(&bytes[offset..]) {
+                Ok(written) => written,
+                Err(TerminalIoError::WouldBlock) => 0,
+                Err(error) => return Err(ControlWriteError { error, accepted: offset }),
+            };
             if written == 0 {
+                // A stalled reader is not a failure: wait for it, bounded by the deadline.
+                if wait_for_write_retry(&mut self.io, deadline) {
+                    continue;
+                }
                 return Err(ControlWriteError {
                     error: TerminalIoError::WouldBlock,
                     accepted: offset,
@@ -480,7 +492,19 @@ where
             }
             self.output.observe(&bytes[offset..offset + written]);
             offset += written;
+            deadline = retry_deadline(self.control_retry_deadline_ms);
         }
-        self.io.flush().map_err(|error| ControlWriteError { error, accepted: offset })
+        self.flush_control(offset)
+    }
+
+    fn flush_control(&mut self, accepted: usize) -> Result<(), ControlWriteError> {
+        let deadline = retry_deadline(self.control_retry_deadline_ms);
+        loop {
+            match self.io.flush() {
+                Err(TerminalIoError::WouldBlock)
+                    if wait_for_write_retry(&mut self.io, deadline) => {}
+                result => return result.map_err(|error| ControlWriteError { error, accepted }),
+            }
+        }
     }
 }
