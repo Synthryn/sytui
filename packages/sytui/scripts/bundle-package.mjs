@@ -10,6 +10,7 @@
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -66,8 +67,15 @@ export async function bundlePackage(packageDirectory) {
     // Honor module-level side effects (e.g. catalogue registrations) despite `sideEffects` hints.
     ignoreAnnotations: true,
     legalComments: "none",
+    // One non-ASCII character makes V8 hold a whole file as a two-byte string, which is slower to
+    // decode and hash at every load; escaped, the bundles stay one-byte.
+    charset: "ascii",
     metafile: true,
-    plugins: [selfJsxRuntime(packageDirectory, manifest.name)],
+    // postcss's CommonJS files call `require` for Node built-ins once inlined.
+    banner: {
+      js: 'import { createRequire as __createRequire } from "node:module"; var require = __createRequire(import.meta.url);',
+    },
+    plugins: [selfJsxRuntime(packageDirectory, manifest.name), inlineParser()],
     logLevel: "warning",
   });
   for (const name of wrapped) {
@@ -96,6 +104,24 @@ function selfJsxRuntime(packageDirectory, packageName) {
     setup(builder) {
       builder.onResolve({ filter }, (args) => ({
         path: join(packageDirectory, "dist", `${filter.exec(args.path)?.[1]}.js`),
+      }));
+    },
+  };
+}
+
+/**
+ * postcss and its three dependencies are about forty small CommonJS files; loaded one by one they
+ * cost far more than the same code in a bundle chunk that the compile cache covers whole. They are
+ * stateless parsers, so the one-runtime-identity rule for bare imports does not apply to them.
+ */
+function inlineParser() {
+  // esbuild compiles the filter with Go's engine, which has no `u` flag.
+  const filter = /^(?:postcss|picocolors|nanoid\/non-secure|source-map-js)(?:\/|$)/;
+  return {
+    name: "inline-parser",
+    setup(builder) {
+      builder.onResolve({ filter }, (args) => ({
+        path: createRequire(join(args.resolveDir, "-")).resolve(args.path),
       }));
     },
   };

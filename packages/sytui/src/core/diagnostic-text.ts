@@ -43,7 +43,7 @@ function normalizeSecretCandidate(value: string): string {
   // Credential labels can be split by terminal controls without changing the
   // rendered text. Remove their sanitized replacement markers before looking
   // for secrets so a hostile diagnostic cannot evade the label patterns.
-  return replaceTerminalControls(value.normalize("NFKC")).replace(/�/gu, "");
+  return replaceTerminalControls(value.normalize("NFKC")).replace(/\uFFFD/gu, "");
 }
 
 function isBidiControl(code: number): boolean {

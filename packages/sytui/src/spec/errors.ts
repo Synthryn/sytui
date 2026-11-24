@@ -234,7 +234,7 @@ function redactContractText(value: string): string {
 }
 
 function normalizeSecretCandidate(value: string): string {
-  return replaceTerminalControls(value.normalize("NFKC")).replace(/�/gu, "");
+  return replaceTerminalControls(value.normalize("NFKC")).replace(/\uFFFD/gu, "");
 }
 
 function replaceTerminalControls(value: string): string {
