@@ -197,5 +197,5 @@ fn a_caret_that_leaves_without_a_cell_change_hides_the_terminal_cursor() {
     let ansi = crate::encode_frame_diff(&moved).expect("ansi");
     assert!(ansi.as_str().contains("\x1b[1;4H\x1b[?25h"), "{:?}", ansi.as_str());
     let still = crate::FrameDiff::no_op(4, 1).with_caret(Some((0, 2)), Some((0, 2)));
-    assert!(crate::encode_frame_diff(&still).expect("ansi").as_str().is_empty());
+    assert_eq!(crate::encode_frame_diff(&still).expect("ansi").as_str(), "");
 }
