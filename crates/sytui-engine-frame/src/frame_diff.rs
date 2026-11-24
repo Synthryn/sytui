@@ -139,6 +139,15 @@ impl FrameDiff {
         self
     }
 
+    /// Marks the terminal cursor as possibly shown, so a frame without a caret hides it. A
+    /// complete repaint has no previous frame to say whether the cursor was left visible (a
+    /// write cut short ends with cleanup that shows it).
+    #[must_use]
+    pub const fn with_unknown_cursor(mut self) -> Self {
+        self.cursor_was_visible = true;
+        self
+    }
+
     /// Records the caret colours of this frame and the one before it; the diff itself only sees cells.
     #[must_use]
     pub const fn with_cursor_colors(
