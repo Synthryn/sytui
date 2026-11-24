@@ -149,6 +149,7 @@ function patchProjection(
     }
     const placementPositions = patchedPositions(placements, base.placements);
     const regionPositions = patchedPositions(regions, base.hitRegions);
+    if (regionPositions !== undefined) carryRegionPairs(regions, base.hitRegions);
     const readingArtifacts = regionsReadingArtifacts(
       regions,
       base.artifactHitRegions,
@@ -176,7 +177,6 @@ function patchProjection(
     if (!unchangedFacts) continue;
     const published = base.parts.hitRegions;
     if (published.length !== regions.length) continue;
-    carryRegionPairs(regions, base.hitRegions);
     const reproject = new Set([...regionPositions, ...readingArtifacts]);
     if (reproject.size === 0) return base.parts;
     if (reproject.size > MAX_PATCHED_PROJECTIONS) continue;

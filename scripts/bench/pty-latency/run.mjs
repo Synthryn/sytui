@@ -483,6 +483,15 @@ export async function measure({
       max: processSamples.max === 0 ? null : Math.round(processSamples.max * 10) / 10,
     },
     frame,
+    cpuMsPerKey:
+      processSamples.startup === null ||
+      processSamples.end === null ||
+      sends.length === 0
+        ? null
+        : Math.round(
+            ((processSamples.end.cpuSeconds - processSamples.startup.cpuSeconds) * 1e4) /
+              sends.length,
+          ) / 10,
     frameInterval:
       hold === null ? null : round(summarize(frameIntervals(chunks, hold.start, hold.end))),
     firstByte: round(summarize(column("firstMs"))),

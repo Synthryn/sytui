@@ -4,6 +4,7 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
+import { patchedPositions } from "./host/array-patch.ts";
 import type { DirectRect, DirectScrollInfo } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
@@ -93,13 +94,10 @@ class Scroll implements DirectScroll {
   }
 
   accept(commit: NativeAppliedCommit | null): void {
-    const before = this.#lookup();
-    this.#placements = commit?.geometry?.placements ?? [];
+    const placements = commit?.geometry?.placements ?? [];
+    this.#moved = scrollMoved(this.#placements, placements);
+    this.#placements = placements;
     this.#index = null;
-    this.#moved = this.#placements.some((placement) => {
-      const earlier = before.get(placement.nativeNode);
-      return earlier !== undefined && earlier.scrollOffset.rows !== placement.scrollOffset.rows;
-    });
   }
 
   moved(): boolean {
@@ -217,6 +215,25 @@ class Scroll implements DirectScroll {
     this.#index ??= new Map(this.#placements.map((placement) => [placement.nativeNode, placement]));
     return this.#index;
   }
+}
+
+/**
+ * Whether a placement present in both commits changed its scroll row. A commit that replaced a few
+ * placements of the last one is compared at those positions alone.
+ */
+function scrollMoved(
+  before: readonly NativeGeometryPlacement[],
+  after: readonly NativeGeometryPlacement[],
+): boolean {
+  const changed = patchedPositions(after, before);
+  if (changed?.every((at) => before[at]?.nativeNode === after[at]?.nativeNode) === true) {
+    return changed.some((at) => before[at]?.scrollOffset.rows !== after[at]?.scrollOffset.rows);
+  }
+  const earlier = new Map(before.map((placement) => [placement.nativeNode, placement]));
+  return after.some((placement) => {
+    const known = earlier.get(placement.nativeNode);
+    return known !== undefined && known.scrollOffset.rows !== placement.scrollOffset.rows;
+  });
 }
 
 function maxRow(placement: NativeGeometryPlacement): number {

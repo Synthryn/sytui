@@ -736,6 +736,7 @@ function validatePatchedEvidence(
     const placementPositions = patchedPositions(geometry.placements, base.placements);
     const geometryRegionPositions = replacedOrSame(geometry.hitRegions, base.geometryHitRegions);
     const replacedRegions = patchedPositions(evidence.hitRegions, base.hitRegions);
+    if (replacedRegions !== undefined) carryRegionPairs(evidence.hitRegions, base.hitRegions);
     const reading = regionsReadingArtifacts(
       evidence.hitRegions,
       base.artifactHitRegions,
@@ -749,7 +750,6 @@ function validatePatchedEvidence(
     ) {
       continue;
     }
-    carryRegionPairs(evidence.hitRegions, base.hitRegions);
     const regionPositions = [...new Set([...replacedRegions, ...reading])];
     if (
       placementPositions.length + geometryRegionPositions.length + regionPositions.length >
