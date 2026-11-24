@@ -399,6 +399,10 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
     let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
     // 1200x880 RGBA is 4_224_000 bytes, over the 4 MiB single-image bound.
     let mut plan = screen_plan(1200, 880);
+    // Every pixel row differs, so no band repeats another.
+    let row_bytes = 1200 * 4;
+    plan.resources[0].rgba =
+        (0..row_bytes * 880).map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0)).collect();
     let unsplit = plan.clone();
     plan.split_oversized_resources();
 
@@ -437,4 +441,43 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
         .prepare(b"cells", &unsplit, Some(&text), Some(&graphics))
         .expect_err("single image over the payload bound");
     assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+}
+
+/// A flat scrim over the screen is one band of pixels shown once per band row, not a screen of
+/// resident bytes: the residency budget it takes decides how many other images stay pixels.
+#[test]
+fn a_uniform_screen_surface_is_resident_as_one_band_placed_down_the_screen() {
+    let mut plan = screen_plan(1200, 880);
+    let unsplit = plan.clone();
+    plan.split_oversized_resources();
+
+    let bands = plan.placements.len();
+    assert!(bands > 2, "the surface still covers every row: {bands} bands");
+    let resident = plan.resources.iter().map(|resource| resource.rgba.len()).sum::<usize>();
+    assert!(
+        resident <= crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 2,
+        "a uniform surface keeps one full band and a remainder, not {resident} bytes"
+    );
+    let mut rows = 0;
+    for placement in &plan.placements {
+        assert_eq!(
+            placement.destination,
+            ClipRect::new(0, rows, 1200, placement.destination.height)
+        );
+        assert_eq!(placement.visible_destination, Some(placement.destination));
+        assert_eq!(placement.engine_source_order(), unsplit.placements[0].source_order);
+        let resource = plan
+            .resources
+            .iter()
+            .find(|resource| resource.id == placement.resource_id)
+            .expect("every band shows a resident resource");
+        assert_eq!(resource.height, placement.destination.height, "a band shows its own rows");
+        rows += i32::try_from(placement.destination.height).expect("height");
+    }
+    assert_eq!(rows, 880);
+    assert_eq!(
+        plan.placements.iter().map(|p| p.id).collect::<BTreeSet<_>>().len(),
+        bands,
+        "each band is its own placement"
+    );
 }

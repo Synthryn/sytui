@@ -117,8 +117,11 @@ impl KittyFramePlan {
     /// Only images drawn 1:1 and uncropped are split: a band is then the same
     /// rows of the destination. Band 0 keeps the original identities and the
     /// others derive theirs (see [`KittyFramePlacement::engine_source_order`]),
-    /// so ids stay stable from frame to frame. Anything
-    /// else is left for validation to reject as a limit.
+    /// so ids stay stable from frame to frame. A band that repeats band 0
+    /// pixel for pixel (a flat scrim) shows band 0's image instead of
+    /// holding its own copy, so a uniform surface costs one band of
+    /// residency, not a screen. Anything else is left for validation to
+    /// reject as a limit.
     pub fn split_oversized_resources(&mut self) {
         let band_budget = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
         let cell_height = self.geometry.cell_height.max(1) as usize;
@@ -145,6 +148,13 @@ impl KittyFramePlan {
             }
             let mut ids = Vec::new();
             for (band, chunk) in resource.rgba.chunks(rows * row_bytes).enumerate() {
+                if band > 0
+                    && chunk.len() == rows * row_bytes
+                    && chunk == &resource.rgba[..chunk.len()]
+                {
+                    ids.push(resource.id);
+                    continue;
+                }
                 let id = if band == 0 {
                     resource.id
                 } else {
