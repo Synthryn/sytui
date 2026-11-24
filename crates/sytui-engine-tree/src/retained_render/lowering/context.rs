@@ -12,9 +12,18 @@ pub(in super::super) fn raster_promotion_context(
     text: &mut TextRaster<'_>,
     holes: &[PaintRect],
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    let source_orders = context.source_orders();
+    // The context's entries in paint order, found by source order instead of a scan of every
+    // entry of the frame.
+    let mut positions: Vec<usize> = context
+        .source_orders()
+        .iter()
+        .filter_map(|source_order| order.position_of_source_order(*source_order))
+        .collect();
+    positions.sort_unstable();
+    positions.dedup();
+    let entries = order.entries();
     raster_group(
-        order.entries().iter().filter(|entry| source_orders.contains(&entry.source_order)),
+        positions.into_iter().filter_map(|position| entries.get(position)),
         context.context(),
         bounds,
         order,

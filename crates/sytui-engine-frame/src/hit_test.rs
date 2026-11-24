@@ -7,12 +7,14 @@ use sytui_protocol::HostHandle;
 use crate::{EngineError, EngineResult};
 
 mod geometry;
+mod store;
 
 use crate::{InteractionRect, MAX_HIT_REGIONS};
 use geometry::{
     contains, distance_to, has_area, has_queryable_area, is_higher, keep_nearest, region_allowed,
     visible_rect, with_slop,
 };
+use store::RegionStore;
 
 /// A quantized scroll translation applied to a region before clipping.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -342,7 +344,7 @@ impl HitTestResult {
 #[derive(Clone, Debug)]
 pub struct HitTestIndex {
     /// Shared with every clone of the index, so a commit snapshot costs one pointer.
-    regions: std::sync::Arc<Vec<HitRegion>>,
+    regions: RegionStore,
     captures: BTreeMap<u64, HostHandle>,
     active_modal_scope: Option<HostHandle>,
     max_regions: usize,
@@ -368,7 +370,7 @@ impl HitTestIndex {
     #[must_use]
     pub fn with_max_regions(max_regions: usize) -> Self {
         Self {
-            regions: std::sync::Arc::new(Vec::new()),
+            regions: RegionStore::default(),
             captures: BTreeMap::new(),
             active_modal_scope: None,
             max_regions: max_regions.clamp(1, MAX_HIT_REGIONS),
@@ -411,7 +413,7 @@ impl HitTestIndex {
         for region in &regions {
             region.validate()?;
         }
-        self.regions = std::sync::Arc::new(regions);
+        self.regions = RegionStore::from_vec(regions);
         self.prune_captures();
         Ok(true)
     }
@@ -444,9 +446,10 @@ impl HitTestIndex {
             }
             region.validate()?;
         }
-        let regions = std::sync::Arc::make_mut(&mut self.regions);
         for (index, region) in updates {
-            regions[index] = region;
+            if let Some(slot) = self.regions.region_mut(index) {
+                *slot = region;
+            }
         }
         Ok(())
     }
@@ -491,16 +494,14 @@ impl HitTestIndex {
             })?;
         }
 
-        let mut regions = Vec::clone(&self.regions);
         for (index, mask) in by_region {
-            let Some(region) = regions.get_mut(index) else {
+            let Some(region) = self.regions.region_mut(index) else {
                 return Err(EngineError::invalid_input(
                     "rounded hit mask region is absent from the retained index",
                 ));
             };
             region.rounded_mask = Some(mask.clone());
         }
-        self.regions = std::sync::Arc::new(regions);
         self.prune_captures();
         Ok(true)
     }
@@ -555,7 +556,7 @@ impl HitTestIndex {
 
     /// Removes regions, modal scope and captures owned by any listed node ID.
     pub fn remove_nodes(&mut self, node_ids: &[sytui_protocol::NodeId]) {
-        std::sync::Arc::make_mut(&mut self.regions).retain(|region| {
+        self.regions.retain(|region| {
             !node_ids.contains(&region.target.node())
                 && !node_ids.contains(&region.owner.node())
                 && !region.modal_scope.is_some_and(|scope| node_ids.contains(&scope.node()))

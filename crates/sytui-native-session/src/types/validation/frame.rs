@@ -326,11 +326,11 @@ fn native_frame_hash(
     if hash == 0 { 1 } else { hash }
 }
 
+/// Folds one word into the hash with a single multiply: a frame holds a word per cell field, and
+/// hashing every byte of each was the cost of the receipt header.
 fn fingerprint_frame_u64(hash: &mut u64, value: u64) {
-    for byte in value.to_le_bytes() {
-        *hash ^= u64::from(byte);
-        *hash = hash.wrapping_mul(1_099_511_628_211);
-    }
+    let mixed = (*hash ^ value).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    *hash = mixed ^ (mixed >> 32);
 }
 
 fn fingerprint_frame_bytes(hash: &mut u64, value: &[u8]) {

@@ -219,6 +219,10 @@ pub(super) fn matches_presentation(
         return false;
     }
     let owners = projected_owners(overlays);
+    if owners.is_empty() {
+        // Nothing is suppressed, so the placements are compared as they are.
+        return natural.placements == presented.placements;
+    }
     natural.placements.iter().zip(&presented.placements).all(|(source, actual)| {
         let mut expected = *source;
         suppress_source(&mut expected, &owners);

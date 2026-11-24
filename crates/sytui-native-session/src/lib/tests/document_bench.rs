@@ -32,6 +32,12 @@ fn lines() -> usize {
     std::env::var("SYTUI_BENCH_LINES").ok().and_then(|value| value.parse().ok()).unwrap_or(5_000)
 }
 
+/// Whether each measured frame is also written as a line (`SYTUI_BENCH_DUMP=1`), to find which
+/// frames hold the tail of the distribution.
+fn dump_frames() -> bool {
+    std::env::var("SYTUI_BENCH_DUMP").is_ok()
+}
+
 /// Whether the replay runs on the trusted Kitty graphics route (`SYTUI_BENCH_ROUTE=kitty`), the
 /// route a Kitty terminal takes, instead of the plain cell route.
 fn kitty() -> bool {
@@ -185,6 +191,21 @@ fn document_bench() {
         let batch = workloads::Document::commit(document.stream_tick());
         let (micros, receipt) = replay.commit(&batch);
         if index >= WARMUP {
+            if dump_frames() {
+                writeln!(
+                    std::io::stderr(),
+                    "F {index} wall={micros:.0} apply={} style={} layout={} comp={} dmg={} out={} rcpt={} sched={}",
+                    receipt.apply_micros,
+                    receipt.style_micros,
+                    receipt.layout_micros,
+                    receipt.composition_micros,
+                    receipt.damage_micros,
+                    receipt.output_micros,
+                    receipt.receipt_micros,
+                    receipt.scheduling_micros
+                )
+                .expect("frame line");
+            }
             wall.push(micros);
             for (column, value) in phases.iter_mut().zip([
                 receipt.apply_micros,
