@@ -1,6 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
-import { useToggleState } from "react-stately/useToggleState";
+import { useToggleState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { CONTROL_PADDING, CONTROL_RADIUS } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";

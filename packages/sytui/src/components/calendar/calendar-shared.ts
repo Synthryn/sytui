@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import { DateFormatter, type CalendarDate } from "@internationalized/date";
+import type { CalendarDate, DateFormatter } from "@internationalized/date";
+import { newDateFormatter } from "../shared/lazy-stately.ts";
 import type { CalendarState } from "react-stately/useCalendarState";
 import type { RangeCalendarState } from "react-stately/useRangeCalendarState";
 import type { Direction } from "../shared/i18n.ts";
@@ -61,7 +62,7 @@ export function formatterFor(
   const key = `${locale}|${timeZone}|${JSON.stringify(options)}`;
   let formatter = formatters.get(key);
   if (formatter === undefined) {
-    formatter = new DateFormatter(locale, { ...options, timeZone });
+    formatter = newDateFormatter(locale, { ...options, timeZone });
     formatters.set(key, formatter);
   }
   return formatter;

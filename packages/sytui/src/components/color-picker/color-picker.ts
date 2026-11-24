@@ -1,5 +1,5 @@
 import { createContext, createElement, type ReactNode } from "react";
-import { useColorPickerState, type ColorPickerState } from "react-stately/useColorPickerState";
+import { useColorPickerState, type ColorPickerState } from "../shared/lazy-stately.ts";
 import { ColorAreaContext } from "../color-area/color-area.ts";
 import { ColorFieldContext } from "../color-field/color-field.ts";
 import { ColorSliderContext } from "../color-slider/color-slider.ts";

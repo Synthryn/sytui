@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useListState } from "react-stately/useListState";
+import { useListState } from "./lazy-stately.ts";
 import type { Key, ListState, Node, Selection } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import {

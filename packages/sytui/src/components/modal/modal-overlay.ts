@@ -12,7 +12,7 @@ import {
 } from "react";
 import { startTimer } from "../../runtime/timers.ts";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
-import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
+import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";

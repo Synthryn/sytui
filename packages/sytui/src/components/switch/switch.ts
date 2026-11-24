@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { switchMark } from "../shared/selection-marks.ts";
-import { useToggleState } from "react-stately/useToggleState";
+import { useToggleState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   SELECTION_GLYPHS,

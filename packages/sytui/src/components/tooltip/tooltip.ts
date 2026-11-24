@@ -7,7 +7,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
+import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";

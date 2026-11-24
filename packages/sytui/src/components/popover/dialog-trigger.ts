@@ -1,5 +1,5 @@
 import { createElement, useId, useMemo, type ReactElement, type ReactNode } from "react";
-import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
+import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
 import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent } from "../shared/events.ts";

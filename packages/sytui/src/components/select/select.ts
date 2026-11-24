@@ -11,7 +11,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { useSelectState } from "react-stately/useSelectState";
+import { useSelectState } from "../shared/lazy-stately.ts";
 import type { Key, SelectState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";

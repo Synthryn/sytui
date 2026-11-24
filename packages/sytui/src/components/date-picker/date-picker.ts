@@ -1,13 +1,13 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import { createCalendar } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useDatePickerState,
   type DatePickerState,
   type DatePickerStateOptions,
   type DateValue,
-} from "react-stately/useDatePickerState";
+  createCalendar,
+} from "../shared/lazy-stately.ts";
 import { CalendarContext, type CalendarProps } from "../calendar/calendar.ts";
 import { DateFieldContext, type DateFieldProps } from "../date-field/date-field.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";

@@ -1,5 +1,5 @@
 import { createElement, useId, type ReactElement, type ReactNode } from "react";
-import { useMenuTriggerState } from "react-stately/useMenuTriggerState";
+import { useMenuTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";

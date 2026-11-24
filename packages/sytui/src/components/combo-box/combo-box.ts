@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useComboBoxState } from "react-stately/useComboBoxState";
+import { useComboBoxState } from "../shared/lazy-stately.ts";
 import type { ComboBoxState, Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";

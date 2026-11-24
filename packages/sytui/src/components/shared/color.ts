@@ -1,4 +1,4 @@
-import { parseColor, type Color, type ColorChannel, type ColorSpace } from "react-stately/Color";
+import { parseColor, type Color, type ColorChannel, type ColorSpace } from "./lazy-stately.ts";
 
 import type { RenderProps, RenderValues } from "./props-render.ts";
 

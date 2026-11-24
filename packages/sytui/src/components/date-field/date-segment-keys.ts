@@ -1,4 +1,4 @@
-import { CalendarDate, DateFormatter } from "@internationalized/date";
+import { newCalendarDate, newDateFormatter } from "../shared/lazy-stately.ts";
 import type {
   DateFieldState,
   DateSegment as DateSegmentData,
@@ -46,7 +46,7 @@ function asciiDigits(locale: string, text: string): string | null {
 /** The AM and PM words of `locale`, for typing "a" or "p". */
 function dayPeriods(locale: string): { am: string; pm: string } {
   // UTC: the hours 0 and 12 must stay AM and PM, whatever zone the field is in.
-  const format = new DateFormatter(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
+  const format = newDateFormatter(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
   const word = (hour: number): string =>
     format.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => p.type === "dayPeriod")
       ?.value ?? "";
@@ -134,7 +134,7 @@ function typeLetter(editing: SegmentEditing, letter: string): void {
       era,
       text:
         format
-          .formatToParts(new CalendarDate(state.calendar, era, 1, 1, 1).toDate("UTC"))
+          .formatToParts(newCalendarDate(state.calendar, era, 1, 1, 1).toDate("UTC"))
           .find((part) => part.type === "era")?.value ?? "",
     }));
     const prefix = commonPrefixLength(eras.map((entry) => entry.text));

@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useTooltipTriggerState } from "react-stately/useTooltipTriggerState";
+import { useTooltipTriggerState } from "../shared/lazy-stately.ts";
 import type { TooltipTriggerProps } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";

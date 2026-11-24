@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useTreeState } from "react-stately/useTreeState";
+import { useTreeState } from "../shared/lazy-stately.ts";
 import type { Key, Node, TreeState } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";

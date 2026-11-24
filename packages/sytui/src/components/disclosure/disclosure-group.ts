@@ -1,5 +1,5 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import { useDisclosureGroupState } from "react-stately/useDisclosureGroupState";
+import { useDisclosureGroupState } from "../shared/lazy-stately.ts";
 import type { DisclosureGroupState, Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import {

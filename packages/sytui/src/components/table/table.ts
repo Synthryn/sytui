@@ -9,7 +9,7 @@ import {
   type Ref,
   useEffectEvent,
 } from "react";
-import { useTableState } from "react-stately/useTableState";
+import { useTableState } from "../shared/lazy-stately.ts";
 import type { Key, SortDescriptor, TableState, TableStateProps } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import {

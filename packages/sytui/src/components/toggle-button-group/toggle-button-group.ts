@@ -1,6 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import { useToggleGroupState, type ToggleGroupState } from "react-stately/useToggleGroupState";
+import { useToggleGroupState, type ToggleGroupState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {

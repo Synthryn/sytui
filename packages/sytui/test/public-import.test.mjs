@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -558,4 +559,31 @@ test("compiled facade rejects guessed controller, action, theme, and test subpat
       `private subpath unexpectedly resolved: ${specifier}`,
     );
   }
+});
+
+test("importing the package entry loads no state-library module an app has not rendered", () => {
+  const script = `
+    import { registerHooks } from "node:module";
+    const specifiers = new Set();
+    registerHooks({
+      resolve(specifier, context, next) {
+        specifiers.add(specifier);
+        return next(specifier, context);
+      },
+    });
+    await import("sytui");
+    console.log(JSON.stringify([...specifiers]));
+  `;
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: join(import.meta.dirname, ".."),
+    encoding: "utf8",
+  });
+  // The controlled-state helper backs every text field and the toast queue class is public API;
+  // both are a few modules. Every other hook loads when its component first renders.
+  const allowed = new Set(["react-stately/useControlledState", "react-stately/useToastState"]);
+  const loaded = JSON.parse(output).filter(
+    (specifier) =>
+      /^(?:react-stately|@internationalized\/)/u.test(specifier) && !allowed.has(specifier),
+  );
+  assert.deepEqual(loaded, []);
 });

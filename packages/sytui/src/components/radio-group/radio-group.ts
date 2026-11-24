@@ -1,5 +1,5 @@
 import { createElement, useMemo, type ReactElement, type Ref } from "react";
-import { useRadioGroupState } from "react-stately/useRadioGroupState";
+import { useRadioGroupState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { focusNext, focusPrevious } from "../../direct-focus.ts";
 import { useFieldGroup } from "../shared/field-group.ts";

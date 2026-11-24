@@ -10,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useSliderState, type SliderState } from "react-stately/useSliderState";
+import { useSliderState, type SliderState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField, type FieldResult } from "../shared/field.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";

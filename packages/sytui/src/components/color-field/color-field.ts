@@ -2,7 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useColorChannelFieldState, useColorFieldState } from "react-stately/useColorFieldState";
+import { useColorChannelFieldState, useColorFieldState } from "../shared/lazy-stately.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { GroupContext } from "../group/group.ts";
 import { LabelContext } from "../label/label.ts";

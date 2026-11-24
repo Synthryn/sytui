@@ -1,13 +1,13 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type Ref } from "react";
-import { createCalendar } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useDateFieldState,
   type DateFieldProps as StatelyDateFieldProps,
   type DateFieldState,
   type DateValue,
-} from "react-stately/useDateFieldState";
+  createCalendar,
+} from "../shared/lazy-stately.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {

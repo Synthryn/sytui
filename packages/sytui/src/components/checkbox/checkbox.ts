@@ -1,7 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { checkboxMark } from "../shared/selection-marks.ts";
-import { useToggleState } from "react-stately/useToggleState";
+import { useToggleState } from "../shared/lazy-stately.ts";
 import type { CheckboxGroupState } from "react-stately/useCheckboxGroupState";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PressEvent } from "../shared/events.ts";

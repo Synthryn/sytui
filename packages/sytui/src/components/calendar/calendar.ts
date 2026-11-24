@@ -1,6 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import { createCalendar, type DateDuration } from "@internationalized/date";
+import type { DateDuration } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useCalendarState,
@@ -8,7 +8,8 @@ import {
   type CalendarState,
   type DateValue,
   type PageBehavior,
-} from "react-stately/useCalendarState";
+  createCalendar,
+} from "../shared/lazy-stately.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { CalendarFrame, type CalendarFrameProps } from "./calendar-frame.ts";

@@ -10,6 +10,7 @@ import {
   type Ref,
   useEffectEvent,
 } from "react";
+import type { CalendarDate, DateDuration } from "@internationalized/date";
 import {
   endOfMonth,
   endOfWeek,
@@ -17,9 +18,7 @@ import {
   isSameMonth,
   startOfWeek,
   today,
-  type CalendarDate,
-  type DateDuration,
-} from "@internationalized/date";
+} from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";

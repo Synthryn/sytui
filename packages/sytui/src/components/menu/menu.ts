@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useSubmenuTriggerState } from "react-stately/useMenuTriggerState";
+import { useSubmenuTriggerState } from "../shared/lazy-stately.ts";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";

@@ -2,7 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useNumberFieldState } from "react-stately/useNumberFieldState";
+import { useNumberFieldState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import {
   useRenderProps,

@@ -1,6 +1,6 @@
 import { FORM_STACK } from "../shared/spacing.ts";
 import { createElement, useMemo, useState, type ReactElement, type Ref } from "react";
-import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
+import { formValidationContext } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useRenderProps,
@@ -111,7 +111,7 @@ export function Form(props: FormProps): ReactElement {
     FormStateContext.Provider,
     { value: state },
     createElement(
-      FormValidationContext.Provider,
+      formValidationContext().Provider,
       { value: validationErrors ?? NO_ERRORS },
       createElement(
         "div",

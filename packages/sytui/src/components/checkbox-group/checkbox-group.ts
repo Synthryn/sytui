@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type Ref } from "react";
-import { useCheckboxGroupState } from "react-stately/useCheckboxGroupState";
+import { useCheckboxGroupState } from "../shared/lazy-stately.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { CheckboxGroupStateContext } from "../checkbox/checkbox.ts";

@@ -7,7 +7,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import { useDisclosureState } from "react-stately/useDisclosureState";
+import { useDisclosureState } from "../shared/lazy-stately.ts";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import {

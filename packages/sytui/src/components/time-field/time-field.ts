@@ -6,7 +6,7 @@ import {
   type TimeFieldState,
   type TimePickerProps as StatelyTimeFieldProps,
   type TimeValue,
-} from "react-stately/useTimeFieldState";
+} from "../shared/lazy-stately.ts";
 import {
   DateFieldFrame,
   useValidationBehavior,

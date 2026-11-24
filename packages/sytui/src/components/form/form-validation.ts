@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from "react";
-import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
+import { formValidationContext } from "../shared/lazy-stately.ts";
 import type { ValidationBehavior } from "./form-context.ts";
 
 /** What `validate` may return: a message, messages, or nothing/`true` for valid. */
@@ -63,7 +63,7 @@ export function useFormValidationState(props: UseFormValidationStateProps): Form
       ? null
       : invalidWith(asArray(result));
   }, [validate, value]);
-  const serverErrors = useContext(FormValidationContext);
+  const serverErrors = useContext(formValidationContext());
   const serverMessages = useMemo(
     () => (name === undefined ? [] : asArray(serverErrors[name])),
     [serverErrors, name],

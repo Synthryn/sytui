@@ -1,7 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { useColorSliderState, type ColorSliderState } from "react-stately/useColorSliderState";
+import { useColorSliderState, type ColorSliderState } from "../shared/lazy-stately.ts";
 import {
   bindColor,
   channelStops,
