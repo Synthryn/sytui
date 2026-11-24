@@ -448,14 +448,8 @@ fn native_geometry_placement(
         rect: native_geometry_rect(placement.rect),
         content_rect: native_geometry_rect(placement.content_rect),
         clipped_rect: placement.clipped_rect.map(native_geometry_rect),
-        scroll_extent: NativeGeometrySize {
-            width: placement.scroll_extent.width,
-            height: placement.scroll_extent.height,
-        },
-        scroll_offset: NativeGeometryScroll {
-            columns: placement.scroll_offset.columns,
-            rows: placement.scroll_offset.rows,
-        },
+        scroll_extent: native_scroll_extent(placement),
+        scroll_offset: native_scroll_offset(placement),
         visible: placement.visible,
         is_overlay: placement.is_overlay,
         z_index: placement.z_index,
@@ -585,6 +579,20 @@ fn bound_geometry_target(
     }
 }
 
-fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
+pub(super) const fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
     NativeGeometryRect { column: rect.x, row: rect.y, width: rect.width, height: rect.height }
+}
+
+pub(super) const fn native_scroll_extent(placement: &LayoutPlacement) -> NativeGeometrySize {
+    NativeGeometrySize {
+        width: placement.scroll_extent.width,
+        height: placement.scroll_extent.height,
+    }
+}
+
+pub(super) const fn native_scroll_offset(placement: &LayoutPlacement) -> NativeGeometryScroll {
+    NativeGeometryScroll {
+        columns: placement.scroll_offset.columns,
+        rows: placement.scroll_offset.rows,
+    }
 }

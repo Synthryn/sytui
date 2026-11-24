@@ -215,6 +215,15 @@ impl Engine {
         self.state.replace_hit_regions(regions)
     }
 
+    /// Swaps retained hit regions at the given positions; see [`HitTestIndex::replace_at`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a position is absent or a region is invalid; nothing changes.
+    pub fn replace_hit_regions_at(&mut self, updates: Vec<(usize, HitRegion)>) -> EngineResult<()> {
+        self.state.hit_test.replace_at(updates)
+    }
+
     /// Resolves a terminal-cell coordinate through the retained hit map.
     ///
     /// # Errors

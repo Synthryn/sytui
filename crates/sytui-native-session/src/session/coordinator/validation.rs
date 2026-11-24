@@ -27,6 +27,42 @@ pub(in crate::session) fn native_hit_regions(
     apply_hit_slop(engine, regions, &slops)
 }
 
+/// The geometry of `layout` patched from `base`, the presented geometry, with the engine's
+/// retained hit regions moved to match; `None` when the layout is not a patch of `base` or the
+/// retained regions do not pair with its regions, leaving the engine untouched.
+pub(in crate::session) fn patch_hit_geometry(
+    engine: &mut Engine,
+    base: &NativeInteractionGeometry,
+    layout: &sytui_engine::LayoutResult,
+    scroll_anchors: &[sytui_engine::LayoutVisibleChildAnchor],
+    witness: crate::NativeGeometryWitness,
+) -> Option<BindingResult<NativeInteractionGeometry>> {
+    let retained = engine.hit_test_snapshot();
+    // A slop area follows its parent's bounds, which a move elsewhere can change.
+    if retained.region_count() != base.hit_regions.len() || retained.has_slop() {
+        return None;
+    }
+    let patch = base.patched(layout, scroll_anchors, witness)?;
+    let mut updates = Vec::with_capacity(patch.moved_regions.len());
+    for index in &patch.moved_regions {
+        let (Some(held), Some(moved)) =
+            (retained.region(*index), patch.geometry.hit_regions.get(*index))
+        else {
+            return None;
+        };
+        let mut region = held.clone();
+        region.rect = native_interaction_rect(&moved.rect);
+        region.clip_rect = moved.clip_rect.as_ref().map(native_interaction_rect);
+        region.owner_span = moved.owner_span.as_ref().map(native_interaction_rect);
+        region.visible = moved.visible;
+        updates.push((*index, region));
+    }
+    drop(retained);
+    Some(engine.replace_hit_regions_at(updates).map(|()| patch.geometry).map_err(|error| {
+        BindingError::invalid_input(format!("native hit geometry patch failed: {error}"))
+    }))
+}
+
 /// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
 const REFERENCE_CELL: (u32, u32) = (8, 16);
 

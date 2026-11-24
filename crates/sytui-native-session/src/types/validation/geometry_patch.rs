@@ -1,0 +1,170 @@
+//! Interaction geometry rebuilt as a patch of the previous commit's, for layouts that moved few placements.
+
+use sytui_engine::{LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
+
+use super::super::{
+    NativeGeometryPlacement, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
+};
+use super::geometry::{native_geometry_rect, native_scroll_extent, native_scroll_offset};
+
+/// A patched geometry and the hit regions whose geometry differs from the previous one.
+pub(crate) struct GeometryPatch {
+    pub(crate) geometry: NativeInteractionGeometry,
+    /// Positions into `geometry.hit_regions`, ascending.
+    pub(crate) moved_regions: Vec<usize>,
+}
+
+impl NativeInteractionGeometry {
+    /// The geometry of `layout` as this one with the moved placements and the hit regions they
+    /// move rewritten, or `None` when the layout is not a pure move of this one's placements: a
+    /// node came, went or changed identity or stacking, an anchor changed, or more than a
+    /// small share of placements moved (the full assembly is then as cheap).
+    ///
+    /// The caller guarantees what the placements alone do not show: the bindings, overlays and
+    /// the hit-relevant state of every node (callbacks, `disabled`, `pointer-events`) are those
+    /// this geometry was assembled under, and no hit region carries a rounded mask.
+    pub(crate) fn patched(
+        &self,
+        layout: &LayoutResult,
+        scroll_anchors: &[LayoutVisibleChildAnchor],
+        witness: NativeGeometryWitness,
+    ) -> Option<GeometryPatch> {
+        let count = self.placements.len();
+        if layout.placements.len() != count || self.packed.is_some() {
+            return None;
+        }
+        let budget = count / 8 + 16;
+        let mut moved = Vec::new();
+        let mut anchored = 0_usize;
+        for (index, (new, old)) in layout.placements.iter().zip(&self.placements).enumerate() {
+            if !same_identity(new, old) {
+                return None;
+            }
+            match (anchor_of(scroll_anchors, new), old.visible_child_anchor) {
+                (None, None) => {}
+                (Some(expected), Some(held))
+                    if held.child.native_node.get() == expected.child_id
+                        && held.child.generation.get() == expected.child_generation
+                        && held.intra_child_row == expected.intra_child_row
+                        && held.viewport_row == expected.viewport_row =>
+                {
+                    anchored += 1;
+                }
+                _ => return None,
+            }
+            if !same_geometry(new, old) {
+                moved.push(index);
+                if moved.len() > budget {
+                    return None;
+                }
+            }
+        }
+        if anchored != scroll_anchors.len() {
+            return None;
+        }
+        self.moved_by(layout, witness, &moved)
+    }
+
+    /// `None` when the hit regions do not follow the placements in order, a region for each
+    /// bound one.
+    fn moved_by(
+        &self,
+        layout: &LayoutResult,
+        witness: NativeGeometryWitness,
+        moved: &[usize],
+    ) -> Option<GeometryPatch> {
+        // A region spans its owner's visible part, so the owner moving moves the span.
+        let mut owners = moved
+            .iter()
+            .map(|index| {
+                let new = &layout.placements[*index];
+                (new.id, new.clipped_rect.map(native_geometry_rect))
+            })
+            .collect::<Vec<_>>();
+        owners.sort_unstable_by_key(|(node, _)| *node);
+        let mut placements = self.placements.clone();
+        let mut hit_regions = self.hit_regions.clone();
+        let mut moved_regions = Vec::new();
+        let mut pending = moved.iter().copied().peekable();
+        let mut next_region = 0;
+        for (index, placement) in placements.iter_mut().enumerate() {
+            let this_moved = pending.next_if_eq(&index).is_some();
+            if this_moved {
+                let new = &layout.placements[index];
+                placement.rect = native_geometry_rect(new.rect);
+                placement.content_rect = native_geometry_rect(new.content_rect);
+                placement.clipped_rect = new.clipped_rect.map(native_geometry_rect);
+                placement.scroll_extent = native_scroll_extent(new);
+                placement.scroll_offset = native_scroll_offset(new);
+                placement.visible = new.visible;
+            }
+            let Some(region) = hit_regions
+                .get_mut(next_region)
+                .filter(|region| region.target.native_node == placement.native_node)
+            else {
+                continue;
+            };
+            let owner = placement.native_owner.unwrap_or(placement.native_node).get();
+            let span = owners
+                .binary_search_by_key(&owner, |(node, _)| *node)
+                .map_or(region.owner_span, |found| owners[found].1);
+            let before = (region.rect, region.clip_rect, region.visible, region.owner_span);
+            if this_moved {
+                region.rect = placement.rect;
+                region.clip_rect = placement.clipped_rect;
+                region.visible = placement.visible;
+            }
+            region.owner_span = span;
+            if before != (region.rect, region.clip_rect, region.visible, region.owner_span) {
+                moved_regions.push(next_region);
+            }
+            next_region += 1;
+        }
+        (next_region == hit_regions.len()).then(|| GeometryPatch {
+            geometry: Self {
+                geometry_hash: layout.geometry_hash().to_string(),
+                witness,
+                active_conditions: layout.active_conditions.clone(),
+                placements,
+                hit_regions,
+                packed: None,
+            },
+            moved_regions,
+        })
+    }
+}
+
+/// The anchor the layout reports for `placement`, when it owns one.
+fn anchor_of<'a>(
+    anchors: &'a [LayoutVisibleChildAnchor],
+    placement: &LayoutPlacement,
+) -> Option<&'a LayoutVisibleChildAnchor> {
+    anchors.iter().find(|anchor| {
+        anchor.owner_id == placement.id && anchor.owner_generation == placement.generation
+    })
+}
+
+/// Whether `new` is the placement `old` records, ignoring where it sits and how it scrolls.
+fn same_identity(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
+    new.id == old.native_node.get()
+        && new.generation == old.generation.get()
+        && new.owner_id == old.native_owner.map(NativeId::get)
+        && new.is_overlay == old.is_overlay
+        && !new.is_overlay
+        && new.z_index == old.z_index
+        && u32::try_from(new.source_order) == Ok(old.source_order)
+        && old.modal_scope.is_none()
+        && !old.backdrop
+}
+
+fn same_geometry(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
+    native_geometry_rect(new.rect) == old.rect
+        && native_geometry_rect(new.content_rect) == old.content_rect
+        && new.clipped_rect.map(native_geometry_rect) == old.clipped_rect
+        && native_scroll_extent(new) == old.scroll_extent
+        && native_scroll_offset(new) == old.scroll_offset
+        && new.visible == old.visible
+}
+
+#[cfg(test)]
+mod tests;

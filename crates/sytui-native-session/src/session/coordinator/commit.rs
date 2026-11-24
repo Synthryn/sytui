@@ -19,7 +19,7 @@ use super::output::{
 };
 use super::reveal::{reveal_focused_node, solve_layout};
 use super::scroll;
-use super::validation::{native_hit_regions, topmost_modal_scope};
+use super::validation::{native_hit_regions, patch_hit_geometry, topmost_modal_scope};
 
 pub(in crate::session) fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
     batch
@@ -181,9 +181,17 @@ impl PreviousReceipt<'_> {
         &self,
         context: &CommitContext,
     ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
+        self.comparable_geometry(context).filter(|_| !context.reveal_focus)
+    }
+
+    /// The previous geometry when it was assembled from the same inputs as the candidate's,
+    /// bar the layout, and carries no rounded hit mask layered onto it after the commit.
+    fn comparable_geometry(
+        &self,
+        context: &CommitContext,
+    ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
         let (previous, geometry) = self.geometry?;
-        (!context.reveal_focus
-            && geometry.packed.is_none()
+        (geometry.packed.is_none()
             && previous.session_generation == context.session_generation
             && previous.columns == context.columns
             && previous.rows == context.rows
@@ -269,24 +277,39 @@ fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagn
 }
 
 /// Rebuild the interaction geometry and hit regions for a layout that cannot share the
-/// previous commit's; returns the layout after focus reveal and thumb linking.
+/// previous commit's; returns the layout after focus reveal and thumb linking. `base` is the
+/// previous geometry when only placements can differ from it, so it can be patched instead.
 fn assemble_geometry(
     candidate: &mut Engine,
     pending: &PendingCommit,
     transaction: u64,
-    mut layout: LayoutResult,
+    (mut layout, base): (LayoutResult, Option<&NativeInteractionGeometry>),
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
 ) -> BindingResult<(LayoutResult, NativeInteractionGeometry)> {
     if pending.context.reveal_focus {
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
-    let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
-        BindingError::internal("native layout anchors do not match the committed geometry")
-    })?;
+    let scroll_anchors = candidate
+        .visible_scroll_anchors(&layout)
+        .ok_or_else(|| {
+            BindingError::internal("native layout anchors do not match the committed geometry")
+        })?
+        .to_vec();
+    if let Some(geometry) = base.and_then(|base| {
+        patch_hit_geometry(
+            candidate,
+            base,
+            &layout,
+            &scroll_anchors,
+            pending.context.geometry_witness(transaction),
+        )
+    }) {
+        return Ok((layout, geometry?));
+    }
     let geometry = NativeInteractionGeometry::from_layout(
         &layout,
-        scroll_anchors,
+        &scroll_anchors,
         transaction,
         pending.context.session_generation,
         pending.context.scene_revision,
@@ -348,8 +371,19 @@ pub(in crate::session) fn apply_pending_commit(
         // entry-less header carries the witness; the worker swaps in the shared snapshot.
         shared.without_entries(pending.context.geometry_witness(transaction))
     } else {
-        let (revealed, geometry) =
-            assemble_geometry(candidate, pending, transaction, layout, rich_budget)?;
+        // Text edits leave every node's hit state alone, so only placements can have moved.
+        let base = (patchable == Some(PatchableBatch::Text)
+            && pending.context.overlays.is_empty()
+            && pending.context.overlay_backdrops.is_empty())
+        .then(|| previous.comparable_geometry(&pending.context))
+        .flatten();
+        let (revealed, geometry) = assemble_geometry(
+            candidate,
+            pending,
+            transaction,
+            (layout, base.map(std::convert::AsRef::as_ref)),
+            rich_budget,
+        )?;
         layout = revealed;
         geometry
     };

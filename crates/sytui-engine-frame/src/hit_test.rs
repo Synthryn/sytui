@@ -416,6 +416,41 @@ impl HitTestIndex {
         Ok(true)
     }
 
+    /// The region at `index` in retained order.
+    #[must_use]
+    pub fn region(&self, index: usize) -> Option<&HitRegion> {
+        self.regions.get(index)
+    }
+
+    /// Whether any region asks for a hit area larger than itself; such an area follows the
+    /// bounds of other regions, so moving one region can change another's.
+    #[must_use]
+    pub fn has_slop(&self) -> bool {
+        self.regions.iter().any(|region| region.slop.is_some())
+    }
+
+    /// Swaps the regions at the given retained positions, leaving every other region and its
+    /// position alone, after validating only the ones it takes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a position is absent or a region is invalid; nothing changes.
+    pub fn replace_at(&mut self, updates: Vec<(usize, HitRegion)>) -> EngineResult<()> {
+        for (index, region) in &updates {
+            if *index >= self.regions.len() {
+                return Err(EngineError::invalid_input(
+                    "hit region replacement is absent from the retained index",
+                ));
+            }
+            region.validate()?;
+        }
+        let regions = std::sync::Arc::make_mut(&mut self.regions);
+        for (index, region) in updates {
+            regions[index] = region;
+        }
+        Ok(())
+    }
+
     /// Replaces rounded masks for existing region indices in one bounded pass.
     ///
     /// # Errors
