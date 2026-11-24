@@ -14,7 +14,7 @@ const PATCHES = new WeakMap<readonly unknown[], ArrayPatch>();
 /** How many chained patches are followed when the consumer skipped an intermediate array. */
 const MAX_CHAIN = 8;
 /** Most differing records a comparison reports before the arrays count as unrelated. */
-const MAX_SCANNED = 64;
+const MAX_SCANNED = 1024;
 
 /** Notes that `next` is `base` with the entries at `changed` replaced and no entry added or removed. */
 export function recordArrayPatch(

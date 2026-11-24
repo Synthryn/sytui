@@ -702,8 +702,11 @@ function validateEvidenceContents(
   return targets;
 }
 
-/** The most replaced entries rechecked one by one before the whole evidence is checked again. */
-const MAX_PATCHED_RECHECKS = 64;
+/**
+ * The most replaced entries rechecked one by one before the whole evidence is checked again: a
+ * screenful of placements that a scroll moved is still far fewer than a long document holds.
+ */
+const MAX_PATCHED_RECHECKS = 1024;
 
 /**
  * Evidence that only replaced hit regions and placements of evidence that passed under the same

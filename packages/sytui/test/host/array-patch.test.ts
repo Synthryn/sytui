@@ -17,10 +17,10 @@ describe("patchedPositions", () => {
   });
 
   it("gives up on arrays of another length or with many replacements", () => {
-    const base = records(500);
+    const base = records(4000);
     expect(patchedPositions(base.slice(1), base)).toBeUndefined();
     expect(
-      patchedPositions(replaced(base, base.map((_, at) => at).slice(0, 200)), base),
+      patchedPositions(replaced(base, base.map((_, at) => at).slice(0, 2000)), base),
     ).toBeUndefined();
   });
 

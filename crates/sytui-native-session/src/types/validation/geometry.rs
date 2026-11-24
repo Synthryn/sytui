@@ -1,12 +1,14 @@
 //! Conversion of layout and hit-test results to native geometry records.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     hash::BuildHasherDefault,
 };
 
 use sytui_engine::{
-    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor,
+    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll,
+    LayoutVisibleChildAnchor,
 };
 
 use crate::error::{BindingError, BindingResult};
@@ -29,19 +31,19 @@ impl NativeInteractionGeometry {
         overlay_context: (&BTreeSet<u64>, &[LayoutOverlay]),
     ) -> BindingResult<Self> {
         let (backdrop_ids, overlays) = overlay_context;
-        let projected = projected_retained_placements(layout, overlays)?;
+        let reported = reported_placements(&layout.placements);
+        let projected = projected_retained_placements(&reported, overlays)?;
         let mut visible_anchors =
-            visible_scroll_anchors_by_owner(layout, scroll_anchors, &projected)?;
-        let modal_scopes = derive_modal_scopes(&layout.placements, backdrop_ids)?;
-        let placements = layout
-            .placements
+            visible_scroll_anchors_by_owner(&reported, scroll_anchors, &projected)?;
+        let modal_scopes = derive_modal_scopes(&reported, backdrop_ids)?;
+        let placements = reported
             .iter()
             .map(|placement| {
                 native_geometry_placement(
                     projected.get(&placement.id).unwrap_or(placement),
                     backdrop_ids,
                     &modal_scopes,
-                    &layout.placements,
+                    &reported,
                     visible_anchors.remove(&(placement.id, placement.generation)),
                 )
             })
@@ -136,24 +138,62 @@ impl NativeInteractionGeometry {
     }
 }
 
+/// The placements as the host is told of them. An invisible placement under scrolled ancestors is
+/// reported where its box lies with those ancestors unscrolled, which no scroll moves: a gesture
+/// then rewrites the records that cross the viewport edge instead of every box of a long document.
+/// Nothing hit-tests, paints or reveals through an invisible placement's rectangle.
+pub(super) fn reported_placements(placements: &[LayoutPlacement]) -> Cow<'_, [LayoutPlacement]> {
+    if placements
+        .iter()
+        .all(|placement| placement.is_overlay || placement.scroll_offset == LayoutScroll::default())
+    {
+        return Cow::Borrowed(placements);
+    }
+    // What each node's children are scrolled by in all, in layout columns and rows.
+    let mut children_scrolled: IdMap<u64, (i32, i32)> = IdMap::default();
+    let mut reported = placements.to_vec();
+    for placement in &mut reported {
+        if placement.is_overlay {
+            continue;
+        }
+        let (columns, rows) = placement
+            .owner_id
+            .and_then(|owner| children_scrolled.get(&owner).copied())
+            .unwrap_or_default();
+        let own = placement.scroll_offset;
+        let total =
+            (columns.saturating_add_unsigned(own.columns), rows.saturating_add_unsigned(own.rows));
+        if total != (0, 0) {
+            children_scrolled.insert(placement.id, total);
+        }
+        if !placement.visible && (columns, rows) != (0, 0) {
+            placement.rect = unscrolled(placement.rect, columns, rows);
+            placement.content_rect = unscrolled(placement.content_rect, columns, rows);
+        }
+    }
+    Cow::Owned(reported)
+}
+
+const fn unscrolled(rect: LayoutRect, columns: i32, rows: i32) -> LayoutRect {
+    LayoutRect { x: rect.x.saturating_add(columns), y: rect.y.saturating_add(rows), ..rect }
+}
+
 fn projected_retained_placements(
-    layout: &LayoutResult,
+    layout_placements: &[LayoutPlacement],
     overlays: &[LayoutOverlay],
 ) -> BindingResult<BTreeMap<u64, LayoutPlacement>> {
     if !overlays.iter().any(|overlay| overlay.retained_root_id().is_some()) {
         return Ok(BTreeMap::new());
     }
-    let retained = layout
-        .placements
+    let retained = layout_placements
         .iter()
         .filter(|placement| !placement.is_overlay)
         .map(|placement| (placement.id, placement))
         .collect::<BTreeMap<_, _>>();
     let mut projected = BTreeMap::new();
-    for (placement, overlay) in layout
-        .placements
+    for (placement, overlay) in layout_placements
         .iter()
-        .skip(layout.placements.len().saturating_sub(overlays.len()))
+        .skip(layout_placements.len().saturating_sub(overlays.len()))
         .zip(overlays)
     {
         if overlay.retained_root_id().is_none() {
@@ -186,20 +226,19 @@ fn projected_retained_placements(
 }
 
 fn visible_scroll_anchors_by_owner(
-    layout: &LayoutResult,
+    layout_placements: &[LayoutPlacement],
     anchors: &[LayoutVisibleChildAnchor],
     projected: &BTreeMap<u64, LayoutPlacement>,
 ) -> BindingResult<BTreeMap<(u64, u64), NativeGeometryVisibleChildAnchor>> {
     if anchors.is_empty() {
         return Ok(BTreeMap::new());
     }
-    if anchors.len() > layout.placements.len() {
+    if anchors.len() > layout_placements.len() {
         return Err(BindingError::invalid_input(
             "native visible scroll anchor count exceeds retained placements",
         ));
     }
-    let placements_by_id = layout
-        .placements
+    let placements_by_id = layout_placements
         .iter()
         .filter(|placement| !placement.is_overlay)
         .map(|placement| (placement.id, projected.get(&placement.id).unwrap_or(placement)))

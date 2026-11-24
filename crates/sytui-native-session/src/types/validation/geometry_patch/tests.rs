@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use sytui_engine::{
     LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
-    LayoutViewport,
+    LayoutViewport, LayoutVisibleChildAnchor,
 };
 
 use crate::{NativeInteractionGeometry, TargetBinding};
@@ -139,4 +139,70 @@ fn a_replaced_node_or_a_wide_move_is_left_to_the_full_assembly() {
     assert!(patched(&base, &removed).is_none());
     // Growing the first item moves every item under it, more than a patch is worth.
     assert!(patched(&base, &document(30, Some(3))).is_none());
+}
+
+/// `ITEMS` one-row items in a ten-row list scrolled `offset` rows, and the anchor the list holds.
+fn scrolled(offset: u32) -> (LayoutResult, [LayoutVisibleChildAnchor; 1]) {
+    let mut layout = document(10, None);
+    let list_rect = rect(0, 10);
+    let offset_rows = i32::try_from(offset).expect("small offset");
+    for placement in layout.placements.iter_mut().skip(2) {
+        let moved = LayoutRect { y: placement.rect.y - offset_rows, ..placement.rect };
+        *placement = LayoutPlacement {
+            rect: moved,
+            content_rect: moved,
+            clipped_rect: clipped(moved, list_rect),
+            visible: clipped(moved, list_rect).is_some(),
+            ..*placement
+        };
+    }
+    let list = &mut layout.placements[1];
+    list.scroll_offset = LayoutScroll { columns: 0, rows: offset };
+    list.scroll_axes = LayoutScrollAxes { columns: false, rows: true };
+    let anchor = LayoutVisibleChildAnchor {
+        owner_id: 2,
+        owner_generation: 1,
+        child_id: 3 + u64::from(offset),
+        child_generation: 1,
+        intra_child_row: 0,
+        viewport_row: 0,
+    };
+    (layout, [anchor])
+}
+
+fn assembled_scrolled(offset: u32) -> NativeInteractionGeometry {
+    let (layout, anchors) = scrolled(offset);
+    NativeInteractionGeometry::from_layout(&layout, &anchors, 1, 1, 1, 1, (&BTreeSet::new(), &[]))
+        .expect("layout geometry")
+        .bind_targets(&bindings(), &[])
+        .expect("bound geometry")
+}
+
+#[test]
+fn a_scrolled_list_reports_the_items_out_of_view_where_no_scroll_moves_them() {
+    let (near_layout, _) = scrolled(5);
+    let (far_layout, _) = scrolled(6);
+    let near = assembled_scrolled(5);
+    let far = assembled_scrolled(6);
+    let item = |geometry: &NativeInteractionGeometry, id: u64| {
+        geometry.placements.iter().find(|placement| placement.native_node.get() == id).copied()
+    };
+    // Item 30 is far below the list at either offset: its record is the same.
+    assert!(!near_layout.placements[29].visible && !far_layout.placements[29].visible);
+    assert_eq!(item(&near, 30).expect("item"), item(&far, 30).expect("item"));
+    // Item 8 is in view at offset 5 and above the list at offset 6: its record changes.
+    assert!(near_layout.placements[7].visible && !far_layout.placements[7].visible);
+    assert_ne!(item(&near, 8).expect("item"), item(&far, 8).expect("item"));
+}
+
+#[test]
+fn a_scroll_by_a_row_patches_the_items_that_cross_the_edge_and_the_changed_anchor() {
+    let base = assembled_scrolled(5);
+    let (layout, anchors) = scrolled(6);
+    let patch = base.patched(&layout, &anchors, base.witness.clone()).expect("a scroll patches");
+    let full = assembled_scrolled(6);
+    assert_eq!(patch.geometry.placements, full.placements);
+    assert_eq!(patch.geometry.hit_regions, full.hit_regions);
+    // The list, the item that left and the item that entered, not the other ~35 items.
+    assert!(patch.moved_regions.len() <= 14, "{} regions moved", patch.moved_regions.len());
 }

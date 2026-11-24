@@ -3,9 +3,15 @@
 use sytui_engine::{LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
-    NativeGeometryPlacement, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
+    NativeGeometryPlacement, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
+    NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
-use super::geometry::{native_geometry_rect, native_scroll_extent, native_scroll_offset};
+use super::geometry::{
+    native_geometry_rect, native_scroll_extent, native_scroll_offset, reported_placements,
+};
+
+/// The anchors of the scroll owners at these positions, replacing the ones the owners held.
+type ChangedAnchors = Vec<(usize, NativeGeometryVisibleChildAnchor)>;
 
 /// A patched geometry and the hit regions whose geometry differs from the previous one.
 pub(crate) struct GeometryPatch {
@@ -17,8 +23,8 @@ pub(crate) struct GeometryPatch {
 impl NativeInteractionGeometry {
     /// The geometry of `layout` as this one with the moved placements and the hit regions they
     /// move rewritten, or `None` when the layout is not a pure move of this one's placements: a
-    /// node came, went or changed identity or stacking, an anchor changed, or more than a
-    /// small share of placements moved (the full assembly is then as cheap).
+    /// node came, went or changed identity or stacking, an owner gained or lost its anchor, or
+    /// more than a small share of placements moved (the full assembly is then as cheap).
     ///
     /// The caller guarantees what the placements alone do not show: the bindings, overlays and
     /// the hit-relevant state of every node (callbacks, `disabled`, `pointer-events`) are those
@@ -29,30 +35,32 @@ impl NativeInteractionGeometry {
         scroll_anchors: &[LayoutVisibleChildAnchor],
         witness: NativeGeometryWitness,
     ) -> Option<GeometryPatch> {
+        let reported = reported_placements(&layout.placements);
         let count = self.placements.len();
-        if layout.placements.len() != count || self.packed.is_some() {
+        if reported.len() != count || self.packed.is_some() {
             return None;
         }
         let budget = count / 8 + 16;
         let mut moved = Vec::new();
+        let mut changed_anchors = ChangedAnchors::new();
         let mut anchored = 0_usize;
-        for (index, (new, old)) in layout.placements.iter().zip(&self.placements).enumerate() {
+        for (index, (new, old)) in reported.iter().zip(&self.placements).enumerate() {
             if !same_identity(new, old) {
                 return None;
             }
+            let mut anchor_moved = false;
             match (anchor_of(scroll_anchors, new), old.visible_child_anchor) {
                 (None, None) => {}
-                (Some(expected), Some(held))
-                    if held.child.native_node.get() == expected.child_id
-                        && held.child.generation.get() == expected.child_generation
-                        && held.intra_child_row == expected.intra_child_row
-                        && held.viewport_row == expected.viewport_row =>
-                {
+                (Some(expected), Some(held)) => {
                     anchored += 1;
+                    if !is_anchor(&held, expected) {
+                        changed_anchors.push((index, self.anchor_for(expected)?));
+                        anchor_moved = true;
+                    }
                 }
                 _ => return None,
             }
-            if !same_geometry(new, old) {
+            if anchor_moved || !same_geometry(new, old) {
                 moved.push(index);
                 if moved.len() > budget {
                     return None;
@@ -62,22 +70,23 @@ impl NativeInteractionGeometry {
         if anchored != scroll_anchors.len() {
             return None;
         }
-        self.moved_by(layout, witness, &moved)
+        self.moved_by(&reported, witness, (&moved, changed_anchors), layout)
     }
 
     /// `None` when the hit regions do not follow the placements in order, a region for each
     /// bound one.
     fn moved_by(
         &self,
-        layout: &LayoutResult,
+        reported: &[LayoutPlacement],
         witness: NativeGeometryWitness,
-        moved: &[usize],
+        (moved, changed_anchors): (&[usize], ChangedAnchors),
+        layout: &LayoutResult,
     ) -> Option<GeometryPatch> {
         // A region spans its owner's visible part, so the owner moving moves the span.
         let mut owners = moved
             .iter()
             .map(|index| {
-                let new = &layout.placements[*index];
+                let new = &reported[*index];
                 (new.id, new.clipped_rect.map(native_geometry_rect))
             })
             .collect::<Vec<_>>();
@@ -86,17 +95,21 @@ impl NativeInteractionGeometry {
         let mut hit_regions = self.hit_regions.clone();
         let mut moved_regions = Vec::new();
         let mut pending = moved.iter().copied().peekable();
+        let mut anchors = changed_anchors.into_iter().peekable();
         let mut next_region = 0;
         for (index, placement) in placements.iter_mut().enumerate() {
             let this_moved = pending.next_if_eq(&index).is_some();
             if this_moved {
-                let new = &layout.placements[index];
+                let new = &reported[index];
                 placement.rect = native_geometry_rect(new.rect);
                 placement.content_rect = native_geometry_rect(new.content_rect);
                 placement.clipped_rect = new.clipped_rect.map(native_geometry_rect);
                 placement.scroll_extent = native_scroll_extent(new);
                 placement.scroll_offset = native_scroll_offset(new);
                 placement.visible = new.visible;
+                if let Some((_, anchor)) = anchors.next_if(|(at, _)| *at == index) {
+                    placement.visible_child_anchor = Some(anchor);
+                }
             }
             let Some(region) = hit_regions
                 .get_mut(next_region)
@@ -130,6 +143,37 @@ impl NativeInteractionGeometry {
                 packed: None,
             },
             moved_regions,
+        })
+    }
+}
+
+/// Whether `held` records the anchor `expected` the layout reports.
+fn is_anchor(held: &NativeGeometryVisibleChildAnchor, expected: &LayoutVisibleChildAnchor) -> bool {
+    held.child.native_node.get() == expected.child_id
+        && held.child.generation.get() == expected.child_generation
+        && held.intra_child_row == expected.intra_child_row
+        && held.viewport_row == expected.viewport_row
+}
+
+impl NativeInteractionGeometry {
+    /// The anchor record for `expected`, its child named as this geometry names that placement;
+    /// `None` when no such placement is held.
+    fn anchor_for(
+        &self,
+        expected: &LayoutVisibleChildAnchor,
+    ) -> Option<NativeGeometryVisibleChildAnchor> {
+        let child = self.placements.iter().find(|placement| {
+            placement.native_node.get() == expected.child_id
+                && placement.generation.get() == expected.child_generation
+        })?;
+        Some(NativeGeometryVisibleChildAnchor {
+            child: NativeGeometryTarget {
+                node: child.node,
+                generation: child.generation,
+                native_node: child.native_node,
+            },
+            intra_child_row: expected.intra_child_row,
+            viewport_row: expected.viewport_row,
         })
     }
 }

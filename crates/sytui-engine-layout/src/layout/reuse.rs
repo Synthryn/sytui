@@ -1,16 +1,74 @@
 use super::context::SolveContext;
-use super::helpers::is_visible;
+use super::helpers::{intersect, is_visible};
 use super::limits::LayoutError;
-use super::model::LayoutNode;
+use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
 use super::types::{NodeBox, NodePlacement};
+use super::work::LayoutSnapshot;
 
 /// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
 fn holds_inline_run(node: &LayoutNode) -> bool {
     node.inline.is_some() || matches!(node.children.as_slice(), [only] if holds_inline_run(only))
 }
 
+/// `rect` moved by `shift`, or `None` when it leaves the coordinate range.
+fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
+    Some(LayoutRect {
+        x: i32::try_from(i64::from(rect.x) + shift.0).ok()?,
+        y: i32::try_from(i64::from(rect.y) + shift.1).ok()?,
+        ..rect
+    })
+}
+
+const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
+    NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
+}
+
 impl SolveContext<'_, '_> {
+    /// Append `previous_placements`, a reused subtree's placements, moved by `shift`. A scrolled
+    /// container moves every box of an unchanged subtree alike, and each placement then differs
+    /// from its earlier self by the shift and the clip it meets. `false`, with nothing appended,
+    /// when a descendant has a clip of its own (its clip would not move by the shift alone), is
+    /// an overlay, or has no containing block recorded.
+    fn copy_translated(
+        &mut self,
+        previous: &LayoutSnapshot,
+        previous_placements: &[LayoutPlacement],
+        clip: Option<LayoutRect>,
+        shift: (i64, i64),
+    ) -> bool {
+        let movable = previous_placements.iter().all(|old| {
+            !old.is_overlay
+                && old.inherited_clip == clip
+                && translated(old.rect, shift).is_some()
+                && translated(old.content_rect, shift).is_some()
+                && previous.containing_blocks.contains_key(&old.id)
+        });
+        if !movable {
+            return false;
+        }
+        for old in previous_placements {
+            let (Some(rect), Some(content_rect)) =
+                (translated(old.rect, shift), translated(old.content_rect, shift))
+            else {
+                continue;
+            };
+            let clipped_rect = intersect(clip, rect);
+            let mut copied = *old;
+            copied.rect = rect;
+            copied.content_rect = content_rect;
+            copied.clipped_rect = clipped_rect;
+            copied.visible = is_visible(clipped_rect);
+            copied.source_order = self.placements.len();
+            self.placements.push(copied);
+            if let Some(block) = previous.containing_blocks.get(&old.id).copied() {
+                self.containing_blocks
+                    .insert(old.id, block.map(|block| translated_box(block, shift)));
+            }
+        }
+        true
+    }
+
     pub(crate) fn place_or_reuse(
         &mut self,
         node: &LayoutNode,
@@ -69,24 +127,50 @@ impl SolveContext<'_, '_> {
         let Some(previous_placement) = previous.result.placements.get(start).copied() else {
             return Ok(false);
         };
+        let shift = (
+            i64::from(geometry.rect.x) - i64::from(previous_placement.rect.x),
+            i64::from(geometry.rect.y) - i64::from(previous_placement.rect.y),
+        );
+        let moved = shift != (0, 0);
+        let same_box = if moved {
+            geometry.rect.width == previous_placement.rect.width
+                && geometry.rect.height == previous_placement.rect.height
+                && translated(previous_placement.content_rect, shift) == Some(geometry.content_rect)
+        } else {
+            previous_placement.rect == geometry.rect
+                && previous_placement.content_rect == geometry.content_rect
+                && previous_placement.clipped_rect == geometry.clipped_rect
+                && previous_placement.visible == is_visible(geometry.clipped_rect)
+        };
+        let previous_block = previous.containing_blocks.get(&node.id).copied();
+        let same_block = if moved {
+            previous_block.map(|block| block.map(|block| translated_box(block, shift)))
+                == Some(placement.containing_block)
+        } else {
+            previous_block == Some(placement.containing_block)
+        };
         if previous_placement.id != node.id
             || previous_placement.owner_id != placement.owner_id
-            || previous_placement.rect != geometry.rect
-            || previous_placement.content_rect != geometry.content_rect
-            || previous_placement.clipped_rect != geometry.clipped_rect
-            || previous_placement.visible != is_visible(geometry.clipped_rect)
+            || !same_box
             || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
-            || previous.containing_blocks.get(&node.id).copied() != Some(placement.containing_block)
+            || !same_block
         {
             return Ok(false);
         }
         let Some(previous_placements) = previous.result.placements.get(start..end) else {
             return Ok(false);
         };
-        for old in previous_placements {
-            let mut copied = *old;
-            copied.source_order = self.placements.len();
-            self.placements.push(copied);
+        if moved {
+            if !self.copy_translated(previous, previous_placements, placement.inherited_clip, shift)
+            {
+                return Ok(false);
+            }
+        } else {
+            for old in previous_placements {
+                let mut copied = *old;
+                copied.source_order = self.placements.len();
+                self.placements.push(copied);
+            }
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)

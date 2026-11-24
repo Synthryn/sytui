@@ -27,7 +27,7 @@ const placementsByNativeNode = incrementalIndex(
 );
 
 /** The most entries a patch may replace before deriving again from scratch costs less. */
-export const MAX_PATCHED_ENTRIES = 64;
+export const MAX_PATCHED_ENTRIES = 1024;
 
 interface BoundMemo {
   readonly bindings: readonly NativeTargetBinding[];
