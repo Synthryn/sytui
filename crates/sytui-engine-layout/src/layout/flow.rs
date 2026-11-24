@@ -241,6 +241,7 @@ pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
     ranges: &IdMap<u64, (usize, usize)>,
+    node_paths: &IdMap<(u64, u64), Vec<usize>>,
     overlays: &[super::overlay_model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {
@@ -274,8 +275,15 @@ pub(super) fn committed_scroll_anchors(
     }
     let placement_of = |id: u64| projected_owners.get(&id).copied().or_else(|| retained(id));
     let mut anchors = Vec::new();
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
+    // A retained placement scrolls the axes its node's style does, so the scroll owners are
+    // found among the placements instead of by a walk of the whole tree.
+    for retained_owner in
+        placements.iter().filter(|placement| !placement.is_overlay && placement.scroll_axes.rows)
+    {
+        let node = node_paths
+            .get(&(retained_owner.id, retained_owner.generation))
+            .and_then(|path| node_at_path(root, path))
+            .ok_or_else(|| LayoutError::invalid("scroll anchor owner node is missing"))?;
         if scroll_axes(node).rows {
             let owner = placement_of(node.id)
                 .filter(|placement| placement.generation == node.generation)
@@ -296,7 +304,6 @@ pub(super) fn committed_scroll_anchors(
                 anchors.push(anchor);
             }
         }
-        stack.extend(node.children.iter().rev().map(|child| &**child));
     }
     // Keep prior-owner lookup logarithmic across independent scroll containers.
     anchors.sort_unstable_by_key(|anchor| (anchor.owner_id, anchor.owner_generation));

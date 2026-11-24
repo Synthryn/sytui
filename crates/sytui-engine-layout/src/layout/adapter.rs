@@ -318,6 +318,7 @@ impl LayoutAdapter {
             &request.root,
             &output.result.placements,
             &placement_ranges,
+            &node_paths,
             &request.overlays,
         )?;
         let rebuilt_metadata = if stable_topology {
