@@ -23,6 +23,17 @@ interface Modules {
 const load: <Specifier extends keyof Modules>(specifier: Specifier) => Modules[Specifier] =
   createRequire(import.meta.url);
 
+/** `make` once, on the first call: a hook runs on every render, a `require` per call would not be free. */
+function once<Value>(make: () => Value): () => Value {
+  let value: Value | undefined;
+  return () => (value ??= make());
+}
+
+const stately = once(() => load("react-stately"));
+const statelyColor = once(() => load("react-stately/Color"));
+const dateLibrary = once(() => load("@internationalized/date"));
+const formValidation = once(() => load("react-stately/private/form/useFormValidationState"));
+
 export type {
   CalendarProps,
   CalendarState,
@@ -45,114 +56,114 @@ export type { ToggleGroupState } from "react-stately/useToggleGroupState";
 export type { Color, ColorChannel, ColorSpace } from "react-stately/Color";
 
 export const useCalendarState: Modules["react-stately"]["useCalendarState"] = (...args) =>
-  load("react-stately").useCalendarState(...args);
+  stately().useCalendarState(...args);
 export const useCheckboxGroupState: Modules["react-stately"]["useCheckboxGroupState"] = (...args) =>
-  load("react-stately").useCheckboxGroupState(...args);
+  stately().useCheckboxGroupState(...args);
 export const useColorAreaState: Modules["react-stately"]["useColorAreaState"] = (...args) =>
-  load("react-stately").useColorAreaState(...args);
+  stately().useColorAreaState(...args);
 export const useColorChannelFieldState: Modules["react-stately"]["useColorChannelFieldState"] = (
   ...args
-) => load("react-stately").useColorChannelFieldState(...args);
+) => stately().useColorChannelFieldState(...args);
 export const useColorFieldState: Modules["react-stately"]["useColorFieldState"] = (...args) =>
-  load("react-stately").useColorFieldState(...args);
+  stately().useColorFieldState(...args);
 export const useColorPickerState: Modules["react-stately"]["useColorPickerState"] = (...args) =>
-  load("react-stately").useColorPickerState(...args);
+  stately().useColorPickerState(...args);
 export const useColorSliderState: Modules["react-stately"]["useColorSliderState"] = (...args) =>
-  load("react-stately").useColorSliderState(...args);
+  stately().useColorSliderState(...args);
 export const useComboBoxState: Modules["react-stately"]["useComboBoxState"] = (...args) =>
-  load("react-stately").useComboBoxState(...args);
+  stately().useComboBoxState(...args);
 export const useDateFieldState: Modules["react-stately"]["useDateFieldState"] = (...args) =>
-  load("react-stately").useDateFieldState(...args);
+  stately().useDateFieldState(...args);
 export const useDatePickerState: Modules["react-stately"]["useDatePickerState"] = (...args) =>
-  load("react-stately").useDatePickerState(...args);
+  stately().useDatePickerState(...args);
 export const useDateRangePickerState: Modules["react-stately"]["useDateRangePickerState"] = (
   ...args
-) => load("react-stately").useDateRangePickerState(...args);
+) => stately().useDateRangePickerState(...args);
 export const useDisclosureGroupState: Modules["react-stately"]["useDisclosureGroupState"] = (
   ...args
-) => load("react-stately").useDisclosureGroupState(...args);
+) => stately().useDisclosureGroupState(...args);
 export const useDisclosureState: Modules["react-stately"]["useDisclosureState"] = (...args) =>
-  load("react-stately").useDisclosureState(...args);
+  stately().useDisclosureState(...args);
 export const useListState: Modules["react-stately"]["useListState"] = (...args) =>
-  load("react-stately").useListState(...args);
+  stately().useListState(...args);
 export const useMenuTriggerState: Modules["react-stately"]["useMenuTriggerState"] = (...args) =>
-  load("react-stately").useMenuTriggerState(...args);
+  stately().useMenuTriggerState(...args);
 export const useNumberFieldState: Modules["react-stately"]["useNumberFieldState"] = (...args) =>
-  load("react-stately").useNumberFieldState(...args);
+  stately().useNumberFieldState(...args);
 export const useOverlayTriggerState: Modules["react-stately"]["useOverlayTriggerState"] = (
   ...args
-) => load("react-stately").useOverlayTriggerState(...args);
+) => stately().useOverlayTriggerState(...args);
 export const useRadioGroupState: Modules["react-stately"]["useRadioGroupState"] = (...args) =>
-  load("react-stately").useRadioGroupState(...args);
+  stately().useRadioGroupState(...args);
 export const useRangeCalendarState: Modules["react-stately"]["useRangeCalendarState"] = (...args) =>
-  load("react-stately").useRangeCalendarState(...args);
+  stately().useRangeCalendarState(...args);
 export const useSelectState: Modules["react-stately"]["useSelectState"] = (...args) =>
-  load("react-stately").useSelectState(...args);
+  stately().useSelectState(...args);
 export const useSliderState: Modules["react-stately"]["useSliderState"] = (...args) =>
-  load("react-stately").useSliderState(...args);
+  stately().useSliderState(...args);
 export const useSubmenuTriggerState: Modules["react-stately"]["useSubmenuTriggerState"] = (
   ...args
-) => load("react-stately").useSubmenuTriggerState(...args);
+) => stately().useSubmenuTriggerState(...args);
 export const useTabListState: Modules["react-stately"]["useTabListState"] = (...args) =>
-  load("react-stately").useTabListState(...args);
+  stately().useTabListState(...args);
 export const useTableState: Modules["react-stately"]["useTableState"] = (...args) =>
-  load("react-stately").useTableState(...args);
+  stately().useTableState(...args);
 export const useTimeFieldState: Modules["react-stately"]["useTimeFieldState"] = (...args) =>
-  load("react-stately").useTimeFieldState(...args);
+  stately().useTimeFieldState(...args);
 export const useToggleGroupState: Modules["react-stately"]["useToggleGroupState"] = (...args) =>
-  load("react-stately").useToggleGroupState(...args);
+  stately().useToggleGroupState(...args);
 export const useToggleState: Modules["react-stately"]["useToggleState"] = (...args) =>
-  load("react-stately").useToggleState(...args);
+  stately().useToggleState(...args);
 export const useTooltipTriggerState: Modules["react-stately"]["useTooltipTriggerState"] = (
   ...args
-) => load("react-stately").useTooltipTriggerState(...args);
+) => stately().useTooltipTriggerState(...args);
 export const useTreeState: Modules["react-stately"]["useTreeState"] = (...args) =>
-  load("react-stately").useTreeState(...args);
+  stately().useTreeState(...args);
 export const parseColor: Modules["react-stately/Color"]["parseColor"] = (...args) =>
-  load("react-stately/Color").parseColor(...args);
+  statelyColor().parseColor(...args);
 
 /** The React context carrying a `Form`'s server errors to its fields. */
 export function formValidationContext(): Modules["react-stately/private/form/useFormValidationState"]["FormValidationContext"] {
-  return load("react-stately/private/form/useFormValidationState").FormValidationContext;
+  return formValidation().FormValidationContext;
 }
 
 /** `@internationalized/date`, loaded on first use. */
 export function endOfMonth(date: CalendarDate): CalendarDate {
-  return load("@internationalized/date").endOfMonth(date);
+  return dateLibrary().endOfMonth(date);
 }
 export function endOfWeek(
   date: CalendarDate,
   locale: string,
   firstDayOfWeek?: DayOfWeek,
 ): CalendarDate {
-  return load("@internationalized/date").endOfWeek(date, locale, firstDayOfWeek);
+  return dateLibrary().endOfWeek(date, locale, firstDayOfWeek);
 }
 export function startOfWeek(
   date: CalendarDate,
   locale: string,
   firstDayOfWeek?: DayOfWeek,
 ): CalendarDate {
-  return load("@internationalized/date").startOfWeek(date, locale, firstDayOfWeek);
+  return dateLibrary().startOfWeek(date, locale, firstDayOfWeek);
 }
 export const createCalendar: Modules["@internationalized/date"]["createCalendar"] = (...args) =>
-  load("@internationalized/date").createCalendar(...args);
+  dateLibrary().createCalendar(...args);
 export const isSameDay: Modules["@internationalized/date"]["isSameDay"] = (...args) =>
-  load("@internationalized/date").isSameDay(...args);
+  dateLibrary().isSameDay(...args);
 export const isSameMonth: Modules["@internationalized/date"]["isSameMonth"] = (...args) =>
-  load("@internationalized/date").isSameMonth(...args);
+  dateLibrary().isSameMonth(...args);
 export const today: Modules["@internationalized/date"]["today"] = (...args) =>
-  load("@internationalized/date").today(...args);
+  dateLibrary().today(...args);
 
 /** A `DateFormatter` (the class is not importable ahead of its first use). */
 export function newDateFormatter(
   ...args: ConstructorParameters<Modules["@internationalized/date"]["DateFormatter"]>
 ): InstanceType<Modules["@internationalized/date"]["DateFormatter"]> {
-  return new (load("@internationalized/date").DateFormatter)(...args);
+  return new (dateLibrary().DateFormatter)(...args);
 }
 
 /** A `CalendarDate` (the class is not importable ahead of its first use). */
 export function newCalendarDate(
   ...args: ConstructorParameters<Modules["@internationalized/date"]["CalendarDate"]>
 ): InstanceType<Modules["@internationalized/date"]["CalendarDate"]> {
-  return new (load("@internationalized/date").CalendarDate)(...args);
+  return new (dateLibrary().CalendarDate)(...args);
 }
