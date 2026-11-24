@@ -13,6 +13,9 @@ use std::{
     fmt,
 };
 
+use sytui_engine_core::ChunkedMap;
+use sytui_protocol::NodeId;
+
 /// Maximum scopes retained, including the root.
 pub const MAX_THEME_SCOPES: usize = 1024;
 /// Maximum scope depth, with the root at depth 1.
@@ -180,8 +183,15 @@ struct Scope {
 pub struct ThemeScopes {
     scopes: BTreeMap<ThemeScopeId, Scope>,
     epoch: u64,
-    by_name: BTreeMap<String, BTreeMap<ThemeScopeId, BTreeSet<ThemeConsumer>>>,
-    by_consumer: BTreeMap<ThemeConsumer, BTreeSet<ThemeRead>>,
+    // Chunked by consumer identity so cloning the store per commit shares what no commit edits.
+    by_name: BTreeMap<String, BTreeMap<ThemeScopeId, ChunkedMap<()>>>,
+    by_consumer: ChunkedMap<BTreeSet<ThemeRead>>,
+}
+
+/// The node identity a consumer is keyed under; consumers are retained nodes, never zero.
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn consumer_id(consumer: ThemeConsumer) -> Result<NodeId, ThemeScopeError> {
+    NodeId::new(consumer.0).map_err(|_| ThemeScopeError::Invalid)
 }
 
 impl Default for ThemeScopes {
@@ -226,7 +236,7 @@ impl ThemeScopes {
             scopes: BTreeMap::from([(ROOT_THEME_SCOPE, root)]),
             epoch: 0,
             by_name: BTreeMap::new(),
-            by_consumer: BTreeMap::new(),
+            by_consumer: ChunkedMap::default(),
         }
     }
 
@@ -426,7 +436,7 @@ impl ThemeScopes {
                 reads
                     .iter()
                     .filter(|read| read.scope == scope)
-                    .map(|read| (*consumer, read.clone()))
+                    .map(|read| (ThemeConsumer(consumer.get()), read.clone()))
             })
             .collect();
         for (consumer, read) in reads {
@@ -469,7 +479,7 @@ impl ThemeScopes {
                 }
             }
             if reaches {
-                dirty.extend(consumers.iter().copied());
+                dirty.extend(consumers.iter().map(|(id, ())| ThemeConsumer(id.get())));
             }
         }
     }
@@ -541,20 +551,29 @@ impl ThemeScopes {
         consumer: ThemeConsumer,
         reads: &[ThemeRead],
     ) -> Result<(), ThemeScopeError> {
-        let held = self.by_consumer.entry(consumer).or_default();
-        let new = reads.iter().filter(|read| !held.contains(*read)).collect::<BTreeSet<_>>();
-        if held.len() + new.len() > MAX_THEME_CONSUMER_READS {
+        let id = consumer_id(consumer)?;
+        let held = self.by_consumer.get(&id);
+        let new = reads
+            .iter()
+            .filter(|read| !held.is_some_and(|held| held.contains(*read)))
+            .collect::<BTreeSet<_>>();
+        if held.map_or(0, BTreeSet::len) + new.len() > MAX_THEME_CONSUMER_READS {
             return Err(ThemeScopeError::Limit);
         }
+        if new.is_empty() {
+            return Ok(());
+        }
+        let mut merged = held.cloned().unwrap_or_default();
         for read in new {
-            held.insert(read.clone());
+            merged.insert(read.clone());
             self.by_name
                 .entry(read.name.clone())
                 .or_default()
                 .entry(read.scope)
                 .or_default()
-                .insert(consumer);
+                .insert(id, ());
         }
+        self.by_consumer.insert(id, merged);
         Ok(())
     }
 
@@ -596,16 +615,18 @@ impl ThemeScopes {
 
     /// Drop every registration of `consumer`.
     pub fn unwatch(&mut self, consumer: ThemeConsumer) {
-        for read in self.by_consumer.remove(&consumer).into_iter().flatten() {
+        let Ok(id) = consumer_id(consumer) else { return };
+        for read in self.by_consumer.remove(&id).into_iter().flatten() {
             self.forget_index(consumer, &read);
         }
     }
 
     fn forget(&mut self, consumer: ThemeConsumer, read: &ThemeRead) {
-        if let Some(reads) = self.by_consumer.get_mut(&consumer) {
+        let Ok(id) = consumer_id(consumer) else { return };
+        if let Some(reads) = self.by_consumer.get_mut(&id) {
             reads.remove(read);
             if reads.is_empty() {
-                self.by_consumer.remove(&consumer);
+                self.by_consumer.remove(&id);
             }
         }
         self.forget_index(consumer, read);
@@ -614,7 +635,9 @@ impl ThemeScopes {
     fn forget_index(&mut self, consumer: ThemeConsumer, read: &ThemeRead) {
         let Some(starts) = self.by_name.get_mut(&read.name) else { return };
         if let Some(consumers) = starts.get_mut(&read.scope) {
-            consumers.remove(&consumer);
+            if let Ok(id) = consumer_id(consumer) {
+                consumers.remove(&id);
+            }
             if consumers.is_empty() {
                 starts.remove(&read.scope);
             }

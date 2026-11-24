@@ -281,6 +281,7 @@ impl EngineState {
             style_cache_context: StyleCacheContext::new(),
             style_state_evidence: sytui_engine_core::ChunkedMap::default(),
             style_state_source: None,
+            style_evidence_touched: Vec::new(),
             style_context_changed: false,
             style_state_changed: false,
             style_theme: StyleTheme::tailwind_palette(),

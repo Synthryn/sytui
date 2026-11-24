@@ -122,6 +122,9 @@ pub struct EngineState {
     /// edited the map since: replacing it from that same list again changes nothing.
     style_state_source:
         Option<std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>>,
+    /// Evidence entries written since the last prune. Deleting a node drops its own entry, so
+    /// only a newly written entry can name a node the tree lacks.
+    style_evidence_touched: Vec<NodeId>,
     style_context_changed: bool,
     style_state_changed: bool,
     style_theme: StyleTheme,

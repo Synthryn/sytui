@@ -95,6 +95,7 @@ impl EngineState {
             });
             if !same {
                 self.style_state_evidence.insert(id, (identity.generation, context.clone()));
+                self.style_evidence_touched.push(id);
                 changed = true;
             }
         }
@@ -247,16 +248,20 @@ impl EngineState {
         if !(self.style_context_changed || self.style_state_changed) {
             return;
         }
+        let is_stale = |node_id: &NodeId, generation: u64| {
+            self.nodes.get(node_id).is_none_or(|node| node.handle.generation().get() != generation)
+        };
         let stale: Vec<NodeId> = self
-            .style_state_evidence
+            .style_evidence_touched
             .iter()
-            .filter(|(node_id, (generation, _))| {
-                self.nodes
+            .filter(|node_id| {
+                self.style_state_evidence
                     .get(node_id)
-                    .is_none_or(|node| node.handle.generation().get() != *generation)
+                    .is_some_and(|(generation, _)| is_stale(node_id, *generation))
             })
-            .map(|(node_id, _)| *node_id)
+            .copied()
             .collect();
+        self.style_evidence_touched.clear();
         if !stale.is_empty() {
             self.style_state_source = None;
         }
