@@ -97,6 +97,15 @@ export interface PackedGeometryWire {
   readonly masks: Uint8Array;
   readonly removedPlacements: Uint32Array;
   readonly removedHitRegions: Uint32Array;
+  readonly shifts: Uint32Array;
+}
+
+/** One run of consecutive placements of the baseline list moved by an offset. */
+export interface ShiftRun {
+  readonly start: number;
+  readonly count: number;
+  readonly columns: number;
+  readonly rows: number;
 }
 
 /** `removedHitRegions` holds `target/owner` native-node keys. */
@@ -107,6 +116,7 @@ export function packGeometry(
     hitRegions: readonly Wire[];
     removedPlacements?: readonly string[];
     removedHitRegions?: readonly string[];
+    shifts?: readonly ShiftRun[];
   }>,
 ): PackedGeometryWire {
   const masks: number[] = [];
@@ -120,6 +130,14 @@ export function packGeometry(
     removedPlacements: Uint32Array.from((entries.removedPlacements ?? []).flatMap(id)),
     removedHitRegions: Uint32Array.from(
       (entries.removedHitRegions ?? []).flatMap((key) => key.split("/").flatMap(id)),
+    ),
+    shifts: Uint32Array.from(
+      (entries.shifts ?? []).flatMap((run) => [
+        run.start,
+        run.count,
+        run.columns >>> 0,
+        run.rows >>> 0,
+      ]),
     ),
   };
 }

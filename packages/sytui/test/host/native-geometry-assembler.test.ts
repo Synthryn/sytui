@@ -270,6 +270,39 @@ function runSequence(seed: number) {
   return { deltas, fulls, assembled, expected };
 }
 
+const moveRows = (value: unknown, rows: number): unknown => {
+  const rect = asWire(value);
+  return { ...rect, row: Number(rect.row) + rows };
+};
+
+const shiftedPlacement = (entry: Wire, rows: number): Wire => ({
+  ...entry,
+  rect: moveRows(entry.rect, rows),
+  contentRect: moveRows(entry.contentRect, rows),
+  clippedRect: entry.clippedRect === null ? null : moveRows(entry.clippedRect, rows),
+});
+
+/** `entries` with those of the `[from, to)` range moved by `rows`, except one given as sent. */
+function shiftedWith(
+  entries: readonly Wire[],
+  [from, to]: readonly [number, number],
+  rows: number,
+  sent?: readonly [number, Wire],
+): Wire[] {
+  return entries.map((entry, index) => {
+    if (sent?.[0] === index) return sent[1];
+    return index >= from && index < to ? shiftedPlacement(entry, rows) : entry;
+  });
+}
+
+const shiftColumn = (count: number): Snapshot => ({
+  session: 1,
+  columns: 80,
+  rows: 24,
+  placements: Array.from({ length: count }, (_, index) => placement(index + 1, index, false, 10)),
+  hitRegions: Array.from({ length: count }, (_, index) => hitRegion(index + 1, 1, 10)),
+});
+
 describe("native geometry delta assembly", () => {
   it("rebuilds the snapshot the object parser reads for random update, add, remove, reorder, resize and reset sequences", () => {
     const totals = Array.from({ length: 150 }, (_, index) => runSequence(index + 1));
@@ -405,6 +438,67 @@ describe("native geometry delta assembly", () => {
     expect(assembler.apply(wire, "fixture", fail)).toStrictEqual(
       parseNativeGeometry(fullWire(expected, 2), "fixture", fail),
     );
+  });
+
+  describe("shift runs", () => {
+    it("moves the named runs of the list and keeps the explicit entries as sent", () => {
+      const first = shiftColumn(40);
+      const assembler = new NativeGeometryAssembler();
+      assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+      const changed = placement(21, 20, true, 12);
+      const expected = {
+        ...first,
+        placements: shiftedWith(first.placements, [0, 40], -3, [20, changed]),
+      };
+      const wire = {
+        ...nativeWire(first, first, 2),
+        packed: packGeometry({
+          delta: true,
+          placements: [changed],
+          hitRegions: [],
+          shifts: [
+            { start: 0, count: 20, columns: 0, rows: -3 },
+            { start: 21, count: 19, columns: 0, rows: -3 },
+          ],
+        }),
+      };
+      expect(assembler.apply(wire, "fixture", fail)).toStrictEqual(
+        parseNativeGeometry(fullWire(expected, 2), "fixture", fail),
+      );
+      // The next delta moves them again from what the last one left.
+      const again = {
+        ...nativeWire(expected, expected, 3),
+        packed: packGeometry({
+          delta: true,
+          placements: [],
+          hitRegions: [],
+          shifts: [{ start: 0, count: 20, columns: 0, rows: 1 }],
+        }),
+      };
+      const moved = {
+        ...expected,
+        placements: shiftedWith(expected.placements, [0, 20], 1),
+      };
+      expect(assembler.apply(again, "fixture", fail)).toStrictEqual(
+        parseNativeGeometry(fullWire(moved, 3), "fixture", fail),
+      );
+    });
+
+    it("fails a run that reaches past the end of the baseline list", () => {
+      const first = shiftColumn(20);
+      const assembler = new NativeGeometryAssembler();
+      assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+      const wire = {
+        ...nativeWire(first, first, 2),
+        packed: packGeometry({
+          delta: true,
+          placements: [],
+          hitRegions: [],
+          shifts: [{ start: 10, count: 11, columns: 0, rows: 1 }],
+        }),
+      };
+      expect(() => assembler.apply(wire, "fixture", fail)).toThrow(/past the end/u);
+    });
   });
 
   it("removes keys above 2^53 and at the u64 maximum", () => {

@@ -17,6 +17,7 @@ impl ToNapiValue for NativeGeometryPacked {
         object.set("masks", Uint8Array::new(val.masks))?;
         object.set("removedPlacements", Uint32Array::new(val.removed_placements))?;
         object.set("removedHitRegions", Uint32Array::new(val.removed_hit_regions))?;
+        object.set("shifts", Uint32Array::new(val.shifts))?;
         // SAFETY: `env` is the live environment this trait method was called with and `object` was created in it.
         unsafe { Object::to_napi_value(env, object) }
     }

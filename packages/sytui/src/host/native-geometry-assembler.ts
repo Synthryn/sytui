@@ -9,7 +9,8 @@ import {
   type NativeGeometryPlacement,
   type NativeInteractionGeometry,
 } from "./native-geometry.ts";
-import { unpackNativeGeometry } from "./native-geometry-packed.ts";
+import { unpackNativeGeometry, type NativeGeometryShift } from "./native-geometry-packed.ts";
+import { shiftPlacement } from "./geometry-translation.ts";
 import { recordArrayPatch } from "../runtime/array-patch.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
 import { isRecord } from "../runtime/guards.ts";
@@ -93,6 +94,25 @@ function retainEqual<Entry>(
   return kept === 0 ? next : Object.freeze(merged);
 }
 
+/** The placements of `list` the `shifts` move, moved. A run past the end names a placement the baseline lacks. */
+function shiftedPlacements(
+  shifts: readonly NativeGeometryShift[],
+  list: readonly NativeGeometryPlacement[],
+  [artifactPath, fail]: readonly [string, NativeGeometryFailure],
+): NativeGeometryPlacement[] {
+  const moved: NativeGeometryPlacement[] = [];
+  for (const run of shifts) {
+    if (run.start + run.count > list.length) {
+      throw fail("the artifact shifted placements past the end of the baseline", artifactPath);
+    }
+    for (let position = run.start; position < run.start + run.count; position += 1) {
+      const entry = list[position];
+      if (entry !== undefined) moved.push(shiftPlacement(entry, run.columns, run.rows));
+    }
+  }
+  return moved;
+}
+
 /**
  * Rebuilds the full applied geometry from the native event drain, which sends
  * its entries packed: either only those that changed since the previous
@@ -166,23 +186,30 @@ export class NativeGeometryAssembler {
     ) {
       throw fail("the artifact returned a hit region delta without a baseline", artifactPath);
     }
+    // Moved whole, a placement keeps everything but its rectangles, so it replaces its place in
+    // the list like a changed one, derived from the record it moves instead of decoded.
+    const placements = [
+      ...packed.placements,
+      ...shiftedPlacements(packed.shifts, this.#placementList, [artifactPath, fail]),
+    ];
+    const hitRegions = packed.hitRegions;
     const placementsChanged = this.#mergePlacements(
-      packed.placements,
+      placements,
       packed.removedPlacements,
       artifactPath,
       fail,
     );
     const hitRegionsChanged = this.#mergeHitRegions(
-      packed.hitRegions,
+      hitRegions,
       packed.removedHitRegions,
       artifactPath,
       fail,
     );
     if (placementsChanged) {
-      this.#refreshPlacements(packed.placements, packed.removedPlacements, artifactPath, fail);
+      this.#refreshPlacements(placements, packed.removedPlacements, artifactPath, fail);
     }
     if (hitRegionsChanged && this.#hitRegions !== undefined) {
-      this.#refreshHitRegions(packed.hitRegions, packed.removedHitRegions);
+      this.#refreshHitRegions(hitRegions, packed.removedHitRegions);
     }
     return Object.freeze({
       ...envelope,

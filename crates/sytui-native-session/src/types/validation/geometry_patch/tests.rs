@@ -137,6 +137,29 @@ fn a_replaced_node_or_a_wide_move_is_left_to_the_full_assembly() {
     let mut removed = document(30, None);
     removed.placements.pop();
     assert!(patched(&base, &removed).is_none());
-    // Growing the first item moves every item under it, more than a patch is worth.
-    assert!(patched(&base, &document(30, Some(3))).is_none());
+    // Resizing every item is a change of each, which more than a patch is worth.
+    let mut resized = document(30, None);
+    for item in &mut resized.placements[2..] {
+        item.rect.width = 10;
+        item.content_rect.width = 10;
+    }
+    assert!(patched(&base, &resized).is_none());
+}
+
+#[test]
+fn a_uniform_shift_patches_however_many_items_it_moves() {
+    let base = assembled(&document(30, None));
+    let list = rect(0, 30);
+    let mut layout = document(30, None);
+    for (index, id) in (3..3 + ITEMS).enumerate() {
+        let row = i32::try_from(index).expect("small index") - 1;
+        layout.placements[index + 2] = LayoutPlacement {
+            source_order: index + 2,
+            ..placement(id, Some(2), rect(row, 1), list)
+        };
+    }
+    // Every item moved a row, far more than the budget, but only the first and the one scrolled
+    // into the list differ otherwise.
+    let moved = assert_reproduces(&base, &layout);
+    assert!(moved.len() > 40 / 8 + 16);
 }

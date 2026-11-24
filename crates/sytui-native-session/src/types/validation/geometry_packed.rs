@@ -9,6 +9,7 @@ use super::super::{
     NativeGeometryHitRegion, NativeGeometryPacked, NativeGeometryPlacement, NativeGeometryRect,
     NativeGeometryTarget, NativeId, NativeInteractionGeometry, NativePointerEvents,
 };
+use super::geometry_shift::{ShiftRun, is_unseen_move, placement_shift, positional_delta};
 
 const PLACEMENT_WORDS: usize = 43;
 const HIT_REGION_WORDS: usize = 42;
@@ -16,13 +17,16 @@ const HIT_REGION_WORDS: usize = 42;
 impl NativeInteractionGeometry {
     /// Every entry of this snapshot as packed records that replace the host's geometry.
     pub(crate) fn packed_snapshot(&self) -> BindingResult<NativeGeometryPacked> {
-        pack(false, &self.placements, &self.hit_regions, &[], &[])
+        pack(false, &self.placements, &self.hit_regions, (&[], &[]), &[])
     }
 
     /// The packed entries that differ from `baseline`, the geometry the host last
     /// received. Returns `None` (send a full snapshot) when either side repeats a
     /// key, because a keyed delta could then not reproduce the snapshot. A baseline is
-    /// only ever kept once its keys are known to be distinct.
+    /// only ever kept once its keys are known to be distinct. When both sides hold the same keys
+    /// in the same order, a run of consecutive placements that all moved by one offset is sent
+    /// as a shift instead of as entries, and a hit region that is invisible before and after
+    /// and only moved is not sent at all (see [`is_unseen_move`]).
     pub(crate) fn packed_delta_from(
         &self,
         baseline: &Self,
@@ -30,32 +34,70 @@ impl NativeInteractionGeometry {
         if self.packed.is_some() || baseline.packed.is_some() {
             return Ok(None);
         }
-        let Some((placements, removed_placements)) = keyed_delta(
+        let placement_key = |placement: &NativeGeometryPlacement| placement.native_node.get();
+        let region_key = |region: &NativeGeometryHitRegion| {
+            (region.target.native_node.get(), region.owner.native_node.get())
+        };
+        let mut shifts = Vec::new();
+        let (placements, removed_placements) = if let Some(delta) = positional_delta(
             &baseline.placements,
             &self.placements,
-            |placement| Some(placement.native_node.get()),
+            placement_key,
+            (|old, new| old == new, placement_shift),
+        ) {
+            shifts = delta.runs;
+            (delta.changed, Vec::new())
+        } else if let Some(delta) = keyed_delta(
+            &baseline.placements,
+            &self.placements,
+            |placement| Some(placement_key(placement)),
             true,
-        ) else {
+        ) {
+            delta
+        } else {
             return Ok(None);
         };
-        let Some((hit_regions, removed_hit_regions)) = keyed_delta(
+        let (hit_regions, removed_hit_regions) = if let Some(delta) = positional_delta(
             &baseline.hit_regions,
             &self.hit_regions,
-            |region| Some((region.target.native_node.get(), region.owner.native_node.get())),
+            region_key,
+            (|old, new| old == new || is_unseen_move(old, new), |_, _| None),
+        ) {
+            (delta.changed, Vec::new())
+        } else if let Some(delta) = keyed_delta(
+            &baseline.hit_regions,
+            &self.hit_regions,
+            |region| Some(region_key(region)),
             true,
-        ) else {
+        ) {
+            delta
+        } else {
             return Ok(None);
         };
-        pack(true, placements, hit_regions, &removed_placements, &removed_hit_regions).map(Some)
+        pack(true, placements, hit_regions, (&removed_placements, &removed_hit_regions), &shifts)
+            .map(Some)
     }
+}
+
+fn pack_shifts(runs: &[ShiftRun]) -> Vec<u32> {
+    let mut words = Vec::with_capacity(runs.len() * 4);
+    for run in runs {
+        words.extend([
+            u32::try_from(run.start).unwrap_or(u32::MAX),
+            u32::try_from(run.count).unwrap_or(u32::MAX),
+            signed_word(run.by.0),
+            signed_word(run.by.1),
+        ]);
+    }
+    words
 }
 
 fn pack<'a>(
     delta: bool,
     placements: impl IntoIterator<Item = &'a NativeGeometryPlacement, IntoIter: ExactSizeIterator>,
     hit_regions: impl IntoIterator<Item = &'a NativeGeometryHitRegion, IntoIter: ExactSizeIterator>,
-    removed_placements: &[u64],
-    removed_hit_regions: &[(u64, u64)],
+    (removed_placements, removed_hit_regions): (&[u64], &[(u64, u64)]),
+    shifts: &[ShiftRun],
 ) -> BindingResult<NativeGeometryPacked> {
     let placements = placements.into_iter();
     let hit_regions = hit_regions.into_iter();
@@ -66,6 +108,7 @@ fn pack<'a>(
         masks: Vec::new(),
         removed_placements: Vec::with_capacity(removed_placements.len().saturating_mul(2)),
         removed_hit_regions: Vec::with_capacity(removed_hit_regions.len().saturating_mul(4)),
+        shifts: pack_shifts(shifts),
     };
     for placement in placements {
         pack_placement(&mut packed.placements, placement);
@@ -495,6 +538,38 @@ mod tests {
         assert_eq!(packed.removed_placements, [2, 0]);
         assert_eq!(packed.removed_hit_regions, [2, 0, 1, 0]);
         assert_eq!(packed.placements[PLACEMENT_WORDS + 7..PLACEMENT_WORDS + 9], [0, 1 << 8]);
+    }
+
+    #[test]
+    fn placements_that_moved_whole_are_sent_as_shift_runs_and_hidden_region_moves_not_at_all() {
+        let rows = |shift: i32| -> NativeInteractionGeometry {
+            geometry(
+                (1..=40)
+                    .map(|native| placement(native, i32::try_from(native).unwrap() + shift))
+                    .collect(),
+                (1..=40)
+                    .map(|native| NativeGeometryHitRegion {
+                        rect: rect(1, i32::try_from(native).unwrap() + shift),
+                        // The fifth region can be hit before and after.
+                        visible: native == 5,
+                        ..hit_region(native, 99)
+                    })
+                    .collect(),
+            )
+        };
+        let mut current = rows(-1);
+        // One placement changed otherwise, one did not change at all: both stay whole entries.
+        current.placements[20].visible = true;
+        current.placements[21] = rows(0).placements[21];
+        // The ninth region became visible, so its position is sent with it.
+        current.hit_regions[8].visible = true;
+        let packed = current.packed_delta_from(&rows(0)).expect("packed delta").expect("delta");
+        assert_eq!(packed.placements.len(), PLACEMENT_WORDS);
+        // The visible fifth and the ninth region are sent; the 38 hidden ones that only moved
+        // are not.
+        assert_eq!(packed.hit_regions.len(), 2 * HIT_REGION_WORDS);
+        let minus_one = u32::MAX;
+        assert_eq!(packed.shifts, [0, 20, 0, minus_one, 22, 18, 0, minus_one]);
     }
 
     #[test]

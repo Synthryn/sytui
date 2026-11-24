@@ -84,6 +84,7 @@ function decode(tables: {
   masks?: readonly number[];
   removedPlacements?: readonly number[];
   removedHitRegions?: readonly number[];
+  shifts?: readonly number[];
 }) {
   return unpackNativeGeometry(
     {
@@ -93,6 +94,7 @@ function decode(tables: {
       masks: Uint8Array.from(tables.masks ?? []),
       removedPlacements: Uint32Array.from(tables.removedPlacements ?? []),
       removedHitRegions: Uint32Array.from(tables.removedHitRegions ?? []),
+      shifts: Uint32Array.from(tables.shifts ?? []),
     },
     "artifact",
     fail,
@@ -158,12 +160,22 @@ describe("native slice manifest packed geometry layout", () => {
     ]);
   });
 
+  it("decodes a shift written from the manifest layout", () => {
+    const shift = encode(layout("shift"), 0);
+    expect(shift.words).toHaveLength(Number(at(contract, "shift.words")));
+    const [start = 0, count = 0, columns = 0, rows = 0] = shift.words;
+    expect(decode({ shifts: [start, count, columns, rows] }).shifts).toEqual([
+      { start, count, columns: columns | 0, rows: rows | 0 },
+    ]);
+  });
+
   it("states the host record limits", () => {
     expect(at(contract, "maximumRecords")).toEqual({
       placements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
       hitRegions: MAX_NATIVE_GEOMETRY_HIT_REGIONS,
       removedPlacements: MAX_NATIVE_GEOMETRY_PLACEMENTS,
       removedHitRegions: MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+      shifts: MAX_NATIVE_GEOMETRY_PLACEMENTS,
     });
   });
 });

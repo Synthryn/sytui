@@ -365,4 +365,11 @@ pub struct NativeGeometryPacked {
     pub removed_placements: Vec<u32>,
     /// Target and owner native nodes of hit regions dropped since the baseline (delta only).
     pub removed_hit_regions: Vec<u32>,
+    /// Runs of consecutive placements that moved whole since the baseline (delta only): four
+    /// words each, the position of the first placement in the host's list, the count, then the
+    /// column and row offset (`i32` bits). The host moves the rect, content rect and clipped
+    /// rect of those placements by the offset; they are not among the changed ones. A hit
+    /// region that is invisible in the baseline and now, and differs only in its rectangles, is
+    /// not among the changed ones either: its position is only sent once it can be hit.
+    pub shifts: Vec<u32>,
 }

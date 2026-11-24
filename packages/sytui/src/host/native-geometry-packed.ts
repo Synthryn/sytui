@@ -14,6 +14,7 @@ import { isRecord } from "../runtime/guards.ts";
 // The record layouts are documented on `NativeGeometryPacked` in the native session crate.
 const PLACEMENT_WORDS = 43;
 const HIT_REGION_WORDS = 42;
+const SHIFT_WORDS = 4;
 
 /** The entries of one drained geometry, decoded from their packed records. */
 export interface NativeGeometryPackedEntries {
@@ -25,6 +26,16 @@ export interface NativeGeometryPackedEntries {
   readonly removedPlacements: string[];
   /** `target/owner` native-node keys of the hit regions this geometry dropped. */
   readonly removedHitRegions: string[];
+  /** Runs of placements of the baseline list that moved whole and are not among the entries above. */
+  readonly shifts: NativeGeometryShift[];
+}
+
+/** `count` consecutive placements from position `start` of the baseline list, moved by an offset. */
+export interface NativeGeometryShift {
+  readonly start: number;
+  readonly count: number;
+  readonly columns: number;
+  readonly rows: number;
 }
 
 /** One table of fixed-width `u32` records. */
@@ -276,11 +287,35 @@ export function unpackNativeGeometry(
   for (let at = 0; at < removedRegionRecords.words.length; at += 4) {
     removedHitRegions.push(`${removedRegionRecords.id(at)}/${removedRegionRecords.id(at + 2)}`);
   }
+  const shifts = table(
+    value.shifts,
+    SHIFT_WORDS,
+    MAX_NATIVE_GEOMETRY_PLACEMENTS,
+    "native geometry shifts",
+  );
   return {
     delta: value.delta,
     placements,
     hitRegions: hitRegions(regionRecords, value.masks, artifactPath, fail),
     removedPlacements,
     removedHitRegions,
+    shifts: unpackShifts(shifts, value.delta),
   };
+}
+
+/** The shift records of a delta; a snapshot replaces everything, so it has nothing to shift. */
+function unpackShifts(records: PackedRecords, delta: boolean): NativeGeometryShift[] {
+  if (!delta && records.count > 0) throw records.invalid("hold shift entries in a snapshot");
+  const shifts: NativeGeometryShift[] = [];
+  for (let at = 0; at < records.words.length; at += SHIFT_WORDS) {
+    const count = records.word(at + 1);
+    if (count === 0) throw records.invalid("hold an empty run");
+    shifts.push({
+      start: records.word(at),
+      count,
+      columns: records.word(at + 2) | 0,
+      rows: records.word(at + 3) | 0,
+    });
+  }
+  return shifts;
 }

@@ -60,7 +60,7 @@ describe("host native loader", () => {
       crate: "sytui-napi",
       packageName: "sytui",
       contractId: "sytui.native.slice",
-      contractRevision: "0.20",
+      contractRevision: "0.21",
       specRevision: "0.15",
       napiVersion: 4,
     });

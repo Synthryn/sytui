@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.20",
+  "revision": "0.21",
   "hashAlgorithm": "sha256",
   "specRevision": "0.15",
   "protocolRevision": {
@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "fd86e1abf311ec23313899a9e36a4229291a3f5f485fa66f1d4f05576056dcd5",
+  "manifestDigest": "e10d3f68201d98ca7cb3a75656bbd55a00f32ab9174e58d9aadec11cd7bbd01b",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -297,9 +297,9 @@
       "recovery": "A context-free commit, a failed commit, a session generation change, a full-frame commit and a recovery commit make the next context self-contained."
     },
     "geometry": {
-      "field": "applied geometry entries: packed { delta:boolean, placements:Uint32Array, hitRegions:Uint32Array, masks:Uint8Array, removedPlacements:Uint32Array, removedHitRegions:Uint32Array }; the sibling placements and hitRegions object lists are empty whenever packed is present",
-      "base": "The event drain always sends packed. It sends every entry (delta:false) when no baseline exists, after a host baseline reset, when the session generation, columns or rows differ from the baseline, and when a keyed delta could not reproduce the current entries: an entry without a numeric key, a key repeated on either side, surviving entries in a different order, or a new entry ahead of a surviving one. Otherwise it sends delta:true with the changed and new entries in current order and the keys the baseline holds and the current geometry dropped, in ascending order. Every other read returns one object per entry without packed.",
-      "apply": "The host applies every drained witness in order. delta:false replaces its placements and hit regions. delta:true first deletes the removed keys, then replaces a changed entry in place and appends a new one: placements by native node, hit regions by target/owner native node key. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
+      "field": "applied geometry entries: packed { delta:boolean, placements:Uint32Array, hitRegions:Uint32Array, masks:Uint8Array, removedPlacements:Uint32Array, removedHitRegions:Uint32Array, shifts:Uint32Array }; the sibling placements and hitRegions object lists are empty whenever packed is present",
+      "base": "The event drain always sends packed. It sends every entry (delta:false) when no baseline exists, after a host baseline reset, when the session generation, columns or rows differ from the baseline, and when a keyed delta could not reproduce the current entries: an entry without a numeric key, a key repeated on either side, surviving entries in a different order, or a new entry ahead of a surviving one. Otherwise it sends delta:true with the changed and new entries in current order and the keys the baseline holds and the current geometry dropped, in ascending order. When both lists hold the same keys in the same order as the baseline, a run of at least sixteen consecutive placements that all moved whole by one offset (rect, content rect and clipped rect, nothing else changed) is sent as one shift record instead of as entries: the position of the first placement in the baseline list, the count, then the column and row offset. A shifted placement is not among the changed ones. A hit region that is invisible in the baseline and in the current geometry and differs only in its rectangles is not among the changed ones either; its position is sent once it is visible or changes otherwise. Every other read returns one object per entry without packed.",
+      "apply": "The host applies every drained witness in order. delta:false replaces its placements and hit regions and carries no shifts. delta:true first deletes the removed keys, then replaces a changed entry in place and appends a new one: placements by native node, hit regions by target/owner native node key. Each shift record replaces the placements at its positions of the host's list, as it stood before this witness, with those placements moved by the offset (rect, content rect and clipped rect); a run that reaches past the end of the list fails the drain. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
       "failure": "A delta:true geometry without packed, a table that is not the named typed array, a table length that is not a multiple of its record width, more records than a table's limit, a flag bit the layout does not name, a non-zero word in an absent field, a zero identity in a present field, mask bytes that are truncated, left unused or not bounds width times height long, mask bounds that differ from a present clip rect, a delta without a baseline, a removal of an unknown placement or hit region, a duplicate native node or node id in the merged result, or a merged set above the limits fails the drain; the host drops its baseline and native resends every entry from its next drain. Native fails the drain instead of packing an identity that is not a decimal u64 or a pointer-events value other than auto or none.",
       "packed": {
         "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths.",
@@ -307,7 +307,8 @@
           "placements": 65536,
           "hitRegions": 65536,
           "removedPlacements": 65536,
-          "removedHitRegions": 65536
+          "removedHitRegions": 65536,
+          "shifts": 65536
         },
         "placement": {
           "words": 43,
@@ -380,6 +381,10 @@
         "removedHitRegion": {
           "words": 4,
           "layout": ["target.nativeNode:u64", "owner.nativeNode:u64"]
+        },
+        "shift": {
+          "words": 4,
+          "layout": ["start:u32", "count:u32", "columns:i32", "rows:i32"]
         }
       }
     }

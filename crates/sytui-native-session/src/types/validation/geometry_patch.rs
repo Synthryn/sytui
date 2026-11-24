@@ -7,6 +7,7 @@ use super::super::{
     NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
 use super::geometry::{native_geometry_rect, native_scroll_extent, native_scroll_offset};
+use super::geometry_shift::{optional_shifted_by, rect_shift};
 
 /// The anchors of the scroll owners at these positions, replacing the ones the owners held.
 type ChangedAnchors = Vec<(usize, NativeGeometryVisibleChildAnchor)>;
@@ -22,7 +23,8 @@ impl NativeInteractionGeometry {
     /// The geometry of `layout` as this one with the moved placements and the hit regions they
     /// move rewritten, or `None` when the layout is not a pure move of this one's placements: a
     /// node came, went or changed identity or stacking, an owner gained or lost its anchor, or
-    /// more than a small share of placements moved (the full assembly is then as cheap).
+    /// more than a small share of placements changed other than by moving whole by some offset
+    /// (the full assembly is then as cheap; a shifted placement costs the host nothing to follow).
     ///
     /// The caller guarantees what the placements alone do not show: the bindings, overlays and
     /// the hit-relevant state of every node (callbacks, `disabled`, `pointer-events`) are those
@@ -42,6 +44,7 @@ impl NativeInteractionGeometry {
         let mut moved = Vec::new();
         let mut changed_anchors = ChangedAnchors::new();
         let mut anchored = 0_usize;
+        let mut explicit = 0_usize;
         for (index, (new, old)) in reported.iter().zip(&self.placements).enumerate() {
             if !same_identity(new, old) {
                 return None;
@@ -60,8 +63,12 @@ impl NativeInteractionGeometry {
             }
             if anchor_moved || !same_geometry(new, old) {
                 moved.push(index);
-                if moved.len() > budget {
-                    return None;
+                // A whole-entry shift costs the host nothing to follow, so it is not budgeted.
+                if !is_shift(new, old) || anchor_moved {
+                    explicit += 1;
+                    if explicit > budget {
+                        return None;
+                    }
                 }
             }
         }
@@ -197,6 +204,19 @@ fn same_identity(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
         && u32::try_from(new.source_order) == Ok(old.source_order)
         && old.modal_scope.is_none()
         && !old.backdrop
+}
+
+/// Whether `new` is `old` moved whole: both rectangles shifted by one offset, nothing else changed.
+fn is_shift(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
+    let Some(by) = rect_shift(&old.rect, &native_geometry_rect(new.rect)) else {
+        return false;
+    };
+    let clipped = new.clipped_rect.map(native_geometry_rect);
+    optional_shifted_by(Some(&old.content_rect), Some(&native_geometry_rect(new.content_rect)), by)
+        && optional_shifted_by(old.clipped_rect.as_ref(), clipped.as_ref(), by)
+        && native_scroll_extent(new) == old.scroll_extent
+        && native_scroll_offset(new) == old.scroll_offset
+        && new.visible == old.visible
 }
 
 fn same_geometry(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
