@@ -4,7 +4,7 @@
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
  *          |list-10k|feed-10k|document-2000|document-5000|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
- *          [--idle SECONDS] [--profile]
+ *          [--idle SECONDS] [--profile] [--reply-delay-ms N]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
  * the ready marker), RSS (MB after startup, after the scenario, and the maximum) and, with
@@ -288,7 +288,7 @@ export function buildSteps(scenario, keys, idleSeconds = 0) {
   ];
 }
 
-async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
+async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyDelayMs }) {
   const nodePtyChunks = [];
   const responder = createProbeResponder(geometry);
   const start = performance.now();
@@ -311,7 +311,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
     }
     if (!silent) {
       const reply = responder.feed(data);
-      if (reply !== "") terminal.write(reply);
+      if (reply !== "") setTimeout(() => terminal.write(reply), replyDelayMs);
     }
   });
   terminal.onExit(() => {
@@ -411,6 +411,7 @@ export async function measure({
   idleSeconds = 0,
   profile = false,
   warm = false,
+  replyDelayMs = 0,
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
@@ -445,6 +446,7 @@ export async function measure({
       readyMarker: scenario.ready,
       steps: buildSteps(scenario, keys, idleSeconds),
       silent: route === "cell",
+      replyDelayMs,
       geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
     });
   } finally {
@@ -513,6 +515,7 @@ async function main() {
       idle: { type: "string", default: "0" },
       profile: { type: "boolean", default: false },
       warm: { type: "boolean", default: false },
+      "reply-delay-ms": { type: "string", default: "0" },
     },
   });
   const budget = values.budget === undefined ? [] : parseBudget(values.budget);
@@ -527,6 +530,7 @@ async function main() {
     idleSeconds: Number(values.idle),
     profile: values.profile,
     warm: values.warm,
+    replyDelayMs: Number(values["reply-delay-ms"]),
   });
   const violations = checkBudget(report, budget);
   process.stdout.write(
