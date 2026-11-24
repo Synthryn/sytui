@@ -1,4 +1,4 @@
-import { patchedPositions, recordArrayPatch } from "../runtime/array-patch.ts";
+import { patchedPositions, recordArrayPatch, rewrittenPositions } from "../runtime/array-patch.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";
@@ -191,7 +191,8 @@ function patchProjection(
     ) {
       continue;
     }
-    const placementPositions = patchedPositions(placements, base.placements);
+    // A placement that only moved shows as it did and keeps its place in the tree.
+    const placementPositions = rewrittenPositions(placements, base.placements);
     const regionPositions = patchedPositions(regions, base.hitRegions);
     if (regionPositions !== undefined) carryRegionPairs(regions, base.hitRegions);
     const readingArtifacts = regionsReadingArtifacts(

@@ -1,4 +1,4 @@
-import { patchedPositions } from "../runtime/array-patch.ts";
+import { patchedPositions, rewrittenPositions } from "../runtime/array-patch.ts";
 import { geometryHasModalScope } from "./native-modal-presence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
@@ -736,7 +736,8 @@ function validatePatchedEvidence(
     ) {
       continue;
     }
-    const placementPositions = patchedPositions(geometry.placements, base.placements);
+    // A placement that only moved keeps its identity, scope and visibility: nothing to recheck.
+    const placementPositions = rewrittenPositions(geometry.placements, base.placements);
     const geometryRegionPositions = replacedOrSame(geometry.hitRegions, base.geometryHitRegions);
     const replacedRegions = patchedPositions(evidence.hitRegions, base.hitRegions);
     if (replacedRegions !== undefined) carryRegionPairs(evidence.hitRegions, base.hitRegions);

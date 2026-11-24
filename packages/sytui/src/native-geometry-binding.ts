@@ -5,7 +5,13 @@ import type {
   NativeInteractionGeometry,
   NativeTargetBinding,
 } from "./host/index.ts";
-import { patchedPositions, recordArrayPatch } from "./runtime/array-patch.ts";
+import {
+  patchShifts,
+  patchedPositions,
+  recordArrayPatch,
+  rewrittenPositions,
+} from "./runtime/array-patch.ts";
+import { shiftPlacement } from "./host/geometry-translation.ts";
 import { incrementalIndex } from "./host/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
@@ -40,14 +46,18 @@ interface BoundMemo {
 // binds only those.
 let lastBound: BoundMemo | undefined;
 
-/** The positions of `next` that replaced entries of `base` for which `same` holds, else undefined. */
+/**
+ * The positions of `next` that replaced entries of `base` for which `same` holds, else undefined.
+ * With `ignoreMoves`, entries that only moved whole are not reported.
+ */
 export function replacedBy<Entry extends object>(
   next: readonly Entry[] | undefined,
   base: readonly Entry[] | undefined,
   same: (before: Entry, after: Entry) => boolean,
+  ignoreMoves = false,
 ): readonly number[] | undefined {
   if (next === undefined || base === undefined) return next === base ? [] : undefined;
-  const positions = patchedPositions(next, base);
+  const positions = ignoreMoves ? rewrittenPositions(next, base) : patchedPositions(next, base);
   if (positions === undefined || positions.length > MAX_PATCHED_ENTRIES) return undefined;
   for (const position of positions) {
     const before = base[position];
@@ -87,22 +97,40 @@ function patchBoundGeometry(
   const last = lastBound;
   if (last === undefined || !sameRecords(last.bindings, bindings, Object.isFrozen))
     return undefined;
-  const replacedPlacements = replacedBy(geometry.placements, last.placements, sameFixedPlacement);
+  // Bound again from the last bound entry, a moved placement keeps its binding: its bound form
+  // is that entry moved. Only a patch of exactly the last list names its moves.
+  const moves = patchShifts(geometry.placements, last.placements) ?? [];
+  const replacedPlacements = replacedBy(
+    geometry.placements,
+    last.placements,
+    sameFixedPlacement,
+    moves.length > 0,
+  );
   const replacedRegions = replacedBy(geometry.hitRegions, last.hitRegions, sameHitRegionPair);
   if (replacedPlacements === undefined || replacedRegions === undefined) return undefined;
   const boundPlacements = last.bound.placements;
   const boundRegions = last.bound.hitRegions;
   const byNative = bindingsByNative(bindings);
   let placements = boundPlacements;
-  if (replacedPlacements.length > 0) {
+  if (replacedPlacements.length > 0 || moves.length > 0) {
     const patched = [...boundPlacements];
     for (const position of replacedPlacements) {
       const placement = geometry.placements[position];
       if (placement === undefined) return undefined;
       patched[position] = boundGeometryPlacement(placement, byNative, new Set());
     }
+    for (const run of moves) {
+      for (let position = run.start; position < run.start + run.count; position += 1) {
+        const bound = boundPlacements[position];
+        const raw = geometry.placements[position];
+        if (bound === undefined || raw === undefined) return undefined;
+        // Bindings that rename nothing leave the placement as its own bound form.
+        patched[position] =
+          bound === last.placements[position] ? raw : shiftPlacement(bound, run.columns, run.rows);
+      }
+    }
     placements = Object.freeze(patched);
-    recordArrayPatch(placements, boundPlacements, replacedPlacements);
+    recordArrayPatch(placements, boundPlacements, replacedPlacements, moves);
   }
   let hitRegions = boundRegions;
   if (boundRegions !== undefined && replacedRegions.length > 0) {

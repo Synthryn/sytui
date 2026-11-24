@@ -1,3 +1,5 @@
+import { patchStep } from "../runtime/array-patch.ts";
+
 /**
  * A `Map` index of an immutable array that is derived from the index of the array it replaces.
  *
@@ -7,7 +9,8 @@
  * for the previous array again derives it back the same way. Cost is the pointer comparisons of
  * the shared ends plus the changed records, not a map insert per record.
  *
- * Keys follow `Array.prototype.find` order when `firstWins` and `Map.set` order otherwise. A
+ * An array recorded as a patch of the one the index holds is derived from its replaced and moved
+ * positions alone, however many records moved. Keys follow `Array.prototype.find` order when `firstWins` and `Map.set` order otherwise. A
  * repeated key has no single record to delete, so an array that holds one is indexed from scratch.
  */
 export type IncrementalIndex<Item, Key, Value> = (
@@ -43,7 +46,42 @@ export function incrementalIndex<Item extends object, Key, Value>(
     return { items, map, unique };
   };
 
+  /** `items` as the patch recorded for it replaced and moved the entries of `from`, or `undefined`. */
+  const derivePatched = (
+    from: Held<Item, Key, Value>,
+    items: readonly Item[],
+  ): Held<Item, Key, Value> | undefined => {
+    const patch = patchStep(items);
+    const before = from.items;
+    if (patch?.base !== before || !from.unique || before.length !== items.length) return undefined;
+    // From here the previous array's map is edited: it no longer indexes that array.
+    built.delete(before);
+    const map = from.map;
+    for (const position of patch.changed) {
+      const gone = before[position];
+      if (gone !== undefined) map.delete(keyOf(gone));
+    }
+    // A run moves entries by their position only: each keeps its key and swaps its value.
+    for (const { start, count } of patch.shifts) {
+      for (let position = start; position < start + count; position += 1) {
+        const item = items[position];
+        if (item !== undefined) map.set(keyOf(item), valueOf(item));
+      }
+    }
+    for (const position of patch.changed) {
+      const item = items[position];
+      if (item === undefined) continue;
+      const key = keyOf(item);
+      // A key that is already indexed repeats: only a fresh index orders the records.
+      if (map.has(key)) return scratch(items);
+      map.set(key, valueOf(item));
+    }
+    return { items, map, unique: true };
+  };
+
   const derive = (from: Held<Item, Key, Value>, items: readonly Item[]): Held<Item, Key, Value> => {
+    const patched = derivePatched(from, items);
+    if (patched !== undefined) return patched;
     const before = from.items;
     const shared = Math.min(before.length, items.length);
     let head = 0;

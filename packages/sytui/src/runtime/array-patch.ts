@@ -5,9 +5,23 @@
  * positions. A consumer that already holds a result for `base` then derives the result for `next`
  * from those positions alone, instead of walking every entry.
  */
-interface ArrayPatch {
+export interface ArrayPatch {
   readonly base: readonly unknown[];
+  /** Replaced positions, other than the translated runs. */
   readonly changed: readonly number[];
+  readonly shifts: readonly PositionShift[];
+}
+
+/**
+ * `count` consecutive entries from position `start` that are their base's entries moved whole by
+ * an offset: nothing about them but their position differs, so a consumer that reads nothing of
+ * an entry's position has nothing to redo for them.
+ */
+export interface PositionShift {
+  readonly start: number;
+  readonly count: number;
+  readonly columns: number;
+  readonly rows: number;
 }
 
 const PATCHES = new WeakMap<readonly unknown[], ArrayPatch>();
@@ -16,13 +30,17 @@ const MAX_CHAIN = 8;
 /** Most differing records a comparison reports before the arrays count as unrelated. */
 const MAX_SCANNED = 1024;
 
-/** Notes that `next` is `base` with the entries at `changed` replaced and no entry added or removed. */
+/**
+ * Notes that `next` is `base` with the entries at `changed` replaced and those of `shifts` moved,
+ * and no entry added or removed. The shifted positions are not repeated in `changed`.
+ */
 export function recordArrayPatch(
   next: readonly unknown[],
   base: readonly unknown[],
   changed: readonly number[],
+  shifts: readonly PositionShift[] = [],
 ): void {
-  PATCHES.set(next, { base, changed });
+  PATCHES.set(next, { base, changed, shifts });
 }
 
 /**
@@ -57,17 +75,50 @@ function recordedPositions(
   for (let step = 0; step < MAX_CHAIN; step += 1) {
     const patch = PATCHES.get(current);
     if (patch === undefined) return undefined;
-    if (merged === undefined) merged = [...patch.changed];
-    else for (const position of patch.changed) merged.push(position);
+    merged ??= [];
+    for (const position of patch.changed) merged.push(position);
+    for (const { start, count } of patch.shifts) {
+      for (let position = start; position < start + count; position += 1) merged.push(position);
+    }
     if (patch.base === base) return [...new Set(merged)].toSorted((a, b) => a - b);
     current = patch.base;
   }
   return undefined;
 }
 
-/** The array `next` was patched from and the positions it replaced, one step back. */
-export function patchStep(
+/**
+ * The positions at which `next` differs from `base` other than by whole-entry moves, found like
+ * `patchedPositions`; a pair without a recorded chain counts every differing position.
+ */
+export function rewrittenPositions(
   next: readonly unknown[],
-): Readonly<{ base: readonly unknown[]; changed: readonly number[] }> | undefined {
+  base: readonly unknown[],
+): readonly number[] | undefined {
+  if (next === base) return [];
+  if (next.length !== base.length) return undefined;
+  let merged: number[] | undefined;
+  let current = next;
+  for (let step = 0; step < MAX_CHAIN; step += 1) {
+    const patch = PATCHES.get(current);
+    if (patch === undefined) return patchedPositions(next, base);
+    merged ??= [];
+    for (const position of patch.changed) merged.push(position);
+    if (patch.base === base) return [...new Set(merged)].toSorted((a, b) => a - b);
+    current = patch.base;
+  }
+  return patchedPositions(next, base);
+}
+
+/** The runs `next` moved whole from `base`, when `next` was patched from exactly `base`. */
+export function patchShifts(
+  next: readonly unknown[],
+  base: readonly unknown[],
+): readonly PositionShift[] | undefined {
+  const patch = PATCHES.get(next);
+  return patch?.base === base ? patch.shifts : undefined;
+}
+
+/** The array `next` was patched from and the positions it replaced, one step back. */
+export function patchStep(next: readonly unknown[]): ArrayPatch | undefined {
   return PATCHES.get(next);
 }

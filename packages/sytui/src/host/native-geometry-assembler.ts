@@ -94,25 +94,6 @@ function retainEqual<Entry>(
   return kept === 0 ? next : Object.freeze(merged);
 }
 
-/** The placements of `list` the `shifts` move, moved. A run past the end names a placement the baseline lacks. */
-function shiftedPlacements(
-  shifts: readonly NativeGeometryShift[],
-  list: readonly NativeGeometryPlacement[],
-  [artifactPath, fail]: readonly [string, NativeGeometryFailure],
-): NativeGeometryPlacement[] {
-  const moved: NativeGeometryPlacement[] = [];
-  for (const run of shifts) {
-    if (run.start + run.count > list.length) {
-      throw fail("the artifact shifted placements past the end of the baseline", artifactPath);
-    }
-    for (let position = run.start; position < run.start + run.count; position += 1) {
-      const entry = list[position];
-      if (entry !== undefined) moved.push(shiftPlacement(entry, run.columns, run.rows));
-    }
-  }
-  return moved;
-}
-
 /**
  * Rebuilds the full applied geometry from the native event drain, which sends
  * its entries packed: either only those that changed since the previous
@@ -186,12 +167,13 @@ export class NativeGeometryAssembler {
     ) {
       throw fail("the artifact returned a hit region delta without a baseline", artifactPath);
     }
-    // Moved whole, a placement keeps everything but its rectangles, so it replaces its place in
-    // the list like a changed one, derived from the record it moves instead of decoded.
-    const placements = [
-      ...packed.placements,
-      ...shiftedPlacements(packed.shifts, this.#placementList, [artifactPath, fail]),
-    ];
+    if (packed.shifts.length > 0 && packed.removedPlacements.length > 0) {
+      throw fail("the artifact shifted placements of a list it also removed from", artifactPath);
+    }
+    // Moved whole, a placement keeps everything but its rectangles: it is derived from the record
+    // it moves instead of decoded, and its place in the list is its place in the map.
+    const moved = this.#movePlacements(packed.shifts, [artifactPath, fail]);
+    const placements = packed.placements;
     const hitRegions = packed.hitRegions;
     const placementsChanged = this.#mergePlacements(
       placements,
@@ -205,8 +187,14 @@ export class NativeGeometryAssembler {
       artifactPath,
       fail,
     );
-    if (placementsChanged) {
-      this.#refreshPlacements(placements, packed.removedPlacements, artifactPath, fail);
+    if (placementsChanged || moved.length > 0) {
+      this.#refreshPlacements(
+        placements,
+        packed.removedPlacements,
+        [packed.shifts, moved],
+        artifactPath,
+        fail,
+      );
     }
     if (hitRegionsChanged && this.#hitRegions !== undefined) {
       this.#refreshHitRegions(hitRegions, packed.removedHitRegions);
@@ -251,19 +239,56 @@ export class NativeGeometryAssembler {
   }
 
   /**
-   * Rebuilds the placement list after a merge. A merge that only replaced entries keeps their
-   * order (a `Map` entry set again keeps its place), so the list is the last one with those
-   * positions replaced, and the replaced positions are recorded for consumers.
+   * Moves the placements of the baseline list that `runs` name, in the map, and returns them in
+   * run order. A run past the end names a placement the baseline lacks.
+   */
+  #movePlacements(
+    runs: readonly NativeGeometryShift[],
+    [artifactPath, fail]: readonly [string, NativeGeometryFailure],
+  ): NativeGeometryPlacement[] {
+    const moved: NativeGeometryPlacement[] = [];
+    const list = this.#placementList;
+    for (const run of runs) {
+      if (run.start + run.count > list.length) {
+        throw fail("the artifact shifted placements past the end of the baseline", artifactPath);
+      }
+      for (let position = run.start; position < run.start + run.count; position += 1) {
+        const entry = list[position];
+        if (entry === undefined) continue;
+        const placement = shiftPlacement(entry, run.columns, run.rows);
+        // The key is the entry's own: setting it again keeps its place in the map.
+        this.#placements.set(entry.nativeNode, placement);
+        moved.push(placement);
+      }
+    }
+    return moved;
+  }
+
+  /**
+   * Rebuilds the placement list after a merge. A merge that only replaced and moved entries keeps
+   * their order (a `Map` entry set again keeps its place), so the list is the last one with those
+   * positions replaced, and the replaced and moved positions are recorded for consumers.
    */
   #refreshPlacements(
     changed: readonly NativeGeometryPlacement[],
     removed: readonly string[],
+    [runs, moved]: readonly [readonly NativeGeometryShift[], readonly NativeGeometryPlacement[]],
     artifactPath: string,
     fail: NativeGeometryFailure,
   ): void {
     const previous = this.#placementList;
-    const positions = removed.length === 0 ? this.#positions(previous, "placement") : undefined;
-    const replaced = positions === undefined ? undefined : replacedPositions(changed, positions);
+    const positions =
+      removed.length === 0 && changed.length > 0
+        ? this.#positions(previous, "placement")
+        : undefined;
+    const replaced =
+      removed.length > 0
+        ? undefined
+        : changed.length === 0
+          ? []
+          : positions === undefined
+            ? undefined
+            : replacedPositions(changed, positions);
     if (replaced === undefined) {
       this.#placementList = Object.freeze([...this.#placements.values()]);
       this.#placementPositions = undefined;
@@ -271,17 +296,27 @@ export class NativeGeometryAssembler {
       return;
     }
     const next = [...previous];
-    replaced.forEach((position, at) => {
-      const placement = changed[at];
+    let at = 0;
+    for (const run of runs) {
+      for (let position = run.start; position < run.start + run.count; position += 1) {
+        const placement = moved[at];
+        at += 1;
+        if (placement !== undefined) next[position] = placement;
+      }
+    }
+    replaced.forEach((position, index) => {
+      const placement = changed[index];
       if (placement !== undefined) next[position] = placement;
     });
     this.#placementList = Object.freeze(next);
-    recordArrayPatch(this.#placementList, previous, replaced);
+    recordArrayPatch(this.#placementList, previous, replaced, runs);
+    // An anchor reads its owner and its child, which a run may move apart: every anchor is
+    // checked after a move, and only those on a replaced placement otherwise.
     validateNativeGeometryVisibleChildAnchors(
       this.#placementList,
       artifactPath,
       fail,
-      new Set(changed.map((placement) => placement.nativeNode)),
+      runs.length > 0 ? undefined : new Set(changed.map((placement) => placement.nativeNode)),
       (nativeNode) => this.#placements.get(nativeNode),
     );
   }

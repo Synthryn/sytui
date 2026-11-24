@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { incrementalIndex } from "../../src/host/incremental-index.ts";
+import { recordArrayPatch } from "../../src/runtime/array-patch.ts";
 
 interface Record {
   readonly id: string;
@@ -20,6 +21,12 @@ function random(seed: number): () => number {
     state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296;
     return state / 4_294_967_296;
   };
+}
+
+/** The base list with every record from 10 on moved and the fifth one renamed. */
+function edited(item: Record, at: number): Record {
+  if (at >= 10) return record(item.id, 1);
+  return at === 5 ? record("renamed") : item;
 }
 
 describe("incrementalIndex", () => {
@@ -82,5 +89,25 @@ describe("incrementalIndex", () => {
     expect(index(before).get("b")).toBe(2);
     const after = [keep, record("b", 9), record("c", 3)];
     expect(index(after).get("b")).toBe(9);
+  });
+
+  it("derives the index of a recorded patch from its moved and replaced positions", () => {
+    const index = incrementalIndex(
+      (item: Record) => item.id,
+      (item) => item,
+      true,
+    );
+    const base = Array.from({ length: 100 }, (_, at) => record(`n${at}`));
+    index(base);
+    // Every record from 10 on moved (a new record under the same id), 5 changed its id.
+    const next = base.map(edited);
+    recordArrayPatch(next, base, [5], [{ start: 10, count: 90, columns: 0, rows: 1 }]);
+    const found = index(next);
+    expect(new Map(found)).toEqual(naive(next, true));
+    expect(found.get("n20")).toBe(next[20]);
+    expect(found.has("n5")).toBe(false);
+    expect(found.get("renamed")).toBe(next[5]);
+    // The previous array is derived back from the same map.
+    expect(index(base).get("n20")).toBe(base[20]);
   });
 });

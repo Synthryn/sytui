@@ -320,10 +320,13 @@ function patchEvidenceCore(
   ) {
     return undefined;
   }
+  // Native hit regions carry their own rectangles: a placement that only moved changes none of
+  // the regions built from it.
   const placementPositions = replacedBy(
     nativeGeometry.placements,
     core.boundPlacements,
     sameFixedPlacement,
+    nativeGeometry.hitRegions !== undefined,
   );
   const regionPositions = replacedBy(
     nativeGeometry.hitRegions,
@@ -501,8 +504,8 @@ function nativeHitRegionValues(
 
 interface GeometryHitRegionMemo {
   readonly session: bigint;
-  readonly targetPlacement: NativeGeometryPlacement;
-  readonly ownerPlacement: NativeGeometryPlacement;
+  readonly targetGeneration: string;
+  readonly ownerGeneration: string;
   readonly layer: NativeInteractionHitRegion["layer"];
   readonly pointerEvents: NativeInteractionHitRegion["pointerEvents"];
   readonly disabled: boolean;
@@ -511,8 +514,9 @@ interface GeometryHitRegionMemo {
 
 const GEOMETRY_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, GeometryHitRegionMemo>();
 
-// The region, its placements and the two semantic facts it reads fix the output; the assembler
-// and the bound-geometry cache keep those objects identical while nothing about them changed.
+// The region, the generations of its two placements and the semantic facts it reads fix the
+// output: a placement that moved or was bound again yields the same targets, so the memo holds
+// the generations, not the placement records.
 function nativeHitRegionForGeometry(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
@@ -529,9 +533,11 @@ function nativeHitRegionForGeometry(
   if (
     known !== undefined &&
     targetArtifact !== undefined &&
+    targetPlacement !== undefined &&
+    ownerPlacement !== undefined &&
     known.session === session &&
-    known.targetPlacement === targetPlacement &&
-    known.ownerPlacement === ownerPlacement &&
+    known.targetGeneration === targetPlacement.generation &&
+    known.ownerGeneration === ownerPlacement.generation &&
     known.layer === targetArtifact.layer &&
     known.pointerEvents === targetArtifact.pointerEvents &&
     known.disabled === targetArtifact.disabled &&
@@ -547,8 +553,8 @@ function nativeHitRegionForGeometry(
   ) {
     GEOMETRY_HIT_REGIONS.set(region, {
       session,
-      targetPlacement,
-      ownerPlacement,
+      targetGeneration: targetPlacement.generation,
+      ownerGeneration: ownerPlacement.generation,
       layer: targetArtifact.layer,
       pointerEvents: targetArtifact.pointerEvents,
       disabled: targetArtifact.disabled,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
+import { patchShifts, rewrittenPositions } from "../../src/runtime/array-patch.ts";
 import { at } from "../../src/runtime/indexed.ts";
 import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
 
@@ -303,6 +304,9 @@ const shiftColumn = (count: number): Snapshot => ({
   hitRegions: Array.from({ length: count }, (_, index) => hitRegion(index + 1, 1, 10)),
 });
 
+const listOf = (geometry: ReturnType<NativeGeometryAssembler["apply"]>) =>
+  geometry === null ? [] : geometry.placements;
+
 describe("native geometry delta assembly", () => {
   it("rebuilds the snapshot the object parser reads for random update, add, remove, reorder, resize and reset sequences", () => {
     const totals = Array.from({ length: 150 }, (_, index) => runSequence(index + 1));
@@ -444,7 +448,7 @@ describe("native geometry delta assembly", () => {
     it("moves the named runs of the list and keeps the explicit entries as sent", () => {
       const first = shiftColumn(40);
       const assembler = new NativeGeometryAssembler();
-      assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+      const before = assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
       const changed = placement(21, 20, true, 12);
       const expected = {
         ...first,
@@ -462,9 +466,14 @@ describe("native geometry delta assembly", () => {
           ],
         }),
       };
-      expect(assembler.apply(wire, "fixture", fail)).toStrictEqual(
-        parseNativeGeometry(fullWire(expected, 2), "fixture", fail),
-      );
+      const after = assembler.apply(wire, "fixture", fail);
+      expect(after).toStrictEqual(parseNativeGeometry(fullWire(expected, 2), "fixture", fail));
+      // Consumers learn what moved whole and what was rewritten from the list itself.
+      expect(patchShifts(listOf(after), listOf(before))).toEqual([
+        { start: 0, count: 20, columns: 0, rows: -3 },
+        { start: 21, count: 19, columns: 0, rows: -3 },
+      ]);
+      expect(rewrittenPositions(listOf(after), listOf(before))).toEqual([20]);
       // The next delta moves them again from what the last one left.
       const again = {
         ...nativeWire(expected, expected, 3),

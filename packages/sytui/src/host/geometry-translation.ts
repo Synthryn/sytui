@@ -9,6 +9,12 @@ function shiftRect(rect: NativeGeometryRect, columns: number, rows: number): Nat
   });
 }
 
+const sameRect = (left: NativeGeometryRect, right: NativeGeometryRect): boolean =>
+  left.column === right.column &&
+  left.row === right.row &&
+  left.width === right.width &&
+  left.height === right.height;
+
 /** `placement` moved whole: its border and content rectangles and its clipped one. */
 export function shiftPlacement(
   placement: NativeGeometryPlacement,
@@ -17,16 +23,17 @@ export function shiftPlacement(
 ): NativeGeometryPlacement {
   const { rect, contentRect, clippedRect } = placement;
   const moved = shiftRect(rect, columns, rows);
-  // A leaf's content box is its border box: one moved rectangle serves both.
-  const sameBox =
-    contentRect.column === rect.column &&
-    contentRect.row === rect.row &&
-    contentRect.width === rect.width &&
-    contentRect.height === rect.height;
+  // A leaf's content box is its border box and an unclipped one is its own clip: the records
+  // are immutable, so one moved rectangle serves each box that equals another.
   return Object.freeze({
     ...placement,
     rect: moved,
-    contentRect: sameBox ? moved : shiftRect(contentRect, columns, rows),
-    clippedRect: clippedRect === null ? null : shiftRect(clippedRect, columns, rows),
+    contentRect: sameRect(contentRect, rect) ? moved : shiftRect(contentRect, columns, rows),
+    clippedRect:
+      clippedRect === null
+        ? null
+        : sameRect(clippedRect, rect)
+          ? moved
+          : shiftRect(clippedRect, columns, rows),
   });
 }
