@@ -520,6 +520,13 @@ cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
 `window-colorspace = display-p3`.
 
+`SYTUI_WRITE_RETRY_MS=<milliseconds>` sets how long one stalled setup write waits for a terminal that
+has stopped draining (a reader starved by load, a slow link) before it fails; progress renews the
+wait. It covers the mouse, synchronized-output and hidden-cursor controls taken at startup, probe
+queries and control sequences. The default is 2000. Frames keep a shorter window, and releasing
+modes at exit never waits, so closing a run stays bounded. Over SSH the remote colour proof is made
+once and kept until a resize, a resume from suspend or a different terminal.
+
 ## Terminal environment, clipboard and notifications
 
 Three hooks report and use the terminal the app runs in. All three need an app started with `run`.
