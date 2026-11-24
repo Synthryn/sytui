@@ -290,6 +290,7 @@ impl EngineState {
                     .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
                 {
                     self.style_state_evidence.remove(child);
+                    self.style_state_source = None;
                 }
                 Ok(())
             })();

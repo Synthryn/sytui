@@ -118,6 +118,10 @@ pub struct EngineState {
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_state_evidence: sytui_engine_core::ChunkedMap<(u64, StyleLocalVariantContext)>,
+    /// The shared list `style_state_evidence` was last replaced from, while nothing else has
+    /// edited the map since: replacing it from that same list again changes nothing.
+    style_state_source:
+        Option<std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>>,
     style_context_changed: bool,
     style_state_changed: bool,
     style_theme: StyleTheme,

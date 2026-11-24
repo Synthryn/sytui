@@ -119,12 +119,12 @@ impl Engine {
     /// Refuses malformed evidence or insufficient rich residency.
     pub fn set_style_state_evidence_in_place_with_rich_budget(
         &mut self,
-        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+        evidence: &std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
         _budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<()> {
         // Evidence owns no rich style storage, so it needs no budget scope and none of the
-        // whole-tree measures a scope takes.
-        self.state.replace_style_state_evidence(evidence)
+        // whole-tree measures a scope takes. A commit that repeats the last list costs nothing.
+        self.state.replace_shared_style_state_evidence(evidence)
     }
 
     /// Configure runtime style evidence while constructing an engine.

@@ -41,10 +41,29 @@ impl Engine {
 }
 
 impl EngineState {
+    /// [`Self::replace_style_state_evidence`] from a shared list, skipped when the map holds
+    /// exactly what it last took from that list.
+    pub(super) fn replace_shared_style_state_evidence(
+        &mut self,
+        evidence: &std::sync::Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
+    ) -> EngineResult<()> {
+        if self
+            .style_state_source
+            .as_ref()
+            .is_some_and(|source| std::sync::Arc::ptr_eq(source, evidence))
+        {
+            return Ok(());
+        }
+        self.replace_style_state_evidence(evidence)?;
+        self.style_state_source = Some(std::sync::Arc::clone(evidence));
+        Ok(())
+    }
+
     pub(super) fn replace_style_state_evidence(
         &mut self,
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
     ) -> EngineResult<()> {
+        self.style_state_source = None;
         let maximum = usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX);
         if evidence.len() > maximum {
             return Err(EngineError::invalid_input(
@@ -238,6 +257,9 @@ impl EngineState {
             })
             .map(|(node_id, _)| *node_id)
             .collect();
+        if !stale.is_empty() {
+            self.style_state_source = None;
+        }
         for node_id in stale {
             self.style_state_evidence.remove(&node_id);
         }

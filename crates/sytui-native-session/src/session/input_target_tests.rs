@@ -199,7 +199,8 @@ fn observe(
 #[test]
 fn registered_dispatch_receipts_publish_real_route_witnesses() {
     let engine = routed_engine(true);
-    let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+    let dispatcher = NativeInputDispatcher::from_engine(&engine, &std::sync::Arc::default())
+        .expect("dispatcher");
     let pending = pending_key(&engine, 1);
 
     let (input, events) = observe(&dispatcher, &pending, 2);
@@ -267,7 +268,8 @@ fn focus_style_evidence_for_a_removed_node_leaves_focus_where_it_was() {
 #[test]
 fn consecutive_keys_and_commands_use_one_collision_free_sequence_domain() {
     let engine = routed_engine(true);
-    let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+    let dispatcher = NativeInputDispatcher::from_engine(&engine, &std::sync::Arc::default())
+        .expect("dispatcher");
     let mut assembler =
         TerminalEventAssembler::new(SessionId::new(1).expect("session")).expect("assembler");
     let first =
@@ -299,7 +301,8 @@ fn consecutive_keys_and_commands_use_one_collision_free_sequence_domain() {
 #[test]
 fn retained_route_properties_cannot_fabricate_dispatch_success() {
     let engine = routed_engine(false);
-    let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+    let dispatcher = NativeInputDispatcher::from_engine(&engine, &std::sync::Arc::default())
+        .expect("dispatcher");
     let pending = pending_key(&engine, 1);
 
     let (input, events) = observe(&dispatcher, &pending, 2);
@@ -313,7 +316,8 @@ fn retained_route_properties_cannot_fabricate_dispatch_success() {
 #[test]
 fn removed_dispatch_registration_is_reported_stale() {
     let engine = routed_engine(true);
-    let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+    let dispatcher = NativeInputDispatcher::from_engine(&engine, &std::sync::Arc::default())
+        .expect("dispatcher");
     let registration = dispatcher.routes.values().next().expect("registration");
     assert!(registration.handle.remove());
     let pending = pending_key(&engine, 1);
@@ -377,7 +381,8 @@ fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
     );
     assert!(matches!(second, SemanticEvent::Key { target: None, .. }));
 
-    let dispatcher = NativeInputDispatcher::from_engine(&engine, &[]).expect("dispatcher");
+    let dispatcher = NativeInputDispatcher::from_engine(&engine, &std::sync::Arc::default())
+        .expect("dispatcher");
     let pending = pending_key(&engine, 2);
     let (input, events) = observe(&dispatcher, &pending, 3);
     assert_eq!(input.outcome, "rejected");

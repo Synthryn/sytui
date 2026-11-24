@@ -103,7 +103,7 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
         &mut total,
         context.style_states.capacity(),
     )?;
-    for (_, style) in &context.style_states {
+    for (_, style) in context.style_states.iter() {
         add_btree_string_string_map_resident_bytes(&mut total, style.data_states())?;
     }
     Ok(total)

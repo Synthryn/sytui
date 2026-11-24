@@ -91,7 +91,7 @@ fn delta(
 }
 
 fn sorted(context: &CommitContext) -> (Vec<TargetBinding>, Vec<(u64, StyleLocalVariantContext)>) {
-    let mut targets = context.target_bindings.clone();
+    let mut targets = context.target_bindings.to_vec();
     targets.sort_by_key(|binding| binding.public_node);
     let mut styles = context
         .style_states
@@ -215,6 +215,30 @@ fn chain_base() -> ContextBase {
     )
     .expect("base context");
     base
+}
+
+#[test]
+fn an_empty_delta_shares_the_base_lists_and_a_change_does_not() {
+    let base = chain_base();
+    let (same, _) = CommitContext::from_context(
+        context(vec![], vec![], Some(delta(2, Some(1), &[], &[]))),
+        &base,
+    )
+    .expect("empty delta");
+    assert!(Arc::ptr_eq(&same.target_bindings, &base.target_bindings));
+    assert!(Arc::ptr_eq(&same.style_states, &base.style_states));
+    let (changed, _) = CommitContext::from_context(
+        context(
+            vec![binding(3, 3, 1)],
+            vec![style(2, &StyleSpec { focus: false, hover: true, data: None })],
+            Some(delta(2, Some(1), &[], &[])),
+        ),
+        &base,
+    )
+    .expect("upserting delta");
+    assert_eq!(changed.target_bindings.len(), 3);
+    assert_eq!(changed.style_states.len(), 2);
+    assert_eq!(base.target_bindings.len(), 2, "the base is left as it was");
 }
 
 #[test]

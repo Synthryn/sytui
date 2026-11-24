@@ -123,7 +123,7 @@ pub(crate) struct NativeInputDispatcher {
     pub(crate) emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
     pub(crate) routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
     /// The target bindings the routes were bound under.
-    target_bindings: Vec<TargetBinding>,
+    target_bindings: std::sync::Arc<Vec<TargetBinding>>,
 }
 
 impl NativeInputDispatcher {
@@ -132,21 +132,22 @@ impl NativeInputDispatcher {
             dispatcher: SemanticDispatcher::new(),
             emitted: Rc::new(RefCell::new(VecDeque::new())),
             routes: BTreeMap::new(),
-            target_bindings: Vec::new(),
+            target_bindings: std::sync::Arc::default(),
         }
     }
 
     /// Whether routes built under `target_bindings` are still the routes of this dispatcher.
-    pub(crate) fn bound_under(&self, target_bindings: &[TargetBinding]) -> bool {
-        self.target_bindings == target_bindings
+    /// An unchanged binding list is the shared one, so the check costs a pointer comparison.
+    pub(crate) fn bound_under(&self, target_bindings: &std::sync::Arc<Vec<TargetBinding>>) -> bool {
+        self.target_bindings == *target_bindings
     }
 
     pub(crate) fn from_engine(
         engine: &Engine,
-        target_bindings: &[TargetBinding],
+        target_bindings: &std::sync::Arc<Vec<TargetBinding>>,
     ) -> BindingResult<Self> {
         let mut native = Self::new();
-        native.target_bindings = target_bindings.to_vec();
+        native.target_bindings = std::sync::Arc::clone(target_bindings);
         let handles = collect_scene_handles(engine)?;
         for handle in handles {
             let node = engine.node_ref(handle).map_err(|error| {
