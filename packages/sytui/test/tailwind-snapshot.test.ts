@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTailwindCompiler } from "../src/tailwind/compiler.js";
 import { compileTailwindSnapshot, tailwindSnapshotKey } from "../src/tailwind/snapshot-compile.js";
 import { parseTailwindSnapshot } from "../src/tailwind/snapshot.js";
@@ -82,5 +85,68 @@ describe("precompiled Tailwind snapshot", () => {
     );
     expect(parseTailwindSnapshot(JSON.stringify(snapshot))).toEqual(snapshot);
     expect(() => parseTailwindSnapshot('{"format":2}')).toThrow("not a Tailwind snapshot");
+  });
+});
+
+describe("snapshot file kept by the compiler", () => {
+  let root = "";
+  let file = "";
+  const tailwind = { ...withComponentTheme(options), maxCandidates: 64 };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    root = mkdtempSync(join(tmpdir(), "sytui-snapshot-file-"));
+    mkdirSync(join(root, "cache"), { mode: 0o700 });
+    file = join(root, "cache", "tailwind.json");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  /** One start: compiles `source`, lets the save timer run, and returns the compiler. */
+  async function start(source: string) {
+    const compiler = await createTailwindCompiler({ ...tailwind, snapshotFile: file });
+    const records = shaped(compiler, source);
+    vi.advanceTimersByTime(1000);
+    return { compiler, records };
+  }
+
+  it("saves what a run compiled and serves it to the next start without a build", async () => {
+    const [source = ""] = covered;
+    const first = await start(source);
+    expect(first.compiler.stats.builds).toBe(1);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    const second = await start(source);
+    expect(second.compiler.stats.builds).toBe(0);
+    expect(second.records).toEqual(first.records);
+    expect(shaped(second.compiler, outside).length).toBeGreaterThan(0);
+    expect(second.compiler.stats.builds).toBe(1);
+  });
+
+  it("learns the classes a later run adds and keeps the earlier ones", async () => {
+    const [source = ""] = covered;
+    await start(source);
+    await start(outside);
+    const third = await start(source);
+    expect(third.compiler.stats.builds).toBe(0);
+    expect(shaped(third.compiler, outside).length).toBeGreaterThan(0);
+    expect(third.compiler.stats.builds).toBe(0);
+  });
+
+  it("ignores a file other users could have written and a file of another theme", async () => {
+    const [source = ""] = covered;
+    await start(source);
+    chmodSync(file, 0o666);
+    expect((await start(source)).compiler.stats.builds).toBe(1);
+    chmodSync(file, 0o600);
+    const other = await createTailwindCompiler({
+      ...withComponentTheme({ theme: "@theme { --color-brand: #f00; }" }),
+      snapshotFile: file,
+    });
+    other.compileClasses(source);
+    expect(other.stats.builds).toBe(1);
   });
 });

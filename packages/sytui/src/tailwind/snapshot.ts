@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord, isStringArray } from "../runtime/guards.ts";
+import { readPrivateFile, writePrivateFile } from "../runtime/private-file.ts";
 
 /**
  * A precompiled stylesheet: the official Tailwind CSS of a known set of class tokens, produced at
@@ -36,4 +38,25 @@ export function parseTailwindSnapshot(text: string): TailwindSnapshot {
   const value: unknown = JSON.parse(text);
   if (!isTailwindSnapshot(value)) throw new TypeError("not a Tailwind snapshot");
   return value;
+}
+
+/** The snapshot a previous run saved in `file`, or undefined when there is none the user alone could have written. */
+export function readSnapshotFile(file: string): TailwindSnapshot | undefined {
+  try {
+    const text = readPrivateFile(file);
+    return text === undefined ? undefined : parseTailwindSnapshot(text);
+  } catch (error: unknown) {
+    // A damaged file only costs a live compile; the run saves a fresh one.
+    logSuppressedFailure("sytui.tailwind.snapshot-file-unreadable", error);
+    return undefined;
+  }
+}
+
+/** Saves `snapshot` in `file` for the next run; a failure costs only that run's speed-up. */
+export function writeSnapshotFile(file: string, snapshot: TailwindSnapshot): void {
+  try {
+    writePrivateFile(file, JSON.stringify(snapshot));
+  } catch (error: unknown) {
+    logSuppressedFailure("sytui.tailwind.snapshot-file-unsaved", error);
+  }
 }

@@ -18,7 +18,14 @@ import {
 } from "./contract.ts";
 import { officialCompiler, workerOfficial, type Official } from "./official.ts";
 import { unescapeIdent, type Specificity } from "./selector.ts";
-import { isTailwindSnapshot, snapshotKey, type TailwindSnapshot } from "./snapshot.ts";
+import {
+  isTailwindSnapshot,
+  readSnapshotFile,
+  snapshotKey,
+  writeSnapshotFile,
+  type TailwindSnapshot,
+} from "./snapshot.ts";
+import { startTimer, type Timer } from "../runtime/timers.ts";
 
 type TailwindRecord = ProgramRecord;
 
@@ -37,6 +44,13 @@ export interface TailwindCompilerOptions {
    * With a snapshot the official compiler loads on a worker thread in the background.
    */
   readonly snapshot?: TailwindSnapshot;
+  /**
+   * A file the compiler keeps its own snapshot in: it is read at start (used like `snapshot` when
+   * its key matches) and rewritten shortly after a run compiled classes the file did not cover, so
+   * the next start skips the compile without a build step. Only a file this user alone can write
+   * is read. `snapshot`, when given, wins for the read.
+   */
+  readonly snapshotFile?: string;
 }
 
 interface UnsupportedCandidate {
@@ -85,6 +99,29 @@ const SYTUI_UTILITIES =
   "@utility inverse { text-inverse: inverse; }\n@utility dim { text-intensity: dim; }";
 const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const DEFAULT_MAX_CANDIDATES = 1024;
+/** Quiet time after the last uncovered class before the snapshot file is rewritten. */
+const SNAPSHOT_SAVE_DELAY_MS = 1000;
+/** A run that compiled more distinct tokens than this does not save: the file would cost more than it saves. */
+const SNAPSHOT_MAX_TOKENS = 20000;
+
+/** Saves the cumulative sheet and the tokens it was built for. */
+type SnapshotStore = (candidates: readonly string[], css: string) => void;
+
+const pendingSaves = new Set<() => void>();
+let exitHooked = false;
+
+/** Runs `save` when the process exits unless it ran before; saving is synchronous, as exit requires. */
+function saveAtExit(save: () => void): void {
+  if (!exitHooked) {
+    exitHooked = true;
+    process.once("exit", () => pendingSaves.forEach((pending) => pending()));
+  }
+  pendingSaves.add(save);
+}
+
+function unsaveAtExit(save: () => void): void {
+  pendingSaves.delete(save);
+}
 const DEFAULT_MAX_STRINGS = 512;
 const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
 
@@ -301,6 +338,8 @@ class Session implements TailwindCompiler {
   private builds = 0;
   private epoch = 0;
   private lastId = 0;
+  private readonly store: SnapshotStore | undefined;
+  private saveTimer: Timer | undefined;
 
   constructor(
     official: Official,
@@ -310,7 +349,9 @@ class Session implements TailwindCompiler {
     maxCandidates: number,
     maxStrings: number,
     snapshot?: TailwindSnapshot,
+    store?: SnapshotStore,
   ) {
+    this.store = store;
     this.official = official;
     this.makeSpare = makeSpare;
     this.source = source;
@@ -457,8 +498,28 @@ class Session implements TailwindCompiler {
     }
   }
 
+  /**
+   * Every token in the candidates (or the precompiled base) is built into the sheet, so listing
+   * them is exact; tokens evicted from the cache stay in the sheet and are simply recompiled once.
+   * The save runs after a quiet moment, or at exit for a run that ends sooner.
+   */
+  private saveSoon(): void {
+    if (this.store === undefined || this.saveTimer !== undefined) return;
+    this.saveTimer = startTimer(this.save, SNAPSHOT_SAVE_DELAY_MS, { unref: true });
+    saveAtExit(this.save);
+  }
+
+  private readonly save = (): void => {
+    this.saveTimer?.cancel();
+    this.saveTimer = undefined;
+    unsaveAtExit(this.save);
+    const tokens = new Set([...this.base, ...this.candidates.keys()]);
+    if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet);
+  };
+
   private rebuildSheet(fresh: string[]): void {
     this.builds++;
+    this.saveSoon();
     let batch = fresh;
     let reseed = this.unseeded;
     if (this.spareReady !== undefined) {
@@ -631,11 +692,11 @@ export function tailwindSource(options: TailwindCompilerOptions): {
 
 /** The worker-backed compiler for a matching snapshot, or undefined to compile live. */
 function snapshotSession(
-  options: TailwindCompilerOptions,
+  snapshot: TailwindSnapshot | undefined,
   bounds: readonly [number, number],
   { source, stylesheet, key }: ReturnType<typeof tailwindSource>,
+  store: SnapshotStore | undefined,
 ): Session | undefined {
-  const { snapshot } = options;
   if (!isTailwindSnapshot(snapshot) || snapshot.key !== key) return undefined;
   try {
     return new Session(
@@ -646,6 +707,7 @@ function snapshotSession(
       bounds[0],
       bounds[1],
       snapshot,
+      store,
     );
   } catch (error: unknown) {
     // Worker threads are unavailable: the live compiler below produces the same records.
@@ -668,7 +730,15 @@ export async function createTailwindCompiler(
     throw new RangeError("Tailwind cache bounds must be positive integers");
   }
   const built = tailwindSource(options);
-  const warm = snapshotSession(options, [maxCandidates, maxStrings], built);
+  const { snapshotFile } = options;
+  const store: SnapshotStore | undefined =
+    snapshotFile === undefined
+      ? undefined
+      : (candidates, css) =>
+          writeSnapshotFile(snapshotFile, { format: 1, key: built.key, candidates, css });
+  const snapshot =
+    options.snapshot ?? (snapshotFile === undefined ? undefined : readSnapshotFile(snapshotFile));
+  const warm = snapshotSession(snapshot, [maxCandidates, maxStrings], built, store);
   if (warm !== undefined) return warm;
   const { source, stylesheet } = built;
   return new Session(
@@ -678,6 +748,8 @@ export async function createTailwindCompiler(
     stylesheet,
     maxCandidates,
     maxStrings,
+    undefined,
+    store,
   );
 }
 

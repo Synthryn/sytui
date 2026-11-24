@@ -436,12 +436,22 @@ List every class string the first screens draw; tokens that produce no CSS belon
 because a token the snapshot does not know is treated as new. Where worker threads are
 unavailable the snapshot is ignored.
 
+An app that cannot list its classes at build time lets SyTUI keep the snapshot itself:
+`tailwind: { theme, snapshotFile: "<cache dir>/tailwind.json" }`. The file is read at start, used
+under the same key rule, and rewritten (a second after the first class it did not cover, or at exit)
+with every class the run compiled, so the second start skips the compile and a later run that draws
+a new screen adds that screen's classes. Only a file this user alone owns and can write, in a
+directory only this user can write, is read; it is created with mode `0600`. One file holds one
+configuration: a theme change replaces its content. `snapshot`, when also given, is what is read.
+
 `nativeTrustCache` (a `run()` option) names a file where the loader remembers the digests of the
 native package files it verified. A file whose identity (device, inode, mode, size, mtime, ctime)
 is unchanged since it matched its attested digest is not hashed again at the next start, which
 saves the hash of the native binary; any file that changed in any way is hashed and verified as
 before. The memo is used only when this user alone owns and can write the file and its directory
-(it is created with mode `0600`), and a file that fails verification is never remembered.
+(it is created with mode `0600`), and a file that fails verification is never remembered. The option
+applies to every load of the native binary in the process, including those made before the native
+session is created.
 
 ### Container-relative styles
 

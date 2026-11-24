@@ -1,8 +1,6 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
 import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord } from "../runtime/guards.ts";
+import { readPrivateFile, writePrivateFile } from "../runtime/private-file.ts";
 import { nativeFileFingerprint } from "./native-artifact-load-manifest.ts";
 import { mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts";
 import { sha256Hex } from "./native-hash.ts";
@@ -34,29 +32,12 @@ export function rememberDigestsIn(file: string | undefined): void {
   processMemoFile = file;
 }
 
-/** The memo file is trusted only when this user alone can write it and the directory holding it. */
-function trustedOwner(file: string): boolean {
-  const uid = process.getuid?.();
-  if (uid === undefined) return false;
-  const stats = lstatSync(file, { throwIfNoEntry: false });
-  const directory = lstatSync(dirname(file), { throwIfNoEntry: false });
-  return (
-    stats !== undefined &&
-    directory !== undefined &&
-    stats.isFile() &&
-    stats.uid === uid &&
-    (stats.mode & 0o077) === 0 &&
-    directory.isDirectory() &&
-    directory.uid === uid &&
-    (directory.mode & 0o022) === 0
-  );
-}
-
 function loadEntries(file: string): Map<string, string> {
   const entries = nativeMap<string, string>();
   try {
-    if (!trustedOwner(file)) return entries;
-    const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const text = readPrivateFile(file);
+    if (text === undefined) return entries;
+    const value: unknown = JSON.parse(text);
     if (!isRecord(value) || value.version !== MEMO_VERSION || !isRecord(value.files))
       return entries;
     for (const [path, pair] of Object.entries(value.files)) {
@@ -71,16 +52,12 @@ function loadEntries(file: string): Map<string, string> {
 
 function saveEntries(memo: Memo): void {
   try {
-    mkdirSync(dirname(memo.file), { recursive: true, mode: 0o700 });
     const files: Record<string, string> = {};
     for (const path of stringKeys(mapKeys(memo.entries))) {
       const pair = mapGet(memo.entries, path);
       if (typeof pair === "string") files[path] = pair;
     }
-    const body = JSON.stringify({ version: MEMO_VERSION, files });
-    const temporary = `${memo.file}.${process.pid}.tmp`;
-    writeFileSync(temporary, body, { mode: 0o600 });
-    renameSync(temporary, memo.file);
+    writePrivateFile(memo.file, JSON.stringify({ version: MEMO_VERSION, files }));
   } catch (error: unknown) {
     // Without a saved memo the next start hashes again; nothing else depends on it.
     logSuppressedFailure("sytui.native.digest-memo-unsaved", error);
