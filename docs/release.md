@@ -29,6 +29,25 @@ node packages/sytui/scripts/native-provenance.mjs --verify-cell linux-x64-gnu
 Only `linux-x64-gnu` is produced by CI. Other platforms build from a checkout
 (see `docs/getting-started.md`).
 
+## A multi-platform package from macOS
+
+The Linux producer is a pinned GNU closure that runs only on Linux, so the Linux addon is built
+on a Linux host and merged with the host's own cell. From a clean, committed checkout:
+
+```sh
+scripts/release/remote-linux-cell.sh <ssh-host> packages/sytui/.native-cells
+node scripts/build/native-packages.mjs notices
+SYTUI_NATIVE_CELL=darwin-arm64 SOURCE_DATE_EPOCH=0 SYTUI_NATIVE_VERIFY_REPRODUCIBLE=1 node packages/sytui/scripts/build-native.mjs --cargo-jobs 4
+mkdir -p packages/sytui/.native-cells/sytui-native-darwin-arm64
+cp -R packages/sytui/dist/native/. packages/sytui/.native-cells/sytui-native-darwin-arm64/
+rm -rf packages/sytui/dist/native
+SOURCE_DATE_EPOCH=0 SYTUI_NATIVE_CELL=linux-x64-gnu node packages/sytui/scripts/build-native.mjs --aggregate packages/sytui/.native-cells
+node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
+pnpm run build:typescript && pnpm run bundle:local <directory>
+```
+
+The archive then carries both addons and the loader picks the one for the running platform.
+
 ## Publish
 
 `.forgejo/workflows/alpha-publish.yml` builds the addon, packs the lockstep
