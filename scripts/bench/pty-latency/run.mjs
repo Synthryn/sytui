@@ -484,9 +484,7 @@ export async function measure({
     },
     frame,
     cpuMsPerKey:
-      processSamples.startup === null ||
-      processSamples.end === null ||
-      sends.length === 0
+      processSamples.startup === null || processSamples.end === null || sends.length === 0
         ? null
         : Math.round(
             ((processSamples.end.cpuSeconds - processSamples.startup.cpuSeconds) * 1e4) /
