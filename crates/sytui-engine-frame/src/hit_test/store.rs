@@ -118,7 +118,7 @@ mod tests {
         regions.retain(|_| true);
         assert!(regions.chunks.iter().zip(&before).all(|(a, b)| Arc::ptr_eq(a, b)));
         regions.retain(|region| region.target.node().get() % 2 == 0);
-        assert_eq!(regions.len(), (CHUNK + 10) / 2);
+        assert_eq!(regions.len(), usize::midpoint(CHUNK, 10));
         assert!(nodes(&regions).windows(2).all(|pair| pair[0] < pair[1]));
         assert!(nodes(&regions).iter().all(|node| node % 2 == 0));
     }

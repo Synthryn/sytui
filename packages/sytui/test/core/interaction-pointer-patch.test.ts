@@ -50,8 +50,8 @@ describe("a hit map that replaced a few regions of the last one", () => {
     const tester = new HitTester();
     expect(tester.replace(deepFrozen([...regions])).ok).toBe(true);
 
-    const broken = deepFrozen({ ...regions[1], rect: { column: 0, row: 0, width: -1, height: 2 } });
-    const next = deepFrozen([regions[0], broken, ...regions.slice(2)] as HitRegion[]);
+    const broken: HitRegion = { ...region(2n), rect: { column: 0, row: 0, width: -1, height: 2 } };
+    const next = deepFrozen([region(1n), broken, ...regions.slice(2)]);
     expect(tester.replace(next).ok).toBe(false);
     expect(hitAt(tester, 8)).toBe(2n);
   });
