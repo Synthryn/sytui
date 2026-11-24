@@ -4,7 +4,6 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::Instant;
 
 #[cfg(test)]
 use super::super::types::WorkerOperationKind;
@@ -14,9 +13,7 @@ use super::super::types::{
     InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
 };
 use super::commit::execute_commit;
-use super::cursor_wait::{
-    CURSOR_WAIT_SLICE, CursorGate, first_commit_waits_for_graphics, gate_commit_on_cursor_proof,
-};
+use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::input::{
@@ -36,18 +33,8 @@ pub(crate) fn worker_loop(
     mut runtime: WorkerRuntime,
     cancel: &Arc<AtomicBool>,
 ) {
-    let mut first_commit = true;
-    let mut first_probe_deadline = None;
     loop {
-        let Some(work) = next_work(
-            state,
-            signal,
-            notifier,
-            &mut runtime,
-            cancel,
-            &mut first_commit,
-            &mut first_probe_deadline,
-        ) else {
+        let Some(work) = next_work(state, signal, notifier, &mut runtime, cancel) else {
             return;
         };
         if !run_work(state, signal, notifier, &mut runtime, cancel, work) {
@@ -56,7 +43,7 @@ pub(crate) fn worker_loop(
     }
 }
 
-/// The queue holds no work that may run until a graphics reply or its deadline arrives.
+/// The queue holds no work that may run until a cursor report or its deadline arrives.
 struct CursorWait;
 
 /// Blocks until a unit of work is queued and marks it in flight; `None` ends the worker.
@@ -66,17 +53,15 @@ fn next_work(
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     cancel: &Arc<AtomicBool>,
-    first_commit: &mut bool,
-    first_probe_deadline: &mut Option<Instant>,
 ) -> Option<PendingWork> {
     let mut guard = crate::lock::lock(state);
     loop {
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
         }
-        match pick_work(&mut guard, runtime, *first_commit, first_probe_deadline) {
+        match pick_work(&mut guard, runtime) {
             Ok(Some(work)) => {
-                register_in_flight(&mut guard, &work, first_commit);
+                register_in_flight(&mut guard, &work);
                 return Some(work);
             }
             Err(CursorWait) => {
@@ -96,15 +81,9 @@ fn next_work(
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The worker loop anchors the first-commit graphics hold to a real monotonic instant."
-)]
 fn pick_work(
     guard: &mut SessionState,
     runtime: &WorkerRuntime,
-    first_commit: bool,
-    first_probe_deadline: &mut Option<Instant>,
 ) -> Result<Option<PendingWork>, CursorWait> {
     let work = if guard.output_desynchronized {
         guard
@@ -119,14 +98,7 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        let wait_for_graphics = first_commit
-            && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-            && first_commit_waits_for_graphics(
-                &runtime.terminal,
-                first_probe_deadline,
-                Instant::now(),
-            );
-        match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
+        match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal) {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),
             CursorGate::Wait => return Err(CursorWait),
@@ -135,7 +107,7 @@ fn pick_work(
     Ok(work)
 }
 
-fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit: &mut bool) {
+fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     guard.in_flight_work = Some(match work {
         PendingWork::Commit(pending) => InFlightWork::Commit {
             transaction: pending.transaction,
@@ -160,7 +132,6 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit
     guard.in_flight = guard.in_flight.saturating_add(1);
     match work {
         PendingWork::Commit(_) => {
-            *first_commit = false;
             guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
         }
         PendingWork::Input(_) | PendingWork::Resize { .. } => {
