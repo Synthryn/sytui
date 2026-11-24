@@ -85,7 +85,7 @@ where
             return Ok(());
         }
         let bytes = if enabled { enable_bytes } else { disable_bytes };
-        match self.write_control(bytes) {
+        match self.write_control_for(bytes, enabled) {
             Ok(()) => {
                 if tracking {
                     self.mouse_tracking = enabled;
@@ -126,7 +126,7 @@ where
         }
         let bytes: &[u8] = if enabled { b"\x1b[?2026h" } else { b"\x1b[?2026l" };
         let previous = self.intent.synchronized_output;
-        match self.write_control(bytes) {
+        match self.write_control_for(bytes, enabled) {
             Ok(()) => {
                 self.intent.synchronized_output = enabled;
                 self.control_retry &= !RETRY_SYNCHRONIZED_OUTPUT;
@@ -174,7 +174,7 @@ where
         }
         let bytes: &[u8] = if visible { b"\x1b[?25h" } else { b"\x1b[?25l" };
         let previous = self.intent.cursor_hidden;
-        match self.write_control(bytes) {
+        match self.write_control_for(bytes, !visible) {
             Ok(()) => {
                 self.intent.cursor_hidden = !visible;
                 self.control_retry &= !RETRY_CURSOR;
@@ -457,15 +457,22 @@ where
         Ok(())
     }
 
-    /// Sets how long one mode or cursor control write waits while the terminal does not drain.
-    /// Progress renews the wait; `0` makes a stalled write fail at once.
+    /// Sets how long one setup control write (taking a mouse lease, synchronized output or a
+    /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
+    /// makes a stalled write fail at once. Releasing and restoring never wait: closing a run
+    /// must stay bounded when the terminal has stopped reading.
     pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
         self.control_retry_deadline_ms = milliseconds;
     }
 
     fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
+        self.write_control_for(bytes, false)
+    }
+
+    fn write_control_for(&mut self, bytes: &[u8], wait: bool) -> Result<(), ControlWriteError> {
+        let wait_ms = if wait { self.control_retry_deadline_ms } else { 0 };
         let mut offset = 0;
-        let mut deadline = retry_deadline(self.control_retry_deadline_ms);
+        let mut deadline = retry_deadline(wait_ms);
         while offset < bytes.len() {
             let written = match self.io.write(&bytes[offset..]) {
                 Ok(written) => written,
@@ -492,13 +499,13 @@ where
             }
             self.output.observe(&bytes[offset..offset + written]);
             offset += written;
-            deadline = retry_deadline(self.control_retry_deadline_ms);
+            deadline = retry_deadline(wait_ms);
         }
-        self.flush_control(offset)
+        self.flush_control(offset, wait_ms)
     }
 
-    fn flush_control(&mut self, accepted: usize) -> Result<(), ControlWriteError> {
-        let deadline = retry_deadline(self.control_retry_deadline_ms);
+    fn flush_control(&mut self, accepted: usize, wait_ms: u64) -> Result<(), ControlWriteError> {
+        let deadline = retry_deadline(wait_ms);
         loop {
             match self.io.flush() {
                 Err(TerminalIoError::WouldBlock)

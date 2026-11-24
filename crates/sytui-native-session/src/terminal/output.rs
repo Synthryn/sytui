@@ -11,6 +11,9 @@ use super::{
 };
 use crate::{BindingError, BindingResult};
 
+/// Bounded retry window for one stalled frame write to a physical terminal.
+const FRAME_WRITE_RETRY_MS: u64 = 250;
+
 impl NativeTerminal {
     fn transfer_session_restoration_to_owner(&mut self) {
         match &mut self.backend {
@@ -137,15 +140,37 @@ impl NativeTerminal {
             ));
         }
         let envelope = KittyFrameEnvelope::new(bytes.to_vec());
-        self.write_frame_envelope(&envelope, None, bytes.len().max(1), cancel).map(|_| ())
+        self.write_envelope(
+            &envelope,
+            None,
+            bytes.len().max(1),
+            cancel,
+            crate::config::write_retry_deadline_ms(),
+        )
+        .map(|_| ())
     }
 
+    /// Write one frame; a stalled terminal gets the short frame window, after which the
+    /// caller's recovery decides.
     pub(crate) fn write_frame_envelope(
         &mut self,
         envelope: &KittyFrameEnvelope,
         capability: Option<sytui_terminal::SynchronizedOutputCapability>,
         maximum_writes: usize,
         cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        self.write_envelope(envelope, capability, maximum_writes, cancel, FRAME_WRITE_RETRY_MS)
+    }
+
+    /// Write one envelope, waiting up to `retry_deadline_ms` for a physical terminal that
+    /// stopped draining (progress renews the wait).
+    pub(crate) fn write_envelope(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        capability: Option<sytui_terminal::SynchronizedOutputCapability>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+        retry_deadline_ms: u64,
     ) -> BindingResult<WriteReceipt> {
         let maximum_bytes = match &self.backend {
             NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
@@ -161,7 +186,7 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(crate::config::write_retry_deadline_ms())
+            policy.with_retry_deadline_ms(retry_deadline_ms)
         } else {
             policy
         };

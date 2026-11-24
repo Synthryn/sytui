@@ -294,8 +294,14 @@ impl NativeTerminal {
         }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
-        self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))
-            .map(|_| ())
+        self.write_envelope(
+            &envelope,
+            None,
+            maximum_writes,
+            &AtomicBool::new(false),
+            crate::config::write_retry_deadline_ms(),
+        )
+        .map(|_| ())
     }
 
     pub(crate) fn start_probe_submission(
@@ -335,8 +341,13 @@ impl NativeTerminal {
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
         let envelope = KittyFrameEnvelope::new(query);
         let maximum_writes = envelope.len().max(1);
-        let receipt =
-            self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))?;
+        let receipt = self.write_envelope(
+            &envelope,
+            None,
+            maximum_writes,
+            &AtomicBool::new(false),
+            crate::config::write_retry_deadline_ms(),
+        )?;
         if receipt.bytes != envelope.len() {
             return Err(BindingError::invalid_state(
                 "native graphics probe query made partial progress",
@@ -368,16 +379,22 @@ impl NativeTerminal {
     pub(crate) fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
-        self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))
-            .and_then(|receipt| {
-                if receipt.bytes == envelope.len() {
-                    Ok(())
-                } else {
-                    Err(BindingError::invalid_state(
-                        "native graphics probe query made partial progress",
-                    ))
-                }
-            })
+        self.write_envelope(
+            &envelope,
+            None,
+            maximum_writes,
+            &AtomicBool::new(false),
+            crate::config::write_retry_deadline_ms(),
+        )
+        .and_then(|receipt| {
+            if receipt.bytes == envelope.len() {
+                Ok(())
+            } else {
+                Err(BindingError::invalid_state(
+                    "native graphics probe query made partial progress",
+                ))
+            }
+        })
     }
 
     pub(crate) fn observe_probe_record(
