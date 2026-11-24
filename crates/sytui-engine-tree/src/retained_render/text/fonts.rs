@@ -198,6 +198,11 @@ impl ProportionalText {
         (style.key, self.cell.width(), self.cell.height()).hash(&mut hasher);
         hasher.finish()
     }
+
+    /// The device cell proportional text is laid out in.
+    pub(crate) const fn cell(&self) -> PixelDimensions {
+        self.cell
+    }
 }
 
 /// The size at which a non-monospace face's line height fills `nominal`.

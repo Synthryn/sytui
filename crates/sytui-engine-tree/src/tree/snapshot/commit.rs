@@ -84,7 +84,7 @@ impl Engine {
                 crate::frame_pipeline::CellLayer::Complete,
                 paint.paint(),
                 None,
-                None,
+                (None, &self.text_frames),
             )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
@@ -255,7 +255,7 @@ impl Engine {
             &self.state,
             layout,
             options,
-            &self.text_fonts,
+            (&self.text_fonts, &self.text_frames),
             geometry.identity().cell_dimensions(),
         );
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
@@ -369,7 +369,7 @@ impl Engine {
                 layer,
                 cell_paint.paint(),
                 sidecar,
-                under_graphics.then_some(&proportional),
+                (under_graphics.then_some(&proportional), &self.text_frames),
             )?;
             if cached {
                 self.state.render_cache.insert(key, composite.clone());

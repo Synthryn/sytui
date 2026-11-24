@@ -92,7 +92,7 @@ pub fn map_layout_to_pixels(
         bounds,
         witness: witness.clone(),
         source_geometry_hash: layout.geometry_hash(),
-        placements,
+        placements: std::sync::Arc::new(placements),
     }))
 }
 

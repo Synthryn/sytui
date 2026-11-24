@@ -45,6 +45,9 @@ pub struct Engine {
     /// entries are keyed by what they draw, so a commit candidate reuses the
     /// surfaces of the engine it was cloned from.
     raster_cache: std::rc::Rc<std::cell::RefCell<crate::retained_render::RasterCache>>,
+    /// Shaped cell text by node, so an unchanged node is not shaped again; shared by clones for
+    /// the same reason as `raster_cache`.
+    text_frames: std::rc::Rc<std::cell::RefCell<crate::frame_pipeline::TextFrameCache>>,
     /// Opt-in phase timing and frame-producer observations; disarmed by default.
     diagnostics: crate::FrameDiagnostics,
 }
@@ -68,6 +71,7 @@ impl Clone for Engine {
             state: self.state.clone(),
             text_fonts: std::rc::Rc::clone(&self.text_fonts),
             raster_cache: std::rc::Rc::clone(&self.raster_cache),
+            text_frames: std::rc::Rc::clone(&self.text_frames),
             diagnostics: self.diagnostics,
         }
     }

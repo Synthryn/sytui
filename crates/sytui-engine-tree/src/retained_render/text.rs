@@ -16,7 +16,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
 
 use crate::RasterCanvas;
-use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
+use crate::frame_pipeline::{CellSidecar, TextFrameCache, build_cell_sidecar, text_frame_for_node};
 use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
 use crate::retained_render::transform::inherited_scale;
 use crate::{
@@ -341,6 +341,7 @@ pub(crate) struct TextRaster<'a> {
     proportional: ProportionalText,
     cell: PixelDimensions,
     sidecar: Option<CellSidecar>,
+    text_frames: &'a RefCell<TextFrameCache>,
 }
 
 impl<'a> TextRaster<'a> {
@@ -348,11 +349,11 @@ impl<'a> TextRaster<'a> {
         state: &'a EngineState,
         layout: &'a LayoutResult,
         options: &'a FramePipelineOptions,
-        fonts: &Rc<RefCell<TextFonts>>,
+        (fonts, text_frames): (&Rc<RefCell<TextFonts>>, &'a RefCell<TextFrameCache>),
         cell: PixelDimensions,
     ) -> Self {
         let proportional = ProportionalText::new(Rc::clone(fonts), cell);
-        Self { state, layout, options, proportional, cell, sidecar: None }
+        Self { state, layout, options, proportional, cell, sidecar: None, text_frames }
     }
 
     /// The cell text layout built for this frame, for the cell backend to reuse.
@@ -426,7 +427,7 @@ impl<'a> TextRaster<'a> {
                     self.state,
                     self.options,
                     self.layout,
-                    Some(&self.proportional),
+                    (Some(&self.proportional), self.text_frames),
                 )?);
             }
             return Ok(self.sidecar.as_ref().and_then(|sidecar| sidecar.text(order)).cloned());

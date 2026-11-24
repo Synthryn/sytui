@@ -244,7 +244,7 @@ pub struct PixelGeometry {
     /// Geometry hash of the source layout solve.
     pub(super) source_geometry_hash: u64,
     /// Placements in the same preorder/source order as the layout result.
-    pub(super) placements: Vec<PixelPlacement>,
+    pub(super) placements: std::sync::Arc<Vec<PixelPlacement>>,
 }
 
 /// Classification for projection failures that cannot safely produce output.
