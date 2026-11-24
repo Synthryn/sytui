@@ -74,6 +74,7 @@ pub struct FrameDiff {
     operations: Vec<DiffOperation>,
     cursor: Option<(usize, usize)>,
     cursor_was_visible: bool,
+    caret_changed: bool,
     cursor_color: Option<[u8; 3]>,
     previous_cursor_color: Option<[u8; 3]>,
 }
@@ -86,6 +87,7 @@ impl FrameDiff {
             operations: Vec::new(),
             cursor: None,
             cursor_was_visible: false,
+            caret_changed: false,
             cursor_color: None,
             previous_cursor_color: None,
         }
@@ -115,12 +117,25 @@ impl FrameDiff {
         self.previous_cursor_color
     }
 
-    /// Places the caret where the composed frame put it, which also covers a caret past the last
-    /// cell of its text (no cell carries it there); `was_visible` is the previous frame's caret.
+    /// Whether the caret moved, appeared or went since the previous frame, which no cell patch
+    /// shows when the cells under it did not change (a graphics frame, or a caret past the end of
+    /// its text). The encoder must re-park the terminal cursor for such a frame.
     #[must_use]
-    pub const fn with_caret(mut self, caret: Option<(usize, usize)>, was_visible: bool) -> Self {
+    pub const fn caret_changed(&self) -> bool {
+        self.caret_changed
+    }
+
+    /// Places the caret where the composed frame put it, which also covers a caret past the last
+    /// cell of its text (no cell carries it there); `previous` is the previous frame's caret.
+    #[must_use]
+    pub fn with_caret(
+        mut self,
+        caret: Option<(usize, usize)>,
+        previous: Option<(usize, usize)>,
+    ) -> Self {
         self.cursor = caret;
-        self.cursor_was_visible |= was_visible;
+        self.cursor_was_visible |= previous.is_some();
+        self.caret_changed = caret != previous;
         self
     }
 
@@ -299,6 +314,7 @@ pub fn diff_frames(
         operations,
         cursor: next_cursor,
         cursor_was_visible,
+        caret_changed: false,
         cursor_color: None,
         previous_cursor_color: None,
     })

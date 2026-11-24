@@ -101,15 +101,15 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
           </div>
         ))}
       </section>
-      <div className="flex flex-row gap-2">
+      <div className="flex flex-row gap-2 items-center">
         <Button onPress={() => void copy()}>Copy report</Button>
         <Button variant="secondary" onPress={() => void notify()}>
           Send test notification
         </Button>
+        <span {...ROLE.status} className={`${PROSE} flex-1 min-w-0 px-2`}>
+          {status}
+        </span>
       </div>
-      <span {...ROLE.status} className={`${PROSE} px-3`}>
-        {status}
-      </span>
     </div>
   );
 }

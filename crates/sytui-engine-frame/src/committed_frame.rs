@@ -313,8 +313,7 @@ pub fn finish_frame(
             .filter(|cursor| cursor.visible())
             .map(|cursor| (cursor.row(), cursor.column()))
     };
-    let diff = diff
-        .with_caret(caret_of(&composite), previous.is_some_and(|frame| caret_of(frame).is_some()));
+    let diff = diff.with_caret(caret_of(&composite), previous.and_then(caret_of));
     let diff = diff.with_cursor_colors(
         composite.cursor().and_then(sytui_engine_text::CursorLocation::color),
         previous

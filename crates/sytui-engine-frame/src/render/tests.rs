@@ -186,3 +186,16 @@ fn visible_proportional_text_fills_exactly_the_cells_the_screen_gives_it() {
     assert_eq!(&row[..3], "W i", "{:?}", ansi.as_str());
     assert_eq!(&row[3..], "xxxxx", "text spilled past the cells it owns: {:?}", ansi.as_str());
 }
+
+#[test]
+fn a_caret_that_leaves_without_a_cell_change_hides_the_terminal_cursor() {
+    // On a graphics route focus moves as images, so the cells under the caret may not change.
+    let hidden = crate::FrameDiff::no_op(4, 1).with_caret(None, Some((0, 2)));
+    let ansi = crate::encode_frame_diff(&hidden).expect("ansi");
+    assert!(ansi.as_str().contains("\x1b[?25l"), "{:?}", ansi.as_str());
+    let moved = crate::FrameDiff::no_op(4, 1).with_caret(Some((0, 3)), Some((0, 2)));
+    let ansi = crate::encode_frame_diff(&moved).expect("ansi");
+    assert!(ansi.as_str().contains("\x1b[1;4H\x1b[?25h"), "{:?}", ansi.as_str());
+    let still = crate::FrameDiff::no_op(4, 1).with_caret(Some((0, 2)), Some((0, 2)));
+    assert!(crate::encode_frame_diff(&still).expect("ansi").as_str().is_empty());
+}

@@ -56,7 +56,11 @@ pub fn encode_frame_diff_with_options(
         .first()
         .is_some_and(|operation| matches!(operation, DiffOperation::Resize { .. }));
     let full_frame = options.full_frame || resized;
-    if !diff.is_noop() || options.full_frame {
+    // A frame whose cells did not change still re-parks the cursor when the caret moved: on a
+    // graphics route focus changes are images, so the caret can leave with an empty cell diff.
+    let reparks_cursor =
+        diff.caret_changed() && options.capabilities.cursor && !options.plain_output;
+    if !diff.is_noop() || options.full_frame || reparks_cursor {
         if full_frame && !options.plain_output && options.capabilities.cursor {
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
