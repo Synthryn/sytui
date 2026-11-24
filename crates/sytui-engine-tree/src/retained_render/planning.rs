@@ -155,6 +155,10 @@ fn placement_record(
 ) -> Result<Option<(PlacementPaint, bool)>, FramePipelineError> {
     let RecordContext { state, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
+    // A placement clipped away paints nothing; deciding that first spares its node lookups.
+    if placement.clipped_rect.is_none() {
+        return Ok(None);
+    }
     let pixel_placement = match geometry {
         Some(geometry) => {
             Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
@@ -188,9 +192,6 @@ fn placement_record(
     let bounds = pixel_placement
         .map_or_else(|| cell_rect(placement.rect), |pixel| paint_rect(pixel.rect().device()));
     if bounds.width == 0 || bounds.height == 0 {
-        return Ok(None);
-    }
-    if placement.clipped_rect.is_none() {
         return Ok(None);
     }
     // Shadows extend past the node and are clipped only by the viewport
@@ -252,6 +253,31 @@ fn placement_record(
     )))
 }
 
+/// The content size of each owner of a placement that can paint: the containing boxes percentage
+/// lengths resolve against. Placements clipped away paint nothing, so their owners are not asked.
+fn paintable_owner_sizes(layout: &LayoutResult) -> BTreeMap<u64, crate::LayoutSize> {
+    let owners: BTreeSet<u64> = layout
+        .placements
+        .iter()
+        .filter(|placement| placement.clipped_rect.is_some() && !placement.is_overlay)
+        .filter_map(|placement| placement.owner_id)
+        .collect();
+    layout
+        .placements
+        .iter()
+        .filter(|placement| owners.contains(&placement.id))
+        .map(|placement| {
+            (
+                placement.id,
+                crate::LayoutSize {
+                    width: placement.content_rect.width,
+                    height: placement.content_rect.height,
+                },
+            )
+        })
+        .collect()
+}
+
 /// Build paint from solved placements, using cells when no pixel witness exists.
 pub(crate) fn build_retained_paint(
     state: &EngineState,
@@ -264,19 +290,7 @@ pub(crate) fn build_retained_paint(
     let mut records_rich = false;
     let mut records_charge = 0;
     let fallbacks = state.cell_fallback_index();
-    let content_sizes: BTreeMap<u64, crate::LayoutSize> = layout
-        .placements
-        .iter()
-        .map(|placement| {
-            (
-                placement.id,
-                crate::LayoutSize {
-                    width: placement.content_rect.width,
-                    height: placement.content_rect.height,
-                },
-            )
-        })
-        .collect();
+    let content_sizes = paintable_owner_sizes(layout);
     let context = RecordContext { state, layout, geometry, fallbacks, content_sizes };
     for placement in &layout.placements {
         let Some((record, rich)) = placement_record(&context, placement, rich_budget)? else {

@@ -99,7 +99,7 @@ impl EngineState {
 
     /// Whether any node is a cell-fallback container.
     pub(crate) fn has_cell_fallback_node(&self) -> bool {
-        self.nodes.values().any(|node| is_cell_fallback(&node.properties))
+        self.nodes.cell_fallbacks().next().is_some()
     }
 
     pub(crate) fn has_cell_fallback(&self, id: NodeId) -> bool {
@@ -113,11 +113,9 @@ impl EngineState {
     /// Index every cell-fallback container once so per-node queries avoid rescanning siblings.
     pub(crate) fn cell_fallback_index(&self) -> CellFallbackIndex {
         let mut index = CellFallbackIndex::default();
-        for node in self.nodes.values() {
-            if is_cell_fallback(&node.properties) {
-                index.fallbacks.insert(node.handle.node());
-                index.parents.extend(node.parent);
-            }
+        for node in self.nodes.cell_fallbacks() {
+            index.fallbacks.insert(node.handle.node());
+            index.parents.extend(node.parent);
         }
         index
     }

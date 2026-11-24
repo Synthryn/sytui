@@ -30,6 +30,8 @@ struct RangeFacts {
     rich: Cell<Option<(usize, usize)>>,
     /// Whether some node can form or order a stacking context.
     stacking: Cell<Option<bool>>,
+    /// Whether some node is a cell-fallback container.
+    cell_fallback: Cell<Option<bool>>,
 }
 
 type Range = Chunk<Arc<RetainedNode>, RangeFacts>;
@@ -194,6 +196,25 @@ impl NodeMap {
                 shapes
             })
         })
+    }
+
+    /// The cell-fallback containers, found by walking only the ranges that hold one.
+    pub(crate) fn cell_fallbacks(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
+        self.0
+            .chunks()
+            .filter(|range| {
+                let facts = range.cache();
+                facts.cell_fallback.get().unwrap_or_else(|| {
+                    let any = range
+                        .entries()
+                        .iter()
+                        .any(|(_, node)| crate::rich_media::is_cell_fallback(&node.properties));
+                    facts.cell_fallback.set(Some(any));
+                    any
+                })
+            })
+            .flat_map(|range| range.entries().iter().map(|(_, node)| node))
+            .filter(|node| crate::rich_media::is_cell_fallback(&node.properties))
     }
 
     pub(crate) fn rich_bytes(&self, measure: RichStyleMeasure) -> EngineResult<usize> {
