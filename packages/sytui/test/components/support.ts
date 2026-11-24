@@ -11,6 +11,9 @@ import * as host from "../../src/host-app.ts";
 import type { SytuiApp } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";
 
+/** The loop tests (100 mounts, 200 key presses) check for leaks, not speed: a loaded gate runs them several times slower. */
+export const STRESS_TIMEOUT_MS = 30_000;
+
 export type Mounted = RenderResult & {
   /** The accessibility snapshot the native session last published. */
   readonly accessibility: () => AccessibilitySnapshot;

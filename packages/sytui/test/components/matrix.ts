@@ -3,7 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { ThemeProvider } from "../../src/index.ts";
 import type { ComponentDoc } from "../../../../showcase/src/docs/shared/doc.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, STRESS_TIMEOUT_MS, unmountAll } from "./support.ts";
 
 /**
  * Template matrix cells every leaf primitive shares (C5-DESIGN 4.2): the doc module, theme tokens
@@ -59,14 +59,18 @@ export function defineLeafCells(cells: LeafCells): void {
     },
   );
 
-  it("survives 100 mount/unmount cycles without the legacy bridge", async () => {
-    const view = await mount(h("view", null, cells.element));
-    for (let index = 0; index < 100; index += 1) {
-      await view.rerender(h("view", null, alternate[index % 2]));
-    }
-    await view.rerender(h("view", null, cells.element));
-    expect(view.getByText(cells.text, { exact: false }).text).toContain(cells.text);
-  });
+  it(
+    "survives 100 mount/unmount cycles without the legacy bridge",
+    async () => {
+      const view = await mount(h("view", null, cells.element));
+      for (let index = 0; index < 100; index += 1) {
+        await view.rerender(h("view", null, alternate[index % 2]));
+      }
+      await view.rerender(h("view", null, cells.element));
+      expect(view.getByText(cells.text, { exact: false }).text).toContain(cells.text);
+    },
+    STRESS_TIMEOUT_MS,
+  );
 
   it.runIf(cells.long !== undefined)(
     "survives long content and a 10-column terminal without overflowing",
