@@ -515,6 +515,14 @@ impl NativeTerminal {
                 || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
     }
 
+    /// Whether the static proof's image sits on the terminal between its transmission and its
+    /// cleanup; a screen clear in that window frees it before the proof's later stages use it.
+    pub(crate) fn static_probe_image_resident(&self) -> bool {
+        self.kitty_static_probe
+            .as_ref()
+            .is_some_and(|probe| probe.image_resident() && !probe.is_finished())
+    }
+
     pub(crate) fn update_trusted_graphics(&mut self) {
         self.trusted_graphics = self.resolve_trusted_graphics();
         if self.trusted_graphics.is_none() {

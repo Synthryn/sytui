@@ -61,7 +61,9 @@ fn static_probe_proves_every_feature_only_from_observed_replies() {
     let generation = ProbeGeneration::default();
     let mut probe = KittyStaticProbe::new(generation.clone()).expect("static probe");
     let id = probe.image_id().get();
+    assert!(!probe.image_resident(), "nothing is transmitted yet");
     let display = static_stage(&mut probe, &mut coordinator, 0, Some("OK"));
+    assert!(probe.image_resident(), "the image stays on the terminal until cleanup");
     assert!(display.starts_with("\x1b_Ga=T,q=1,f=32,t=d,s=1,v=1,i="), "{display}");
     for field in [
         format!("i={id}"),
@@ -98,6 +100,7 @@ fn static_probe_proves_every_feature_only_from_observed_replies() {
     assert!(probe.is_finished());
     assert!(probe.is_complete());
     assert_eq!(probe.cleanup_bytes(), None, "the verified delete released the image");
+    assert!(!probe.image_resident());
 }
 
 #[test]

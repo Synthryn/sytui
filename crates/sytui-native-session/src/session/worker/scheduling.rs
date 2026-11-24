@@ -119,13 +119,16 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        let wait_for_graphics = first_commit
-            && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-            && first_commit_waits_for_graphics(
-                &runtime.terminal,
-                first_probe_deadline,
-                Instant::now(),
-            );
+        // A frame that clears the screen frees the proof image mid-sequence, so no commit
+        // passes while the terminal holds it.
+        let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
+            && (runtime.terminal.static_probe_image_resident()
+                || (first_commit
+                    && first_commit_waits_for_graphics(
+                        &runtime.terminal,
+                        first_probe_deadline,
+                        Instant::now(),
+                    )));
         match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),

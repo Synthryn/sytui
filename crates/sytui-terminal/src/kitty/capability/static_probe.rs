@@ -137,6 +137,12 @@ impl KittyStaticProbe {
         self.request.is_some() || self.token.is_some()
     }
 
+    /// Return whether the proof image may exist on the terminal: transmitted and not yet freed.
+    #[must_use]
+    pub const fn image_resident(&self) -> bool {
+        !self.image_released
+    }
+
     /// Return the per-feature evidence observed so far.
     #[must_use]
     pub const fn profile(&self) -> &KittyStaticProfile {
