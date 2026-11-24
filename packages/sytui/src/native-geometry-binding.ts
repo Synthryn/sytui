@@ -5,7 +5,7 @@ import type {
   NativeInteractionGeometry,
   NativeTargetBinding,
 } from "./host/index.ts";
-import { patchedPositions, recordArrayPatch } from "./host/array-patch.ts";
+import { patchedPositions, recordArrayPatch } from "./runtime/array-patch.ts";
 import { incrementalIndex } from "./host/incremental-index.ts";
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;

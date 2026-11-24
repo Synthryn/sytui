@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InteractionTarget } from "../../src/core/interaction-events.ts";
-import { patchStep, recordArrayPatch } from "../../src/host/array-patch.ts";
+import { patchStep, recordArrayPatch } from "../../src/runtime/array-patch.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,

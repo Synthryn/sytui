@@ -19,6 +19,7 @@ import {
   type NodeId,
   type PointerButton,
 } from "./interaction-shared.ts";
+import { patchedPositions } from "../runtime/array-patch.ts";
 import { success, failure } from "../runtime/result.ts";
 
 export type VisualLayer = "chrome" | "content" | "modal" | "popover" | "system";
@@ -303,8 +304,16 @@ export class HitTester {
         ),
       );
     }
-    const checked: HitRegion[] = [];
-    for (const region of regions) {
+    const frozen = DEEP_FROZEN.has(regions);
+    // A frozen array that replaced a few regions of the last one keeps the checked form of the
+    // rest, so only the replaced regions are checked again.
+    const replaced =
+      frozen && this.#source !== null ? patchedPositions(regions, this.#source) : undefined;
+    const checked: HitRegion[] = replaced === undefined ? [] : [...this.#regions];
+    const positions = replaced ?? regions.keys();
+    for (const position of positions) {
+      const region = regions[position];
+      if (region === undefined) continue;
       let known = PREPARED_REGIONS.get(region);
       if (known === undefined) {
         const fresh = checkHitRegion(region);
@@ -312,10 +321,10 @@ export class HitTester {
         known = fresh.value;
         if (DEEP_FROZEN.has(region)) PREPARED_REGIONS.set(region, known);
       }
-      checked.push(known);
+      checked[position] = known;
     }
     this.#regions = checked;
-    this.#source = DEEP_FROZEN.has(regions) ? regions : null;
+    this.#source = frozen ? regions : null;
     return success(true);
   }
 

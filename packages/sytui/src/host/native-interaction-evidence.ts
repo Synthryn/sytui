@@ -1,4 +1,4 @@
-import { patchedPositions } from "./array-patch.ts";
+import { patchedPositions } from "../runtime/array-patch.ts";
 import { geometryHasModalScope } from "./native-modal-presence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";

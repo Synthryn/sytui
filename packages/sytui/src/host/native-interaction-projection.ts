@@ -1,4 +1,4 @@
-import { patchedPositions, recordArrayPatch } from "./array-patch.ts";
+import { patchedPositions, recordArrayPatch } from "../runtime/array-patch.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import { sameArtifactData } from "./interaction-artifact-sharing.ts";

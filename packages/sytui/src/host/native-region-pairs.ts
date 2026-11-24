@@ -1,4 +1,4 @@
-import { patchedPositions } from "./array-patch.ts";
+import { patchedPositions } from "../runtime/array-patch.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { NativeInteractionEvidence } from "./native-interaction-evidence.ts";
 

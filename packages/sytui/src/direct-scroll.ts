@@ -4,7 +4,7 @@ import type {
   NativeScrollCommand,
   NativeScrollInput,
 } from "./host/index.ts";
-import { patchedPositions } from "./host/array-patch.ts";
+import { patchedPositions } from "./runtime/array-patch.ts";
 import type { DirectRect, DirectScrollInfo } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 

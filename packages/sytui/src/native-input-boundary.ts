@@ -10,7 +10,7 @@ import type {
   NativeInteractionTarget,
   NativeTargetBinding,
 } from "./host/index.ts";
-import { recordArrayPatch } from "./host/array-patch.ts";
+import { recordArrayPatch } from "./runtime/array-patch.ts";
 import { incrementalIndex } from "./host/incremental-index.ts";
 import {
   MAX_PATCHED_ENTRIES,

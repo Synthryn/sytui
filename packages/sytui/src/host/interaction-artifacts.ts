@@ -11,6 +11,7 @@ import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
 import { DEEP_FROZEN } from "./interaction-artifact-sharing.ts";
 import { success, failure } from "../runtime/result.ts";
 import { isCanonicalUint64 } from "../runtime/guards.ts";
+import { patchedPositions } from "../runtime/array-patch.ts";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.
@@ -248,7 +249,14 @@ function validatedOnce(
   return result;
 }
 
-/** Hit regions are independent of each other, so only those not validated before need the tester. */
+/** The last hit region array each validated-regions set covered whole: every region in it is known. */
+const COVERED_REGIONS = new WeakMap<WeakSet<object>, readonly HitRegion[]>();
+
+/**
+ * Hit regions are independent of each other, so only those not validated before need the tester.
+ * An array that replaced a few regions of the one the set last covered is told apart by position
+ * instead of by a lookup per region.
+ */
 function validateHitRegions(
   regions: readonly HitRegion[],
   limits: InputInteractionArtifactLimits,
@@ -256,10 +264,20 @@ function validateHitRegions(
 ): InteractionResult<boolean> {
   const tester = new HitTester({ maxRegions: limits.maxRegions });
   if (known === undefined || regions.length > limits.maxRegions) return tester.replace(regions);
-  const fresh = regions.filter((region) => !known.has(region));
+  const covered = COVERED_REGIONS.get(known);
+  const replaced = covered === undefined ? undefined : patchedPositions(regions, covered);
+  const candidates = replaced === undefined ? regions : replaced.map((at) => regions[at]);
+  const fresh = candidates.filter(
+    (region): region is HitRegion => region !== undefined && !known.has(region),
+  );
   const result = fresh.length === regions.length ? tester.replace(regions) : tester.replace(fresh);
   if (result.ok) {
-    for (const region of fresh) if (DEEP_FROZEN.has(region)) known.add(region);
+    let remembered = true;
+    for (const region of fresh) {
+      if (DEEP_FROZEN.has(region)) known.add(region);
+      else remembered = false;
+    }
+    if (remembered) COVERED_REGIONS.set(known, regions);
   }
   return result;
 }

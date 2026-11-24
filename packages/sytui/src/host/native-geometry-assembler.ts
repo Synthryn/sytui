@@ -10,7 +10,7 @@ import {
   type NativeInteractionGeometry,
 } from "./native-geometry.ts";
 import { unpackNativeGeometry } from "./native-geometry-packed.ts";
-import { recordArrayPatch } from "./array-patch.ts";
+import { recordArrayPatch } from "../runtime/array-patch.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
 import { isRecord } from "../runtime/guards.ts";
 

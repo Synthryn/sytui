@@ -1,4 +1,4 @@
-import { patchStep } from "./array-patch.ts";
+import { patchStep } from "../runtime/array-patch.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
 
 const MODAL_SCOPE_PLACEMENTS = new WeakMap<object, boolean>();

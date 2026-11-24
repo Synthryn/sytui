@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { patchedPositions, recordArrayPatch } from "../../src/host/array-patch.ts";
+import { patchedPositions, recordArrayPatch } from "../../src/runtime/array-patch.ts";
 
 const records = (count: number): object[] => Array.from({ length: count }, (_, id) => ({ id }));
 
