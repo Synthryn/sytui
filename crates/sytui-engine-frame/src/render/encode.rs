@@ -496,9 +496,23 @@ fn close_link(output: &mut String, open: &mut u32) {
 /// Write a patch's cells. A concealed patch writes blanks: Kitty and other
 /// terminals ignore SGR 8, and would draw the glyphs a second time over the
 /// surface that shows them.
+///
+/// Visible printable-ASCII text is written as exactly `width` columns. A proportional layout
+/// seats several narrow letters in one cell and gives a wide letter two; a terminal advances one
+/// column per character, so written as it is the extra letters spill into cells the screen model
+/// holds as empty (which a later diff never clears) and the wide letter leaves its second cell as
+/// it was.
+// shortcut: a cluster that holds more letters than cells keeps its first `width`; non-ASCII
+// clusters are written whole. Lay the visible fallback out one letter per cell when a route
+// needs the whole text on cells.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     if style.conceal {
         output.extend(std::iter::repeat_n(' ', patch.width));
+    } else if patch.text.len() != patch.width
+        && patch.text.bytes().all(|byte| matches!(byte, 0x20..=0x7e))
+    {
+        output.extend(patch.text.chars().take(patch.width));
+        output.extend(std::iter::repeat_n(' ', patch.width.saturating_sub(patch.text.len())));
     } else {
         output.push_str(&patch.text);
     }

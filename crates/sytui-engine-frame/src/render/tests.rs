@@ -120,3 +120,69 @@ fn a_veil_leaves_the_text_it_covers_in_the_cells() {
     assert_eq!(composite.screen().text_at(0, 0), Some("X"));
     assert_eq!(composite.screen().text_at(0, 1), Some("Y"));
 }
+
+/// The cells a terminal holds after `ansi` is written over a row of `x`: cursor addressing and
+/// printable text only, one column per character as every terminal advances.
+fn terminal_row(ansi: &str, columns: usize) -> String {
+    let mut row = vec!['x'; columns];
+    let mut cursor = 0;
+    let mut chars = ansi.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\x1b' {
+            if let Some(cell) = row.get_mut(cursor) {
+                *cell = ch;
+            }
+            cursor += 1;
+            continue;
+        }
+        let mut sequence = String::new();
+        while let Some(next) = chars.next_if(|next| !next.is_ascii_alphabetic()) {
+            sequence.push(next);
+        }
+        let Some(last) = chars.next() else { break };
+        if last == 'H' {
+            cursor =
+                sequence.rsplit(';').next().and_then(|c| c.parse::<usize>().ok()).unwrap_or(1) - 1;
+        }
+    }
+    row.into_iter().collect()
+}
+
+/// Narrow `i` (0.4 cell) and wide `W` (2 cells), the shape of a proportional face.
+fn proportional(text: &str, columns: usize) -> crate::TextFrame {
+    let stops = |text: &str, offsets: &[usize]| {
+        let mut at = 0.0_f32;
+        let mut stops = Vec::new();
+        for (index, ch) in text.char_indices() {
+            while offsets.get(stops.len()).is_some_and(|offset| *offset <= index) {
+                stops.push(at);
+            }
+            at += match ch {
+                'i' => 0.4,
+                'W' => 2.0,
+                _ => 1.0,
+            };
+        }
+        stops.push(at);
+        Some(stops)
+    };
+    frame(text, columns)
+        .proportional(columns, 1, sytui_engine_text::TextAlign::Start, None, &mut |t, o| {
+            stops(t, o)
+        })
+        .expect("proportional frame")
+}
+
+#[test]
+fn visible_proportional_text_fills_exactly_the_cells_the_screen_gives_it() {
+    // "ii" shares one cell and "W" takes two: a terminal prints one column per character, so
+    // written as it is the cluster would spill into the cell after it and the wide letter would
+    // leave its second cell as it was. The screen model owns three cells and nothing past them.
+    let screen = PaintSurface::new(proportional("Wii", 8), VisualLayer::Content, 0);
+    let composite = compose(8, 1, &[screen]).expect("composite");
+    let diff = crate::diff_frames(None, composite.screen()).expect("diff");
+    let ansi = crate::encode_frame_diff(&diff).expect("ansi");
+    let row = terminal_row(ansi.as_str(), 8);
+    assert_eq!(&row[..3], "W i", "{:?}", ansi.as_str());
+    assert_eq!(&row[3..], "xxxxx", "text spilled past the cells it owns: {:?}", ansi.as_str());
+}
