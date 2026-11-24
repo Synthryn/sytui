@@ -97,7 +97,9 @@ The engine builds one layout and one `PaintList` and derives output from it.
 - Cell route: `cell_lowering` degrades the same paint to cells and SGR color,
   with text fallbacks for effects that have no cell form (`cellFallback`).
 - Selection is by capability probe at startup (`auto`); `renderer: "cell"` in
-  `sytui.config.ts` or `SYTUI_RENDERER=cell` forces cells. Graphics budget
+  `sytui.config.ts` or `SYTUI_RENDERER=cell` forces cells. The first frame paints
+  on the cell route without waiting for the probe replies; when graphics proof
+  arrives the host repaints on the Kitty route. Graphics budget
   overrun falls back to cells for that frame. Copy, search and the accessibility
   text always read source text, never pixels.
 

@@ -151,43 +151,36 @@ for (const { interrupt, send } of [
   { interrupt: "SIGINT", send: (run) => run.signal("SIGINT") },
   { interrupt: "SIGTERM", send: (run) => run.signal("SIGTERM") },
 ]) {
-  test(
-    `${interrupt} preempts the first-frame hold and restores termios`,
-    testOptions,
-    async (t) => {
-      const run = await startChild(t, `hold-${interrupt}`, 80);
-      await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      assert.ok(!run.output().includes("row 0"), "the first frame is still held");
-      const sentAt = Date.now();
-      send(run);
-      await run.until(
-        () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
-        "interrupt did not restore termios promptly",
-        1_000,
-      );
-      assert.ok(Date.now() - sentAt < 1_000, run.summary());
-      assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), run.summary());
-    },
-  );
+  test(`${interrupt} during the startup probes restores termios`, testOptions, async (t) => {
+    const run = await startChild(t, `hold-${interrupt}`, 80);
+    await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
+    await run.until(() => run.output().includes("row 0"), "the first frame waited for the probes");
+    const sentAt = Date.now();
+    send(run);
+    await run.until(
+      () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+      "interrupt did not restore termios promptly",
+      1_000,
+    );
+    assert.ok(Date.now() - sentAt < 1_000, run.summary());
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), run.summary());
+  });
 }
 
 test(
-  "resize during the hold settles the first frame at the new viewport",
+  "resize while startup probes are unsettled repaints at the new viewport",
   testOptions,
   async (t) => {
     const run = await startChild(t, "hold-resize", 80);
     await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    assert.ok(!run.output().includes("row 0"), "the first frame is still held");
+    await run.until(() => run.output().includes("row 0"), "the first frame waited for the probes");
     run.resize(100, 20);
-    await run.until(() => run.has("first-frame"), "no first frame after resize");
-    const frame = run.event("first-frame");
+    await run.until(() => run.has("resized-frame"), "no frame after resize");
+    const frame = run.event("resized-frame");
     assert.equal(frame.observation.columns, 100, run.summary());
     assert.equal(frame.observation.rows, 20, run.summary());
     assert.equal(frame.commit.columns, 100, run.summary());
     assert.equal(frame.commit.rows, 20, run.summary());
-    assert.equal(run.output().split("row 0 tick").length - 1, 1, "no stale first frame");
     await run.until(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
       "termios not restored",

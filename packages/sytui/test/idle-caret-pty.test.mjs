@@ -35,6 +35,11 @@ test(
     terminal.onData((chunk) => {
       output += chunk;
       lastWrite = Date.now();
+      // The first frame no longer waits for the startup probes, which follow it. A terminal ends a
+      // probe by answering the DA1 that trails its query; the idle window starts after that.
+      for (let query = 1; query < chunk.split("\u001b[c").length; query += 1) {
+        terminal.write("\u001b[?62;22c");
+      }
     });
     try {
       const deadline = Date.now() + STARTUP_MS;

@@ -94,16 +94,13 @@ test(
 );
 
 test(
-  "separately read startup replies prove graphics before the first frame",
+  "separately read startup replies prove graphics after a first cell frame, which repaints once",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { splitReplies: true });
+    const run = await runAgainstKitty({}, { splitReplies: true, waitForGraphics: true });
     assert.ok(frameUploads(run).length > 0, run.summary());
-    assert.equal(
-      run.output.split("kitty-qualification").length - 1,
-      1,
-      "one first frame, no cell repaint",
-    );
+    const frames = run.output.split("kitty-qualification").length - 1;
+    assert.ok(frames >= 1 && frames <= 2, `first frame, then at most one repaint: ${frames}`);
   },
 );
 

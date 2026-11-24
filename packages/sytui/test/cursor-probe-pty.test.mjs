@@ -13,6 +13,7 @@ const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
 const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
 const ESCAPE = "\u001b";
+const HELD_REPLY_MS = 700;
 const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
@@ -22,7 +23,7 @@ const testOptions = Object.freeze({
 });
 
 test(
-  "a terminal proven before its first frame paints fully once, then updates incrementally",
+  "a terminal proven after its first frame repaints fully once, then updates incrementally",
   testOptions,
   async () => {
     const run = await runChild({ answer: "tracked" });
@@ -38,10 +39,29 @@ test(
     assert.equal(firstFrame.split("stable-header").length - 1, 1, "one complete first frame");
     const transition = run.between("settled", "updated-a");
     assert.ok(transition.includes("aaaaaa"), run.summary());
-    assert.ok(!transition.includes("stable-header"), "proof preceded the first frame");
+    assert.equal(transition.split("stable-header").length - 1, 1, "one transition repaint");
     const incremental = run.between("updated-a", "updated-b");
     assert.ok(incremental.includes("bbbbbb"), run.summary());
     assert.ok(!incremental.includes("stable-header"), "later updates repaint only what changed");
+  },
+);
+
+test(
+  "the first frame paints before any startup probe reply and the late replies leave no stray output",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "held" });
+    assert.ok(run.probes.length >= 1, `the challenge is written: ${run.summary()}`);
+    assert.ok(run.headerAt !== null && run.firstReplyAt !== null, run.summary());
+    assert.ok(
+      run.headerAt < run.firstReplyAt,
+      `first frame ${run.headerAt} came after the first reply ${run.firstReplyAt}: ${run.summary()}`,
+    );
+    assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
+    // A reply the application did not consume would show up as printed text.
+    const afterReplies = run.output.slice(run.firstReplyOffset);
+    assert.ok(!/62;22c|\d+;\d+R/u.test(afterReplies), `a reply leaked: ${run.summary()}`);
+    assert.ok(run.between("updated-a", "updated-b").includes("bbbbbb"), run.summary());
   },
 );
 
@@ -52,7 +72,7 @@ test(
     const run = await runChild({ answer: "tracked-da1" });
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     assert.ok(run.headerAt !== null, "the first frame is painted");
-    // The startup hold is 1.5 s; DA1 after each unanswered query settles every probe at once.
+    // DA1 after each unanswered query settles every probe at once.
     const waited = run.headerAt - run.firstByteAt;
     assert.ok(waited < 500, `first frame ${waited} ms after the first byte: ${run.summary()}`);
   },
@@ -113,7 +133,8 @@ for (const { route, environment } of [
 /**
  * Run the child in a PTY whose peer tracks the cursor through DECSC, DECRC and
  * CUP and answers `CSI 6n` according to `answer`: `tracked` reports the
- * tracked position, `tracked-da1` also answers every DA1 (and nothing else), `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet.
+ * tracked position, `tracked-da1` also answers every DA1 (and nothing else), `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet, `held` answers every
+ * query, CPR and DA1, only after HELD_REPLY_MS.
  */
 async function runChild({ answer, authority = "configured", environment = {} }) {
   assert.ok(nodePty, "node-pty is required");
@@ -139,6 +160,8 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
     rejected: null,
     markers: [],
     firstByteAt: null,
+    firstReplyAt: null,
+    firstReplyOffset: null,
     headerAt: null,
     markerNames() {
       return this.markers.map((marker) => marker.name);
@@ -167,6 +190,15 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
   let scanned = 0;
   let markerScan = 0;
 
+  // `held`: every reply is written only after HELD_REPLY_MS, so the first frame cannot have
+  // waited for one.
+  const holdReply = (reply) => {
+    setTimeout(() => {
+      run.firstReplyAt ??= performance.now();
+      run.firstReplyOffset ??= run.output.length;
+      terminal.write(reply);
+    }, HELD_REPLY_MS);
+  };
   const consume = () => {
     const pattern = new RegExp(
       String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n|${ESCAPE}\[c`,
@@ -185,6 +217,7 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
         if (probe && probe.restored === null) probe.restored = { ...cursor };
       } else if (sequence === "\u001b[c") {
         if (answer === "tracked-da1") terminal.write(DEVICE_ATTRIBUTES_REPLY);
+        else if (answer === "held") holdReply(DEVICE_ATTRIBUTES_REPLY);
       } else if (sequence === "\u001b[6n") {
         run.probes.push({
           saved: run.pendingSave ?? { ...cursor },
@@ -193,6 +226,8 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
         });
         if (answer === "tracked" || answer === "tracked-da1") {
           terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
+        } else if (answer === "held") {
+          holdReply(`\u001b[${cursor.row};${cursor.column}R`);
         } else if (answer === "tracked-late") {
           const report = `\u001b[${cursor.row};${cursor.column}R`;
           setTimeout(() => terminal.write(report), 400);

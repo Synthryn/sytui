@@ -497,6 +497,25 @@ impl NativeTerminal {
         self.start_next_graphics_probe()
     }
 
+    /// Whether startup can still prove the pixel route.
+    #[cfg(test)]
+    pub(crate) fn graphics_probe_in_flight(&self) -> bool {
+        !self.renders_kitty_graphics()
+            && (self.cursor_probe_in_flight()
+                || self.geometry_probe.as_ref().is_some_and(|probe| {
+                    probe.has_pending_queries()
+                        || probe.is_active(GeometryProbeKind::CellDimensions)
+                        || probe.is_active(GeometryProbeKind::WindowPixels)
+                })
+                || self.kitty_probe.as_ref().is_some_and(|probe| {
+                    matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+                        // Only the first query: a late DA1 for it must not settle the RGBA one.
+                        && !(probe.encoding() == GraphicsEncoding::RawRgb
+                            && probe.saw_device_attributes())
+                })
+                || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
+    }
+
     pub(crate) fn update_trusted_graphics(&mut self) {
         self.trusted_graphics = self.resolve_trusted_graphics();
         if self.trusted_graphics.is_none() {

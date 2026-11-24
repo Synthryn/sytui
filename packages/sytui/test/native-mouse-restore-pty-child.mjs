@@ -110,11 +110,14 @@ try {
     outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
     await app.close().catch(() => undefined);
   } else if (mode.startsWith("hold-")) {
-    // The peer answers geometry but withholds Kitty proof until the hold expires.
+    // The peer answers geometry but withholds Kitty proof, so startup probes stay unsettled.
     if (mode === "hold-resize") {
       await app.start();
+      for (let wait = 0; session.lastAppliedCommit()?.columns !== 100 && wait < 250; wait += 1) {
+        await sleep(20);
+      }
       const commit = session.lastAppliedCommit();
-      record("first-frame", {
+      record("resized-frame", {
         observation: session.terminalObservation(),
         commit: { columns: commit?.columns, rows: commit?.rows },
       });

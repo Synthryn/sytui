@@ -39,6 +39,9 @@ const update = async (next) => {
 
 await app.start();
 await app.whenIdle();
+// The first frame paints before the graphics probes answer; wait for the repaint they cause.
+await sleep(1_000);
+await app.whenIdle();
 marker("unchanged");
 await app.invalidate();
 await app.invalidate();
