@@ -36,6 +36,7 @@ import { retainedNativeFrame } from "./host/native-frame.ts";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
+import { colorProofHolds, dropColorProof, recordColorProof } from "./native-color-proof.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -386,7 +387,12 @@ function createPublicNativeBridge<State>({
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
-    updatePublicNativeStyleEnvironment(session, assembled, nativeBridge);
+    updatePublicNativeStyleEnvironment(
+      session,
+      assembled,
+      nativeBridge,
+      nativeVectorGraphicsEvidence.syncRoute,
+    );
   nativeBridge = createNativeFacadeBridge(
     omitUndefinedFor({
       source,
@@ -497,15 +503,21 @@ function updatePublicNativeStyleEnvironment<State>(
   session: NativeSessionHandle,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   bridge: NativeFacadeBridge<State> | null,
+  syncRoute: () => boolean,
 ): void {
-  const observation =
-    bridge?.session === session
-      ? currentNativeObservation(session, assembled)
-      : CONSERVATIVE_NATIVE_OBSERVATION;
+  const live = bridge?.session === session;
+  const ssh = assembled.selection.route === "ssh";
+  // The witness the proof compares is the ledger's current one; bind it before reading.
+  syncRoute();
+  const raw = ssh && live ? nativeObservation(session) : null;
+  if (raw !== null && colorProofHolds(assembled.app, raw)) return;
+  const observation = live
+    ? currentNativeObservation(session, assembled)
+    : CONSERVATIVE_NATIVE_OBSERVATION;
   const snapshot = assembled.capabilities.snapshot;
   assembled.app.setNativeObservation(
     observation,
-    assembled.selection.route === "ssh"
+    ssh
       ? {
           session,
           route: snapshot.route,
@@ -514,6 +526,9 @@ function updatePublicNativeStyleEnvironment<State>(
         }
       : undefined,
   );
+  if (raw !== null && assembled.app.styleEnvironment.colorDepth !== "monochrome") {
+    recordColorProof(assembled.app, raw);
+  }
   bridge?.setStyleEnvironment(assembled.app.styleEnvironment);
   bridge?.setOutputProfile(nativeOutputProfile(observation, assembled.selection.profile));
 }
@@ -634,6 +649,32 @@ function startupBackend(
   return [observed?.renderBackend ?? null, observed?.graphicsReuploadGeneration ?? null];
 }
 
+async function refreshRemoteStyleEnvironment<State>(
+  session: NativeSessionHandle,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  bridge: NativeFacadeBridge<State>,
+  witness: NodeTerminalApp<State, PublicTypes.UIElement>["capabilities"]["snapshot"],
+  syncRoute: () => boolean,
+): Promise<undefined> {
+  const current = assembled.capabilities.snapshot;
+  if (
+    bridge.disposed ||
+    bridge.session !== session ||
+    assembled.app.snapshot.state !== "active" ||
+    current.route !== witness.route ||
+    current.routeGeneration !== witness.routeGeneration ||
+    current.epoch !== witness.epoch
+  )
+    return undefined;
+  const before = assembled.app.styleEnvironment;
+  updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
+  const after = assembled.app.styleEnvironment;
+  if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
+    await assembled.app.invalidate();
+  }
+  return undefined;
+}
+
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
@@ -701,7 +742,11 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     app: attachNativeFacade(options.interaction, bridge),
     requestSelectionPaint: (decision: SelectionInputDecision) =>
       bridge.requestSelectionPaint(decision),
-    forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
+    forceNativeFullFrameAfterNextRoot: (): void => {
+      // Job-control resume: the terminal may be another one, so the color proof is made again.
+      dropColorProof(options.assembled.app);
+      bridge.forceNativeFullFrameAfterNextRoot();
+    },
     refreshAfterNativeRead: (): void => {
       repaintForRenderBackend();
       const assembled = options.assembled;
@@ -718,25 +763,15 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       if (pendingRefreshes.has(key)) return undefined;
       const refresh = bridge
         .whenIdle()
-        .then(async () => {
-          const current = assembled.capabilities.snapshot;
-          if (
-            bridge.disposed ||
-            bridge.session !== session ||
-            assembled.app.snapshot.state !== "active" ||
-            current.route !== witness.route ||
-            current.routeGeneration !== witness.routeGeneration ||
-            current.epoch !== witness.epoch
-          )
-            return undefined;
-          const before = assembled.app.styleEnvironment;
-          updatePublicNativeStyleEnvironment(session, assembled, bridge);
-          const after = assembled.app.styleEnvironment;
-          if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
-            await assembled.app.invalidate();
-          }
-          return undefined;
-        })
+        .then(() =>
+          refreshRemoteStyleEnvironment(
+            session,
+            options.assembled,
+            bridge,
+            witness,
+            options.nativeVectorGraphicsEvidence.syncRoute,
+          ),
+        )
         .catch((cause: unknown) => {
           if (assembled.app.snapshot.state === "active")
             assembled.host.rejectNativeOutputAuthority(cause);
@@ -748,6 +783,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     },
     resize: (columns: number, rows: number): void => {
       if (options.assembled.selection.route === "ssh") {
+        dropColorProof(options.assembled.app);
         options.assembled.app.setNativeObservation(CONSERVATIVE_NATIVE_OBSERVATION);
         bridge.setStyleEnvironment(options.assembled.app.styleEnvironment);
       }
