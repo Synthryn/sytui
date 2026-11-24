@@ -5,6 +5,7 @@ import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
 import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp } from "./host-app.ts";
 import { runSourceApp } from "./host-run.ts";
+import { rememberDigestsIn } from "./host/native-digest-memo.ts";
 import type { NativeSettings, SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
@@ -106,16 +107,12 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
 }
 
 /** The log setting and the renderer choice of one app's configuration; the native session receives them as options. */
-function nativeSettings(
-  config: SytuiResolvedConfig,
-  trustCache: string | undefined,
-): NativeSettings {
+function nativeSettings(config: SytuiResolvedConfig): NativeSettings {
   const { level, file } = config.logging;
   const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
   return {
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
     ...(log === "" ? {} : { log }),
-    ...(trustCache === undefined ? {} : { trustCache }),
   };
 }
 
@@ -212,7 +209,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let stopCopyOnSelect: (() => void) | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
-    const settings = nativeSettings(config, options.nativeTrustCache);
+    rememberDigestsIn(options.nativeTrustCache);
+    const settings = nativeSettings(config);
     notifications = config.notifications;
     const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), services, config.locale);

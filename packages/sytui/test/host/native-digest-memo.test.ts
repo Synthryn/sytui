@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   digestIdentity,
+  rememberDigestsIn,
   verifiedDigest,
   withDigestMemo,
 } from "../../src/host/native-digest-memo.js";
@@ -32,7 +33,10 @@ describe("verified digest memo", () => {
     writeFileSync(artifact, "genuine");
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => {
+    rememberDigestsIn(undefined);
+    rmSync(root, { recursive: true, force: true });
+  });
 
   /** What the loader does for one file: identity, read, digest. `read` is the bytes it reads. */
   function verify(read: string): string {
@@ -78,5 +82,15 @@ describe("verified digest memo", () => {
   it("is filled by the real loader and holds the native binary", () => {
     loadNativeBinding({ trustCache: memoFile });
     expect(readFileSync(memoFile, "utf8")).toContain("sytui-napi.node");
+  });
+
+  it("serves a load that names no memo file once the process remembers one", () => {
+    rememberDigestsIn(memoFile);
+    withDigestMemo(undefined, () => verify("genuine"));
+    expect(readFileSync(memoFile, "utf8")).toContain("artifact.node");
+    rememberDigestsIn(undefined);
+    expect(withDigestMemo(undefined, () => verify("tampered"))).toBe(
+      sha256Hex(Buffer.from("tampered")),
+    );
   });
 });

@@ -23,6 +23,16 @@ interface Memo {
 
 const MEMO_VERSION = 1;
 let active: Memo | undefined;
+let processMemoFile: string | undefined;
+
+/**
+ * Names the memo file for every native load of this process that does not name its own (none
+ * when undefined). Several parts of the host load the binding on their own, and the first load of
+ * a start is not the one that carries the app's settings, so the file has to be known process-wide.
+ */
+export function rememberDigestsIn(file: string | undefined): void {
+  processMemoFile = file;
+}
 
 /** The memo file is trusted only when this user alone can write it and the directory holding it. */
 function trustedOwner(file: string): boolean {
@@ -77,10 +87,11 @@ function saveEntries(memo: Memo): void {
   }
 }
 
-/** Runs `run` with the memo at `file` (none when undefined) consulted by `verifiedDigest`. */
+/** Runs `run` with the memo at `file` (else the process memo, else none) consulted by `verifiedDigest`. */
 export function withDigestMemo<T>(file: string | undefined, run: () => T): T {
-  if (file === undefined || active !== undefined) return run();
-  const memo: Memo = { file, entries: loadEntries(file), dirty: false };
+  const target = file ?? processMemoFile;
+  if (target === undefined || active !== undefined) return run();
+  const memo: Memo = { file: target, entries: loadEntries(target), dirty: false };
   active = memo;
   try {
     return run();
