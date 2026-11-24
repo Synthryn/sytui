@@ -6,7 +6,7 @@ import {
 } from "../spec/index.ts";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { sha256Hex } from "./native-hash.ts";
+import { digestIdentity, verifiedDigest } from "./native-digest-memo.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 export type NativeArtifactErrorCode =
@@ -726,6 +726,7 @@ export function verifyArtifactIntegrity(
     );
   }
   let bytes: Uint8Array;
+  const identity = digestIdentity(path);
   try {
     bytes = readFileSync(fileDescriptor ?? path);
   } catch (cause: unknown) {
@@ -735,7 +736,7 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
-  const actual = sha256Hex(bytes);
+  const actual = verifiedDigest(path, identity, bytes, descriptor.sha256);
   if (actual !== descriptor.sha256) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",

@@ -31,6 +31,13 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly renderer?: string;
   /** `<level>[,file=<path>]`; overrides `SYTUI_LOG` for this session. */
   readonly log?: string;
+  /**
+   * File where verified digests of the native package files are remembered between starts. A file
+   * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified
+   * against its attested digest is not hashed again; any other file is. The file is used only when
+   * this user alone owns and can write it and its directory; it is created with mode 0600.
+   */
+  readonly trustCache?: string;
 }
 
 export interface NativeCommitAcknowledgement {

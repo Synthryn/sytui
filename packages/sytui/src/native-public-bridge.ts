@@ -24,7 +24,7 @@ import {
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { FrameSource } from "./host-source.ts";
+import type { FrameSource, NativeSettings } from "./host-source.ts";
 import type {
   SytuiAdvancedAppOptions,
   SytuiApp,
@@ -108,7 +108,7 @@ function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"])
  */
 export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
-  settings: { readonly renderer?: string; readonly log?: string } = {},
+  settings: NativeSettings = {},
 ): SytuiAdvancedAppOptions | undefined {
   if (
     advanced?.nativeSession !== undefined ||

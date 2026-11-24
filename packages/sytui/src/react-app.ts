@@ -5,7 +5,7 @@ import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
 import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp } from "./host-app.ts";
 import { runSourceApp } from "./host-run.ts";
-import type { SourceAppOptions } from "./host-source.ts";
+import type { NativeSettings, SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { resolveProfile } from "./profile/index.ts";
@@ -28,6 +28,11 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
   readonly onCommitted?: ReactRootCommittedObserver;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
   readonly tailwind?: TailwindCompilerOptions;
+  /**
+   * File where the verified digests of the native package files are remembered, so a repeat start
+   * does not hash the native binary again while it is unchanged. See `NativeLoaderOptions.trustCache`.
+   */
+  readonly nativeTrustCache?: string;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -101,15 +106,16 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
 }
 
 /** The log setting and the renderer choice of one app's configuration; the native session receives them as options. */
-function nativeSettings(config: SytuiResolvedConfig): {
-  readonly renderer?: string;
-  readonly log?: string;
-} {
+function nativeSettings(
+  config: SytuiResolvedConfig,
+  trustCache: string | undefined,
+): NativeSettings {
   const { level, file } = config.logging;
   const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
   return {
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
     ...(log === "" ? {} : { log }),
+    ...(trustCache === undefined ? {} : { trustCache }),
   };
 }
 
@@ -206,7 +212,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let stopCopyOnSelect: (() => void) | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
-    const settings = nativeSettings(config);
+    const settings = nativeSettings(config, options.nativeTrustCache);
     notifications = config.notifications;
     const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), services, config.locale);

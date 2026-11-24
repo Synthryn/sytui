@@ -402,6 +402,41 @@ only what they touch. The tree is not remounted, so focus, the caret, scroll off
 half-typed input survive. Changing the app-wide `tailwind.theme` passed to `run` needs a restart;
 put tokens that change at runtime in a `ThemeProvider`.
 
+### Starting without compiling Tailwind
+
+By default `run` loads and runs the official Tailwind compiler at every start (tens of
+milliseconds). An app whose class vocabulary is known at build time can ship the compiled
+stylesheet instead:
+
+```ts
+import { compileTailwindSnapshot, parseTailwindSnapshot, tailwindSnapshotKey } from "sytui";
+
+// Build time: the same `tailwind` options as `run`, plus every class string the app draws.
+const snapshot = await compileTailwindSnapshot({ theme }, classStrings);
+writeFileSync(`snapshots/${snapshot.key}.json`, JSON.stringify(snapshot));
+
+// Start time: load the file named after the current configuration, if there is one.
+const file = `snapshots/${tailwindSnapshotKey({ theme })}.json`;
+const snapshot = existsSync(file) ? parseTailwindSnapshot(readFileSync(file, "utf8")) : undefined;
+run(<App />, { tailwind: { theme, ...(snapshot && { snapshot }) } });
+```
+
+A snapshot is used only when its `key` equals the key of the `tailwind` options and the packaged
+Tailwind compiler; a snapshot for another theme or compiler is ignored and the sheet is compiled
+live, so a stale file costs time and never correctness. With a snapshot the main thread does not
+load Tailwind: the compiler boots on a worker thread in the background and only a class that is
+not in the snapshot waits for it (and compiles on it), then behaves exactly as without a snapshot.
+List every class string the first screens draw; tokens that produce no CSS belong in the list too,
+because a token the snapshot does not know is treated as new. Where worker threads are
+unavailable the snapshot is ignored.
+
+`nativeTrustCache` (a `run()` option) names a file where the loader remembers the digests of the
+native package files it verified. A file whose identity (device, inode, mode, size, mtime, ctime)
+is unchanged since it matched its attested digest is not hashed again at the next start, which
+saves the hash of the native binary; any file that changed in any way is hashed and verified as
+before. The memo is used only when this user alone owns and can write the file and its directory
+(it is created with mode `0600`), and a file that fails verification is never remembered.
+
 ### Container-relative styles
 
 `@container` marks an element as a size container and `@sm:`, `@md:`, `@lg:` ... `@max-sm:` style

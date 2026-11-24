@@ -49,6 +49,8 @@ import {
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
 import { sha256Hex } from "./native-hash.ts";
+import { withDigestMemo } from "./native-digest-memo.ts";
+import { requiredString, verifyAttestedFile } from "./native-attested-file.ts";
 import { packageRoot } from "./package-root.ts";
 import { isRecord } from "../runtime/guards.ts";
 export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
@@ -67,11 +69,6 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
 });
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
 
-function requiredString(value: JsonRecord, field: string): string | null {
-  const fieldValue = value[field];
-  return typeof fieldValue === "string" && fieldValue.length > 0 ? fieldValue : null;
-}
-
 function fileDigest(path: string): string {
   try {
     return sha256Hex(readFileSync(path));
@@ -82,11 +79,6 @@ function fileDigest(path: string): string {
       path,
     );
   }
-}
-
-interface VerifiedAttestedFile {
-  readonly contents: Uint8Array;
-  readonly digest: string;
 }
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
@@ -111,50 +103,6 @@ function assertAttestationRecord(attestation: JsonRecord, field: string, path: s
     );
   }
   return value;
-}
-
-function verifyAttestedFile(
-  record: JsonRecord,
-  expectedPath: string,
-  root: string,
-  label: string,
-  attestationPath: string,
-): VerifiedAttestedFile {
-  const recordPath = requiredString(record, "path");
-  const digest = record.sha256;
-  const bytes = record.bytes;
-  if (
-    recordPath !== expectedPath ||
-    !validDigest(digest) ||
-    typeof bytes !== "number" ||
-    !Number.isSafeInteger(bytes) ||
-    bytes < 1
-  ) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native artifact attestation ${label} record is malformed`,
-      attestationPath,
-    );
-  }
-  const absolutePath = resolve(root, recordPath);
-  let actualBytes: Uint8Array;
-  try {
-    actualBytes = readFileSync(absolutePath);
-  } catch (cause: unknown) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native artifact attestation ${label} is missing (${cause instanceof Error ? cause.message : "read failed"})`,
-      absolutePath,
-    );
-  }
-  if (actualBytes.byteLength !== bytes || sha256Hex(actualBytes) !== digest) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
-      `native artifact attestation ${label} does not match its file`,
-      absolutePath,
-    );
-  }
-  return { contents: actualBytes, digest };
 }
 
 interface AttestationHeader {
@@ -762,6 +710,10 @@ export function nativeArtifactUrl(
 }
 
 export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
+  return withDigestMemo(options.trustCache, () => loadVerifiedBinding(options));
+}
+
+function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   const selection = currentPlatformSelection(options);
   const requestedArtifact = options.artifactPath;
   const requestedArtifactPath = nativePath(requestedArtifact, PACKAGE_ROOT, nativeArtifactFailure);

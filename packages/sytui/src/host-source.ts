@@ -1,6 +1,7 @@
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
+import type { NativeLoaderOptions } from "./host/native-public-types.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
@@ -93,9 +94,12 @@ export interface FrameSource<State> {
   dispose(): void;
 }
 
+/** The per-app options of the native session. */
+export type NativeSettings = Pick<NativeLoaderOptions, "renderer" | "log" | "trustCache">;
+
 /** Host options plus the frame producer the internal source host drives. */
 export interface SourceAppOptions<State> extends SytuiAppOptions {
   readonly source: FrameSource<State>;
-  /** The renderer and log settings this app's native session is created with. */
-  readonly nativeSettings?: { readonly renderer?: string; readonly log?: string };
+  /** The renderer, log and trust-cache settings this app's native session is created with. */
+  readonly nativeSettings?: NativeSettings;
 }

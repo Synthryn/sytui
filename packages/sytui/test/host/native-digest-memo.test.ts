@@ -1,0 +1,82 @@
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  digestIdentity,
+  verifiedDigest,
+  withDigestMemo,
+} from "../../src/host/native-digest-memo.js";
+import { loadNativeBinding } from "../../src/host/native-loader.js";
+import { sha256Hex } from "../../src/host/native-hash.js";
+
+describe("verified digest memo", () => {
+  let root = "";
+  let artifact = "";
+  let memoFile = "";
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "sytui-digest-memo-"));
+    mkdirSync(join(root, "cache"), { mode: 0o700 });
+    artifact = join(root, "artifact.node");
+    memoFile = join(root, "cache", "digests.json");
+    writeFileSync(artifact, "genuine");
+  });
+
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  /** What the loader does for one file: identity, read, digest. `read` is the bytes it reads. */
+  function verify(read: string): string {
+    const identity = digestIdentity(artifact);
+    return verifiedDigest(artifact, identity, Buffer.from(read), sha256Hex(Buffer.from("genuine")));
+  }
+
+  it("hashes without a memo and remembers a verified file between runs", () => {
+    expect(verify("tampered")).toBe(sha256Hex(Buffer.from("tampered")));
+    withDigestMemo(memoFile, () => verify("genuine"));
+    expect(statSync(memoFile).mode & 0o777).toBe(0o600);
+    // Unchanged file: the remembered digest stands in for hashing (the bytes handed in are not read).
+    expect(withDigestMemo(memoFile, () => verify("not even hashed"))).toBe(
+      sha256Hex(Buffer.from("genuine")),
+    );
+  });
+
+  it("hashes a file that changed in place even when size and mtime are restored", () => {
+    withDigestMemo(memoFile, () => verify("genuine"));
+    const before = statSync(artifact);
+    writeFileSync(artifact, "swapped"); // same length as "genuine"
+    utimesSync(artifact, before.atime, before.mtime);
+    expect(withDigestMemo(memoFile, () => verify("swapped"))).toBe(
+      sha256Hex(Buffer.from("swapped")),
+    );
+  });
+
+  it("never remembers bytes that fail their attested digest", () => {
+    withDigestMemo(memoFile, () => verify("tampered"));
+    expect(withDigestMemo(memoFile, () => verify("tampered"))).toBe(
+      sha256Hex(Buffer.from("tampered")),
+    );
+  });
+
+  it("ignores a memo file other users could have written", () => {
+    withDigestMemo(memoFile, () => verify("genuine"));
+    chmodSync(memoFile, 0o666);
+    expect(withDigestMemo(memoFile, () => verify("tampered"))).toBe(
+      sha256Hex(Buffer.from("tampered")),
+    );
+  });
+
+  it("is filled by the real loader and holds the native binary", () => {
+    loadNativeBinding({ trustCache: memoFile });
+    expect(readFileSync(memoFile, "utf8")).toContain("sytui-napi.node");
+  });
+});

@@ -7,7 +7,6 @@ import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { compile } from "tailwindcss";
 import { parse, type AtRule, type Node, type Rule } from "postcss";
 import { atRuleConditions, mapSelector, UnsupportedError } from "./conditions.ts";
 import {
@@ -17,7 +16,9 @@ import {
   type Condition,
   type ProgramRecord,
 } from "./contract.ts";
+import { officialCompiler, workerOfficial, type Official } from "./official.ts";
 import { unescapeIdent, type Specificity } from "./selector.ts";
+import { isTailwindSnapshot, snapshotKey, type TailwindSnapshot } from "./snapshot.ts";
 
 type TailwindRecord = ProgramRecord;
 
@@ -30,6 +31,12 @@ export interface TailwindCompilerOptions {
   readonly maxCandidates?: number;
   /** Soft cap of cached exact class strings; retained strings are never evicted. */
   readonly maxStrings?: number;
+  /**
+   * A precompiled stylesheet from `compileTailwindSnapshot`. It is used only when its `key`
+   * matches this configuration; any other snapshot is ignored and the sheet is compiled live.
+   * With a snapshot the official compiler loads on a worker thread in the background.
+   */
+  readonly snapshot?: TailwindSnapshot;
 }
 
 interface UnsupportedCandidate {
@@ -271,16 +278,17 @@ function hash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 8);
 }
 
-interface Official {
-  build(candidates: string[]): string;
-}
-
 class Session implements TailwindCompiler {
   readonly stylesheet: string;
   private official: Official;
   private readonly source: string;
   private spare: Promise<void> | undefined;
   private spareReady: Official | undefined;
+  private readonly makeSpare: () => Promise<Official>;
+  /** Tokens a precompiled sheet already covers; the official compiler must be seeded with them. */
+  private readonly base: readonly string[];
+  private readonly baseTokens: ReadonlySet<string>;
+  private unseeded: boolean;
   private built = 0;
   private readonly maxCandidates: number;
   private readonly maxStrings: number;
@@ -296,16 +304,27 @@ class Session implements TailwindCompiler {
 
   constructor(
     official: Official,
+    makeSpare: () => Promise<Official>,
     source: string,
     stylesheet: string,
     maxCandidates: number,
     maxStrings: number,
+    snapshot?: TailwindSnapshot,
   ) {
     this.official = official;
+    this.makeSpare = makeSpare;
     this.source = source;
     this.stylesheet = stylesheet;
     this.maxCandidates = maxCandidates;
     this.maxStrings = maxStrings;
+    this.base = snapshot?.candidates ?? [];
+    this.baseTokens = new Set(this.base);
+    this.unseeded = snapshot !== undefined;
+    if (snapshot !== undefined) {
+      this.sheet = snapshot.css;
+      this.index = buildIndex(snapshot.css);
+      this.generation = 1;
+    }
   }
 
   get css(): string {
@@ -413,6 +432,11 @@ class Session implements TailwindCompiler {
     }
   }
 
+  /** Whether the sheet already answers for `name`: a cached entry or a precompiled token. */
+  private isKnown(name: string): boolean {
+    return this.candidates.has(name) || this.baseTokens.has(name);
+  }
+
   private touch(name: string, entry: Entry): void {
     this.candidates.delete(name);
     this.candidates.set(name, entry);
@@ -425,7 +449,7 @@ class Session implements TailwindCompiler {
    */
   private async prepareSpare(): Promise<void> {
     try {
-      this.spareReady = await compile(this.source);
+      this.spareReady = await this.makeSpare();
     } catch (error: unknown) {
       // The live compiler keeps serving; the next rebuild retries the spare.
       logSuppressedFailure("sytui.tailwind.spare-failed", error);
@@ -436,18 +460,24 @@ class Session implements TailwindCompiler {
   private rebuildSheet(fresh: string[]): void {
     this.builds++;
     let batch = fresh;
+    let reseed = this.unseeded;
     if (this.spareReady !== undefined) {
+      this.official.close?.();
       this.official = this.spareReady;
       this.spareReady = undefined;
       this.spare = undefined;
       this.built = 0;
-      batch = [...fresh];
+      reseed = true;
+    }
+    if (reseed) {
+      this.unseeded = false;
+      batch = [...fresh, ...this.base];
       for (const [name, entry] of this.candidates) {
         if (entry.status !== "unknown") batch.push(name);
       }
     }
     const next = this.official.build(batch);
-    this.built += batch.length;
+    this.built += batch.length - this.base.length;
     if (
       this.spare === undefined &&
       this.built > 2 * Math.max(this.maxCandidates, this.candidates.size)
@@ -511,7 +541,7 @@ class Session implements TailwindCompiler {
     const fresh = new Set<string>();
     for (const source of sources) {
       for (const token of source.split(/\s+/u)) {
-        if (token !== "" && !this.candidates.has(token)) fresh.add(token);
+        if (token !== "" && !this.isKnown(token)) fresh.add(token);
       }
     }
     if (fresh.size === 0) return;
@@ -524,7 +554,7 @@ class Session implements TailwindCompiler {
     if (hit !== undefined) return hit.result;
     this.evict();
     const tokens = [...new Set(source.split(/\s+/u).filter((t) => t !== ""))];
-    const fresh = tokens.filter((t) => !this.candidates.has(t));
+    const fresh = tokens.filter((t) => !this.isKnown(t));
     if (fresh.length > 0) this.rebuildSheet(fresh);
     const records: TailwindRecord[] = [];
     const unknown: string[] = [];
@@ -575,19 +605,12 @@ class Session implements TailwindCompiler {
   }
 }
 
-export async function createTailwindCompiler(
-  options: TailwindCompilerOptions = {},
-): Promise<TailwindCompiler> {
-  const maxCandidates = options.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
-  const maxStrings = options.maxStrings ?? DEFAULT_MAX_STRINGS;
-  if (
-    !Number.isInteger(maxCandidates) ||
-    maxCandidates < 1 ||
-    !Number.isInteger(maxStrings) ||
-    maxStrings < 1
-  ) {
-    throw new RangeError("Tailwind cache bounds must be positive integers");
-  }
+/** The complete CSS source and its provenance label for `options`; the snapshot key hashes it. */
+export function tailwindSource(options: TailwindCompilerOptions): {
+  readonly source: string;
+  readonly stylesheet: string;
+  readonly key: string;
+} {
   const themeCss = readFileSync(
     createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
     "utf8",
@@ -603,7 +626,59 @@ export async function createTailwindCompiler(
     UTILITIES,
   ].join(" + ");
   const source = [themeCss, SYTUI_UTILITIES, ...extras, UTILITIES].join("\n");
-  return new Session(await compile(source), source, stylesheet, maxCandidates, maxStrings);
+  return { source, stylesheet, key: snapshotKey(COMPILER, source) };
+}
+
+/** The worker-backed compiler for a matching snapshot, or undefined to compile live. */
+function snapshotSession(
+  options: TailwindCompilerOptions,
+  bounds: readonly [number, number],
+  { source, stylesheet, key }: ReturnType<typeof tailwindSource>,
+): Session | undefined {
+  const { snapshot } = options;
+  if (!isTailwindSnapshot(snapshot) || snapshot.key !== key) return undefined;
+  try {
+    return new Session(
+      workerOfficial(source),
+      () => Promise.resolve(workerOfficial(source)),
+      source,
+      stylesheet,
+      bounds[0],
+      bounds[1],
+      snapshot,
+    );
+  } catch (error: unknown) {
+    // Worker threads are unavailable: the live compiler below produces the same records.
+    logSuppressedFailure("sytui.tailwind.snapshot-unavailable", error);
+    return undefined;
+  }
+}
+
+export async function createTailwindCompiler(
+  options: TailwindCompilerOptions = {},
+): Promise<TailwindCompiler> {
+  const maxCandidates = options.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
+  const maxStrings = options.maxStrings ?? DEFAULT_MAX_STRINGS;
+  if (
+    !Number.isInteger(maxCandidates) ||
+    maxCandidates < 1 ||
+    !Number.isInteger(maxStrings) ||
+    maxStrings < 1
+  ) {
+    throw new RangeError("Tailwind cache bounds must be positive integers");
+  }
+  const built = tailwindSource(options);
+  const warm = snapshotSession(options, [maxCandidates, maxStrings], built);
+  if (warm !== undefined) return warm;
+  const { source, stylesheet } = built;
+  return new Session(
+    await officialCompiler(source),
+    () => officialCompiler(source),
+    source,
+    stylesheet,
+    maxCandidates,
+    maxStrings,
+  );
 }
 
 /** postcss types `Declaration.important` as boolean but leaves it undefined unless `!important`. */
