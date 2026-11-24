@@ -387,7 +387,7 @@ impl CrossPlaneClipChain {
         &self,
         layout: &LayoutResult,
     ) -> Result<Vec<Option<CrossPlaneLogicalVisibility>>, CrossPlaneClipError> {
-        let layout_geometry_hash = layout.geometry_hash();
+        let mut layout_geometry_hash = None;
         let mut visibilities = Vec::with_capacity(layout.placements.len());
         for (index, placement) in layout.placements.iter().enumerate() {
             if placement.source_order != index {
@@ -395,7 +395,14 @@ impl CrossPlaneClipChain {
                     "cross-plane layout placement source order is not its index",
                 ));
             }
-            let visibility = self.resolve_placement_with_hash(layout_geometry_hash, placement)?;
+            // A placement without a visible cell reports no visibility; most of a long scroller
+            // is clipped away, so resolving it would only be discarded.
+            if !placement.visible {
+                visibilities.push(None);
+                continue;
+            }
+            let hash = *layout_geometry_hash.get_or_insert_with(|| layout.geometry_hash());
+            let visibility = self.resolve_placement_with_hash(hash, placement)?;
             visibilities.push(visibility.is_visible().then_some(visibility));
         }
         Ok(visibilities)
