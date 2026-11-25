@@ -198,12 +198,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_sticky: sticky,
             skipping,
             inherited_clips: IdMap::default(),
-            // A solve that skips unchanged subtrees records only the nodes it places anew.
             containing_blocks: IdMap::with_capacity_and_hasher(
-                reuse
-                    .previous
-                    .filter(|_| !skipping)
-                    .map_or(0, |previous| previous.result.placements.len()),
+                reuse.previous.map_or(0, |previous| previous.result.placements.len()),
                 std::hash::BuildHasherDefault::default(),
             ),
             seen,

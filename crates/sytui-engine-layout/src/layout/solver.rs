@@ -717,7 +717,7 @@ impl LayoutTree {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
             _ => Point::ZERO,
         };
-        self.solved_from(node, parent)
+        self.solved_from(node, parent, true)
     }
 
     /// Where a mirrored node's border box sits from the origin of the last solve: the parent
@@ -734,21 +734,27 @@ impl LayoutTree {
         origin: Point<f32>,
     ) -> Result<SolvedBox, LayoutError> {
         let node = self.entry(id)?.node;
-        self.solved_from(node, if node == self.solved_root { Point::ZERO } else { origin })
+        self.solved_from(node, if node == self.solved_root { Point::ZERO } else { origin }, false)
     }
 
     fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
         self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
     }
 
-    fn solved_from(&self, node: NodeId, parent: Point<f32>) -> Result<SolvedBox, LayoutError> {
+    /// `maybe_absolute` is false for a node known not to be absolutely positioned.
+    fn solved_from(
+        &self,
+        node: NodeId,
+        parent: Point<f32>,
+        maybe_absolute: bool,
+    ) -> Result<SolvedBox, LayoutError> {
         let layout: &Layout = self.tree.unrounded_layout(node);
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
         let mut location =
             Point { x: nearest(x) - nearest(parent.x), y: nearest(y) - nearest(parent.y) };
         // The runtime places an absolute node against its containing block's border box, which
         // is the parent's only when the parent is positioned.
-        if Self::runtime(self.tree.style(node))?.position == Position::Absolute {
+        if maybe_absolute && Self::runtime(self.tree.style(node))?.position == Position::Absolute {
             let mut ancestor = self.tree.parent(node);
             while let Some(current) = ancestor {
                 if Self::runtime(self.tree.style(current))?.position != Position::Static {
