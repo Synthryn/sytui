@@ -144,6 +144,23 @@ void describe("modal overlays", { concurrency: 3 }, () => {
     );
 
     void test(
+      `a ${page} holds its flat scrim as one band of pixels on the Kitty route`,
+      { skip },
+      async () => {
+        const open = placements(await openShowcase(page, OPEN));
+        const strips = open.filter((placement) => placement.c === VIEWPORT.columns);
+        assert.ok(strips.length > 2, `the scrim is drawn in bands: ${String(strips.length)}`);
+        // A flat fill repeats one image down the screen. Held per band it would take a screen of
+        // the terminal's image budget, and the page text it covers would fall back to cells.
+        const images = new Set(strips.map((placement) => placement.id));
+        assert.ok(
+          images.size <= 2,
+          `the scrim bands share a full band and a remainder, not ${String(images.size)} images`,
+        );
+      },
+    );
+
+    void test(
       `a ${page} dims the page text through its colour on the Kitty route`,
       { skip },
       async () => {
