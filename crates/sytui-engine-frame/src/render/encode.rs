@@ -507,8 +507,8 @@ fn close_link(output: &mut String, open: &mut u32) {
 /// holds as empty (which a later diff never clears) and the wide letter leaves its second cell as
 /// it was.
 // shortcut: a cluster that holds more letters than cells keeps its first `width`; non-ASCII
-// clusters are written whole. Lay the visible fallback out one letter per cell when a route
-// needs the whole text on cells.
+// clusters are written whole. Text drawn as cells is laid out one letter per cell upstream, so
+// only a proportional layout reaches the truncation.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     if style.conceal {
         output.extend(std::iter::repeat_n(' ', patch.width));

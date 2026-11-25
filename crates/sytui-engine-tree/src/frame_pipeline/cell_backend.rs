@@ -643,7 +643,13 @@ impl Lowering<'_> {
 
         let Some(frame) = self.sidecar.text(order) else { return };
         let frame = frame.clone();
-        self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame);
+        let mut bounds = anchor.bounds;
+        if self.sidecar.is_overflowing(order) {
+            // A fallback line is one grapheme per cell, wider than the shaped box it replaces;
+            // the scope's clip still bounds it.
+            bounds.width = bounds.width.max(u32::try_from(frame.columns()).unwrap_or(u32::MAX));
+        }
+        self.push_text(order, anchor.stacking.z_index, scope, bounds, frame);
     }
 
     fn push_text(

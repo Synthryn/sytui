@@ -161,11 +161,23 @@ impl LineMeasure for ShapedMeasure {
 pub(crate) struct ProportionalText {
     pub(super) fonts: Rc<RefCell<TextFonts>>,
     cell: PixelDimensions,
+    one_per_cell: bool,
 }
 
 impl ProportionalText {
     pub(crate) fn new(fonts: Rc<RefCell<TextFonts>>, cell: PixelDimensions) -> Self {
-        Self { fonts, cell }
+        Self { fonts, cell, one_per_cell: false }
+    }
+
+    /// The same fonts, with lines still broken by shaped width but each laid out one grapheme per
+    /// cell, as a terminal draws them: every letter shows, the line overflows its shaped width.
+    pub(crate) fn one_per_cell(&self) -> Self {
+        Self { one_per_cell: true, ..self.clone() }
+    }
+
+    /// Whether lines are laid out one grapheme per cell instead of seated on shaped glyphs.
+    pub(crate) const fn is_one_per_cell(&self) -> bool {
+        self.one_per_cell
     }
 
     /// The measure layout and paint wrap, clip and size `style`'s text by.

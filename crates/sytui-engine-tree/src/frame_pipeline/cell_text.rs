@@ -41,6 +41,7 @@ const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 pub(crate) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
     overlays: BTreeSet<u64>,
+    overflowing: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
     pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>)>,
 }
@@ -49,6 +50,34 @@ impl CellSidecar {
     /// The laid-out text of the placement with this paint source order.
     pub(crate) fn text(&self, order: u64) -> Option<&TextFrame> {
         self.text.get(&order)
+    }
+
+    /// Replace the text of the placements `wanted` names with one grapheme per cell. Proportional
+    /// frames seat several letters in one cell, which cells cannot show; text the terminal does
+    /// not draw as pixels this frame must be whole in cells instead. Lines keep their shaped
+    /// breaks, so rows still fit the box; a line may run past the box's right edge.
+    pub(super) fn lay_out_one_per_cell(
+        &mut self,
+        state: &EngineState,
+        options: &FramePipelineOptions,
+        layout: &LayoutResult,
+        (proportional, wanted): (&ProportionalText, impl Fn(u64) -> bool),
+    ) -> Result<(), FramePipelineError> {
+        let scratch = RefCell::new(TextFrameCache::default());
+        let cells = proportional.one_per_cell();
+        let fallback = build_cell_sidecar(state, options, layout, (Some(&cells), &scratch))?;
+        for (order, frame) in fallback.text {
+            if wanted(order) {
+                self.text.insert(order, frame);
+                self.overflowing.insert(order);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the placement's text is laid out one grapheme per cell, and may run past its box.
+    pub(super) fn is_overflowing(&self, order: u64) -> bool {
+        self.overflowing.contains(&order)
     }
 
     /// Whether the placement paints in the popover layer above content.
@@ -280,6 +309,9 @@ impl ProportionalShape<'_> {
                 None => buffer.layout_with_alignment(wide, options, TextAlign::Start)?,
             }
         };
+        if self.proportional.is_one_per_cell() {
+            return Ok(unit);
+        }
         let rows_per_line = usize::try_from(display_size(&node.styles)).unwrap_or(1);
         let lead = lead.map(|lead| f32::saturating_from(lead) / 64.0);
         Ok(unit.proportional(width, rows_per_line, alignment, lead, &mut |row, offsets| {

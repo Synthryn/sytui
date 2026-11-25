@@ -71,6 +71,20 @@ pub(crate) fn build_composite(
         Some(sidecar) => sidecar,
         None => cell_text::build_cell_sidecar(state, options, &layout, text)?,
     };
+    if let CellLayer::UnderGraphics { graphics, deferred, .. } = layer
+        && !deferred.is_empty()
+        && let Some(proportional) = text.0
+    {
+        sidecar.lay_out_one_per_cell(
+            state,
+            options,
+            &layout,
+            (proportional, |order| {
+                graphics.has_text_raster_coverage(order)
+                    && graphics.text_raster_coverage_deferred(order, deferred)
+            }),
+        )?;
+    }
     let empty_interiors = std::collections::BTreeMap::new();
     let interiors = match layer {
         CellLayer::Complete => &empty_interiors,
