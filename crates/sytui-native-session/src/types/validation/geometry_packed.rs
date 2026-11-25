@@ -17,7 +17,7 @@ const HIT_REGION_WORDS: usize = 42;
 impl NativeInteractionGeometry {
     /// Every entry of this snapshot as packed records that replace the host's geometry.
     pub(crate) fn packed_snapshot(&self) -> BindingResult<NativeGeometryPacked> {
-        pack(false, &self.placements, &self.hit_regions, (&[], &[]), &[])
+        pack(false, &self.placements.to_vec(), &self.hit_regions.to_vec(), (&[], &[]), &[])
     }
 
     /// The packed entries that differ from `baseline`, the geometry the host last
@@ -39,6 +39,7 @@ impl NativeInteractionGeometry {
             (region.target.native_node.get(), region.owner.native_node.get())
         };
         let mut shifts = Vec::new();
+        let (current_placements, current_regions);
         let (placements, removed_placements) = if let Some(delta) = positional_delta(
             &baseline.placements,
             &self.placements,
@@ -47,12 +48,15 @@ impl NativeInteractionGeometry {
         ) {
             shifts = delta.runs;
             (delta.changed, Vec::new())
-        } else if let Some(delta) = keyed_delta(
-            &baseline.placements,
-            &self.placements,
-            |placement| Some(placement_key(placement)),
-            true,
-        ) {
+        } else if let Some(delta) = {
+            current_placements = self.placements.to_vec();
+            keyed_delta(
+                &baseline.placements.to_vec(),
+                &current_placements,
+                |placement| Some(placement_key(placement)),
+                true,
+            )
+        } {
             delta
         } else {
             return Ok(None);
@@ -64,12 +68,15 @@ impl NativeInteractionGeometry {
             (|old, new| old == new || is_unseen_move(old, new), |_, _| None),
         ) {
             (delta.changed, Vec::new())
-        } else if let Some(delta) = keyed_delta(
-            &baseline.hit_regions,
-            &self.hit_regions,
-            |region| Some(region_key(region)),
-            true,
-        ) {
+        } else if let Some(delta) = {
+            current_regions = self.hit_regions.to_vec();
+            keyed_delta(
+                &baseline.hit_regions.to_vec(),
+                &current_regions,
+                |region| Some(region_key(region)),
+                true,
+            )
+        } {
             delta
         } else {
             return Ok(None);
@@ -419,8 +426,8 @@ mod tests {
                 rows: 24,
             },
             active_conditions: Vec::new(),
-            placements,
-            hit_regions,
+            placements: placements.into(),
+            hit_regions: hit_regions.into(),
             packed: None,
         }
     }

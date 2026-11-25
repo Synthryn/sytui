@@ -1,6 +1,8 @@
 //! Whole-entry translations between two geometries, which the host follows without receiving the entries.
 
-use super::super::{NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect};
+use super::super::{
+    ChunkedList, NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect,
+};
 
 /// The cell offset a translated entry moved by, as columns then rows.
 pub(crate) type Shift = (i32, i32);
@@ -110,9 +112,10 @@ pub(super) struct PositionalDelta<'a, T> {
 /// `current` against `baseline` position by position: the entries `same` rejects are changed,
 /// and those among them that merely moved by one offset are grouped into runs. `None` when the
 /// lists differ in length or in the key at some position, which only a keyed delta can describe.
-pub(super) fn positional_delta<'a, T, K: PartialEq>(
-    baseline: &[T],
-    current: &'a [T],
+/// A chunk both lists share holds the same entries on both sides and is skipped whole.
+pub(super) fn positional_delta<'a, T: Clone, K: PartialEq>(
+    baseline: &ChunkedList<T>,
+    current: &'a ChunkedList<T>,
     key: impl Fn(&T) -> K,
     (same, shift_of): (impl Fn(&T, &T) -> bool, impl Fn(&T, &T) -> Option<Shift>),
 ) -> Option<PositionalDelta<'a, T>> {
@@ -121,21 +124,30 @@ pub(super) fn positional_delta<'a, T, K: PartialEq>(
     }
     let mut delta = PositionalDelta { changed: Vec::new(), runs: Vec::new() };
     let mut open: Option<ShiftRun> = None;
-    for (position, (old, new)) in baseline.iter().zip(current).enumerate() {
-        if key(old) != key(new) {
-            return None;
+    let mut position = 0;
+    for (old_chunk, new_chunk) in baseline.chunks().zip(current.chunks()) {
+        if std::ptr::eq(old_chunk, new_chunk) {
+            close_run(&mut delta, open.take(), current);
+            position += new_chunk.len();
+            continue;
         }
-        let unchanged = same(old, new);
-        let by = if unchanged { None } else { shift_of(old, new) };
-        match (&mut open, by) {
-            (Some(run), Some(by)) if run.by == by => run.count += 1,
-            _ => {
-                close_run(&mut delta, open.take(), current);
-                open = by.map(|by| ShiftRun { start: position, count: 1, by });
+        for (old, new) in old_chunk.iter().zip(new_chunk) {
+            if key(old) != key(new) {
+                return None;
             }
-        }
-        if by.is_none() && !unchanged {
-            delta.changed.push(new);
+            let unchanged = same(old, new);
+            let by = if unchanged { None } else { shift_of(old, new) };
+            match (&mut open, by) {
+                (Some(run), Some(by)) if run.by == by => run.count += 1,
+                _ => {
+                    close_run(&mut delta, open.take(), current);
+                    open = by.map(|by| ShiftRun { start: position, count: 1, by });
+                }
+            }
+            if by.is_none() && !unchanged {
+                delta.changed.push(new);
+            }
+            position += 1;
         }
     }
     close_run(&mut delta, open, current);
@@ -143,12 +155,16 @@ pub(super) fn positional_delta<'a, T, K: PartialEq>(
 }
 
 /// Records `run` as one, or sends its entries whole when it is too short to pay for a record.
-fn close_run<'a, T>(delta: &mut PositionalDelta<'a, T>, run: Option<ShiftRun>, current: &'a [T]) {
+fn close_run<'a, T: Clone>(
+    delta: &mut PositionalDelta<'a, T>,
+    run: Option<ShiftRun>,
+    current: &'a ChunkedList<T>,
+) {
     let Some(run) = run else { return };
     if run.count >= MIN_RUN {
         delta.runs.push(run);
     } else {
-        delta.changed.extend(&current[run.start..run.start + run.count]);
+        delta.changed.extend((run.start..run.start + run.count).filter_map(|at| current.get(at)));
     }
 }
 
@@ -156,26 +172,28 @@ fn close_run<'a, T>(delta: &mut PositionalDelta<'a, T>, run: Option<ShiftRun>, c
 mod tests {
     use super::*;
 
+    fn by_row(old: &(usize, i32), new: &(usize, i32)) -> Option<Shift> {
+        (old.0 == new.0).then(|| (0, new.1 - old.1)).filter(|by| *by != (0, 0))
+    }
+
     fn delta<'a>(
-        baseline: &[(u8, i32)],
-        current: &'a [(u8, i32)],
-    ) -> Option<PositionalDelta<'a, (u8, i32)>> {
-        let by_row = |old: &(u8, i32), new: &(u8, i32)| {
-            (old.0 == new.0).then(|| (0, new.1 - old.1)).filter(|by| *by != (0, 0))
-        };
+        baseline: &ChunkedList<(usize, i32)>,
+        current: &'a ChunkedList<(usize, i32)>,
+    ) -> Option<PositionalDelta<'a, (usize, i32)>> {
         positional_delta(baseline, current, |entry| entry.0, (|old, new| old == new, by_row))
     }
 
-    fn column(rows: impl Iterator<Item = i32>) -> Vec<(u8, i32)> {
-        rows.enumerate().map(|(at, row)| (u8::try_from(at).expect("small"), row)).collect()
+    fn column(rows: impl Iterator<Item = i32>) -> ChunkedList<(usize, i32)> {
+        rows.enumerate().collect()
     }
 
     #[test]
     fn a_long_uniform_run_is_one_record_and_the_rest_is_sent_whole() {
         let baseline = column(0..40);
-        let mut current = column((0..40).map(|row| row - 1));
-        current[10] = (10, 99);
-        current[11] = (11, 11);
+        let mut rows = column((0..40).map(|row| row - 1)).to_vec();
+        rows[10] = (10, 99);
+        rows[11] = (11, 11);
+        let current = ChunkedList::from(rows);
         let found = delta(&baseline, &current).expect("same keys");
         assert_eq!(found.runs, [ShiftRun { start: 12, count: 28, by: (0, -1) }]);
         // Entry 10 changed otherwise, entry 11 did not change, and the first ten are too few.
@@ -186,9 +204,7 @@ mod tests {
     #[test]
     fn runs_break_at_a_different_offset_and_short_runs_are_sent_whole() {
         let baseline = column(0..40);
-        let current = column((0..40).map(|row| if row < 20 { row + 1 } else { row + 2 }))
-            .into_iter()
-            .collect::<Vec<_>>();
+        let current = column((0..40).map(|row| if row < 20 { row + 1 } else { row + 2 }));
         let found = delta(&baseline, &current).expect("same keys");
         assert_eq!(
             found.runs,
@@ -197,7 +213,7 @@ mod tests {
                 ShiftRun { start: 20, count: 20, by: (0, 2) },
             ]
         );
-        assert_eq!(found.changed, [] as [&(u8, i32); 0]);
+        assert_eq!(found.changed, [] as [&(usize, i32); 0]);
         let short = column((0..40).map(|row| if row < 8 { row + 1 } else { row }));
         let found = delta(&baseline, &short).expect("same keys");
         assert_eq!(found.runs, [] as [ShiftRun; 0]);
@@ -207,9 +223,19 @@ mod tests {
     #[test]
     fn a_different_length_or_key_order_is_not_positional() {
         let baseline = column(0..20);
-        assert!(delta(&baseline, &baseline[1..]).is_none());
-        let mut swapped = baseline.clone();
-        swapped.swap(3, 4);
-        assert!(delta(&baseline, &swapped).is_none());
+        assert!(delta(&baseline, &column(0..19)).is_none());
+        let mut rows = baseline.to_vec();
+        rows.swap(3, 4);
+        assert!(delta(&baseline, &ChunkedList::from(rows)).is_none());
+    }
+
+    #[test]
+    fn chunks_the_lists_share_are_skipped_and_edits_elsewhere_are_found() {
+        let baseline = column(0..1000);
+        let mut current = baseline.clone();
+        *current.get_mut(700).expect("entry") = (700, 5);
+        let found = delta(&baseline, &current).expect("same keys");
+        assert_eq!(found.changed, [&(700, 5)]);
+        assert_eq!(found.runs, [] as [ShiftRun; 0]);
     }
 }

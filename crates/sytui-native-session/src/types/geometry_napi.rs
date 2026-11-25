@@ -5,7 +5,7 @@ use napi::bindgen_prelude::{
 };
 use napi::{Env, sys};
 
-use super::{NativeGeometryPacked, geometry_model::NativeId};
+use super::{ChunkedList, NativeGeometryPacked, geometry_model::NativeId};
 
 #[expect(unsafe_code, reason = "`ToNapiValue` is an unsafe Node-API trait.")]
 impl ToNapiValue for NativeGeometryPacked {
@@ -63,5 +63,33 @@ impl FromNapiValue for NativeId {
                 format!("geometry identity is not an unsigned 64-bit integer: {cause}"),
             )
         })
+    }
+}
+
+impl<T: TypeName> TypeName for ChunkedList<T> {
+    fn type_name() -> &'static str {
+        Vec::<T>::type_name()
+    }
+
+    fn value_type() -> napi::ValueType {
+        Vec::<T>::value_type()
+    }
+}
+
+impl<T: FromNapiValue + TypeName> ValidateNapiValue for ChunkedList<T> {}
+
+#[expect(unsafe_code, reason = "`ToNapiValue` is an unsafe Node-API trait.")]
+impl<T: ToNapiValue + Clone> ToNapiValue for ChunkedList<T> {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> napi::Result<sys::napi_value> {
+        // SAFETY: the arguments are the live environment and value this trait method received.
+        unsafe { Vec::<T>::to_napi_value(env, val.to_vec()) }
+    }
+}
+
+#[expect(unsafe_code, reason = "`FromNapiValue` is an unsafe Node-API trait.")]
+impl<T: FromNapiValue + Clone> FromNapiValue for ChunkedList<T> {
+    unsafe fn from_napi_value(env: sys::napi_env, napi_val: sys::napi_value) -> napi::Result<Self> {
+        // SAFETY: the arguments are the live environment and value this trait method received.
+        unsafe { Vec::<T>::from_napi_value(env, napi_val) }.map(Self::from)
     }
 }

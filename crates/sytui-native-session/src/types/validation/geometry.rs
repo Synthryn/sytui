@@ -13,9 +13,10 @@ use crate::error::{BindingError, BindingResult};
 
 use super::super::id_map::{IdMap, IdSet};
 use super::super::{
-    NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect, NativeGeometryScroll,
-    NativeGeometrySize, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
-    NativeGeometryWitness, NativeId, NativeInteractionGeometry, NativePointerEvents, TargetBinding,
+    ChunkedList, NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect,
+    NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
+    NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
+    NativePointerEvents, TargetBinding,
 };
 
 impl NativeInteractionGeometry {
@@ -57,8 +58,8 @@ impl NativeInteractionGeometry {
                 rows: layout.viewport.rows,
             },
             active_conditions: layout.active_conditions.clone(),
-            placements,
-            hit_regions: Vec::new(),
+            placements: placements.into(),
+            hit_regions: ChunkedList::default(),
             packed: None,
         })
     }
@@ -73,17 +74,17 @@ impl NativeInteractionGeometry {
         if bindings.is_empty() {
             return Ok(self.clone());
         }
-        let index_by_native = placement_index_by_native(&self.placements);
-        let by_native = live_target_bindings(bindings, &self.placements, &index_by_native)?;
-        let placements = bound_placements(&self.placements, &by_native)?;
-        let hit_regions =
-            bound_hit_regions(&self.placements, paint_levels, &by_native, &index_by_native);
+        let source = self.placements.to_vec();
+        let index_by_native = placement_index_by_native(&source);
+        let by_native = live_target_bindings(bindings, &source, &index_by_native)?;
+        let placements = bound_placements(&source, &by_native)?;
+        let hit_regions = bound_hit_regions(&source, paint_levels, &by_native, &index_by_native);
         Ok(Self {
             geometry_hash: self.geometry_hash.clone(),
             witness: self.witness.clone(),
             active_conditions: self.active_conditions.clone(),
-            placements,
-            hit_regions,
+            placements: placements.into(),
+            hit_regions: hit_regions.into(),
             packed: None,
         })
     }
@@ -95,8 +96,8 @@ impl NativeInteractionGeometry {
             geometry_hash: self.geometry_hash.clone(),
             witness,
             active_conditions: self.active_conditions.clone(),
-            placements: Vec::new(),
-            hit_regions: Vec::new(),
+            placements: ChunkedList::default(),
+            hit_regions: ChunkedList::default(),
             packed: None,
         }
     }

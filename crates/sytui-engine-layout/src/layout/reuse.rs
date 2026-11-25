@@ -165,6 +165,12 @@ impl SolveContext<'_, '_> {
             {
                 return Ok(false);
             }
+        } else if previous_placements
+            .first()
+            .is_some_and(|first| first.source_order == self.placements.len())
+        {
+            // The run keeps its position in the result, so every source order is already right.
+            self.placements.extend_from_slice(previous_placements);
         } else {
             for old in previous_placements {
                 let mut copied = *old;

@@ -102,38 +102,49 @@ impl NativeInteractionGeometry {
         let mut pending = moved.iter().copied().peekable();
         let mut anchors = changed_anchors.into_iter().peekable();
         let mut next_region = 0;
-        for (index, placement) in placements.iter_mut().enumerate() {
+        // Only entries that change are written, so a chunk no change reaches stays shared with
+        // the previous geometry.
+        for (index, held) in self.placements.iter().enumerate() {
             let this_moved = pending.next_if_eq(&index).is_some();
             if this_moved {
                 let new = &reported[index];
+                let anchor = anchors.next_if(|(at, _)| *at == index).map(|(_, anchor)| anchor);
+                let placement = placements.get_mut(index)?;
                 placement.rect = native_geometry_rect(new.rect);
                 placement.content_rect = native_geometry_rect(new.content_rect);
                 placement.clipped_rect = new.clipped_rect.map(native_geometry_rect);
                 placement.scroll_extent = native_scroll_extent(new);
                 placement.scroll_offset = native_scroll_offset(new);
                 placement.visible = new.visible;
-                if let Some((_, anchor)) = anchors.next_if(|(at, _)| *at == index) {
-                    placement.visible_child_anchor = Some(anchor);
+                if anchor.is_some() {
+                    placement.visible_child_anchor = anchor;
                 }
             }
-            let Some(region) = hit_regions
-                .get_mut(next_region)
-                .filter(|region| region.target.native_node == placement.native_node)
+            let Some(region) = self
+                .hit_regions
+                .get(next_region)
+                .filter(|region| region.target.native_node == held.native_node)
             else {
                 continue;
             };
-            let owner = placement.native_owner.unwrap_or(placement.native_node).get();
+            let owner = held.native_owner.unwrap_or(held.native_node).get();
             let span = owners
                 .binary_search_by_key(&owner, |(node, _)| *node)
                 .map_or(region.owner_span, |found| owners[found].1);
-            let before = (region.rect, region.clip_rect, region.visible, region.owner_span);
-            if this_moved {
-                region.rect = placement.rect;
-                region.clip_rect = placement.clipped_rect;
-                region.visible = placement.visible;
-            }
-            region.owner_span = span;
-            if before != (region.rect, region.clip_rect, region.visible, region.owner_span) {
+            let placement = if this_moved { placements.get(index)? } else { held };
+            let (rect, clip_rect, visible) = if this_moved {
+                (placement.rect, placement.clipped_rect, placement.visible)
+            } else {
+                (region.rect, region.clip_rect, region.visible)
+            };
+            if (rect, clip_rect, visible, span)
+                != (region.rect, region.clip_rect, region.visible, region.owner_span)
+            {
+                let region = hit_regions.get_mut(next_region)?;
+                region.rect = rect;
+                region.clip_rect = clip_rect;
+                region.visible = visible;
+                region.owner_span = span;
                 moved_regions.push(next_region);
             }
             next_region += 1;

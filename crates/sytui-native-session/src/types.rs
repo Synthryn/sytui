@@ -1,5 +1,6 @@
 //! Shared native boundary records and frame projections.
 
+mod chunked_list;
 mod frame_inspection;
 #[cfg(feature = "napi")]
 mod frame_napi;
@@ -14,6 +15,7 @@ mod options;
 mod receipts;
 mod validation;
 
+pub use chunked_list::ChunkedList;
 pub use frame_inspection::{
     NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,
     NativeFrameInspectionRead, NativeFrameInspectionWitness, NativeFrameLayoutObservation,

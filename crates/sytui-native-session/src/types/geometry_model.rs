@@ -3,6 +3,8 @@
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
+use super::ChunkedList;
+
 /// A bounded integer rectangle emitted by the native layout solver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -322,9 +324,9 @@ pub struct NativeInteractionGeometry {
     /// Conditions active when the geometry was solved.
     pub active_conditions: Vec<String>,
     /// Placements of retained nodes.
-    pub placements: Vec<NativeGeometryPlacement>,
+    pub placements: ChunkedList<NativeGeometryPlacement>,
     /// Hit regions for pointer routing.
-    pub hit_regions: Vec<NativeGeometryHitRegion>,
+    pub hit_regions: ChunkedList<NativeGeometryHitRegion>,
     /// Set by the host event drain only: the entries as packed records, with
     /// `placements` and `hit_regions` left empty.
     pub packed: Option<NativeGeometryPacked>,
