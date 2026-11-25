@@ -66,7 +66,13 @@ export interface VerticalCursor {
 /** Matches the tab stop used by the default native Unicode profile. */
 const TEXT_INPUT_TAB_SIZE = 4;
 
-const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+let cachedWordSegmenter: Intl.Segmenter | undefined;
+
+// Constructing an Intl.Segmenter loads ICU data (milliseconds); defer it to the first word motion.
+function wordSegmenter(): Intl.Segmenter {
+  cachedWordSegmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
+  return cachedWordSegmenter;
+}
 const punctuation = /[(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/u;
 const punctuationGlobal = /[(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/gu;
 const wordBoundaryRisk = /[\s_(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/u;
@@ -102,7 +108,7 @@ function lineBreakLength(value: string, index: number): number {
 /** Segment a value once so repeated word motions do not re-scan its prefix. */
 function wordSegments(value: string): readonly TextWordSegment[] {
   return Object.freeze(
-    [...wordSegmenter.segment(value)].map((segment) =>
+    [...wordSegmenter().segment(value)].map((segment) =>
       Object.freeze({
         index: segment.index,
         segment: segment.segment,
@@ -559,7 +565,7 @@ function wordBoundaryRiskAt(
 }
 
 function findWordBackwardUncached(text: string, cursor: number): number {
-  const segments = [...wordSegmenter.segment(text.slice(0, cursor))];
+  const segments = [...wordSegmenter().segment(text.slice(0, cursor))];
   let nextCursor = cursor;
   while (segments.length > 0) {
     const segment = segments[segments.length - 1];
@@ -590,7 +596,7 @@ function findWordBackwardUncached(text: string, cursor: number): number {
 }
 
 function findWordForwardUncached(text: string, cursor: number): number {
-  const segments = wordSegmenter.segment(text.slice(cursor));
+  const segments = wordSegmenter().segment(text.slice(cursor));
   const iterator = segments[Symbol.iterator]();
   let next = iterator.next();
   let nextCursor = cursor;

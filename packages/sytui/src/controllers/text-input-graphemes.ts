@@ -6,7 +6,13 @@ import {
   type UnicodeProfileId,
 } from "../core/unicode-profile.ts";
 
-const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+let cachedGraphemeSegmenter: Intl.Segmenter | undefined;
+
+// Constructing an Intl.Segmenter loads ICU data (milliseconds); defer it to the first text input.
+function graphemeSegmenter(): Intl.Segmenter {
+  cachedGraphemeSegmenter ??= new Intl.Segmenter("en", { granularity: "grapheme" });
+  return cachedGraphemeSegmenter;
+}
 
 export function isIndependentAscii(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
@@ -31,7 +37,7 @@ export interface GraphemeSegment {
 export function graphemeSegments(value: string): readonly GraphemeSegment[] {
   if (!value.isWellFormed()) throw new RangeError("text contains malformed UTF-16");
   return Object.freeze(
-    [...graphemeSegmenter.segment(value)].map((segment) =>
+    [...graphemeSegmenter().segment(value)].map((segment) =>
       Object.freeze({
         start: segment.index,
         end: segment.index + segment.segment.length,
@@ -86,7 +92,7 @@ export function graphemeBoundaries(value: string): readonly number[] {
 }
 
 function runtimeGraphemeSegments(value: string): readonly GraphemeSegment[] {
-  return [...graphemeSegmenter.segment(value)].map((segment) => ({
+  return [...graphemeSegmenter().segment(value)].map((segment) => ({
     start: segment.index,
     end: segment.index + segment.segment.length,
     text: segment.segment,
