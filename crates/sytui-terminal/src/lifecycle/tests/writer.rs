@@ -46,7 +46,7 @@ fn bounded_writer_renews_its_stall_deadline_after_progress() {
     let receipt = session
         .write_frame_with_policy(b"abcdefgh", policy)
         .expect("each stall stays within the renewed deadline");
-    assert_eq!(receipt, WriteReceipt { bytes: 8, writes: 16 });
+    assert_eq!(receipt, WriteReceipt { bytes: 8, writes: 8 });
     assert!(
         super::super::model::now().duration_since(started) > std::time::Duration::from_millis(3),
         "total stall time must exceed the deadline for renewal to be proven"
@@ -90,9 +90,9 @@ fn a_fixed_stall_window_gives_up_on_a_slow_reader() {
 }
 
 #[test]
-fn an_unbounded_stall_waits_for_a_slow_reader_and_delivers_the_frame() {
+fn a_stall_shorter_than_the_window_delivers_the_frame() {
     let mut session = session_behind_a_long_stall(Ok(7));
-    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(2_000);
     let receipt = session
         .write_frame_with_policy(b"abcdefgh", policy)
         .expect("a slow reader applies backpressure, it does not fail the write");
@@ -101,9 +101,9 @@ fn an_unbounded_stall_waits_for_a_slow_reader_and_delivers_the_frame() {
 }
 
 #[test]
-fn an_unbounded_stall_still_fails_when_the_terminal_breaks() {
+fn a_stall_still_fails_when_the_terminal_breaks() {
     let mut session = session_behind_a_long_stall(Err(TerminalIoError::Failed));
-    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(2_000);
     let error = session.write_frame_with_policy(b"abcdefgh", policy).expect_err("terminal broke");
     assert_eq!(error, SessionError::Io(TerminalIoError::Failed));
 }
@@ -133,11 +133,11 @@ fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let receipt = session
         .write_frame_with_policy(b"abcdef", policy)
         .expect("deadline policy retries the transient WouldBlock");
-    assert_eq!(receipt, WriteReceipt { bytes: 6, writes: 2 });
+    assert_eq!(receipt, WriteReceipt { bytes: 6, writes: 1 });
     assert!(
         super::super::model::now().duration_since(retry_started)
             >= std::time::Duration::from_millis(1),
-        "a transient full output queue must yield before consuming another write attempt"
+        "a transient full output queue must yield before the next attempt"
     );
     assert_eq!(session.io().write_calls(), 2);
     session.close().expect("close after retry");
@@ -207,9 +207,9 @@ fn lease_behind_a_long_stall() -> TerminalSession<FakeTerminalIo, FakeTerminalPl
 }
 
 #[test]
-fn an_unbounded_setup_write_waits_out_a_stall_longer_than_the_default_window() {
+fn a_longer_setup_window_waits_out_a_stall_the_default_window_would_not() {
     let mut session = lease_behind_a_long_stall();
-    session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    session.set_control_retry_deadline_ms(5_000);
     session
         .acquire_mouse_mode_lease()
         .expect("a slow reader delays the lease, it does not fail it");
@@ -230,7 +230,7 @@ fn the_default_setup_window_gives_up_on_a_stall_longer_than_it() {
 fn disposal_ends_a_setup_write_that_waits_for_a_stalled_terminal() {
     let mut session = lease_behind_a_long_stall();
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    session.set_control_retry_deadline_ms(5_000);
     session.set_control_cancel(cancel);
     assert_eq!(
         session.acquire_mouse_mode_lease(),

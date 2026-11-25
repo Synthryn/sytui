@@ -459,8 +459,8 @@ where
 
     /// Sets how long one setup control write (taking a mouse lease, synchronized output or a
     /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
-    /// makes a stalled write fail at once and [`crate::WritePolicy::UNBOUNDED_RETRY`] waits for as
-    /// long as the terminal stays open or the flag from [`Self::set_control_cancel`] is raised.
+    /// makes a stalled write fail at once. The flag from [`Self::set_control_cancel`] ends the
+    /// wait immediately.
     /// Releasing and restoring never wait: closing a run must stay bounded when the terminal
     /// has stopped reading.
     pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {

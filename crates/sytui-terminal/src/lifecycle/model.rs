@@ -62,18 +62,14 @@ pub struct WritePolicy {
     pub maximum_bytes: usize,
     /// Maximum underlying IO write calls before yielding to the caller.
     pub maximum_writes: usize,
-    /// Milliseconds during which `WouldBlock` writes may be retried.
+    /// Milliseconds of no progress after which a stalled write fails.
     ///
-    /// Zero preserves one underlying IO call per write attempt.
-    /// [`WritePolicy::UNBOUNDED_RETRY`] retries for as long as the terminal stays open and the
-    /// write is not cancelled; those retries do not use the write-call budget.
+    /// Every accepted byte renews the window, and stalled retries do not use the write-call
+    /// budget. Zero preserves one underlying IO call per write attempt.
     pub retry_deadline_ms: u64,
 }
 
 impl WritePolicy {
-    /// Retry deadline that never elapses: a slow reader applies backpressure instead of failing.
-    pub const UNBOUNDED_RETRY: u64 = u64::MAX;
-
     /// Construct a bounded write policy.
     #[must_use]
     pub const fn new(maximum_bytes: usize, maximum_writes: usize) -> Self {
@@ -145,13 +141,9 @@ pub(super) use virtual_clock::now;
 #[cfg(test)]
 use virtual_clock::pause;
 
-/// A year of stall stands in for [`WritePolicy::UNBOUNDED_RETRY`]: no terminal stays unread that
-/// long, and the instant arithmetic cannot overflow.
-const LONGEST_STALL_MS: u64 = 365 * 24 * 60 * 60 * 1_000;
-
 pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
     (retry_deadline_ms > 0)
-        .then(|| now().checked_add(Duration::from_millis(retry_deadline_ms.min(LONGEST_STALL_MS))))
+        .then(|| now().checked_add(Duration::from_millis(retry_deadline_ms)))
         .flatten()
 }
 

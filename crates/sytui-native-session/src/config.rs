@@ -59,6 +59,23 @@ pub(crate) fn image_color_space_setting() -> Option<String> {
     std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
 }
 
+/// `SYTUI_WRITE_RETRY_MS`: how long a frame, probe, setup or control write to the physical
+/// terminal waits with zero bytes drained before the run fails closed; every drained byte renews
+/// the wait. Unset or unparsable keeps the default.
+pub(crate) fn write_retry_deadline_ms() -> u64 {
+    static VALUE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *VALUE.get_or_init(|| {
+        std::env::var("SYTUI_WRITE_RETRY_MS")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(DEFAULT_WRITE_RETRY_DEADLINE_MS)
+    })
+}
+
+/// Default no-progress window: long enough to ride out a loaded host or a slow remote link,
+/// short enough that a terminal that stopped draining ends the run within the fail-closed bound.
+const DEFAULT_WRITE_RETRY_DEADLINE_MS: u64 = 2_000;
+
 pub(crate) fn terminal_program() -> Option<String> {
     std::env::var("TERM_PROGRAM").ok()
 }

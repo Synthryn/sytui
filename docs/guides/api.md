@@ -540,11 +540,13 @@ cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
 `window-colorspace = display-p3`.
 
-A terminal that stops draining (a reader starved by load, a slow link) never ends the run:
+A terminal that stops draining (a reader starved by load, a slow link) is waited for, not failed:
 frames, probe queries and the mouse, synchronized-output and hidden-cursor controls taken at
-startup wait for it as long as it stays open, and disposal cancels the wait. A closed terminal or
-an I/O error still ends the run. Releasing modes at exit never waits, so closing a run stays
-bounded. Over SSH the remote colour proof is made
+startup block while it stays open, and every byte it drains renews the wait. The run fails closed
+and restores the terminal only after `SYTUI_WRITE_RETRY_MS=<milliseconds>` (default 2000) with
+zero bytes drained; disposal and Ctrl+C cancel the wait at once. A closed terminal or an I/O
+error also ends the run. Releasing modes at exit never waits, so closing a run stays bounded.
+Over SSH the remote colour proof is made
 once and kept until a resize, a resume from suspend or a different terminal.
 
 ## Terminal environment, clipboard and notifications

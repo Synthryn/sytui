@@ -394,7 +394,7 @@ describe("native slice scheduler", () => {
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
-    await expect(scheduler.wake()).resolves.toBeDefined();
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: false, failures: 0, drained: 0 });
     await scheduler.disposeAsync();
 
     expect(failures).toEqual([[false, stale]]);

@@ -514,7 +514,8 @@ where
         // The deadline bounds one stall; progress renews it so a large graphics
         // upload that the terminal keeps draining is not cut off mid-transfer.
         let mut retry_deadline = retry_deadline(policy.retry_deadline_ms);
-        let unbounded = policy.retry_deadline_ms == WritePolicy::UNBOUNDED_RETRY;
+        // Stalls inside the no-progress window do not spend the write-call budget.
+        let waits = policy.retry_deadline_ms > 0;
         while offset < bytes.len() {
             if cancelled() {
                 self.abort_interrupted_output(offset > 0);
@@ -539,7 +540,7 @@ where
                         self.abort_interrupted_output(offset > 0);
                         return Err(SessionError::WriteCancelled);
                     }
-                    writes -= usize::from(unbounded);
+                    writes -= usize::from(waits);
                     if writes < policy.maximum_writes
                         && wait_for_write_retry(&mut self.io, retry_deadline)
                     {
@@ -558,7 +559,7 @@ where
                     self.abort_interrupted_output(offset > 0);
                     return Err(SessionError::WriteCancelled);
                 }
-                writes -= usize::from(unbounded);
+                writes -= usize::from(waits);
                 if writes < policy.maximum_writes
                     && wait_for_write_retry(&mut self.io, retry_deadline)
                 {

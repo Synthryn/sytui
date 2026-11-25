@@ -7,7 +7,7 @@ use sytui_terminal::{
     CapabilityEvidence, CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
     KittyFrameBridge, KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink,
     ProbeGeneration, ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent,
-    TerminalSession, TerminalSize, TransferRouteEvidence, WritePolicy, is_device_attributes,
+    TerminalSession, TerminalSize, TransferRouteEvidence, is_device_attributes,
 };
 
 use super::io::{
@@ -118,8 +118,8 @@ impl NativeTerminal {
         let mut session = TerminalSession::open(io, session_platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
-        // A slow terminal delays setup writes; only disposal or a closed terminal ends them.
-        session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+        // A slow terminal delays setup writes; zero progress for the window ends them.
+        session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
         session.set_control_cancel(Arc::clone(&cancel));
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
         // wherever the last write ended and follows every repaint.

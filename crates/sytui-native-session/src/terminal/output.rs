@@ -140,8 +140,8 @@ impl NativeTerminal {
         self.write_envelope(&envelope, None, bytes.len().max(1), cancel).map(|_| ())
     }
 
-    /// Write one envelope. A physical terminal that stopped draining is waited for as long as it
-    /// stays open and `cancel` stays down.
+    /// Write one envelope. A physical terminal that stopped draining is waited for until it
+    /// accepts no byte for the no-progress window or `cancel` is raised.
     pub(crate) fn write_envelope(
         &mut self,
         envelope: &KittyFrameEnvelope,
@@ -163,7 +163,7 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY)
+            policy.with_retry_deadline_ms(crate::config::write_retry_deadline_ms())
         } else {
             policy
         };
