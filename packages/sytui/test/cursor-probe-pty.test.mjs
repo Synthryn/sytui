@@ -78,6 +78,38 @@ test(
   },
 );
 
+test(
+  "the size the host sends at start keeps the startup probes and the first frame waits for them",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "tracked-da1" });
+    assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
+    // One challenge when the session starts and one when the host binds its route, which
+    // changes the route generation. The viewport matches the terminal the probes were armed
+    // with, so its size asks nothing again.
+    assert.equal(run.probes.length, 2, run.summary());
+    const header = run.output.indexOf("stable-header");
+    const probeEnds = ["\u001b[14t", "\u001b[16t", "\u001b_G"].map((query) =>
+      run.output.indexOf(query),
+    );
+    assert.ok(
+      probeEnds.every((offset) => offset >= 0),
+      run.summary(),
+    );
+    assert.ok(
+      probeEnds.every((offset) => offset < header),
+      `the first frame came before the probes settled: ${run.summary()}`,
+    );
+  },
+);
+
+test("a real size change while the startup probes wait restarts them", testOptions, async () => {
+  const unchanged = await runChild({ answer: "held" });
+  const resized = await runChild({ answer: "held", resizeAfterMs: 300 });
+  assert.ok(resized.probes.length > unchanged.probes.length, resized.summary());
+  assert.deepEqual(resized.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
+});
+
 for (const [answer, description] of [
   ["silent", "silent"],
   ["ignores-cup", "CUP-ignoring"],
@@ -134,9 +166,15 @@ for (const { route, environment } of [
  * Run the child in a PTY whose peer tracks the cursor through DECSC, DECRC and
  * CUP and answers `CSI 6n` according to `answer`: `tracked` reports the
  * tracked position, `tracked-da1` also answers every DA1 (and nothing else), `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet, `held` answers every
- * query, CPR and DA1, only after HELD_REPLY_MS.
+ * query, CPR and DA1, only after HELD_REPLY_MS. `resizeAfterMs` resizes the terminal that long
+ * after the spawn.
  */
-async function runChild({ answer, authority = "configured", environment = {} }) {
+async function runChild({
+  answer,
+  authority = "configured",
+  environment = {},
+  resizeAfterMs = null,
+}) {
   assert.ok(nodePty, "node-pty is required");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   // node-pty derives TERM from `name`, so the route's TERM must be that name.
@@ -154,6 +192,9 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
     },
     name: term,
   });
+  if (resizeAfterMs !== null) {
+    setTimeout(() => terminal.resize(COLUMNS + 10, ROWS + 2), resizeAfterMs);
+  }
   const run = {
     output: "",
     probes: [],
