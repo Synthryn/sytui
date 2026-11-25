@@ -421,7 +421,7 @@ impl LayoutTree {
     }
 
     /// Check the stacks after a solve of the whole frame and take the layouts of the columns
-    /// that were solved with all their children. `false` means a stack no longer equals the full
+    /// that were solved with all their children. `false` means a stack differs from the full
     /// solve and every stack must be released; the column to block is left in `self.culprit`.
     pub(super) fn finish_stacks(&mut self) -> bool {
         let ids: Vec<u64> = self.stacked.iter().copied().collect();
