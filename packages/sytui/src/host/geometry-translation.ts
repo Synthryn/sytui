@@ -25,8 +25,16 @@ export function shiftPlacement(
   const moved = shiftRect(rect, columns, rows);
   // A leaf's content box is its border box and an unclipped one is its own clip: the records
   // are immutable, so one moved rectangle serves each box that equals another.
-  return Object.freeze({
-    ...placement,
+  // Written field by field: a spread of this many fields is several times slower, and a wrap
+  // moves every placement of the tree.
+  const shifted: {
+    -readonly [Field in keyof NativeGeometryPlacement]: NativeGeometryPlacement[Field];
+  } = {
+    node: placement.node,
+    generation: placement.generation,
+    owner: placement.owner,
+    nativeNode: placement.nativeNode,
+    nativeOwner: placement.nativeOwner,
     rect: moved,
     contentRect: sameRect(contentRect, rect) ? moved : shiftRect(contentRect, columns, rows),
     clippedRect:
@@ -35,5 +43,17 @@ export function shiftPlacement(
         : sameRect(clippedRect, rect)
           ? moved
           : shiftRect(clippedRect, columns, rows),
-  });
+    scrollExtent: placement.scrollExtent,
+    scrollOffset: placement.scrollOffset,
+    visible: placement.visible,
+    isOverlay: placement.isOverlay,
+    zIndex: placement.zIndex,
+    sourceOrder: placement.sourceOrder,
+  };
+  if (placement.backdrop !== undefined) shifted.backdrop = placement.backdrop;
+  if (placement.modalScope !== undefined) shifted.modalScope = placement.modalScope;
+  if (placement.visibleChildAnchor !== undefined) {
+    shifted.visibleChildAnchor = placement.visibleChildAnchor;
+  }
+  return Object.freeze(shifted);
 }

@@ -71,9 +71,10 @@ export function validateNativeGeometryVisibleChildAnchors(
       }
       return indexed.get(nativeNode);
     });
-  for (const owner of placements) {
-    const anchor = owner.visibleChildAnchor;
-    if (anchor === undefined || anchor === null) continue;
+  for (let index = 0; index < placements.length; index += 1) {
+    const owner = placements[index];
+    const anchor = owner?.visibleChildAnchor;
+    if (owner === undefined || anchor === undefined || anchor === null) continue;
     if (
       changed !== undefined &&
       !changed.has(owner.nativeNode) &&

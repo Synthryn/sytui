@@ -62,11 +62,11 @@ export function applyArtifactRegistries(
         ? null
         : (registries.dispatcher.getTarget(previousFocusedNodeId)?.parentId ?? null);
     const previousModalScopeIds = registries.focus.state.modalScopeIds;
-    const enabled = new Set(
-      artifacts.targets
-        .filter((target) => target.visible && target.focusable && !target.disabled)
-        .map((target) => target.nodeId.toString(10)),
-    );
+    // The dispatcher indexes the published targets by node, so a question costs one lookup.
+    const enabled = (nodeId: bigint): boolean => {
+      const target = registries.dispatcher.getTarget(nodeId);
+      return target !== undefined && target.visible && target.focusable && !target.disabled;
+    };
     const modalStack = validateModalStackTransition(registries.focus, artifacts);
     if (!modalStack.ok) return modalStack;
     const commands = registries.commands.replace(artifacts.bindings);
@@ -77,7 +77,7 @@ export function applyArtifactRegistries(
     if (!scopes.ok) return scopes;
     let implicitInvokerId =
       previousFocusedNodeId !== null &&
-      enabled.has(previousFocusedNodeId.toString(10)) &&
+      enabled(previousFocusedNodeId) &&
       artifacts.focusOrder.includes(previousFocusedNodeId)
         ? previousFocusedNodeId
         : undefined;
@@ -124,7 +124,7 @@ function reconcileFocus(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
   previousFocusedNodeId: bigint | null,
-  enabled: ReadonlySet<string>,
+  enabled: (nodeId: bigint) => boolean,
   modalStackChanged: boolean,
   previousParentId: bigint | null,
   wasFocusable: ReadonlySet<bigint>,
@@ -135,7 +135,7 @@ function reconcileFocus(
     (scope) => scope.id === registries.focus.state.activeScopeId,
   );
   const eligible = (nodeId: bigint): boolean =>
-    enabled.has(nodeId.toString(10)) &&
+    enabled(nodeId) &&
     artifacts.focusOrder.includes(nodeId) &&
     (activeScope === undefined || activeScope.nodeIds.includes(nodeId));
   // Only a target that became focusable with this publication answers the press.
@@ -197,15 +197,12 @@ function keepsReplacement(
   artifacts: InputInteractionArtifactSnapshot,
   previousFocusedNodeId: bigint | null,
   current: bigint,
-  enabled: ReadonlySet<string>,
+  enabled: (nodeId: bigint) => boolean,
   modalStackChanged: boolean,
 ): boolean {
   if (modalStackChanged) return true;
   if (previousFocusedNodeId === null) return false;
-  if (
-    enabled.has(previousFocusedNodeId.toString(10)) &&
-    artifacts.focusOrder.includes(previousFocusedNodeId)
-  ) {
+  if (enabled(previousFocusedNodeId) && artifacts.focusOrder.includes(previousFocusedNodeId)) {
     return true;
   }
   const previous = artifacts.targets.find((target) => target.nodeId === previousFocusedNodeId);
