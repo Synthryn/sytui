@@ -543,8 +543,9 @@ the cell beside it. Set `srgb` when Ghostty itself runs with
 `SYTUI_WRITE_RETRY_MS=<milliseconds>` sets how long one stalled setup write waits for a terminal that
 has stopped draining (a reader starved by load, a slow link) before it fails; progress renews the
 wait. It covers the mouse, synchronized-output and hidden-cursor controls taken at startup, probe
-queries and control sequences. The default is 2000. Frames keep a shorter window, and releasing
-modes at exit never waits, so closing a run stays bounded. Over SSH the remote colour proof is made
+queries and control sequences. The default is 2000. Frames never fail on a slow reader: they wait as long as the terminal stays
+open, and a closed terminal or an I/O error still ends the run. Releasing modes at exit never
+waits, so closing a run stays bounded. Over SSH the remote colour proof is made
 once and kept until a resize, a resume from suspend or a different terminal.
 
 ## Terminal environment, clipboard and notifications

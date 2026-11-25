@@ -11,9 +11,6 @@ use super::{
 };
 use crate::{BindingError, BindingResult};
 
-/// Bounded retry window for one stalled frame write to a physical terminal.
-const FRAME_WRITE_RETRY_MS: u64 = 250;
-
 impl NativeTerminal {
     fn transfer_session_restoration_to_owner(&mut self) {
         match &mut self.backend {
@@ -150,8 +147,9 @@ impl NativeTerminal {
         .map(|_| ())
     }
 
-    /// Write one frame; a stalled terminal gets the short frame window, after which the
-    /// caller's recovery decides.
+    /// Write one frame. A physical terminal that stops draining applies backpressure: the write
+    /// waits for it for as long as it stays open, so a slow reader or a loaded host never ends
+    /// the app. A closed terminal or an I/O error still fails the write.
     pub(crate) fn write_frame_envelope(
         &mut self,
         envelope: &KittyFrameEnvelope,
@@ -159,7 +157,13 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
-        self.write_envelope(envelope, capability, maximum_writes, cancel, FRAME_WRITE_RETRY_MS)
+        self.write_envelope(
+            envelope,
+            capability,
+            maximum_writes,
+            cancel,
+            WritePolicy::UNBOUNDED_RETRY,
+        )
     }
 
     /// Write one envelope, waiting up to `retry_deadline_ms` for a physical terminal that

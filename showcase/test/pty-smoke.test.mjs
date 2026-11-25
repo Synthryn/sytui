@@ -296,6 +296,42 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     );
   }
 
+  // The harness reader is a node process: under load its event loop can stop for a second or
+  // more, and a real terminal can stall the same way. The app must wait for it, not end.
+  const stallReader = (milliseconds) =>
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+  for (const { route, env, responder, graphics } of STORMS) {
+    void test(
+      `waits out a terminal that stops reading while frames pile up on the ${route} route`,
+      { timeout: 60_000, skip },
+      async () => {
+        const app = launch(env, responder());
+        if (graphics) await app.settled();
+        else await app.until("Actions");
+        const ended = { event: null };
+        app.terminal.onExit((event) => {
+          ended.event = event;
+        });
+        for (let round = 0; round < 3; round += 1) {
+          // Scrolling and resizing force new frames into a pipe that nobody is draining.
+          for (let step = 0; step < 20; step += 1) {
+            app.terminal.write(sgr(65, 50, 15).repeat(3));
+            app.terminal.resize(COLUMNS + (step % 7), ROWS + (step % 5));
+            await wait(20);
+          }
+          stallReader(1500);
+          await wait(50);
+          assert.equal(
+            ended.event,
+            null,
+            "the app ended on a slow reader: " + app.output.slice(-600),
+          );
+        }
+        assert.equal((await app.quit()).exitCode, 0);
+      },
+    );
+  }
+
   void test(
     "keeps its colours when the terminal is resized while it starts",
     { timeout: 40_000, skip },

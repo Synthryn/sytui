@@ -67,6 +67,47 @@ fn bounded_writer_renews_its_stall_deadline_after_progress() {
     assert_eq!(error, SessionError::Io(TerminalIoError::WouldBlock));
 }
 
+/// A terminal that stops draining for far longer than any fixed window, with the write budget
+/// already smaller than the stall, as a frame behind a starved reader.
+fn session_behind_a_long_stall(
+    then: Result<usize, TerminalIoError>,
+) -> TerminalSession<FakeTerminalIo, FakeTerminalPlatform> {
+    let mut io = FakeTerminalIo::default();
+    io.queue_write_result(Ok(1));
+    for _ in 0..600 {
+        io.queue_write_result(Ok(0));
+    }
+    io.queue_write_result(then);
+    TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens")
+}
+
+#[test]
+fn a_fixed_stall_window_gives_up_on_a_slow_reader() {
+    let mut session = session_behind_a_long_stall(Ok(7));
+    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(250);
+    let error = session.write_frame_with_policy(b"abcdefgh", policy).expect_err("window elapsed");
+    assert_eq!(error, SessionError::Io(TerminalIoError::WouldBlock));
+}
+
+#[test]
+fn an_unbounded_stall_waits_for_a_slow_reader_and_delivers_the_frame() {
+    let mut session = session_behind_a_long_stall(Ok(7));
+    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    let receipt = session
+        .write_frame_with_policy(b"abcdefgh", policy)
+        .expect("a slow reader applies backpressure, it does not fail the write");
+    assert_eq!(receipt, WriteReceipt { bytes: 8, writes: 2 });
+    session.close().expect("close after the frame drained");
+}
+
+#[test]
+fn an_unbounded_stall_still_fails_when_the_terminal_breaks() {
+    let mut session = session_behind_a_long_stall(Err(TerminalIoError::Failed));
+    let policy = WritePolicy::new(8, 8).with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    let error = session.write_frame_with_policy(b"abcdefgh", policy).expect_err("terminal broke");
+    assert_eq!(error, SessionError::Io(TerminalIoError::Failed));
+}
+
 #[test]
 fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let mut io = FakeTerminalIo::default();

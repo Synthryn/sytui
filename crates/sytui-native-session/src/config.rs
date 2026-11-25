@@ -60,8 +60,9 @@ pub(crate) fn image_color_space_setting() -> Option<String> {
 }
 
 /// `SYTUI_WRITE_RETRY_MS`: how long one stalled mode, probe or control write to the physical
-/// terminal waits for it to drain before it fails (progress renews the wait). Frames keep their
-/// own shorter window. Unset or unparsable keeps the default.
+/// terminal waits for it to drain before it fails (progress renews the wait). Frames do not use
+/// it: they wait for a stalled terminal as long as it stays open. Unset or unparsable keeps the
+/// default.
 pub(crate) fn write_retry_deadline_ms() -> u64 {
     std::env::var("SYTUI_WRITE_RETRY_MS")
         .ok()
