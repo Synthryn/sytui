@@ -17,6 +17,7 @@ import {
   type NativeSliceInputRecordHandler,
   type NativeSlicePriority,
 } from "./native-scheduler-validation.ts";
+import { isStaleCommitRefusal } from "./native-stale-commit.ts";
 import { nativeFailure } from "../runtime/native-safe.ts";
 
 export interface NativeSliceSourceDrainResult {
@@ -287,17 +288,18 @@ export function drainNativeCommitEvents(
       options.recoveryLineage,
       reportedTransaction,
     );
-    const fullFrame = hasFullFrameAdmission(
-      options.pendingAdmissions,
-      transaction,
-      reportedTransaction,
-    );
     const recoveryRequired = isRecoveryRequired(
       recoveryState,
       transaction,
       options.recoveryLineage.size,
       lineage,
     );
+    // A newer commit is already applied, so nothing is desynchronized even when the dropped
+    // commit was a full frame: the failure handler asks for a fresh one.
+    const superseded =
+      lineage === undefined && !recoveryRequired && isStaleCommitRefusal(drainFailure);
+    const fullFrame =
+      !superseded && hasFullFrameAdmission(options.pendingAdmissions, transaction, reportedTransaction);
     const retireReportedTransaction =
       reportedTransaction !== null &&
       (lineage === undefined || transaction === reportedTransaction);
@@ -318,6 +320,7 @@ export function drainNativeCommitEvents(
         options.retireAdmission(reportedTransaction);
       }
     }
+    if (superseded) return [];
     if (recovery !== undefined && recovery !== null) {
       if (fullFrame || lineage !== undefined) {
         const cause = lineage?.cause ?? drainFailure;

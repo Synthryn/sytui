@@ -366,6 +366,45 @@ describe("native facade recovery", () => {
       });
     },
   );
+  it("drops only a full frame that a newer applied commit superseded", () => {
+    const stale = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native commit is stale after a newer commit was applied; submit a new commit",
+    );
+    const fullFrame: NativeFacadePendingCommit = Object.freeze({
+      bytes: Uint8Array.of(1),
+      context: Object.freeze({
+        sessionGeneration: "1",
+        sceneRevision: "5",
+        rootEpoch: "5",
+        columns: 80,
+        rows: 24,
+        fullFrame: true,
+      }),
+    });
+    const newer = pendingCommit(6n);
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>([
+      ["5", fullFrame],
+      ["6", newer],
+    ]);
+    const pendingCommitQueue: NativeFacadePendingCommit[] = [newer];
+
+    expect(
+      handleNativeFacadeCommitFailure({
+        transaction: "5",
+        recoveryRequired: false,
+        error: stale,
+        pendingCommits,
+        pendingCommitQueue,
+        pendingPublications: [],
+        recoveryTransactions: new Set(),
+        onRecoverableError: vi.fn<(error: unknown) => void>(),
+      }),
+    ).toBeUndefined();
+
+    expect([...pendingCommits.keys()]).toEqual(["6"]);
+    expect(pendingCommitQueue).toEqual([newer]);
+  });
+
   it("skips transactions already retained or queued when allocating recovery", () => {
     const failed = pendingCommit(1n);
     const retained = pendingCommit(2n);

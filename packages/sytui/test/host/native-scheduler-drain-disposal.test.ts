@@ -375,6 +375,33 @@ describe("native slice scheduler", () => {
     expect(fixture.disposeCalls()).toBe(1);
   });
 
+  it("keeps running when a newer commit superseded a full frame", async () => {
+    const stale = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native commit is stale after a newer commit was applied; submit a new commit",
+    );
+    const fixture = fullFrameFailureFixture(stale);
+    const failures: unknown[] = [];
+    let terminalCallbacks = 0;
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: (_transaction, recoveryRequired, error) => {
+        failures.push([recoveryRequired, error]);
+      },
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    await expect(scheduler.wake()).resolves.toBeDefined();
+    await scheduler.disposeAsync();
+
+    expect(failures).toEqual([[false, stale]]);
+    expect(terminalCallbacks).toBe(0);
+    expect(fixture.disposeCalls()).toBe(1);
+  });
+
   it("fails closed when a full-frame admission rejects", async () => {
     const fixture = fullFrameAdmissionFailureFixture();
     let terminalCallbacks = 0;

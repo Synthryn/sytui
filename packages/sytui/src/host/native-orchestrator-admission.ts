@@ -14,6 +14,7 @@ import {
   snapshotNativeCommitRecovery,
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
+import { isStaleCommitRefusal } from "./native-stale-commit.ts";
 import { isNativeUint8Array } from "../runtime/native-safe.ts";
 
 const MAX_QUARANTINED_COMMITS = 256;
@@ -176,9 +177,13 @@ export class NativeOrchestratorAdmission<TReason> {
     error: unknown,
   ): NativeSliceCommitRecovery | null | undefined {
     const admitted = transaction === null ? undefined : this.#admittedCommits.get(transaction);
+    // A commit dropped for a newer applied one leaves nothing to recover, even a full frame.
+    const superseded = recoveryRequired !== true && isStaleCommitRefusal(error);
+    if (superseded && transaction !== null) this.#fullFrameTransactions.delete(transaction);
     const fullFrame =
-      (admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) ||
-      (transaction !== null && this.#fullFrameTransactions.has(transaction));
+      !superseded &&
+      ((admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) ||
+        (transaction !== null && this.#fullFrameTransactions.has(transaction)));
     const recoveryFence =
       transaction === null || fullFrame ? null : this.#beginRecoveryPause(transaction, error);
     let recovery: NativeSliceCommitRecovery | null | undefined | void;

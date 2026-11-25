@@ -46,6 +46,7 @@ import {
   nativeMouseModeRestoreConfirmed,
 } from "./native-session-lease.ts";
 import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
+import { isStaleCommitRefusal } from "./host/native-stale-commit.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
@@ -545,10 +546,8 @@ function createNativeFacadeStartOrchestrator<State>(
     }),
     onCommitFailure: (transaction, recoveryRequired, error) => {
       failNativeRenderLayout(context.interaction, error);
-      const rootEpoch =
-        transaction === null
-          ? undefined
-          : context.pendingCommits.get(transaction)?.context.rootEpoch;
+      const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
+      const rootEpoch = failed?.context.rootEpoch;
       try {
         return handleNativeFacadeCommitFailure({
           transaction,
@@ -561,6 +560,14 @@ function createNativeFacadeStartOrchestrator<State>(
           onRecoverableError: context.recordRecoverableOutputError,
         });
       } finally {
+        // A dropped full frame still owes the screen its repaint: ask for a fresh one.
+        if (
+          failed?.context.fullFrame === true &&
+          recoveryRequired !== true &&
+          isStaleCommitRefusal(error)
+        ) {
+          context.getNativeReconciler()?.forceNativeFullFrame();
+        }
         const inputFailure = new Error("native commit failed before input publication", {
           cause: error,
         });
