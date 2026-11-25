@@ -49,7 +49,8 @@ fn placement(request: &LayoutRequest, id: u64) -> sytui_engine::LayoutPlacement 
         .solve(request)
         .expect("compatibility fixture should solve")
         .placements
-        .into_iter()
+        .iter()
+        .copied()
         .find(|placement| placement.id == id)
         .expect("compatibility fixture placement should exist")
 }

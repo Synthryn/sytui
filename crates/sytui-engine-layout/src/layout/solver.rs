@@ -67,7 +67,33 @@ struct Entry {
     subtree: usize,
     /// The viewport-rooted nodes below this one, in the order a walk of it meets them.
     overlays: Vec<NodeId>,
+    /// What the last walk of this node learned of its children, when it has many.
+    kid_cache: Option<KidCache>,
 }
+
+/// The children a long, plain parent mirrored on its last walk: every child in flow and in
+/// source order, none viewport-rooted or a display fallback, with no overlay below any. An edit
+/// inside one child then recognises the others by identity, with no entry lookup each.
+#[derive(Clone, Debug)]
+struct KidCache {
+    /// What the children's styles depend on in this node.
+    context: ParentContext,
+    sources: Vec<Rc<LayoutNode>>,
+    /// Nodes mirrored at or below each child.
+    subtrees: Vec<usize>,
+}
+
+/// The children of a node as one walk mirrored them.
+struct SyncedKids {
+    /// The runtime nodes of the children in flow.
+    kids: Vec<NodeId>,
+    /// The kids the node's entry held before, when a [`KidCache`] was used and so took them out.
+    prior_kids: Option<Vec<NodeId>>,
+    kid_cache: Option<KidCache>,
+}
+
+/// Children a parent needs before it keeps a [`KidCache`].
+const KID_CACHE_MIN_CHILDREN: usize = 16;
 
 /// What a node's style depends on in its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -389,6 +415,84 @@ impl LayoutTree {
         result.map_err(|error| LayoutError::invalid_owned(format!("layout runtime error: {error}")))
     }
 
+    /// Mirror the children of `node`, recognising by identity those unchanged since its last walk.
+    fn sync_children(
+        &mut self,
+        node: &LayoutNode,
+        own: ParentContext,
+        depth: usize,
+        overlays_before: usize,
+        visited: &mut usize,
+    ) -> Result<SyncedKids, LayoutError> {
+        let mut order: Vec<&Rc<LayoutNode>> = node.children.iter().collect();
+        let sorted = order.iter().any(|child| child.order != 0);
+        if sorted {
+            order.sort_by_key(|child| child.order);
+        }
+        // The children recognised by identity from the last walk, with the child ids it left.
+        let (mut cache, prior_kids) = match self.entries.get_mut(&node.id) {
+            Some(entry)
+                if !sorted
+                    && !self.full_walk
+                    && entry.generation == node.generation
+                    && entry.depth == depth
+                    && entry.kid_cache.as_ref().is_some_and(|cache| {
+                        cache.context == own
+                            && cache.sources.len() == order.len()
+                            && entry.kids.len() == order.len()
+                    }) =>
+            {
+                (entry.kid_cache.take(), Some(std::mem::take(&mut entry.kids)))
+            }
+            _ => (None, None),
+        };
+        let keeps_cache = !sorted && order.len() >= KID_CACHE_MIN_CHILDREN;
+        let mut subtrees =
+            Vec::with_capacity(if keeps_cache && cache.is_none() { order.len() } else { 0 });
+        let mut plain = keeps_cache;
+        let mut kids = Vec::with_capacity(order.len());
+        for (index, child) in order.into_iter().enumerate() {
+            if let (Some(cache), Some(prior)) = (cache.as_ref(), prior_kids.as_ref())
+                && let (Some(source), Some(subtree), Some(kid)) =
+                    (cache.sources.get(index), cache.subtrees.get(index), prior.get(index))
+                && Rc::ptr_eq(source, child)
+            {
+                *visited += *subtree;
+                kids.push(*kid);
+                continue;
+            }
+            let before = *visited;
+            let id = self.sync_node(child, Some(child), own, depth + 1, None, visited)?;
+            if child.is_viewport_rooted() {
+                self.overlays.push(id);
+                plain = false;
+            } else if !child.cell_fallback {
+                kids.push(id);
+            } else {
+                plain = false;
+            }
+            if let Some(cache) = cache.as_mut() {
+                if let (Some(source), Some(subtree)) =
+                    (cache.sources.get_mut(index), cache.subtrees.get_mut(index))
+                {
+                    source.clone_from(child);
+                    *subtree = *visited - before;
+                }
+            } else if keeps_cache {
+                subtrees.push(*visited - before);
+            }
+        }
+        let kid_cache = if plain && self.overlays.len() == overlays_before {
+            match cache {
+                Some(cache) => Some(cache),
+                None => Some(KidCache { context: own, sources: node.children.clone(), subtrees }),
+            }
+        } else {
+            None
+        };
+        Ok(SyncedKids { kids, prior_kids, kid_cache })
+    }
+
     fn sync_node(
         &mut self,
         node: &LayoutNode,
@@ -414,20 +518,9 @@ impl LayoutTree {
             return Ok(entry.node);
         }
         let overlays_before = self.overlays.len();
-        let mut order: Vec<&Rc<LayoutNode>> = node.children.iter().collect();
-        if order.iter().any(|child| child.order != 0) {
-            order.sort_by_key(|child| child.order);
-        }
         let own = parent_context(node);
-        let mut kids = Vec::with_capacity(order.len());
-        for child in order {
-            let id = self.sync_node(child, Some(child), own, depth + 1, None, visited)?;
-            if child.is_viewport_rooted() {
-                self.overlays.push(id);
-            } else if !child.cell_fallback {
-                kids.push(id);
-            }
-        }
+        let SyncedKids { kids, prior_kids, kid_cache } =
+            self.sync_children(node, own, depth, overlays_before, visited)?;
         let style = lower_style(node, parent, root);
         let leaf = kids.is_empty().then(|| Leaf {
             id: node.id,
@@ -456,6 +549,7 @@ impl LayoutTree {
             entry.subtree = *visited - walked_before;
             entry.overlays.clear();
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
+            entry.kid_cache = kid_cache;
             if entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
@@ -464,10 +558,12 @@ impl LayoutTree {
                 Self::runtime(self.tree.set_node_context(entry.node, leaf.clone()))?;
                 entry.leaf = leaf;
             }
-            if entry.kids != kids {
+            // The kids a cache run took out of the entry are the ones to compare.
+            let unchanged = prior_kids.as_ref().unwrap_or(&entry.kids) == &kids;
+            if !unchanged {
                 Self::runtime(self.tree.set_children(entry.node, &kids))?;
-                entry.kids = kids;
             }
+            entry.kids = kids;
             return Ok(entry.node);
         }
         let created = match &leaf {
@@ -490,6 +586,7 @@ impl LayoutTree {
                 depth,
                 subtree: *visited - walked_before,
                 overlays: self.overlays[overlays_before..].to_vec(),
+                kid_cache,
             },
         );
         Ok(created)
@@ -615,16 +712,37 @@ impl LayoutTree {
 
     /// Solved border box of a mirrored node relative to its runtime parent.
     pub(crate) fn solved(&self, id: u64) -> Result<SolvedBox, LayoutError> {
-        let entry = self
-            .entries
-            .get(&id)
-            .ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))?;
-        let node = entry.node;
-        let layout: &Layout = self.tree.unrounded_layout(node);
+        let node = self.entry(id)?.node;
         let parent = match self.location_parent(node)? {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
             _ => Point::ZERO,
         };
+        self.solved_from(node, parent)
+    }
+
+    /// Where a mirrored node's border box sits from the origin of the last solve: the parent
+    /// location every in-flow child of it is measured from.
+    pub(crate) fn origin(&self, id: u64) -> Result<Point<f32>, LayoutError> {
+        self.cumulative(self.entry(id)?.node)
+    }
+
+    /// Solved box of a child that is located by its runtime parent (not absolutely positioned),
+    /// given the parent's [`Self::origin`], which siblings share instead of each walking up.
+    pub(crate) fn solved_below(
+        &self,
+        id: u64,
+        origin: Point<f32>,
+    ) -> Result<SolvedBox, LayoutError> {
+        let node = self.entry(id)?.node;
+        self.solved_from(node, if node == self.solved_root { Point::ZERO } else { origin })
+    }
+
+    fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
+        self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
+    }
+
+    fn solved_from(&self, node: NodeId, parent: Point<f32>) -> Result<SolvedBox, LayoutError> {
+        let layout: &Layout = self.tree.unrounded_layout(node);
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
         let mut location =
             Point { x: nearest(x) - nearest(parent.x), y: nearest(y) - nearest(parent.y) };

@@ -448,3 +448,25 @@ fn overlay_owner_in_a_skipped_subtree_is_admitted() {
     let actual = adapter.solve_incremental(&changed, &mut cache, &[3]).expect("skipping solve");
     assert_eq!(actual, LayoutAdapter::new().solve(&changed).expect("fresh solve"));
 }
+
+#[test]
+fn shared_placements_share_one_digest_and_detach_on_edit() {
+    let adapter = LayoutAdapter::new();
+    let solved = adapter.solve(&collision_request(2)).expect("layout should solve");
+    let shared = solved.clone();
+    assert!(shared.placements.shares_array_with(&solved.placements));
+    assert_eq!(shared.geometry_hash(), solved.geometry_hash());
+
+    let mut edited = solved.clone();
+    edited.placements[1].rect.width += 1;
+    assert!(!edited.placements.shares_array_with(&solved.placements));
+    assert_ne!(edited.geometry_hash(), solved.geometry_hash());
+    // The original keeps its array and its hash.
+    assert_eq!(solved.placements[1].rect.width, 2);
+    assert_eq!(solved.geometry_hash(), shared.geometry_hash());
+    // Equal geometry in another array hashes alike.
+    let rebuilt = adapter.solve(&collision_request(2)).expect("layout should solve");
+    assert!(!rebuilt.placements.shares_array_with(&solved.placements));
+    assert_eq!(rebuilt.placements, solved.placements);
+    assert_eq!(rebuilt.geometry_hash(), solved.geometry_hash());
+}

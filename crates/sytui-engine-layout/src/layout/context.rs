@@ -52,6 +52,8 @@ pub(crate) struct SolveScratch {
     pub(crate) dirty: IdMap<(u64, u64), bool>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) admitted: IdSet<u64>,
+    /// The allocation of a placement array no result holds any longer.
+    pub(crate) placements: Vec<LayoutPlacement>,
 }
 
 /// Holds the retained [`SolveScratch`] of a cache.
@@ -160,6 +162,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 usize::try_from(limits.max_dimension).unwrap_or(usize::MAX),
             ));
         }
+        let mut reserved = std::mem::take(&mut scratch.placements);
+        reserved.clear();
+        reserved.reserve(reuse.previous.map_or(0, |previous| previous.result.placements.len()));
         let mut fingerprints = std::mem::take(&mut scratch.fingerprints);
         let mut counts = std::mem::take(&mut scratch.counts);
         let mut sticky = std::mem::take(&mut scratch.sticky);
@@ -193,15 +198,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_sticky: sticky,
             skipping,
             inherited_clips: IdMap::default(),
+            // A solve that skips unchanged subtrees records only the nodes it places anew.
             containing_blocks: IdMap::with_capacity_and_hasher(
-                reuse.previous.map_or(0, |previous| previous.result.placements.len()),
+                reuse
+                    .previous
+                    .filter(|_| !skipping)
+                    .map_or(0, |previous| previous.result.placements.len()),
                 std::hash::BuildHasherDefault::default(),
             ),
             seen,
             node_count: 0,
-            placements: Vec::with_capacity(
-                reuse.previous.map_or(0, |previous| previous.result.placements.len()),
-            ),
+            placements: reserved,
             inline_lines: std::collections::BTreeMap::new(),
             work: SolveWork::default(),
             prior_node: None,

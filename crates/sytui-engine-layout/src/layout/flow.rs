@@ -42,6 +42,7 @@ impl SolveContext<'_, '_> {
             std::hash::BuildHasherDefault::default(),
         );
         let mut bounds = ScrollBounds::new(content.width, content.height);
+        let origin = self.tree.origin(node.id)?;
         for child in &node.children {
             if child.cell_fallback
                 || child.is_viewport_rooted()
@@ -49,7 +50,13 @@ impl SolveContext<'_, '_> {
             {
                 continue;
             }
-            let solved = self.tree.solved(child.id)?;
+            let solved = if child.overlay
+                || matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
+            {
+                self.tree.solved(child.id)?
+            } else {
+                self.tree.solved_below(child.id, origin)?
+            };
             let child_box = NodeBox {
                 x: node_box.x + solved.x,
                 y: node_box.y + solved.y,

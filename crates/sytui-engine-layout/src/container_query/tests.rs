@@ -509,7 +509,7 @@ fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
     }
     let overfull_retained = LayoutResult {
         viewport: solved.viewport,
-        placements: retained,
+        placements: retained.into(),
         active_conditions: Vec::new(),
     };
     assert_eq!(
@@ -545,7 +545,7 @@ fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
     }
     let overfull_overlays = LayoutResult {
         viewport: solved.viewport,
-        placements: overlays,
+        placements: overlays.into(),
         active_conditions: Vec::new(),
     };
     assert_eq!(
@@ -568,7 +568,7 @@ fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
 
     let mut malformed_preorder = LayoutResult {
         viewport: solved.viewport,
-        placements: vec![root; 4],
+        placements: vec![root; 4].into(),
         active_conditions: Vec::new(),
     };
     for (source_order, placement) in malformed_preorder.placements.iter_mut().enumerate() {

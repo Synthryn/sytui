@@ -88,6 +88,7 @@ fn placements(engine: &mut Engine) -> Vec<LayoutPlacement> {
         .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
         .expect("layout")
         .placements
+        .to_vec()
 }
 
 /// The placement of run `index`'s text.

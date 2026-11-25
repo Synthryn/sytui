@@ -53,7 +53,8 @@ fn handle(node: u64, generation: u64) -> HostHandle {
 fn one_bound_nested_visibility_drives_cell_hit_pixel_and_resource_paths() {
     let viewport = LayoutViewport { columns: 8, rows: 4 };
     let target = placement();
-    let layout = LayoutResult { viewport, placements: vec![target], active_conditions: Vec::new() };
+    let layout =
+        LayoutResult { viewport, placements: vec![target].into(), active_conditions: Vec::new() };
     let chain = CrossPlaneClipChain::from_rects([
         sytui_engine::PaintRect::new(0, 0, 8, 4),
         sytui_engine::PaintRect::new(2, 1, 2, 2),

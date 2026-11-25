@@ -19,6 +19,7 @@ mod overlay;
 mod overlay_model;
 mod paths;
 mod pixel_dimensions;
+mod placements;
 mod reuse;
 mod solver;
 mod style;
@@ -42,6 +43,7 @@ pub use model::{
 };
 pub use overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 pub use pixel_dimensions::PixelDimensions;
+pub use placements::LayoutPlacements;
 pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea,

@@ -12,7 +12,7 @@ fn resource() -> GraphicsFrameResource {
 fn reference_geometry() -> PixelGeometry {
     let layout = LayoutResult {
         viewport: LayoutViewport { columns: 10, rows: 5 },
-        placements: Vec::new(),
+        placements: LayoutPlacements::default(),
         active_conditions: Vec::new(),
     };
     let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
@@ -272,7 +272,8 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
             text_lead: None,
             z_index: 0,
             source_order: 0,
-        }],
+        }]
+        .into(),
         active_conditions: Vec::new(),
     };
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)

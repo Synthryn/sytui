@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{LayoutPlacement, LayoutResult};
+use crate::{LayoutPlacement, LayoutPlacements, LayoutResult};
 
 use super::model::{ContainerIdentity, ContainerQueryMeasurement, ContainerQueryTarget};
 use super::validation::{ContainerQueryError, validate_layout};
@@ -8,7 +8,7 @@ use super::validation::{ContainerQueryError, validate_layout};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct LayoutIdentity {
     pub(super) viewport: crate::LayoutViewport,
-    pub(super) placements: Vec<LayoutPlacement>,
+    pub(super) placements: LayoutPlacements,
     pub(super) active_conditions: Vec<String>,
 }
 

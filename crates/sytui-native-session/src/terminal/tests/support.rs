@@ -59,7 +59,7 @@ pub(super) fn committed_graphics_fixture_at(
 ) -> sytui_engine::GraphicsFramePlan {
     let layout = sytui_engine::LayoutResult {
         viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
-        placements: Vec::new(),
+        placements: sytui_engine::LayoutPlacements::default(),
         active_conditions: Vec::new(),
     };
     let generation = sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
@@ -118,7 +118,7 @@ pub(super) fn reference_graphics_plan_with_z(
 ) -> sytui_engine::GraphicsFramePlan {
     let layout = sytui_engine::LayoutResult {
         viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
-        placements: Vec::new(),
+        placements: sytui_engine::LayoutPlacements::default(),
         active_conditions: Vec::new(),
     };
     let generation = sytui_engine::PixelGeometryGeneration::new(session_generation, "kitty", 1)

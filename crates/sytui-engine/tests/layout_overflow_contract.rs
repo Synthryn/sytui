@@ -479,7 +479,7 @@ fn public_contract_uses_only_sytui_layout_types() {
     let adapter = LayoutAdapter::new();
     let request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1));
     let result = adapter.solve(&request).expect("public API contract should compile and solve");
-    let _: Vec<sytui_engine::LayoutPlacement> = result.placements;
+    let _: Vec<sytui_engine::LayoutPlacement> = result.placements.to_vec();
 }
 
 #[test]

@@ -558,7 +558,7 @@ impl LayoutAdapter {
             .collect();
         let result = LayoutResult {
             viewport: request.viewport,
-            placements: context.placements,
+            placements: context.placements.into(),
             active_conditions,
         };
         scratch.dirty = context.subtree_dirty;
@@ -629,10 +629,12 @@ fn store_snapshot(
             return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
         };
         snapshot.request = request.into_owned();
-        // The derived `LayoutResult::clone_from` reallocates; the vectors reuse capacity.
-        snapshot.result.viewport = result.viewport;
-        snapshot.result.placements.clone_from(&result.placements);
-        snapshot.result.active_conditions.clone_from(&result.active_conditions);
+        // The placements are shared by reference count, not copied; the array this replaces
+        // goes back to the scratch when no result holds it.
+        let old = std::mem::replace(&mut snapshot.result, result.clone());
+        if let Some(placements) = old.placements.into_unique() {
+            scratch.placements = placements;
+        }
         scratch.fingerprints = std::mem::replace(&mut snapshot.fingerprints, fingerprints);
         scratch.counts = std::mem::replace(&mut snapshot.counts, counts);
         scratch.sticky = std::mem::replace(&mut snapshot.sticky, sticky);
@@ -650,6 +652,9 @@ fn store_snapshot(
             scratch.fingerprints = old.fingerprints;
             scratch.counts = old.counts;
             scratch.sticky = old.sticky;
+            if let Some(placements) = old.result.placements.into_unique() {
+                scratch.placements = placements;
+            }
         }
         layout_cache.snapshot = Some(LayoutSnapshot {
             request: request.into_owned(),

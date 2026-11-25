@@ -200,7 +200,7 @@ pub(super) fn presentation_result(
 ) -> LayoutResult {
     let owners = projected_owners(overlays);
     if !owners.is_empty() {
-        for placement in &mut result.placements {
+        for placement in result.placements.iter_mut() {
             suppress_source(placement, &owners);
         }
     }

@@ -1,0 +1,130 @@
+//! The placements of one solve, shared by reference count between the cache and its results.
+
+use std::sync::{Arc, OnceLock};
+
+use super::helpers::{
+    fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
+};
+use super::model::LayoutPlacement;
+
+/// Placements in preorder/source order.
+///
+/// A clone shares the array and the digest computed for it, so handing a result to the cache, to
+/// geometry binding and to paint costs a reference count each, and the digest of an unchanged
+/// array is computed once however many consumers ask. Editing copies a shared array first and
+/// forgets the digest.
+#[derive(Clone, Debug, Default)]
+pub struct LayoutPlacements {
+    items: Arc<Vec<LayoutPlacement>>,
+    digest: Arc<OnceLock<u64>>,
+}
+
+impl LayoutPlacements {
+    /// A deterministic digest of every placement's geometry, computed once per array.
+    pub(super) fn digest(&self) -> u64 {
+        *self.digest.get_or_init(|| {
+            let mut hash = 14_695_981_039_346_656_037_u64;
+            for placement in self.items.iter() {
+                fingerprint_u64(&mut hash, placement_digest(placement));
+            }
+            hash
+        })
+    }
+
+    /// The array when nothing else shares it, so its allocation can serve the next solve.
+    pub(super) fn into_unique(self) -> Option<Vec<LayoutPlacement>> {
+        Arc::try_unwrap(self.items).ok()
+    }
+
+    /// Whether both hold the very same array.
+    #[must_use]
+    pub fn shares_array_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.items, &other.items)
+    }
+}
+
+impl From<Vec<LayoutPlacement>> for LayoutPlacements {
+    fn from(items: Vec<LayoutPlacement>) -> Self {
+        Self { items: Arc::new(items), digest: Arc::default() }
+    }
+}
+
+impl FromIterator<LayoutPlacement> for LayoutPlacements {
+    fn from_iter<T: IntoIterator<Item = LayoutPlacement>>(iter: T) -> Self {
+        iter.into_iter().collect::<Vec<_>>().into()
+    }
+}
+
+impl Extend<LayoutPlacement> for LayoutPlacements {
+    fn extend<T: IntoIterator<Item = LayoutPlacement>>(&mut self, iter: T) {
+        self.digest = Arc::default();
+        Arc::make_mut(&mut self.items).extend(iter);
+    }
+}
+
+impl std::ops::Deref for LayoutPlacements {
+    type Target = [LayoutPlacement];
+
+    fn deref(&self) -> &[LayoutPlacement] {
+        &self.items
+    }
+}
+
+impl std::ops::DerefMut for LayoutPlacements {
+    fn deref_mut(&mut self) -> &mut [LayoutPlacement] {
+        self.digest = Arc::default();
+        Arc::make_mut(&mut self.items).as_mut_slice()
+    }
+}
+
+impl<'placements> IntoIterator for &'placements LayoutPlacements {
+    type Item = &'placements LayoutPlacement;
+    type IntoIter = std::slice::Iter<'placements, LayoutPlacement>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.iter()
+    }
+}
+
+impl PartialEq for LayoutPlacements {
+    fn eq(&self, other: &Self) -> bool {
+        self.shares_array_with(other) || self.items == other.items
+    }
+}
+
+impl Eq for LayoutPlacements {}
+
+/// One placement's digest. Four independent chains keep the multiplies of a placement, and of
+/// the placements after it, in flight together; one serial chain over every word was the cost.
+fn placement_digest(placement: &LayoutPlacement) -> u64 {
+    let mut lanes = [14_695_981_039_346_656_037_u64; 4];
+    fingerprint_u64(&mut lanes[0], placement.id);
+    fingerprint_u64(&mut lanes[0], placement.generation);
+    fingerprint_option_u64(&mut lanes[0], placement.owner_id);
+    fingerprint_rect(&mut lanes[1], placement.rect);
+    fingerprint_rect(&mut lanes[1], placement.content_rect);
+    match placement.clipped_rect {
+        Some(rect) => {
+            fingerprint_u64(&mut lanes[2], 1);
+            fingerprint_rect(&mut lanes[2], rect);
+        }
+        None => fingerprint_u64(&mut lanes[2], 0),
+    }
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_extent.width));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_extent.height));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_offset.columns));
+    fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_offset.rows));
+    fingerprint_bool(&mut lanes[0], placement.scroll_axes.columns);
+    fingerprint_bool(&mut lanes[0], placement.scroll_axes.rows);
+    fingerprint_bool(&mut lanes[0], placement.visible);
+    fingerprint_bool(&mut lanes[0], placement.is_overlay);
+    fingerprint_bool(&mut lanes[0], placement.cell_fallback);
+    fingerprint_i32(&mut lanes[2], placement.text_lead.unwrap_or(i32::MIN));
+    fingerprint_i32(&mut lanes[2], placement.z_index);
+    fingerprint_u64(&mut lanes[1], u64::try_from(placement.source_order).unwrap_or(u64::MAX));
+    let mut digest = lanes[0];
+    for (lane, turn) in lanes.iter().skip(1).zip([13, 26, 39]) {
+        fingerprint_u64(&mut digest, lane.rotate_left(turn));
+    }
+    digest
+}

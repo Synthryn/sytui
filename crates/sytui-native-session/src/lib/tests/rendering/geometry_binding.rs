@@ -323,7 +323,8 @@ pub(super) fn bound_native_hit_geometry_keeps_layout_scroll_translation_single()
                 z_index: 0,
                 source_order: 1,
             },
-        ],
+        ]
+        .into(),
         active_conditions: Vec::new(),
     };
     let geometry = crate::NativeInteractionGeometry::from_layout(
@@ -402,7 +403,8 @@ pub(super) fn visible_child_anchor_fixture()
                 z_index: 0,
                 source_order: 1,
             },
-        ],
+        ]
+        .into(),
     };
     let anchor = sytui_engine::LayoutVisibleChildAnchor {
         owner_id: 1,

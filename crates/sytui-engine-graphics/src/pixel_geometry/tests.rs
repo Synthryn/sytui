@@ -3,7 +3,7 @@ use crate::{LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutRequest};
 use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, PixelDimensions};
 
 fn layout(viewport: LayoutViewport, placements: Vec<LayoutPlacement>) -> LayoutResult {
-    LayoutResult { viewport, placements, active_conditions: Vec::new() }
+    LayoutResult { viewport, placements: placements.into(), active_conditions: Vec::new() }
 }
 
 fn placement(id: u64, rect: LayoutRect) -> LayoutPlacement {

@@ -65,7 +65,7 @@ fn document(list_height: u32, grown: Option<u64>) -> LayoutResult {
     }
     LayoutResult {
         viewport: LayoutViewport { columns: 20, rows: 50 },
-        placements,
+        placements: placements.into(),
         active_conditions: Vec::new(),
     }
 }
@@ -135,7 +135,7 @@ fn a_replaced_node_or_a_wide_move_is_left_to_the_full_assembly() {
     replaced.placements[5].generation = 2;
     assert!(patched(&base, &replaced).is_none());
     let mut removed = document(30, None);
-    removed.placements.pop();
+    removed.placements = removed.placements[..removed.placements.len() - 1].to_vec().into();
     assert!(patched(&base, &removed).is_none());
     // Resizing every item is a change of each, which more than a patch is worth.
     let mut resized = document(30, None);
