@@ -256,16 +256,19 @@ fn placement_record(
 /// The content size of each owner of a placement that can paint: the containing boxes percentage
 /// lengths resolve against. Placements clipped away paint nothing, so their owners are not asked.
 fn paintable_owner_sizes(layout: &LayoutResult) -> BTreeMap<u64, crate::LayoutSize> {
-    let owners: BTreeSet<u64> = layout
+    // A sorted list: most placements are clipped away, so it stays short while every placement asks it.
+    let mut owners: Vec<u64> = layout
         .placements
         .iter()
         .filter(|placement| placement.clipped_rect.is_some() && !placement.is_overlay)
         .filter_map(|placement| placement.owner_id)
         .collect();
+    owners.sort_unstable();
+    owners.dedup();
     layout
         .placements
         .iter()
-        .filter(|placement| owners.contains(&placement.id))
+        .filter(|placement| owners.binary_search(&placement.id).is_ok())
         .map(|placement| {
             (
                 placement.id,

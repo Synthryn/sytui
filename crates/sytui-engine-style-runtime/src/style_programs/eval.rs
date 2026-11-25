@@ -83,13 +83,11 @@ impl ConditionOutcomes {
     /// Record `outcome` for `target`, returning the one it replaced.
     pub fn insert(&mut self, target: ConditionTarget, outcome: bool) -> Option<bool> {
         let id = target.node.id();
-        match self.0.get_mut(&id) {
-            Some(own) => own.insert(target, outcome),
-            None => {
-                self.0.insert(id, BTreeMap::from([(target, outcome)]));
-                None
-            }
+        if let Some(own) = self.0.get_mut(&id) {
+            return own.insert(target, outcome);
         }
+        self.0.insert(id, BTreeMap::from([(target, outcome)]));
+        None
     }
 
     /// Forget the outcome of `target`, returning it.

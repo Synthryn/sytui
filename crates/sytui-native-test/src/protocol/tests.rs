@@ -330,8 +330,8 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
                 rows: 1,
             },
             active_conditions: Vec::new(),
-            placements: Vec::new(),
-            hit_regions: Vec::new(),
+            placements: sytui_native_session::ChunkedList::default(),
+            hit_regions: sytui_native_session::ChunkedList::default(),
             packed: None,
         },
         native_frame: NativeFrameSnapshot {

@@ -132,6 +132,9 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// The line each inline run group is currently on, while its runs are placed.
     pub(crate) inline_lines: std::collections::BTreeMap<u64, InlineLine>,
     pub(crate) work: SolveWork,
+    /// The previous solve's node at this child's position under its parent, set just before the
+    /// child is placed so reuse can confirm an unchanged subtree by identity.
+    pub(crate) prior_node: Option<&'previous LayoutNode>,
 }
 
 impl<'cache, 'previous> SolveContext<'cache, 'previous> {
@@ -198,6 +201,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             ),
             inline_lines: std::collections::BTreeMap::new(),
             work: SolveWork::default(),
+            prior_node: None,
             scrollports: Vec::new(),
         })
     }

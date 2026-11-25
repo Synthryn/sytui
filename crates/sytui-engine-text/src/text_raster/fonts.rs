@@ -169,18 +169,32 @@ pub struct FontSystem {
 #[must_use]
 pub fn bundled_covers(ch: char) -> bool {
     static FACES: OnceLock<Vec<Font>> = OnceLock::new();
-    if ch.is_control() || super::shaping::is_default_ignorable(ch) {
-        return true;
+    static ASCII: OnceLock<[bool; 128]> = OnceLock::new();
+    let covers = |ch: char| {
+        ch.is_control()
+            || super::shaping::is_default_ignorable(ch)
+            || FACES
+                .get_or_init(|| {
+                    [INTER, MONO, CJK, ARABIC, EMOJI]
+                        .into_iter()
+                        .filter_map(|data| Font::new(data, 0))
+                        .collect()
+                })
+                .iter()
+                .any(|font| font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0))
+    };
+    // Every frame asks about every character of the text it paints, and ASCII is most of it.
+    let table = ASCII.get_or_init(|| {
+        let mut table = [false; 128];
+        for (code, slot) in (0_u8..).zip(table.iter_mut()) {
+            *slot = covers(char::from(code));
+        }
+        table
+    });
+    match table.get(ch as usize) {
+        Some(covered) => *covered,
+        None => covers(ch),
     }
-    FACES
-        .get_or_init(|| {
-            [INTER, MONO, CJK, ARABIC, EMOJI]
-                .into_iter()
-                .filter_map(|data| Font::new(data, 0))
-                .collect()
-        })
-        .iter()
-        .any(|font| font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0))
 }
 
 impl Default for FontSystem {

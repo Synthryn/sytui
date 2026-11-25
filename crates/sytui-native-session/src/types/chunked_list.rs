@@ -107,9 +107,9 @@ impl<T: Clone> From<Vec<T>> for ChunkedList<T> {
 }
 
 impl<T: Clone> FromIterator<T> for ChunkedList<T> {
-    fn from_iter<I: IntoIterator<Item = T>>(entries: I) -> Self {
+    fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
         let mut list = Self::default();
-        for entry in entries {
+        for entry in iter {
             list.push(entry);
         }
         list
@@ -117,21 +117,18 @@ impl<T: Clone> FromIterator<T> for ChunkedList<T> {
 }
 
 impl<T: Clone> IndexMut<usize> for ChunkedList<T> {
+    #[expect(clippy::expect_used, reason = "indexing is for entries the caller knows exist")]
     fn index_mut(&mut self, index: usize) -> &mut T {
-        let len = self.len;
-        self.get_mut(index).unwrap_or_else(|| {
-            panic!("chunked list index {index} is out of range for length {len}")
-        })
+        self.get_mut(index).expect("entry exists")
     }
 }
 
 impl<T> Index<usize> for ChunkedList<T> {
     type Output = T;
 
+    #[expect(clippy::expect_used, reason = "indexing is for entries the caller knows exist")]
     fn index(&self, index: usize) -> &T {
-        self.get(index).unwrap_or_else(|| {
-            panic!("chunked list index {index} is out of range for length {}", self.len)
-        })
+        self.get(index).expect("entry exists")
     }
 }
 

@@ -37,7 +37,10 @@ impl SolveContext<'_, '_> {
             return ScrollGeometry::new(content.width, content.height, node.scroll, axes);
         }
         // Unscrolled absolute boxes of mirrored children, in source order.
-        let mut plans: BTreeMap<u64, NodeBox> = BTreeMap::new();
+        let mut plans: IdMap<u64, NodeBox> = IdMap::with_capacity_and_hasher(
+            node.children.len(),
+            std::hash::BuildHasherDefault::default(),
+        );
         let mut bounds = ScrollBounds::new(content.width, content.height);
         for child in &node.children {
             if child.cell_fallback
@@ -70,7 +73,8 @@ impl SolveContext<'_, '_> {
             y: absolute_containing_block.y - shift_y,
             ..absolute_containing_block
         };
-        for child in &node.children {
+        let prior_children = self.prior_children(node);
+        for (index, child) in node.children.iter().enumerate() {
             if child.cell_fallback {
                 self.place_fallback_root(child, node.id, content, child_clip)?;
                 continue;
@@ -101,6 +105,8 @@ impl SolveContext<'_, '_> {
                 };
                 placed = self.stick(child, placed, block);
             }
+            self.prior_node =
+                prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
             self.place_or_reuse(
                 child,
                 placed,
@@ -164,7 +170,7 @@ impl SolveContext<'_, '_> {
     fn scroll_geometry(
         &self,
         node: &LayoutNode,
-        plans: &BTreeMap<u64, NodeBox>,
+        plans: &IdMap<u64, NodeBox>,
         content: NodeBox,
         bounds: ScrollBounds,
     ) -> Result<ScrollGeometry, LayoutError> {

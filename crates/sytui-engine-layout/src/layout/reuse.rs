@@ -24,6 +24,19 @@ const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
     NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
 }
 
+impl<'previous> SolveContext<'_, 'previous> {
+    /// The previous solve's children of `node`, looked up once for a node with enough children
+    /// that matching each by position beats finding each by its path.
+    pub(crate) fn prior_children(
+        &self,
+        node: &LayoutNode,
+    ) -> Option<&'previous [std::rc::Rc<LayoutNode>]> {
+        let previous = self.previous.filter(|_| self.allow_reuse && node.children.len() >= 16)?;
+        let path = previous.node_paths.get(&(node.id, node.generation))?;
+        node_at_path(&previous.request.root, path).map(|prior| prior.children.as_slice())
+    }
+}
+
 impl SolveContext<'_, '_> {
     /// Append `previous_placements`, a reused subtree's placements, moved by `shift`. A scrolled
     /// container moves every box of an unchanged subtree alike, and each placement then differs
@@ -87,6 +100,7 @@ impl SolveContext<'_, '_> {
         node_box: NodeBox,
         placement: NodePlacement,
     ) -> Result<bool, LayoutError> {
+        let prior = self.prior_node.take();
         if !self.allow_reuse {
             return Ok(false);
         }
@@ -101,20 +115,24 @@ impl SolveContext<'_, '_> {
         if self.subtree_dirty.get(&key).copied().unwrap_or(!self.skipping) {
             return Ok(false);
         }
-        let Some(path) = previous.node_paths.get(&key) else {
-            return Ok(false);
-        };
-        let Some(previous_node) = node_at_path(&previous.request.root, path) else {
-            return Ok(false);
-        };
-        if !std::ptr::eq(previous_node, node) && previous_node != node {
-            return Ok(false);
-        }
-        let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {
-            return Ok(false);
-        };
-        if previous.fingerprints.get(&key).copied() != Some(fingerprint) {
-            return Ok(false);
+        // The very allocation the previous solve placed at this position: unchanged by identity,
+        // with the fingerprint it had.
+        if !prior.is_some_and(|prior| std::ptr::eq(prior, node)) {
+            let Some(path) = previous.node_paths.get(&key) else {
+                return Ok(false);
+            };
+            let Some(previous_node) = node_at_path(&previous.request.root, path) else {
+                return Ok(false);
+            };
+            if !std::ptr::eq(previous_node, node) && previous_node != node {
+                return Ok(false);
+            }
+            let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {
+                return Ok(false);
+            };
+            if previous.fingerprints.get(&key).copied() != Some(fingerprint) {
+                return Ok(false);
+            }
         }
         let geometry = Self::node_geometry(node, node_box, placement.inherited_clip)?;
         let Some((start, end)) = previous.placement_ranges.get(&node.id).copied() else {
