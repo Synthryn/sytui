@@ -7,7 +7,7 @@ import type { ChildNode } from "postcss";
 import { parseCss } from "../runtime/css-parse.ts";
 import { isRecord, isUnknownArray } from "../runtime/guards.ts";
 
-export interface TreeDecl {
+interface TreeDecl {
   readonly type: "decl";
   readonly prop: string;
   readonly value: string;
