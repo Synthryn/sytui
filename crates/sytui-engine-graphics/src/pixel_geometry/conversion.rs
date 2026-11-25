@@ -82,11 +82,11 @@ pub fn map_layout_to_pixels(
     let logical =
         LayoutRect { x: 0, y: 0, width: layout.viewport.columns, height: layout.viewport.rows };
     let bounds = PixelBounds { logical, device: project_rect(logical, witness)? };
-    let placements = layout
-        .placements
-        .iter()
-        .map(|placement| project_placement(placement, witness))
-        .collect::<Result<Vec<_>, _>>()?;
+    // An exact capacity: collecting through `Result` hides the length and grows by doubling.
+    let mut placements = Vec::with_capacity(layout.placements.len());
+    for placement in &layout.placements {
+        placements.push(project_placement(placement, witness)?);
+    }
     Ok(Some(PixelGeometry {
         viewport: layout.viewport,
         bounds,

@@ -1,3 +1,5 @@
+//! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
+
 use super::context::SolveContext;
 use super::helpers::{intersect, is_visible};
 use super::limits::LayoutError;
@@ -55,11 +57,11 @@ impl SolveContext<'_, '_> {
                 && old.inherited_clip == clip
                 && translated(old.rect, shift).is_some()
                 && translated(old.content_rect, shift).is_some()
-                && previous.containing_blocks.contains_key(&old.id)
         });
         if !movable {
             return false;
         }
+        let first = self.placements.len();
         for old in previous_placements {
             let (Some(rect), Some(content_rect)) =
                 (translated(old.rect, shift), translated(old.content_rect, shift))
@@ -73,11 +75,13 @@ impl SolveContext<'_, '_> {
             copied.clipped_rect = clipped_rect;
             copied.visible = is_visible(clipped_rect);
             copied.source_order = self.placements.len();
+            let Some(block) = previous.containing_blocks.get(&old.id).copied() else {
+                // No block recorded: the subtree is placed anew, which rewrites what was added.
+                self.placements.truncate(first);
+                return false;
+            };
             self.placements.push(copied);
-            if let Some(block) = previous.containing_blocks.get(&old.id).copied() {
-                self.containing_blocks
-                    .insert(old.id, block.map(|block| translated_box(block, shift)));
-            }
+            self.containing_blocks.insert(old.id, block.map(|block| translated_box(block, shift)));
         }
         true
     }

@@ -193,7 +193,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_sticky: sticky,
             skipping,
             inherited_clips: IdMap::default(),
-            containing_blocks: IdMap::default(),
+            containing_blocks: IdMap::with_capacity_and_hasher(
+                reuse.previous.map_or(0, |previous| previous.result.placements.len()),
+                std::hash::BuildHasherDefault::default(),
+            ),
             seen,
             node_count: 0,
             placements: Vec::with_capacity(
