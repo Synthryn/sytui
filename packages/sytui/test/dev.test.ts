@@ -31,6 +31,7 @@ async function until(predicate: () => boolean): Promise<void> {
   }
 }
 
+// Each restart test waits on two app launches and a watch event, each allowed `until`'s 15 s.
 describe("sytui dev session", () => {
   const directories: string[] = [];
   const sessions: SytuiDevSession[] = [];
@@ -72,7 +73,7 @@ describe("sytui dev session", () => {
     await until(() => output.includes("v2"));
     expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
     expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
-  });
+  }, 30_000);
 
   it("ends the session when the app exits successfully", async () => {
     const directory = workspace();
@@ -144,5 +145,5 @@ describe("sytui dev session", () => {
     writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
     await until(() => output.includes("s2"));
     expect(output).toContain("s1");
-  });
+  }, 30_000);
 });
