@@ -32,15 +32,29 @@ export function launch(
   });
   const model = createTerminalModel(size.columns, size.rows, observer);
   const session = { terminal, model, output: "" };
+  // Replaying output into the screen model costs more CPU than reading it. A reader that parses
+  // every chunk as it arrives falls behind a busy machine and stalls the app's writes, so chunks
+  // wait here until a screen is asked for. An observer needs every chunk in order as it comes.
+  let unreplayed = [];
+  const replayPending = () => {
+    const chunks = unreplayed;
+    unreplayed = [];
+    for (const chunk of chunks) model.replay(chunk);
+  };
   terminal.onData((chunk) => {
     session.output += chunk;
-    model.replay(chunk);
+    if (observer === undefined) unreplayed.push(chunk);
+    else model.replay(chunk);
     // A terminal that answers capability probes, which is what selects the Kitty route.
     const reply = responder?.feed(chunk) ?? "";
     if (reply !== "") terminal.write(reply);
   });
   const exited = new Promise((resolve) => terminal.onExit(resolve));
-  const screen = () => model.snapshot().join("\n");
+  const snapshot = () => {
+    replayPending();
+    return model.snapshot();
+  };
+  const screen = () => snapshot().join("\n");
   const until = async (text) => {
     for (let i = 0; i < 1200; i += 1) {
       if (screen().includes(text)) return;
@@ -94,7 +108,7 @@ export function launch(
   /** Click `text` where it is on screen. */
   const click = async (text) => {
     await until(text);
-    const rows = model.snapshot();
+    const rows = snapshot();
     const row = rows.findIndex((line) => line.includes(text));
     const column = rows[row].indexOf(text) + 1;
     terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
@@ -104,7 +118,7 @@ export function launch(
     terminal.write("\u001b[<65;60;15M".repeat(300));
     await until(text);
     await settled();
-    const rows = model.snapshot();
+    const rows = snapshot();
     const row = rows.findIndex((line) => line.includes(text));
     const column = rows[row].indexOf(text) + 1;
     terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
