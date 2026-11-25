@@ -23,26 +23,12 @@ describe("sytui dev arguments", () => {
   });
 });
 
-async function until(predicate: () => boolean, nudge?: () => void): Promise<void> {
+async function until(predicate: () => boolean): Promise<void> {
   const deadline = Date.now() + 15_000;
-  let nextNudge = Date.now() + 1000;
   while (!predicate()) {
     if (Date.now() > deadline) throw new Error("timed out waiting for dev output");
-    if (nudge !== undefined && Date.now() > nextNudge) {
-      nudge();
-      nextNudge = Date.now() + 1000;
-    }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-}
-
-/**
- * Edits `file` until the app restarts. macOS starts a recursive watcher's event stream
- * asynchronously, so under heavy load an edit made right after launch can predate it.
- */
-async function editUntil(file: string, content: string, restarted: () => boolean): Promise<void> {
-  writeFileSync(file, content);
-  await until(restarted, () => writeFileSync(file, content));
 }
 
 // Each case launches Node apps; a loaded machine can take seconds per launch.
@@ -83,9 +69,8 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
       }),
     );
     await until(() => output.includes("v1"));
-    await editUntil(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`, () =>
-      output.includes("v2"),
-    );
+    writeFileSync(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`);
+    await until(() => output.includes("v2"));
     expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
     expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
   });
@@ -157,9 +142,8 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
       }),
     );
     await until(() => output.includes("s1"));
-    await editUntil(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`, () =>
-      output.includes("s2"),
-    );
+    writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
+    await until(() => output.includes("s2"));
     expect(output).toContain("s1");
   });
 });

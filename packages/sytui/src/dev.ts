@@ -1,11 +1,12 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { fireAndReport } from "./runtime/promise-observation.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { processEnvironment } from "./env/env.ts";
+import { snapshotsDiffer, snapshotTree, type TreeSnapshot } from "./dev-scan.ts";
 import { isRecord } from "./runtime/guards.ts";
 
 const DEV_USAGE =
@@ -77,7 +78,7 @@ export interface SytuiDevSession {
 }
 
 const OUT_DIRECTORY = ".sytui-dev";
-const IGNORED = /(?:^|[\\/])(?:node_modules|\.git|\.sytui-dev)(?:[\\/]|$)/u;
+const POLL_MS = 200;
 const KILL_GRACE_MS = 3000;
 const BUNDLED_EXTENSIONS = new Set([".ts", ".tsx", ".jsx", ".mts", ".cts"]);
 
@@ -187,12 +188,14 @@ class DevRunner {
   readonly #entry: string;
   readonly #outDirectory: string;
   readonly #log: (line: string) => void;
-  readonly #watchers: FSWatcher[] = [];
+  readonly #roots: string[];
   readonly finish: (code: number) => void;
   #child: ChildProcess | null = null;
   #stopping = false;
   #queue: Promise<void> = Promise.resolve();
   #timer: Timer | undefined;
+  #poll: Timer | undefined;
+  #snapshot: TreeSnapshot = new Map();
 
   constructor(options: SytuiDevOptions) {
     this.#options = options;
@@ -201,22 +204,43 @@ class DevRunner {
     this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
     this.#entry = resolvePath(this.#cwd, options.entry);
     this.#outDirectory = join(dirname(this.#entry), OUT_DIRECTORY);
+    this.#roots = [dirname(this.#entry), ...options.watch.map((p) => resolvePath(this.#cwd, p))];
     const exit = Promise.withResolvers<number>();
     this.done = exit.promise;
     this.finish = exit.resolve;
   }
 
   begin(): void {
-    const roots = [
-      dirname(this.#entry),
-      ...this.#options.watch.map((p) => resolvePath(this.#cwd, p)),
-    ];
-    for (const root of roots) {
-      this.#watchers.push(watch(root, { recursive: true }, (_event, name) => this.#onChange(name)));
-    }
     process.once("SIGINT", this.#onSignal);
     process.once("SIGTERM", this.#onSignal);
-    this.#queue = this.#start();
+    this.#queue = this.#launch();
+  }
+
+  /** The baseline snapshot precedes the first spawn, so every later edit is seen. */
+  async #launch(): Promise<void> {
+    this.#snapshot = await snapshotTree(this.#roots);
+    this.#schedulePoll();
+    await this.#start();
+  }
+
+  #schedulePoll(): void {
+    if (this.#stopping) return;
+    this.#poll = startTimer(() => {
+      fireAndReport(this.#scan(), (cause) => {
+        this.#log(`sytui dev: scanning for changes failed: ${String(cause)}`);
+        this.#schedulePoll();
+      });
+    }, POLL_MS);
+  }
+
+  async #scan(): Promise<void> {
+    const next = await snapshotTree(this.#roots);
+    if (this.#stopping) return;
+    if (snapshotsDiffer(this.#snapshot, next)) {
+      this.#snapshot = next;
+      this.#onChange();
+    }
+    this.#schedulePoll();
   }
 
   async stop(): Promise<void> {
@@ -225,7 +249,7 @@ class DevRunner {
     process.off("SIGINT", this.#onSignal);
     process.off("SIGTERM", this.#onSignal);
     this.#timer?.cancel();
-    for (const watcher of this.#watchers) watcher.close();
+    this.#poll?.cancel();
     await this.#queue;
     await this.#kill();
     rmSync(this.#outDirectory, { recursive: true, force: true });
@@ -245,8 +269,7 @@ class DevRunner {
     );
   }
 
-  #onChange(name: string | Buffer | null): void {
-    if (name !== null && IGNORED.test(name.toString())) return;
+  #onChange(): void {
     this.#timer?.cancel();
     this.#timer = startTimer(() => this.#restart(), this.#options.debounceMs ?? 50);
   }
