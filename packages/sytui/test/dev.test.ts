@@ -23,15 +23,28 @@ describe("sytui dev arguments", () => {
   });
 });
 
-async function until(predicate: () => boolean): Promise<void> {
+async function until(predicate: () => boolean, nudge?: () => void): Promise<void> {
   const deadline = Date.now() + 15_000;
+  let nextNudge = Date.now() + 1000;
   while (!predicate()) {
     if (Date.now() > deadline) throw new Error("timed out waiting for dev output");
+    if (nudge !== undefined && Date.now() > nextNudge) {
+      nudge();
+      nextNudge = Date.now() + 1000;
+    }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
 
-// Each restart test waits on two app launches and a watch event, each allowed `until`'s 15 s.
+/**
+ * Edits `file` until the app restarts. macOS starts a recursive watcher's event stream
+ * asynchronously, so under heavy load an edit made right after launch can predate it.
+ */
+async function editUntil(file: string, content: string, restarted: () => boolean): Promise<void> {
+  writeFileSync(file, content);
+  await until(restarted, () => writeFileSync(file, content));
+}
+
 describe("sytui dev session", () => {
   const directories: string[] = [];
   const sessions: SytuiDevSession[] = [];
@@ -69,8 +82,9 @@ describe("sytui dev session", () => {
       }),
     );
     await until(() => output.includes("v1"));
-    writeFileSync(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`);
-    await until(() => output.includes("v2"));
+    await editUntil(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`, () =>
+      output.includes("v2"),
+    );
     expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
     expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
   }, 30_000);
@@ -142,8 +156,9 @@ describe("sytui dev session", () => {
       }),
     );
     await until(() => output.includes("s1"));
-    writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
-    await until(() => output.includes("s2"));
+    await editUntil(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`, () =>
+      output.includes("s2"),
+    );
     expect(output).toContain("s1");
   }, 30_000);
 });
