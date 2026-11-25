@@ -304,7 +304,7 @@ pub(super) fn disposal_reports_incomplete_while_worker_is_waiting_on_render() {
         .expect_err("disposal must report incomplete worker quiescence");
     assert_eq!(
         error.message(),
-        "native session worker did not quiesce before the shutdown deadline"
+        "native session shutdown did not complete before the shutdown deadline"
     );
     assert!(!session.is_disposed_handle().expect("incomplete disposal state"));
 

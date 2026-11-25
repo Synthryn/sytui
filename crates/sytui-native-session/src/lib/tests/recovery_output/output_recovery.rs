@@ -24,7 +24,7 @@ fn stalled_output_orders_restoration_and_replacement_without_late_output() {
         .expect_err("stalled output must defer disposal completion");
     assert_eq!(
         error.message(),
-        "native session worker did not quiesce before the shutdown deadline"
+        "native session shutdown did not complete before the shutdown deadline"
     );
     assert!(!session.is_disposed_handle().expect("incomplete disposal state"));
     assert!(
@@ -53,7 +53,7 @@ fn stalled_output_orders_restoration_and_replacement_without_late_output() {
         .expect_err("restoration timeout must remain observable");
     assert_eq!(
         error.message(),
-        "native terminal restoration did not complete before the shutdown deadline"
+        "native session shutdown did not complete before the shutdown deadline"
     );
     restoration_hook.release.wait();
     retry.join().expect("retry thread does not panic");
@@ -68,6 +68,41 @@ fn stalled_output_orders_restoration_and_replacement_without_late_output() {
     replacement.dispose_handle().expect("replacement disposal");
     assert_eq!(output_hook.transcript(), quiesced_output);
     disposer.join().expect("disposal thread does not panic");
+}
+
+/// Restoration that outlasts the worker bound but stays inside the restoration allowance (a
+/// bounded control write to a slow reader) finishes one disposal; it is not reported as missed.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The restoration thread is held for a real interval longer than the worker bound."
+)]
+fn restoration_slower_than_the_worker_bound_completes_one_disposal() {
+    let _physical_terminal = NativeSession::lock_physical_terminal_test();
+    let output_hook = crate::OutputDelayHook::new();
+    let restoration_hook = crate::RestorationHook::new();
+    let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+        2,
+        Arc::clone(&output_hook),
+        Arc::clone(&restoration_hook),
+    ));
+    session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");
+    output_hook.entered.wait();
+    session.dispose_handle().expect_err("a stalled frame write defers the first disposal");
+
+    output_hook.release.wait();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    let retry_session = Arc::clone(&session);
+    let retry = std::thread::spawn(move || {
+        sender.send(retry_session.dispose_handle()).expect("disposal result");
+    });
+    restoration_hook.entered.wait();
+    // Longer than the worker bound, far inside the restoration allowance.
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    restoration_hook.release.wait();
+    receiver.recv().expect("disposal result").expect("a slow restoration completes the disposal");
+    retry.join().expect("retry thread does not panic");
+    assert!(session.is_disposed_handle().expect("disposed state"));
 }
 
 #[test]

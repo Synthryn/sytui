@@ -11,6 +11,7 @@ use sytui_terminal::{PhysicalTerminalPlatform, PlatformError, TerminalPlatform};
 #[cfg(test)]
 use super::io::RestorationHook;
 use super::io::{InjectedTerminalPlatform, PhysicalSessionPlatform};
+use crate::messages::INCOMPLETE_DISPOSAL;
 use crate::{BindingError, BindingResult};
 
 enum NativeTerminalRestorationBackend {
@@ -303,9 +304,7 @@ impl NativeTerminalRestorationOwner {
                 {
                     let remaining = remaining_restoration_time(deadline);
                     if remaining.is_zero() {
-                        return Err(BindingError::internal(
-                            "native terminal lease was not released before the shutdown deadline",
-                        ));
+                        return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
                     }
                     let (next_state, wait_result) =
                         self.completion.wait_timeout(state, remaining).map_err(|_| {
@@ -313,9 +312,7 @@ impl NativeTerminalRestorationOwner {
                         })?;
                     state = next_state;
                     if wait_result.timed_out() {
-                        return Err(BindingError::internal(
-                            "native terminal lease was not released before the shutdown deadline",
-                        ));
+                        return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
                     }
                     continue;
                 }
@@ -323,9 +320,7 @@ impl NativeTerminalRestorationOwner {
             }
             let remaining = remaining_restoration_time(deadline);
             if remaining.is_zero() {
-                return Err(BindingError::internal(
-                    "native terminal restoration did not complete before the shutdown deadline",
-                ));
+                return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
             let (next_state, wait_result) =
                 self.completion.wait_timeout(state, remaining).map_err(|_| {
@@ -333,9 +328,7 @@ impl NativeTerminalRestorationOwner {
                 })?;
             state = next_state;
             if wait_result.timed_out() {
-                return Err(BindingError::internal(
-                    "native terminal restoration did not complete before the shutdown deadline",
-                ));
+                return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
         }
     }

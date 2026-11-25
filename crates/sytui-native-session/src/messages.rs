@@ -12,7 +12,7 @@ pub const QUEUE_FULL_REFUSAL: &str = "native pending work queue is full";
 /// `QUEUE_FULL_REFUSAL`. Re-witnessing and worker reservations always report it: they cannot
 /// be retried. Hosts must not retry it.
 pub const RESIDENT_LIMIT_REFUSAL: &str = "native pending work exceeds shared resident limit";
-/// Retryable disposal error raised when the session worker misses its shutdown deadline; a
-/// later `dispose()` completes the shutdown.
+/// Retryable disposal error raised when the session worker or the terminal restoration misses
+/// its shutdown deadline; a later `dispose()` completes the shutdown.
 pub const INCOMPLETE_DISPOSAL: &str =
-    "native session worker did not quiesce before the shutdown deadline";
+    "native session shutdown did not complete before the shutdown deadline";

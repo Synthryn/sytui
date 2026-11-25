@@ -25,7 +25,7 @@ describe("disposeNativeSessionWithRetry", () => {
 
   it("rethrows the incomplete-shutdown error once the window elapses", () => {
     const session = flakySession(Number.POSITIVE_INFINITY);
-    expect(() => disposeNativeSessionWithRetry(session, 30)).toThrow(/did not quiesce/);
+    expect(() => disposeNativeSessionWithRetry(session, 30)).toThrow(/did not complete/);
     expect(session.calls).toBeGreaterThan(1);
   });
 

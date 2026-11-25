@@ -3,7 +3,8 @@
 #[cfg(feature = "standalone")]
 use super::super::CompletedCommit;
 use super::super::types::{
-    COMPLETION_WAIT_TIMEOUT, completion_deadline, remaining_completion_time,
+    COMPLETION_WAIT_TIMEOUT, RESTORE_WRITE_ALLOWANCE, completion_deadline,
+    remaining_completion_time,
 };
 use super::super::{
     Arc, BindingError, BindingResult, NativeReadyPublicationClock, NativeSession,
@@ -256,7 +257,9 @@ impl NativeSession {
         self.worker.stop_and_join()?;
         self.worker.restoration_owner.release_after_worker_quiesced();
         self.worker.request_restoration()?;
-        self.worker.restoration_owner.wait_for_restore(worker_shutdown_timeout())?;
+        self.worker
+            .restoration_owner
+            .wait_for_restore(worker_shutdown_timeout() + RESTORE_WRITE_ALLOWANCE)?;
 
         let wake_handler = {
             let mut handler_slot = self

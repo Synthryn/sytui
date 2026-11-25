@@ -93,7 +93,8 @@ fn worker_settles(mut condition: impl FnMut() -> bool) -> bool {
     reason = "Test synchronization bounds the documented disposal retry by wall-clock time."
 )]
 pub(super) fn dispose_with_retry(session: &NativeSession) {
-    const INCOMPLETE: &str = "native session worker did not quiesce before the shutdown deadline";
+    const INCOMPLETE: &str =
+        "native session shutdown did not complete before the shutdown deadline";
     let deadline = std::time::Instant::now() + WORKER_SETTLE_TIMEOUT;
     loop {
         match session.dispose_handle() {
