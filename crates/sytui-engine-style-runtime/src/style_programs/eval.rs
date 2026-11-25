@@ -68,6 +68,48 @@ const REMEDY_NO_EFFECT: &str = "add `flex` (or `grid`) to the same element";
 pub const FLEX_ONLY_PROPERTIES: [&str; 4] =
     ["flex-direction", "flex-wrap", "row-gap", "column-gap"];
 
+/// Condition outcomes by target. Targets are grouped by node in shared chunks, so a clone shares
+/// every outcome and an edit copies only the chunk of the node it touches.
+#[derive(Clone, Debug, Default)]
+pub struct ConditionOutcomes(sytui_engine_core::ChunkedMap<BTreeMap<ConditionTarget, bool>>);
+
+impl ConditionOutcomes {
+    /// The outcome recorded for `target`.
+    #[must_use]
+    pub fn get(&self, target: &ConditionTarget) -> Option<&bool> {
+        self.0.get(&target.node.id())?.get(target)
+    }
+
+    /// Record `outcome` for `target`, returning the one it replaced.
+    pub fn insert(&mut self, target: ConditionTarget, outcome: bool) -> Option<bool> {
+        let id = target.node.id();
+        match self.0.get_mut(&id) {
+            Some(own) => own.insert(target, outcome),
+            None => {
+                self.0.insert(id, BTreeMap::from([(target, outcome)]));
+                None
+            }
+        }
+    }
+
+    /// Forget the outcome of `target`, returning it.
+    pub fn remove(&mut self, target: &ConditionTarget) -> Option<bool> {
+        let id = target.node.id();
+        self.get(target)?;
+        let own = self.0.get_mut(&id)?;
+        let removed = own.remove(target);
+        if own.is_empty() {
+            self.0.remove(&id);
+        }
+        removed
+    }
+
+    /// Forget every outcome.
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// What a node last evaluated of the programs its ancestors attach to target it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct InheritedPrograms {
@@ -120,18 +162,18 @@ pub struct ProgramEval {
     /// Container width last fed for each container node.
     pub container_fed: BTreeMap<NodeId, u32>,
     /// Condition outcomes by target.
-    pub outcomes: BTreeMap<ConditionTarget, bool>,
+    pub outcomes: ConditionOutcomes,
     /// Programs evaluated for each node.
-    pub evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
+    pub evaluated: sytui_engine_core::ChunkedMap<BTreeSet<u32>>,
     /// Owners with attached child/descendant-targeting programs; `true` when any targets all
     /// descendants rather than only children.
     pub targeting: BTreeMap<NodeId, bool>,
     /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
-    pub inherited: BTreeMap<NodeId, InheritedPrograms>,
+    pub inherited: sytui_engine_core::ChunkedMap<InheritedPrograms>,
     /// Theme scope last seen for each node.
-    pub scope_seen: BTreeMap<NodeId, ThemeScopeId>,
+    pub scope_seen: sytui_engine_core::ChunkedMap<ThemeScopeId>,
     /// Custom properties each node's active programs declare, inherited by its descendants.
-    pub custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
+    pub custom_properties: sytui_engine_core::ChunkedMap<BTreeMap<String, String>>,
     /// Nodes whose styles have been projected.
     pub projected: BTreeSet<NodeId>,
     /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
@@ -154,12 +196,12 @@ impl Default for ProgramEval {
             environment_fed: None,
             container_columns: BTreeMap::new(),
             container_fed: BTreeMap::new(),
-            outcomes: BTreeMap::new(),
-            evaluated: BTreeMap::new(),
+            outcomes: ConditionOutcomes::default(),
+            evaluated: sytui_engine_core::ChunkedMap::default(),
             targeting: BTreeMap::new(),
-            inherited: BTreeMap::new(),
-            scope_seen: BTreeMap::new(),
-            custom_properties: BTreeMap::new(),
+            inherited: sytui_engine_core::ChunkedMap::default(),
+            scope_seen: sytui_engine_core::ChunkedMap::default(),
+            custom_properties: sytui_engine_core::ChunkedMap::default(),
             projected: BTreeSet::new(),
             motion: super::ProgramMotion::default(),
             seen: BTreeSet::new(),

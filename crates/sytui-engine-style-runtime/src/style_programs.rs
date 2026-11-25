@@ -70,9 +70,10 @@ struct Attachment {
 pub struct ProgramStore {
     programs: BTreeMap<u32, Arc<OwnedProgramRecord>>,
     packet_bytes: usize,
-    attachments: BTreeMap<NodeId, Attachment>,
+    attachments: sytui_engine_core::ChunkedMap<Attachment>,
     attachment_count: usize,
-    by_program: BTreeMap<u32, BTreeSet<NodeId>>,
+    /// Shared sets: a clone of the store copies a set only when an attachment edit reaches it.
+    by_program: BTreeMap<u32, Arc<BTreeSet<NodeId>>>,
     scopes: ThemeScopes,
     dirty: BTreeSet<NodeId>,
     /// Nodes the style evaluator must re-evaluate: attachment and program changes plus only the
@@ -194,7 +195,7 @@ impl ProgramStore {
 
     /// Nodes currently attached to a program identity.
     pub(crate) fn nodes_of_program(&self, id: u32) -> impl Iterator<Item = NodeId> + '_ {
-        self.by_program.get(&id).into_iter().flatten().copied()
+        self.by_program.get(&id).into_iter().flat_map(|nodes| nodes.iter()).copied()
     }
 
     /// Program identity of a packet; used to find the nodes a re-registration affects.
@@ -294,7 +295,7 @@ impl ProgramStore {
         }
         self.unindex(node);
         for id in &next.programs {
-            self.by_program.entry(*id).or_default().insert(node);
+            Arc::make_mut(self.by_program.entry(*id).or_default()).insert(node);
         }
         self.attachment_count = count;
         if next.programs.is_empty() && next.scope == ROOT_THEME_SCOPE.get() {
@@ -390,7 +391,8 @@ impl ProgramStore {
     fn unindex(&mut self, node: NodeId) {
         let Some(attachment) = self.attachments.get(&node) else { return };
         for id in &attachment.programs {
-            if let Some(nodes) = self.by_program.get_mut(id) {
+            if let Some(shared) = self.by_program.get_mut(id) {
+                let nodes = Arc::make_mut(shared);
                 nodes.remove(&node);
                 if nodes.is_empty() {
                     self.by_program.remove(id);
