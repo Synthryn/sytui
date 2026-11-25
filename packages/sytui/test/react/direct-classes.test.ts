@@ -78,6 +78,24 @@ describe("class policy", () => {
     expect(policy.flush().retire).toEqual([]);
   });
 
+  it("retires more programs than one operation holds in several operations", () => {
+    const { compiler } = scriptedCompiler();
+    const policy = createClassPolicy({ compiler, encode });
+    const sources = Array.from(
+      { length: 600 },
+      (_, index) => `[{"property":"padding-left","value":"${String(index + 1)}px"}]`,
+    );
+    const ids = sources.flatMap((source) => policy.admitInline(source, box));
+    policy.flush();
+    for (const source of sources) policy.releaseInline(source);
+    const { retire } = policy.flush();
+    const retired = retire.flatMap((operation) =>
+      operation.kind === "retire-programs" ? [operation.programIds] : [],
+    );
+    expect(retired.map((chunk) => chunk.length)).toEqual([256, 256, 88]);
+    expect(retired.flat().toSorted((a, b) => a - b)).toEqual(ids.toSorted((a, b) => a - b));
+  });
+
   it("warns once per (token, component) with structured fields", () => {
     const { compiler } = scriptedCompiler();
     const { entries, log } = logs();

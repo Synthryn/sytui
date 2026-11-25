@@ -119,6 +119,15 @@ function registerOperations(packets: readonly Uint8Array[]): SliceMutation[] {
   return operations;
 }
 
+/** Retired ids split under the operation bound: a loaded host coalesces many commits into one flush. */
+function retireOperations(ids: readonly number[]): SliceMutation[] {
+  const operations: SliceMutation[] = [];
+  for (let start = 0; start < ids.length; start += MAX_PACKETS) {
+    operations.push({ kind: "retire-programs", programIds: ids.slice(start, start + MAX_PACKETS) });
+  }
+  return operations;
+}
+
 /** One refusal: strict throws it, otherwise it is logged once per (component, token). */
 /** The native evaluator's code for a declaration that cannot change its node. */
 const NO_EFFECT_CLASS_CODE = "SYTUI_STYLE_NO_EFFECT";
@@ -299,7 +308,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       );
       return {
         register: registerOperations(owed.map(([, bytes]) => bytes)),
-        retire: retire.length === 0 ? [] : [{ kind: "retire-programs", programIds: retire }],
+        retire: retireOperations(retire),
         changed,
       };
     },
