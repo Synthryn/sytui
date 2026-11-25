@@ -350,7 +350,11 @@ impl AsyncProbeCoordinator {
                         generation: received_generation,
                     },
                     RetiredKind::TimedOut | RetiredKind::Cancelled | RetiredKind::Closed => {
-                        ProbeEvent::Late { token: probe.token, generation: received_generation }
+                        ProbeEvent::Late {
+                            token: probe.token,
+                            generation: received_generation,
+                            payload,
+                        }
                     }
                 };
                 events.push(event);
@@ -368,8 +372,11 @@ impl AsyncProbeCoordinator {
                     .as_ref()
                     .is_some_and(|matcher| matcher.matches(kind, &command, &payload))
             }) {
-                events
-                    .push(ProbeEvent::Late { token: probe.token, generation: received_generation });
+                events.push(ProbeEvent::Late {
+                    token: probe.token,
+                    generation: received_generation,
+                    payload,
+                });
             }
             return Ok(events);
         };

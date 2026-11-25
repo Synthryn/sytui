@@ -24,10 +24,10 @@ pub const SYNCHRONIZED_OUTPUT_REPLY_PREFIX: &str = "2026;";
 /// Default lifetime for one synchronized-output probe.
 ///
 /// The query travels with a DA1 request, so a terminal without the mode settles the probe at
-/// once. The deadline only backs a terminal that answers neither, and it must outlast a slow
-/// link or a busy terminal: a reply that misses it forgoes synchronized output for the whole
-/// session.
-pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 2_000;
+/// once. The deadline only backs a terminal that answers neither and keeps later probes from
+/// waiting on it. A positive reply that misses it still counts: the probe keeps the retired
+/// token and applies the [`ProbeEvent::Late`] payload.
+pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 250;
 
 /// Resource request used by [`SynchronizedOutputProbe::specification`].
 pub const SYNCHRONIZED_OUTPUT_PROBE_REQUEST: ProbeRequest = ProbeRequest {
@@ -93,6 +93,7 @@ pub struct SynchronizedOutputProbe {
     text: TerminalTextGeometryCapabilities,
     active: Option<ProbeIdentity>,
     completed: Option<ProbeIdentity>,
+    retired: Option<ProbeIdentity>,
 }
 
 impl SynchronizedOutputProbe {
@@ -110,6 +111,7 @@ impl SynchronizedOutputProbe {
             generation,
             active: None,
             completed: None,
+            retired: None,
         }
     }
 
@@ -170,7 +172,14 @@ impl SynchronizedOutputProbe {
         self.active =
             Some(ProbeIdentity { token: start.token, generation: start.generation.clone() });
         self.completed = None;
+        self.retired = None;
         true
+    }
+
+    /// Returns whether a reply that missed the deadline can still upgrade the evidence.
+    #[must_use]
+    pub const fn awaits_late_reply(&self) -> bool {
+        self.retired.is_some()
     }
 
     /// Apply one event emitted by the shared coordinator.
@@ -195,9 +204,17 @@ impl SynchronizedOutputProbe {
                     false
                 }
             }
-            ProbeEvent::StaleGeneration { .. }
-            | ProbeEvent::Duplicate { .. }
-            | ProbeEvent::Late { .. } => false,
+            ProbeEvent::Late { token, generation, payload } => {
+                let current = self.retired.as_ref().is_some_and(|identity| {
+                    identity.token == token && identity.generation == generation
+                }) && generation == self.generation;
+                if current {
+                    self.retired = None;
+                    self.apply_payload(&payload);
+                }
+                current
+            }
+            ProbeEvent::StaleGeneration { .. } | ProbeEvent::Duplicate { .. } => false,
         }
     }
 
@@ -239,6 +256,7 @@ impl SynchronizedOutputProbe {
         self.text = TerminalTextGeometryCapabilities::new(generation.session());
         self.active = None;
         self.completed = None;
+        self.retired = None;
     }
 
     /// Return the route-safe synchronized-output capability.
@@ -265,6 +283,7 @@ impl SynchronizedOutputProbe {
             return false;
         }
         self.active = None;
+        self.retired = Some(identity.clone());
         true
     }
 

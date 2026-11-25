@@ -183,6 +183,32 @@ fn a_terminal_that_answers_the_mode_query_gets_graphics_frames_as_one_update() {
 }
 
 #[test]
+fn a_mode_reply_after_the_deadline_still_turns_synchronized_output_on() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    expire_armed_probe(&mut terminal);
+    expire_armed_probe(&mut terminal);
+    assert!(!sync_in_flight(&terminal));
+    assert!(!terminal.capabilities().synchronized_output);
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;2")).expect("late reply");
+    assert!(terminal.capabilities().synchronized_output);
+    assert!(terminal.synchronized_output_capability().is_some());
+    // The chain was not restarted by the upgrade.
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+}
+
+#[test]
+fn a_negative_mode_reply_after_the_deadline_keeps_plain_frames() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    expire_armed_probe(&mut terminal);
+    expire_armed_probe(&mut terminal);
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;0")).expect("late reply");
+    assert!(!terminal.capabilities().synchronized_output);
+    assert!(terminal.synchronized_output_capability().is_none());
+}
+
+#[test]
 fn a_terminal_that_does_not_know_the_mode_keeps_plain_frames() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");

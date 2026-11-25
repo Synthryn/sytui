@@ -187,6 +187,8 @@ pub enum ProbeEvent {
         token: ProbeToken,
         /// Full generation on the late record.
         generation: ProbeGeneration,
+        /// Payload of the late reply, for a probe whose answer is still worth applying.
+        payload: String,
     },
     /// The reply exceeded a bounded resource before parsing or publication.
     Rejected {

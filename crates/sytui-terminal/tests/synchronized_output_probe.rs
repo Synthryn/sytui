@@ -57,23 +57,78 @@ fn query_is_non_invasive_and_does_not_delay_the_first_cell() {
     assert!(peer.output().starts_with(SYNCHRONIZED_OUTPUT_QUERY));
 }
 
-#[test]
-fn a_reply_over_a_slow_link_still_proves_support() {
+type Armed = (SynchronizedOutputProbe, AsyncProbeCoordinator);
+
+fn started() -> Result<Armed, Box<dyn std::error::Error>> {
     let mut probe = SynchronizedOutputProbe::default();
-    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
-    let start = coordinator
-        .start(
-            SynchronizedOutputProbe::specification().expect("spec"),
-            SynchronizedOutputProbe::query(),
-            0,
-        )
-        .expect("probe starts");
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT)?;
+    let start = coordinator.start(
+        SynchronizedOutputProbe::specification()?,
+        SynchronizedOutputProbe::query(),
+        0,
+    )?;
     assert!(probe.track_start(&start));
-    // A second of round trip, as over a distant SSH hop or to a terminal on a loaded machine.
-    for event in coordinator.receive(reply(0, "0", "2026;2"), 1_000).expect("late reply") {
+    Ok((probe, coordinator))
+}
+
+fn expire(
+    probe: &mut SynchronizedOutputProbe,
+    coordinator: &mut AsyncProbeCoordinator,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let events = coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1)?;
+    assert!(matches!(events.as_slice(), [ProbeEvent::TimedOut { .. }]));
+    for event in events {
+        probe.apply_event(event);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_chain_proceeds_after_the_short_deadline_without_a_reply()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut probe, mut coordinator) = started()?;
+    assert_eq!(coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS - 1)?, []);
+    assert!(probe.is_active());
+    expire(&mut probe, &mut coordinator)?;
+    assert!(!probe.is_active());
+    assert_eq!(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, 250);
+    Ok(())
+}
+
+#[test]
+fn a_reply_after_the_deadline_still_turns_support_on() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut probe, mut coordinator) = started()?;
+    expire(&mut probe, &mut coordinator)?;
+    assert!(probe.awaits_late_reply());
+    for event in coordinator.receive(reply(0, "0", "2026;2"), 1_000)? {
         probe.apply_event(event);
     }
     assert_eq!(probe.text_capabilities().synchronized_output(), Some(true));
+    assert!(probe.supports(&TerminalRouteCapabilities::supported_for(0)));
+    Ok(())
+}
+
+#[test]
+fn a_late_negative_reply_keeps_support_off() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut probe, mut coordinator) = started()?;
+    expire(&mut probe, &mut coordinator)?;
+    for event in coordinator.receive(reply(0, "0", "2026;0"), 1_000)? {
+        probe.apply_event(event);
+    }
+    assert!(!probe.supports(&TerminalRouteCapabilities::supported_for(0)));
+    Ok(())
+}
+
+#[test]
+fn a_late_reply_for_an_old_route_generation_is_ignored() -> Result<(), Box<dyn std::error::Error>> {
+    let (mut probe, mut coordinator) = started()?;
+    expire(&mut probe, &mut coordinator)?;
+    probe.set_generation(&ProbeGeneration::new(0, "route-2")?);
+    for event in coordinator.receive(reply(0, "0", "2026;2"), 1_000)? {
+        assert!(!probe.apply_event(event));
+    }
+    assert!(!probe.supports(&TerminalRouteCapabilities::supported_for(0)));
+    Ok(())
 }
 
 #[test]

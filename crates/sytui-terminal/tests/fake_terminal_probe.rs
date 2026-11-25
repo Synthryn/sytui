@@ -566,7 +566,7 @@ fn session_correlated_probes_share_legacy_ledger_and_reconnect_generation() {
     let results = session.poll_queued_async_probes(3).expect("poll reconnect");
     assert!(results.iter().any(|event| matches!(
         event,
-        sytui_terminal::ProbeEvent::Late { token, generation }
+        sytui_terminal::ProbeEvent::Late { token, generation, .. }
             if *token == old.token && generation.session() == 0 && generation.route() == "0"
     )));
     assert!(results.iter().any(|event| matches!(

@@ -32,6 +32,7 @@ impl NativeTerminal {
 
     pub(super) fn clear_sync_probe(&mut self) {
         self.sync_probe = None;
+        self.sync_late = None;
         self.sync_proof = None;
     }
 
@@ -60,16 +61,32 @@ impl NativeTerminal {
     }
 
     pub(super) fn apply_sync_probe_event(&mut self, event: &ProbeEvent) {
+        if let Some(probe) = self.sync_late.as_mut()
+            && probe.apply_event(event.clone())
+        {
+            let probe = self.sync_late.take();
+            if let Some(probe) = probe.filter(|probe| probe.evidence().enables()) {
+                self.prove_synchronized_output(probe.generation().clone());
+            }
+            return;
+        }
         let Some(probe) = self.sync_probe.as_mut() else { return };
         if !probe.apply_event(event.clone()) || probe.is_active() {
             return;
         }
         let supported = probe.evidence().enables();
         let generation = probe.generation().clone();
-        self.sync_probe = None;
-        if !supported {
-            return;
+        // A reply that misses the deadline can still arrive; keep listening for it.
+        let late = probe.awaits_late_reply();
+        let probe = self.sync_probe.take();
+        if supported {
+            self.prove_synchronized_output(generation);
+        } else if late {
+            self.sync_late = probe;
         }
+    }
+
+    fn prove_synchronized_output(&mut self, generation: ProbeGeneration) {
         self.sync_proof = Some(generation);
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {

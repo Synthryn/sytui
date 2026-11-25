@@ -269,6 +269,8 @@ pub(super) struct NativeTerminal {
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
     cursor_proof: Option<sytui_terminal::ProbeGeneration>,
     sync_probe: Option<sytui_terminal::SynchronizedOutputProbe>,
+    /// A timed-out probe whose reply may still arrive.
+    sync_late: Option<sytui_terminal::SynchronizedOutputProbe>,
     sync_proof: Option<sytui_terminal::ProbeGeneration>,
     probe_due_ms: Option<u64>,
     /// Probes whose query was followed by a DA1, oldest first: terminals answer in order,
