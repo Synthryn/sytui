@@ -41,6 +41,14 @@ function runProject(files: Record<string, string>, options: object = {}) {
 
 const printed = (output: TestOutput) => Buffer.from(output.bytes).toString("utf8");
 
+function startObserved(output: TestOutput, onCommitted: () => void) {
+  return run(createElement("text", null, "painted"), {
+    id: "when-idle",
+    advanced: appOptions(new TestInput(), output).advanced ?? {},
+    onCommitted,
+  });
+}
+
 function startApp(root: string, id: string, text: string, frameBudgetMs: number) {
   const output = new TestOutput();
   const handle = run(createElement("text", null, text), {
@@ -265,6 +273,20 @@ describe("config", () => {
       expect(handle.id).toMatch(/^[0-9a-f-]{36}$/u);
       handle.exit();
       await handle.waitUntilExit().catch(() => undefined);
+    });
+
+    it("whenIdle resolves once the first frame is painted", async () => {
+      const output = new TestOutput();
+      const committed = Promise.withResolvers<void>();
+      const handle = startObserved(output, () => committed.resolve());
+      // The commit is reported before its frame is written; the wait starts outside that callback.
+      await committed.promise;
+      expect(printed(output)).not.toContain("painted");
+      await handle.whenIdle();
+      expect(printed(output)).toContain("painted");
+      handle.exit();
+      await handle.waitUntilExit();
+      await expect(handle.whenIdle()).resolves.toBeUndefined();
     });
 
     it("runs two apps in one process without cross-talk", async () => {

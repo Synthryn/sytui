@@ -42,6 +42,13 @@ export interface SytuiHandle {
   exit(): void;
   /** Resolves with the run receipt once the terminal is restored; rejects with the run failure. */
   waitUntilExit(): Promise<SytuiRunReceipt>;
+  /**
+   * Resolves once every frame requested so far is painted and the input it triggered is handled
+   * (immediately when the app already closed). `onCommitted` runs before the frame is written, so
+   * this is how work that must not compete with the first paint waits for it. It rejects when called
+   * from inside an `onCommitted` or input callback: start the wait from a continuation made outside.
+   */
+  whenIdle(): Promise<void>;
   /** Replace the rendered tree. State of components that stay mounted is preserved. */
   rerender(element: ReactNode): void;
   /** The app id: `RunOptions.id`, or a generated one. Unique among the apps running in this process. */
@@ -204,6 +211,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
   observeRejection(configured.promise);
+  const startedApp = Promise.withResolvers<SytuiApp<null> | null>();
+  observeRejection(startedApp.promise);
   let pending = element;
   let mounted: MountedRoot | null = null;
   let stopCopyOnSelect: (() => void) | null = null;
@@ -218,6 +227,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
+      startedApp.resolve(running);
       if (running.textSelection !== undefined) {
         stopCopyOnSelect = installCopyOnSelect(running.textSelection, running.clipboard, () =>
           copiesOnSelect(config.copyOnSelect, config.copyHosts, detectEnvironment()),
@@ -246,11 +256,16 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
   exited.finally(() => runningIds.delete(id)).catch((cause: unknown) => configured.reject(cause));
+  // A run that ends before the app started has nothing to wait for.
+  exited.then(() => startedApp.resolve(null)).catch((cause: unknown) => startedApp.reject(cause));
   return Object.freeze({
     id,
     config: configured.promise,
     exit,
     waitUntilExit: () => exited,
+    whenIdle: async () => {
+      await (await startedApp.promise)?.whenIdle();
+    },
     rerender: (next: ReactNode) => {
       pending = next;
       mounted?.render(next);

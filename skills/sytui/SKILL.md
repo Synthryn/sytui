@@ -47,7 +47,7 @@ function App() {
 await run(<App />).waitUntilExit();
 ```
 
-`run` owns the terminal (raw mode, signals, restore on exit) and returns a handle `{ exit(), waitUntilExit(), rerender(element) }`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
+`run` owns the terminal (raw mode, signals, restore on exit) and returns a handle `{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
 
 Import everything for application code from `sytui` (and `sytui/testing` in tests); there are no other subpaths for app code.
 

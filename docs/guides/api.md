@@ -31,7 +31,7 @@ application API. There are no `sytui/ui`, `sytui/controllers`,
 ## Application lifecycle
 
 `run(element, options)` from `sytui` returns a handle
-`{ exit(), waitUntilExit(), rerender(element) }`. It owns one persistent React
+`{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. It owns one persistent React
 root; exiting unmounts it and releases effects and action registrations. A
 construction failure also unmounts the root and rejects `waitUntilExit()`.
 React hooks own application state.
@@ -50,6 +50,13 @@ does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
 application started with `run`. `rerender(element)` replaces the tree;
 components that stay mounted keep their state.
+
+`whenIdle()` resolves once every frame requested so far is painted and the
+input it triggered is handled, and at once for an app that already closed.
+`onCommitted` runs before a frame is written, so `whenIdle()` is how work that
+must not compete with the first paint (loading code, opening connections)
+waits for it. It rejects when called from inside an `onCommitted` or input
+callback; start the wait from a promise continuation created outside them.
 
 ```tsx
 import { run } from "sytui";
