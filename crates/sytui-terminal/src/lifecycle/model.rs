@@ -446,6 +446,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) sgr_mouse: bool,
     pub(super) control_retry: u8,
     pub(super) control_retry_deadline_ms: u64,
+    pub(super) control_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,

@@ -145,6 +145,7 @@ impl WorkerHandle {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
                 ready_publication_clock,
+                &worker_cancel,
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]

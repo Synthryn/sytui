@@ -196,3 +196,44 @@ fn restore_closes_synchronized_output_and_shows_a_hidden_cursor() {
     assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?2026l\x1b[?25h");
     assert_eq!(session.restore_intent(), crate::RestoreIntent::default());
 }
+
+/// A mouse lease behind a stall far longer than the default setup window.
+fn lease_behind_a_long_stall() -> TerminalSession<FakeTerminalIo, FakeTerminalPlatform> {
+    let mut io = FakeTerminalIo::default();
+    for _ in 0..2_500 {
+        io.queue_write_result(Ok(0));
+    }
+    TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens")
+}
+
+#[test]
+fn an_unbounded_setup_write_waits_out_a_stall_longer_than_the_default_window() {
+    let mut session = lease_behind_a_long_stall();
+    session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    session
+        .acquire_mouse_mode_lease()
+        .expect("a slow reader delays the lease, it does not fail it");
+    assert!(session.mouse_tracking);
+    session.close().expect("close after the lease drained");
+}
+
+#[test]
+fn the_default_setup_window_gives_up_on_a_stall_longer_than_it() {
+    let mut session = lease_behind_a_long_stall();
+    assert_eq!(
+        session.acquire_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+}
+
+#[test]
+fn disposal_ends_a_setup_write_that_waits_for_a_stalled_terminal() {
+    let mut session = lease_behind_a_long_stall();
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+    session.set_control_cancel(cancel);
+    assert_eq!(
+        session.acquire_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+}

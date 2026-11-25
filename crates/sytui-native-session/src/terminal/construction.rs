@@ -7,7 +7,7 @@ use sytui_terminal::{
     CapabilityEvidence, CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
     KittyFrameBridge, KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink,
     ProbeGeneration, ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent,
-    TerminalSession, TerminalSize, TransferRouteEvidence, is_device_attributes,
+    TerminalSession, TerminalSize, TransferRouteEvidence, WritePolicy, is_device_attributes,
 };
 
 use super::io::{
@@ -61,12 +61,18 @@ impl NativeTerminal {
         rows: u16,
         maximum_output: usize,
         renderer: Renderer,
+        cancel: &Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
         let graphics_route = NativeGraphicsRoute::from_process_environment(renderer);
         match PhysicalTerminal::open() {
             Ok(physical) => {
-                let mut terminal = Self::from_physical(&physical, maximum_output, graphics_route)?;
+                let mut terminal = Self::from_physical(
+                    &physical,
+                    maximum_output,
+                    graphics_route,
+                    Arc::clone(cancel),
+                )?;
                 terminal.behind_tmux = super::process_behind_tmux();
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
                     .with_image_color_space(super::process_image_color_space());
@@ -96,6 +102,7 @@ impl NativeTerminal {
         physical: &PhysicalTerminal,
         maximum_output: usize,
         graphics_route: NativeGraphicsRoute,
+        cancel: Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         let runtime_kitty_clock = RuntimeKittyClock::new();
         let (_, platform) = physical.split();
@@ -111,7 +118,9 @@ impl NativeTerminal {
         let mut session = TerminalSession::open(io, session_platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
-        session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
+        // A slow terminal delays setup writes; only disposal or a closed terminal ends them.
+        session.set_control_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY);
+        session.set_control_cancel(Arc::clone(&cancel));
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
         // wherever the last write ended and follows every repaint.
         if vt_controls_allowed {
@@ -146,6 +155,7 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             kitty_enoent_retried: false,
+            cancel,
             runtime_kitty_frames: VecDeque::new(),
             runtime_kitty_clock,
             graphics_uploads_in_flight: 0,
@@ -204,6 +214,7 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             kitty_enoent_retried: false,
+            cancel: Arc::default(),
             runtime_kitty_frames: VecDeque::new(),
             runtime_kitty_clock: RuntimeKittyClock::new(),
             graphics_uploads_in_flight: 0,

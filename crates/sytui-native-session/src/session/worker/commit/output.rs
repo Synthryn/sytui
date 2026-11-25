@@ -54,7 +54,7 @@ fn submit_frame(
         (
             runtime
                 .terminal
-                .write_frame_envelope(&envelope, None, maximum_writes, cancel)
+                .write_envelope(&envelope, None, maximum_writes, cancel)
                 .map_err(CommittedFrameError::Output),
             Some(envelope.len()),
         )

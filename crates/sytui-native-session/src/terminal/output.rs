@@ -119,7 +119,7 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
         let envelope = KittyFrameEnvelope::new(bytes.to_vec());
-        self.write_frame_envelope(&envelope, None, maximum_writes, cancel)
+        self.write_envelope(&envelope, None, maximum_writes, cancel)
     }
 
     /// Write one complete control sequence, such as a clipboard write, through
@@ -137,44 +137,17 @@ impl NativeTerminal {
             ));
         }
         let envelope = KittyFrameEnvelope::new(bytes.to_vec());
-        self.write_envelope(
-            &envelope,
-            None,
-            bytes.len().max(1),
-            cancel,
-            crate::config::write_retry_deadline_ms(),
-        )
-        .map(|_| ())
+        self.write_envelope(&envelope, None, bytes.len().max(1), cancel).map(|_| ())
     }
 
-    /// Write one frame. A physical terminal that stops draining applies backpressure: the write
-    /// waits for it for as long as it stays open, so a slow reader or a loaded host never ends
-    /// the app. A closed terminal or an I/O error still fails the write.
-    pub(crate) fn write_frame_envelope(
-        &mut self,
-        envelope: &KittyFrameEnvelope,
-        capability: Option<sytui_terminal::SynchronizedOutputCapability>,
-        maximum_writes: usize,
-        cancel: &AtomicBool,
-    ) -> BindingResult<WriteReceipt> {
-        self.write_envelope(
-            envelope,
-            capability,
-            maximum_writes,
-            cancel,
-            WritePolicy::UNBOUNDED_RETRY,
-        )
-    }
-
-    /// Write one envelope, waiting up to `retry_deadline_ms` for a physical terminal that
-    /// stopped draining (progress renews the wait).
+    /// Write one envelope. A physical terminal that stopped draining is waited for as long as it
+    /// stays open and `cancel` stays down.
     pub(crate) fn write_envelope(
         &mut self,
         envelope: &KittyFrameEnvelope,
         capability: Option<sytui_terminal::SynchronizedOutputCapability>,
         maximum_writes: usize,
         cancel: &AtomicBool,
-        retry_deadline_ms: u64,
     ) -> BindingResult<WriteReceipt> {
         let maximum_bytes = match &self.backend {
             NativeTerminalBackend::Physical { maximum_output, .. } => *maximum_output,
@@ -190,7 +163,7 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(retry_deadline_ms)
+            policy.with_retry_deadline_ms(WritePolicy::UNBOUNDED_RETRY)
         } else {
             policy
         };
@@ -333,7 +306,7 @@ impl NativeTerminal {
                 .map_err(|error| {
                     BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
                 })?;
-            match self.write_frame_envelope(&envelope, None, maximum_writes, &cancel) {
+            match self.write_envelope(&envelope, None, maximum_writes, &cancel) {
                 Ok(_) => self.graphics = candidate,
                 Err(error) => {
                     let generation = self.probe_generation();

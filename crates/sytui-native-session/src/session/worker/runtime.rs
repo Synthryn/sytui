@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use std::sync::atomic::AtomicBool;
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 
@@ -60,6 +61,7 @@ impl WorkerRuntime {
     pub(crate) fn new(
         terminal_mode: NativeTerminalMode,
         ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
+        cancel: &Arc<AtomicBool>,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
@@ -72,9 +74,13 @@ impl WorkerRuntime {
             return Err(error);
         }
         let terminal = match terminal_mode {
-            NativeTerminalMode::Physical(renderer) => {
-                NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES, renderer)?
-            }
+            NativeTerminalMode::Physical(renderer) => NativeTerminal::new(
+                DEFAULT_COLUMNS,
+                DEFAULT_ROWS,
+                DEFAULT_OUTPUT_BYTES,
+                renderer,
+                cancel,
+            )?,
             NativeTerminalMode::Headless => {
                 NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
             }

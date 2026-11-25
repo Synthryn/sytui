@@ -1,7 +1,7 @@
 //! Startup probe chain: the replies the native terminal waits for before it trusts a capability.
 
 use super::{
-    AtomicBool, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
+    Arc, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
     DEVICE_ATTRIBUTES_QUERY, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
     KittyFrameEnvelope, KittyGraphicsProbe, MAX_TRACKED_DA1_PROBES, NativeHostRouteWitness,
     NativeTerminal, NativeTerminalBackend, ProbeEventSink, ProbeGeneration, ProbeStart,
@@ -298,14 +298,8 @@ impl NativeTerminal {
         }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
-        self.write_envelope(
-            &envelope,
-            None,
-            maximum_writes,
-            &AtomicBool::new(false),
-            crate::config::write_retry_deadline_ms(),
-        )
-        .map(|_| ())
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, maximum_writes, &cancel).map(|_| ())
     }
 
     pub(crate) fn start_probe_submission(
@@ -345,13 +339,8 @@ impl NativeTerminal {
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
         let envelope = KittyFrameEnvelope::new(query);
         let maximum_writes = envelope.len().max(1);
-        let receipt = self.write_envelope(
-            &envelope,
-            None,
-            maximum_writes,
-            &AtomicBool::new(false),
-            crate::config::write_retry_deadline_ms(),
-        )?;
+        let cancel = Arc::clone(&self.cancel);
+        let receipt = self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
         if receipt.bytes != envelope.len() {
             return Err(BindingError::invalid_state(
                 "native graphics probe query made partial progress",
@@ -383,14 +372,8 @@ impl NativeTerminal {
     pub(crate) fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
-        self.write_envelope(
-            &envelope,
-            None,
-            maximum_writes,
-            &AtomicBool::new(false),
-            crate::config::write_retry_deadline_ms(),
-        )
-        .and_then(|receipt| {
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, maximum_writes, &cancel).and_then(|receipt| {
             if receipt.bytes == envelope.len() {
                 Ok(())
             } else {

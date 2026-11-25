@@ -328,20 +328,20 @@ impl NativeTerminal {
                 .prepare_graphics_failure_cleanup(&candidate, maximum_output)
                 .map_err(CommittedFrameError::Preparation)?;
             let synchronized = self.synchronized_output_capability();
-            let receipt =
-                match self.write_frame_envelope(&envelope, synchronized, maximum_writes, cancel) {
-                    Ok(receipt) => receipt,
-                    Err(error) => {
-                        // A one-chunk transfer can fail without setting the session
-                        // fence even though the terminal may retain its image id.
-                        // Retain a bounded delete candidate for every failed frame;
-                        // the next write clears it only after cleanup succeeds.
-                        if let Some(cleanup) = failure_cleanup {
-                            self.graphics_cleanup = Some(cleanup);
-                        }
-                        return Err(CommittedFrameError::Output(error));
+            let receipt = match self.write_envelope(&envelope, synchronized, maximum_writes, cancel)
+            {
+                Ok(receipt) => receipt,
+                Err(error) => {
+                    // A one-chunk transfer can fail without setting the session
+                    // fence even though the terminal may retain its image id.
+                    // Retain a bounded delete candidate for every failed frame;
+                    // the next write clears it only after cleanup succeeds.
+                    if let Some(cleanup) = failure_cleanup {
+                        self.graphics_cleanup = Some(cleanup);
                     }
-                };
+                    return Err(CommittedFrameError::Output(error));
+                }
+            };
             self.graphics = candidate;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;
@@ -381,19 +381,18 @@ impl NativeTerminal {
                 )))
             })?;
         let synchronized = self.synchronized_output_capability();
-        let receipt =
-            match self.write_frame_envelope(&envelope, synchronized, maximum_writes, cancel) {
-                Ok(receipt) => receipt,
-                Err(error) => {
-                    let generation = self.probe_generation();
-                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
-                        source_route_generation: generation.route().to_owned(),
-                        candidate: failure_candidate,
-                        envelope: failure_envelope,
-                    });
-                    return Err(CommittedFrameError::Output(error));
-                }
-            };
+        let receipt = match self.write_envelope(&envelope, synchronized, maximum_writes, cancel) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                let generation = self.probe_generation();
+                self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                    source_route_generation: generation.route().to_owned(),
+                    candidate: failure_candidate,
+                    envelope: failure_envelope,
+                });
+                return Err(CommittedFrameError::Output(error));
+            }
+        };
         self.graphics = candidate;
         self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
             .map_err(CommittedFrameError::Output)?;

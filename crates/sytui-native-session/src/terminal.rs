@@ -21,7 +21,6 @@ mod synchronized;
 mod tests;
 
 use std::collections::VecDeque;
-#[cfg(test)]
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -256,6 +255,8 @@ pub(super) struct NativeTerminal {
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     kitty_enoent_retried: bool,
+    /// Raised when the session is disposed: ends writes that wait for a stalled terminal.
+    cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,
     graphics_uploads_in_flight: usize,

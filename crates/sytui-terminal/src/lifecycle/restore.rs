@@ -459,10 +459,17 @@ where
 
     /// Sets how long one setup control write (taking a mouse lease, synchronized output or a
     /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
-    /// makes a stalled write fail at once. Releasing and restoring never wait: closing a run
-    /// must stay bounded when the terminal has stopped reading.
+    /// makes a stalled write fail at once and [`crate::WritePolicy::UNBOUNDED_RETRY`] waits for as
+    /// long as the terminal stays open or the flag from [`Self::set_control_cancel`] is raised.
+    /// Releasing and restoring never wait: closing a run must stay bounded when the terminal
+    /// has stopped reading.
     pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
         self.control_retry_deadline_ms = milliseconds;
+    }
+
+    /// Shares the flag that ends a waiting setup control write; raised on disposal.
+    pub fn set_control_cancel(&mut self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+        self.control_cancel = cancel;
     }
 
     fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
@@ -480,8 +487,11 @@ where
                 Err(error) => return Err(ControlWriteError { error, accepted: offset }),
             };
             if written == 0 {
-                // A stalled reader is not a failure: wait for it, bounded by the deadline.
-                if wait_for_write_retry(&mut self.io, deadline) {
+                // A stalled reader is not a failure: wait for it, bounded by the deadline and
+                // by disposal.
+                if !self.control_cancel.load(std::sync::atomic::Ordering::Acquire)
+                    && wait_for_write_retry(&mut self.io, deadline)
+                {
                     continue;
                 }
                 return Err(ControlWriteError {
@@ -509,7 +519,8 @@ where
         loop {
             match self.io.flush() {
                 Err(TerminalIoError::WouldBlock)
-                    if wait_for_write_retry(&mut self.io, deadline) => {}
+                    if !self.control_cancel.load(std::sync::atomic::Ordering::Acquire)
+                        && wait_for_write_retry(&mut self.io, deadline) => {}
                 result => return result.map_err(|error| ControlWriteError { error, accepted }),
             }
         }

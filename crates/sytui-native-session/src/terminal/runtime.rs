@@ -399,7 +399,7 @@ impl NativeTerminal {
             return Err(error);
         }
         let source = self.graphics.clone();
-        let result = self.write_frame_envelope(&cleanup.envelope, None, maximum_writes, cancel);
+        let result = self.write_envelope(&cleanup.envelope, None, maximum_writes, cancel);
         match result {
             Ok(_) => {
                 self.graphics = cleanup.candidate;
