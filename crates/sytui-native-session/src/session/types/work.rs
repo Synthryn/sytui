@@ -21,6 +21,8 @@ pub(crate) struct PendingCommit {
 pub(crate) struct PendingInput {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,
     pub(crate) record: TerminalInputEvent,
+    /// When the record reached the session, for judging a terminal reply by the time it was sent.
+    pub(crate) arrived_at_ms: Option<u64>,
     pub(crate) input_offset: Option<u64>,
     pub(crate) sequence: u64,
     pub(crate) target: Option<InputTarget>,
@@ -91,6 +93,7 @@ impl InFlightInputIdentity {
                 route_generation: self.route_generation,
                 event: InputEvent::Eof,
             },
+            arrived_at_ms: None,
             input_offset: None,
             sequence: self.sequence,
             target: None,
@@ -130,6 +133,7 @@ pub(crate) fn pending_inputs_from_records(
         pending.push(PendingInput {
             protocol_event: record.protocol_event,
             record: record.record,
+            arrived_at_ms: crate::terminal::input_arrival_ms(),
             input_offset: record.input_offset,
             sequence: record.sequence,
             target: None,

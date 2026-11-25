@@ -104,7 +104,7 @@ impl NativeTerminal {
 
     /// Expire probe deadlines without an input record.
     pub(crate) fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
-        let at_ms = self.runtime_kitty_clock.now_ms();
+        let at_ms = self.probe_now_ms();
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.poll_async_probes(Vec::new(), at_ms)

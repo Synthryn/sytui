@@ -333,6 +333,7 @@ impl NativeSession {
         let pending = PendingInput {
             protocol_event: event.protocol_event,
             record: event.record,
+            arrived_at_ms: crate::terminal::input_arrival_ms(),
             input_offset: event.input_offset,
             sequence: event.sequence,
             target: None,

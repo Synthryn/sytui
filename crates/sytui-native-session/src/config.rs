@@ -80,3 +80,12 @@ pub(crate) fn home() -> Option<OsString> {
 pub(crate) fn test_variable(name: &str) -> Option<OsString> {
     std::env::var_os(name)
 }
+
+/// Whether input records carry their arrival time. In-process tests inject the probe clock, so
+/// only a test child that measures real time stamps them.
+pub(crate) fn input_arrival_stamped() -> bool {
+    #[cfg(test)]
+    return test_variable("SYTUI_TEST_CURSOR_CHILD").is_some();
+    #[cfg(not(test))]
+    true
+}

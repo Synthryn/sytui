@@ -168,6 +168,7 @@ fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
                 text: None,
             }),
         },
+        arrived_at_ms: None,
         input_offset: None,
         sequence,
         target,

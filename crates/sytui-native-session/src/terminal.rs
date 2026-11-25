@@ -36,6 +36,7 @@ use crate::config::{self, Renderer};
 
 use backend::NativeTerminalBackend;
 use graphics::{KittyGraphicsCleanup, TrustedGraphicsEvidence};
+pub(crate) use runtime::input_arrival_ms;
 use runtime::{RuntimeKittyClock, RuntimeKittyFrame};
 
 /// Default viewport used before a headless host supplies a resize record.
@@ -259,6 +260,10 @@ pub(super) struct NativeTerminal {
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,
+    /// When the record being observed reached the session; `None` outside an observation.
+    observed_at_ms: Option<u64>,
+    /// The latest instant given to the probe coordinator, which refuses time that moves back.
+    probe_time_floor_ms: u64,
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,

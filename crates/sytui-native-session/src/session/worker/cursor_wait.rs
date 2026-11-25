@@ -125,6 +125,7 @@ mod tests {
                 route_generation: "direct".to_owned(),
                 event,
             },
+            arrived_at_ms: None,
             input_offset: None,
             sequence: 0,
             target: None,

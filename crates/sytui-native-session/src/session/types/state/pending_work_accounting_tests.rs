@@ -17,6 +17,7 @@ fn pending_input(context: &Arc<CommitContext>, context_bytes: usize) -> PendingI
         protocol_event: None,
         resident_bytes: pending_input_resident_bytes(None, &record).expect("resident bytes"),
         record,
+        arrived_at_ms: None,
         input_offset: None,
         sequence: 1,
         target: None,

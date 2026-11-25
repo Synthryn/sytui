@@ -128,8 +128,21 @@ impl NativeTerminal {
         })
     }
 
+    /// The instant probes are judged at: when the record being observed arrived, otherwise now.
+    /// Never earlier than an instant already given to the coordinator.
+    pub(in crate::terminal) fn probe_now_ms(&mut self) -> u64 {
+        let at_ms = self.observed_now_ms().max(self.probe_time_floor_ms);
+        self.probe_time_floor_ms = at_ms;
+        at_ms
+    }
+
+    /// The instant a reply is judged at: when the observed record arrived, otherwise now.
+    pub(in crate::terminal) fn observed_now_ms(&self) -> u64 {
+        self.observed_at_ms.unwrap_or_else(|| self.runtime_kitty_clock.now_ms())
+    }
+
     pub(crate) fn start_next_graphics_probe(&mut self) -> BindingResult<()> {
-        let at_ms = self.runtime_kitty_clock.now_ms();
+        let at_ms = self.probe_now_ms();
         // Cursor addressing is proved first and alone: the coordinator admits
         // one probe at a time, and the proof needs no graphics support.
         if self.start_cursor_probe(at_ms)? {
@@ -384,11 +397,30 @@ impl NativeTerminal {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn observe_probe_record(
         &mut self,
         record: &TerminalInputEvent,
     ) -> BindingResult<()> {
-        let at_ms = self.runtime_kitty_clock.now_ms();
+        self.observe_probe_record_arrived(record, None)
+    }
+
+    /// Observe `record` as of `arrived_at_ms`, when it reached the session. A reply the terminal
+    /// sent in time is on time however long the worker's queue held it.
+    pub(crate) fn observe_probe_record_arrived(
+        &mut self,
+        record: &TerminalInputEvent,
+        arrived_at_ms: Option<u64>,
+    ) -> BindingResult<()> {
+        self.observed_at_ms =
+            arrived_at_ms.map(|arrived| arrived.min(self.runtime_kitty_clock.now_ms()));
+        let result = self.observe_probe_record_now(record);
+        self.observed_at_ms = None;
+        result
+    }
+
+    fn observe_probe_record_now(&mut self, record: &TerminalInputEvent) -> BindingResult<()> {
+        let at_ms = self.probe_now_ms();
         let timeout_error = self.poll_runtime_kitty_replies()?;
         let reply_error = self.observe_runtime_kitty_reply(record)?;
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.

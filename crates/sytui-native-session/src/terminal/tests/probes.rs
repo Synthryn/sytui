@@ -234,3 +234,27 @@ fn a_resize_to_another_size_restarts_the_chain_under_a_new_generation() {
     terminal.observe_probe_record(&stale).expect("stale reply is dropped");
     assert!(terminal.cursor_probe_in_flight(), "a reply from before the resize settles nothing");
 }
+
+/// The worker spent half a minute on earlier input while the terminal answered every query at
+/// once: each reply is judged by when it arrived, so the chain runs on instead of timing out.
+#[test]
+fn replies_that_waited_in_a_busy_queue_are_judged_by_when_they_arrived() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.set_runtime_kitty_time_for_test(30_000);
+    for arrived in [100, 200, 300, 400] {
+        let reply = device_attributes(&terminal);
+        terminal
+            .observe_probe_record_arrived(&reply, Some(arrived))
+            .expect("a reply on time for its probe");
+    }
+    assert!(kitty_in_flight(&terminal));
+    assert!(terminal.graphics_probe_in_flight());
+}
+
+#[test]
+fn a_reply_with_no_arrival_time_is_judged_when_the_worker_reaches_it() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.set_runtime_kitty_time_for_test(30_000);
+    let reply = device_attributes(&terminal);
+    terminal.observe_probe_record(&reply).expect_err("the cursor probe timed out long ago");
+}

@@ -105,6 +105,7 @@ fn batch_with_later_negative_probe_reply_hides_earlier_positive_evidence() {
                     payload: String::from(payload),
                 },
             },
+            arrived_at_ms: None,
             input_offset: None,
             sequence,
             target: None,

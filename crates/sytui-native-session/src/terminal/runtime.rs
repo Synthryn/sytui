@@ -56,6 +56,25 @@ pub(super) struct RuntimeKittyFrame {
     candidate: KittyFrameBridge,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Native probe and Kitty deadlines use one monotonic origin; tests replace the elapsed value."
+)]
+fn process_origin() -> Instant {
+    static ORIGIN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *ORIGIN.get_or_init(Instant::now)
+}
+
+/// When an input record reached the session, on the clock that times probes and Kitty replies.
+///
+/// A worker busy with earlier work handles the record later; a terminal reply must be judged by
+/// when the terminal sent it, not by how long the queue held it. Tests inject their own clock, so
+/// they stamp nothing and every record is observed at the injected time.
+pub(crate) fn input_arrival_ms() -> Option<u64> {
+    crate::config::input_arrival_stamped()
+        .then(|| u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX))
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct RuntimeKittyClock {
     started: Instant,
@@ -67,13 +86,9 @@ pub(super) struct RuntimeKittyClock {
 }
 
 impl RuntimeKittyClock {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "Native probe and Kitty deadlines use one monotonic origin; tests replace the elapsed value."
-    )]
     pub(super) fn new() -> Self {
         Self {
-            started: Instant::now(),
+            started: process_origin(),
             #[cfg(test)]
             injected_ms: Arc::new(AtomicU64::new(0)),
             #[cfg(test)]
@@ -102,7 +117,7 @@ impl RuntimeKittyClock {
 
 impl NativeTerminal {
     pub(crate) fn poll_runtime_kitty_replies(&mut self) -> BindingResult<Option<BindingError>> {
-        let now = self.runtime_kitty_clock.now_ms();
+        let now = self.observed_now_ms();
         if self.runtime_kitty_frames.iter().any(|frame| frame.generation != self.probe_generation())
         {
             self.runtime_kitty_frames.clear();

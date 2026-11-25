@@ -24,7 +24,9 @@ pub(crate) fn execute_input(
 ) {
     let rendered_kitty = runtime.terminal.renders_kitty_graphics();
     let reuploads = runtime.terminal.graphics_reupload_generation();
-    if let Err(error) = runtime.terminal.observe_probe_record(&pending.record) {
+    if let Err(error) =
+        runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
+    {
         runtime.terminal.disable_graphics_probes_after(&error);
     }
     if runtime.terminal.renders_kitty_graphics() != rendered_kitty

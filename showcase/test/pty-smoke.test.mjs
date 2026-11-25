@@ -67,6 +67,9 @@ function storm(seed, terminal) {
   };
 }
 
+// A transmit or display command: the graphics route drew an image, not just asked about one.
+const IMAGE_COMMAND = /\u001b_G[^\u001b;]*a=[tTp]/u;
+
 const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
 
 /** Every process as `{ pid, parent, command }`: from /proc where it exists (minimal CI images have no `ps`), else from `ps`. */
@@ -271,8 +274,13 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       async () => {
         const app = launch(env, responder());
         // Sans text is pixels on the Kitty route, so the screen model has no words to wait for.
-        if (graphics) await app.settled();
-        else await app.until("Actions");
+        if (graphics) {
+          await app.settled();
+          // The route is proven by the terminal's replies, which a loaded machine delays. Until
+          // an image is drawn, a click on the renderer switch restarts the app on cells and
+          // the route is never proven in this run.
+          await app.wrote(IMAGE_COMMAND);
+        } else await app.until("Actions");
         const ended = { event: null };
         app.terminal.onExit((event) => {
           ended.event = event;
