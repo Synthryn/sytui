@@ -58,6 +58,25 @@ fn query_is_non_invasive_and_does_not_delay_the_first_cell() {
 }
 
 #[test]
+fn a_reply_over_a_slow_link_still_proves_support() {
+    let mut probe = SynchronizedOutputProbe::default();
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let start = coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(probe.track_start(&start));
+    // A second of round trip, as over a distant SSH hop or to a terminal on a loaded machine.
+    for event in coordinator.receive(reply(0, "0", "2026;2"), 1_000).expect("late reply") {
+        probe.apply_event(event);
+    }
+    assert_eq!(probe.text_capabilities().synchronized_output(), Some(true));
+}
+
+#[test]
 fn missing_timeout_and_malformed_replies_remain_conservative() {
     let mut probe = SynchronizedOutputProbe::default();
     let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");

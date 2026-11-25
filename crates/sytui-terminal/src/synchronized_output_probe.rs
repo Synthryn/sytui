@@ -22,7 +22,12 @@ pub const SYNCHRONIZED_OUTPUT_REPLY_COMMAND: &str = "y";
 /// Payload prefix emitted for a mode-2026 response.
 pub const SYNCHRONIZED_OUTPUT_REPLY_PREFIX: &str = "2026;";
 /// Default lifetime for one synchronized-output probe.
-pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 250;
+///
+/// The query travels with a DA1 request, so a terminal without the mode settles the probe at
+/// once. The deadline only backs a terminal that answers neither, and it must outlast a slow
+/// link or a busy terminal: a reply that misses it forgoes synchronized output for the whole
+/// session.
+pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 2_000;
 
 /// Resource request used by [`SynchronizedOutputProbe::specification`].
 pub const SYNCHRONIZED_OUTPUT_PROBE_REQUEST: ProbeRequest = ProbeRequest {
