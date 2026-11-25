@@ -35,6 +35,7 @@ import {
 } from "./interaction-commands-validation.ts";
 import { serializeCommandInvocation } from "./interaction-commands-serialization.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export { keySignature, normalizeKeyStroke };
 
@@ -162,7 +163,7 @@ export class CommandRegistry {
       }
       ids.push(definition.id);
     }
-    ids.sort((left, right) => left.localeCompare(right));
+    ids.sort((left, right) => compareOrdinal(left, right));
     return Object.freeze(ids);
   }
 
@@ -200,7 +201,7 @@ export class CommandRegistry {
       }
       ids.push(definition.id);
     }
-    ids.sort((left, right) => left.localeCompare(right));
+    ids.sort((left, right) => compareOrdinal(left, right));
     return success(Object.freeze(ids));
   }
 

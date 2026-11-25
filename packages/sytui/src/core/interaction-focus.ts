@@ -11,6 +11,7 @@ import {
   type NodeId,
 } from "./interaction-shared.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export type FocusDirection = "down" | "left" | "next" | "previous" | "right" | "up";
 
@@ -456,7 +457,7 @@ export class FocusManager {
         selected === undefined ||
         ESCAPE_RANK[entry.kind] > ESCAPE_RANK[selected.kind] ||
         (ESCAPE_RANK[entry.kind] === ESCAPE_RANK[selected.kind] &&
-          entry.id.localeCompare(selected.id) < 0)
+          compareOrdinal(entry.id, selected.id) < 0)
       ) {
         selected = entry;
       }

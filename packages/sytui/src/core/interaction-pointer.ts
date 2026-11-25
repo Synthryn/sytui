@@ -21,6 +21,7 @@ import {
 } from "./interaction-shared.ts";
 import { patchedPositions } from "../runtime/array-patch.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export type VisualLayer = "chrome" | "content" | "modal" | "popover" | "system";
 
@@ -199,7 +200,9 @@ function isHigherHit(
   if (layer !== 0) return layer > 0;
   const order = candidate.region.paintOrder - current.region.paintOrder;
   if (order !== 0) return order > 0;
-  return decimalId(candidate.region.targetId).localeCompare(decimalId(current.region.targetId)) > 0;
+  return (
+    compareOrdinal(decimalId(candidate.region.targetId), decimalId(current.region.targetId)) > 0
+  );
 }
 
 /** Deeply frozen region -> its validated copy. A region is valid on its own, whatever the tester. */

@@ -28,6 +28,7 @@ import {
   type CommandLegendEntry,
 } from "./interaction-commands-serialization.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 const PREPARED_COMMANDS = new WeakMap<
   readonly CommandDefinition[],
@@ -277,7 +278,7 @@ export class CommandRegistryModel {
     return Object.freeze(
       [...this.#commands.values()]
         .map((stored) => stored.definition)
-        .toSorted((left, right) => left.id.localeCompare(right.id))
+        .toSorted((left, right) => compareOrdinal(left.id, right.id))
         .map(snapshotCommandDefinition),
     );
   }
@@ -329,7 +330,7 @@ export class CommandRegistryModel {
     const incomingWins =
       sourceRank(incoming.source) > sourceRank(existing.source) ||
       (sourceRank(incoming.source) === sourceRank(existing.source) &&
-        incoming.id.localeCompare(existing.id) < 0);
+        compareOrdinal(incoming.id, existing.id) < 0);
     return Object.freeze({
       input: "keyboard",
       signature,

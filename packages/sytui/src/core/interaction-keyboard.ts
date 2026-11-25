@@ -35,6 +35,7 @@ import type {
   InteractionInput,
 } from "./interaction-events.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export { CompositeKeyRouter } from "./interaction-composite.ts";
 export type { CompositeKeyDiagnostics, CompositeKeyInspection } from "./interaction-composite.ts";
@@ -528,7 +529,7 @@ export class KeyboardRouter {
         break;
       }
     }
-    ids.sort((left, right) => left.localeCompare(right));
+    ids.sort((left, right) => compareOrdinal(left, right));
     return success(Object.freeze(ids));
   }
 

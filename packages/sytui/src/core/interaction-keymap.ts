@@ -12,6 +12,7 @@ import {
   type StoredCommand,
 } from "./interaction-shared.ts";
 import { allowedInCommandContext } from "./interaction-commands-validation.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 interface CommandLegendRoute {
   readonly signature: string;
@@ -232,7 +233,7 @@ function buildKeymapSnapshot(
     }
     grouped.set(layer, target);
     if (routes.length > 0) {
-      routes.sort((left, right) => left.signature.localeCompare(right.signature));
+      routes.sort((left, right) => compareOrdinal(left.signature, right.signature));
       legend.push(
         Object.freeze({
           commandId: stored.definition.id,
@@ -250,10 +251,10 @@ function buildKeymapSnapshot(
   }
   const layers: CommandKeymapLayer[] = [];
   for (const [id, group] of grouped) {
-    group.commands.sort((left, right) => left.id.localeCompare(right.id));
+    group.commands.sort((left, right) => compareOrdinal(left.id, right.id));
     group.bindings.sort((left, right) => {
-      const commandOrder = left.commandId.localeCompare(right.commandId);
-      return commandOrder === 0 ? left.signature.localeCompare(right.signature) : commandOrder;
+      const commandOrder = compareOrdinal(left.commandId, right.commandId);
+      return commandOrder === 0 ? compareOrdinal(left.signature, right.signature) : commandOrder;
     });
     const active =
       context === undefined ||
@@ -270,9 +271,9 @@ function buildKeymapSnapshot(
     );
   }
   layers.sort(
-    (left, right) => right.precedence - left.precedence || left.id.localeCompare(right.id),
+    (left, right) => right.precedence - left.precedence || compareOrdinal(left.id, right.id),
   );
-  legend.sort((left, right) => left.commandId.localeCompare(right.commandId));
+  legend.sort((left, right) => compareOrdinal(left.commandId, right.commandId));
   return Object.freeze({
     layers: Object.freeze(layers),
     legend: Object.freeze(legend),

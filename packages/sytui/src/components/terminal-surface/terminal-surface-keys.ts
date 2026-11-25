@@ -1,3 +1,5 @@
+import { compareOrdinal } from "../../runtime/text.ts";
+
 /** What the hosted child turns on for the input it receives. */
 export interface ChildInputModes {
   readonly applicationCursor: boolean;
@@ -188,12 +190,12 @@ export function parseChord(chord: string): ChildChord {
       `TerminalSurface escapeChord "${chord}" is not a key chord such as "ctrl+\\"`,
     );
   }
-  return { key, modifiers: modifiers.toSorted((left, right) => left.localeCompare(right)) };
+  return { key, modifiers: modifiers.toSorted((left, right) => compareOrdinal(left, right)) };
 }
 
 /** Whether a key event is exactly the chord: the same modifiers, the same key (letters ignore case). */
 export function matchesChord(event: ChildKey, chord: ChildChord): boolean {
-  const held = event.modifiers.toSorted((left, right) => left.localeCompare(right));
+  const held = event.modifiers.toSorted((left, right) => compareOrdinal(left, right));
   return (
     held.length === chord.modifiers.length &&
     held.every((name, index) => name === chord.modifiers[index]) &&

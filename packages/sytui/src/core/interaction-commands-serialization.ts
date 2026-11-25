@@ -17,6 +17,7 @@ import {
 import { matchedKeyboardInput } from "./interaction-commands-normalization.ts";
 import { success, failure } from "../runtime/result.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export interface CommandLegendEntry {
   readonly commandId: string;
@@ -310,7 +311,7 @@ export function createCommandLegend(
       }),
     );
   }
-  entries.sort((left, right) => left.commandId.localeCompare(right.commandId));
+  entries.sort((left, right) => compareOrdinal(left.commandId, right.commandId));
   return Object.freeze(entries);
 }
 

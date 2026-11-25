@@ -15,6 +15,7 @@ import type {
 } from "./native-interaction-evidence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
 
@@ -125,7 +126,7 @@ export function projectNativeModalFocusScopes(
       return (
         leftRank.zIndex - rightRank.zIndex ||
         leftRank.sourceOrder - rightRank.sourceOrder ||
-        left.scope.id.localeCompare(right.scope.id)
+        compareOrdinal(left.scope.id, right.scope.id)
       );
     })
     .map(({ scope }) => scope);
@@ -445,11 +446,11 @@ function compareScopeNodes(
 ): number {
   const leftRank = ranks.get(left);
   const rightRank = ranks.get(right);
-  if (leftRank === undefined || rightRank === undefined) return left.localeCompare(right);
+  if (leftRank === undefined || rightRank === undefined) return compareOrdinal(left, right);
   return (
     leftRank.zIndex - rightRank.zIndex ||
     leftRank.sourceOrder - rightRank.sourceOrder ||
-    left.localeCompare(right)
+    compareOrdinal(left, right)
   );
 }
 
