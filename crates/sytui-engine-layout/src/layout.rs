@@ -60,3 +60,6 @@ pub use model::MAX_LAYOUT_TOTAL_NODES;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod stack_tests;

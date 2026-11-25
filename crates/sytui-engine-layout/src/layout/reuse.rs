@@ -1,5 +1,7 @@
 //! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
 
+use std::rc::Rc;
+
 use super::context::SolveContext;
 use super::helpers::{intersect, is_visible};
 use super::limits::LayoutError;
@@ -9,7 +11,7 @@ use super::types::{NodeBox, NodePlacement};
 use super::work::LayoutSnapshot;
 
 /// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
-fn holds_inline_run(node: &LayoutNode) -> bool {
+pub(super) fn holds_inline_run(node: &LayoutNode) -> bool {
     node.inline.is_some() || matches!(node.children.as_slice(), [only] if holds_inline_run(only))
 }
 
@@ -202,5 +204,114 @@ impl SolveContext<'_, '_> {
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)
+    }
+}
+#[cfg(test)]
+thread_local! {
+    /// How many runs of a stacked column's children a test solve copied whole.
+    pub(crate) static RUNS_REUSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The children of a stacked column the runtime solved no differently than last time, which
+/// move together by the shift of the column.
+pub(crate) struct Run<'a> {
+    pub(crate) node: &'a LayoutNode,
+    /// The previous solve's children of `node`.
+    pub(crate) prior: &'a [Rc<LayoutNode>],
+    pub(crate) plans: &'a [Option<NodeBox>],
+    /// The children whose layout was solved anew; `None` is every child.
+    pub(crate) changed: Option<&'a [usize]>,
+    /// What scrolling moves the children by.
+    pub(crate) shift: (i64, i64),
+    pub(crate) clip: Option<LayoutRect>,
+    pub(crate) block: NodeBox,
+}
+
+impl SolveContext<'_, '_> {
+    /// Copy from the previous result the placements of the unchanged children from `start` on,
+    /// and return how many children that covered. `0` leaves them to be placed one by one.
+    ///
+    /// The same identity, box and context checks as [`Self::try_reuse`], made once for the first
+    /// child: the rest sit where the column's stack keeps them relative to it.
+    pub(crate) fn reuse_run(&mut self, run: &Run<'_>, start: usize) -> Result<usize, LayoutError> {
+        let (Some(changed), Some(previous)) = (run.changed, self.previous) else { return Ok(0) };
+        let children = &run.node.children;
+        let clean = |index: usize| {
+            run.prior
+                .get(index)
+                .zip(children.get(index))
+                .is_some_and(|(prior, child)| Rc::ptr_eq(prior, child))
+                && changed.binary_search(&index).is_err()
+        };
+        let mut end = start;
+        while end < children.len() && clean(end) {
+            end += 1;
+        }
+        let (Some(first), Some(planned)) =
+            (children.get(start), run.plans.get(start).copied().flatten())
+        else {
+            return Ok(0);
+        };
+        if end == start {
+            return Ok(0);
+        }
+        let placed = NodeBox { x: planned.x - run.shift.0, y: planned.y - run.shift.1, ..planned };
+        let geometry = Self::node_geometry(first, placed, run.clip)?;
+        let ranges = &previous.placement_ranges;
+        let to = match children.get(end) {
+            Some(next) => ranges.get(&next.id).map(|range| range.0),
+            None => ranges.get(&run.node.id).map(|range| range.1),
+        };
+        let (Some((from, _)), Some(to)) = (ranges.get(&first.id).copied(), to) else {
+            return Ok(0);
+        };
+        let Some(old) = previous.result.placements.get(from).copied() else { return Ok(0) };
+        let shift = (
+            i64::from(geometry.rect.x) - i64::from(old.rect.x),
+            i64::from(geometry.rect.y) - i64::from(old.rect.y),
+        );
+        let moved = shift != (0, 0);
+        let same_box = if moved {
+            geometry.rect.width == old.rect.width
+                && geometry.rect.height == old.rect.height
+                && translated(old.content_rect, shift) == Some(geometry.content_rect)
+        } else {
+            old.rect == geometry.rect
+                && old.content_rect == geometry.content_rect
+                && old.clipped_rect == geometry.clipped_rect
+                && old.visible == is_visible(geometry.clipped_rect)
+        };
+        let previous_block = previous.containing_blocks.get(&first.id).copied();
+        let same_block = if moved {
+            previous_block.map(|block| block.map(|block| translated_box(block, shift)))
+        } else {
+            previous_block
+        } == Some(Some(run.block));
+        if old.id != first.id
+            || old.owner_id != Some(run.node.id)
+            || !same_box
+            || !same_block
+            || previous.inherited_clips.get(&first.id).copied() != Some(run.clip)
+        {
+            return Ok(0);
+        }
+        let Some(slice) = previous.result.placements.get(from..to) else { return Ok(0) };
+        if moved {
+            if !self.copy_translated(previous, slice, run.clip, shift) {
+                return Ok(0);
+            }
+        } else if slice.first().is_some_and(|first| first.source_order == self.placements.len()) {
+            self.placements.extend_from_slice(slice);
+        } else {
+            for old in slice {
+                let mut copied = *old;
+                copied.source_order = self.placements.len();
+                self.placements.push(copied);
+            }
+        }
+        self.work.reused_nodes = self.work.reused_nodes.saturating_add(to - from);
+        #[cfg(test)]
+        RUNS_REUSED.with(|runs| runs.set(runs.get() + 1));
+        Ok(end - start)
     }
 }

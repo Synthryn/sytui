@@ -89,6 +89,12 @@ impl LayoutCache {
         Self::default()
     }
 
+    /// Columns of the retained runtime tree that keep a stack of solved children.
+    #[cfg(test)]
+    pub(crate) fn stacked_columns(&self) -> usize {
+        self.tree.as_ref().map_or(0, |tree| tree.stacked_columns())
+    }
+
     /// Return cumulative work counters since creation or reset.
     pub const fn stats(&self) -> LayoutWorkStats {
         self.stats

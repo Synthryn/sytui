@@ -10,6 +10,8 @@ use super::model::{
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::paths::node_at_path;
+use super::reuse::Run;
+use super::solver::{LayoutTree, SolvedBox};
 use super::types::{NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry};
 
 #[derive(Clone, Copy)]
@@ -18,6 +20,50 @@ enum ScrollAnchor {
     Child(LayoutVisibleChildAnchor),
 }
 
+/// The unscrolled absolute boxes of a node's children, in source order, with their extent.
+struct ChildPlans {
+    boxes: Vec<Option<NodeBox>>,
+    bounds: ScrollBounds,
+    stacked: Option<StackedChildren>,
+}
+
+/// What a stacked column tells its placement.
+struct StackedChildren {
+    /// The children the runtime solved anew; `None` is every child.
+    changed: Option<Vec<usize>>,
+    /// Whether the origin was a whole number of cells, now and when the children were last
+    /// placed, so unchanged children moved alike.
+    origin_whole: bool,
+    origin_now_whole: bool,
+}
+
+impl ChildPlans {
+    fn plan(
+        &mut self,
+        index: usize,
+        child: &LayoutNode,
+        solved: SolvedBox,
+        node_box: NodeBox,
+        content: NodeBox,
+    ) {
+        let child_box = NodeBox {
+            x: node_box.x + solved.x,
+            y: node_box.y + solved.y,
+            width: solved.width,
+            height: solved.height,
+        };
+        let relative =
+            NodeBox { x: child_box.x - content.x, y: child_box.y - content.y, ..child_box };
+        if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
+            self.bounds.include_absolute(relative);
+        } else {
+            self.bounds.include(relative, solved.margin);
+        }
+        if let Some(slot) = self.boxes.get_mut(index) {
+            *slot = Some(child_box);
+        }
+    }
+}
 impl SolveContext<'_, '_> {
     /// Place every child of `node` from the mirrored runtime layout.
     ///
@@ -36,42 +82,8 @@ impl SolveContext<'_, '_> {
         if node.children.is_empty() {
             return ScrollGeometry::new(content.width, content.height, node.scroll, axes);
         }
-        // Unscrolled absolute boxes of mirrored children, in source order.
-        let mut plans: IdMap<u64, NodeBox> = IdMap::with_capacity_and_hasher(
-            node.children.len(),
-            std::hash::BuildHasherDefault::default(),
-        );
-        let mut bounds = ScrollBounds::new(content.width, content.height);
-        let origin = self.tree.origin(node.id)?;
-        for child in &node.children {
-            if child.cell_fallback
-                || child.is_viewport_rooted()
-                || child.display == super::style::LayoutDisplay::None
-            {
-                continue;
-            }
-            let solved = if child.overlay
-                || matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
-            {
-                self.tree.solved(child.id)?
-            } else {
-                self.tree.solved_below(child.id, origin)?
-            };
-            let child_box = NodeBox {
-                x: node_box.x + solved.x,
-                y: node_box.y + solved.y,
-                width: solved.width,
-                height: solved.height,
-            };
-            let relative =
-                NodeBox { x: child_box.x - content.x, y: child_box.y - content.y, ..child_box };
-            if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
-                bounds.include_absolute(relative);
-            } else {
-                bounds.include(relative, solved.margin);
-            }
-            plans.insert(child.id, child_box);
-        }
+        let ChildPlans { boxes: plans, bounds, stacked } =
+            self.plan_children(node, node_box, content)?;
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
         let shift_y = scroll_geometry.leading_y + i64::from(scroll_geometry.offset.rows);
@@ -81,16 +93,43 @@ impl SolveContext<'_, '_> {
             ..absolute_containing_block
         };
         let prior_children = self.prior_children(node);
-        for (index, child) in node.children.iter().enumerate() {
+        // Runs of children no change touched are copied whole from the previous result.
+        let reusable = stacked.as_ref().filter(|stacked| {
+            stacked.origin_whole
+                && self.skipping
+                && self.allow_reuse
+                && !self.subtree_sticky.contains(&(node.id, node.generation))
+        });
+        let mut index = 0;
+        while index < node.children.len() {
+            let child = &node.children[index];
             if child.cell_fallback {
                 self.place_fallback_root(child, node.id, content, child_clip)?;
+                index += 1;
                 continue;
             }
             if child.is_viewport_rooted() {
                 self.place_overlay_root(child, node.id)?;
+                index += 1;
                 continue;
             }
-            let planned = plans.get(&child.id).copied().unwrap_or(NodeBox {
+            if let (Some(stacked), Some(prior)) = (reusable, prior_children) {
+                let run = Run {
+                    node,
+                    prior,
+                    plans: &plans,
+                    changed: stacked.changed.as_deref(),
+                    shift: (shift_x, shift_y),
+                    clip: child_clip,
+                    block: child_containing_block,
+                };
+                let reused = self.reuse_run(&run, index)?;
+                if reused > 0 {
+                    index += reused;
+                    continue;
+                }
+            }
+            let planned = plans.get(index).copied().flatten().unwrap_or(NodeBox {
                 x: node_box.x,
                 y: node_box.y,
                 width: 0,
@@ -123,8 +162,59 @@ impl SolveContext<'_, '_> {
                     containing_block: Some(child_containing_block),
                 },
             )?;
+            index += 1;
+        }
+        if let Some(stacked) = stacked {
+            self.tree.note_origin(node.id, stacked.origin_now_whole);
         }
         Ok(scroll_geometry)
+    }
+
+    /// Where each child of `node` sits before scrolling, from the mirrored runtime layout, and
+    /// the extent they span. A stacked column reads its children's layouts from its stack.
+    fn plan_children(
+        &self,
+        node: &LayoutNode,
+        node_box: NodeBox,
+        content: NodeBox,
+    ) -> Result<ChildPlans, LayoutError> {
+        let mut plans = ChildPlans {
+            boxes: vec![None; node.children.len()],
+            bounds: ScrollBounds::new(content.width, content.height),
+            stacked: None,
+        };
+        let origin = self.tree.origin(node.id)?;
+        if let Some(view) =
+            self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())
+        {
+            for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
+                plans.plan(index, child, LayoutTree::box_of(layout, origin), node_box, content);
+            }
+            let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
+            plans.stacked = Some(StackedChildren {
+                changed: view.changed.listed(),
+                origin_whole: view.origin_whole && whole,
+                origin_now_whole: whole,
+            });
+            return Ok(plans);
+        }
+        for (index, child) in node.children.iter().enumerate() {
+            if child.cell_fallback
+                || child.is_viewport_rooted()
+                || child.display == super::style::LayoutDisplay::None
+            {
+                continue;
+            }
+            let solved = if child.overlay
+                || matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
+            {
+                self.tree.solved(child.id)?
+            } else {
+                self.tree.solved_below(child.id, origin)?
+            };
+            plans.plan(index, child, solved, node_box, content);
+        }
+        Ok(plans)
     }
 
     /// Offset a sticky box so it stays within its insets of the nearest scrollport without
@@ -177,7 +267,7 @@ impl SolveContext<'_, '_> {
     fn scroll_geometry(
         &self,
         node: &LayoutNode,
-        plans: &IdMap<u64, NodeBox>,
+        plans: &[Option<NodeBox>],
         content: NodeBox,
         bounds: ScrollBounds,
     ) -> Result<ScrollGeometry, LayoutError> {
@@ -198,14 +288,14 @@ impl SolveContext<'_, '_> {
         if anchor.owner_id != node.id || anchor.owner_generation != node.generation {
             return Ok(geometry);
         }
-        let Some(child) = node.children.iter().find(|child| {
+        let Some(index) = node.children.iter().position(|child| {
             child.id == anchor.child_id
                 && child.generation == anchor.child_generation
                 && child.is_in_flow()
         }) else {
             return Ok(geometry);
         };
-        let Some(child_box) = plans.get(&child.id).copied() else { return Ok(geometry) };
+        let Some(child_box) = plans.get(index).copied().flatten() else { return Ok(geometry) };
         if child_box.height == 0 {
             return Ok(geometry);
         }

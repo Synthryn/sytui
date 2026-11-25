@@ -1,0 +1,360 @@
+//! Randomized edits of long columns: every incremental solve equals a full solve of the same
+//! request, whether the column keeps a stack or falls back to the full runtime solve.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::reuse::RUNS_REUSED;
+use super::solver::STACKS_OFF;
+use super::*;
+
+/// A small deterministic generator, so a failing case reproduces from its seed.
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, bound: u32) -> u32 {
+        u32::try_from(self.next() % u64::from(bound)).expect("below a u32 bound")
+    }
+
+    fn index(&mut self, bound: usize) -> usize {
+        usize::try_from(self.next() % u64::try_from(bound).expect("bound")).expect("index")
+    }
+
+    fn chance(&mut self, percent: u32) -> bool {
+        self.below(100) < percent
+    }
+}
+
+fn words(rng: &mut Rng) -> Arc<str> {
+    let count = 1 + rng.below(14);
+    (0..count).map(|_| "x".repeat(1 + rng.index(7))).collect::<Vec<_>>().join(" ").into()
+}
+
+fn text_leaf(rng: &mut Rng, id: u64) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.text = Some(LayoutText {
+        content: words(rng),
+        policy: LayoutTextPolicy::default(),
+        size: 1,
+        measure: None,
+    });
+    node
+}
+
+fn cells(rng: &mut Rng, bound: u32) -> i32 {
+    i32::try_from(rng.below(bound)).expect("cells")
+}
+
+/// One child of a column: a text leaf, a row of runs, or a sized box, with a random style.
+/// `hostile` is the percent chance of a style no stack can hold.
+fn child(rng: &mut Rng, ids: &mut u64, hostile: u32) -> LayoutNode {
+    *ids += 1;
+    let id = *ids;
+    let mut node = match rng.below(3) {
+        0 => text_leaf(rng, id),
+        1 => {
+            let mut row = LayoutNode::new(id);
+            row.direction = LayoutAxis::Row;
+            for _ in 0..1 + rng.below(3) {
+                *ids += 1;
+                row.push_child(text_leaf(rng, *ids));
+            }
+            row
+        }
+        _ => {
+            let mut sized = LayoutNode::new(id);
+            sized.intrinsic = Some(LayoutSize { width: 1 + rng.below(12), height: rng.below(4) });
+            sized
+        }
+    };
+    if rng.chance(20) {
+        node.margin.top = cells(rng, 3);
+        node.margin.bottom = cells(rng, 3);
+    }
+    if rng.chance(hostile) {
+        node.margin.top = -1;
+    }
+    if rng.chance(8) {
+        node.padding = LayoutInsets {
+            top: rng.below(2),
+            right: rng.below(2),
+            bottom: rng.below(2),
+            left: rng.below(2),
+        };
+        node.border = LayoutInsets {
+            top: rng.below(2),
+            right: rng.below(2),
+            bottom: rng.below(2),
+            left: rng.below(2),
+        };
+    }
+    if rng.chance(8) {
+        node.content_box = true;
+    }
+    if rng.chance(hostile) {
+        node.overflow_y =
+            Some(if rng.chance(50) { LayoutOverflow::Hidden } else { LayoutOverflow::Scroll });
+    }
+    if rng.chance(8) {
+        node.flex_basis = LayoutLength::fixed(rng.below(6));
+    }
+    if rng.chance(hostile) {
+        node.max_height = Some(1 + rng.below(6));
+    }
+    if rng.chance(8) {
+        node.display = LayoutDisplay::Block;
+    }
+    if rng.chance(8) {
+        node.min_width = Some(rng.below(10));
+        node.max_width = Some(10 + rng.below(10));
+    }
+    if rng.chance(8) {
+        node.width = LayoutLength::fixed(1 + rng.below(20));
+    }
+    if rng.chance(8) {
+        node.height = LayoutLength::fixed(rng.below(5));
+    }
+    if rng.chance(hostile) {
+        node.min_height = Some(rng.below(4));
+    }
+    if rng.chance(15) {
+        node.flex_shrink = 0;
+    }
+    if rng.chance(hostile) {
+        node.flex_grow = 1;
+    }
+    if rng.chance(hostile) {
+        node.margin_auto.bottom = true;
+    }
+    if rng.chance(8) {
+        node.align_self = Some(match rng.below(3) {
+            0 => LayoutAlign::Start,
+            1 => LayoutAlign::Center,
+            _ => LayoutAlign::End,
+        });
+    }
+    node
+}
+
+/// A root holding the long column, directly or through a plain wrapper.
+struct Scene {
+    request: LayoutRequest,
+    wrapped: bool,
+    next_id: u64,
+    hostile: u32,
+}
+
+const COLUMN: u64 = 2;
+
+impl Scene {
+    fn column(&mut self) -> &mut LayoutNode {
+        let mut node = Rc::make_mut(&mut self.request.root.children[0]);
+        if self.wrapped {
+            node = Rc::make_mut(&mut node.children[0]);
+        }
+        node
+    }
+}
+
+fn styled_column(rng: &mut Rng, size: (u32, u32), ids: &mut u64, hostile: u32) -> LayoutNode {
+    let (columns, rows) = size;
+    let mut column = LayoutNode::new(COLUMN);
+    column.gap = rng.below(3);
+    if rng.chance(30) {
+        column.padding =
+            LayoutInsets { top: rng.below(2), right: 1, bottom: rng.below(2), left: 0 };
+    }
+    if rng.chance(20) {
+        column.border = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
+    }
+    if rng.chance(25) {
+        column.width = LayoutLength::fixed(columns.saturating_sub(rng.below(4)).max(2));
+    }
+    if rng.chance(20) {
+        column.height = LayoutLength::fixed(rows + rng.below(40));
+    }
+    column.align = match rng.below(12) {
+        0 => LayoutAlign::Start,
+        1 => LayoutAlign::Center,
+        2 => LayoutAlign::Baseline,
+        _ => LayoutAlign::Stretch,
+    };
+    column.reverse = rng.chance(hostile);
+    column.wrap = rng.chance(hostile);
+    if rng.chance(hostile) {
+        column.justify = LayoutJustify::End;
+    }
+    if rng.chance(hostile) {
+        column.display = LayoutDisplay::Block;
+    }
+    if rng.chance(15) {
+        column.overflow_y = Some(LayoutOverflow::Scroll);
+        column.height = LayoutLength::fixed(rows);
+        column.scrollbar_width = rng.below(2);
+    }
+    for _ in 0..16 + rng.below(40) {
+        column.push_child(child(rng, ids, hostile));
+    }
+    column
+}
+
+fn build(rng: &mut Rng) -> Scene {
+    let columns = 6 + rng.below(30);
+    let rows = 3 + rng.below(12);
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(columns);
+    root.height = LayoutLength::fixed(rows);
+    root.overflow_y = Some(LayoutOverflow::Scroll);
+    let mut ids = 1_000;
+    let hostile = if rng.chance(70) { 0 } else { 1 + rng.below(3) };
+    let column = styled_column(rng, (columns, rows), &mut ids, hostile);
+    let wrapped = rng.chance(50);
+    if wrapped {
+        ids += 1;
+        let mut wrapper = LayoutNode::new(ids);
+        wrapper.push_child(column);
+        root.push_child(wrapper);
+    } else {
+        root.push_child(column);
+    }
+    Scene {
+        request: LayoutRequest::new(LayoutViewport { columns, rows }, root),
+        wrapped,
+        next_id: ids,
+        hostile,
+    }
+}
+
+/// The text run or box deepest in the last slot of `target`.
+fn leaf_of(target: &mut LayoutNode) -> &mut LayoutNode {
+    let mut node = target;
+    while !node.children.is_empty() {
+        let last = node.children.len() - 1;
+        node = Rc::make_mut(&mut node.children[last]);
+    }
+    node
+}
+
+/// Apply one random edit; returns the ids to hint as dirty.
+fn edit(scene: &mut Scene, rng: &mut Rng) -> Vec<u64> {
+    let count = scene.column().children.len();
+    let index = rng.index(count);
+    let mut dirty = vec![1, COLUMN];
+    match rng.below(14) {
+        0..=7 => {
+            let target = Rc::make_mut(&mut scene.column().children[index]);
+            let leaf = leaf_of(target);
+            leaf.content_revision += 1;
+            if let Some(text) = leaf.text.as_mut() {
+                text.content = words(rng);
+            } else {
+                leaf.intrinsic =
+                    Some(LayoutSize { width: 1 + rng.below(12), height: rng.below(4) });
+            }
+            dirty.push(leaf.id);
+        }
+        8 => {
+            let target = Rc::make_mut(&mut scene.column().children[index]);
+            target.margin.top = cells(rng, 3);
+            dirty.push(target.id);
+        }
+        9 => scene.column().gap = rng.below(3),
+        10 => {
+            let mut ids = scene.next_id;
+            let node = child(rng, &mut ids, scene.hostile);
+            scene.next_id = ids;
+            let removing = rng.chance(50);
+            let column = scene.column();
+            if removing && column.children.len() > 17 {
+                column.children.remove(index);
+            } else {
+                dirty.push(node.id);
+                column.children.insert(index, Rc::new(node));
+            }
+        }
+        11 => {
+            let LayoutViewport { columns, rows } = scene.request.viewport;
+            let width = (columns + rng.below(9)).saturating_sub(4).max(4);
+            let height = (rows + rng.below(5)).saturating_sub(2).max(2);
+            scene.request.viewport = LayoutViewport { columns: width, rows: height };
+            scene.request.root.width = LayoutLength::fixed(width);
+            scene.request.root.height = LayoutLength::fixed(height);
+        }
+        12 => scene.request.root.scroll.rows = rng.below(30),
+        _ => {
+            for _ in 0..1 + rng.below(4) {
+                let target = Rc::make_mut(&mut scene.column().children[rng.index(count)]);
+                target.content_revision += 1;
+                target.intrinsic = Some(LayoutSize { width: 3, height: rng.below(5) });
+                dirty.push(target.id);
+            }
+        }
+    }
+    if rng.chance(30) {
+        dirty.clear();
+    }
+    dirty.sort_unstable();
+    dirty.dedup();
+    dirty
+}
+
+/// Panics naming the first placement where the incremental result departs from the full one.
+fn assert_same(incremental: &LayoutResult, full: &LayoutResult, label: &str) {
+    assert_eq!(incremental.placements.len(), full.placements.len(), "{label} count");
+    for (index, (left, right)) in
+        incremental.placements.iter().zip(full.placements.iter()).enumerate()
+    {
+        assert_eq!(left, right, "{label} placement {index}");
+    }
+}
+
+/// Solve `scene` incrementally without stacks: what a column with a stack must still equal.
+fn solve_without_stacks(
+    adapter: &LayoutAdapter,
+    scene: &Scene,
+    cache: &mut LayoutCache,
+    dirty: &[u64],
+) -> Result<LayoutResult, LayoutError> {
+    STACKS_OFF.with(|off| off.set(true));
+    let solved = adapter.solve_incremental(&scene.request, cache, dirty);
+    STACKS_OFF.with(|off| off.set(false));
+    solved
+}
+
+#[test]
+fn stacked_columns_solve_like_columns_without_stacks() {
+    let adapter = LayoutAdapter::new();
+    let mut stacked_steps = 0_usize;
+    let mut steps = 0_usize;
+    for seed in 1..=400_u64 {
+        let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let mut scene = build(&mut rng);
+        let mut cache = LayoutCache::new();
+        let mut plain = LayoutCache::new();
+        let mut dirty = Vec::new();
+        for step in 0..16 {
+            if step > 0 {
+                dirty = edit(&mut scene, &mut rng);
+            }
+            let stacked = adapter.solve_incremental(&scene.request, &mut cache, &dirty);
+            let unstacked = solve_without_stacks(&adapter, &scene, &mut plain, &dirty);
+            let label = format!("seed {seed} step {step}");
+            assert_eq!(stacked.is_ok(), unstacked.is_ok(), "{label}");
+            let (Ok(stacked), Ok(unstacked)) = (stacked, unstacked) else { break };
+            assert_same(&stacked, &unstacked, &label);
+            assert_eq!(stacked.geometry_hash(), unstacked.geometry_hash(), "{label}");
+            steps += 1;
+            stacked_steps += usize::from(cache.stacked_columns() > 0);
+        }
+    }
+    assert!(stacked_steps * 4 > steps, "stacks served {stacked_steps} of {steps} steps");
+    let runs = RUNS_REUSED.with(std::cell::Cell::get);
+    assert!(runs > steps / 4, "{runs} runs copied whole in {steps} steps");
+}

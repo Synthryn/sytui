@@ -1,0 +1,156 @@
+//! Reads of solved boxes from the runtime tree, with the runtime's own cumulative rounding.
+
+use taffy::geometry::Point;
+use taffy::prelude::{Layout, NodeId, Position};
+
+use super::super::limits::LayoutError;
+use super::convert::cells;
+use super::{Entry, LayoutTree, SolvedBox};
+
+/// The runtime's own rounding: halves go up, so a negative half rounds toward zero.
+pub(super) fn nearest(value: f32) -> f32 {
+    (value + 0.5).floor()
+}
+
+impl LayoutTree {
+    /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
+    /// no layout there, and takes the one its column holds.
+    pub(super) fn layout_of(&self, node: NodeId) -> &Layout {
+        if self.tree.parent(node).is_none()
+            && let Some(layout) = self.stacked_layout(node)
+        {
+            return layout;
+        }
+        self.tree.unrounded_layout(node)
+    }
+
+    fn stacked_layout(&self, node: NodeId) -> Option<&Layout> {
+        let &(parent, index) = self.slots.get(&u64::from(node))?;
+        self.entries.get(&parent)?.stack.as_ref()?.layout(index)
+    }
+
+    /// The runtime parent of `node`: for a child kept out of the runtime tree, its column.
+    fn parent_of(&self, node: NodeId) -> Option<NodeId> {
+        self.tree.parent(node).or_else(|| {
+            let &(parent, _) = self.slots.get(&u64::from(node))?;
+            self.entries.get(&parent).map(|entry| entry.node)
+        })
+    }
+
+    /// The node a node's location is relative to: its runtime parent, or for an absolutely
+    /// positioned node its containing block, the nearest ancestor that is not static.
+    fn location_parent(&self, node: NodeId) -> Result<Option<NodeId>, LayoutError> {
+        let absolute = Self::runtime(self.tree.style(node))?.position == Position::Absolute;
+        let mut ancestor = self.parent_of(node);
+        while let Some(current) = ancestor {
+            if !absolute || Self::runtime(self.tree.style(current))?.position != Position::Static {
+                return Ok(Some(current));
+            }
+            ancestor = self.parent_of(current);
+        }
+        Ok(None)
+    }
+
+    /// Unrounded position of `node`'s border box measured from the origin of the last solve.
+    fn cumulative(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+        let mut total = Point::ZERO;
+        let mut current = Some(node);
+        while let Some(at) = current {
+            let location = self.layout_of(at).location;
+            total.x += location.x;
+            total.y += location.y;
+            current = if at == self.solved_root { None } else { self.location_parent(at)? };
+        }
+        Ok(total)
+    }
+
+    /// `node`'s location relative to its location parent after cumulative rounding, so cells
+    /// never gain or lose a fraction across siblings.
+    fn rounded_location(&self, node: NodeId) -> Result<Point<f32>, LayoutError> {
+        let parent = match self.location_parent(node)? {
+            Some(parent) if node != self.solved_root => self.cumulative(parent)?,
+            _ => Point::ZERO,
+        };
+        let own = self.layout_of(node).location;
+        Ok(Point {
+            x: nearest(parent.x + own.x) - nearest(parent.x),
+            y: nearest(parent.y + own.y) - nearest(parent.y),
+        })
+    }
+
+    /// Solved border box of a mirrored node relative to its runtime parent.
+    pub(crate) fn solved(&self, id: u64) -> Result<SolvedBox, LayoutError> {
+        let node = self.entry(id)?.node;
+        let parent = match self.location_parent(node)? {
+            Some(parent) if node != self.solved_root => self.cumulative(parent)?,
+            _ => Point::ZERO,
+        };
+        self.solved_from(node, parent, true)
+    }
+
+    /// Where a mirrored node's border box sits from the origin of the last solve: the parent
+    /// location every in-flow child of it is measured from.
+    pub(crate) fn origin(&self, id: u64) -> Result<Point<f32>, LayoutError> {
+        self.cumulative(self.entry(id)?.node)
+    }
+
+    /// Solved box of a child that is located by its runtime parent (not absolutely positioned),
+    /// given the parent's [`Self::origin`], which siblings share instead of each walking up.
+    pub(crate) fn solved_below(
+        &self,
+        id: u64,
+        origin: Point<f32>,
+    ) -> Result<SolvedBox, LayoutError> {
+        let node = self.entry(id)?.node;
+        let parent = if node == self.solved_root { Point::ZERO } else { origin };
+        Ok(Self::box_of(self.layout_of(node), parent))
+    }
+
+    pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
+        self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
+    }
+
+    /// `maybe_absolute` is false for a node known not to be absolutely positioned.
+    fn solved_from(
+        &self,
+        node: NodeId,
+        parent: Point<f32>,
+        maybe_absolute: bool,
+    ) -> Result<SolvedBox, LayoutError> {
+        let layout = self.layout_of(node);
+        let mut solved = Self::box_of(layout, parent);
+        // The runtime places an absolute node against its containing block's border box, which
+        // is the parent's only when the parent is positioned.
+        if maybe_absolute && Self::runtime(self.tree.style(node))?.position == Position::Absolute {
+            let mut ancestor = self.parent_of(node);
+            while let Some(current) = ancestor {
+                if Self::runtime(self.tree.style(current))?.position != Position::Static {
+                    break;
+                }
+                let offset = self.rounded_location(current)?;
+                solved.x -= cells(offset.x);
+                solved.y -= cells(offset.y);
+                ancestor = self.parent_of(current);
+            }
+        }
+        Ok(solved)
+    }
+
+    /// The box of `layout` below a parent whose border box sits at `parent`, rounded as the
+    /// runtime would have rounded it.
+    pub(crate) fn box_of(layout: &Layout, parent: Point<f32>) -> SolvedBox {
+        let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
+        SolvedBox {
+            x: cells(nearest(x) - nearest(parent.x)),
+            y: cells(nearest(y) - nearest(parent.y)),
+            width: cells(nearest(x + layout.size.width) - nearest(x)),
+            height: cells(nearest(y + layout.size.height) - nearest(y)),
+            margin: [
+                cells(layout.margin.top),
+                cells(layout.margin.right),
+                cells(layout.margin.bottom),
+                cells(layout.margin.left),
+            ],
+        }
+    }
+}
