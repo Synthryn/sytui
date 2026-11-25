@@ -227,7 +227,7 @@
     },
     "SYTUI_WRITE_RETRY_MS": {
       "values": "milliseconds",
-      "default": "2000",
+      "default": "1500",
       "effect": "How long a frame, probe, setup or control write waits with zero bytes drained before the run fails closed and restores the terminal; every drained byte renews the wait."
     }
   },

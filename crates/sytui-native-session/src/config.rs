@@ -74,7 +74,7 @@ pub(crate) fn write_retry_deadline_ms() -> u64 {
 
 /// Default no-progress window: long enough to ride out a loaded host or a slow remote link,
 /// short enough that a terminal that stopped draining ends the run within the fail-closed bound.
-const DEFAULT_WRITE_RETRY_DEADLINE_MS: u64 = 2_000;
+const DEFAULT_WRITE_RETRY_DEADLINE_MS: u64 = 1_500;
 
 pub(crate) fn terminal_program() -> Option<String> {
     std::env::var("TERM_PROGRAM").ok()

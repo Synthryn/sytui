@@ -543,7 +543,7 @@ the cell beside it. Set `srgb` when Ghostty itself runs with
 A terminal that stops draining (a reader starved by load, a slow link) is waited for, not failed:
 frames, probe queries and the mouse, synchronized-output and hidden-cursor controls taken at
 startup block while it stays open, and every byte it drains renews the wait. The run fails closed
-and restores the terminal only after `SYTUI_WRITE_RETRY_MS=<milliseconds>` (default 2000) with
+and restores the terminal only after `SYTUI_WRITE_RETRY_MS=<milliseconds>` (default 1500) with
 zero bytes drained; disposal and Ctrl+C cancel the wait at once. A closed terminal or an I/O
 error also ends the run. Releasing modes at exit never waits, so closing a run stays bounded.
 Over SSH the remote colour proof is made

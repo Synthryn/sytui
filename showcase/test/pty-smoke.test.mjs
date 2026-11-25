@@ -387,7 +387,7 @@ void describe("showcase terminal under a stalled reader", { concurrency: 1 }, ()
             app.terminal.resize(COLUMNS + (step % 7), ROWS + (step % 5));
             await wait(20);
           }
-          stallReader(1500);
+          stallReader(1000);
           await wait(50);
           assert.equal(
             ended.event,
