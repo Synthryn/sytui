@@ -26,11 +26,14 @@ void test(
   async () => {
     const app = launch(KITTY_ENV, kittyTerminal());
     try {
+      // Quiet alone proves nothing here: a loaded machine pauses between the probe replies and the first page.
+      await app.wrote((bytes) => new Set(placements(bytes, "p")).size >= 10);
       await app.settled();
       const shown = new Set(placements(app.output, "p"));
       assert.ok(shown.size >= 10, `only ${String(shown.size)} images on the first screen`);
       const before = app.output.length;
       app.terminal.write("\u001b[<65;50;20M");
+      await app.wrote((bytes) => placements(bytes.slice(before), "p").length >= 10);
       await app.settled(before);
       const step = app.output.slice(before);
       const placed = placements(step, "p");
