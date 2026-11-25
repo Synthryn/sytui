@@ -68,7 +68,15 @@ function storm(seed, terminal) {
 }
 
 // A transmit or display command: the graphics route drew an image, not just asked about one.
-const IMAGE_COMMAND = /\u001b_G[^\u001b;]*a=[tTp]/u;
+const drewImage = (output) =>
+  output
+    .split("\u001b_G")
+    .slice(1)
+    .some((command) => {
+      const ends = [command.indexOf(";"), command.indexOf("\u001b")].filter((end) => end >= 0);
+      const control = command.slice(0, ends.length === 0 ? command.length : Math.min(...ends));
+      return control.split(",").some((pair) => ["a=t", "a=T", "a=p"].includes(pair));
+    });
 
 const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
 
@@ -279,7 +287,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
           // The route is proven by the terminal's replies, which a loaded machine delays. Until
           // an image is drawn, a click on the renderer switch restarts the app on cells and
           // the route is never proven in this run.
-          await app.wrote(IMAGE_COMMAND);
+          await app.wrote(drewImage);
         } else await app.until("Actions");
         const ended = { event: null };
         app.terminal.onExit((event) => {

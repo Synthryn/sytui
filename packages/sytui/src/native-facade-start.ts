@@ -519,6 +519,17 @@ function failTerminally<State>(context: NativeFacadeStartContext<State>, error: 
   if (!startup) scheduleNativeFacadeDisposal(context.disposeNow, context.recordError);
 }
 
+/** A dropped full frame still owes the screen its repaint: the caller asks for a fresh one. */
+function supersededFullFrame(
+  failed: NativeFacadePendingCommit | undefined,
+  recoveryRequired: boolean | undefined,
+  error: unknown,
+): boolean {
+  return (
+    failed?.context.fullFrame === true && recoveryRequired !== true && isStaleCommitRefusal(error)
+  );
+}
+
 function createNativeFacadeStartOrchestrator<State>(
   context: NativeFacadeStartContext<State>,
   session: NativeSessionHandle,
@@ -560,12 +571,7 @@ function createNativeFacadeStartOrchestrator<State>(
           onRecoverableError: context.recordRecoverableOutputError,
         });
       } finally {
-        // A dropped full frame still owes the screen its repaint: ask for a fresh one.
-        if (
-          failed?.context.fullFrame === true &&
-          recoveryRequired !== true &&
-          isStaleCommitRefusal(error)
-        ) {
+        if (supersededFullFrame(failed, recoveryRequired, error)) {
           context.getNativeReconciler()?.forceNativeFullFrame();
         }
         const inputFailure = new Error("native commit failed before input publication", {

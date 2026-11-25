@@ -296,10 +296,13 @@ export function drainNativeCommitEvents(
     );
     // A newer commit is already applied, so nothing is desynchronized even when the dropped
     // commit was a full frame: the failure handler asks for a fresh one.
-    const superseded =
-      lineage === undefined && !recoveryRequired && isStaleCommitRefusal(drainFailure);
-    const fullFrame =
-      !superseded && hasFullFrameAdmission(options.pendingAdmissions, transaction, reportedTransaction);
+    const superseded = isSuperseded(drainFailure, recoveryRequired, lineage);
+    const fullFrame = hasFullFrameAdmission(
+      options.pendingAdmissions,
+      transaction,
+      reportedTransaction,
+      superseded,
+    );
     const retireReportedTransaction =
       reportedTransaction !== null &&
       (lineage === undefined || transaction === reportedTransaction);
@@ -358,11 +361,21 @@ function failTerminal(
   }
 }
 
+function isSuperseded(
+  failure: unknown,
+  recoveryRequired: boolean,
+  lineage: NativeSliceRecoveryLineage | undefined,
+): boolean {
+  return lineage === undefined && !recoveryRequired && isStaleCommitRefusal(failure);
+}
+
 function hasFullFrameAdmission(
   pendingAdmissions: ReadonlyMap<string, NativeSlicePendingAdmission>,
   transaction: string | null,
   reportedTransaction: string | null,
+  superseded: boolean,
 ): boolean {
+  if (superseded) return false;
   let hasFullFrame = false;
   for (const admission of pendingAdmissions.values()) {
     if (admission.fullFrame) {

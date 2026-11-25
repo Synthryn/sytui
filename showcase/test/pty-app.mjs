@@ -62,14 +62,14 @@ export function launch(
     }
     throw new Error(`never showed ${text}: ${screen()}`);
   };
-  /** The app has written something matching `pattern`: a wait on output the screen model cannot read. */
-  const wrote = async (pattern, timeoutMs = 30_000) => {
+  /** `written(output)` is true: a wait on output the screen model cannot read. */
+  const wrote = async (written, timeoutMs = 30_000) => {
     const started = performance.now();
     while (performance.now() - started < timeoutMs) {
-      if (pattern.test(session.output)) return;
+      if (written(session.output)) return;
       await wait(25);
     }
-    throw new Error(`never wrote ${String(pattern)}: ${session.output.slice(-400)}`);
+    throw new Error(`the awaited output never came: ${session.output.slice(-400)}`);
   };
   /** Output beyond `since` bytes has stopped for `quietMs`: a wait on what the screen model cannot read (Kitty images). */
   const settled = async (since = 0, quietMs = 400, timeoutMs = 20_000) => {
