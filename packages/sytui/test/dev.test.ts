@@ -45,7 +45,8 @@ async function editUntil(file: string, content: string, restarted: () => boolean
   await until(restarted, () => writeFileSync(file, content));
 }
 
-describe("sytui dev session", () => {
+// Each case launches Node apps; a loaded machine can take seconds per launch.
+describe("sytui dev session", { timeout: 30_000 }, () => {
   const directories: string[] = [];
   const sessions: SytuiDevSession[] = [];
   afterEach(async () => {
@@ -87,7 +88,7 @@ describe("sytui dev session", () => {
     );
     expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
     expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
-  }, 30_000);
+  });
 
   it("ends the session when the app exits successfully", async () => {
     const directory = workspace();
@@ -136,7 +137,7 @@ describe("sytui dev session", () => {
     );
     await until(() => stderr.includes("boom 1"));
     expect(stderr).toMatch(/boom\.ts:4:/u);
-  }, 30_000);
+  });
 
   it("restarts an app that dies from SIGTERM instead of ending the session", async () => {
     const directory = workspace();
@@ -160,5 +161,5 @@ describe("sytui dev session", () => {
       output.includes("s2"),
     );
     expect(output).toContain("s1");
-  }, 30_000);
+  });
 });
