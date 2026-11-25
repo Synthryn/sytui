@@ -240,7 +240,13 @@ fn glyph_image(width: u32, height: u32) -> crate::RasterText {
 fn full_mask(width: u32, height: u32) -> Mask {
     let mut mask = Mask::new(width, height).expect("mask");
     let path = PathBuilder::from_rect(
-        Rect::from_xywh(0.0, 0.0, width as f32, height as f32).expect("rect"),
+        Rect::from_xywh(
+            0.0,
+            0.0,
+            f32::from(u8::try_from(width).expect("small")),
+            f32::from(u8::try_from(height).expect("small")),
+        )
+        .expect("rect"),
     );
     mask.fill_path(&path, FillRule::Winding, false, Transform::identity());
     mask
