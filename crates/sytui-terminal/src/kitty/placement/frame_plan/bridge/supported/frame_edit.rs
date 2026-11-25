@@ -102,6 +102,14 @@ fn region_pixels(rgba: &[u8], width: u32, region: Region) -> Option<Vec<u8>> {
 }
 
 impl KittyFrameBridge {
+    /// The new resources of `desired` a frame edits in place instead of uploading whole.
+    pub(in super::super) fn edited_resources(
+        &self,
+        desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
+    ) -> BTreeSet<(u64, u64)> {
+        self.plan_frame_edits(desired).into_keys().collect()
+    }
+
     /// Pair each new resource with the retiring resource of the same size it differs least from.
     pub(super) fn plan_frame_edits(
         &self,

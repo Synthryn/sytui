@@ -1,5 +1,7 @@
+use super::super::bridge::PAYLOADS_BUILT;
 use super::*;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 32;
@@ -246,4 +248,58 @@ fn a_chunked_frame_edit_repeats_only_its_continuation_keys() {
         assert!(chunk.starts_with("\x1b_Gq=2,m=") || chunk.starts_with("\x1b_Gm="), "{chunk}");
         assert!(!chunk.contains("a=") && !chunk.contains("i="), "{chunk}");
     }
+}
+
+fn payloads_built() -> usize {
+    PAYLOADS_BUILT.with(std::cell::Cell::get)
+}
+
+fn zlib_editing_proof() -> (crate::TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
+    let (text, mut graphics) = editing_proof();
+    graphics.encoding = crate::GraphicsCapabilityProfile::partial(7);
+    (text, graphics)
+}
+
+fn prepared_frame(
+    bridge: &KittyFrameBridge,
+    plan: &Arc<KittyFramePlan>,
+    graphics: &KittyProbeCapabilities,
+    text: &crate::TerminalTextGeometryCapabilities,
+) -> Vec<u8> {
+    let uploads = bridge.prepare_uploads(Arc::clone(plan), graphics, &mut || false);
+    bridge
+        .prepare_with_uploads(
+            b"cells",
+            &uploads,
+            Some(text),
+            Some(graphics),
+            MAX_KITTY_FRAME_OUTPUT_BYTES,
+            MAX_KITTY_ENCODED_BYTES,
+        )
+        .expect("prepared frame")
+        .1
+        .into_bytes()
+}
+
+#[test]
+fn an_image_that_will_be_edited_has_no_whole_payload_prepared_ahead() {
+    let (text, graphics) = zlib_editing_proof();
+    let first = Arc::new(surface(1, 4, 8));
+    let before = payloads_built();
+    let bridge = KittyFrameBridge::new();
+    let bytes = prepared_frame(&bridge, &first, &graphics, &text);
+    assert_eq!(payloads_built(), before + 1, "a first surface has nothing to edit: it is encoded");
+    assert_eq!(commands(&bytes, b"a=t,"), 1);
+    let (bridge, _) =
+        bridge.prepare(b"cells", &first, Some(&text), Some(&graphics)).expect("first frame");
+
+    let edited = Arc::new(surface(2, 4, 12));
+    let before = payloads_built();
+    let bytes = prepared_frame(&bridge, &edited, &graphics, &text);
+    assert_eq!(payloads_built(), before, "an edit sends rectangles: no whole image is encoded");
+    assert_eq!(commands(&bytes, b"a=t,"), 0);
+    assert_eq!(commands(&bytes, b"a=f,"), 1);
+    let (_, unprepared) =
+        bridge.prepare(b"cells", &edited, Some(&text), Some(&graphics)).expect("unprepared frame");
+    assert_eq!(bytes, unprepared.into_bytes(), "preparing ahead changes no output byte");
 }

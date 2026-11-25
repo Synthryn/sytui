@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use super::super::model::{KittyFramePlan, KittyFrameResource};
 use super::KittyFrameBridge;
@@ -25,8 +28,9 @@ pub struct KittyPreparedUploads {
 #[derive(Debug)]
 struct PreparedUpload {
     hash: GraphicsContentHash,
-    /// Absent when the image goes by temporary file or its payload cannot be built; preparing
-    /// the frame then builds it and reports the failure.
+    /// Absent when the image goes by temporary file, will be edited in place, or its payload
+    /// cannot be built; preparing the frame then builds it when it is needed and reports the
+    /// failure.
     payload: Option<KittyTransferPayload>,
 }
 
@@ -102,12 +106,28 @@ impl KittyFrameBridge {
             let admitted = self.select_frame_resources(&plan);
             // A temporary file holds raw pixels and is created by the write: no payload needed.
             let in_band = !graphics.transfer.supports(TransferMedia::TemporaryFile);
+            // An image the write will edit in place sends only its changed rectangles, so its
+            // whole-image payload would be compressed and thrown away.
+            let edited = if graphics.supports_frame_edit() && !self.placement_mode.is_placeholder()
+            {
+                let desired = plan
+                    .resources
+                    .iter()
+                    .filter(|resource| admitted.contains(&(resource.id, resource.generation)))
+                    .map(|resource| ((resource.id, resource.generation), resource))
+                    .collect();
+                self.edited_resources(&desired)
+            } else {
+                BTreeSet::new()
+            };
             for resource in &plan.resources {
                 let key = (resource.id, resource.generation);
                 if !admitted.contains(&key) || self.resource_keys.contains_key(&key) {
                     continue;
                 }
-                let Some(upload) = self.prepare_upload(resource, in_band, graphics, stop) else {
+                let payload_needed = in_band && !edited.contains(&key);
+                let Some(upload) = self.prepare_upload(resource, payload_needed, graphics, stop)
+                else {
                     break;
                 };
                 let _ = uploads.insert(key, upload);
@@ -125,13 +145,13 @@ impl KittyFrameBridge {
     fn prepare_upload(
         &self,
         resource: &KittyFrameResource,
-        in_band: bool,
+        payload_needed: bool,
         graphics: &KittyProbeCapabilities,
         stop: &mut dyn FnMut() -> bool,
     ) -> Option<PreparedUpload> {
         let hash =
             GraphicsContentHash::from_bytes_until(&resource.rgba, INTERRUPT_STRIDE_BYTES, stop)?;
-        if !in_band {
+        if !payload_needed {
             return Some(PreparedUpload { hash, payload: None });
         }
         let samples =
