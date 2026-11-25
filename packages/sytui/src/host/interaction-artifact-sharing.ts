@@ -177,16 +177,44 @@ export function sameArtifactData(left: unknown, right: unknown): boolean {
     return false;
   }
   if (Array.isArray(left) !== Array.isArray(right)) return false;
-  const keys = Object.keys(left);
-  if (keys.length !== Object.keys(right).length) return false;
   const leftData = DEEP_FROZEN.has(left);
   const rightData = DEEP_FROZEN.has(right);
+  if (leftData && rightData) return sameVouchedData(left, right);
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
   for (const key of keys) {
     const a = ownData(left, leftData, key);
     const b = ownData(right, rightData, key);
     if (a === ABSENT || b === ABSENT || !sameArtifactData(a, b)) return false;
   }
   return true;
+}
+
+/**
+ * `sameArtifactData` for two vouched values, which are dense arrays and plain data records: no
+ * key list is built, so comparing a long array of records allocates nothing.
+ */
+function sameVouchedData(left: object, right: object): boolean {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!sameArtifactData(left[index], right[index])) return false;
+    }
+    return true;
+  }
+  let unmatched = 0;
+  for (const key in left) {
+    if (!Object.hasOwn(left, key)) continue;
+    if (
+      !Object.hasOwn(right, key) ||
+      !sameArtifactData(Reflect.get(left, key), Reflect.get(right, key))
+    ) {
+      return false;
+    }
+    unmatched += 1;
+  }
+  for (const key in right) if (Object.hasOwn(right, key)) unmatched -= 1;
+  return unmatched === 0;
 }
 
 const ABSENT = Symbol("absent");

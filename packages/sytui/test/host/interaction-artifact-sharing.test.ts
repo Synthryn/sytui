@@ -2,6 +2,7 @@ import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  DEEP_FROZEN,
   freezeArtifactSnapshot,
   sameArtifactData,
 } from "../../src/host/interaction-artifact-sharing.ts";
@@ -32,6 +33,11 @@ function withAccessibility(
   return { ...base, accessibility: result.value, sceneRevision: revision.toString(10) };
 }
 
+const vouched = <Value extends object>(value: Value): Value => {
+  DEEP_FROZEN.add(Object.freeze(value));
+  return value;
+};
+
 describe("sameArtifactData", () => {
   it("compares own data against deep-frozen data without running accessors", () => {
     const frozen = freezeArtifactSnapshot(artifacts()).targets;
@@ -44,6 +50,30 @@ describe("sameArtifactData", () => {
     Object.defineProperty(accessor, 0, { get: getter });
     expect(sameArtifactData(accessor, frozen)).toBe(false);
     expect(getter).not.toHaveBeenCalled();
+  });
+
+  it("tells two vouched values apart by length, by a changed field, and by a swapped key", () => {
+    const record = (fields: Record<string, unknown>) => vouched({ ...fields });
+    const base = vouched([record({ a: 1, inner: vouched({ x: 1 }) }), record({ a: 2 })]);
+    expect(
+      sameArtifactData(
+        vouched([record({ a: 1, inner: vouched({ x: 1 }) }), record({ a: 2 })]),
+        base,
+      ),
+    ).toBe(true);
+    expect(sameArtifactData(vouched([record({ a: 1, inner: vouched({ x: 1 }) })]), base)).toBe(
+      false,
+    );
+    expect(
+      sameArtifactData(
+        vouched([record({ a: 1, inner: vouched({ x: 2 }) }), record({ a: 2 })]),
+        base,
+      ),
+    ).toBe(false);
+    // The same number of keys under different names is not the same record, either way round.
+    expect(sameArtifactData(record({ a: 1, b: 2 }), record({ a: 1, c: 2 }))).toBe(false);
+    expect(sameArtifactData(record({ a: 1, c: 2 }), record({ a: 1, b: 2 }))).toBe(false);
+    expect(sameArtifactData(record({ a: 1 }), record({ a: 1, b: undefined }))).toBe(false);
   });
 });
 
