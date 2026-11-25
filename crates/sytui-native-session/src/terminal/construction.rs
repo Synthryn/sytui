@@ -181,8 +181,8 @@ impl NativeTerminal {
             #[cfg(test)]
             test_probe_session: false,
         };
-        if terminal.start_real_graphics_probes().is_err() {
-            terminal.disable_graphics_probes();
+        if let Err(error) = terminal.start_real_graphics_probes() {
+            terminal.disable_graphics_probes_after(&error);
         }
         terminal.install_declared_graphics();
         Ok(terminal)

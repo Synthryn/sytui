@@ -84,8 +84,8 @@ fn next_work(
                     return None;
                 };
                 drop(next_guard);
-                if runtime.terminal.poll_probe_deadlines().is_err() {
-                    runtime.terminal.disable_graphics_probes();
+                if let Err(error) = runtime.terminal.poll_probe_deadlines() {
+                    runtime.terminal.disable_graphics_probes_after(&error);
                 }
                 guard = crate::lock::lock(state);
             }

@@ -259,9 +259,9 @@ impl NativeTerminal {
                 || self.cursor_probe.is_some()
                 || self.kitty_probe.is_some()
                 || self.kitty_static_probe.is_some())
-                && self.reset_graphics_probes_after_resize().is_err()
+                && let Err(error) = self.reset_graphics_probes_after_resize()
             {
-                self.disable_graphics_probes();
+                self.disable_graphics_probes_after(&error);
             }
         }
         result

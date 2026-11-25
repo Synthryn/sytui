@@ -97,8 +97,8 @@ impl NativeTerminal {
         }
         // The next admitted probe re-arms the deadline; never leave an expired one behind.
         self.probe_due_ms = None;
-        if self.poll_probe_deadlines().is_err() {
-            self.disable_graphics_probes();
+        if let Err(error) = self.poll_probe_deadlines() {
+            self.disable_graphics_probes_after(&error);
         }
     }
 

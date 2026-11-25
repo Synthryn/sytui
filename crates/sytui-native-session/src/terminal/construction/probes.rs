@@ -113,8 +113,8 @@ impl NativeTerminal {
         self.arm_cursor_probe(generation);
         self.arm_sync_probe(generation);
         self.release_static_probe();
-        if self.start_next_graphics_probe().is_err() {
-            self.disable_graphics_probes();
+        if let Err(error) = self.start_next_graphics_probe() {
+            self.disable_graphics_probes_after(&error);
         }
         Ok(())
     }
@@ -466,6 +466,13 @@ impl NativeTerminal {
         if let Some(probe) = self.kitty_static_probe.as_mut() {
             probe.apply_event(event);
         }
+    }
+
+    /// Give up probing after `error`, recording its stable message.
+    pub(crate) fn disable_graphics_probes_after(&mut self, error: &BindingError) {
+        // Probe and write failures name limits and terminal states only, never application content.
+        tracing::debug!(event = "sytui.terminal.probes-disabled", reason = error.message());
+        self.disable_graphics_probes();
     }
 
     pub(crate) fn disable_graphics_probes(&mut self) {
