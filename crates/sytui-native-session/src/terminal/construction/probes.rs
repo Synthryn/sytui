@@ -43,6 +43,10 @@ impl NativeTerminal {
 
     /// Replace host route identity and restart probes under a native-only generation.
     ///
+    /// The restart cannot be skipped when the probe inputs look unchanged: the cursor
+    /// challenge is derived from the route generation and trusted evidence carries it, so
+    /// a reply asked under the old generation proves nothing about the new one.
+    ///
     /// # Errors
     ///
     /// Returns a binding error when the native terminal cannot reconnect probes.

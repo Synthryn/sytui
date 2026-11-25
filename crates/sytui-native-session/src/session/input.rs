@@ -279,7 +279,20 @@ impl NativeSession {
             .ok_or_else(|| BindingError::internal("native input timestamp sequence exhausted"))?;
         let mut parser = state.input_parser.clone();
         let mut assembler = state.assembler()?.clone();
-        let records = parser.resize(columns, rows, timestamp);
+        // The worker publishes the size its probes were armed with. While they wait for replies,
+        // a resize to that size (with no other resize admitted since) changes nothing a reply in
+        // flight depends on, so it must not fence those replies. Once they settle, a resize
+        // always re-probes: the terminal's pixel geometry can change under the same cell grid.
+        let unchanged = state.startup_probes_in_flight
+            && state.last_resize.is_none_or(|last| last == (columns, rows))
+            && state.terminal_observation.as_ref().is_some_and(|observation| {
+                observation.columns == u32::from(columns) && observation.rows == u32::from(rows)
+            });
+        let records = if unchanged {
+            parser.resize_unchanged(columns, rows, timestamp)
+        } else {
+            parser.resize(columns, rows, timestamp)
+        };
         let offsets = vec![None; records.len()];
         let mut events = assemble_input(records, offsets, &mut assembler)?;
         let next_deadline_generation = state
@@ -333,13 +346,14 @@ impl NativeSession {
         let was_empty = !state.has_pending_work();
         state.frame_columns = columns;
         state.frame_rows = rows;
+        state.last_resize = Some((columns, rows));
         state.native_graphics_evidence = None;
         state.input_parser = parser;
         state.assembler = Some(assembler);
         state.next_input_timestamp = next_timestamp;
         state.input_deadline_generation = next_deadline_generation;
         state.next_input_admission = next_admission;
-        state.work.push_back(PendingWork::Resize { columns, rows, pending });
+        state.work.push_back(PendingWork::Resize { columns, rows, pending, unchanged });
         state.pending_work_bytes = next_pending_work_bytes;
         Ok((was_empty, sequence))
     }

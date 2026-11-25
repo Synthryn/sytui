@@ -45,6 +45,10 @@ pub(crate) struct SessionState {
     pub(crate) assembler: Option<TerminalEventAssembler>,
     pub(crate) frame_columns: u16,
     pub(crate) frame_rows: u16,
+    /// Size of the newest admitted resize, which the worker may not have executed yet.
+    pub(crate) last_resize: Option<(u16, u16)>,
+    /// Whether the startup probes the worker armed are still waiting for their replies.
+    pub(crate) startup_probes_in_flight: bool,
     pub(crate) next_input_timestamp: u64,
     pub(crate) input_deadline_generation: u64,
     pub(crate) next_input_admission: u64,
@@ -127,6 +131,8 @@ impl SessionState {
             assembler,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
+            last_resize: None,
+            startup_probes_in_flight: false,
             next_input_timestamp: 1,
             input_deadline_generation: 0,
             next_input_admission: 1,

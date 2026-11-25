@@ -206,3 +206,31 @@ fn the_drawing_route_is_logged_once_until_it_changes() -> std::io::Result<()> {
     assert!(line.contains("\"temp_file\":\"unknown\""), "{line}");
     Ok(())
 }
+
+#[test]
+fn a_resize_to_another_size_restarts_the_chain_under_a_new_generation() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(terminal.cursor_probe_in_flight());
+    let first = terminal.take_output(1 << 20).expect("first chain");
+    assert!(String::from_utf8_lossy(&first).contains("\x1b[6n"), "the chain starts with CPR");
+    let before = terminal.probe_generation();
+
+    terminal.resize(100, 30).expect("resize");
+
+    // Replies asked under the old size describe a viewport that no longer exists.
+    assert_eq!(terminal.probe_generation().session(), before.session() + 1);
+    assert!(terminal.graphics_probe_in_flight());
+    let second = terminal.take_output(1 << 20).expect("restarted chain");
+    assert!(String::from_utf8_lossy(&second).contains("\x1b[6n"), "the restarted chain asks again");
+    let stale = TerminalInputEvent {
+        session_generation: before.session(),
+        route_generation: before.route().to_owned(),
+        event: InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: "c".to_owned(),
+            payload: "62;22".to_owned(),
+        },
+    };
+    terminal.observe_probe_record(&stale).expect("stale reply is dropped");
+    assert!(terminal.cursor_probe_in_flight(), "a reply from before the resize settles nothing");
+}

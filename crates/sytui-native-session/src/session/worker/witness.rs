@@ -68,7 +68,7 @@ pub(crate) fn refresh_pending_input_witness(
                     None => retained.push_back(PendingWork::Input(pending)),
                 }
             }
-            PendingWork::Resize { mut pending, columns, rows } => {
+            PendingWork::Resize { mut pending, columns, rows, unchanged } => {
                 bind_pending_input_context(&mut pending, context, context_allocated_bytes);
                 pending.transaction = transaction;
                 match pending.protocol_event.as_mut() {
@@ -81,7 +81,12 @@ pub(crate) fn refresh_pending_input_witness(
                         ) {
                             Ok(target) => {
                                 pending.target = target;
-                                retained.push_back(PendingWork::Resize { pending, columns, rows });
+                                retained.push_back(PendingWork::Resize {
+                                    pending,
+                                    columns,
+                                    rows,
+                                    unchanged,
+                                });
                             }
                             Err(error) => {
                                 state.release_pending_work(pending.resident_bytes)?;
@@ -89,7 +94,12 @@ pub(crate) fn refresh_pending_input_witness(
                             }
                         }
                     }
-                    None => retained.push_back(PendingWork::Resize { pending, columns, rows }),
+                    None => retained.push_back(PendingWork::Resize {
+                        pending,
+                        columns,
+                        rows,
+                        unchanged,
+                    }),
                 }
             }
         }

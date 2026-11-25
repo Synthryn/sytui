@@ -251,9 +251,9 @@ fn run_work(
         PendingWork::Input(pending) => {
             execute_input(state, signal, notifier, runtime, pending);
         }
-        PendingWork::Resize { pending, columns, rows } => {
+        PendingWork::Resize { pending, columns, rows, unchanged } => {
             runtime.deferred_uploads = None;
-            execute_resize(state, signal, notifier, runtime, pending, columns, rows);
+            execute_resize(state, signal, notifier, runtime, pending, (columns, rows), unchanged);
         }
         PendingWork::HostRouteBinding { witness, generation, .. } => {
             #[cfg(test)]

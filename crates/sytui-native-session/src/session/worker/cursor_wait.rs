@@ -1,9 +1,11 @@
 //! Commit ordering around an unsettled cursor challenge.
 //!
-//! A route bind or resize re-arms the challenge under a new generation, and a
-//! reply to a superseded challenge is dropped. A commit that would be refused
-//! for want of cursor proof therefore waits until every queued re-arm and
-//! cursor report has run, then until the last challenge settles or expires.
+//! A route bind or a resize to another size re-arms the challenge under a new
+//! generation, and a reply to a superseded challenge is dropped. A commit that
+//! would be refused for want of cursor proof therefore waits until every queued
+//! re-arm and cursor report has run, then until the last challenge settles or
+//! expires. A resize to the size the probes were armed with re-arms nothing,
+//! so the replies already on their way still count.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

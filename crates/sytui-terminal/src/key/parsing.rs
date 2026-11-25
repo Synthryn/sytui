@@ -583,6 +583,30 @@ impl InputParser {
     /// The resize record keeps the generation that observed the event; the
     /// parser advances before accepting any following terminal replies.
     pub fn resize(&mut self, columns: u16, rows: u16, at_ms: u64) -> Vec<TerminalInputEvent> {
+        self.admit_resize(columns, rows, at_ms, true)
+    }
+
+    /// Admit a resize event for a viewport that kept its size.
+    ///
+    /// The record and the pending-sequence abort match [`Self::resize`], but the
+    /// generation stays: no reply on its way back was asked under a different
+    /// geometry, so none needs fencing.
+    pub fn resize_unchanged(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        at_ms: u64,
+    ) -> Vec<TerminalInputEvent> {
+        self.admit_resize(columns, rows, at_ms, false)
+    }
+
+    fn admit_resize(
+        &mut self,
+        columns: u16,
+        rows: u16,
+        at_ms: u64,
+        new_generation: bool,
+    ) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
             self.emit_error(
@@ -610,8 +634,10 @@ impl InputParser {
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
-            self.session_generation = self.session_generation.saturating_add(1);
-            self.mouse_encoding = MouseEncoding::Sgr;
+            if new_generation {
+                self.session_generation = self.session_generation.saturating_add(1);
+                self.mouse_encoding = MouseEncoding::Sgr;
+            }
         }
         events
     }

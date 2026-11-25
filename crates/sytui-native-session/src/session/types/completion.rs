@@ -158,6 +158,8 @@ pub(crate) enum PendingWork {
         pending: PendingInput,
         columns: u16,
         rows: u16,
+        /// The terminal already has this size, so no probe in flight is stale.
+        unchanged: bool,
     },
     HostRouteBinding {
         witness: Option<NativeHostRouteWitness>,

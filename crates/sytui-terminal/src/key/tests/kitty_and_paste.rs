@@ -259,6 +259,20 @@ fn parser_preserves_route_and_external_semantics() {
 }
 
 #[test]
+fn resize_fences_replies_only_when_the_size_changed() {
+    let mut parser = InputParser::new();
+    let generation = parser.session_generation();
+    let kept = parser.resize_unchanged(80, 24, 2);
+    assert!(matches!(kept[0].event, InputEvent::Resize(TerminalSize { columns: 80, rows: 24 })));
+    assert_eq!(kept[0].session_generation, generation);
+    assert_eq!(parser.session_generation(), generation, "an unchanged size fences nothing");
+
+    let changed = parser.resize(100, 30, 3);
+    assert_eq!(changed[0].session_generation, generation, "the record keeps the observed stamp");
+    assert_eq!(parser.session_generation(), generation + 1);
+}
+
+#[test]
 fn bracketed_paste_is_opaque_split_stable_and_exactly_once() {
     let input = "\x1b[200~A\n\x1b[I👩‍💻e\u{301}\x1b[201~";
     let mut parser = InputParser::new();

@@ -123,10 +123,12 @@ pub(crate) fn execute_resize(
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     pending: PendingInput,
-    columns: u16,
-    rows: u16,
+    (columns, rows): (u16, u16),
+    unchanged: bool,
 ) {
-    if let Err(error) = runtime.terminal.resize(columns, rows) {
+    // The coordinator kept the input generation for an unchanged size, so the terminal keeps
+    // its probes and trusted evidence too.
+    if !unchanged && let Err(error) = runtime.terminal.resize(columns, rows) {
         publish_input_error(
             state,
             signal,
@@ -167,6 +169,7 @@ pub(crate) fn refresh_native_graphics_evidence(
         let current = native_evidence
             .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
         guard.native_graphics_evidence = current;
+        guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
     }
 }
 

@@ -10,6 +10,8 @@ mod headless_output;
 mod motion_and_frames;
 mod mouse_mode;
 mod physical_child;
+mod resize_probes;
+mod startup_resize;
 mod style_evidence;
 mod tmux_pty;
 mod worker_failures;
