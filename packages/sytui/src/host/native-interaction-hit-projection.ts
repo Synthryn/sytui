@@ -4,7 +4,7 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
 } from "./native-interaction-evidence.ts";
-import { sameArtifactData } from "./interaction-artifact-sharing.ts";
+import { DEEP_FROZEN, sameArtifactData } from "./interaction-artifact-sharing.ts";
 
 type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
 type ArtifactTarget = InputInteractionArtifactSnapshot["targets"][number];
@@ -127,6 +127,9 @@ export function projectedHitRegion(
     ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
     ...(region.visible === undefined ? {} : { visible: region.visible }),
   });
+  // Every part of `projected` is a primitive, a rectangle frozen above, or taken from `original`:
+  // it is deeply frozen data when `original` is, and publication need not walk it again.
+  if (original === undefined || DEEP_FROZEN.has(original)) DEEP_FROZEN.add(projected);
   // An unchanged region keeps the published (already frozen) record.
   const result =
     original !== undefined && sameArtifactData(original, projected) ? original : projected;
