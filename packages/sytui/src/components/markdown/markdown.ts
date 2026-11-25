@@ -1,4 +1,4 @@
-import { createElement, useEffect, useState, type ReactElement, type Ref } from "react";
+import { Fragment, createElement, useEffect, useState, type ReactElement, type Ref } from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
@@ -95,10 +95,25 @@ function same(left: unknown, right: unknown): boolean {
   );
 }
 
-/** Blocks as elements, kept while the options stay the same so a closed block renders once. */
+/** Blocks per keyed fragment: an unchanged run is one element React skips without visiting its blocks. */
+const CHUNK = 64;
+
+interface Chunk {
+  readonly first: number;
+  readonly nodes: readonly MarkdownNode[];
+  readonly element: ReactElement;
+}
+
+/**
+ * Blocks as elements, kept while the options stay the same so a closed block renders once.
+ * Blocks sit in fixed runs of `CHUNK` (by position in the document) wrapped in a keyed fragment,
+ * and a run whose blocks are the same nodes keeps its element, so an update costs the changed
+ * runs and one entry per run rather than one per block.
+ */
 class ElementCache {
   #options: MarkdownRenderOptions | null = null;
   #elements = new WeakMap<MarkdownNode, ReactElement>();
+  #chunks = new Map<number, Chunk>();
 
   render(
     nodes: readonly MarkdownNode[],
@@ -108,17 +123,53 @@ class ElementCache {
     if (this.#options === null || !same(this.#options, options)) {
       this.#options = options;
       this.#elements = new WeakMap();
+      this.#chunks.clear();
     }
     const used = this.#options;
-    return nodes.map((node, index) => {
-      let element = this.#elements.get(node);
-      if (element === undefined) {
-        element = renderBlock(node, first + index, used);
-        this.#elements.set(node, element);
+    const out: ReactElement[] = [];
+    const end = first + nodes.length;
+    for (let start = first - (first % CHUNK); start < end; start += CHUNK) {
+      const lo = Math.max(start, first);
+      const hi = Math.min(start + CHUNK, end);
+      const kept = this.#chunks.get(start);
+      if (kept !== undefined && sameRun(kept, nodes, lo, hi, first)) {
+        out.push(kept.element);
+        continue;
       }
-      return element;
-    });
+      const run = nodes.slice(lo - first, hi - first);
+      const children = run.map((node, index) => this.#block(node, lo + index, used));
+      const element = createElement(Fragment, { key: start }, ...children);
+      this.#chunks.set(start, { first: lo, nodes: run, element });
+      out.push(element);
+    }
+    for (const start of this.#chunks.keys()) {
+      if (start + CHUNK <= first || start >= end) this.#chunks.delete(start);
+    }
+    return out;
   }
+
+  #block(node: MarkdownNode, key: number, options: MarkdownRenderOptions): ReactElement {
+    let element = this.#elements.get(node);
+    if (element === undefined) {
+      element = renderBlock(node, key, options);
+      this.#elements.set(node, element);
+    }
+    return element;
+  }
+}
+
+function sameRun(
+  kept: Chunk,
+  nodes: readonly MarkdownNode[],
+  lo: number,
+  hi: number,
+  first: number,
+): boolean {
+  if (kept.first !== lo || kept.nodes.length !== hi - lo) return false;
+  for (let index = lo; index < hi; index += 1) {
+    if (kept.nodes[index - lo] !== nodes[index - first]) return false;
+  }
+  return true;
 }
 
 /**
