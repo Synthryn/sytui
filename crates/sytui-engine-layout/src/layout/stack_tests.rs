@@ -62,7 +62,7 @@ fn child(rng: &mut Rng, ids: &mut u64, hostile: u32) -> LayoutNode {
         1 => {
             let mut row = LayoutNode::new(id);
             row.direction = LayoutAxis::Row;
-            for _ in 0..1 + rng.below(3) {
+            for _ in 0..=rng.below(3) {
                 *ids += 1;
                 row.push_child(text_leaf(rng, *ids));
             }
@@ -218,9 +218,9 @@ fn build(rng: &mut Rng) -> Scene {
     let wrapped = rng.chance(50);
     if wrapped {
         ids += 1;
-        let mut wrapper = LayoutNode::new(ids);
-        wrapper.push_child(column);
-        root.push_child(wrapper);
+        let mut holder = LayoutNode::new(ids);
+        holder.push_child(column);
+        root.push_child(holder);
     } else {
         root.push_child(column);
     }
@@ -289,7 +289,7 @@ fn edit(scene: &mut Scene, rng: &mut Rng) -> Vec<u64> {
         }
         12 => scene.request.root.scroll.rows = rng.below(30),
         _ => {
-            for _ in 0..1 + rng.below(4) {
+            for _ in 0..=rng.below(4) {
                 let target = Rc::make_mut(&mut scene.column().children[rng.index(count)]);
                 target.content_revision += 1;
                 target.intrinsic = Some(LayoutSize { width: 3, height: rng.below(5) });

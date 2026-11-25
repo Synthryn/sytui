@@ -190,7 +190,7 @@ pub(super) fn item_fits(child: &LayoutNode, parent: &LayoutNode) -> bool {
 impl LayoutTree {
     /// What `id`'s layouts were when the last solve of it finished.
     pub(crate) fn stack_view(&self, id: u64) -> Option<StackView<'_>> {
-        let stack = self.entries.get(&id)?.stack.as_deref()?;
+        let stack = self.entries.get(&id)?.stack.as_deref().filter(|stack| !stack.pending)?;
         let changed = match &stack.attached {
             Some(attached) if stack.epoch == self.epoch => Changed::Listed(attached),
             None if stack.epoch == self.epoch => Changed::Every,
@@ -381,6 +381,25 @@ impl LayoutTree {
         Ok(())
     }
 
+    /// Release the stacks a solve began and did not finish checking: its layouts may be stale.
+    pub(super) fn release_unchecked_stacks(&mut self) -> Result<(), LayoutError> {
+        let unchecked: Vec<u64> = self
+            .stacked
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.entries
+                    .get(id)
+                    .and_then(|entry| entry.stack.as_deref())
+                    .is_some_and(|stack| stack.pending)
+            })
+            .collect();
+        for id in unchecked {
+            self.release_stack(id, true)?;
+        }
+        Ok(())
+    }
+
     /// Release every stack and queue the unblocked ones to be taken again.
     pub(super) fn release_stacks(&mut self, blocked: Option<u64>) -> Result<(), LayoutError> {
         let ids: Vec<u64> = self.stacked.iter().copied().collect();
@@ -404,22 +423,23 @@ impl LayoutTree {
     /// Check the stacks after a solve of the whole frame and take the layouts of the columns
     /// that were solved with all their children. `false` means a stack no longer equals the full
     /// solve and every stack must be released; the column to block is left in `self.culprit`.
-    pub(super) fn finish_stacks(&mut self) -> Result<bool, LayoutError> {
+    pub(super) fn finish_stacks(&mut self) -> bool {
         let ids: Vec<u64> = self.stacked.iter().copied().collect();
         for id in ids {
             if !self.verify_stack(id) {
                 self.culprit = Some(id);
-                return Ok(false);
+                return false;
             }
         }
         for id in std::mem::take(&mut self.candidates) {
             self.capture_stack(id);
         }
-        Ok(true)
+        true
     }
 
     /// Whether the layouts of the stack of `id` still equal a full solve; updates them from the
     /// children solved this time.
+    #[expect(clippy::float_cmp, reason = "whole-cell layouts compare exactly")]
     fn verify_stack(&mut self, id: u64) -> bool {
         let Some(entry) = self.entries.get(&id) else { return false };
         let Some(stack) = entry.stack.as_deref() else { return false };

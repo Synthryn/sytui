@@ -239,6 +239,7 @@ impl LayoutTree {
     ) -> Result<(), LayoutError> {
         self.full_walk = !skipping;
         self.candidates.clear();
+        self.release_unchecked_stacks()?;
         self.culprit = None;
         let mut root_node = self.walk(root, viewport)?.0;
         let mut visited = self.walk_visited;
@@ -402,6 +403,7 @@ impl LayoutTree {
         Ok(SyncedKids { kids, prior_kids, resynced, kid_cache })
     }
 
+    #[expect(clippy::too_many_lines, reason = "one walk step mirrors a node whole")]
     fn sync_node(
         &mut self,
         node: &LayoutNode,
@@ -549,12 +551,12 @@ impl LayoutTree {
         self.solved_root = root;
         let mut measure = Measure { cache, visits: 0, error: None };
         self.solve_runtime(root, available, &mut measure)?;
-        if root == self.frame && measure.error.is_none() && !self.finish_stacks()? {
+        if root == self.frame && measure.error.is_none() && !self.finish_stacks() {
             // A stack no longer equals the full solve: solve again with every child attached.
             let culprit = self.culprit.take();
             self.release_stacks(culprit)?;
             self.solve_runtime(root, available, &mut measure)?;
-            self.finish_stacks()?;
+            self.finish_stacks();
         }
         match measure.error {
             Some(error) => Err(error),
