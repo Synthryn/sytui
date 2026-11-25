@@ -84,6 +84,10 @@ impl RasterCanvas {
     /// Composite rasterized text with its top-left corner at absolute device
     /// pixel (`x`, `y`), restricted by the optional scope `mask`.
     pub fn draw_text(&mut self, text: &crate::RasterText, x: i32, y: i32, mask: Option<&Mask>) {
+        let (left, top) = (x.saturating_sub(self.bounds.x), y.saturating_sub(self.bounds.y));
+        if mask.is_none() && self.copy_onto_empty(text, left, top) {
+            return;
+        }
         let Some(image) = PixmapRef::from_bytes(&text.rgba, text.width, text.height) else {
             return;
         };
@@ -92,14 +96,63 @@ impl RasterCanvas {
             blend_mode: BlendMode::SourceOver,
             quality: tiny_skia::FilterQuality::Nearest,
         };
-        self.pixmap.draw_pixmap(
-            x.saturating_sub(self.bounds.x),
-            y.saturating_sub(self.bounds.y),
-            image,
-            &paint,
-            Transform::identity(),
-            mask,
-        );
+        self.pixmap.draw_pixmap(left, top, image, &paint, Transform::identity(), mask);
+    }
+
+    /// Place `text` with its corner at (`left`, `top`) of the canvas by copying its rows, when
+    /// the canvas holds nothing under the part of it that shows: source-over onto transparent
+    /// pixels is exactly the source, and most text lands on a fresh canvas. `false` leaves the
+    /// canvas as it was for the blending path.
+    fn copy_onto_empty(&mut self, text: &crate::RasterText, left: i32, top: i32) -> bool {
+        self.try_copy_onto_empty(text, i64::from(left), i64::from(top)).unwrap_or(false)
+    }
+
+    fn try_copy_onto_empty(
+        &mut self,
+        text: &crate::RasterText,
+        left: i64,
+        top: i64,
+    ) -> Option<bool> {
+        let (width, height) =
+            (usize::try_from(text.width).ok()?, usize::try_from(text.height).ok()?);
+        if text.rgba.len() != width.checked_mul(height)?.checked_mul(4)? {
+            return None;
+        }
+        let stride = usize::try_from(self.pixmap.width()).ok()?;
+        let rows = usize::try_from(self.pixmap.height()).ok()?;
+        let visible = |start: i64, length: usize, limit: usize| -> Option<(usize, usize)> {
+            let end = start.checked_add(i64::try_from(length).ok()?)?;
+            let limit = i64::try_from(limit).ok()?;
+            Some((
+                usize::try_from(start.clamp(0, limit)).ok()?,
+                usize::try_from(end.clamp(0, limit)).ok()?,
+            ))
+        };
+        let (first_column, last_column) = visible(left, width, stride)?;
+        let (first_row, last_row) = visible(top, height, rows)?;
+        if first_column >= last_column || first_row >= last_row {
+            return Some(true);
+        }
+        // Where the visible part starts inside the text image.
+        let skipped_columns =
+            usize::try_from(i64::try_from(first_column).ok()?.checked_sub(left)?).ok()?;
+        let skipped_rows =
+            usize::try_from(i64::try_from(first_row).ok()?.checked_sub(top)?).ok()?;
+        let span = (last_column - first_column) * 4;
+        let under_at = |row: usize| (row * stride + first_column) * 4;
+        let from_at = |row: usize| ((row - first_row + skipped_rows) * width + skipped_columns) * 4;
+        let data = self.pixmap.data_mut();
+        for row in first_row..last_row {
+            text.rgba.get(from_at(row)..from_at(row) + span)?;
+            if !data.get(under_at(row)..under_at(row) + span)?.iter().all(|byte| *byte == 0) {
+                return Some(false);
+            }
+        }
+        for row in first_row..last_row {
+            data.get_mut(under_at(row)..under_at(row) + span)?
+                .copy_from_slice(text.rgba.get(from_at(row)..from_at(row) + span)?);
+        }
+        Some(true)
     }
 
     /// Composite another canvas with the same bounds using one group opacity.
@@ -167,11 +220,29 @@ impl RasterCanvas {
             self.bounds.y,
         )
         .map_err(|error| raster_error(error.to_string()))?;
+        // The surface starts transparent, and an opaque pixel is its own straight-alpha form:
+        // only the translucent edges need the division.
         for (target, source) in
             surface.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(self.pixmap.pixels().iter())
         {
-            let color = source.demultiply();
-            target.copy_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
+            match source.alpha() {
+                0 => {}
+                u8::MAX => target.copy_from_slice(&[
+                    source.red(),
+                    source.green(),
+                    source.blue(),
+                    source.alpha(),
+                ]),
+                _ => {
+                    let color = source.demultiply();
+                    target.copy_from_slice(&[
+                        color.red(),
+                        color.green(),
+                        color.blue(),
+                        color.alpha(),
+                    ]);
+                }
+            }
         }
         Ok(Some(surface))
     }

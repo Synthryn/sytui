@@ -223,3 +223,83 @@ fn group_opacity_is_applied_once_to_overlapping_children() {
     assert_eq!(pixel(&surface, 1, 1), [255, 0, 0, 128]);
     assert_eq!(pixel(&surface, 5, 1), [0, 0, 255, 128]);
 }
+
+/// Premultiplied text pixels with every alpha from transparent to opaque.
+fn glyph_image(width: u32, height: u32) -> crate::RasterText {
+    let rgba = (0..width * height)
+        .flat_map(|index| {
+            let alpha = u8::try_from(index * 37 % 256).expect("a byte");
+            let channel =
+                |scale: u32| u8::try_from(u32::from(alpha) * scale / 255).expect("a byte");
+            [channel(200), channel(90), channel(30), alpha]
+        })
+        .collect();
+    crate::RasterText { origin_x: 0, origin_y: 0, width, height, rgba }
+}
+
+fn full_mask(width: u32, height: u32) -> Mask {
+    let mut mask = Mask::new(width, height).expect("mask");
+    let path = PathBuilder::from_rect(
+        Rect::from_xywh(0.0, 0.0, width as f32, height as f32).expect("rect"),
+    );
+    mask.fill_path(&path, FillRule::Winding, false, Transform::identity());
+    mask
+}
+
+#[test]
+fn text_copied_onto_an_empty_canvas_is_what_blending_it_gives_at_every_offset() {
+    let text = glyph_image(9, 7);
+    let bounds = PaintRect::new(10, 20, 16, 12);
+    let mask = full_mask(16, 12);
+    for (x, y) in [(10, 20), (13, 22), (-4, 5), (30, 20), (16, 28), (18, 31), (4, 11)] {
+        let mut copied = RasterCanvas::new(bounds).expect("canvas");
+        copied.draw_text(&text, x, y, None);
+        let mut blended = RasterCanvas::new(bounds).expect("canvas");
+        blended.draw_text(&text, x, y, Some(&mask));
+        assert_eq!(copied.pixmap.data(), blended.pixmap.data(), "text at ({x}, {y})");
+    }
+}
+
+#[test]
+fn text_over_paint_is_blended_not_copied() {
+    let text = glyph_image(6, 6);
+    let bounds = PaintRect::new(0, 0, 12, 12);
+    let mask = full_mask(12, 12);
+    let mut painted = RasterCanvas::new(bounds).expect("canvas");
+    painted
+        .draw(&PaintNode::rect(PaintRect::new(2, 2, 3, 3), PaintColor::rgb(10, 200, 10)), None)
+        .expect("fill");
+    let mut reference = RasterCanvas::new(bounds).expect("canvas");
+    reference
+        .draw(&PaintNode::rect(PaintRect::new(2, 2, 3, 3), PaintColor::rgb(10, 200, 10)), None)
+        .expect("fill");
+    painted.draw_text(&text, 1, 1, None);
+    reference.draw_text(&text, 1, 1, Some(&mask));
+    assert_eq!(painted.pixmap.data(), reference.pixmap.data());
+    assert_ne!(pixel_at(&painted, 3, 3), [10, 200, 10, 255], "the text shows over the fill");
+}
+
+fn pixel_at(canvas: &RasterCanvas, x: usize, y: usize) -> [u8; 4] {
+    let at = (y * canvas.pixmap.width() as usize + x) * 4;
+    canvas.pixmap.data()[at..at + 4].try_into().expect("RGBA")
+}
+
+#[test]
+fn a_surface_keeps_opaque_pixels_and_straightens_translucent_ones() {
+    let mut canvas = RasterCanvas::new(PaintRect::new(0, 0, 4, 1)).expect("canvas");
+    canvas
+        .draw(&PaintNode::rect(PaintRect::new(0, 0, 1, 1), PaintColor::rgb(1, 2, 3)), None)
+        .expect("opaque");
+    canvas
+        .draw(
+            &PaintNode::rect(PaintRect::new(1, 0, 1, 1), PaintColor::rgba(200, 100, 50, 128)),
+            None,
+        )
+        .expect("translucent");
+    let surface = canvas.into_surface().expect("surface").expect("visible");
+    assert_eq!(pixel(&surface, 0, 0), [1, 2, 3, 255]);
+    let [red, green, blue, alpha] = pixel(&surface, 1, 0);
+    assert_eq!(alpha, 128);
+    assert!(red.abs_diff(200) <= 2 && green.abs_diff(100) <= 2 && blue.abs_diff(50) <= 2);
+    assert_eq!(pixel(&surface, 2, 0), [0; 4]);
+}
