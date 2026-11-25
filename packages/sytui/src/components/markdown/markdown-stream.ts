@@ -41,9 +41,7 @@ export class MarkdownStream {
     const parsed = this.#markup.parseMarkdown(from === 0 ? source : source.slice(from));
     const last = parsed.at(-1);
     // A result is a snapshot: a later update never changes the list a caller holds.
-    const blocks = incremental ? this.#blocks.slice(0, closed) : [];
-    for (const node of parsed) blocks.push(node);
-    this.#blocks = blocks;
+    this.#blocks = incremental ? this.#blocks.slice(0, closed).concat(parsed) : parsed.slice();
     this.#openStart = last === undefined ? from : lineStart(source, from + last.start);
     this.#source = source;
     this.#streaming = streaming;
