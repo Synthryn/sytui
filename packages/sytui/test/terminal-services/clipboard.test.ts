@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,8 @@ import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 
 const STALE = "SYTUI_NAPI_STALE_GENERATION: native terminal control generation is stale";
 const SEARCH_PATH = `${process.env.PATH}`;
+// Hosts without tmux (minimal CI images) cannot run the real-server cases; they report as skipped.
+const TMUX_INSTALLED = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
 
 function session(
@@ -176,7 +178,7 @@ describe("tmux socket", () => {
   });
 });
 
-describe("tmux buffer write against a real tmux server", () => {
+describe.runIf(TMUX_INSTALLED)("tmux buffer write against a real tmux server", () => {
   const roots: string[] = [];
   afterEach(() => {
     for (const root of roots.splice(0)) {
