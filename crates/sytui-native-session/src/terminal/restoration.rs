@@ -38,6 +38,9 @@ struct NativeTerminalRestorationState {
     session_platform: Option<PhysicalSessionPlatform>,
     restored: bool,
     in_progress: bool,
+    /// A restoration attempt ended in error. The terminal accepted no control byte for the
+    /// whole write bound, so the attempt is reported, not repeated by every later disposal.
+    failed: bool,
     result: Option<BindingResult<()>>,
     lease_released: bool,
     mouse_mode_restore_status: NativeMouseModeRestoreStatus,
@@ -83,6 +86,7 @@ impl NativeTerminalRestorationOwner {
                 session_platform: Some(session_platform),
                 restored: false,
                 in_progress: false,
+                failed: false,
                 result: None,
                 lease_released: false,
                 mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
@@ -104,6 +108,7 @@ impl NativeTerminalRestorationOwner {
                 session_platform: None,
                 restored: false,
                 in_progress: false,
+                failed: false,
                 result: None,
                 lease_released: true,
                 mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
@@ -125,6 +130,7 @@ impl NativeTerminalRestorationOwner {
                 session_platform: None,
                 restored: true,
                 in_progress: false,
+                failed: false,
                 result: Some(Ok(())),
                 lease_released: true,
                 mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
@@ -231,7 +237,7 @@ impl NativeTerminalRestorationOwner {
             self.release_lease_if_ready(&mut state);
             return Ok(false);
         }
-        if state.in_progress {
+        if state.in_progress || state.failed {
             return Ok(false);
         }
         state.in_progress = true;
@@ -373,6 +379,7 @@ impl NativeTerminalRestorationOwner {
             self.release_lease_if_ready(&mut state);
         } else {
             state.backend = backend;
+            state.failed = true;
         }
         state.in_progress = false;
         state.result = Some(result.clone());
