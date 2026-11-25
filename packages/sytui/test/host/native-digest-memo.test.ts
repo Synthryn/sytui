@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   digestIdentity,
+  digestRemembered,
   rememberDigestsIn,
   verifiedDigest,
   withDigestMemo,
@@ -52,6 +53,19 @@ describe("verified digest memo", () => {
     expect(withDigestMemo(memoFile, () => verify("not even hashed"))).toBe(
       sha256Hex(Buffer.from("genuine")),
     );
+  });
+
+  it("lets the loader skip reading a file the memo vouches for, until it changes", () => {
+    const genuine = sha256Hex(Buffer.from("genuine"));
+    const remembered = (): boolean => digestRemembered(artifact, digestIdentity(artifact), genuine);
+    expect(withDigestMemo(memoFile, remembered)).toBe(false);
+    withDigestMemo(memoFile, () => verify("genuine"));
+    expect(remembered()).toBe(false); // no memo is active outside a load
+    expect(withDigestMemo(memoFile, remembered)).toBe(true);
+    const before = statSync(artifact);
+    writeFileSync(artifact, "swapped"); // same length as "genuine"
+    utimesSync(artifact, before.atime, before.mtime);
+    expect(withDigestMemo(memoFile, remembered)).toBe(false);
   });
 
   it("hashes a file that changed in place even when size and mtime are restored", () => {

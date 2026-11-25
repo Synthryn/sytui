@@ -46,11 +46,25 @@ export const BUILD_RECORD_PATHS = Object.freeze({
   provenance: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance,
 });
 
+// The attestation holds thousands of records checked against the same few field lists, so each
+// list's key set is built once; a list with a repeated field has no valid record.
+const fieldSets = new WeakMap<readonly string[], ReadonlySet<string> | null>();
+
+function exactFieldSet(fields: readonly string[]): ReadonlySet<string> | null {
+  let expected = fieldSets.get(fields);
+  if (expected === undefined) {
+    const unique = new Set(fields);
+    expected = unique.size === fields.length ? unique : null;
+    fieldSets.set(fields, expected);
+  }
+  return expected;
+}
+
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
   const keys = Object.keys(value);
   if (keys.length !== fields.length) return false;
-  const expected = new Set(fields);
-  return expected.size === fields.length && keys.every((key) => expected.has(key));
+  const expected = exactFieldSet(fields);
+  return expected !== null && keys.every((key) => expected.has(key));
 }
 
 export function validDigest(value: unknown): value is string {
@@ -77,6 +91,9 @@ export function validCanonicalPathRecord(
   return validProvenanceFileRecord(value) && value.path === expectedPath;
 }
 
+const BUILD_INPUT_DIRECTORY_PREFIXES =
+  NATIVE_PROVENANCE_SCHEMA.paths.nativeBuildInputDirectoryRoots.map((root) => `${root}/`);
+
 function validNativeBuildInputPath(value: string): boolean {
   const segments = value.split("/");
   if (
@@ -88,9 +105,7 @@ function validNativeBuildInputPath(value: string): boolean {
   }
   return (
     NATIVE_PROVENANCE_SCHEMA.paths.nativeBuildInputFileRoots.includes(value) ||
-    NATIVE_PROVENANCE_SCHEMA.paths.nativeBuildInputDirectoryRoots.some((root) =>
-      value.startsWith(`${root}/`),
-    )
+    BUILD_INPUT_DIRECTORY_PREFIXES.some((prefix) => value.startsWith(prefix))
   );
 }
 

@@ -84,6 +84,20 @@ export function digestIdentity(path: string): string | null {
 }
 
 /**
+ * Whether the memo already vouches for `path` under `expected`: the file is exactly what was
+ * verified (same identity before and after this check), so reading it to hash it is not needed.
+ */
+export function digestRemembered(path: string, identity: string | null, expected: string): boolean {
+  const memo = active;
+  return (
+    memo !== undefined &&
+    identity !== null &&
+    mapGet(memo.entries, path) === `${identity} ${expected}` &&
+    identity === nativeFileFingerprint(path)
+  );
+}
+
+/**
  * The sha256 of `bytes`, read from `path` after `identity` was taken. When the memo holds this
  * identity verified against `expected`, the hash is skipped and `expected` is returned; otherwise
  * the bytes are hashed and, when they match `expected` on an unchanged file, remembered.

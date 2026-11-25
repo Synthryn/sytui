@@ -25,7 +25,7 @@ export function readVerifiedNativeArtifact(
   cell: string,
   descriptor: NativeArtifactDescriptor,
   failure: NativeArtifactLoadFailure,
-): Uint8Array {
+): Uint8Array | null {
   let fileDescriptor: number;
   try {
     fileDescriptor = openSync(

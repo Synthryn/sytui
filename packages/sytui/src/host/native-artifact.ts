@@ -6,7 +6,7 @@ import {
 } from "../spec/index.ts";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
-import { digestIdentity, verifiedDigest } from "./native-digest-memo.ts";
+import { digestIdentity, digestRemembered, verifiedDigest } from "./native-digest-memo.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 export type NativeArtifactErrorCode =
@@ -717,7 +717,7 @@ export function verifyArtifactIntegrity(
   descriptor: NativeArtifactDescriptor,
   fail: Failure,
   fileDescriptor?: number,
-): Uint8Array {
+): Uint8Array | null {
   if (descriptor.sha256 === undefined) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -727,6 +727,8 @@ export function verifyArtifactIntegrity(
   }
   let bytes: Uint8Array;
   const identity = digestIdentity(path);
+  // The native binary is tens of megabytes; an unchanged one that was verified before is not read.
+  if (digestRemembered(path, identity, descriptor.sha256)) return null;
   try {
     bytes = readFileSync(fileDescriptor ?? path);
   } catch (cause: unknown) {

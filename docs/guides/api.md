@@ -453,8 +453,8 @@ configuration: a theme change replaces its content. `snapshot`, when also given,
 
 `nativeTrustCache` (a `run()` option) names a file where the loader remembers the digests of the
 native package files it verified. A file whose identity (device, inode, mode, size, mtime, ctime)
-is unchanged since it matched its attested digest is not hashed again at the next start, which
-saves the hash of the native binary; any file that changed in any way is hashed and verified as
+is unchanged since it matched its attested digest is neither read nor hashed again at the next
+start, which saves reading the native binary; any file that changed in any way is hashed and verified as
 before. The memo is used only when this user alone owns and can write the file and its directory
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
