@@ -27,9 +27,9 @@ use crate::{
     TerminalPlatform, TerminalSize,
 };
 
-/// Longest a mode-control write (alternate screen) may wait for a terminal
-/// that has stopped draining its output.
-const CONTROL_WRITE_DEADLINE: Duration = Duration::from_millis(500);
+/// Longest a restore-time mode-control write (alternate screen) may wait for a terminal that has
+/// stopped draining; a stalled run pays it once per control, after its no-progress window.
+const CONTROL_WRITE_DEADLINE: Duration = Duration::from_millis(250);
 const CONTROL_WRITE_RETRY: Duration = Duration::from_millis(5);
 
 #[derive(Debug)]
