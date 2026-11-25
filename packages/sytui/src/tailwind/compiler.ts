@@ -7,7 +7,6 @@ import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { parse, type AtRule, type Node, type Rule } from "postcss";
 import { atRuleConditions, mapSelector, UnsupportedError } from "./conditions.ts";
 import {
   RECORD_LIMITS,
@@ -16,7 +15,22 @@ import {
   type Condition,
   type ProgramRecord,
 } from "./contract.ts";
-import { officialCompiler, workerOfficial, type Official } from "./official.ts";
+import {
+  deferredWorkerOfficial,
+  officialCompiler,
+  workerOfficial,
+  type Official,
+} from "./official.ts";
+import {
+  readTree,
+  treeOf,
+  wireOf,
+  walkTree,
+  type TreeAtRule,
+  type TreeBlock,
+  type TreeNode,
+  type TreeRule,
+} from "./rule-tree.ts";
 import { unescapeIdent, type Specificity } from "./selector.ts";
 import {
   isTailwindSnapshot,
@@ -104,8 +118,12 @@ const SNAPSHOT_SAVE_DELAY_MS = 1000;
 /** A run that compiled more distinct tokens than this does not save: the file would cost more than it saves. */
 const SNAPSHOT_MAX_TOKENS = 20000;
 
-/** Saves the cumulative sheet and the tokens it was built for. */
-type SnapshotStore = (candidates: readonly string[], css: string) => void;
+/** Saves the cumulative sheet, its rule tree and the tokens it was built for. */
+type SnapshotStore = (
+  candidates: readonly string[],
+  css: string,
+  tree: readonly TreeNode[],
+) => void;
 
 const pendingSaves = new Set<() => void>();
 let exitHooked = false;
@@ -143,12 +161,13 @@ interface Branch {
   readonly declarations: readonly Declared[];
 }
 interface RuleRef {
-  readonly rule: Rule;
+  readonly rule: TreeRule;
   readonly selector: string;
   readonly order: number;
 }
 type Default = TailwindRecord["customPropertyDefaults"][number];
 interface Index {
+  readonly tree: readonly TreeNode[];
   readonly byClass: Map<string, RuleRef[]>;
   /** Every official custom-property default of the sheet, in document order. */
   readonly defaults: ReadonlyMap<string, Default>;
@@ -197,7 +216,7 @@ function usedDefaults(
   return [...defaults.values()].filter((entry) => used.has(entry.name));
 }
 
-function resolveSelector(rule: Rule): string {
+function resolveSelector(rule: TreeRule): string {
   const parent = rule.parent;
   if (parent?.type !== "rule") return rule.selector;
   const outer = resolveSelector(parent);
@@ -208,12 +227,13 @@ function resolveSelector(rule: Rule): string {
 }
 
 /** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
-function buildIndex(css: string): Index {
-  const root = parse(css);
+function buildIndex(tree: readonly TreeNode[]): Index {
   const byClass = new Map<string, RuleRef[]>();
   let order = 0;
-  root.walkRules((rule) => {
-    const ref: RuleRef = { rule, selector: resolveSelector(rule), order: order++ };
+  const defaults = new Map<string, { name: string; value: string; inherits: boolean }>();
+  walkTree(tree, (node) => {
+    if (node.type !== "rule") return;
+    const ref: RuleRef = { rule: node, selector: resolveSelector(node), order: order++ };
     for (const match of ref.selector.matchAll(CLASS_TOKEN)) {
       const name = unescapeIdent(at(match, 1));
       const list = byClass.get(name);
@@ -221,26 +241,41 @@ function buildIndex(css: string): Index {
       else if (list[list.length - 1] !== ref) list.push(ref);
     }
   });
-  const defaults = new Map<string, { name: string; value: string; inherits: boolean }>();
-  root.walkRules((rule) => {
-    if (rule.selector !== ":root, :host") return;
-    rule.walkDecls((d) => {
-      if (d.prop.startsWith("--"))
-        defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
-    });
+  walkTree(tree, (node) => {
+    if (node.type === "rule" && node.selector === ":root, :host") {
+      walkTree(node.nodes, (d) => {
+        if (d.type === "decl" && d.prop.startsWith("--"))
+          defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
+      });
+    }
   });
-  root.walkAtRules("property", (rule) => {
+  walkTree(tree, (node) => {
+    if (node.type !== "atrule" || node.name !== "property") return;
     let value = "initial";
     let inherits = false;
-    rule.walkDecls((d) => {
+    walkTree(node.nodes, (d) => {
+      if (d.type !== "decl") return;
       if (d.prop === "initial-value") value = d.value;
       if (d.prop === "inherits") inherits = d.value === "true";
     });
-    defaults.set(rule.params, { name: rule.params, value, inherits });
+    defaults.set(node.params, { name: node.params, value, inherits });
   });
   if (defaults.size > RECORD_LIMITS.defaults)
     throw new RecordContractError("tailwind_record.limit");
-  return { byClass, defaults };
+  return { tree, byClass, defaults };
+}
+
+/** The index of `css`, from its stored rule tree when the snapshot carries one, else parsed. */
+function indexOfSheet(css: string, tree?: readonly unknown[]): Index {
+  if (tree !== undefined) {
+    try {
+      return buildIndex(readTree(tree));
+    } catch (error: unknown) {
+      // The sheet is still good: parsing it gives the same index.
+      logSuppressedFailure("sytui.tailwind.snapshot-tree-unreadable", error);
+    }
+  }
+  return buildIndex(treeOf(css));
 }
 
 interface Walk {
@@ -248,15 +283,15 @@ interface Walk {
   readonly layer: string;
 }
 
-function isAtRule(node: Node): node is AtRule {
+function isAtRule(node: TreeBlock): node is TreeAtRule {
   return node.type === "atrule";
 }
 
 /** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
-function enclosing(rule: Rule): Walk {
+function enclosing(rule: TreeRule): Walk {
   const extra: Condition[] = [];
   let layer = "";
-  for (let p: Node | undefined = rule.parent; p !== undefined; p = p.parent) {
+  for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent) {
     if (!isAtRule(p)) continue;
     if (p.name === "layer") layer = p.params + (layer === "" ? "" : `.${layer}`);
     else extra.push(...atRuleConditions(p.name, p.params));
@@ -270,15 +305,15 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
     const mapped = mapSelector(ref.selector, name);
     if (mapped === undefined) return;
     const outer = enclosing(ref.rule);
-    const emit = (node: Rule | AtRule, walk: Walk): void => {
-      const nodes = node.nodes ?? [];
+    const emit = (node: TreeBlock, walk: Walk): void => {
+      const nodes = node.nodes;
       const declarations: Declared[] = [];
       for (const child of nodes) {
         if (child.type === "decl") {
           declarations.push({
             property: child.prop,
             value: child.value,
-            important: postcssFlag(child.important),
+            important: child.important,
           });
         }
       }
@@ -332,7 +367,7 @@ class Session implements TailwindCompiler {
   private readonly candidates = new Map<string, Entry>();
   private readonly strings = new Map<string, CachedString>();
   private readonly retired: number[] = [];
-  private index: Index = { byClass: new Map(), defaults: new Map() };
+  private index: Index = { tree: [], byClass: new Map(), defaults: new Map() };
   private sheet = "";
   private generation = 0;
   private builds = 0;
@@ -363,7 +398,7 @@ class Session implements TailwindCompiler {
     this.unseeded = snapshot !== undefined;
     if (snapshot !== undefined) {
       this.sheet = snapshot.css;
-      this.index = buildIndex(snapshot.css);
+      this.index = indexOfSheet(snapshot.css, snapshot.tree);
       this.generation = 1;
     }
   }
@@ -514,7 +549,7 @@ class Session implements TailwindCompiler {
     this.saveTimer = undefined;
     unsaveAtExit(this.save);
     const tokens = new Set([...this.base, ...this.candidates.keys()]);
-    if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet);
+    if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
 
   private rebuildSheet(fresh: string[]): void {
@@ -547,7 +582,7 @@ class Session implements TailwindCompiler {
     }
     if (next === this.sheet) return;
     this.sheet = next;
-    this.index = buildIndex(next);
+    this.index = indexOfSheet(next);
     this.generation++;
   }
 
@@ -698,9 +733,10 @@ function snapshotSession(
   store: SnapshotStore | undefined,
 ): Session | undefined {
   if (!isTailwindSnapshot(snapshot) || snapshot.key !== key) return undefined;
+  const official = deferredWorkerOfficial(source);
   try {
     return new Session(
-      workerOfficial(source),
+      official,
       () => Promise.resolve(workerOfficial(source)),
       source,
       stylesheet,
@@ -710,7 +746,8 @@ function snapshotSession(
       store,
     );
   } catch (error: unknown) {
-    // Worker threads are unavailable: the live compiler below produces the same records.
+    // The snapshot cannot serve: the live compiler below produces the same records.
+    official.close?.();
     logSuppressedFailure("sytui.tailwind.snapshot-unavailable", error);
     return undefined;
   }
@@ -734,8 +771,14 @@ export async function createTailwindCompiler(
   const store: SnapshotStore | undefined =
     snapshotFile === undefined
       ? undefined
-      : (candidates, css) =>
-          writeSnapshotFile(snapshotFile, { format: 1, key: built.key, candidates, css });
+      : (candidates, css, tree) =>
+          writeSnapshotFile(snapshotFile, {
+            format: 1,
+            key: built.key,
+            candidates,
+            css,
+            tree: wireOf(tree),
+          });
   const snapshot =
     options.snapshot ?? (snapshotFile === undefined ? undefined : readSnapshotFile(snapshotFile));
   const warm = snapshotSession(snapshot, [maxCandidates, maxStrings], built, store);
@@ -751,9 +794,4 @@ export async function createTailwindCompiler(
     undefined,
     store,
   );
-}
-
-/** postcss types `Declaration.important` as boolean but leaves it undefined unless `!important`. */
-function postcssFlag(value: boolean | undefined): boolean {
-  return value === true;
 }

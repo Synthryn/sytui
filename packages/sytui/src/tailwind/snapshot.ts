@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { logSuppressedFailure } from "../core/logging.ts";
-import { isRecord, isStringArray } from "../runtime/guards.ts";
+import { isRecord, isStringArray, isUnknownArray } from "../runtime/guards.ts";
 import { readPrivateFile, writePrivateFile } from "../runtime/private-file.ts";
 
 /**
@@ -15,6 +15,12 @@ export interface TailwindSnapshot {
   readonly candidates: readonly string[];
   /** The cumulative official CSS of `candidates`. */
   readonly css: string;
+  /**
+   * `css` as plain data (rules, at-rules, declarations): a start that finds it skips parsing the
+   * stylesheet. Opaque and optional; a snapshot without it, or with a tree that does not read,
+   * parses `css` instead.
+   */
+  readonly tree?: readonly unknown[];
 }
 
 /** The key a snapshot of `source` carries; any change to the source or the compiler changes it. */
@@ -29,7 +35,8 @@ export function isTailwindSnapshot(value: unknown): value is TailwindSnapshot {
     value.format === 1 &&
     typeof value.key === "string" &&
     typeof value.css === "string" &&
-    isStringArray(value.candidates)
+    isStringArray(value.candidates) &&
+    (value.tree === undefined || isUnknownArray(value.tree))
   );
 }
 

@@ -439,6 +439,9 @@ Tailwind compiler; a snapshot for another theme or compiler is ignored and the s
 live, so a stale file costs time and never correctness. With a snapshot the main thread does not
 load Tailwind: the compiler boots on a worker thread in the background and only a class that is
 not in the snapshot waits for it (and compiles on it), then behaves exactly as without a snapshot.
+The thread starts on the next turn of the event loop, not before the first frame. The snapshot also
+carries the stylesheet's rules as plain data (`tree`), so a start does not parse the CSS; a
+snapshot without `tree`, or with one that does not read, parses its CSS instead.
 List every class string the first screens draw; tokens that produce no CSS belong in the list too,
 because a token the snapshot does not know is treated as new. Where worker threads are
 unavailable the snapshot is ignored.

@@ -1,6 +1,7 @@
 import { withComponentTheme } from "./default-compiler.ts";
 import { tailwindSource, type TailwindCompilerOptions } from "./compiler.ts";
 import { officialCompiler } from "./official.ts";
+import { treeOf, wireOf } from "./rule-tree.ts";
 import type { TailwindSnapshot } from "./snapshot.ts";
 
 /** The `tailwind` option of `run`, whose compiled stylesheet a snapshot freezes. */
@@ -28,5 +29,6 @@ export async function compileTailwindSnapshot(
     (token) => token !== "",
   );
   const official = await officialCompiler(source);
-  return { format: 1, key, candidates, css: official.build(candidates) };
+  const css = official.build(candidates);
+  return { format: 1, key, candidates, css, tree: wireOf(treeOf(css)) };
 }

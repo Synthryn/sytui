@@ -262,6 +262,5 @@ Motion runs on the native clock, which only moves when you call
 
 Published packages ship `dist/*.bundle.js` entries plus a few shared `dist/chunk-*.js` files
 (built by `packages/sytui/scripts/bundle-package.mjs` after `tsc`); `@sytui/*`, react and tailwindcss
-stay external, postcss (a stateless parser with three small dependencies) is inlined because forty
-loose CommonJS files load slower than one cached chunk, and the native addon stays a runtime file. The `sytui` entries enable
+stay external, postcss loads only when CSS has to be parsed (a start from a precompiled Tailwind snapshot never does), and the native addon stays a runtime file. The `sytui` entries enable
 the V8 compile cache before loading their bundle body.

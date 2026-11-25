@@ -9,7 +9,9 @@ import {
   Worker,
   type MessagePort,
 } from "node:worker_threads";
+import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord } from "../runtime/guards.ts";
+import { startImmediate } from "../runtime/timers.ts";
 
 export interface Official {
   build(candidates: string[]): string;
@@ -136,4 +138,32 @@ class WorkerOfficial implements Official {
 /** Starts the compiler thread; throws where worker threads are unavailable. */
 export function workerOfficial(source: string): Official {
   return new WorkerOfficial(source);
+}
+
+/**
+ * A worker compiler that starts on the next turn of the event loop, or at the first build if that
+ * comes sooner: creating the thread costs a few milliseconds, which a start that never builds
+ * (a snapshot covers its classes) should not spend before its first frame.
+ */
+export function deferredWorkerOfficial(source: string): Official {
+  let worker: Official | undefined;
+  let closed = false;
+  const start = (): Official => (worker ??= workerOfficial(source));
+  const starting = startImmediate(() => {
+    if (closed) return;
+    try {
+      start();
+    } catch (error: unknown) {
+      // The first build starts it again and reports the failure to its caller.
+      logSuppressedFailure("sytui.tailwind.worker-start-failed", error);
+    }
+  });
+  return {
+    build: (candidates) => start().build(candidates),
+    close() {
+      closed = true;
+      starting.cancel();
+      worker?.close?.();
+    },
+  };
 }

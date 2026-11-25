@@ -9,7 +9,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { parse } from "postcss";
+import { parseCss } from "../runtime/css-parse.ts";
 
 import {
   normalizeThemeVariables,
@@ -140,7 +140,7 @@ export function ThemeProvider({
 function parseTheme(theme: ThemeVariables | string): ThemeVariables {
   if (typeof theme !== "string") return normalizeThemeVariables(theme);
   const variables: Record<string, string> = {};
-  const root = parse(theme);
+  const root = parseCss(theme);
   for (const node of root.nodes) {
     if (node.type === "comment") continue;
     if (node.type !== "atrule" || node.name !== "theme" || node.nodes === undefined) {

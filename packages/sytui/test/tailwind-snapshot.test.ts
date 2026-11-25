@@ -38,6 +38,28 @@ describe("precompiled Tailwind snapshot", () => {
     expect(warm.compileClasses("not-a-class").unknown).toEqual(["not-a-class"]);
   });
 
+  it("serves the same records from the stored rule tree as from parsing the sheet", async () => {
+    const { snapshot, warm } = await pair();
+    expect(snapshot.tree?.length).toBeGreaterThan(0);
+    const { format, key, candidates, css } = snapshot;
+    const parsed = await createTailwindCompiler({
+      ...withComponentTheme(options),
+      snapshot: { format, key, candidates, css },
+    });
+    for (const source of covered) expect(shaped(warm, source)).toEqual(shaped(parsed, source));
+    expect(parsed.stats.builds).toBe(0);
+  });
+
+  it("parses the sheet when the stored rule tree is damaged", async () => {
+    const { snapshot, live } = await pair();
+    const damaged = await createTailwindCompiler({
+      ...withComponentTheme(options),
+      snapshot: { ...snapshot, tree: [{ type: "rule", selector: 7 }] },
+    });
+    for (const source of covered) expect(shaped(damaged, source)).toEqual(shaped(live, source));
+    expect(damaged.stats.builds).toBe(0);
+  });
+
   it("compiles a class outside the snapshot on the worker and keeps the covered ones", async () => {
     const { warm, live } = await pair();
     const [first = ""] = covered;
