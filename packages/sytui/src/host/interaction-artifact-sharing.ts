@@ -134,8 +134,11 @@ function keyedArray(
     const items = value as readonly unknown[];
     if (items.length === 0 && previous.length !== 0) return EMPTY;
     let byKey: Map<unknown, unknown> | undefined;
-    let identical = items.length === previous.length;
-    const shared = items.map((item, index) => {
+    // Allocated at the first item that differs from the previous array's: an array that matches
+    // it item for item is the previous array itself.
+    let shared: unknown[] | null = items.length === previous.length ? null : [];
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
       let chosen: unknown;
       let found = sameArtifactData(item, previous[index]);
       if (found) chosen = previous[index];
@@ -146,10 +149,13 @@ function keyedArray(
         if (found) chosen = candidate;
       }
       if (!found) chosen = copy(item, seen);
-      if (chosen !== previous[index]) identical = false;
-      return chosen;
-    });
-    if (identical) return previous;
+      if (shared === null) {
+        if (chosen === previous[index]) continue;
+        shared = previous.slice(0, index);
+      }
+      shared.push(chosen);
+    }
+    if (shared === null) return previous;
     DEEP_FROZEN.add(shared);
     return Object.freeze(shared);
   };

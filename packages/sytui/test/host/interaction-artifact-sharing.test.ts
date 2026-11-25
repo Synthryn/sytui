@@ -209,6 +209,23 @@ describe("artifact publication sharing", () => {
     expect(Object.isFrozen(shared.targets)).toBe(true);
   });
 
+  it("shares the leading items of an array that diverges later, longer, shorter or changed", () => {
+    const first = freezeArtifactSnapshot({ ...artifacts(), targets: [target(1n), target(2n)] });
+    const changedLast = { ...target(2n), visible: false };
+    for (const targets of [
+      [target(1n), target(2n), target(3n)],
+      [target(1n)],
+      [target(1n), changedLast],
+    ]) {
+      const source = { ...artifacts(), targets };
+      const shared = freezeArtifactSnapshot(source, first);
+      expect(shared.targets).toEqual(freezeArtifactSnapshot(source).targets);
+      expect(shared.targets).not.toBe(first.targets);
+      expect(shared.targets[0]).toBe(first.targets[0]);
+      expect(Object.isFrozen(shared.targets)).toBe(true);
+    }
+  });
+
   it("never aliases a mutable caller object into the frozen result", () => {
     const first = freezeArtifactSnapshot(artifacts());
     const source = artifacts();

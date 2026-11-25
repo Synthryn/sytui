@@ -379,8 +379,8 @@ export class DirectContextCache {
     const bound = bindings.length;
     if (build === null || changes.length * 4 > bound) return false;
     const last = this.#styles;
-    const entries = last.slice(0, bound);
-    let replaced = false;
+    // Copied on the first replaced entry: a patch that replaces none keeps the session's array.
+    let entries: NativeStyleStateEvidence[] | undefined;
     for (const [node, removed] of changes) {
       const id = node.toString(10);
       const position = build.index.get(id);
@@ -389,8 +389,9 @@ export class DirectContextCache {
         if (binding === undefined) continue;
         const entry = this.#entry(boundState(build, binding, evidence.get(node)));
         this.#styleByNode.set(id, entry);
-        if (entry !== entries[position]) replaced = true;
-        entries[position] = entry;
+        if (entry !== (entries ?? last)[position]) {
+          (entries ??= last.slice(0, bound))[position] = entry;
+        }
         continue;
       }
       const markered = removed ? undefined : evidence.get(node);
@@ -412,11 +413,11 @@ export class DirectContextCache {
     const tail = [...this.#unbound.values(), ...this.#focusOnly];
     // Entries are shared records, so a patch that changed none keeps the array the session has.
     if (
-      replaced ||
+      entries !== undefined ||
       last.length !== bound + tail.length ||
       tail.some((entry, at) => entry !== last[bound + at])
     ) {
-      this.#styles = cloneNativeSnapshot(entries.concat(tail));
+      this.#styles = cloneNativeSnapshot((entries ?? last.slice(0, bound)).concat(tail));
     }
     return true;
   }
