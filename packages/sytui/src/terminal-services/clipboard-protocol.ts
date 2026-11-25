@@ -97,10 +97,51 @@ export type ClipboardOutcome =
       readonly message: string;
     }>;
 
+/** Cause and fix of every clipboard failure code; the error-code reference reads `message` and `remedy` here. */
+export const CLIPBOARD_FAILURES = Object.freeze({
+  SYTUI_CLIPBOARD_BUSY: {
+    message: "the terminal is busy with another clipboard request",
+    remedy: "wait for the other clipboard request to finish, then read again",
+  },
+  SYTUI_CLIPBOARD_DENIED: {
+    message: "the terminal or the user refused clipboard access",
+    remedy:
+      "allow clipboard access for this app in the terminal settings or prompt, or paste with the terminal's paste key",
+  },
+  SYTUI_CLIPBOARD_EMPTY: {
+    message: "the clipboard has none of the requested types",
+    remedy: "copy an item of a requested type first, or request more MIME types",
+  },
+  SYTUI_CLIPBOARD_READ_FAILED: {
+    message: "the clipboard read failed",
+    remedy:
+      "retry the read; if it keeps failing, paste with the terminal's paste key instead of reading the clipboard",
+  },
+  SYTUI_CLIPBOARD_TIMEOUT: {
+    message: "the terminal did not answer the clipboard read in time",
+    remedy:
+      "the terminal does not answer clipboard reads: enable clipboard read access in its settings, answer its permission prompt, or paste with the terminal's paste key",
+  },
+  SYTUI_CLIPBOARD_TOO_LARGE: {
+    message: "the clipboard data is larger than the read limits",
+    remedy: "copy less data, or raise maxBytes or maxItems in the read options",
+  },
+  SYTUI_CLIPBOARD_UNSUPPORTED: {
+    message: "the terminal does not speak the clipboard protocol (OSC 5522)",
+    remedy:
+      "use a terminal with Kitty clipboard protocol support (Kitty, Ghostty); under Mosh use SSH, or paste with the terminal's paste key",
+  },
+  SYTUI_CLIPBOARD_WRITE_FAILED: {
+    message: "the clipboard write failed",
+    remedy:
+      "keep the text well formed and at most 1 MiB, and check that the terminal session is still attached; then retry the write",
+  },
+} satisfies Record<string, { readonly message: string; readonly remedy: string }>);
+
 const ERRORS: Readonly<Record<string, readonly [SytuiClipboardReadFailure, string]>> = {
-  EPERM: ["SYTUI_CLIPBOARD_DENIED", "the terminal or the user refused clipboard access"],
-  EBUSY: ["SYTUI_CLIPBOARD_BUSY", "the terminal is busy with another clipboard request"],
-  ENOSYS: ["SYTUI_CLIPBOARD_EMPTY", "the clipboard has none of the requested types"],
+  EPERM: ["SYTUI_CLIPBOARD_DENIED", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_DENIED.message],
+  EBUSY: ["SYTUI_CLIPBOARD_BUSY", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_BUSY.message],
+  ENOSYS: ["SYTUI_CLIPBOARD_EMPTY", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_EMPTY.message],
 };
 
 /**

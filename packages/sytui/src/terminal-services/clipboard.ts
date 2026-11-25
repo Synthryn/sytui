@@ -8,6 +8,8 @@ import type {
 } from "../capabilities.ts";
 import { detectEnvironment } from "./environment.ts";
 import { ClipboardReader, registerClipboardReader } from "./clipboard-read.ts";
+import { processEnvironment } from "../env/env.ts";
+import { tmuxBufferWriter, type TmuxBufferWriter } from "./clipboard-tmux.ts";
 import { encodeOsc52Write, passthroughFor, wrapForMultiplexer } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
@@ -31,10 +33,15 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
   receivePaste: (text: string, options?: SytuiPasteOptions) => detached.receivePaste(text, options),
 });
 
-/** OSC 52 writes through the bridge's current native session, wrapped for the detected route. */
+/**
+ * OSC 52 writes through the bridge's current native session, wrapped for the detected route. Inside
+ * tmux, a system-clipboard write goes through `tmux load-buffer -w` first, and the DCS passthrough is
+ * the fallback when that fails.
+ */
 export function nativeClipboard(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
+  tmuxBuffer: TmuxBufferWriter = tmuxBufferWriter(processEnvironment),
 ): SytuiClipboard {
   const reader = new ClipboardReader({
     send: (sequence) => writeSequence(bridge, sequence),
@@ -57,6 +64,9 @@ export function nativeClipboard(
           code: "SYTUI_CLIPBOARD_WRITE_FAILED",
           message: cause instanceof Error ? cause.message : "clipboard text cannot be encoded",
         });
+      }
+      if (wrap === "tmux" && options.target !== "primary" && (await tmuxBuffer(text))) {
+        return Object.freeze({ ok: true, transport: "tmux-buffer", acceptance: "unconfirmed" });
       }
       const outcome = await writeSequence(bridge, sequence);
       if (outcome.written) {

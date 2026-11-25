@@ -615,10 +615,15 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 
 `clipboard.write(text, { target })` writes one OSC 52 sequence after the frames queued before it.
 `target` is `"clipboard"` (default) or `"primary"`. The text is at most 1 MiB of UTF-8 and well
-formed. Behind tmux the sequence is wrapped in a DCS passthrough with every ESC doubled; behind
-screen it is wrapped in a plain DCS, one envelope per 512 bytes. The receipt reports
-`transport: "osc52" | "osc52-tmux" | "osc52-screen"` and `acceptance: "unconfirmed"`: terminals
-send no reply, and tmux forwards the wrapped form only with `allow-passthrough on`.
+formed. Inside tmux a clipboard write runs `tmux -S <socket> load-buffer -w -` (tmux 3.2 or newer,
+the socket from `TMUX`, no shell, the text on stdin, killed after two seconds): tmux fills its paste
+buffer and sends the OSC 52 to the outer terminal itself, which works with the default
+`set-clipboard external` and without `allow-passthrough`. When tmux is older, the command fails, or
+the write targets `"primary"`, the sequence is wrapped in a DCS passthrough with every ESC doubled
+(tmux forwards that only with `allow-passthrough on`); behind screen it is wrapped in a plain DCS,
+one envelope per 512 bytes. The receipt reports
+`transport: "osc52" | "osc52-tmux" | "osc52-screen" | "tmux-buffer"` and
+`acceptance: "unconfirmed"`: terminals send no reply.
 
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag ends on a
 non-empty selection. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which

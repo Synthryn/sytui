@@ -221,7 +221,7 @@
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
     "message": "the terminal is busy with another clipboard request",
-    "remedy": ""
+    "remedy": "wait for the other clipboard request to finish, then read again"
   },
   {
     "code": "SYTUI_CLIPBOARD_CANCELLED",
@@ -242,14 +242,14 @@
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
     "message": "the terminal or the user refused clipboard access",
-    "remedy": ""
+    "remedy": "allow clipboard access for this app in the terminal settings or prompt, or paste with the terminal's paste key"
   },
   {
     "code": "SYTUI_CLIPBOARD_EMPTY",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
     "message": "the clipboard has none of the requested types",
-    "remedy": ""
+    "remedy": "copy an item of a requested type first, or request more MIME types"
   },
   {
     "code": "SYTUI_CLIPBOARD_PAYLOAD_INVALID",
@@ -275,9 +275,9 @@
   {
     "code": "SYTUI_CLIPBOARD_READ_FAILED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
-    "message": "the terminal sent a malformed packet",
-    "remedy": ""
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the clipboard read failed",
+    "remedy": "retry the read; if it keeps failing, paste with the terminal's paste key instead of reading the clipboard"
   },
   {
     "code": "SYTUI_CLIPBOARD_ROUTE_INVALID",
@@ -296,16 +296,16 @@
   {
     "code": "SYTUI_CLIPBOARD_TIMEOUT",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
-    "message": "the terminal did not answer within … ms",
-    "remedy": ""
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the terminal did not answer the clipboard read in time",
+    "remedy": "the terminal does not answer clipboard reads: enable clipboard read access in its settings, answer its permission prompt, or paste with the terminal's paste key"
   },
   {
     "code": "SYTUI_CLIPBOARD_TOO_LARGE",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
-    "message": "clipboard data is larger than … bytes",
-    "remedy": ""
+    "message": "the clipboard data is larger than the read limits",
+    "remedy": "copy less data, or raise maxBytes or maxItems in the read options"
   },
   {
     "code": "SYTUI_CLIPBOARD_TRANSPORT_FAILED",
@@ -324,16 +324,16 @@
   {
     "code": "SYTUI_CLIPBOARD_UNSUPPORTED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/terminal-services/clipboard-read.ts",
-    "message": "Mosh drops clipboard protocol sequences",
-    "remedy": ""
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the terminal does not speak the clipboard protocol (OSC 5522)",
+    "remedy": "use a terminal with Kitty clipboard protocol support (Kitty, Ghostty); under Mosh use SSH, or paste with the terminal's paste key"
   },
   {
     "code": "SYTUI_CLIPBOARD_WRITE_FAILED",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/terminal-services/clipboard.ts",
-    "message": "clipboard text cannot be encoded",
-    "remedy": ""
+    "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
+    "message": "the clipboard write failed",
+    "remedy": "keep the text well formed and at most 1 MiB, and check that the terminal session is still attached; then retry the write"
   },
   {
     "code": "SYTUI_CONDITION_BUDGET_EXCEEDED",

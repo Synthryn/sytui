@@ -10,6 +10,7 @@ import type {
   SytuiReceivedFile,
 } from "../capabilities.ts";
 import {
+  CLIPBOARD_FAILURES,
   CLIPBOARD_PROTOCOL_QUERY,
   ClipboardAssembler,
   clipboardProtocolSupported,
@@ -226,10 +227,7 @@ export class ClipboardReader {
 }
 
 const unsupported = (): Failure =>
-  failure(
-    "SYTUI_CLIPBOARD_UNSUPPORTED",
-    "the terminal does not speak the clipboard protocol (OSC 5522)",
-  );
+  failure("SYTUI_CLIPBOARD_UNSUPPORTED", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_UNSUPPORTED.message);
 
 async function pathFile(path: string): Promise<SytuiReceivedFile> {
   const local = await stat(path).then(

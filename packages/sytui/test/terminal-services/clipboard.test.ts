@@ -1,13 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { tmuxBufferWriter, tmuxSocket } from "../../src/terminal-services/clipboard-tmux.ts";
 import { nativeClipboard } from "../../src/terminal-services/clipboard.ts";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 
 const STALE = "SYTUI_NAPI_STALE_GENERATION: native terminal control generation is stale";
+const SEARCH_PATH = `${process.env.PATH}`;
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
 
 function session(
   environment: Record<string, string>,
   failures: readonly string[] = [],
+  tmuxBuffer: (text: string) => Promise<boolean> = () => Promise.resolve(false),
 ): {
   readonly clipboard: ReturnType<typeof nativeClipboard>;
   readonly written: string[];
@@ -24,6 +31,7 @@ function session(
       },
     },
     () => detectEnvironment({ environment }),
+    tmuxBuffer,
   );
   return { clipboard, written };
 }
@@ -92,6 +100,41 @@ describe("nativeClipboard", () => {
       expect(written).toEqual(["\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\"]);
     });
 
+    it("writes through the tmux buffer inside tmux and sends no passthrough", async () => {
+      const texts: string[] = [];
+      const { clipboard, written } = session({ TMUX: "/tmp/tmux-1/default,1,0" }, [], (offered) => {
+        texts.push(offered);
+        return Promise.resolve(true);
+      });
+      expect(await clipboard.write("hi")).toEqual({
+        ok: true,
+        transport: "tmux-buffer",
+        acceptance: "unconfirmed",
+      });
+      expect(texts).toEqual(["hi"]);
+      expect(written).toEqual([]);
+    });
+
+    it("leaves the primary selection to the passthrough inside tmux", async () => {
+      const { clipboard, written } = session({ TMUX: "/tmp/t,1,0" }, [], () =>
+        Promise.resolve(true),
+      );
+      expect(await clipboard.write("hi", { target: "primary" })).toMatchObject({
+        transport: "osc52-tmux",
+      });
+      expect(written).toHaveLength(1);
+    });
+
+    it("does not offer text that cannot be encoded to the tmux buffer", async () => {
+      const texts: string[] = [];
+      const { clipboard } = session({ TMUX: "/tmp/t,1,0" }, [], (offered) => {
+        texts.push(offered);
+        return Promise.resolve(true);
+      });
+      expect(await clipboard.write("\ud800")).toMatchObject({ ok: false });
+      expect(texts).toEqual([]);
+    });
+
     it("wraps for screen in a plain DCS", async () => {
       const { clipboard, written } = session({ STY: "1.pts-0" });
       expect(await clipboard.write("hi")).toMatchObject({ ok: true, transport: "osc52-screen" });
@@ -118,5 +161,83 @@ describe("nativeClipboard", () => {
       expect(written[0]?.slice(7, -1)).toMatch(/^[A-Za-z0-9+/=]+$/u);
       expect(written[0]?.endsWith("\x07")).toBe(true);
     });
+  });
+});
+
+describe("tmux socket", () => {
+  it.each([
+    ["/tmp/tmux-501/default,123,0", "/tmp/tmux-501/default"],
+    ["/tmp/a,b/sock,9,12", "/tmp/a,b/sock"],
+    ["/tmp/t", null],
+    ["", null],
+    [undefined, null],
+  ])("reads the socket of %s", (value, socket) => {
+    expect(tmuxSocket(value)).toBe(socket);
+  });
+});
+
+describe("tmux buffer write against a real tmux server", () => {
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) {
+      try {
+        execFileSync("tmux", ["-S", join(root, "sock"), "kill-server"], { stdio: "ignore" });
+      } catch {
+        // The server is already gone.
+      }
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  function server(): { readonly socket: string; readonly environment: Record<string, string> } {
+    const root = mkdtempSync(join(tmpdir(), "sytui-tmux-"));
+    roots.push(root);
+    const socket = join(root, "sock");
+    execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "new-session", "-d", "-s", "t"], {
+      env: { PATH: SEARCH_PATH, TMUX_TMPDIR: root },
+      stdio: "ignore",
+    });
+    return {
+      socket,
+      environment: { TMUX: `${socket},1,0`, PATH: SEARCH_PATH, TMUX_TMPDIR: root },
+    };
+  }
+
+  it("fills the buffer of the server named by TMUX and reports tmux-buffer", async () => {
+    const { socket, environment } = server();
+    const clipboard = nativeClipboard(
+      { session: null },
+      () => detectEnvironment({ environment }),
+      tmuxBufferWriter(() => environment),
+    );
+    expect(await clipboard.write("héllo\nworld")).toMatchObject({
+      ok: true,
+      transport: "tmux-buffer",
+    });
+    expect(execFileSync("tmux", ["-S", socket, "show-buffer"], { encoding: "utf8" })).toBe(
+      "héllo\nworld",
+    );
+  });
+
+  it("falls back to the passthrough when the tmux binary is unavailable", async () => {
+    const { environment } = server();
+    const written: string[] = [];
+    const clipboard = nativeClipboard(
+      {
+        session: {
+          writeTerminalSequence: (bytes) => (written.push(text(bytes)), Promise.resolve()),
+        },
+      },
+      () => detectEnvironment({ environment }),
+      tmuxBufferWriter(() => environment, join(tmpdir(), "no-such-tmux-binary")),
+    );
+    expect(await clipboard.write("hi")).toMatchObject({ ok: true, transport: "osc52-tmux" });
+    expect(written).toHaveLength(1);
+  });
+
+  it("falls back when the server socket is gone", async () => {
+    const environment = { TMUX: "/nonexistent/sock,1,0", PATH: SEARCH_PATH };
+    const writer = tmuxBufferWriter(() => environment);
+    expect(await writer("hi")).toBe(false);
   });
 });

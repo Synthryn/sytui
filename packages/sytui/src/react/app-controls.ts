@@ -81,14 +81,16 @@ export interface SytuiClipboardWriteOptions {
 
 /**
  * Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
- * terminal is never confirmed. `osc52-tmux` and `osc52-screen` mean the route is
- * that multiplexer and the sequence was wrapped in a DCS passthrough, which tmux
- * forwards only with `allow-passthrough` enabled.
+ * terminal is never confirmed. `tmux-buffer` means the text went through
+ * `tmux load-buffer -w`: tmux filled its paste buffer and sent the OSC 52 itself, which
+ * needs no `allow-passthrough`. `osc52-tmux` and `osc52-screen` mean the route is that
+ * multiplexer and the sequence was wrapped in a DCS passthrough, which tmux forwards
+ * only with `allow-passthrough` enabled.
  */
 export type SytuiClipboardWriteReceipt =
   | Readonly<{
       readonly ok: true;
-      readonly transport: "osc52" | "osc52-screen" | "osc52-tmux";
+      readonly transport: "osc52" | "osc52-screen" | "osc52-tmux" | "tmux-buffer";
       readonly acceptance: "unconfirmed";
     }>
   | Readonly<{
