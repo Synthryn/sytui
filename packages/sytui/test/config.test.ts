@@ -131,6 +131,15 @@ describe("config", () => {
       });
       expect(configFromEnvironment({})).toEqual({});
     });
+    it("NO_COLOR selects the cell renderer unless SYTUI_RENDERER or run() says otherwise", () => {
+      expect(configFromEnvironment({ NO_COLOR: "1" }).renderer).toBe("cell");
+      expect(configFromEnvironment({ NO_COLOR: "" }).renderer).toBeUndefined();
+      expect(configFromEnvironment({ NO_COLOR: "1", SYTUI_RENDERER: "kitty" }).renderer).toBe(
+        "kitty",
+      );
+      const env = configFromEnvironment({ NO_COLOR: "1" });
+      expect(resolveConfig({ argument: { renderer: "kitty" }, env }).renderer).toBe("kitty");
+    });
     it("rejects malformed environment values", () => {
       expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
       expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(/SYTUI_PROFILE/u);

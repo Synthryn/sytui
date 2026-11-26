@@ -92,6 +92,8 @@ export interface UseRenderPropsInput<Values extends RenderValues> {
   defaultClassName?: string;
   defaultStyle?: CSSProperties;
   defaultChildren?: ReactNode;
+  /** The element draws its own caret, so no colourless focus underline (a text input). */
+  hasCaret?: boolean;
   values: Values;
 }
 
@@ -110,7 +112,7 @@ export function useRenderProps<Values extends RenderValues>(
 ): ResolvedRenderProps {
   const { values, defaultClassName, defaultStyle, defaultChildren } = input;
   const { className, style, children } = input;
-  const cue = monochromeCue(values, useNoColor());
+  const cue = monochromeCue(values, useNoColor(), input.hasCaret === true);
   const authored =
     typeof className === "function"
       ? className({ ...values, defaultClassName })
@@ -131,11 +133,11 @@ export function useRenderProps<Values extends RenderValues>(
  * Without colour a selected, focused or disabled element would paint like an idle one, so the
  * state is carried by emphasis: selected or mixed inverts, keyboard focus underlines, disabled dims.
  */
-function monochromeCue(values: RenderValues, noColor: boolean): string {
+function monochromeCue(values: RenderValues, noColor: boolean, hasCaret: boolean): string {
   if (!noColor) return "";
   const cues: string[] = [];
   if (values.isSelected === true || values.isIndeterminate === true) cues.push("inverse");
-  if (values.isFocusVisible === true) cues.push("underline");
+  if (values.isFocusVisible === true && !hasCaret) cues.push("underline");
   if (values.isDisabled === true) cues.push("dim");
   return cues.join(" ");
 }

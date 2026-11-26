@@ -162,13 +162,17 @@ class Input implements DirectInput {
   }
 
   #publish(instance: DirectInstance, controller: TextInputController): void {
+    const measured = this.#fit(instance, controller);
     const { focused, cursor, selectionStart, selectionEnd, viewport } = controller.snapshot;
     this.#setCaret?.(instance, {
       focused,
       cursor,
       selectionStart,
       selectionEnd,
-      viewport: { topLine: viewport.topLine, leftColumn: viewport.leftColumn },
+      // A single-line input scrolls only once its width is known; before that it shows its start.
+      ...(measured || instance.props.multiline === true
+        ? { viewport: { topLine: viewport.topLine, leftColumn: viewport.leftColumn } }
+        : {}),
     });
   }
 
@@ -203,19 +207,22 @@ class Input implements DirectInput {
       });
       this.#controllers.set(instance, controller);
     }
-    if (multiline) this.#fit(instance, controller);
+    this.#fit(instance, controller);
     return controller;
   }
 
-  /** Wraps a multiline input at the width its content box has now. */
-  #fit(instance: DirectInstance, controller: TextInputController): void {
+  /**
+   * Sizes the controller viewport to the content box it has now: a multiline input wraps at it, a
+   * single-line one scrolls to keep its caret inside it. False while the box is not laid out yet.
+   */
+  #fit(instance: DirectInstance, controller: TextInputController): boolean {
     const size = this.#contentSize?.(instance.handle.node);
+    if (size === null || size === undefined || size.width < 1 || size.height < 1) return false;
     const { width, height } = controller.snapshot.viewport;
-    if (size !== null && size !== undefined && size.width >= 1 && size.height >= 1) {
-      if (size.width !== width || size.height !== height) {
-        controller.resizeViewport(size.width, size.height);
-      }
+    if (size.width !== width || size.height !== height) {
+      controller.resizeViewport(size.width, size.height);
     }
+    return true;
   }
 
   /** Puts the controller on `value`, keeping the caret where it was when the text allows. */

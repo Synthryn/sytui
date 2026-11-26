@@ -105,6 +105,17 @@ describe("TextField", () => {
     expect(changes.at(-1)).toBe("a".repeat(200));
   });
 
+  it("scrolls text wider than the input to keep the caret in view, as a web input does", async () => {
+    const view = await mount(h("div", { className: "w-[20ch]" }, h(Input)));
+    await view.user.keyboard("{Tab}");
+    await view.user.type("start of a long query that ends here");
+    expect(view.frame()).toContain("ends here");
+    expect(view.frame()).not.toContain("start of");
+    await view.user.keyboard("{Home}");
+    expect(view.frame()).toContain("start of");
+    expect(view.frame()).not.toContain("ends here");
+  });
+
   it("keeps the beginning of text too long for an input and stays up", async () => {
     const view = await mount(field());
     await view.user.keyboard("{Tab}");

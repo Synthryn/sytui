@@ -35,7 +35,12 @@ export function localeFromSystem(env: Environment): string | undefined {
   return undefined;
 }
 
-/** The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER` and `SYTUI_LOCALE` overrides as a config layer. */
+/**
+ * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER` and `SYTUI_LOCALE` overrides as a
+ * config layer. `NO_COLOR` selects the cell renderer unless `SYTUI_RENDERER` says otherwise: the
+ * Kitty route would still rasterize the authored colours that `NO_COLOR` strips from the cells,
+ * leaving a half-coloured frame (no fills, unreadable labels).
+ */
 export function configFromEnvironment(env: Environment): SytuiConfig {
   const layer: Record<string, unknown> = {};
   const log = env.SYTUI_LOG;
@@ -75,6 +80,7 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
   }
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
+  else if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") layer.renderer = "cell";
   try {
     return validateConfig(layer, "SYTUI_*");
   } catch (cause: unknown) {

@@ -286,10 +286,11 @@ export class DirectSink {
       next.set("inputSelectionStart", offset(caret.selectionStart));
       next.set("inputSelectionEnd", offset(caret.selectionEnd));
     }
-    if (caret.viewport !== undefined && instance.props.multiline === true) {
+    if (caret.viewport !== undefined) {
+      // A single-line input scrolls horizontally to keep its caret in view; a multiline one wraps.
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
       next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn));
-      next.set("inputWrap", { kind: "bool", value: true });
+      next.set("inputWrap", { kind: "bool", value: instance.props.multiline === true });
     }
     const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
     this.#sentCarets.set(instance, sent);

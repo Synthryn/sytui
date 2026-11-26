@@ -25,6 +25,7 @@ import { TableBody } from "../../src/components/table/table-body.ts";
 import { TableHeader } from "../../src/components/table/table-header.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { ToggleButtonGroup } from "../../src/components/toggle-button-group/index.ts";
+import { Input } from "../../src/components/text-field/index.ts";
 import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import { mountList } from "./list-support.ts";
 import { unmountAll } from "./support.ts";
@@ -171,5 +172,13 @@ describe("monochrome state cue", () => {
     const focused = await mountList(THUMB, OPTIONS);
     await focused.user.keyboard("{Tab}");
     expect(focused.cell("█")).not.toEqual(idle.cell("█"));
+  });
+
+  it("does not underline the text of a focused input: its caret already shows focus", async () => {
+    const field = h(Input, { defaultValue: "Alpha" });
+    const idle = await mountList(field, OPTIONS);
+    const focused = await mountList(field, OPTIONS);
+    await focused.user.keyboard("{Tab}");
+    expect(focused.cell("A")).toEqual(idle.cell("A"));
   });
 });

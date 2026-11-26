@@ -140,6 +140,7 @@ export function useInputElement(
     ...props,
     values,
     defaultClassName: options.defaultClassName,
+    hasCaret: true,
   });
   return createElement(
     "input",
