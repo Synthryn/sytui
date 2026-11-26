@@ -370,9 +370,9 @@ function concealedRuns(mask) {
  * must conceal exactly those cells, one run per label, and no others.
  */
 function assertLabelsDrawn(page, demo) {
-  const runs = concealedRuns(demo.concealed);
+  const spans = concealedRuns(demo.concealed);
   assert.equal(
-    runs.length,
+    spans.length,
     page.labels.length,
     `one concealed run per label:\n${demo.concealed.join("\n")}`,
   );
@@ -380,7 +380,7 @@ function assertLabelsDrawn(page, demo) {
     const row = demo.cell.rows.findIndex((line) => line.includes(label));
     const from = demo.cell.rows[row].indexOf(label);
     const to = from + label.length;
-    const over = runs.filter((run) => run.row === row && run.from < to && from < run.to);
+    const over = spans.filter((span) => span.row === row && span.from < to && from < span.to);
     assert.equal(
       over.length,
       1,
