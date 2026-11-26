@@ -23,6 +23,8 @@ export interface AutocompleteProps {
   onInputChange?: (value: string) => void;
   /** Decides which items match the input; default: the text contains the input, ignoring case and accents. `null` shows every item (the collection filters itself, or loads asynchronously). */
   filter?: ((textValue: string, inputValue: string) => boolean) | null;
+  /** Focus the first enabled item on mount and after each change of the input, so Enter runs it (default false: no item is focused until an arrow key). */
+  autoFocusFirst?: boolean;
 }
 
 /**
@@ -47,7 +49,10 @@ export function Autocomplete(props: AutocompleteProps): ReactElement {
   );
   const id = useId();
   const [activeId, setActiveId] = useState<string | null>(null);
-  const virtual = useMemo(() => createVirtualFocus(id, setActiveId), [id]);
+  const virtual = useMemo(
+    () => createVirtualFocus(id, setActiveId, props.autoFocusFirst === true),
+    [id, props.autoFocusFirst],
+  );
   const input = omitUndefined({
     value: inputValue,
     onChange: (value: string): void => {

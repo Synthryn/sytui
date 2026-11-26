@@ -142,6 +142,17 @@ const AppContext = React.createContext<AppServices | null>(null);
 
 const NoColorContext = React.createContext<() => boolean>(() => false);
 
+const noSubscribe = (): (() => void) => () => undefined;
+
+/** Whether the application draws on the Kitty (pixel) route; false on the cell route and where no `run()` application hosts the root. */
+export function useKittyRoute(): boolean {
+  const app = React.useContext(AppContext);
+  return React.useSyncExternalStore(
+    app?.capabilities.subscribe ?? noSubscribe,
+    () => app?.environment().graphics.renderer.value === "kitty",
+  );
+}
+
 /** Whether the running host draws without colour; components with no visible shape then mark it with text. */
 export function useNoColor(): boolean {
   return React.useContext(NoColorContext)();

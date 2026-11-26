@@ -25,7 +25,8 @@ import { createSlotContext, provide, Provider, useContextProps } from "../shared
 import { percent } from "../shared/color.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { useMergedRefProp, useEvent, useContentStable } from "../shared/utils.ts";
-import { LabelContext } from "../label/label.ts";
+import { LABEL_CLASS_NAME, LabelContext } from "../label/label.ts";
+import { usePixelRoute } from "../shared/route.ts";
 
 export type SliderOrientation = "horizontal" | "vertical";
 
@@ -70,6 +71,20 @@ const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
   "text-foreground data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
+
+/**
+ * The Kitty route draws the rail thin and the thumb round with paint-time scaling: layout is in
+ * whole cells on both routes, so a length of a few pixels would snap to a row, while a scale
+ * moves nothing and the cell route never sees it. A rail is one row squashed to a quarter, a thumb
+ * is two cells by one row (square on a cell's shape) shrunk to three quarters, and the filled
+ * range is the accent colour. The cell route keeps the whole-cell bar and the glyph.
+ */
+const PIXEL_TRACK_CLASS_NAME = "w-full h-[16px]";
+const PIXEL_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px]";
+const PIXEL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 scale-y-[0.25]";
+const PIXEL_VERTICAL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 scale-x-[0.25]";
+const PIXEL_THUMB_CLASS_NAME =
+  "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-primary-foreground data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
 
 /** The glyph a thumb draws on a horizontal track: one full cell. */
 const THUMB_GLYPH = "█";
@@ -180,7 +195,8 @@ export function SliderFrame(options: {
       SliderPartsContext.Provider,
       { value: parts },
       createElement(Provider, {
-        values: [provide(LabelContext, labelProps)],
+        // The label sits in a row with the output, not above a control: it keeps its line.
+        values: [provide(LabelContext, { ...labelProps, className: LABEL_CLASS_NAME })],
         children: createElement(
           "div",
           toIntrinsicProps({ ...merged, ...naming, ...resolved, role: "group", ref: frameRef }),
@@ -217,6 +233,11 @@ export function SliderOutput(props: SliderOutputProps): ReactElement {
   return createElement("span", toIntrinsicProps({ ...props, ...resolved }));
 }
 
+function trackClassName(horizontal: boolean, pixel: boolean): string {
+  if (pixel) return horizontal ? PIXEL_TRACK_CLASS_NAME : PIXEL_VERTICAL_TRACK_CLASS_NAME;
+  return horizontal ? SLIDER_TRACK_CLASS_NAME : SLIDER_VERTICAL_TRACK_CLASS_NAME;
+}
+
 export interface SliderTrackRenderProps extends RenderValues {
   orientation: SliderOrientation;
   isHovered: boolean;
@@ -235,6 +256,7 @@ export interface SliderTrackProps extends RenderProps<SliderTrackRenderProps> {
  */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
   const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
+  const pixel = usePixelRoute() && paint === undefined;
   const horizontal = orientation === "horizontal";
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(handle, props);
@@ -298,32 +320,42 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values: { orientation, isHovered, isDisabled, isDragging: anyDragging },
-    defaultClassName: horizontal ? SLIDER_TRACK_CLASS_NAME : SLIDER_VERTICAL_TRACK_CLASS_NAME,
+    defaultClassName: trackClassName(horizontal, pixel),
   });
   const percents = state.values.map((_, index) => state.getThumbPercent(index));
   const start = percents.length > 1 ? Math.min(...percents) : 0;
   const end = Math.max(...percents);
   const span = percent(end - start);
   const fill = createElement("div", {
-    className: horizontal
-      ? "absolute top-0 h-full bg-primary"
-      : "absolute left-0 w-full bg-primary",
+    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}bg-primary`,
     style: horizontal
       ? { [mirrored ? "right" : "left"]: percent(start), width: span }
       : { bottom: percent(start), height: span },
   });
-  // Thumbs sit in a box one cell shorter than the track: 100% is the last cell, not past it.
+  // Thumbs sit in a box one thumb shorter than the track: 100% is the last position, not past it.
+  const inset = horizontal && !pixel ? 8 : 16;
   const thumbsBox = createElement(
     "div",
     {
       className: horizontal
         ? mirrored
-          ? "absolute top-0 left-[8px] bottom-0 right-0"
-          : "absolute top-0 left-0 bottom-0 right-[8px]"
-        : "absolute top-0 left-0 right-0 bottom-[16px]",
+          ? `absolute top-0 left-[${String(inset)}px] bottom-0 right-0`
+          : `absolute top-0 left-0 bottom-0 right-[${String(inset)}px]`
+        : `absolute top-0 left-0 right-0 bottom-[${String(inset)}px]`,
     },
     resolved.children,
   );
+  // On the pixel route the bar and its fill squash together into one thin rounded rail.
+  const rail = pixel
+    ? createElement(
+        "div",
+        { className: horizontal ? PIXEL_RAIL_CLASS_NAME : PIXEL_VERTICAL_RAIL_CLASS_NAME },
+        createElement("div", {
+          className: "absolute top-0 left-0 right-0 bottom-0 rounded-full bg-border",
+        }),
+        fill,
+      )
+    : null;
   return createElement(
     "div",
     toIntrinsicProps({
@@ -337,7 +369,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       onPointerCancel: release,
       ref,
     }),
-    ...(paint === undefined ? [fill] : []),
+    ...(pixel ? [rail] : paint === undefined ? [fill] : []),
     thumbsBox,
   );
 }
@@ -371,6 +403,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     thumbs,
     valueText,
     fieldProps,
+    paint,
   } = useParts("SliderThumb");
   const { index = 0 } = props;
   const isDisabled = sliderDisabled || props.isDisabled === true;
@@ -420,6 +453,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     };
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });
+  const pixel = usePixelRoute() && paint === undefined;
   const values: SliderThumbRenderProps = {
     orientation,
     isHovered,
@@ -431,8 +465,8 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: SLIDER_THUMB_CLASS_NAME,
-    defaultChildren: horizontal ? THUMB_GLYPH : VERTICAL_THUMB_GLYPH,
+    defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
+    defaultChildren: pixel ? null : horizontal ? THUMB_GLYPH : VERTICAL_THUMB_GLYPH,
   });
   const along = state.getThumbPercent(index);
   const position = horizontal

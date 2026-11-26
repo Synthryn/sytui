@@ -156,7 +156,7 @@ function PaletteBody(props: BodyProps): ReactElement {
     onAction?.(result.item, result.source);
     if (closeOnAction) close();
   };
-  // Autocomplete runs the arrowed item itself; Enter with none arrowed runs the best match.
+  // Autocomplete runs the focused item itself; Enter after Home or an arrow key dropped the focus runs the best match.
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== "Enter" || event.modifiers.length > 0 || event.defaultPrevented) return;
     event.preventDefault();
@@ -173,7 +173,7 @@ function PaletteBody(props: BodyProps): ReactElement {
     { className: classes.dialog, onKeyDown },
     createElement(
       Autocomplete,
-      { filter: null, inputValue: query, onInputChange: setQuery },
+      { filter: null, inputValue: query, onInputChange: setQuery, autoFocusFirst: true },
       createElement(
         TextField,
         { "aria-label": title, autoFocus: true },
@@ -202,8 +202,8 @@ function PaletteBody(props: BodyProps): ReactElement {
  * A modal search over commands, files, sessions or anything else you can list. Typing fuzzy-ranks
  * the static items of each source and asks each function source again; results are grouped by
  * title with the matched letters marked, a shortcut chip and an owner label. ArrowDown and
- * ArrowUp move through the results while focus stays in the input, Enter runs the focused
- * result (or the best match when none is focused) and a press runs the one pressed. Escape,
+ * ArrowUp move through the results while focus stays in the input, the first result is focused on
+ * open and after each change of the query, Enter runs the focused result and a press runs the one pressed. Escape,
  * or a press on the backdrop, closes the palette and returns focus to where it was.
  */
 export function CommandPalette(props: CommandPaletteProps): ReactElement {

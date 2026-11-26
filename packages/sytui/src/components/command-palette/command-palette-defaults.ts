@@ -57,7 +57,7 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   dialog: "flex flex-col gap-1 p-1",
   input: `w-full ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.md}`,
   list: "flex flex-col max-h-48 overflow-y-auto",
-  item: "flex flex-row gap-1 px-2 text-foreground data-[hovered]:bg-muted data-[focus-visible]:bg-accent data-[focus-visible]:text-accent-foreground data-[disabled]:text-muted-foreground",
+  item: "flex flex-row gap-1 px-2 rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:bg-accent data-[focus-visible]:text-accent-foreground data-[disabled]:text-muted-foreground",
   header: "text-muted-foreground px-2 pt-1",
   label: "flex flex-row flex-1",
   match: "text-primary font-bold underline",

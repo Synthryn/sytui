@@ -33,6 +33,14 @@ export const LabelContext = createSlotContext<LabelProps, DirectHandle>();
  */
 export const LABEL_CLASS_NAME = "text-foreground";
 
+/**
+ * A web form's gap between a field's label and its control, on the Kitty route only. Layout is in
+ * whole cells on both routes, so a margin of a few pixels would grow to a whole row; a
+ * paint-time translation moves the label up without moving anything else, and the cell route
+ * (where it has no effect) keeps the compact stack. A label outside a field stays where it is.
+ */
+const FIELD_LABEL_LIFT_CLASS_NAME = "-translate-y-[5px]";
+
 /** What a required field's label ends in; a `text` holds only text, so the marker is plain characters in the label's own colour. */
 const REQUIRED_MARKER = " *";
 
@@ -44,7 +52,8 @@ export function Label(props: LabelProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values: { isRequired },
-    defaultClassName: LABEL_CLASS_NAME,
+    defaultClassName:
+      field === null ? LABEL_CLASS_NAME : `${LABEL_CLASS_NAME} ${FIELD_LABEL_LIFT_CLASS_NAME}`,
   });
   const onPointerDown = merged.onPointerDown ?? field?.focusControl;
   // The marker is decoration (the control publishes `aria-required`): a text label names its

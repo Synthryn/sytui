@@ -188,7 +188,7 @@ const AsyncSource = () => <AsyncSearch />;`,
   keys: [
     { key: "ArrowDown, ArrowUp", action: "Moves through the results; focus stays in the input." },
     { key: "PageDown, PageUp", action: "Moves a page through the results." },
-    { key: "Enter", action: "Runs the focused result, or the best match when none is focused." },
+    { key: "Enter", action: "Runs the focused result: the first one until an arrow key moves it." },
     { key: "Escape", action: "Closes the palette and returns focus to where it was." },
   ],
   a11y: {

@@ -17,6 +17,8 @@ export interface VirtualFocus {
   readonly clear: { current: (() => void) | null };
   /** The focused item registers here what Enter does to it (select, or run its action). */
   readonly press: { current: (() => void) | null };
+  /** The collection focuses its first enabled item whenever it has none (on mount and after the input changes). */
+  readonly focusFirst: boolean;
   /** The collection reports the id of its focused item (null for none) for the input's `aria-activedescendant`. */
   readonly setActiveId: (id: string | null) => void;
 }
@@ -32,12 +34,14 @@ export function virtualItemId(idPrefix: string, key: Key): string {
 export function createVirtualFocus(
   idPrefix: string,
   setActiveId: (id: string | null) => void = () => undefined,
+  focusFirst = false,
 ): VirtualFocus {
   return {
     idPrefix,
     keys: { current: null },
     clear: { current: null },
     press: { current: null },
+    focusFirst,
     setActiveId,
   };
 }

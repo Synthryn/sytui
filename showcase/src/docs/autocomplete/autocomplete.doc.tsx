@@ -94,6 +94,13 @@ const doc: ComponentDoc = {
       description:
         "Decides which items match the input; null shows every item (the collection filters itself, or loads asynchronously).",
     },
+    {
+      name: "autoFocusFirst",
+      type: "boolean",
+      default: "false",
+      description:
+        "Focuses the first enabled item on mount and after each change of the input, so Enter runs it; by default no item is focused until an arrow key.",
+    },
   ],
   renderProps: [],
   dataAttributes: [],

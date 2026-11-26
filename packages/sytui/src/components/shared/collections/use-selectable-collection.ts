@@ -280,6 +280,11 @@ export function useSelectableCollection(
     virtual.setActiveId(activeId);
     return () => virtual.setActiveId(null);
   }, [virtual, activeId]);
+  // A collection that opens on its first item: refocus it whenever the input's changes dropped the focus.
+  const firstKey = virtual?.focusFirst === true ? (delegate.getFirstKey?.() ?? null) : null;
+  useLayoutEffect(() => {
+    if (focusedKey === null && firstKey !== null) manager.setFocusedKey(firstKey);
+  }, [focusedKey, firstKey, manager]);
   // The input holds focus for as long as the collection shows its focused item.
   const setFocused = useEvent((): void => manager.setFocused(true));
   useEffect(() => {

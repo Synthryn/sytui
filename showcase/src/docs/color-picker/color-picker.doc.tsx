@@ -16,7 +16,7 @@ const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
     <div className="flex flex-col gap-[16px] w-full">
       <span>Accent colour</span>
-      <ColorSwatch />
+      <ColorSwatch className="w-[32px] h-[32px] rounded-md" />
       <ColorSlider channel="hue">
         <SliderTrack>
           <ColorThumb />
@@ -103,7 +103,7 @@ const doc: ComponentDoc = {
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
     <div className="flex flex-col gap-[16px] w-full">
       <span>Accent colour</span>
-      <ColorSwatch />
+      <ColorSwatch className="w-[32px] h-[32px] rounded-md" />
       <ColorSlider channel="hue">
         <SliderTrack>
           <ColorThumb />

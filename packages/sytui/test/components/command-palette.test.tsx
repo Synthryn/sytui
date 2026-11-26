@@ -46,6 +46,10 @@ function palette(
   });
 }
 
+/** The palette's input when it names `option` in aria-activedescendant, else null. */
+const highlighted = (view: Mounted, option: string) =>
+  view.queryByRole("textbox", { name: "Command palette", activeDescendant: option });
+
 const options = (view: Mounted): string[] => names(view, "option");
 
 /** A lone Escape byte is held back by the key parser until nothing follows it. */
@@ -155,22 +159,51 @@ describe("CommandPalette", () => {
     expect(view.frame()).toContain("No matching commands");
   });
 
-  it("moves through the results with the arrows and runs the focused one with Enter", async () => {
+  it("highlights the first enabled result on open, so Enter runs it", async () => {
+    const ran: Ran = [];
+    const view = await mount(palette({}, ran), SIZE);
+    expect(highlighted(view, "New session")).not.toBeNull();
+    await view.user.keyboard("{Enter}");
+    expect(ran).toEqual([["new", "commands"]]);
+  });
+
+  it("skips a disabled first result when choosing the default", async () => {
+    const view = await mount(
+      palette({
+        sources: [
+          {
+            id: "x",
+            items: [
+              { id: "off", label: "Off", isDisabled: true },
+              { id: "on", label: "On" },
+            ],
+          },
+        ],
+      }),
+      SIZE,
+    );
+    expect(highlighted(view, "On")).not.toBeNull();
+  });
+
+  it("moves the highlight from the first result with the arrows and runs it with Enter", async () => {
     const ran: Ran = [];
     const opened: boolean[] = [];
     const view = await mount(palette({}, ran, opened), SIZE);
     await view.user.keyboard("{ArrowDown}");
-    await view.user.keyboard("{ArrowDown}");
+    expect(highlighted(view, "Switch model")).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(ran).toEqual([["model", "commands"]]);
     expect(opened).toEqual([false]);
     expect(view.frame()).not.toContain("Type a command");
   });
 
-  it("runs the best match on Enter when no result is focused", async () => {
+  it("highlights the first result again after each change of the query", async () => {
     const ran: Ran = [];
     const view = await mount(palette({}, ran), SIZE);
+    await view.user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(highlighted(view, "Open settings")).not.toBeNull();
     await view.user.type("parser");
+    expect(highlighted(view, "New parser session")).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(ran).toEqual([["s1", "sessions"]]);
   });
