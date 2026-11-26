@@ -71,6 +71,34 @@ describe("Markdown", () => {
     expect(positions).toEqual(positions.toSorted((a, b) => a - b));
   });
 
+  it("draws task items as boxes, never as bracket text", async () => {
+    const view = await mount(
+      h(Markdown, { source: "- [x] parse in Rust\n- [ ] ship the docs" }),
+      SIZE,
+    );
+    const frame = view.frame();
+    expect(frame).not.toContain("[x]");
+    expect(frame).not.toContain("[ ]");
+    expect(frame).toContain("parse in Rust");
+    const checked = view.cell("\u2713");
+    const [, unchecked] = view.frame().split("\n");
+    expect(unchecked).toContain("ship the docs");
+    // The checked box is filled with the primary colour, the open one with the border colour.
+    expect(checked.background).not.toEqual(view.cellAt(1, 1).background);
+  });
+
+  it("draws a fenced block as a code card with its digits intact and a copy button", async () => {
+    const view = await mount(
+      h(Markdown, { source: "```ts\nconst answer: number = 42;\n```" }),
+      SIZE,
+    );
+    const frame = view.frame();
+    expect(frame).toContain("const answer: number = 42;");
+    expect(frame).toContain("Copy");
+    expect(view.cell("42").foreground).not.toEqual(view.cell("const").foreground);
+    expect(view.getByRole("button", { name: "Copy" }).row).not.toBeNull();
+  });
+
   it("gives the accessibility tree the roles of the document", async () => {
     const view = await mount(h(Markdown, { source: ANSWER }), SIZE);
     const roles = view.accessibility().nodes.map((node) => node.role);

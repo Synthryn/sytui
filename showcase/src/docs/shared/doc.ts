@@ -30,6 +30,8 @@ export interface ComponentDoc {
   group: ComponentGroup;
   /** At most two sentences, plain text. */
   description: string;
+  /** Where the examples sit in their card: `center` (default) at their own width, `fill` across the card (block-level components such as a diff or a document). */
+  stage?: "center" | "fill";
   /** Live and self-contained: no showcase imports; renders at 40, 80 and 150 columns. */
   Demo: () => ReactElement;
   /**

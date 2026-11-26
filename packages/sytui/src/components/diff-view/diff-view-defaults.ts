@@ -27,6 +27,8 @@ export interface DiffViewClasses {
   readonly markerRemoved: string;
   /** The code of one line. */
   readonly code: string;
+  /** Added to every token run: code stays in the monospace face wherever `tokens` are replaced. */
+  readonly token: string;
   /** The button standing for a folded run of unchanged lines. */
   readonly collapsed: string;
   /** The note under a capped view that says how many rows are hidden. */
@@ -63,19 +65,20 @@ export interface DiffViewDefaults {
 }
 
 export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
-  root: "flex flex-col bg-card px-1",
+  root: "flex flex-col w-full min-w-0 bg-card rounded-lg px-2 py-1",
   file: "text-foreground font-bold",
-  hunk: "text-primary",
+  hunk: "text-muted-foreground",
   line: "flex flex-row",
   side: "flex flex-row flex-1 min-w-0",
-  lineAdded: "bg-ring/20",
-  lineRemoved: "bg-destructive/20",
+  lineAdded: "bg-success/15",
+  lineRemoved: "bg-destructive/15",
   sideEmpty: "bg-muted",
   gutter: "text-muted-foreground text-right",
   marker: "text-muted-foreground",
-  markerAdded: "text-ring font-bold",
+  markerAdded: "text-success font-bold",
   markerRemoved: "text-destructive font-bold",
-  code: "font-mono flex-1 flex flex-row flex-nowrap overflow-hidden",
+  code: "flex-1 flex flex-row flex-nowrap overflow-hidden",
+  token: "font-mono",
   collapsed:
     "text-muted-foreground italic data-[focus-visible]:bg-secondary data-[hovered]:bg-muted",
   more: "text-muted-foreground italic",

@@ -126,19 +126,19 @@ and highlights only the lines in it; `maxRows` caps the rows drawn without one.
 
 ## Customization map
 
-| Choice                       | Where                                                             |
-| ---------------------------- | ----------------------------------------------------------------- |
-| Element classes              | `classes`, default `MARKDOWN_CLASSES`                             |
-| Bullets, task boxes, suffix  | `markers`, default `MARKDOWN_DEFAULTS.markers`                    |
-| Copy mode, key, focus        | `copyAs`, `copyKey`, `copyable`                                   |
-| Streaming                    | `streaming`                                                       |
-| Image and alert text         | `imageLabel`, `alertTitle`                                        |
-| Code block options per fence | `codeBlock`                                                       |
-| Token classes                | `CodeBlock` `classes.tokens`, default `CODE_BLOCK_CLASSES.tokens` |
-| Gutter, wrap, language label | `lineNumbers`, `wrap`, `showLanguage`                             |
-| Line cap, parse budget       | `maxLines`, `parseBudget`                                         |
-| Defaults for every document  | `MarkdownContext`, `CodeBlockContext`                             |
-| Diff classes and defaults    | `DiffView` `classes`, `DIFF_VIEW_CLASSES`, `DIFF_VIEW_DEFAULTS`   |
-| Diff layout and folding      | `mode`, `splitMinWidth`, `context`, `lineNumbers`, `fileHeaders`  |
-| Diff window                  | `range`, `maxRows`, `parseBudget`                                 |
-| Defaults for every diff      | `DiffViewContext`                                                 |
+| Choice                       | Where                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Element classes              | `classes`, default `MARKDOWN_CLASSES`                                                 |
+| Bullets, task boxes, suffix  | `markers` (`taskBox` draws read-only checkboxes), default `MARKDOWN_DEFAULTS.markers` |
+| Copy mode, key, focus        | `copyAs`, `copyKey`, `copyable`                                                       |
+| Streaming                    | `streaming`                                                                           |
+| Image and alert text         | `imageLabel`, `alertTitle`                                                            |
+| Code block options per fence | `codeBlock`                                                                           |
+| Token classes                | `CodeBlock` `classes.tokens`, default `CODE_BLOCK_CLASSES.tokens`                     |
+| Gutter, wrap, header         | `lineNumbers`, `wrap`, `showLanguage`, `copyButton` (Markdown fences turn both on)    |
+| Line cap, parse budget       | `maxLines`, `parseBudget`                                                             |
+| Defaults for every document  | `MarkdownContext`, `CodeBlockContext`                                                 |
+| Diff classes and defaults    | `DiffView` `classes`, `DIFF_VIEW_CLASSES`, `DIFF_VIEW_DEFAULTS`                       |
+| Diff layout and folding      | `mode`, `splitMinWidth`, `context`, `lineNumbers`, `fileHeaders`                      |
+| Diff window                  | `range`, `maxRows`, `parseBudget`                                                     |
+| Defaults for every diff      | `DiffViewContext`                                                                     |

@@ -34,6 +34,7 @@ const doc: ComponentDoc = {
   name: "DiffView",
   slug: "diff-view",
   group: "Typography",
+  stage: "fill",
   description:
     "A unified diff, or the diff of two texts computed by the native engine, drawn unified or side by side with line numbers, syntax highlighting and long unchanged runs folded. A copy holds the code without gutters or markers.",
   Demo,
@@ -143,7 +144,7 @@ const doc: ComponentDoc = {
       type: "Partial<DiffViewClasses>",
       default: "DIFF_VIEW_CLASSES",
       description:
-        "Replaces the classes of root, file, hunk, line, side, lineAdded, lineRemoved, sideEmpty, gutter, marker, markerAdded, markerRemoved, code, collapsed, more and empty, and, under tokens, the class of each highlight class.",
+        "Replaces the classes of root, file, hunk, line, side, lineAdded, lineRemoved, sideEmpty, gutter, marker, markerAdded, markerRemoved, code, token, collapsed, more and empty, and, under tokens, the class of each highlight class.",
     },
     {
       name: "collapsedLabel",

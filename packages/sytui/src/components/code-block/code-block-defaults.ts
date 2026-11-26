@@ -4,8 +4,12 @@ import type { HighlightClass } from "../../jsx/index.ts";
 export interface CodeBlockClasses {
   /** The block: a column of an optional label and the lines. */
   readonly root: string;
-  /** The language label above the lines (when `showLanguage` is set). */
+  /** The row above the lines holding the language label and the copy button. */
+  readonly header: string;
+  /** The language label in the header (when `showLanguage` is set). */
   readonly label: string;
+  /** The copy button in the header (when `copyButton` is set). */
+  readonly copyButton: string;
   /** One line: gutter and code side by side. */
   readonly line: string;
   /** A line named in `highlightLines`, added to `line`. */
@@ -14,6 +18,8 @@ export interface CodeBlockClasses {
   readonly gutter: string;
   /** The code of one line. */
   readonly code: string;
+  /** Added to every token run: code stays in the monospace face wherever `tokens` are replaced. */
+  readonly token: string;
   /** Added to `code` when `wrap` is off: the line is clipped, not folded. */
   readonly codeClipped: string;
   /** Added to `code` when `wrap` is on: the runs of a line flow onto further rows, breaking between runs. */
@@ -32,6 +38,12 @@ export interface CodeBlockDefaults {
   readonly wrap: boolean;
   /** Draw the language name above the lines. */
   readonly showLanguage: boolean;
+  /** Draw a button above the lines that copies the whole code. */
+  readonly copyButton: boolean;
+  /** The label of the copy button; `copied` is true for a moment after a copy. */
+  readonly copyLabel: (copied: boolean) => string;
+  /** How long the copy button reads as copied, in milliseconds. */
+  readonly copiedForMs: number;
   /** The number of the first line in the gutter. */
   readonly firstLineNumber: number;
   /** Most lines drawn when no `range` is given; the rest are summarized by `moreLabel`. */
@@ -68,12 +80,15 @@ const TOKEN_CLASSES: Readonly<Record<HighlightClass, string>> = Object.freeze({
 });
 
 export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
-  root: "flex flex-col bg-card px-1",
-  label: "text-muted-foreground",
+  root: "flex flex-col bg-card rounded-lg px-2 py-1",
+  header: "flex flex-row items-center gap-2",
+  label: "flex-1 min-w-0 text-muted-foreground",
+  copyButton: "",
   line: "flex flex-row",
   lineHighlighted: "bg-accent",
   gutter: "text-muted-foreground text-right",
-  code: "font-mono flex-1 flex flex-row",
+  code: "flex-1 flex flex-row",
+  token: "font-mono",
   codeClipped: "flex-nowrap overflow-hidden",
   codeWrapped: "flex-wrap",
   more: "text-muted-foreground italic",
@@ -84,6 +99,9 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   lineNumbers: false,
   wrap: false,
   showLanguage: false,
+  copyButton: false,
+  copyLabel: (copied: boolean) => (copied ? "Copied" : "Copy"),
+  copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,
   parseBudget: 1000,

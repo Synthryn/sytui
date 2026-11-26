@@ -61,6 +61,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#4338ca",
       "--color-destructive": "#b91c1c",
       "--color-destructive-foreground": "#ffffff",
+      "--color-success": "#166534",
     },
   },
   nord: {
@@ -82,6 +83,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#88c0d0",
       "--color-destructive": "#ff9aa3",
       "--color-destructive-foreground": "#2e3440",
+      "--color-success": "#a3be8c",
     },
   },
   dracula: {
@@ -103,6 +105,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#8be9fd",
       "--color-destructive": "#ff7b7b",
       "--color-destructive-foreground": "#21222c",
+      "--color-success": "#50fa7b",
     },
   },
   gruvbox: {
@@ -124,6 +127,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#fabd2f",
       "--color-destructive": "#fb6a55",
       "--color-destructive-foreground": "#1d2021",
+      "--color-success": "#b8bb26",
     },
   },
   "solarized-light": {
@@ -145,6 +149,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#1f6aa5",
       "--color-destructive": "#b3261e",
       "--color-destructive-foreground": "#fdf6e3",
+      "--color-success": "#4d6100",
     },
   },
   "high-contrast": {
@@ -166,6 +171,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-ring": "#ffff00",
       "--color-destructive": "#ff7b7b",
       "--color-destructive-foreground": "#000000",
+      "--color-success": "#00ff66",
     },
   },
 };

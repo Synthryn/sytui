@@ -164,11 +164,26 @@ describe("Markdown element structure", () => {
     expect(elementsOf(ordered).map((li) => textOf(elementsOf(li)[0]))).toEqual(["3.", "4."]);
   });
 
-  it("marks task items with their box and records the state", () => {
+  it("draws task items as read-only checkbox boxes and records the state", () => {
     const [list] = build("- [x] done\n- [ ] todo");
     const items = elementsOf(list);
     expect(items.map((li) => propsOf(li)["data-task"])).toEqual(["checked", "unchecked"]);
-    expect(items.map((li) => textOf(elementsOf(li)[0]))).toEqual(["[x]", "[ ]"]);
+    const boxes = items.map((li) => elementsOf(elementsOf(li)[0])[0]);
+    expect(boxes.map(textOf)).toEqual(["\u2713", " "]);
+    const [on, off] = boxes.map((box) => String(propsOf(box).className));
+    expect(on).toContain("bg-primary");
+    expect(off).not.toContain("bg-primary");
+    expect(items.map((li) => propsOf(elementsOf(li)[0])["data-markdown"])).toEqual([
+      "itemMarker",
+      "itemMarker",
+    ]);
+  });
+
+  it("draws the task markers as text when taskBox is off", () => {
+    const [list] = build("- [x] done\n- [ ] todo", {
+      markers: { ...MARKDOWN_DEFAULTS.markers, taskBox: false },
+    });
+    expect(elementsOf(list).map((li) => textOf(elementsOf(li)[0]))).toEqual(["[x]", "[ ]"]);
   });
 
   it("draws a table with a header row and per-column alignment classes", () => {
@@ -237,6 +252,7 @@ describe("Markdown customization", () => {
 
   it("takes the bullets, ordered suffix and task boxes from the markers", () => {
     const markers = {
+      taskBox: false,
       bullets: ["*"],
       orderedSuffix: ")",
       taskChecked: "(x)",

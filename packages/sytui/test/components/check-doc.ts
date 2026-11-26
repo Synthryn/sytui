@@ -140,7 +140,8 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   await view.user.pointer({ target, action: "up" });
   for (const name of emitted()) into.add(name);
   const button = soleButton(view);
-  if (button === null) return;
+  // A button below the rows the check mounts at has no cell to press.
+  if (button === null || button.column === null || button.row === null) return;
   await view.user.press(button);
   for (const name of emitted()) into.add(name);
 }

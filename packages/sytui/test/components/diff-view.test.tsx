@@ -1,6 +1,6 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { DiffView } from "../../src/components/diff-view/index.ts";
+import { DiffView, DIFF_VIEW_CLASSES } from "../../src/components/diff-view/index.ts";
 import { TextSelectionController } from "../../src/controllers/index.ts";
 import { createHostedApp } from "../../src/react-app.ts";
 import doc from "../../../../showcase/src/docs/diff-view/diff-view.doc.tsx";
@@ -22,10 +22,12 @@ const PATCH = [
   "",
 ].join("\n");
 
+/** The rows of the frame without the block's one row of vertical padding. */
 const rows = (view: { frame: () => string }): string[] =>
   view
     .frame()
     .split("\n")
+    .slice(1)
     .map((row) => row.trimEnd());
 
 /** `count` lines `line 1` .. `line count`, with line `changed` replaced when given. */
@@ -75,6 +77,36 @@ describe("DiffView", () => {
     expect(added.background).not.toEqual(context.background);
     expect(removed.background).not.toEqual(context.background);
     expect(added.background).not.toEqual(removed.background);
+  });
+
+  it("colours added lines with the success token and removed lines with destructive", async () => {
+    const view = await mount(
+      h("div", { className: "flex flex-col" }, [
+        h(DiffView, { key: "diff", patch: PATCH }),
+        h("span", { key: "ok", className: "text-success" }, "SUCCESS"),
+        h("span", { key: "bad", className: "text-destructive" }, "DANGER"),
+      ]),
+      SIZE,
+    );
+    expect(view.cell("+ const b").foreground).toEqual(view.cell("SUCCESS").foreground);
+    expect(view.cell("- const b").foreground).toEqual(view.cell("DANGER").foreground);
+    expect(view.cell("+ const b").foreground).not.toEqual(view.cell("- const b").foreground);
+  });
+
+  it("puts the token class on every run, so code stays monospace under any token table", async () => {
+    expect(DIFF_VIEW_CLASSES.token).toContain("font-mono");
+    const view = await mount(h(DiffView, { patch: PATCH, classes: { token: "italic" } }), SIZE);
+    expect(["const a", "b", "3"].map((label) => view.cell(label).italic)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("fills the width it is given", async () => {
+    const view = await mount(h(DiffView, { patch: PATCH }), { ...SIZE, columns: 50 });
+    const last = view.cellAt(1, 49);
+    expect(last.background).toEqual(view.cellAt(1, 1).background);
   });
 
   it("highlights the code with the engine's token classes", async () => {

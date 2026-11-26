@@ -20,6 +20,7 @@ const doc: ComponentDoc = {
   name: "CodeBlock",
   slug: "code-block",
   group: "Typography",
+  stage: "fill",
   description:
     "Source code with syntax highlighting done by the native engine for about fifty languages. Token classes map to Tailwind classes through one overridable table, and a copy holds the code without the line-number gutter.",
   Demo,
@@ -70,6 +71,23 @@ const doc: ComponentDoc = {
       description: "Draws the grammar's name above the lines.",
     },
     {
+      name: "copyButton",
+      type: "boolean",
+      default: "false",
+      description:
+        "Draws a Copy button in the header row that writes the whole code, without the gutter, to the clipboard and reads Copied for two seconds.",
+    },
+    {
+      name: "copyLabel",
+      type: "(copied: boolean) => string",
+      description: "The label of the copy button; put an icon in it here.",
+    },
+    {
+      name: "onCopy",
+      type: "(text: string) => void",
+      description: "Called with the text the copy button wrote.",
+    },
+    {
       name: "firstLineNumber",
       type: "number",
       default: "1",
@@ -94,7 +112,7 @@ const doc: ComponentDoc = {
       type: "Partial<CodeBlockClasses>",
       default: "CODE_BLOCK_CLASSES",
       description:
-        "Replaces the classes of root, label, line, lineHighlighted, gutter, code, codeClipped, codeWrapped and more, and, under tokens, the class of each highlight class.",
+        "Replaces the classes of root, header, label, copyButton, line, lineHighlighted, gutter, code, token, codeClipped, codeWrapped and more, and, under tokens, the class of each highlight class.",
     },
     {
       name: "moreLabel",

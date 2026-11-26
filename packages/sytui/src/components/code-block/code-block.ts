@@ -1,5 +1,6 @@
-import { createElement, useEffect, useReducer, type ReactElement, type Ref } from "react";
-import { useRenderContext, type DirectHandle } from "../../react/index.ts";
+import { createElement, useEffect, useReducer, useState, type ReactElement, type Ref } from "react";
+import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
+import { Button } from "../button/index.ts";
 import { startTimer } from "../../runtime/timers.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
@@ -42,6 +43,12 @@ export interface CodeBlockProps {
   range?: CodeBlockRange;
   /** Draw the language name above the lines. Default `CODE_BLOCK_DEFAULTS.showLanguage`. */
   showLanguage?: boolean;
+  /** Draw a copy button above the lines that writes the whole code to the clipboard. Default `CODE_BLOCK_DEFAULTS.copyButton`. */
+  copyButton?: boolean;
+  /** The label of the copy button. Default `CODE_BLOCK_DEFAULTS.copyLabel`. */
+  copyLabel?: CodeBlockDefaults["copyLabel"];
+  /** Called with the text the copy button wrote to the clipboard. */
+  onCopy?: (text: string) => void;
   /** The gutter number of the code's first line. Default `CODE_BLOCK_DEFAULTS.firstLineNumber`. */
   firstLineNumber?: number;
   /** Most lines drawn when there is no `range`. Default `CODE_BLOCK_DEFAULTS.maxLines`. */
@@ -98,7 +105,7 @@ function codeLine(
         "span",
         {
           key: index,
-          className: classes.tokens[token.class],
+          className: `${classes.token} ${classes.tokens[token.class]}`,
           selectable: true,
           "data-token": token.class,
         },
@@ -119,12 +126,16 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
   const [, again] = useReducer((tick: number) => tick + 1, 0);
+  const clipboard = useOptionalClipboard();
+  const [copied, setCopied] = useState(false);
   const {
     code,
     language = "",
     lineNumbers = CODE_BLOCK_DEFAULTS.lineNumbers,
     wrap = CODE_BLOCK_DEFAULTS.wrap,
     showLanguage = CODE_BLOCK_DEFAULTS.showLanguage,
+    copyButton = CODE_BLOCK_DEFAULTS.copyButton,
+    copyLabel = CODE_BLOCK_DEFAULTS.copyLabel,
     firstLineNumber = CODE_BLOCK_DEFAULTS.firstLineNumber,
     maxLines = CODE_BLOCK_DEFAULTS.maxLines,
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
@@ -147,6 +158,18 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     const timer = startTimer(again, 0);
     return () => timer.cancel();
   }, [result]);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = startTimer(() => setCopied(false), CODE_BLOCK_DEFAULTS.copiedForMs);
+    return () => timer.cancel();
+  }, [copied]);
+  const copy = (): void => {
+    if (clipboard === undefined) return;
+    void clipboard.write(code);
+    setCopied(true);
+    merged.onCopy?.(code);
+  };
+  const named = showLanguage && result.language !== "";
   const isMarked = marked(merged.highlightLines);
   const lastNumber = firstLineNumber + first + result.lines.length - 1;
   const width = String(Math.max(lastNumber, 1)).length;
@@ -185,8 +208,29 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       className: rootClass,
       "data-code-block": result.language === "" ? "plain" : result.language,
     },
-    showLanguage && result.language !== ""
-      ? createElement("span", { key: "label", className: classes.label }, result.language)
+    named || copyButton
+      ? createElement(
+          "div",
+          { key: "header", className: classes.header },
+          createElement(
+            "span",
+            { key: "label", className: classes.label },
+            named ? result.language : "",
+          ),
+          copyButton
+            ? createElement(
+                Button,
+                {
+                  key: "copy",
+                  size: "sm",
+                  variant: "secondary",
+                  className: classes.copyButton,
+                  onPress: copy,
+                },
+                copyLabel(copied),
+              )
+            : null,
+        )
       : null,
     ...lines,
     hidden > 0

@@ -39,6 +39,8 @@ const TEXT_ON: readonly (readonly [TokenName, TokenName])[] = [
   ["--color-destructive", "--color-card"],
   ["--color-destructive", "--color-background"],
   ["--color-ring", "--color-card"],
+  ["--color-success", "--color-card"],
+  ["--color-success", "--color-background"],
 ];
 
 describe("themes", () => {

@@ -45,6 +45,7 @@ const doc: ComponentDoc = {
   name: "Markdown",
   slug: "markdown",
   group: "Typography",
+  stage: "fill",
   description:
     "CommonMark and GFM drawn as SyTUI elements, parsed by the native engine. Every element's classes come from one overridable class map, and a streaming source parses only its trailing open block.",
   Demo,
@@ -120,7 +121,7 @@ const doc: ComponentDoc = {
       type: "Partial<MarkdownMarkers>",
       default: "MARKDOWN_DEFAULTS.markers",
       description:
-        "The bullets by nesting depth, the suffix after an ordered number and the task boxes.",
+        "The bullets by nesting depth, the suffix after an ordered number, whether a task item draws a read-only checkbox (taskBox) and the text markers used when it does not.",
     },
     {
       name: "imageLabel",
@@ -136,7 +137,8 @@ const doc: ComponentDoc = {
       name: "codeBlock",
       type: "Partial<CodeBlockProps>",
       default: "{}",
-      description: "Props for every fenced code block: lineNumbers, wrap, classes and the rest.",
+      description:
+        "Props for every fenced code block: lineNumbers, wrap, classes and the rest. Fences show their language and a Copy button unless showLanguage or copyButton is turned off.",
     },
     { name: "className", type: "string", description: "Added to the root's classes." },
     { name: "id", type: "string", description: "Element id." },

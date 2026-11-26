@@ -47,7 +47,7 @@ function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): 
         "span",
         {
           key: index,
-          className: classes.tokens[token.class],
+          className: `${classes.token} ${classes.tokens[token.class]}`,
           selectable: true,
           "data-token": token.class,
         },

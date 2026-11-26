@@ -1,6 +1,7 @@
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from "react";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
+import { checkboxMark } from "../shared/selection-marks.ts";
 import { isSafeHyperlinkUri } from "../../core/link-policy.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
@@ -184,6 +185,26 @@ function tableElement(
   );
 }
 
+const taskBox = (item: MarkdownNode, markers: MarkdownMarkers): boolean =>
+  markers.taskBox && item.info !== "";
+
+/** What stands before an item in the drawing: a read-only checkbox for a task, else its marker text. */
+function drawnMarker(
+  parent: MarkdownNode,
+  item: MarkdownNode,
+  index: number,
+  depth: number,
+  markers: MarkdownMarkers,
+): ReactNode {
+  if (taskBox(item, markers)) {
+    return checkboxMark(
+      { isSelected: item.info === "checked", isDisabled: false, isInvalid: false },
+      false,
+    );
+  }
+  return marker(parent, item, index, depth, markers);
+}
+
 function marker(
   parent: MarkdownNode,
   item: MarkdownNode,
@@ -214,9 +235,9 @@ function listElement(
         ...(item.info === "" ? {} : { "data-task": item.info }),
       },
       createElement(
-        "span",
+        taskBox(item, options.markers) ? "div" : "span",
         { key: "marker", className: classes.itemMarker, "data-markdown": "itemMarker" },
-        marker(node, item, index, depth, options.markers),
+        drawnMarker(node, item, index, depth, options.markers),
       ),
       createElement(
         "div",

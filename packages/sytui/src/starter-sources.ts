@@ -22,7 +22,8 @@ export const STARTER_THEME = componentThemeCss({
   "--color-border": "#4b5b75",
   "--color-ring": "#56d6c9",
   "--color-destructive": "#ff6b7a",
-}) + "\n@theme {\n  --color-success: #57d88a;\n}";
+  "--color-success": "#57d88a",
+});
 
 export const OVERVIEW_TAB_ID = "overview" as const;
 export const ACTIVITY_TAB_ID = "activity" as const;

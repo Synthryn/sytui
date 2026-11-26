@@ -363,8 +363,8 @@ output cannot blend with the terminal's own background.
 
 The component tokens are `background`, `foreground`, `primary`,
 `primary-foreground`, `muted`, `muted-foreground`, `accent`,
-`accent-foreground`, `border`, `ring`, `destructive` and
-`destructive-foreground`. `accent` tints a selected row so its text and
+`accent-foreground`, `border`, `ring`, `destructive`,
+`destructive-foreground` and `success` (added lines, positive marks). `accent` tints a selected row so its text and
 checkbox stay readable. Every token has a dark default without any setup; your
 own `@theme` comes after the defaults and wins. `componentThemeCss` returns an
 `@theme` block with a dark default for each; pass it, extended with your own

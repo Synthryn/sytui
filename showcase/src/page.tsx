@@ -226,12 +226,14 @@ function CodeBlock({
   );
 }
 
-/** Centres an example in its card; the example is at least 40 columns wide when the page has room. */
-function Stage({ children }: { children: ReactNode }): ReactElement {
+/** Centres an example in its card (or, with `fill`, spans the card); a centred example is at least 40 columns wide when the page has room. */
+function Stage({ children, fill }: { children: ReactNode; fill: boolean }): ReactElement {
   const roomy = useContext(WidthContext) >= 52;
   return (
     <div className="flex flex-col items-center py-1">
-      <div className={`flex flex-col max-w-full ${roomy ? "min-w-[40ch]" : "w-full"}`}>
+      <div
+        className={`flex flex-col max-w-full ${fill ? "w-full" : roomy ? "min-w-[40ch]" : "w-full"}`}
+      >
         {children}
       </div>
     </div>
@@ -243,17 +245,19 @@ function Example({
   source,
   title,
   label = title === undefined ? "Example" : `${title} example`,
+  fill = false,
   clipboard,
 }: {
   Demo: () => ReactElement;
   source: string | undefined;
   title?: string;
   label?: string;
+  fill?: boolean;
   clipboard?: Clipboard;
 }): ReactElement {
   return (
     <div className={FRAME} aria-label={label} {...ROLE.region}>
-      <Stage>
+      <Stage fill={fill}>
         <Demo />
       </Stage>
       {source === undefined ? null : (
@@ -296,6 +300,7 @@ function Variants({
             source={source}
             title={title}
             label={`${doc.name} ${title} example`}
+            fill={doc.stage === "fill"}
             {...(clipboard ? { clipboard } : {})}
           />
         </Section>
@@ -530,6 +535,7 @@ function Part({ doc, clipboard }: { doc: ComponentDoc; clipboard?: Clipboard }):
         Demo={doc.Demo}
         source={doc.source}
         label={`${doc.name} example`}
+        fill={doc.stage === "fill"}
         {...(clipboard ? { clipboard } : {})}
       />
       <Variants doc={doc} nested {...(clipboard ? { clipboard } : {})} />
@@ -573,6 +579,7 @@ export function DocPage({
           key={doc.slug}
           Demo={doc.Demo}
           source={doc.source}
+          fill={doc.stage === "fill"}
           {...(clipboard ? { clipboard } : {})}
         />
         {parts.length === 0 ? null : (

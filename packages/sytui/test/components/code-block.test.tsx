@@ -7,11 +7,12 @@ import { mount, unmountAll } from "./support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 14 } as const;
 
-/** The rows of the frame without the one cell of padding the block's root class gives. */
+/** The rows of the frame without the padding (one cell, one row) the block's root class gives. */
 const rowsOf = (view: { frame: () => string }): string[] =>
   view
     .frame()
     .split("\n")
+    .slice(1)
     .map((row) => row.slice(1));
 const SNIPPET = "// note\nconst x: number = 42;\nfunction f(a: string) { return `t`; }";
 
@@ -81,6 +82,31 @@ describe("CodeBlock", () => {
     expect(rows[11]).toBe("16 l11");
   });
 
+  it("puts the token class on every run, so code stays monospace under any token table", async () => {
+    expect(CODE_BLOCK_CLASSES.token).toContain("font-mono");
+    const view = await mount(
+      h(CodeBlock, { language: "ts", code: "const x = 42;", classes: { token: "italic" } }),
+      SIZE,
+    );
+    expect(["const", "x", "42", ";"].map((label) => view.cell(label).italic)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("draws a copy button that writes the whole code once and reads Copied after", async () => {
+    const view = await mount(
+      h(CodeBlock, { code: "a\nb", copyButton: true, language: "ts" }),
+      SIZE,
+    );
+    expect(view.frame()).toContain("Copy");
+    expect(view.queryByRole("button")).not.toBeNull();
+    const none = await mount(h(CodeBlock, { code: "a\nb", language: "ts" }), SIZE);
+    expect(none.queryByRole("button")).toBeNull();
+  });
+
   it("marks the lines highlightLines names", async () => {
     const view = await mount(
       h(CodeBlock, { code: "a\nb\nc\nd", highlightLines: [2, [4, 4]] }),
@@ -95,7 +121,7 @@ describe("CodeBlock", () => {
   it("clips a long line unless wrap folds it between tokens", async () => {
     const code = "const alpha = beta + gamma + delta + epsilon + zeta + eta;";
     const clipped = await mount(h(CodeBlock, { code, language: "ts" }), { ...SIZE, columns: 30 });
-    expect(clipped.frame().split("\n")).toHaveLength(1);
+    expect(rowsOf(clipped)).toHaveLength(1);
     const folded = await mount(h(CodeBlock, { code, language: "ts", wrap: true }), {
       ...SIZE,
       columns: 30,

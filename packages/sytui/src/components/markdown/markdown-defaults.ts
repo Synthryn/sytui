@@ -58,6 +58,9 @@ export interface MarkdownMarkers {
   readonly bullets: readonly string[];
   /** Text after an ordered item's number. */
   readonly orderedSuffix: string;
+  /** Draw a task item's box as a read-only checkbox; off draws `taskChecked` and `taskUnchecked`. */
+  readonly taskBox: boolean;
+  /** The text of a checked task item: its marker without `taskBox`, and what a rendered copy holds. */
   readonly taskChecked: string;
   readonly taskUnchecked: string;
 }
@@ -95,10 +98,10 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   strong: "font-bold",
   emphasis: "italic",
   strikethrough: "line-through text-muted-foreground",
-  inlineCode: "bg-muted text-foreground px-1",
+  inlineCode: "font-mono bg-secondary text-secondary-foreground rounded-md px-1",
   link: "text-ring underline",
   image: "text-muted-foreground italic",
-  blockQuote: "border-l pl-1 text-muted-foreground flex flex-col",
+  blockQuote: "border-l pl-2 text-muted-foreground flex flex-col",
   alertTitle: "font-bold",
   alertNote: "text-ring",
   alertTip: "text-ring",
@@ -114,7 +117,7 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   table: "flex flex-col",
   tableHead: "flex flex-col border-b",
   tableBody: "flex flex-col",
-  tableRow: "flex flex-row gap-2",
+  tableRow: "flex flex-row gap-3",
   tableHeaderCell: "flex-1 font-bold",
   tableCell: "flex-1",
   alignLeft: "justify-start",
@@ -132,10 +135,11 @@ export const MARKDOWN_DEFAULTS: MarkdownDefaults = Object.freeze({
   markers: Object.freeze({
     bullets: Object.freeze(["\u2022", "\u25e6", "\u25aa"]),
     orderedSuffix: ".",
+    taskBox: true,
     taskChecked: "[x]",
     taskUnchecked: "[ ]",
   }),
   imageLabel: (alt: string) => (alt === "" ? "[image]" : `[image: ${alt}]`),
   alertTitle: (kind: string) => `${kind.slice(0, 1).toUpperCase()}${kind.slice(1)}`,
-  codeBlock: Object.freeze({}),
+  codeBlock: Object.freeze({ showLanguage: true, copyButton: true }),
 });
