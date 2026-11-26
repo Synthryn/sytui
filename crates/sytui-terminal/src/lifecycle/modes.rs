@@ -548,6 +548,11 @@ where
                     {
                         continue;
                     }
+                    // The whole no-progress window passed: the cleanup and restoring that
+                    // follow stay short.
+                    if waits {
+                        self.report_output_stalled();
+                    }
                     self.abort_interrupted_output(offset > 0);
                     return Err(SessionError::Io(TerminalIoError::WouldBlock));
                 }
@@ -566,6 +571,9 @@ where
                     && wait_for_write_retry(&mut self.io, retry_deadline)
                 {
                     continue;
+                }
+                if waits {
+                    self.report_output_stalled();
                 }
                 self.abort_interrupted_output(offset > 0);
                 return Err(SessionError::Io(TerminalIoError::WouldBlock));
