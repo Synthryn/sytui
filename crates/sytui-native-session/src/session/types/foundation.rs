@@ -41,9 +41,9 @@ pub struct NativeVectorGraphicsEvidence {
 
 pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
-/// Added to the shutdown bound for the restoration thread: its bounded control write may take
-/// up to 250 ms on a terminal whose reader is slow, and restoration must not be declared
-/// missed before that write has had its whole bound.
+/// Added to the shutdown bound and the no-progress window for the restoration thread: its
+/// control writes may take a while on a terminal whose reader is slow, and restoration must not
+/// be declared missed before they have had their whole bound.
 pub(crate) const RESTORE_WRITE_ALLOWANCE: Duration = Duration::from_millis(500);
 
 #[cfg(test)]

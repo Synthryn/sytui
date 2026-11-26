@@ -1,5 +1,7 @@
 //! Wake handling and worker orchestration for the coordinator.
 
+use std::time::Duration;
+
 #[cfg(feature = "standalone")]
 use super::super::CompletedCommit;
 use super::super::types::{
@@ -257,9 +259,11 @@ impl NativeSession {
         self.worker.stop_and_join()?;
         self.worker.restoration_owner.release_after_worker_quiesced();
         self.worker.request_restoration()?;
-        self.worker
-            .restoration_owner
-            .wait_for_restore(worker_shutdown_timeout() + RESTORE_WRITE_ALLOWANCE)?;
+        self.worker.restoration_owner.wait_for_restore(
+            worker_shutdown_timeout()
+                + RESTORE_WRITE_ALLOWANCE
+                + Duration::from_millis(crate::config::write_retry_deadline_ms()),
+        )?;
 
         let wake_handler = {
             let mut handler_slot = self

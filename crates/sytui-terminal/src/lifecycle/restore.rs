@@ -461,10 +461,28 @@ where
     /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
     /// makes a stalled write fail at once. The flag from [`Self::set_control_cancel`] ends the
     /// wait immediately.
-    /// Releasing and restoring never wait: closing a run must stay bounded when the terminal
-    /// has stopped reading.
+    /// Releasing and restoring wait only after [`Self::set_cleanup_patient`].
     pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
         self.control_retry_deadline_ms = milliseconds;
+    }
+
+    /// Makes release and restore controls wait like setup controls, with the window of
+    /// [`Self::set_control_retry_deadline_ms`] renewed by every drained byte and not cut short by
+    /// the flag from [`Self::set_control_cancel`], so a terminal that is slow but draining is
+    /// always restored. The platform's mode controls get the same window. Set the window first.
+    /// A cleanup control that sees no progress for the whole window, or
+    /// [`Self::report_output_stalled`], returns every later control to the short bound: a run
+    /// whose terminal stopped draining must still end promptly.
+    pub fn set_cleanup_patient(&mut self, patient: bool) {
+        self.cleanup_patient = patient;
+        let window =
+            patient.then(|| std::time::Duration::from_millis(self.control_retry_deadline_ms));
+        self.platform.set_control_write_window(window);
+    }
+
+    /// Records that the terminal stopped draining, so restoring it stays bounded.
+    pub fn report_output_stalled(&mut self) {
+        self.set_cleanup_patient(false);
     }
 
     /// Shares the flag that ends a waiting setup control write; raised on disposal.
@@ -477,7 +495,8 @@ where
     }
 
     fn write_control_for(&mut self, bytes: &[u8], wait: bool) -> Result<(), ControlWriteError> {
-        let wait_ms = if wait { self.control_retry_deadline_ms } else { 0 };
+        let patient = !wait && self.cleanup_patient;
+        let wait_ms = if wait || patient { self.control_retry_deadline_ms } else { 0 };
         let mut offset = 0;
         let mut deadline = retry_deadline(wait_ms);
         while offset < bytes.len() {
@@ -487,12 +506,15 @@ where
                 Err(error) => return Err(ControlWriteError { error, accepted: offset }),
             };
             if written == 0 {
-                // A stalled reader is not a failure: wait for it, bounded by the deadline and
-                // by disposal.
-                if !self.control_cancel.load(std::sync::atomic::Ordering::Acquire)
-                    && wait_for_write_retry(&mut self.io, deadline)
-                {
+                // A stalled reader is not a failure: wait for it, bounded by the deadline and,
+                // unless this is cleanup, by disposal.
+                let cancelled =
+                    !patient && self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
+                if !cancelled && wait_for_write_retry(&mut self.io, deadline) {
                     continue;
+                }
+                if !cancelled && wait_ms > 0 {
+                    self.report_output_stalled();
                 }
                 return Err(ControlWriteError {
                     error: TerminalIoError::WouldBlock,
@@ -511,17 +533,31 @@ where
             offset += written;
             deadline = retry_deadline(wait_ms);
         }
-        self.flush_control(offset, wait_ms)
+        self.flush_control(offset, wait_ms, patient)
     }
 
-    fn flush_control(&mut self, accepted: usize, wait_ms: u64) -> Result<(), ControlWriteError> {
+    fn flush_control(
+        &mut self,
+        accepted: usize,
+        wait_ms: u64,
+        patient: bool,
+    ) -> Result<(), ControlWriteError> {
         let deadline = retry_deadline(wait_ms);
         loop {
+            let cancelled =
+                !patient && self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
             match self.io.flush() {
                 Err(TerminalIoError::WouldBlock)
-                    if !self.control_cancel.load(std::sync::atomic::Ordering::Acquire)
-                        && wait_for_write_retry(&mut self.io, deadline) => {}
-                result => return result.map_err(|error| ControlWriteError { error, accepted }),
+                    if !cancelled && wait_for_write_retry(&mut self.io, deadline) => {}
+                result => {
+                    if !cancelled
+                        && wait_ms > 0
+                        && matches!(result, Err(TerminalIoError::WouldBlock))
+                    {
+                        self.report_output_stalled();
+                    }
+                    return result.map_err(|error| ControlWriteError { error, accepted });
+                }
             }
         }
     }

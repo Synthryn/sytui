@@ -181,6 +181,16 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
             NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),
         };
+        if matches!(
+            result,
+            Err(SessionError::Io(TerminalIoError::WouldBlock) | SessionError::OutputFenced)
+        ) || (result.is_err() && output_fenced)
+        {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => session.report_output_stalled(),
+                NativeTerminalBackend::Injected { session, .. } => session.report_output_stalled(),
+            }
+        }
         let receipt = result.map_err(|error| match error {
             SessionError::OutputFenced => BindingError::output_fenced(
                 "native terminal output is fenced; recovery is required",

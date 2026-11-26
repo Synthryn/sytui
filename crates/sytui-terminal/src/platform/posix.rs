@@ -27,8 +27,9 @@ use crate::{
     TerminalPlatform, TerminalSize,
 };
 
-/// Longest a restore-time mode-control write (alternate screen) may wait for a terminal that has
-/// stopped draining; a stalled run pays it once per control, after its no-progress window.
+/// Longest a mode-control write (alternate screen) waits with no byte accepted when the run has
+/// not been told its terminal is draining slowly; a stalled run pays it once per control, after
+/// its no-progress window. Every accepted byte renews the wait.
 const CONTROL_WRITE_DEADLINE: Duration = Duration::from_millis(250);
 const CONTROL_WRITE_RETRY: Duration = Duration::from_millis(5);
 
@@ -43,6 +44,8 @@ struct PosixState {
     raw_mode: bool,
     alternate_screen: bool,
     closed: bool,
+    /// How long a mode-control write waits with no byte accepted before it fails.
+    control_write_window: Duration,
 }
 
 /// Byte IO backed by the process's POSIX standard streams.
@@ -117,6 +120,7 @@ impl PhysicalTerminal {
             raw_mode: false,
             alternate_screen: false,
             closed: false,
+            control_write_window: CONTROL_WRITE_DEADLINE,
         }));
         let handles = TerminalHandleCount::new(2);
         let io = PhysicalTerminalIo {
@@ -315,6 +319,14 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
+    fn set_control_write_window(&mut self, window: Option<Duration>) {
+        // A poisoned state is restored by no one; there is nothing to configure.
+        if let Ok(mut state) = self.state.lock() {
+            state.control_write_window =
+                window.map_or(CONTROL_WRITE_DEADLINE, |window| window.max(CONTROL_WRITE_DEADLINE));
+        }
+    }
+
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
@@ -325,7 +337,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             return Ok(());
         }
         state.alternate_screen = true;
-        write_control(&mut state.output, b"\x1b[?1049h")?;
+        let window = state.control_write_window;
+        write_control(&mut state.output, b"\x1b[?1049h", window)?;
         Ok(())
     }
 
@@ -335,7 +348,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.alternate_screen {
             return Ok(());
         }
-        write_control(&mut state.output, b"\x1b[?1049l")?;
+        let window = state.control_write_window;
+        write_control(&mut state.output, b"\x1b[?1049l", window)?;
         state.alternate_screen = false;
         Ok(())
     }
@@ -368,28 +382,34 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
 /// Write one control sequence without ever blocking on a stalled terminal.
 ///
 /// The descriptor is made nonblocking for the write and the sequence either
-/// completes within [`CONTROL_WRITE_DEADLINE`] or fails, so restoration can
-/// still reach termios when the terminal stops draining.
+/// completes or fails once `window` passes with no byte accepted, so restoration
+/// can still reach termios when the terminal stops draining.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
+fn write_control(output: &mut Stdout, bytes: &[u8], window: Duration) -> Result<(), PlatformError> {
     let original = fcntl_getfl(&*output).map_err(|_| PlatformError::Failed)?;
     let mut nonblocking = original;
     nonblocking.insert(OFlags::NONBLOCK);
     fcntl_setfl(&*output, nonblocking).map_err(|_| PlatformError::Failed)?;
-    let result = write_all_before(&*output, bytes, Instant::now() + CONTROL_WRITE_DEADLINE);
+    let result = write_all_within(&*output, bytes, window);
     let restored = fcntl_setfl(&*output, original);
     result.and(restored.map_err(|_| PlatformError::Failed))
 }
 
-fn write_all_before(
+/// Write all of `bytes`, failing once `window` passes with no byte accepted; every accepted byte
+/// renews the window, so a terminal that drains slowly is waited for.
+fn write_all_within(
     descriptor: impl AsFd,
     mut bytes: &[u8],
-    deadline: Instant,
+    window: Duration,
 ) -> Result<(), PlatformError> {
+    let mut deadline = Instant::now() + window;
     while !bytes.is_empty() {
         match rustix::io::write(&descriptor, bytes) {
             Ok(0) => return Err(PlatformError::Failed),
-            Ok(written) => bytes = &bytes[written..],
+            Ok(written) => {
+                bytes = &bytes[written..];
+                deadline = Instant::now() + window;
+            }
             Err(Errno::INTR) => {}
             Err(Errno::AGAIN) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
@@ -448,7 +468,8 @@ fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<Terminal
         return;
     };
     let alternate_screen = if state.alternate_screen {
-        if write_control(&mut state.output, b"\x1b[?1049l").is_ok() {
+        let window = state.control_write_window;
+        if write_control(&mut state.output, b"\x1b[?1049l", window).is_ok() {
             state.alternate_screen = false;
             true
         } else {
@@ -502,14 +523,12 @@ mod tests {
     use rustix::io::Errno;
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
-    use super::write_all_before;
+    use super::write_all_within;
     use crate::PlatformError;
 
-    /// A control sequence bound for a terminal that stopped reading must fail
-    /// within its deadline instead of blocking, and succeed once it drains.
-    #[test]
-    fn control_write_is_bounded_on_a_terminal_that_stopped_draining()
-    -> Result<(), Box<dyn std::error::Error>> {
+    /// A pty whose slave queue is full to the byte and whose master nobody reads.
+    fn full_terminal()
+    -> Result<(rustix::fd::OwnedFd, rustix::fd::OwnedFd), Box<dyn std::error::Error>> {
         let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
         grantpt(&master)?;
         unlockpt(&master)?;
@@ -538,19 +557,53 @@ mod tests {
                 assert!(filled < 16 * 1024 * 1024, "the terminal output queue never filled");
             }
         }
+        Ok((master, slave))
+    }
+
+    /// A control sequence bound for a terminal that stopped reading must fail
+    /// within its deadline instead of blocking, and succeed once it drains.
+    #[test]
+    fn control_write_is_bounded_on_a_terminal_that_stopped_draining()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (master, slave) = full_terminal()?;
 
         let started = Instant::now();
-        let stalled = write_all_before(&slave, b"\x1b[?1049l", started + Duration::from_millis(50));
+        let stalled = write_all_within(&slave, b"\x1b[?1049l", Duration::from_millis(50));
         assert_eq!(stalled, Err(PlatformError::Failed));
         assert!(started.elapsed() < Duration::from_secs(1), "the stalled write was not bounded");
 
         let mut master = File::from(master);
         let mut sink = [0_u8; 8192];
         while master.read(&mut sink).is_ok() {}
-        assert_eq!(
-            write_all_before(&slave, b"\x1b[?1049l", Instant::now() + Duration::from_secs(1)),
-            Ok(())
-        );
+        assert_eq!(write_all_within(&slave, b"\x1b[?1049l", Duration::from_secs(1)), Ok(()));
+        Ok(())
+    }
+
+    /// A reader that is away longer than the window but then drains is waited for: the control
+    /// sequence arrives, and every drained byte renews the wait.
+    #[test]
+    fn control_write_outwaits_a_reader_that_returns_late() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let (master, slave) = full_terminal()?;
+        let reader = std::thread::spawn(move || {
+            let mut master = File::from(master);
+            let mut sink = [0_u8; 8192];
+            // Away for longer than the short window, then draining in slow bursts.
+            std::thread::sleep(Duration::from_millis(400));
+            for _ in 0..3 {
+                while master.read(&mut sink).is_ok() {}
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            master
+        });
+
+        let started = Instant::now();
+        assert_eq!(write_all_within(&slave, b"\x1b[?1049l", Duration::from_millis(1_500)), Ok(()));
+        assert!(started.elapsed() >= Duration::from_millis(300), "the reader was away");
+        let Ok(master) = reader.join() else {
+            return Err("the reader panicked".into());
+        };
+        drop(master);
         Ok(())
     }
 }

@@ -545,7 +545,10 @@ frames, probe queries and the mouse, synchronized-output and hidden-cursor contr
 startup block while it stays open, and every byte it drains renews the wait. The run fails closed
 and restores the terminal only after `SYTUI_WRITE_RETRY_MS=<milliseconds>` (default 1500) with
 zero bytes drained; disposal and Ctrl+C cancel the wait at once. A closed terminal or an I/O
-error also ends the run. Releasing modes at exit never waits, so closing a run stays bounded.
+error also ends the run. Restoring modes at exit (mouse, cursor and the alternate screen) waits
+the same way, so a terminal that is slow but draining is always restored and the run ends clean,
+even after Ctrl+C. Once the terminal has shown it stopped draining, restoring stays short (the
+alternate screen waits 250 ms, the other controls do not wait) and closing a run stays bounded.
 Over SSH the remote colour proof is made
 once and kept until a resize, a resume from suspend or a different terminal.
 

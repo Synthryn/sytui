@@ -523,6 +523,12 @@ impl TerminalPlatform for PhysicalSessionPlatform {
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
         self.with_platform(TerminalPlatform::leave_alternate_screen)
     }
+
+    fn set_control_write_window(&mut self, window: Option<std::time::Duration>) {
+        if let Some(platform) = crate::lock::lock(&self.platform).as_mut() {
+            platform.set_control_write_window(window);
+        }
+    }
 }
 
 /// Test-only gate used to prove that restoration starts only after worker

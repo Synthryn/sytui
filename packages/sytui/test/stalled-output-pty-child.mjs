@@ -91,7 +91,11 @@ try {
   await loop.catch(() => undefined);
 }
 
-/** Fill the terminal's output queue through an independent nonblocking descriptor. */
+/**
+ * Fill the terminal's output queue through an independent nonblocking descriptor, down to single
+ * bytes: a terminal that refuses a large write still takes a short control sequence until its
+ * queue is full to the byte.
+ */
 function fillTerminal() {
   const name = spawnSync("tty", {
     stdio: ["inherit", "pipe", "ignore"],
@@ -101,12 +105,16 @@ function fillTerminal() {
   const chunk = Buffer.alloc(4096, "x");
   let bytes = 0;
   try {
-    for (;;) {
-      bytes += writeSync(descriptor, chunk);
-      if (bytes > 64 * 1024 * 1024) throw new Error("the terminal output queue never filled");
+    for (const piece of [chunk, chunk.subarray(0, 1)]) {
+      try {
+        for (;;) {
+          bytes += writeSync(descriptor, piece);
+          if (bytes > 64 * 1024 * 1024) throw new Error("the terminal output queue never filled");
+        }
+      } catch (cause) {
+        if (cause?.code !== "EAGAIN") throw cause;
+      }
     }
-  } catch (cause) {
-    if (cause?.code !== "EAGAIN") throw cause;
   } finally {
     closeSync(descriptor);
   }

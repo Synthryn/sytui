@@ -15,6 +15,9 @@ import {
 const COLUMNS = 80;
 const ROWS = 24;
 const CTRL_C = "\u0003";
+const LEAVE_ALT = "\u001b[?1049l";
+const MOUSE_OFF = "\u001b[?1003l";
+const SHOW_CURSOR = "\u001b[?25h";
 /** A raw-mode Ctrl+C must end a run whose terminal stopped draining within this bound. */
 const INTERRUPT_DEADLINE_MS = 3_000;
 /** A live view stalled on a terminal that stopped draining fails closed within this bound. */
@@ -90,6 +93,38 @@ test(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
       "no termios receipt",
     );
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
+  },
+);
+
+test(
+  "Ctrl+C on a terminal that drains only in slow bursts restores every mode and exits cleanly",
+  testOptions,
+  async (t) => {
+    const run = await startChild(t, "idle");
+    await run.until(() => run.lastEvent("ready") !== null, "the idle view never became ready");
+    run.pause();
+    writeFileSync(`${run.sidecar}.fill`, "");
+    await run.until(() => run.lastEvent("filled") !== null, "the output queue never filled");
+    run.write(CTRL_C);
+    // The run is already restoring while the reader is away.
+    await sleep(500);
+    // The reader returns for a moment, then leaves for longer than a single bounded control
+    // write waits: the terminal is slow, never stopped, so every restoring write must outwait it.
+    const deadline = Date.now() + TIMEOUT_MS;
+    while (run.alive() && Date.now() < deadline) {
+      run.resume();
+      await sleep(30);
+      run.pause();
+      await sleep(400);
+    }
+    run.resume();
+    await run.until(() => run.exitCode() !== null, "the shell never exited");
+    assert.equal(run.lastEvent("run-error"), null, run.summary());
+    assert.equal(run.exitCode(), 0, run.summary());
+    for (const control of [MOUSE_OFF, SHOW_CURSOR, LEAVE_ALT]) {
+      assert.ok(run.output().includes(control), `${JSON.stringify(control)} never arrived`);
+    }
     assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
   },
 );
@@ -178,11 +213,13 @@ async function startChild(t, mode) {
   });
   let output = "";
   let exited = false;
+  let exitCode = null;
   terminal.onData((chunk) => {
     output += chunk;
   });
-  terminal.onExit(() => {
+  terminal.onExit((event) => {
     exited = true;
+    exitCode = event.exitCode;
   });
   const events = () => {
     try {
@@ -217,6 +254,7 @@ async function startChild(t, mode) {
     output: () => output,
     events,
     alive,
+    exitCode: () => exitCode,
     progress: () => events().filter((event) => event.event === "progress").length,
     lastEvent: (name) => events().findLast((event) => event.event === name) ?? null,
     summary: () => JSON.stringify({ events: events().slice(-6), tail: output.slice(-200) }),

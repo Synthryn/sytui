@@ -110,4 +110,9 @@ pub trait TerminalPlatform {
     /// Returns [`PlatformError::Unsupported`] when the alternate screen is
     /// unavailable or [`PlatformError::Failed`] when leaving it fails.
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError>;
+
+    /// Sets how long a mode control (entering or leaving the alternate screen) waits with no byte
+    /// accepted before it fails; accepted bytes renew the wait. `None` returns to the platform's
+    /// own short bound. Platforms whose controls never wait ignore it.
+    fn set_control_write_window(&mut self, _window: Option<std::time::Duration>) {}
 }

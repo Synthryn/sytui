@@ -121,6 +121,9 @@ impl NativeTerminal {
         // A slow terminal delays setup writes; zero progress for the window ends them.
         session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
         session.set_control_cancel(Arc::clone(&cancel));
+        // A normal exit restores a slow terminal however long it takes to drain; a terminal that
+        // stopped draining is reported by the write that found it so, and restores briefly.
+        session.set_cleanup_patient(true);
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
         // wherever the last write ended and follows every repaint.
         if vt_controls_allowed {

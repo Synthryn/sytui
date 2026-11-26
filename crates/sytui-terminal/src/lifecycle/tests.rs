@@ -10,6 +10,7 @@ use crate::{
 
 mod mouse;
 mod output_cleanup;
+mod restore_patience;
 mod session;
 #[cfg(unix)]
 mod stalled_reader;
