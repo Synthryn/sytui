@@ -112,7 +112,7 @@ const doc: ComponentDoc = {
       type: "Partial<CodeBlockClasses>",
       default: "CODE_BLOCK_CLASSES",
       description:
-        "Replaces the classes of root, header, label, copyButton, line, lineHighlighted, gutter, code, token, codeClipped, codeWrapped and more, and, under tokens, the class of each highlight class.",
+        "Replaces the classes of root, header, label, line, lineHighlighted, gutter, code, token, codeClipped, codeWrapped and more, and, under tokens, the class of each highlight class.",
     },
     {
       name: "moreLabel",

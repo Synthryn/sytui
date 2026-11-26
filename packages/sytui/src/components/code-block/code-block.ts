@@ -224,7 +224,6 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
                   key: "copy",
                   size: "sm",
                   variant: "secondary",
-                  className: classes.copyButton,
                   onPress: copy,
                 },
                 copyLabel(copied),

@@ -8,8 +8,6 @@ export interface CodeBlockClasses {
   readonly header: string;
   /** The language label in the header (when `showLanguage` is set). */
   readonly label: string;
-  /** The copy button in the header (when `copyButton` is set). */
-  readonly copyButton: string;
   /** One line: gutter and code side by side. */
   readonly line: string;
   /** A line named in `highlightLines`, added to `line`. */
@@ -83,7 +81,6 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   root: "flex flex-col bg-card rounded-lg px-2 py-1",
   header: "flex flex-row items-center gap-2",
   label: "flex-1 min-w-0 text-muted-foreground",
-  copyButton: "",
   line: "flex flex-row",
   lineHighlighted: "bg-accent",
   gutter: "text-muted-foreground text-right",
