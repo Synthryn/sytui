@@ -137,8 +137,10 @@ describe("config", () => {
       expect(configFromEnvironment({ NO_COLOR: "1", SYTUI_RENDERER: "kitty" }).renderer).toBe(
         "kitty",
       );
-      const env = configFromEnvironment({ NO_COLOR: "1" });
-      expect(resolveConfig({ argument: { renderer: "kitty" }, env }).renderer).toBe("kitty");
+      const noColor = configFromEnvironment({ NO_COLOR: "1" });
+      expect(resolveConfig({ argument: { renderer: "kitty" }, env: noColor }).renderer).toBe(
+        "kitty",
+      );
     });
     it("rejects malformed environment values", () => {
       expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
