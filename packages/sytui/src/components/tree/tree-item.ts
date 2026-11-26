@@ -32,9 +32,6 @@ export interface TreeItemProps extends Omit<ListItemProps, "className" | "style"
   hasChildItems?: boolean;
 }
 
-/** Vertical padding of a row that sizes itself; a virtualized row has the height its layout gives it and centres its content. */
-export const TREE_ITEM_PADDING_CLASS_NAME = "py-[8px]";
-
 /** Default utilities of the row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const TREE_ITEM_CLASS_NAME =
   "flex flex-row items-center gap-2 px-2 rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
