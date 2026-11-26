@@ -15,7 +15,8 @@ import { createElement as h, useState } from "react";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
-// the terminal's output queue itself when the parent asks; `prefilled` fills it before the start.
+// the terminal's output queue itself when the parent asks; `prefilled` fills it before the start;
+// `quit` fills it to the byte when asked, then closes the app when asked again.
 const sidecar = process.env.SYTUI_TEST_STALL_SIDECAR;
 const mode = process.env.SYTUI_TEST_STALL_MODE ?? "live";
 if (sidecar === undefined) throw new Error("SYTUI_TEST_STALL_SIDECAR is required");
@@ -67,6 +68,16 @@ const loop = (async () => {
     fillTerminal();
     return;
   }
+  if (mode === "quit") {
+    await app.start();
+    await app.whenIdle();
+    record("ready");
+    while (!existsSync(`${sidecar}.fill`)) await sleep(20);
+    fillTerminal(true);
+    while (!existsSync(`${sidecar}.quit`)) await sleep(20);
+    await app.close();
+    return;
+  }
   while (!stopped()) {
     await sleep(20);
     tick += 1;
@@ -92,11 +103,11 @@ try {
 }
 
 /**
- * Fill the terminal's output queue through an independent nonblocking descriptor, down to single
- * bytes: a terminal that refuses a large write still takes a short control sequence until its
- * queue is full to the byte.
+ * Fill the terminal's output queue through an independent nonblocking descriptor. A terminal that
+ * refuses a large write still takes a short control sequence, so `toTheByte` ends with single
+ * bytes: nothing fits afterwards, and the terminal also stops taking input.
  */
-function fillTerminal() {
+function fillTerminal(toTheByte = false) {
   const name = spawnSync("tty", {
     stdio: ["inherit", "pipe", "ignore"],
     encoding: "utf8",
@@ -105,7 +116,7 @@ function fillTerminal() {
   const chunk = Buffer.alloc(4096, "x");
   let bytes = 0;
   try {
-    for (const piece of [chunk, chunk.subarray(0, 1)]) {
+    for (const piece of toTheByte ? [chunk, chunk.subarray(0, 1)] : [chunk]) {
       try {
         for (;;) {
           bytes += writeSync(descriptor, piece);

@@ -98,29 +98,28 @@ test(
 );
 
 test(
-  "Ctrl+C on a terminal that drains only in slow bursts restores every mode and exits cleanly",
+  "an app that closes while its terminal drains only in slow bursts restores every mode",
   testOptions,
   async (t) => {
-    const run = await startChild(t, "idle");
-    await run.until(() => run.lastEvent("ready") !== null, "the idle view never became ready");
+    const run = await startChild(t, "quit");
+    await run.until(() => run.lastEvent("ready") !== null, "the view never became ready");
     run.pause();
     writeFileSync(`${run.sidecar}.fill`, "");
     await run.until(() => run.lastEvent("filled") !== null, "the output queue never filled");
-    run.write(CTRL_C);
-    // The run is already restoring while the reader is away.
-    await sleep(500);
-    // The reader returns for a moment, then leaves for longer than a single bounded control
-    // write waits: the terminal is slow, never stopped, so every restoring write must outwait it.
+    writeFileSync(`${run.sidecar}.quit`, "");
+    // The reader returns for a moment, then leaves for longer than one bounded control write
+    // waits: the terminal is slow, never stopped, so every restoring write must outwait it.
     const deadline = Date.now() + TIMEOUT_MS;
     while (run.alive() && Date.now() < deadline) {
+      await sleep(400);
       run.resume();
       await sleep(30);
       run.pause();
-      await sleep(400);
     }
     run.resume();
     await run.until(() => run.exitCode() !== null, "the shell never exited");
     assert.equal(run.lastEvent("run-error"), null, run.summary());
+    assert.ok(run.lastEvent("closed") !== null, run.summary());
     assert.equal(run.exitCode(), 0, run.summary());
     for (const control of [MOUSE_OFF, SHOW_CURSOR, LEAVE_ALT]) {
       assert.ok(run.output().includes(control), `${JSON.stringify(control)} never arrived`);
