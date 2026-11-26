@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useLayoutEffect } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
 import type { DirectKeyEvent } from "../../../direct-events.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
@@ -282,8 +282,15 @@ export function useSelectableCollection(
   }, [virtual, activeId]);
   // A collection that opens on its first item: refocus it whenever the input's changes dropped the focus.
   const firstKey = virtual?.focusFirst === true ? (delegate.getFirstKey?.() ?? null) : null;
+  // The key this effect focused itself: when the list is re-ranked it follows the new first item,
+  // but a key the person moved to is left alone.
+  const autoFocused = useRef<Key | null>(null);
   useLayoutEffect(() => {
-    if (focusedKey === null && firstKey !== null) manager.setFocusedKey(firstKey);
+    if (firstKey === null) return;
+    if (focusedKey === null || (focusedKey === autoFocused.current && focusedKey !== firstKey)) {
+      autoFocused.current = firstKey;
+      manager.setFocusedKey(firstKey);
+    }
   }, [focusedKey, firstKey, manager]);
   // The input holds focus for as long as the collection shows its focused item.
   const setFocused = useEvent((): void => manager.setFocused(true));

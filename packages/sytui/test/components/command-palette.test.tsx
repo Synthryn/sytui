@@ -208,6 +208,32 @@ describe("CommandPalette", () => {
     expect(ran).toEqual([["s1", "sessions"]]);
   });
 
+  it("highlights the new first result when a source reorders and keeps the old first one", async () => {
+    const ran: Ran = [];
+    const ranked: CommandPaletteSource = {
+      id: "ranked",
+      title: "Ranked",
+      // The source ranks for itself: a query moves "Zebra" ahead of "Alpha", which stays listed.
+      items: (query) =>
+        query === ""
+          ? [
+              { id: "alpha", label: "Alpha" },
+              { id: "zebra", label: "Zebra" },
+            ]
+          : [
+              { id: "zebra", label: "Zebra" },
+              { id: "alpha", label: "Alpha" },
+            ],
+    };
+    const view = await mount(palette({ sources: [ranked] }, ran), SIZE);
+    expect(highlighted(view, "Alpha")).not.toBeNull();
+    await view.user.type("z");
+    await until(() => options(view)[0] === "Zebra");
+    expect(highlighted(view, "Zebra")).not.toBeNull();
+    await view.user.keyboard("{Enter}");
+    expect(ran).toEqual([["zebra", "ranked"]]);
+  });
+
   it("runs a result that is pressed, and never a disabled one", async () => {
     const ran: Ran = [];
     const view = await mount(palette({ closeOnAction: false }, ran), SIZE);
