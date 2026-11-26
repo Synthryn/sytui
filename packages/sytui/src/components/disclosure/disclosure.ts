@@ -83,7 +83,7 @@ export function Disclosure(props: DisclosureProps): ReactElement {
     slots: {
       [DEFAULT_SLOT]: {},
       trigger: {
-        className: `${BUTTON_VARIANT_CLASS_NAMES.quiet} ${BUTTON_SIZE_CLASS_NAMES.sm} w-full`,
+        className: `${BUTTON_VARIANT_CLASS_NAMES.quiet} ${BUTTON_SIZE_CLASS_NAMES.sm} w-full justify-start`,
         id: panel.triggerId,
         "aria-expanded": state.isExpanded,
         isDisabled,

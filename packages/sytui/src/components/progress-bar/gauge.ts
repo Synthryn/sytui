@@ -97,7 +97,10 @@ export function Gauge(
     defaultChildren: [
       createElement(
         "div",
-        { key: "track", className: pixel ? "flex flex-row" : "flex flex-row rounded-full overflow-hidden" },
+        {
+          key: "track",
+          className: pixel ? "flex flex-row" : "flex flex-row rounded-full overflow-hidden",
+        },
         createElement(BarTrack),
       ),
       indeterminate

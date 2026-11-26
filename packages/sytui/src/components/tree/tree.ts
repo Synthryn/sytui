@@ -66,7 +66,12 @@ import {
   treePositions,
   visibleNodes,
 } from "./tree-collection.ts";
-import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } from "./tree-item.ts";
+import {
+  TREE_ITEM_CLASS_NAME,
+  TREE_ITEM_PADDING_CLASS_NAME,
+  type TreeItemProps,
+  type TreeItemRenderProps,
+} from "./tree-item.ts";
 import type { TreeItemContentProps } from "./tree-item-content.ts";
 
 export interface TreeRenderProps extends RenderValues {
@@ -184,7 +189,12 @@ const TreeRow = memo(function TreeRow(props: {
     className: itemProps.className,
     style: itemProps.style,
     values,
-    defaultClassName: mirrorRow(TREE_ITEM_CLASS_NAME, direction),
+    defaultClassName: mirrorRow(
+      props.height === null
+        ? `${TREE_ITEM_CLASS_NAME} ${TREE_ITEM_PADDING_CLASS_NAME}`
+        : TREE_ITEM_CLASS_NAME,
+      direction,
+    ),
   });
   const inner = useRenderProps({ children: body.children, values });
   const { className, style, children: _children, ...data } = resolved;

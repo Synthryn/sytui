@@ -65,8 +65,7 @@ describe("Disclosure", () => {
     docFile: docPath("disclosure"),
     element: one({ defaultExpanded: true }),
     text: "Details",
-    token: "primary",
-    property: "background",
+    token: "foreground",
     long: one({ defaultExpanded: true }, "x".repeat(1000), "y".repeat(1000)),
   });
 

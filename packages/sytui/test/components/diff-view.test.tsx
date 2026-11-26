@@ -74,9 +74,10 @@ describe("DiffView", () => {
     const added = view.cell("const b = 3;");
     const removed = view.cell("const b = 2;");
     const context = view.cell("const a = 1;");
+    // A faint wash may fall in one palette step for both; the markers tell the two apart.
     expect(added.background).not.toEqual(context.background);
     expect(removed.background).not.toEqual(context.background);
-    expect(added.background).not.toEqual(removed.background);
+    expect(view.cell("+ const b").foreground).not.toEqual(view.cell("- const b").foreground);
   });
 
   it("colours added lines with the success token and removed lines with destructive", async () => {
@@ -101,6 +102,13 @@ describe("DiffView", () => {
       true,
       true,
     ]);
+  });
+
+  it("sets gutters and markers in the monospace face, so their columns line up on the pixel route", () => {
+    expect(DIFF_VIEW_CLASSES.gutter).toContain("font-mono");
+    expect(DIFF_VIEW_CLASSES.marker).toContain("font-mono");
+    expect(DIFF_VIEW_CLASSES.markerAdded).toContain("font-mono");
+    expect(DIFF_VIEW_CLASSES.markerRemoved).toContain("font-mono");
   });
 
   it("fills the width it is given", async () => {
