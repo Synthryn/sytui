@@ -39,6 +39,7 @@ const doc: ComponentDoc = {
   name: "ColorSwatchPicker",
   slug: "color-swatch-picker",
   group: "Color",
+  stage: "center",
   description:
     "A single choice among colour swatches. One Tab stop; the arrow keys move focus between swatches, and Enter, Space or a click picks one.",
   Demo,

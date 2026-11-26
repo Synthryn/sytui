@@ -74,11 +74,15 @@ const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | n
       isRowHeader={name === "name"}
       allowsSorting
       width={name === "name" ? 20 : "1fr"}
-      className="font-bold"
     >
-      {({ sortDirection }) =>
-        `${HEADINGS[name]}${sortDirection === undefined ? "" : sortDirection === "ascending" ? " ▲" : " ▼"}`
-      }
+      {({ sortDirection }) => (
+        <div className="flex flex-row items-center gap-1">
+          <span>{HEADINGS[name]}</span>
+          {sortDirection === undefined ? null : (
+            <span>{sortDirection === "ascending" ? ICON.sortUp : ICON.sortDown}</span>
+          )}
+        </div>
+      )}
     </Column>
   );
 

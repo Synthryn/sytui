@@ -46,7 +46,7 @@ export interface GaugeProps extends RenderProps<GaugeRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-export const GAUGE_CLASS_NAME = "flex flex-row gap-1";
+export const GAUGE_CLASS_NAME = "flex flex-row items-center gap-2";
 
 /** Resolves the numbers, text and accessibility props shared by both gauges. */
 export function Gauge(

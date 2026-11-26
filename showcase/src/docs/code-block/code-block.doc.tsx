@@ -80,7 +80,13 @@ const doc: ComponentDoc = {
     {
       name: "copyLabel",
       type: "(copied: boolean) => string",
-      description: "The label of the copy button; put an icon in it here.",
+      description: "The label of the copy button, also its accessible name.",
+    },
+    {
+      name: "copyIcon",
+      type: "(copied: boolean) => string",
+      description:
+        "The icon before the copy label, a copy glyph and then a check while copied; return an empty string for none.",
     },
     {
       name: "onCopy",

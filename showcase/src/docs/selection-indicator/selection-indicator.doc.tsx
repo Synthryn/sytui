@@ -84,6 +84,7 @@ const doc: ComponentDoc = {
   name: "SelectionIndicator",
   slug: "selection-indicator",
   group: "Selection",
+  stage: "center",
   description:
     "A mark inside a Tab, ToggleButton or Radio that shows only while that item is selected and glides to the next one when the selection moves. It animates on terminals that draw graphics and appears in place on the others.",
   Demo,

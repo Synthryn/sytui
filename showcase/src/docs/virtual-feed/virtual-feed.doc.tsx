@@ -48,6 +48,7 @@ const doc: ComponentDoc = {
   name: "VirtualFeed",
   slug: "virtual-feed",
   group: "Layout",
+  stage: "fill",
   description:
     "A transcript of any length: items keep their natural, measured height and may grow while they stream, and only the items near the viewport are mounted. It follows the newest item only while you are at it, and prepending older items does not move the viewport.",
   Demo,

@@ -8,4 +8,7 @@ export const ICON = {
   menu: "\uf0c9",
   search: "\uf002",
   chevronDown: "\uf078",
+  bell: "\uf0f3",
+  sortUp: "\uf0d8",
+  sortDown: "\uf0d7",
 } as const;

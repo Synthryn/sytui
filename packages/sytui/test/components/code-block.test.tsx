@@ -107,6 +107,21 @@ describe("CodeBlock", () => {
     expect(none.queryByRole("button")).toBeNull();
   });
 
+  it("draws the copy icon beside the label, keeps the name plain and drops the icon when empty", async () => {
+    const icon = await mount(
+      h(CodeBlock, { code: "a", copyButton: true, copyIcon: () => "\uf0c5" }),
+      SIZE,
+    );
+    expect(icon.frame()).toContain("\uf0c5");
+    expect(icon.getByRole("button", { name: "Copy" }).row).not.toBeNull();
+    const bare = await mount(
+      h(CodeBlock, { code: "a", copyButton: true, copyIcon: () => "" }),
+      SIZE,
+    );
+    expect(bare.frame()).not.toContain("\uf0c5");
+    expect(bare.frame()).toContain("Copy");
+  });
+
   it("marks the lines highlightLines names", async () => {
     const view = await mount(
       h(CodeBlock, { code: "a\nb\nc\nd", highlightLines: [2, [4, 4]] }),
@@ -141,7 +156,7 @@ describe("CodeBlock", () => {
     const view = await mount(h(CodeBlock, { code, maxLines: 10 }), SIZE);
     const rows = rowsOf(view);
     expect(rows).toHaveLength(11);
-    expect(rows[10]).toBe("... 20 more lines");
+    expect(rows[10]).toBe("\u2026 20 more lines");
     const custom = await mount(
       h(CodeBlock, { code, maxLines: 10, moreLabel: (hidden: number) => `+${String(hidden)}` }),
       SIZE,

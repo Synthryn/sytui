@@ -1,3 +1,5 @@
+import { FIELD_SIZE_CLASS_NAMES, fieldSurface } from "../shared/field-surface.ts";
+
 /** The classes of every element a `CommandPalette` draws; each is replaceable through `classes`. */
 export interface CommandPaletteClasses {
   /** The modal surface holding the palette. */
@@ -53,15 +55,15 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   modal:
     "flex flex-col w-[64ch] max-w-full border border-border rounded-lg bg-card text-foreground",
   dialog: "flex flex-col gap-1 p-1",
-  input: "w-full",
+  input: `w-full ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.md}`,
   list: "flex flex-col max-h-48 overflow-y-auto",
   item: "flex flex-row gap-1 px-2 text-foreground data-[hovered]:bg-muted data-[focus-visible]:bg-accent data-[focus-visible]:text-accent-foreground data-[disabled]:text-muted-foreground",
-  header: "text-muted-foreground font-bold px-2",
+  header: "text-muted-foreground px-2 pt-1",
   label: "flex flex-row flex-1",
   match: "text-primary font-bold underline",
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",
-  shortcut: "rounded-md bg-muted px-1 font-mono text-muted-foreground",
+  shortcut: "rounded-md bg-muted px-2 text-muted-foreground",
   empty: "text-muted-foreground px-2",
   status: "text-muted-foreground italic px-2",
   hints: "text-muted-foreground px-2",
@@ -74,7 +76,7 @@ export const COMMAND_PALETTE_DEFAULTS: CommandPaletteDefaults = Object.freeze({
   closeOnAction: true,
   isDismissable: true,
   emptyLabel: "No matching commands",
-  loadingLabel: "Loading...",
+  loadingLabel: "Loading\u2026",
   failedLabel: (source: string) => `${source} could not load`,
-  hints: "Up/Down move  Enter run  Esc close",
+  hints: "\u2191\u2193 move  Enter run  Esc close",
 });

@@ -18,6 +18,8 @@ import {
 import { THEME_INFO, TOKEN_NAMES, type TokenName, type TokenSet } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
+import { ICON } from "./icons.ts";
+import { IconLabel } from "./icon-label.tsx";
 
 const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#71717a"];
 /** The `@theme { ... }` block of `tokens`, ready for a Tailwind v4 stylesheet. */
@@ -42,9 +44,7 @@ function Editor(props: {
         {...ROLE.region}
       >
         <div className="flex flex-row gap-1 items-center">
-          <ColorSwatch className="w-8 h-2 rounded-lg border border-border">
-            {" ".repeat(8)}
-          </ColorSwatch>
+          <ColorSwatch className="w-8 h-1 rounded-lg ring-1 ring-border" />
           <span className="font-bold text-foreground">{props.token}</span>
         </div>
         <ColorField className="flex flex-col" aria-label="Hex value">
@@ -85,7 +85,9 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
     <Section title="Tailwind v4 export">
       <div className="flex flex-row gap-2 mb-1">
         <TooltipTrigger>
-          <Button onPress={copy}>Copy @theme</Button>
+          <Button onPress={copy} aria-label="Copy @theme">
+            <IconLabel icon={ICON.copy} label="Copy @theme" />
+          </Button>
           <Tooltip className="bg-card text-foreground border border-border rounded-lg px-2">
             Copies the block over OSC 52
           </Tooltip>
@@ -94,7 +96,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
           {status}
         </span>
       </div>
-      <div className="flex flex-col bg-background rounded-lg px-2">
+      <div className="flex flex-col bg-card rounded-lg px-2 py-1">
         <span className="font-mono whitespace-pre text-foreground">{props.block}</span>
       </div>
     </Section>
@@ -126,9 +128,10 @@ export function TokenEditor(props: AppPageProps): ReactElement {
           {TOKEN_NAMES.map((name) => (
             <ListBoxItem key={name} id={name} textValue={label(name)}>
               <div className="flex flex-row gap-1 items-center">
-                <ColorSwatch color={tokens[name]} className="w-3 h-1 rounded-md">
-                  {"  "}
-                </ColorSwatch>
+                <ColorSwatch
+                  color={tokens[name]}
+                  className="w-3 h-1 rounded-md ring-1 ring-border"
+                />
                 <span>{label(name)}</span>
               </div>
             </ListBoxItem>

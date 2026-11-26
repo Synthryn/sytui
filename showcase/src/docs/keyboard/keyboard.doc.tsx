@@ -22,7 +22,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit"',
+      default: '"w-fit rounded-md bg-muted px-2 text-foreground ring-1 ring-border"',
       description: "Replaces the default utilities.",
     },
     {

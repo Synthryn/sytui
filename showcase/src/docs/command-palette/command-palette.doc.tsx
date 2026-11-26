@@ -161,7 +161,7 @@ const AsyncSource = () => <AsyncSearch />;`,
     {
       name: "loadingLabel",
       type: "string",
-      default: '"Loading..."',
+      default: '"Loading\u2026"',
       description: "Shown while a function source has not answered.",
     },
     {
@@ -172,7 +172,7 @@ const AsyncSource = () => <AsyncSearch />;`,
     {
       name: "hints",
       type: "string",
-      default: '"Up/Down move  Enter run  Esc close"',
+      default: '"\u2191\u2193 move  Enter run  Esc close"',
       description: "The key hints under the results; empty hides them.",
     },
     {

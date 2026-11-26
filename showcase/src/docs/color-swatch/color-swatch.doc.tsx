@@ -23,6 +23,7 @@ const doc: ComponentDoc = {
   name: "ColorSwatch",
   slug: "color-swatch",
   group: "Color",
+  stage: "center",
   description:
     "A block filled with one colour, named for a screen reader by the colour's own name. It is two cells wide and one tall; the colour is shown opaque, whatever its alpha.",
   Demo,

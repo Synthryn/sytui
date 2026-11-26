@@ -34,6 +34,7 @@ const doc: ComponentDoc = {
   name: "ColorArea",
   slug: "color-area",
   group: "Color",
+  stage: "center",
   description:
     "Changes two channels of a colour at once on a plane painted with their gradient (smooth on Kitty graphics, one colour per cell otherwise). A press picks the colour under the pointer and the thumb follows the pointer until release.",
   Demo,

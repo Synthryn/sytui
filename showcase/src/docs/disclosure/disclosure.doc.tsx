@@ -7,7 +7,10 @@ const Demo = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\uf078" : "\uf054"}</span> Details
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <span>Details</span>
+          </div>
         </Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
@@ -22,7 +25,10 @@ const CollapsedExample = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\uf078" : "\uf054"}</span> More
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <span>More</span>
+          </div>
         </Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
@@ -37,7 +43,10 @@ const DisabledExample = () => (
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\uf078" : "\uf054"}</span> Locked
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <span>Locked</span>
+          </div>
         </Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
@@ -62,7 +71,10 @@ const doc: ComponentDoc = {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> More
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <span>More</span>
+          </div>
         </Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
@@ -78,7 +90,10 @@ const doc: ComponentDoc = {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Locked
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <span>Locked</span>
+          </div>
         </Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
@@ -154,7 +169,10 @@ const doc: ComponentDoc = {
     {({ isExpanded }) => (
       <>
         <Button slot="trigger">
-          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Details
+          <div className="flex flex-row gap-1">
+            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <span>Details</span>
+          </div>
         </Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>

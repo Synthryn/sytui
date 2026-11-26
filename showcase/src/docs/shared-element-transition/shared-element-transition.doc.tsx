@@ -8,11 +8,13 @@ function Stack(): ReactElement {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <div className="flex flex-col">
+      <div className="flex flex-col items-center gap-2">
         <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
-        <div className="h-[16px]">{low ? null : dot}</div>
-        <div className="h-[16px]">{low ? dot : null}</div>
+        <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2 w-[24ch]">
+          <div className="h-[16px]">{low ? null : dot}</div>
+          <div className="h-[16px]">{low ? dot : null}</div>
+        </div>
       </div>
     </SharedElementTransition>
   );
@@ -49,11 +51,13 @@ const doc: ComponentDoc = {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <div className="flex flex-col">
+      <div className="flex flex-col items-center gap-2">
         <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
-        <div className="h-[16px]">{low ? null : dot}</div>
-        <div className="h-[16px]">{low ? dot : null}</div>
+        <div className="flex flex-col gap-2 rounded-lg bg-muted px-3 py-2 w-[24ch]">
+          <div className="h-[16px]">{low ? null : dot}</div>
+          <div className="h-[16px]">{low ? dot : null}</div>
+        </div>
       </div>
     </SharedElementTransition>
   );

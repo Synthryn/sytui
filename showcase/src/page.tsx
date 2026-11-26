@@ -11,6 +11,7 @@ import {
 import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
 import { ICON } from "./icons.ts";
+import { IconLabel } from "./icon-label.tsx";
 import { PanelWidth } from "./scroll.tsx";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
@@ -27,6 +28,9 @@ const PROSE = "text-foreground";
 
 /** Columns of the page content. */
 const WidthContext = createContext(80);
+/** Whether the page being drawn centres its demos: compact demos do, field and list demos keep their stretched width. */
+const CentredContext = createContext(false);
+const CENTRED_GROUPS: readonly string[] = ["Actions", "Status", "Media", "Typography", "Layout"];
 
 /** From this content width a table is a row of columns; below, each entry stacks. */
 const TABLE_FROM = 72;
@@ -211,7 +215,11 @@ function CodeBlock({
           onPress={copy}
           aria-label={title === undefined ? "Copy source" : `Copy ${title} source`}
         >
-          {copied ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
+          {copied ? (
+            <IconLabel icon={ICON.check} label="Copied" />
+          ) : (
+            <IconLabel icon={ICON.copy} label="Copy" />
+          )}
         </Button>
       </div>
       <Code source={shown} />
@@ -229,13 +237,12 @@ function CodeBlock({
 /** Centres an example in its card (or, with `fill`, spans the card); a centred example is at least 40 columns wide when the page has room. */
 function Stage({ children, fill }: { children: ReactNode; fill: boolean }): ReactElement {
   const roomy = useContext(WidthContext) >= 52;
+  const centred = useContext(CentredContext);
+  const direction = centred && roomy && !fill ? "flex-row justify-center" : "flex-col";
+  const width = fill || !roomy ? "w-full" : "min-w-[40ch]";
   return (
     <div className="flex flex-col items-center py-1">
-      <div
-        className={`flex flex-col max-w-full ${fill ? "w-full" : roomy ? "min-w-[40ch]" : "w-full"}`}
-      >
-        {children}
-      </div>
+      <div className={`flex ${direction} max-w-full ${width}`}>{children}</div>
     </div>
   );
 }
@@ -562,42 +569,44 @@ export function DocPage({
   const parts = doc.parts ?? [];
   return (
     <WidthContext.Provider value={width}>
-      <div
-        className="flex flex-col gap-1 w-full max-w-[112ch]"
-        {...ROLE.document}
-        aria-label={doc.name}
-      >
-        <div className="flex flex-col">
-          <Heading level={1} className={`text-foreground font-bold ${cells ? "" : "text-3xl"}`}>
-            {doc.name}
-          </Heading>
-          <div className="flex flex-col max-w-[96ch] pr-2">
-            <Rich text={doc.description} />
+      <CentredContext.Provider value={doc.stage === "center" || CENTRED_GROUPS.includes(doc.group)}>
+        <div
+          className="flex flex-col gap-1 w-full max-w-[112ch]"
+          {...ROLE.document}
+          aria-label={doc.name}
+        >
+          <div className="flex flex-col">
+            <Heading level={1} className={`text-foreground font-bold ${cells ? "" : "text-3xl"}`}>
+              {doc.name}
+            </Heading>
+            <div className="flex flex-col max-w-[96ch] pr-2">
+              <Rich text={doc.description} />
+            </div>
           </div>
+          <Example
+            key={doc.slug}
+            Demo={doc.Demo}
+            source={doc.source}
+            fill={doc.stage === "fill"}
+            {...(clipboard ? { clipboard } : {})}
+          />
+          {parts.length === 0 ? null : (
+            <Section title="Anatomy">
+              <DocTable
+                rows={[doc, ...parts].map((entry) => ({
+                  name: entry.name,
+                  description: lead(entry.description),
+                }))}
+              />
+            </Section>
+          )}
+          <Variants doc={doc} nested={false} {...(clipboard ? { clipboard } : {})} />
+          <Reference doc={doc} nested={false} />
+          {parts.map((part) => (
+            <Part key={part.slug} doc={part} {...(clipboard ? { clipboard } : {})} />
+          ))}
         </div>
-        <Example
-          key={doc.slug}
-          Demo={doc.Demo}
-          source={doc.source}
-          fill={doc.stage === "fill"}
-          {...(clipboard ? { clipboard } : {})}
-        />
-        {parts.length === 0 ? null : (
-          <Section title="Anatomy">
-            <DocTable
-              rows={[doc, ...parts].map((entry) => ({
-                name: entry.name,
-                description: lead(entry.description),
-              }))}
-            />
-          </Section>
-        )}
-        <Variants doc={doc} nested={false} {...(clipboard ? { clipboard } : {})} />
-        <Reference doc={doc} nested={false} />
-        {parts.map((part) => (
-          <Part key={part.slug} doc={part} {...(clipboard ? { clipboard } : {})} />
-        ))}
-      </div>
+      </CentredContext.Provider>
     </WidthContext.Provider>
   );
 }

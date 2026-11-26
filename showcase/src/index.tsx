@@ -452,6 +452,7 @@ function PageBody(props: {
     <AppPageView
       key={doc.slug}
       page={doc}
+      cells={props.cells}
       mode={mode}
       setMode={props.setMode}
       tokens={props.tokens[mode]}
@@ -490,8 +491,8 @@ function RendererSwitch(props: {
 }
 
 /** The page of an app screen: its title and description above the screen. */
-function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
-  const { page, ...rest } = props;
+function AppPageView(props: AppPageProps & { page: AppPage; cells: boolean }): ReactElement {
+  const { page, cells, ...rest } = props;
   return (
     <div
       className="flex flex-col gap-1 w-full max-w-[112ch] pr-2"
@@ -499,7 +500,7 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
       aria-label={page.name}
     >
       <div className="flex flex-col">
-        <Heading level={1} className="text-foreground font-bold">
+        <Heading level={1} className={`text-foreground font-bold ${cells ? "" : "text-3xl"}`}>
           {page.name}
         </Heading>
         <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>

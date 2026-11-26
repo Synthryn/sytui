@@ -73,6 +73,7 @@ const doc: ComponentDoc = {
   name: "ColorSlider",
   slug: "color-slider",
   group: "Color",
+  stage: "center",
   description:
     "Changes one channel of a colour along a track painted with that channel's gradient, one colour per cell. Its slider is the plain Slider track and thumb with a ColorThumb that shows the colour.",
   Demo,

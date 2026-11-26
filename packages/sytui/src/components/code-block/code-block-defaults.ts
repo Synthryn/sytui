@@ -40,6 +40,8 @@ export interface CodeBlockDefaults {
   readonly copyButton: boolean;
   /** The label of the copy button; `copied` is true for a moment after a copy. */
   readonly copyLabel: (copied: boolean) => string;
+  /** The icon before the copy label, drawn in its own run so the label keeps the interface face; `""` for none. */
+  readonly copyIcon: (copied: boolean) => string;
   /** How long the copy button reads as copied, in milliseconds. */
   readonly copiedForMs: number;
   /** The number of the first line in the gutter. */
@@ -98,10 +100,11 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   showLanguage: false,
   copyButton: false,
   copyLabel: (copied: boolean) => (copied ? "Copied" : "Copy"),
+  copyIcon: (copied: boolean) => (copied ? "\uf00c" : "\uf0c5"),
   copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,
   parseBudget: 1000,
   gutterGap: " ",
-  moreLabel: (hidden: number) => `... ${String(hidden)} more lines`,
+  moreLabel: (hidden: number) => `\u2026 ${String(hidden)} more lines`,
 });

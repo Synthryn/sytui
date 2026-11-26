@@ -9,6 +9,8 @@ import {
 } from "sytui";
 import type { AppPageProps } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
+import { ICON } from "./icons.ts";
+import { IconLabel } from "./icon-label.tsx";
 
 const PROSE = "whitespace-normal text-muted-foreground";
 
@@ -88,6 +90,12 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
         <span className={PROSE}>
           Each field is a value, how sure the detection is, and what it came from.
         </span>
+        <div className="flex flex-row gap-2 text-muted-foreground" role="row">
+          <span className="w-[20ch] shrink-0">Field</span>
+          <span className="w-[14ch] shrink-0">Value</span>
+          <span className="w-[10ch] shrink-0">Confidence</span>
+          <span className="flex-1 min-w-0">Source</span>
+        </div>
         {rows(environment).map(({ field, detection }) => (
           <div key={field} className="flex flex-row gap-2" role="row">
             <span className="w-[20ch] shrink-0 text-foreground font-bold">{field}</span>
@@ -102,9 +110,15 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
         ))}
       </section>
       <div className="flex flex-row gap-2 items-center">
-        <Button onPress={() => void copy()}>Copy report</Button>
-        <Button variant="secondary" onPress={() => void notify()}>
-          Send test notification
+        <Button onPress={() => void copy()} aria-label="Copy report">
+          <IconLabel icon={ICON.copy} label="Copy report" />
+        </Button>
+        <Button
+          variant="secondary"
+          onPress={() => void notify()}
+          aria-label="Send test notification"
+        >
+          <IconLabel icon={ICON.bell} label="Send test notification" />
         </Button>
         <span {...ROLE.status} className={`${PROSE} flex-1 min-w-0 px-2`}>
           {status}

@@ -248,7 +248,7 @@ export function EditorLayout(): ReactElement {
             </Menu>
           </Popover>
         </MenuTrigger>
-        <span className="flex-1 min-w-0 text-center text-muted-foreground">demo - SyTUI</span>
+        <span className="flex-1 min-w-0 text-center text-muted-foreground">demo — SyTUI</span>
       </div>
       <div className={`flex flex-1 min-h-0 ${wide ? "flex-row" : "flex-col"}`}>
         <Tree
@@ -274,7 +274,13 @@ export function EditorLayout(): ReactElement {
             >
               <TabList aria-label="Open files">
                 {openFiles.map((path) => (
-                  <Tab key={path} id={path}>
+                  <Tab
+                    key={path}
+                    id={path}
+                    className={({ isSelected }) =>
+                      `px-3 rounded-t-lg ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
+                    }
+                  >
                     {baseName(path)}
                   </Tab>
                 ))}
@@ -288,7 +294,7 @@ export function EditorLayout(): ReactElement {
           )}
         </div>
       </div>
-      <div className="flex flex-row gap-3 px-2 bg-primary text-primary-foreground">
+      <div className="flex flex-row gap-3 px-2 bg-card text-muted-foreground">
         <span {...ROLE.status} className="flex-1 min-w-0">
           {status}
         </span>

@@ -47,6 +47,8 @@ export interface CodeBlockProps {
   copyButton?: boolean;
   /** The label of the copy button. Default `CODE_BLOCK_DEFAULTS.copyLabel`. */
   copyLabel?: CodeBlockDefaults["copyLabel"];
+  /** The icon before the copy label. Default `CODE_BLOCK_DEFAULTS.copyIcon`. */
+  copyIcon?: CodeBlockDefaults["copyIcon"];
   /** Called with the text the copy button wrote to the clipboard. */
   onCopy?: (text: string) => void;
   /** The gutter number of the code's first line. Default `CODE_BLOCK_DEFAULTS.firstLineNumber`. */
@@ -115,6 +117,20 @@ function codeLine(
   );
 }
 
+/** The copy button: an icon in its own run (so the label keeps the interface face) and the label, which is also its name. */
+function copyControl(label: string, icon: string, onPress: () => void): ReactElement {
+  return createElement(
+    Button,
+    { key: "copy", size: "sm", variant: "secondary", onPress, "aria-label": label },
+    createElement(
+      "div",
+      { className: "flex flex-row items-center gap-1" },
+      icon === "" ? null : createElement("span", { key: "icon" }, icon),
+      createElement("span", { key: "text" }, label),
+    ),
+  );
+}
+
 /**
  * Source code with syntax highlighting done by the native engine, one element per line. The
  * language grammar names each run's token class and `classes.tokens` maps the class to Tailwind
@@ -136,6 +152,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     showLanguage = CODE_BLOCK_DEFAULTS.showLanguage,
     copyButton = CODE_BLOCK_DEFAULTS.copyButton,
     copyLabel = CODE_BLOCK_DEFAULTS.copyLabel,
+    copyIcon = CODE_BLOCK_DEFAULTS.copyIcon,
     firstLineNumber = CODE_BLOCK_DEFAULTS.firstLineNumber,
     maxLines = CODE_BLOCK_DEFAULTS.maxLines,
     parseBudget = CODE_BLOCK_DEFAULTS.parseBudget,
@@ -217,18 +234,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
             { key: "label", className: classes.label },
             named ? result.language : "",
           ),
-          copyButton
-            ? createElement(
-                Button,
-                {
-                  key: "copy",
-                  size: "sm",
-                  variant: "secondary",
-                  onPress: copy,
-                },
-                copyLabel(copied),
-              )
-            : null,
+          copyButton ? copyControl(copyLabel(copied), copyIcon(copied), copy) : null,
         )
       : null,
     ...lines,
