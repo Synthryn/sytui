@@ -20,10 +20,10 @@ const Removable = () => (
   <TagGroup aria-label="Recipients" onRemove={() => undefined}>
     <TagList>
       <Tag id="ada" textValue="Ada">
-        Ada <Button slot="remove">×</Button>
+        Ada <Button slot="remove"></Button>
       </Tag>
       <Tag id="grace" textValue="Grace">
-        Grace <Button slot="remove">×</Button>
+        Grace <Button slot="remove"></Button>
       </Tag>
     </TagList>
   </TagGroup>
@@ -53,10 +53,10 @@ const doc: ComponentDoc = {
   <TagGroup aria-label="Recipients" onRemove={() => undefined}>
     <TagList>
       <Tag id="ada" textValue="Ada">
-        Ada <Button slot="remove">×</Button>
+        Ada <Button slot="remove"></Button>
       </Tag>
       <Tag id="grace" textValue="Grace">
-        Grace <Button slot="remove">×</Button>
+        Grace <Button slot="remove"></Button>
       </Tag>
     </TagList>
   </TagGroup>

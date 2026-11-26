@@ -49,11 +49,14 @@ const CALENDAR_GRID_CLASS_NAME = "flex-col gap-1";
 const CALENDAR_GRID_HEADER_CLASS_NAME = "flex";
 const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col";
 /** One day column: a square of five cells by three rows (a cell is 8px by 16px), so the one-row number sits centred. */
-const CALENDAR_HEADER_CELL_CLASS_NAME = "flex justify-center w-10 text-muted-foreground";
+const CALENDAR_HEADER_CELL_CLASS_NAME = "flex flex-col items-stretch w-[5ch] text-muted-foreground";
 const CALENDAR_CELL_CLASS_NAME =
-  "flex items-center justify-center w-10 h-12 rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-primary-foreground data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground";
+  "flex flex-col items-stretch justify-center w-[5ch] h-12 rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-primary-foreground data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground";
+/** A day's text spans its block and centres inside it, down to the part of a cell its width leaves over. */
+const centred = (children: ReactNode): ReactElement =>
+  createElement("span", { className: "text-center" }, children);
 /** The size of a day, for the blank cells of a short week. */
-const BLANK_CELL_CLASS_NAME = "w-10 h-12";
+const BLANK_CELL_CLASS_NAME = "w-[5ch] h-12";
 
 export interface CalendarGridProps extends RenderProps<RenderValues> {
   id?: string;
@@ -196,6 +199,7 @@ export function CalendarHeaderCell(props: CalendarHeaderCellProps): ReactElement
     "div",
     toIntrinsicProps({
       ...resolved,
+      children: centred(resolved.children),
       role: "columnheader",
       ...(name === undefined ? {} : { "aria-label": name }),
       ...refProp,
@@ -357,6 +361,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
     "div",
     toIntrinsicProps({
       ...resolved,
+      children: centred(resolved.children),
       "data-today": flag(isToday),
       "data-outside-month": flag(isOutsideMonth),
       "data-outside-visible-range": flag(isOutsideVisibleRange),

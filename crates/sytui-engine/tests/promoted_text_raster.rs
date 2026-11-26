@@ -652,3 +652,17 @@ fn sans_text_is_pixels_only_while_the_route_shows_pixel_text() {
     proven.set_pixel_text(true);
     assert!(card_cells(&mut proven).0 < 12);
 }
+
+#[test]
+fn centred_and_end_aligned_sans_text_sit_at_their_exact_share_of_the_box() {
+    // A single narrow `i` is far less than a cell wide: whole-cell seating would leave its ink up to
+    // half a cell off the centre (or the end) of the twelve-cell card.
+    let card_width = 12 * CELL.0;
+    for (align, want) in [("center", card_width / 2), ("end", card_width)] {
+        let mut engine = labelled_card("i", &[("textAlign", text(align)), white()]);
+        let frame = frame(&mut engine);
+        let ink = ink_box(card_surface(&frame)).expect("the surface draws the label");
+        let edge = if align == "center" { u32::midpoint(ink.0, ink.2) } else { ink.2 };
+        assert!(edge.abs_diff(want) <= 2, "{align}: ink {ink:?} against {want}");
+    }
+}

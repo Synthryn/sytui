@@ -15,7 +15,7 @@ const Demo = () => (
         TypeScript
       </Tag>
       <Tag id="rust" textValue="Rust">
-        Rust<Button slot="remove">×</Button>
+        Rust<Button slot="remove"></Button>
       </Tag>
       <Tag id="go" textValue="Go">
         Go
@@ -172,7 +172,7 @@ const doc: ComponentDoc = {
         TypeScript
       </Tag>
       <Tag id="rust" textValue="Rust">
-        Rust<Button slot="remove">×</Button>
+        Rust<Button slot="remove"></Button>
       </Tag>
       <Tag id="go" textValue="Go">
         Go

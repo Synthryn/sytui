@@ -23,14 +23,14 @@ describe("field demos", () => {
   it("the number field puts its steppers right of the input", async () => {
     const view = await mount(h(numberField.Demo), { columns: 40, rows: 12 });
     const row = lineOf(view.frame(), "3");
-    expect(row.indexOf("-")).toBeGreaterThan(row.indexOf("3"));
-    expect(row.indexOf("+")).toBeGreaterThan(row.indexOf("-"));
+    expect(row.indexOf("\uf068")).toBeGreaterThan(row.indexOf("3"));
+    expect(row.indexOf("\uf067")).toBeGreaterThan(row.indexOf("\uf068"));
   });
 
   it("the search field shows a magnifier, a space, then the text, and a clear button", async () => {
     const view = await mount(h(searchField.Demo), { columns: 40, rows: 12 });
     expect(view.frame()).toMatch(/\uf002 +kitty/u);
-    expect(view.frame()).toContain("✕");
+    expect(view.frame()).toContain("\uf00d");
   });
 
   it("the empty search field shows the magnifier, a space, then the placeholder", async () => {

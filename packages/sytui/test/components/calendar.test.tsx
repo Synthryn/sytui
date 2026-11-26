@@ -175,6 +175,17 @@ describe("Calendar", () => {
     expect(at.row).toBe(ten.row + 1);
   });
 
+  it("puts each weekday name over the column of its days", async () => {
+    await open();
+    const heads = boxes("columnheader");
+    const days = boxes("gridcell").slice(0, 7);
+    expect(heads.map((head) => [head.column, head.width])).toEqual(
+      days.map((cell) => [cell.column, cell.width]),
+    );
+    const pitch = days.slice(1).map((cell, index) => cell.column - must(days[index], "day").column);
+    expect(new Set(pitch)).toEqual(new Set([5]));
+  });
+
   it("selects the pressed date and reports it as the same date type", async () => {
     const changes: unknown[] = [];
     const view = await open({ onChange: (value) => changes.push(value) });

@@ -11,7 +11,7 @@ const row = (label: string) => (values: TreeItemRenderProps) => (
         <span>{values.isExpanded ? "\uf078" : "\uf054"}</span>
       </Button>
     ) : (
-      <span> </span>
+      <span className="w-[2ch]"> </span>
     )}
     <span>{label}</span>
   </>
@@ -61,7 +61,7 @@ const outlineLabel =
           <span>{isExpanded ? "\uf078" : "\uf054"}</span>
         </Button>
       ) : (
-        <span> </span>
+        <span className="w-[2ch]"> </span>
       )}
       <span>{name}</span>
     </>
@@ -119,7 +119,7 @@ const outlineLabel =
           <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
         </Button>
       ) : (
-        <span> </span>
+        <span className="w-[2ch]"> </span>
       )}
       <span>{name}</span>
     </>
@@ -347,7 +347,7 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
         <span>{values.isExpanded ? "\\uf078" : "\\uf054"}</span>
       </Button>
     ) : (
-      <span> </span>
+      <span className="w-[2ch]"> </span>
     )}
     <span>{label}</span>
   </>

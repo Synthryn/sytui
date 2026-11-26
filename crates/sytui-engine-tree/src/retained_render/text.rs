@@ -527,6 +527,8 @@ impl<'a> TextRaster<'a> {
                 let free = i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left;
                 room =
                     if placement.text_lead.is_some() { wide } else { f32::saturating_from(free) };
+                inset = aligned_inset(node, anchor, wide, (&frame, &run, placement))
+                    .map_or(inset, |px| px - across_x(column * cell_width));
             }
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
@@ -674,6 +676,38 @@ fn mono_font_size(
         .then(|| fonts.parts().0.size_for_advance(request, advance))
         .transpose()
         .map_err(|error| shape_error(&error))
+}
+
+/// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or
+/// end-aligns it. The box holds whole cells, so layout seats an aligned line to the cell; the
+/// line's own width is not whole cells, and the slack is what alignment splits. Only the sole run
+/// of a row that no longer line holds is aligned: any other run is drawn where layout seated it.
+fn aligned_inset(
+    node: &crate::node::RetainedNode,
+    anchor: &NativeTextAnchor,
+    wide: f32,
+    (frame, run, placement): (&TextFrame, &Run, &LayoutPlacement),
+) -> Option<i64> {
+    // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
+    let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
+    row.sort_by_key(|span| span.column());
+    let lone = row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column());
+    let slack = f32::saturating_from(anchor.bounds.width) - wide;
+    (lone && placement.text_lead.is_none() && slack > 0.0).then_some(())?;
+    Some(i64::saturating_from((slack * align_share(node)?).round()))
+}
+
+/// The share of its slack a line sits in from the box's start: half for `text-center`, all of
+/// it for `text-end`; `None` for start-aligned text, which keeps the cell grid.
+fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
+    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
+        Some(PropertyValue::Text(align)) => match align.as_str() {
+            "center" => Some(0.5),
+            "end" => Some(1.0),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// Device pixels the anchor of a run of a longer line reaches past each side of its box: where its

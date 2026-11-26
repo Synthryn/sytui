@@ -39,7 +39,7 @@ export interface CheckboxGroupProps extends RenderProps<CheckboxGroupRenderProps
 
 export const CheckboxGroupContext = createSlotContext<CheckboxGroupProps, DirectHandle>();
 
-const CHECKBOX_GROUP_CLASS_NAME = `${FIELD_STACK} w-fit`;
+const CHECKBOX_GROUP_CLASS_NAME = `${FIELD_STACK} gap-2 w-fit`;
 
 /**
  * Owns the selection of the `Checkbox`es inside it. Named by its `Label` (or `aria-label`);

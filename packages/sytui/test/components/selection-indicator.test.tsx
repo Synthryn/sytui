@@ -282,12 +282,12 @@ describe("SharedElement and SelectionIndicator", () => {
         radio("small"),
         radio("large"),
       ),
-      { columns: 30, rows: 4, painted: true },
+      { columns: 30, rows: 5, painted: true },
     );
     expect(painted(view, 0).includes("#")).toBe(true);
-    expect(painted(view, 1).includes("#")).toBe(false);
+    expect(painted(view, 2).includes("#")).toBe(false);
     await view.user.press(view.getByRole("radio", { name: "large" }));
-    await vi.waitFor(() => expect(painted(view, 1).includes("#")).toBe(true));
+    await vi.waitFor(() => expect(painted(view, 2).includes("#")).toBe(true));
     expect(painted(view, 0).includes("#")).toBe(false);
   });
 

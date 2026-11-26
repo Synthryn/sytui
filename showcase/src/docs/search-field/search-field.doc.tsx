@@ -10,7 +10,7 @@ const Demo = () => (
         <Group>
           <span className="mr-[8px] text-muted-foreground">{"\uf002"}</span>
           <Input placeholder="Find a component" />
-          {isEmpty ? null : <Button>✕</Button>}
+          {isEmpty ? null : <Button></Button>}
         </Group>
       </>
     )}
@@ -190,7 +190,7 @@ const doc: ComponentDoc = {
         <Group>
           <span className="mr-[8px] text-muted-foreground">{"\\uf002"}</span>
           <Input placeholder="Find a component" />
-          {isEmpty ? null : <Button>✕</Button>}
+          {isEmpty ? null : <Button></Button>}
         </Group>
       </>
     )}

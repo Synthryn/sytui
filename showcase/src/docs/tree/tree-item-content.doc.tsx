@@ -12,7 +12,7 @@ const content =
           <span>{isExpanded ? "\uf078" : "\uf054"}</span>
         </Button>
       ) : (
-        <span> </span>
+        <span className="w-[2ch]"> </span>
       )}
       <span>{`${name} (level ${String(level)})`}</span>
     </>
@@ -85,7 +85,7 @@ const content =
           <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
         </Button>
       ) : (
-        <span> </span>
+        <span className="w-[2ch]"> </span>
       )}
       <span>{\`\${name} (level \${String(level)})\`}</span>
     </>

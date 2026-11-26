@@ -34,25 +34,29 @@ function boxSurface(state: MarkState): string {
   return state.isInvalid ? "bg-destructive/30 text-destructive" : "bg-border text-foreground";
 }
 
-const SHAPE = "flex shrink-0 w-[2ch] justify-center";
+const SHAPE = "flex flex-col items-stretch shrink-0 w-[2ch]";
+
+/** A mark's glyph centred in its shape to the pixel: a glyph is narrower than the cells it spans. */
+const glyph = (mark: string): ReactElement =>
+  createElement("span", { className: "text-center" }, mark);
 
 /** A rounded box: a check mark when on, a dash when mixed, blank when off. */
 export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactElement {
   const mark = isIndeterminate ? "─" : state.isSelected ? "✓" : " ";
   const filled = { ...state, isSelected: state.isSelected || isIndeterminate };
   return createElement(
-    "span",
+    "div",
     { key: "indicator", className: `${SHAPE} rounded-md ${boxSurface(filled)}` },
-    mark,
+    glyph(mark),
   );
 }
 
 /** A disc: a dot when selected, blank when not. */
 export function radioMark(state: MarkState): ReactElement {
   return createElement(
-    "span",
+    "div",
     { key: "indicator", className: `${SHAPE} rounded-full ${boxSurface(state)}` },
-    state.isSelected ? "●" : " ",
+    glyph(state.isSelected ? "●" : " "),
   );
 }
 

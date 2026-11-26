@@ -62,15 +62,21 @@ pub fn compact_style_from_parts(
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
 }
 
+/// Underline attribute bit.
+const COMPACT_UNDERLINE: u64 = 1 << 3;
+
 /// The same compact style with its glyph concealed. Reverse video goes with
-/// it: a concealed reversed cell would still show a block of its foreground.
+/// it: a concealed reversed cell would still show a block of its foreground. So do the
+/// underline and strike-through: the surface that draws the glyphs draws those rules too, along
+/// the glyphs' own width, and a terminal rule would run on across the rest of the last cell.
 pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
     if style.id() == 0 {
         style.with_id(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
     } else if style.id() & COMPACT_STYLE_MARKER == 0 {
         style
     } else {
-        style.with_id(style.id() & !COMPACT_INVERSE | COMPACT_CONCEAL)
+        let rules = COMPACT_INVERSE | COMPACT_UNDERLINE | COMPACT_STRIKETHROUGH;
+        style.with_id(style.id() & !rules | COMPACT_CONCEAL)
     }
 }
 
