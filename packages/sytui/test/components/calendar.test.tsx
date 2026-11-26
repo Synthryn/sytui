@@ -23,6 +23,8 @@ import { Heading } from "../../src/components/heading/heading.ts";
 import { Text } from "../../src/components/text/text.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import doc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
+import { find, must } from "./centering-support.ts";
+import { boxes } from "./layout-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, STRESS_TIMEOUT_MS, unmountAll, type Mounted } from "./support.ts";
 
@@ -112,7 +114,7 @@ function focusedDay(view: Mounted): string | null {
 const day = (view: Mounted, text: string) => view.getByText(text);
 
 async function open(props: Partial<CalendarProps<DateValue>> = {}): Promise<Mounted> {
-  return mount(calendar(props), { columns: 40, rows: 14 });
+  return mount(calendar(props), { columns: 40, rows: 26 });
 }
 
 /** The first control takes focus on mount (D-33): two Tabs pass the next button and land on the focused date. */
@@ -153,13 +155,24 @@ describe("Calendar", () => {
     expect(nodes.find((node) => node.role === "gridcell")?.parentId).not.toBe(gridNode?.id);
   });
 
-  it("lays the month out in seven columns of four cells with the weekday names above", async () => {
+  it("lays the month out in seven columns of five cells with the weekday names above", async () => {
     const view = await open();
     const rows = view.frame().split("\n");
     const text = rows.filter((row) => row.trim() !== "");
-    expect(text[1]).toMatch(/^\s+S\s+M\s+T\s+W\s+T\s+F\s+S$/u);
-    expect(text[2]).toMatch(/^\s+31\s+1\s+2\s+3\s+4\s+5\s+6$/u);
-    expect(Math.max(...rows.map((row) => row.length))).toBeLessThanOrEqual(28);
+    const weekdays = text.findIndex((row) => /^\s+S\s+M\s+T\s+W\s+T\s+F\s+S$/u.test(row));
+    expect(weekdays).toBeGreaterThan(0);
+    expect(text[weekdays + 1]).toMatch(/^\s+31\s+1\s+2\s+3\s+4\s+5\s+6$/u);
+    expect(Math.max(...rows.map((row) => row.length))).toBeLessThanOrEqual(36);
+  });
+
+  it("draws each day as a five by three cell block with its number on the middle row", async () => {
+    const view = await open();
+    const cells = boxes("gridcell");
+    expect(new Set(cells.map((cell) => cell.width))).toEqual(new Set([5]));
+    expect(new Set(cells.map((cell) => cell.height))).toEqual(new Set([3]));
+    const ten = must(cells[10], "June 10");
+    const at = find(view, "10");
+    expect(at.row).toBe(ten.row + 1);
   });
 
   it("selects the pressed date and reports it as the same date type", async () => {
@@ -239,7 +252,7 @@ describe("Calendar", () => {
   it("Tab visits the buttons then one cell, and leaves the grid in one step", async () => {
     const view = await mount(
       h("view", { className: "flex-col" }, calendar(), h(Button, { id: "after" }, "after")),
-      { columns: 40, rows: 16 },
+      { columns: 40, rows: 26 },
     );
     // The previous button holds the initial focus.
     expect(focusedDay(view)).toBeNull();
@@ -335,7 +348,7 @@ describe("Calendar", () => {
         defaultValue: new CalendarDate(2026, 6, 13),
         isDateUnavailable: (date) => date.day === 13,
       }),
-      { columns: 40, rows: 14, painted: true },
+      { columns: 40, rows: 26, painted: true },
     );
     const cell = view.cell("13");
 
@@ -412,7 +425,9 @@ describe("Calendar", () => {
 
   it("names the weekdays and starts the week on firstDayOfWeek", async () => {
     const view = await mount(calendar({ firstDayOfWeek: "mon" }, grid({ weekdayStyle: "short" })));
-    expect(view.frame().split("\n")[1]).toMatch(/^\s+Mon\s+Tue\s+Wed\s+Thu\s+Fri\s+Sat\s+Sun$/u);
+    expect(view.frame().split("\n")).toContainEqual(
+      expect.stringMatching(/^\s+Mon\s+Tue\s+Wed\s+Thu\s+Fri\s+Sat\s+Sun$/u),
+    );
     view.getByRole("columnheader", { name: "Monday" });
     await intoGrid(view);
     await view.user.keyboard("{Home}");
@@ -498,7 +513,7 @@ describe("Calendar", () => {
     it("de-DE: German months and weekdays, Monday first", async () => {
       const view = await mount(inLocale("de-DE", calendar({}, grid({ weekdayStyle: "short" }))), {
         columns: 40,
-        rows: 14,
+        rows: 26,
       });
       view.getByRole("heading", { name: "Juni 2026" });
       view.getByRole("button", { name: "Zurück" });
@@ -506,14 +521,16 @@ describe("Calendar", () => {
       view.getByRole("grid", { name: "Date, Juni 2026" });
       view.getByRole("columnheader", { name: "Montag" });
       view.getByRole("gridcell", { name: "Mittwoch, 10. Juni 2026" });
-      expect(view.frame().split("\n")[1]).toMatch(/^\s+Mo\.?\s+Di\.?\s+Mi\.?/u);
+      expect(view.frame().split("\n")).toContainEqual(
+        expect.stringMatching(/^\s+Mo\.?\s+Di\.?\s+Mi\.?/u),
+      );
       await intoGrid(view);
       await view.user.keyboard("{Home}");
       expect(focusedDay(view)).toBe("8");
     });
 
     it("ja-JP: Japanese month heading and weekday names, Sunday first", async () => {
-      const view = await mount(inLocale("ja-JP", calendar()), { columns: 40, rows: 14 });
+      const view = await mount(inLocale("ja-JP", calendar()), { columns: 40, rows: 26 });
       expect(view.getByRole("heading", { name: "2026年6月" })).toMatchObject({
         role: "heading",
         name: "2026年6月",
@@ -539,7 +556,7 @@ describe("Calendar", () => {
     it("ja-JP with the Japanese calendar: heading and keys use the era calendar", async () => {
       const view = await mount(inLocale("ja-JP-u-ca-japanese", calendar()), {
         columns: 40,
-        rows: 14,
+        rows: 26,
       });
       view.getByRole("heading", { name: "令和8年6月" });
       await intoGrid(view);
@@ -549,7 +566,7 @@ describe("Calendar", () => {
     });
 
     it("he-IL (right to left): ArrowLeft moves to the next day", async () => {
-      const view = await mount(inLocale("he-IL", calendar()), { columns: 40, rows: 14 });
+      const view = await mount(inLocale("he-IL", calendar()), { columns: 40, rows: 26 });
       view.getByRole("button", { name: "הקודם" });
       view.getByRole("button", { name: "הבא" });
       await intoGrid(view);
@@ -562,7 +579,7 @@ describe("Calendar", () => {
   });
 
   it("names the paging buttons in English for a locale without a translation", async () => {
-    const view = await mount(inLocale("fr-FR", calendar()), { columns: 40, rows: 14 });
+    const view = await mount(inLocale("fr-FR", calendar()), { columns: 40, rows: 26 });
     expect(view.getByRole("button", { name: "Previous" })).toMatchObject({
       role: "button",
       name: "Previous",

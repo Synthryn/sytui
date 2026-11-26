@@ -2,6 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { chartCanvas, type ChartCanvasLabel } from "./chart-canvas.ts";
+import { textWidth } from "./chart-axes-labels.ts";
 import {
   padChartText,
   renderChartCells,
@@ -126,6 +127,12 @@ function barRows(
   });
 }
 
+const LABEL_ALIGN = {
+  start: "justify-start",
+  center: "justify-center",
+  end: "justify-end",
+} as const;
+
 /** Cell text over the plot's margins: columns in cells (`px` is square, a cell rarely 8 px wide). */
 function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
   return createElement(
@@ -136,14 +143,18 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
         "div",
         {
           key: index,
-          className: "absolute",
-          style: { left: cells(label.column), top: `${String(label.row * 16)}px` },
+          className: `absolute flex flex-row ${LABEL_ALIGN[label.align ?? "start"]}`,
+          style: {
+            left: cells(label.column),
+            top: `${String(label.row * 16)}px`,
+            width: cells(textWidth(label.text)),
+          },
         },
         createElement(
           "span",
           label.color === undefined
-            ? { className: "font-mono text-muted-foreground" }
-            : { className: "font-mono", style: { color: label.color } },
+            ? { className: "shrink-0 text-muted-foreground" }
+            : { className: "shrink-0", style: { color: label.color } },
           label.text,
         ),
       ),

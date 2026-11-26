@@ -314,7 +314,7 @@ describe("Table", () => {
 
   describe("layout", () => {
     it("sizes header and body cells identically: fixed cells, then shares of the rest", async () => {
-      await mount(sized(), { columns: 36, rows: 6 });
+      await mount(sized(), { columns: 36, rows: 12 });
       const headers = rects("columnheader");
       const cells = rects("gridcell");
       // A fixed column is exactly its width. The shares split what is left after the cells' padding, as flexbox does.
@@ -326,7 +326,8 @@ describe("Table", () => {
         );
       }
       expect(headers.every((rect) => rect.row === 1)).toBe(true);
-      expect(cells.map((rect) => rect.row)).toEqual([3, 3, 3, 4, 4, 4]);
+      // The header takes rows 1 to 3 and every body row three more: a row is three cells tall, its divider on the last.
+      expect(cells.map((rect) => rect.row)).toEqual([4, 4, 4, 7, 7, 7]);
     });
 
     it("respects percentages, minWidth and maxWidth", async () => {

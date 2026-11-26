@@ -20,11 +20,11 @@ const Demo = () => (
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous">{"<"}</Button>
+      <Button slot="previous"></Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next">{">"}</Button>
+      <Button slot="next"></Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>
@@ -300,11 +300,11 @@ const doc: ComponentDoc = {
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous">{"<"}</Button>
+      <Button slot="previous"></Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next">{">"}</Button>
+      <Button slot="next"></Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>

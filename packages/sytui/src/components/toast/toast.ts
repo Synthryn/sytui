@@ -36,7 +36,7 @@ export interface ToastProps<Content> extends RenderProps<ToastRenderProps<Conten
 export const ToastContext = createSlotContext<ToastProps<never>, DirectHandle>();
 
 const TOAST_CLASS_NAME =
-  "flex flex-row items-center gap-2 px-2 min-w-[32ch] border border-border rounded-lg bg-card text-foreground";
+  "flex flex-row items-center gap-4 px-4 py-[8px] min-w-[32ch] border border-border rounded-lg bg-card text-foreground";
 
 /**
  * One notification: an `alert` named by its `Text slot="title"` and described by

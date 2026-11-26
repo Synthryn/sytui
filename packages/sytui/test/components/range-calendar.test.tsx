@@ -49,7 +49,7 @@ const calendar = (props: Partial<RangeCalendarProps<DateValue>> = {}): ReactElem
   );
 
 const open = (props: Partial<RangeCalendarProps<DateValue>> = {}): Promise<Mounted> =>
-  mount(calendar(props), { columns: 40, rows: 14 });
+  mount(calendar(props), { columns: 40, rows: 26 });
 
 /** The names of the gridcells the accessibility tree publishes as selected. */
 const selectedNames = (view: Mounted): string[] =>
@@ -179,7 +179,7 @@ describe("RangeCalendar", () => {
           }),
         ),
       ),
-      { columns: 40, rows: 14 },
+      { columns: 40, rows: 26 },
     );
     expect(seen).toContain("true/false 8");
     expect(seen).toContain("false/true 12");
@@ -288,7 +288,7 @@ describe("RangeCalendar", () => {
 
   describe("locales", () => {
     it("de-DE: German heading, date names and button names", async () => {
-      const view = await mount(inLocale("de-DE"), { columns: 40, rows: 14 });
+      const view = await mount(inLocale("de-DE"), { columns: 40, rows: 26 });
       view.getByRole("heading", { name: "Juni 2026" });
       view.getByRole("button", { name: "Zurück" });
       view.getByRole("button", { name: "Weiter" });
@@ -296,14 +296,14 @@ describe("RangeCalendar", () => {
     });
 
     it("ja-JP: Japanese heading, date names and button names", async () => {
-      const view = await mount(inLocale("ja-JP"), { columns: 40, rows: 14 });
+      const view = await mount(inLocale("ja-JP"), { columns: 40, rows: 26 });
       view.getByRole("heading", { name: "2026年6月" });
       view.getByRole("button", { name: "前へ" });
       expect(selectedNames(view)[0]).toBe("2026年6月8日月曜日");
     });
 
     it("he-IL (right to left): ArrowLeft extends the range to the next day", async () => {
-      const view = await mount(inLocale("he-IL"), { columns: 40, rows: 14 });
+      const view = await mount(inLocale("he-IL"), { columns: 40, rows: 26 });
       view.getByRole("button", { name: "הבא" });
       await intoGrid(view);
       expect(focusedDay(view)).toBe("10");

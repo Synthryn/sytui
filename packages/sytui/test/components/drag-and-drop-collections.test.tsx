@@ -152,13 +152,13 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
 
   it("reorders a Table by pointer", async () => {
     const log: Log = { targets: [] };
-    const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 10 });
-    // Row 0 is the border, row 1 the header, row 2 its divider; the body starts at row 3.
-    await view.user.pointer({ column: 8, row: 3, action: "down" });
-    await view.user.pointer({ column: 8, row: 4, action: "move" });
-    await view.user.pointer({ column: 8, row: 5, action: "move" });
+    const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 20 });
+    // Row 0 is the border, rows 1 to 3 the header; each body row is three rows: Apple 4-6, Banana 7-9, Cherry 10-12.
+    await view.user.pointer({ column: 8, row: 5, action: "down" });
+    await view.user.pointer({ column: 8, row: 8, action: "move" });
+    await view.user.pointer({ column: 8, row: 10, action: "move" });
     expect(labels(view)).toContain("Insert before Cherry");
-    await view.user.pointer({ column: 8, row: 5, action: "up" });
+    await view.user.pointer({ column: 8, row: 10, action: "up" });
     expect(rowNames(view, "row").slice(1)).toEqual(["Banana", "Apple", "Cherry", "Date"]);
   });
 
@@ -181,11 +181,11 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(live(tree)).toContain("Drag cancelled.");
     expect(rowNames(tree, "treeitem")).toEqual(ORDER);
     await unmountAll();
-    const table = await mount(h(TableDemo, { log }), { columns: 30, rows: 12 });
+    const table = await mount(h(TableDemo, { log }), { columns: 30, rows: 24 });
     await table.user.pointer({ column: 8, row: 1, action: "down" });
-    await table.user.pointer({ column: 8, row: 3, action: "move" });
-    await table.user.pointer({ column: 8, row: 11, action: "move" });
-    await table.user.pointer({ column: 8, row: 11, action: "up" });
+    await table.user.pointer({ column: 8, row: 5, action: "move" });
+    await table.user.pointer({ column: 8, row: 22, action: "move" });
+    await table.user.pointer({ column: 8, row: 22, action: "up" });
     expect(rowNames(table, "row").slice(1)).toEqual(ORDER);
     expect(log.targets).toEqual([]);
   });

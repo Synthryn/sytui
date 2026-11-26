@@ -4,7 +4,9 @@ import { Button, Dialog, DialogTrigger, Heading, Modal } from "sytui";
 // #region demo
 const Demo = () => (
   <DialogTrigger>
-    <Button>Discard</Button>
+    <div className="flex flex-row justify-center">
+      <Button>Discard</Button>
+    </div>
     <Modal>
       <Dialog>
         <Heading slot="title">Discard draft</Heading>
@@ -73,7 +75,9 @@ const doc: ComponentDoc = {
   },
   source: `const Demo = () => (
   <DialogTrigger>
-    <Button>Discard</Button>
+    <div className="flex flex-row justify-center">
+      <Button>Discard</Button>
+    </div>
     <Modal>
       <Dialog>
         <Heading slot="title">Discard draft</Heading>

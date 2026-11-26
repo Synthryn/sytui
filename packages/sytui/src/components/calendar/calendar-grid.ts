@@ -47,13 +47,13 @@ import {
 
 const CALENDAR_GRID_CLASS_NAME = "flex-col gap-1";
 const CALENDAR_GRID_HEADER_CLASS_NAME = "flex";
-const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col gap-1";
-/** One day column: four cells wide (w-8: a cell is 8px), centred. */
-const CALENDAR_HEADER_CELL_CLASS_NAME = "flex justify-center w-8 text-muted-foreground";
+const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col";
+/** One day column: a square of five cells by three rows (a cell is 8px by 16px), so the one-row number sits centred. */
+const CALENDAR_HEADER_CELL_CLASS_NAME = "flex justify-center w-10 text-muted-foreground";
 const CALENDAR_CELL_CLASS_NAME =
-  "flex items-center justify-center w-8 rounded-full text-foreground data-[single]:w-[2ch] data-[single]:mx-[1ch] data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[today]:underline data-[focus-visible]:bg-ring data-[focus-visible]:text-primary-foreground data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground";
-/** The width of a day column, for the blank cells of a short week. */
-const BLANK_CELL_CLASS_NAME = "w-8";
+  "flex items-center justify-center w-10 h-12 rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-primary-foreground data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground";
+/** The size of a day, for the blank cells of a short week. */
+const BLANK_CELL_CLASS_NAME = "w-10 h-12";
 
 export interface CalendarGridProps extends RenderProps<RenderValues> {
   id?: string;
@@ -365,8 +365,6 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
       "data-band-start": flag(rangeStart && !rangeEnd),
       "data-band-end": flag(rangeEnd && !rangeStart),
       "data-band-middle": flag(range !== null && isSelected && !rangeStart && !rangeEnd),
-      // A lone selected day is a disc of two cells (one row, so its number sits on its centre line).
-      "data-single": flag(isSelected && (range === null || (rangeStart && rangeEnd))),
       "data-selection-start": flag(rangeStart),
       "data-selection-end": flag(rangeEnd),
       ...hoverProps,

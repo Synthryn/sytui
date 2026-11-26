@@ -31,11 +31,13 @@ const Demo = () => (
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
-          <div className="flex gap-4">
-            <Button slot="previous">{"<"}</Button>
-            <Heading />
-            <Button slot="next">{">"}</Button>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
+          <div className="flex items-center">
+            <Button slot="previous"></Button>
+            <div className="flex flex-1 justify-center">
+              <Heading className="font-bold" />
+            </div>
+            <Button slot="next"></Button>
           </div>
           <CalendarGrid>
             <CalendarGridHeader>
@@ -66,7 +68,7 @@ const WithATime = () => (
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -89,7 +91,7 @@ const InvalidAndDisabled = () => (
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -112,7 +114,7 @@ const ReadOnlyAndRequired = () => (
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -149,7 +151,7 @@ const doc: ComponentDoc = {
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -173,7 +175,7 @@ const doc: ComponentDoc = {
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -197,7 +199,7 @@ const doc: ComponentDoc = {
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
           <CalendarGrid>
             <CalendarGridBody>
               {(date: CalendarDate) => <CalendarCell date={date} />}
@@ -345,11 +347,13 @@ const doc: ComponentDoc = {
     <FieldError />
     <Popover>
       <Dialog>
-        <Calendar>
-          <div className="flex gap-4">
-            <Button slot="previous">{"<"}</Button>
-            <Heading />
-            <Button slot="next">{">"}</Button>
+        <Calendar className="flex flex-col gap-[8px] w-fit">
+          <div className="flex items-center">
+            <Button slot="previous"></Button>
+            <div className="flex flex-1 justify-center">
+              <Heading className="font-bold" />
+            </div>
+            <Button slot="next"></Button>
           </div>
           <CalendarGrid>
             <CalendarGridHeader>

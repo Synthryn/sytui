@@ -207,7 +207,10 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
       "aria-label": rowProps["aria-label"],
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
       className,
-      style: props.height === null ? style : { ...style, ...cellHeight(props.height) },
+      style:
+        props.height === null
+          ? style
+          : { ...style, ...cellHeight(props.height), borderBottomWidth: "0px", minHeight: "0px" },
       role: "row",
       ref: item.ref,
     }),
@@ -287,7 +290,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     style: columnProps.style,
     children: node.rendered,
     values,
-    defaultClassName: selection ? "pl-2 pr-1" : COLUMN_CLASS_NAME,
+    defaultClassName: selection ? "flex flex-row items-center pl-2 pr-1" : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
@@ -359,7 +362,9 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
         top: `${String(top)}ch`,
         zIndex: 1,
         // The windowed layout gives the header exactly its rows; a border would take one of them.
-        ...(height === null ? {} : { ...cellHeight(height), borderBottomWidth: "0px" }),
+        ...(height === null
+          ? {}
+          : { ...cellHeight(height), borderBottomWidth: "0px", minHeight: "0px" }),
       },
     }),
     ...[...node.childNodes].map((cell) =>

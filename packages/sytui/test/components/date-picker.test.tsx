@@ -37,7 +37,7 @@ const picker = (props: Partial<DatePickerProps<DateValue>> = {}): ReactElement =
   );
 
 const june10 = new CalendarDate(2026, 6, 10);
-const SIZE = { columns: 50, rows: 20 };
+const SIZE = { columns: 50, rows: 30 };
 
 describe("DatePicker", () => {
   afterEach(unmountAll);

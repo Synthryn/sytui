@@ -43,7 +43,7 @@ const picker = (props: Partial<DateRangePickerProps<DateValue>> = {}): ReactElem
   );
 
 const june = (day: number): CalendarDate => new CalendarDate(2026, 6, day);
-const SIZE = { columns: 60, rows: 20 };
+const SIZE = { columns: 60, rows: 30 };
 
 describe("DateRangePicker", () => {
   afterEach(unmountAll);

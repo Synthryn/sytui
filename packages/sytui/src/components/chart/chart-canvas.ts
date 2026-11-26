@@ -79,6 +79,8 @@ export interface ChartCanvasLabel {
   readonly row: number;
   readonly column: number;
   readonly text: string;
+  /** Where the text sits in its `textWidth` cells, as proportional text is narrower or wider than the cells it was measured in. */
+  readonly align?: "start" | "center" | "end";
   /** A series colour as `#rrggbb`; absent for axis text. */
   readonly color?: string;
 }
@@ -187,7 +189,12 @@ function valueLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
     if (!tick.visible) continue;
     const text = truncateChartText(tick.label, plot.left - 1);
     if (text === "") continue;
-    labels.push({ column: plot.left - 1 - textWidth(text), row: plot.top + tick.position, text });
+    labels.push({
+      align: "end",
+      column: plot.left - 1 - textWidth(text),
+      row: plot.top + tick.position,
+      text,
+    });
   }
   return labels;
 }
@@ -218,7 +225,7 @@ function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvas
     const centre = plot.left + Math.round(ratio * Math.max(0, plot.width - 1));
     const column = Math.min(geometry.width - width, centre - Math.floor(width / 2));
     if (column < free) continue;
-    labels.push({ column, row: plot.top + plot.height, text: point.label });
+    labels.push({ align: "center", column, row: plot.top + plot.height, text: point.label });
     free = column + width + 1;
   }
   return labels;

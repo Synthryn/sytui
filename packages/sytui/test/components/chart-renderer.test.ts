@@ -169,6 +169,15 @@ describe("chart renderer", () => {
     expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#2dd4bf"]);
   });
 
+  it("aligns the value ticks to the right and the point labels on their sample, so wider or narrower glyphs stay in place", () => {
+    const { labels } = chartCanvas(weekModel(), 40, 8, { marginTop: 1, showLegend: true });
+    const alignOf = (text: string) => labels.find((label) => label.text === text)?.align;
+
+    expect(alignOf("300")).toBe("end");
+    expect(alignOf("Mon")).toBe("center");
+    expect(alignOf("Visits")).toBeUndefined();
+  });
+
   it("drops the legend without its row, the point labels that would touch and the generated ones", () => {
     const narrow = chartCanvas(weekModel(), 16, 8, { showLegend: true });
     expect(narrow.geometry.plot.top).toBe(0);

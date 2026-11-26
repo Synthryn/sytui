@@ -182,7 +182,7 @@ describe("spacing scale", () => {
     expect(boxOf("listbox").row - 1).toBe(group.row + group.height + POPUP_OFFSET);
   });
 
-  it("a table row's text, button and checkbox are one row tall on the same row", async () => {
+  it("a table row is three rows tall; its text, button and checkbox are one row tall on its middle row", async () => {
     const view = await mount(
       column(
         h(
@@ -209,11 +209,12 @@ describe("spacing scale", () => {
     );
     const [row] = boxes("row").slice(1);
     const [button] = boxes("button");
-    expect(row?.height).toBe(1);
-    expect(button).toMatchObject({ row: row?.row, height: 1 });
-    expect(view.getByText("Notes").row).toBe(row?.row);
+    const middle = (row?.row ?? 0) + 1;
+    expect(row?.height).toBe(3);
+    expect(button).toMatchObject({ row: middle, height: 1 });
+    expect(view.getByText("Notes").row).toBe(middle);
     const [checkbox] = boxes("checkbox").slice(1);
-    expect(checkbox?.row).toBe(row?.row);
+    expect(checkbox?.row).toBe(middle);
   });
 
   it("a grid list row and a tree row stay one row tall, the height the virtualizer windows by", async () => {

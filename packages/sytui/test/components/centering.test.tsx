@@ -18,6 +18,8 @@ import { boxAround, find, must, offCentre } from "./centering-support.ts";
 import { boxes } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
+const CALENDAR_SIZE = { columns: 60, rows: 30 };
+
 const column = (control: ReactElement): ReactElement =>
   h("div", { className: "flex-col w-[40ch]" }, control);
 
@@ -77,7 +79,7 @@ describe("centred content", () => {
   );
 
   it("a calendar's paging buttons sit on the first and last weekday columns, the title centred between", async () => {
-    await mount(h(calendarDoc.Demo));
+    await mount(h(calendarDoc.Demo), CALENDAR_SIZE);
     const [previous, next] = [
       must(boxes("button")[0], "previous"),
       must(boxes("button")[1], "next"),
@@ -92,29 +94,29 @@ describe("centred content", () => {
     expect(Math.abs(heading.column + heading.width / 2 - gridMiddle)).toBeLessThanOrEqual(1);
   });
 
-  it("a calendar day is one row: a lone selected day is a disc of two cells, the others span four", async () => {
-    await mount(h(calendarDoc.Demo));
+  it("a calendar day is a block of five cells by three rows, the same for every day", async () => {
+    await mount(h(calendarDoc.Demo), CALENDAR_SIZE);
     const cells = boxes("gridcell");
-    expect(new Set(cells.map((cell) => cell.height))).toEqual(new Set([1]));
-    expect(cells.filter((cell) => cell.width === 2)).toHaveLength(1);
-    expect(cells.filter((cell) => cell.width === 4)).toHaveLength(cells.length - 1);
+    expect(new Set(cells.map((cell) => `${String(cell.width)}x${String(cell.height)}`))).toEqual(
+      new Set(["5x3"]),
+    );
   });
 
-  it("a range's band is one row on the row of its day numbers, so both share a centre line", async () => {
-    const view = await mount(h(rangeCalendarDoc.Demo));
+  it("a range's band is a block of rows with its day numbers on the middle one, so they share a centre line", async () => {
+    const view = await mount(h(rangeCalendarDoc.Demo), CALENDAR_SIZE);
     const band = must(boxes("gridcell")[8], "June 8");
     const numbers = find(view, "8");
-    expect(band.height).toBe(1);
-    expect(numbers.row).toBe(band.row);
-    expect(find(view, "12").row).toBe(band.row);
+    expect(band.height).toBe(3);
+    expect(numbers.row).toBe(band.row + 1);
+    expect(find(view, "12").row).toBe(band.row + 1);
   });
 
   it("a calendar day is centred in its cell", async () => {
-    const view = await mount(h(calendarDoc.Demo));
+    const view = await mount(h(calendarDoc.Demo), CALENDAR_SIZE);
     const cell = must(boxes("gridcell")[10], "June 10");
     const at = find(view, "10");
-    expect(at.column - cell.column).toBe((cell.width - 2) / 2);
-    expect(offCentre(at.row, cell)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(at.column - cell.column - (cell.width - 2) / 2)).toBeLessThanOrEqual(0.5);
+    expect(offCentre(at.row, cell)).toBe(0);
   });
 
   it("the tree and disclosure demos draw their chevrons with the icon glyphs, not the small triangles", async () => {
@@ -141,7 +143,7 @@ describe("centred content", () => {
     const toast = must(boxes("alert")[0], "toast");
     const buttons = boxes("button");
     const close = must(buttons[buttons.length - 1], "close button");
-    const glyph = find(view, "x");
+    const glyph = find(view, "\uf00d");
     const content = { ...toast, row: toast.row + 1, height: toast.height - 2 };
     expect(offCentre(glyph.row, content)).toBeLessThanOrEqual(0.5);
     expect(offCentre(glyph.row, close)).toBeLessThanOrEqual(0.5);

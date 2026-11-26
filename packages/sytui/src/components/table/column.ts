@@ -43,7 +43,7 @@ export interface ColumnProps extends RenderProps<ColumnRenderProps> {
 
 /** Default utilities of a header cell (theme tokens only; hover and focus shades come from `data-*`). */
 export const COLUMN_CLASS_NAME =
-  "px-2 overflow-hidden text-muted-foreground data-[hovered]:text-foreground data-[focus-visible]:underline";
+  "flex flex-row items-center px-2 overflow-hidden text-muted-foreground data-[hovered]:text-foreground data-[focus-visible]:underline";
 
 function* columnNodes(props: ColumnProps, context: object): TableNodes {
   const nested =

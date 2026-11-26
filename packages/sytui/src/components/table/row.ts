@@ -28,7 +28,7 @@ export interface RowProps<Column = object> extends Omit<ListItemProps, "children
 
 /** Default utilities of a row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const ROW_CLASS_NAME =
-  "flex flex-row text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+  "flex flex-row min-h-[48px] border-b border-border last:border-transparent text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
 function keyOf(column: unknown): Key | undefined {
   if (typeof column !== "object" || column === null) return undefined;

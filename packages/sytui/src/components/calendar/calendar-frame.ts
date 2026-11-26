@@ -85,6 +85,9 @@ export function CalendarFrame<State extends AnyCalendarState>(
     size: "sm",
     variant: "quiet",
     "aria-label": label,
+    // As large as a day so the glyph sits over its first or last weekday column.
+    className: ({ defaultClassName }) =>
+      `${defaultClassName ?? ""} min-w-10 h-12 items-center justify-center`,
     onPress: move,
     isDisabled: state.isDisabled || isBlocked,
     // The calendar is not focused while a button is: the cell does not take focus back.

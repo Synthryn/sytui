@@ -11,12 +11,12 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
     <ToastContent>
       <Text slot="title">{toast.content.title}</Text>
     </ToastContent>
-    <Button slot="close">x</Button>
+    <Button slot="close"></Button>
   </Toast>
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
+  <div className="flex flex-row justify-center items-start w-full min-w-[48ch] h-[224px]">
     <Button onPress={() => void queue.add({ title: "Saved" })}>Save</Button>
     <ToastRegion<{ title: string }> queue={queue}>{Item}</ToastRegion>
   </div>
@@ -84,12 +84,12 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
     <ToastContent>
       <Text slot="title">{toast.content.title}</Text>
     </ToastContent>
-    <Button slot="close">x</Button>
+    <Button slot="close"></Button>
   </Toast>
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
+  <div className="flex flex-row justify-center items-start w-full min-w-[48ch] h-[224px]">
     <Button onPress={() => void queue.add({ title: "Saved" })}>Save</Button>
     <ToastRegion<{ title: string }> queue={queue}>{Item}</ToastRegion>
   </div>

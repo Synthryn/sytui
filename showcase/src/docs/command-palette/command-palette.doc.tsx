@@ -6,7 +6,7 @@ import { Button, CommandPalette } from "sytui";
 function PaletteDemo() {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div className="flex flex-row justify-center">
       <Button onPress={() => setOpen(true)}>Open the palette</Button>
       <CommandPalette
         isOpen={open}
@@ -28,7 +28,7 @@ function PaletteDemo() {
           },
         ]}
       />
-    </>
+    </div>
   );
 }
 
@@ -39,7 +39,7 @@ const Demo = () => <PaletteDemo />;
 function AsyncSearch() {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div className="flex flex-row justify-center">
       <Button onPress={() => setOpen(true)}>Search files</Button>
       <CommandPalette
         isOpen={open}
@@ -57,7 +57,7 @@ function AsyncSearch() {
           },
         ]}
       />
-    </>
+    </div>
   );
 }
 
@@ -78,7 +78,7 @@ const doc: ComponentDoc = {
       source: `function AsyncSearch() {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div className="flex flex-row justify-center">
       <Button onPress={() => setOpen(true)}>Search files</Button>
       <CommandPalette
         isOpen={open}
@@ -96,7 +96,7 @@ const doc: ComponentDoc = {
           },
         ]}
       />
-    </>
+    </div>
   );
 }
 
@@ -203,7 +203,7 @@ const AsyncSource = () => <AsyncSearch />;`,
   source: `function PaletteDemo() {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div className="flex flex-row justify-center">
       <Button onPress={() => setOpen(true)}>Open the palette</Button>
       <CommandPalette
         isOpen={open}
@@ -225,7 +225,7 @@ const AsyncSource = () => <AsyncSearch />;`,
           },
         ]}
       />
-    </>
+    </div>
   );
 }
 
