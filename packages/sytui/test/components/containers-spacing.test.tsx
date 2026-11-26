@@ -209,7 +209,7 @@ describe("spacing scale", () => {
     );
     const [row] = boxes("row").slice(1);
     const [button] = boxes("button");
-    const middle = (row?.row ?? 0) + 1;
+    const middle = Number(row?.row) + 1;
     expect(row?.height).toBe(3);
     expect(button).toMatchObject({ row: middle, height: 1 });
     expect(view.getByText("Notes").row).toBe(middle);
