@@ -7,7 +7,8 @@
 //   - the forced cell route sends no graphics bytes.
 // The media pages (Canvas, Chart, Image, TerminalSurface) open at 150x45 on both routes: the Kitty
 // route shows the pixels and not the cell fallback, the cell route the fallback and no graphics,
-// and every label of the demo is cell text exactly once on either route.
+// and every label of the demo is shown exactly once on either route (cell text, or for proportional
+// labels one concealed surface over the cells where the cell route writes it).
 //
 // Requires `pnpm run build` (the example's dist) and the native host build.
 import assert from "node:assert/strict";
@@ -222,12 +223,15 @@ const MEDIA_PAGES = [
     describes: "labelled the same way.",
     source: "const point = (label",
     labels: ["Visits", "Sign-ups", "300", "200", "100", ...WEEK],
+    // The legend and the axes are proportional UI text: the Kitty route draws them as surfaces
+    // over concealed cells, so their words are pixels there and their places are the proof.
+    proportional: true,
     pixels(demo) {
       const visits = colourBox(demo, [99, 102, 241]);
       assert.ok(visits !== null, "the Visits line is drawn");
       assert.ok(colourBox(demo, [45, 212, 191]) !== null, "the Sign-ups line is drawn");
       // Visits peaks on Sunday, the last sample: its highest pixel is over that label.
-      const row = demo.rows.find((line) => line.includes("Sun")) ?? "";
+      const row = demo.cell.rows.find((line) => line.includes("Sun")) ?? "";
       near(
         visits.peak,
         (PAGE_COLUMN + row.indexOf("Sun") + 1.5) * STANDARD.cell.width,
@@ -328,6 +332,63 @@ function mediaPage(page, cell) {
   return runs.get(key);
 }
 
+/** Labels are cell text once, or (proportional ones) one surface each over concealed cells. */
+function assertLabels(page, demo) {
+  if (page.proportional === true) {
+    assertLabelsDrawn(page, demo);
+    return;
+  }
+  for (const label of page.labels) {
+    assert.equal(
+      occurrences(demo.rows, label),
+      1,
+      `${label} is shown once:\n${demo.rows.join("\n")}`,
+    );
+  }
+  // A concealed cell is text a surface draws: a label would then be pixels the cell route lacks.
+  assert.deepEqual(
+    demo.concealed.filter((line) => line !== ""),
+    [],
+    "the demo's text is cell text",
+  );
+}
+
+/** Every maximal run of concealed cells, as its row and the cells it covers. */
+function concealedRuns(mask) {
+  return mask.flatMap((line, row) =>
+    [...line.matchAll(/#+/gu)].map((run) => ({
+      row,
+      from: run.index,
+      to: run.index + run[0].length,
+    })),
+  );
+}
+
+/**
+ * On the Kitty route the words of a page with proportional labels are surface pixels: the cell
+ * route (which writes the same labels as cell text) says where each one is, and the Kitty route
+ * must conceal exactly those cells, one run per label, and no others.
+ */
+function assertLabelsDrawn(page, demo) {
+  const runs = concealedRuns(demo.concealed);
+  assert.equal(
+    runs.length,
+    page.labels.length,
+    `one concealed run per label:\n${demo.concealed.join("\n")}`,
+  );
+  for (const label of page.labels) {
+    const row = demo.cell.rows.findIndex((line) => line.includes(label));
+    const from = demo.cell.rows[row].indexOf(label);
+    const to = from + label.length;
+    const over = runs.filter((run) => run.row === row && run.from < to && from < run.to);
+    assert.equal(
+      over.length,
+      1,
+      `${label} is drawn by one surface over its cells (${String(from)}-${String(to)}, row ${String(row)}):\n${demo.concealed.join("\n")}`,
+    );
+  }
+}
+
 const occurrences = (rows, text) => rows.join("\n").split(text).length - 1;
 const words = (rows) =>
   new Set(
@@ -342,22 +403,10 @@ for (const page of MEDIA_PAGES) {
     `${page.name} page: the Kitty route shows the pixels and each label once`,
     { skip },
     () => {
-      const demo = mediaPage(page, false);
+      const demo = { ...mediaPage(page, false), cell: mediaPage(page, true) };
       // A page without labels is a picture: its proof is the fallback check and the pixels.
       assert.ok(page.labels.length > 0 || page.fallback !== undefined);
-      for (const label of page.labels) {
-        assert.equal(
-          occurrences(demo.rows, label),
-          1,
-          `${label} is shown once:\n${demo.rows.join("\n")}`,
-        );
-      }
-      // A concealed cell is text a surface draws: a label would then be pixels the cell route lacks.
-      assert.deepEqual(
-        demo.concealed.filter((line) => line !== ""),
-        [],
-        "the demo's text is cell text",
-      );
+      assertLabels(page, demo);
       if (page.fallback !== undefined) {
         assert.equal(occurrences(demo.rows, page.fallback), 0, "the cell fallback is not shown");
       }

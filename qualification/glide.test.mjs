@@ -157,10 +157,12 @@ function assertNoJump(path) {
 // The element rests under the first tab: the second tab starts right of it, two cells of padding in.
 const indicator = () =>
   move("selection-indicator", ({ row, right }) => ({ row, column: right + 2 }), [0, 0]);
-// The demo is a three-row primary button over the two rows the element swaps between; its label
-// is on the middle row.
+// The demo is a three-row primary button, then a rounded tray whose two slots (one row each, a gap
+// between) the element swaps between: from the button's middle row, the button's last row, the
+// gap, the tray's padding row, then the slots on the 4th and 6th rows below it. The tray is a
+// surface under the element, which stays its own cells at rest.
 const shared = () =>
-  move("shared-element-transition", ({ row, left }) => ({ row: row + 1, column: left }), [2, 3]);
+  move("shared-element-transition", ({ row, left }) => ({ row: row + 1, column: left }), [4, 6]);
 
 void test("the default SelectionIndicator glides to the selected tab", { skip }, (t) => {
   t.diagnostic(summary(indicator()));
