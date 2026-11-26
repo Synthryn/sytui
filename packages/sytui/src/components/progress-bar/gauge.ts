@@ -11,6 +11,7 @@ import {
 import { useContentStable, useRefProp } from "../shared/utils.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { Provider, provide } from "../shared/slots.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import { BarContext, BarTrack, type BarValue } from "../shared/bar-track.ts";
 
 /** What a gauge (`ProgressBar`, `Meter`) hands its `className`/`style`/`children` functions. */
@@ -83,6 +84,7 @@ export function Gauge(
     ...refProp,
   });
   const values: GaugeRenderProps = { percentage, valueText, isIndeterminate: indeterminate };
+  const pixel = usePixelRoute() && props.glyphs !== "ascii";
   const barWidth = props.barWidth ?? 20;
   const bar = useMemo<BarValue>(
     () => ({ percentage, barWidth, glyphs: props.glyphs ?? "block" }),
@@ -95,7 +97,7 @@ export function Gauge(
     defaultChildren: [
       createElement(
         "div",
-        { key: "track", className: "flex flex-row rounded-full overflow-hidden" },
+        { key: "track", className: pixel ? "flex flex-row" : "flex flex-row rounded-full overflow-hidden" },
         createElement(BarTrack),
       ),
       indeterminate

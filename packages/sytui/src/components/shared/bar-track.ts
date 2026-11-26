@@ -1,5 +1,7 @@
 import { createContext, createElement, useContext, type ReactElement } from "react";
 import { useLocale } from "./i18n.ts";
+import { percent } from "./color.ts";
+import { usePixelRoute } from "./route.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 const PARTIAL = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -60,6 +62,15 @@ const BAR_FILL_CLASS_NAME = "text-primary bg-muted";
 const ASCII_REST_CLASS_NAME = "text-muted-foreground";
 
 /**
+ * The Kitty route squashes one row to a quarter at paint time (layout stays in whole cells) into a
+ * thin rail with a rounded fill, like the Slider's. There `className` colours the rail and
+ * `fillClassName` paints the fill's background.
+ */
+const PIXEL_TRACK_CLASS_NAME = "relative h-[16px]";
+const PIXEL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 scale-y-[0.25]";
+const PIXEL_FILL_CLASS_NAME = "bg-primary";
+
+/**
  * The track and fill of the enclosing gauge, drawn cell-accurately. An indeterminate gauge shows
  * a fixed segment (no animation). Compose it with `Label` inside a `children` function.
  */
@@ -67,8 +78,32 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const { percentage, barWidth, glyphs } = useContext(BarContext);
   const ascii = glyphs === "ascii";
   const rtl = useLocale().direction === "rtl";
+  const pixel = usePixelRoute() && !ascii;
   const segment = Math.max(1, Math.floor(barWidth / 4));
   const before = Math.floor((barWidth - segment) / 2);
+  if (pixel) {
+    const start = percentage === undefined ? before / barWidth : 0;
+    const span = percentage === undefined ? segment / barWidth : percentage / 100;
+    return createElement(
+      "div",
+      {
+        ...(props.id === undefined ? {} : { id: props.id }),
+        className: PIXEL_TRACK_CLASS_NAME,
+        style: { width: `${String(barWidth)}ch` },
+      },
+      createElement(
+        "div",
+        { className: PIXEL_RAIL_CLASS_NAME },
+        createElement("div", {
+          className: `absolute top-0 left-0 right-0 bottom-0 rounded-full ${props.className ?? BAR_TRACK_CLASS_NAME}`,
+        }),
+        createElement("div", {
+          className: `absolute top-0 h-full rounded-full ${props.fillClassName ?? PIXEL_FILL_CLASS_NAME}`,
+          style: { [rtl ? "right" : "left"]: percent(start), width: percent(span) },
+        }),
+      ),
+    );
+  }
   // Indeterminate: a centred segment of the same glyphs a determinate fill uses.
   const { filled, rest } =
     percentage === undefined
