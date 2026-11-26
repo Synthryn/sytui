@@ -681,7 +681,7 @@ fn mono_font_size(
 /// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or
 /// end-aligns it. The box holds whole cells, so layout seats an aligned line to the cell; the
 /// line's own width is not whole cells, and the slack is what alignment splits. Only the sole run
-/// of a row that no longer line holds is aligned: any other run is drawn where layout seated it.
+/// of a row that no other line shares is aligned: any other run is drawn where layout seated it.
 fn aligned_inset(
     node: &crate::node::RetainedNode,
     anchor: &NativeTextAnchor,
