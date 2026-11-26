@@ -30,11 +30,21 @@ mod direct_groups;
 mod preflight;
 mod surfaces;
 pub(super) use direct_groups::context_is_descendant;
-use preflight::preflight_raster_work;
+use preflight::fit_raster_candidates;
 use surfaces::{
     direct_groups_within_budget, finish_with_damage, place_rasters, raster_candidates,
     rasterized_contexts,
 };
+
+/// Decoded bytes the plan reserves for its promotion analysis: every promoted context's bounds,
+/// whether or not its surface is kept.
+fn promotion_reserved_bytes(promotion: &crate::RasterPromotionPlan) -> usize {
+    promotion.promotions().iter().fold(0_usize, |bytes, context| {
+        let bounds = context.bounds();
+        let pixels = (bounds.width as usize).saturating_mul(bounds.height as usize);
+        bytes.saturating_add(pixels.saturating_mul(crate::RGBA_BYTES_PER_PIXEL))
+    })
+}
 
 /// Build a graphics artifact under an explicit renderer-neutral budget.
 pub(crate) fn derive_graphics_plan_with_budget(
@@ -80,11 +90,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
     } else {
         (Vec::new(), Vec::new())
     };
-    if profile.raster.is_supported() {
-        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, resources.text)?;
-    }
     let candidates = if profile.raster.is_supported() {
-        raster_candidates(&promotion, &order, &direct_graphics, resources.text, cell)?
+        let candidates =
+            raster_candidates(&promotion, &order, &direct_graphics, resources.text, cell)?;
+        fit_raster_candidates(candidates, &order, (budget, promotion_reserved_bytes(&promotion)))?
     } else {
         Vec::new()
     };

@@ -99,9 +99,12 @@ The engine builds one layout and one `PaintList` and derives output from it.
 - Selection is by capability probe at startup (`auto`); `renderer: "cell"` in
   `sytui.config.ts` or `SYTUI_RENDERER=cell` forces cells. The first frame paints
   on the cell route without waiting for the probe replies; when graphics proof
-  arrives the host repaints on the Kitty route. Graphics budget
-  overrun falls back to cells for that frame. Copy, search and the accessibility
-  text always read source text, never pixels.
+  arrives the host repaints on the Kitty route. Surfaces with equal pixels share
+  one image. A frame whose surfaces exceed the graphics budget sheds only the
+  largest of them to cells and keeps the rest as pixels; when the terminal's
+  64 MiB image quota is exceeded the larger visible images are the ones left to
+  cells. Only a frame where nothing fits falls back to cells as a whole. Copy,
+  search and the accessibility text always read source text, never pixels.
 
 ## Motion clock
 

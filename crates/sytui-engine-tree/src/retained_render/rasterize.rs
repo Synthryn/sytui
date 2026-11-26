@@ -106,7 +106,7 @@ pub(super) fn resolve(
             Some(surface) => {
                 let resource =
                     key.resource().map_err(|error| FramePipelineError::Graphics(error.into()))?;
-                RasterOutput::Surface(
+                RasterOutput::surface(
                     GraphicsFrameResource::from_surface_owned_with_budget(
                         resource, surface, budget,
                     )
@@ -118,10 +118,49 @@ pub(super) fn resolve(
         resources.cache.insert(key, output.clone());
         resolved.insert(key, output);
     }
-    Ok(candidates
-        .iter()
-        .map(|candidate| resolved.get(&candidate.key).cloned().unwrap_or(RasterOutput::Blank))
-        .collect())
+    let keys: Vec<RasterKey> = candidates.iter().map(|candidate| candidate.key).collect();
+    Ok(share_equal_surfaces(&keys, &resolved))
+}
+
+/// The output of each candidate, with surfaces of equal pixels sharing one resource.
+///
+/// Different paint can rasterize to the same image (a card and its twin with another label
+/// elsewhere, a row hovered and not). Placing one image for all of them leaves the terminal
+/// one upload and one residency to keep. The resource kept is the one of the least key among
+/// the equal surfaces of the frame, so it does not change while the same surfaces are shown.
+fn share_equal_surfaces(
+    keys: &[RasterKey],
+    resolved: &BTreeMap<RasterKey, RasterOutput>,
+) -> Vec<RasterOutput> {
+    let mut shared: BTreeMap<(u32, u32, u64), (RasterKey, &GraphicsFrameResource)> =
+        BTreeMap::new();
+    for key in keys {
+        let Some(RasterOutput::Surface { resource, digest }) = resolved.get(key) else {
+            continue;
+        };
+        let slot = shared.entry((resource.width(), resource.height(), *digest));
+        slot.and_modify(|kept| {
+            if *key < kept.0 && kept.1.rgba() == resource.rgba() {
+                *kept = (*key, resource);
+            }
+        })
+        .or_insert((*key, resource));
+    }
+    keys.iter()
+        .map(|key| match resolved.get(key) {
+            Some(RasterOutput::Surface { resource, digest }) => {
+                let kept = shared
+                    .get(&(resource.width(), resource.height(), *digest))
+                    .map(|(_, kept)| *kept)
+                    .filter(|kept| kept.rgba() == resource.rgba());
+                RasterOutput::Surface {
+                    resource: kept.unwrap_or(resource).clone(),
+                    digest: *digest,
+                }
+            }
+            Some(RasterOutput::Blank) | None => RasterOutput::Blank,
+        })
+        .collect()
 }
 
 /// One group that paints without text: its key, bounds and holes.
@@ -167,4 +206,52 @@ fn raster_groups(
     });
     results.sort_by_key(|(index, _)| *index);
     results.into_iter().map(|(_, result)| result).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::PaintResourceRef;
+
+    fn surface(id: u64, color: u8) -> (RasterKey, RasterOutput) {
+        let resource = PaintResourceRef::image(id, id).expect("resource");
+        let rgba = vec![color; 4 * 4 * 4];
+        let output = RasterOutput::surface(
+            GraphicsFrameResource::new(resource, 4, 4, rgba).expect("surface"),
+        );
+        (RasterKey::from_parts(id, id), output)
+    }
+
+    fn reference(id: u64) -> PaintResourceRef {
+        PaintResourceRef::image(id, id).expect("resource")
+    }
+
+    fn resource_of(output: &RasterOutput) -> PaintResourceRef {
+        match output {
+            RasterOutput::Surface { resource, .. } => resource.resource(),
+            RasterOutput::Blank => unreachable!("only surfaces are built here"),
+        }
+    }
+
+    #[test]
+    fn equal_pixels_share_the_resource_of_the_least_key() {
+        let resolved: BTreeMap<_, _> =
+            [surface(3, 7), surface(1, 9), surface(2, 7)].into_iter().collect();
+        let keys: Vec<_> = [3, 1, 2].map(|id| RasterKey::from_parts(id, id)).to_vec();
+        let shared = share_equal_surfaces(&keys, &resolved);
+        let refs: Vec<_> = shared.iter().map(resource_of).collect();
+        assert_eq!(
+            refs,
+            [2, 1, 2].map(reference),
+            "keys 3 and 2 draw the same pixels; key 1 differs"
+        );
+    }
+
+    #[test]
+    fn a_surface_alone_with_its_pixels_keeps_its_own_resource() {
+        let resolved: BTreeMap<_, _> = [surface(3, 7), surface(1, 9)].into_iter().collect();
+        let keys: Vec<_> = [3, 1].map(|id| RasterKey::from_parts(id, id)).to_vec();
+        let refs: Vec<_> = share_equal_surfaces(&keys, &resolved).iter().map(resource_of).collect();
+        assert_eq!(refs, [3, 1].map(reference));
+    }
 }

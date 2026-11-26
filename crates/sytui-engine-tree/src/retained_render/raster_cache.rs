@@ -32,16 +32,24 @@ pub struct RasterCacheStats {
 /// What rasterizing one group produced.
 #[derive(Clone, Debug)]
 pub(super) enum RasterOutput {
-    /// Visible pixels, shared with every frame that places them.
-    Surface(GraphicsFrameResource),
+    /// Visible pixels, shared with every frame that places them, and a digest of them.
+    Surface { resource: GraphicsFrameResource, digest: u64 },
     /// The group paints nothing visible.
     Blank,
 }
 
 impl RasterOutput {
+    /// A surface output, digesting its pixels once so equal surfaces can be told apart cheaply.
+    pub(super) fn surface(resource: GraphicsFrameResource) -> Self {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        resource.rgba().hash(&mut hasher);
+        Self::Surface { digest: hasher.finish(), resource }
+    }
+
     fn bytes(&self) -> usize {
         match self {
-            Self::Surface(resource) => resource.byte_len(),
+            Self::Surface { resource, .. } => resource.byte_len(),
             Self::Blank => 0,
         }
     }
@@ -137,7 +145,7 @@ mod tests {
     fn surface(id: u64, side: u32) -> RasterOutput {
         let bytes = vec![255; usize::try_from(side * side * 4).expect("size")];
         let resource = PaintResourceRef::image(id, id).expect("resource");
-        RasterOutput::Surface(
+        RasterOutput::surface(
             GraphicsFrameResource::new(resource, side, side, bytes).expect("surface"),
         )
     }

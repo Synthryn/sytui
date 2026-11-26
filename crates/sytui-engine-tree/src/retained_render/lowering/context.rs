@@ -177,8 +177,9 @@ pub(in super::super) fn context_visible_bounds(
         return Ok(visible);
     }
     let Some(scope) = context_clip(order, context)? else { return Ok(visible) };
+    // Only the visible rectangle matters here; the rounded mask is built when the surface paints.
     let visibility = scope
-        .resolve_with_mask(bounds)
+        .resolve(bounds)
         .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
     Ok(visible
         .and_then(|value| visibility.visible_bounds().and_then(|clip| intersect_rect(value, clip))))

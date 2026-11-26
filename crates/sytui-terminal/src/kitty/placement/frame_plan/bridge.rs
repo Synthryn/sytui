@@ -40,7 +40,7 @@ pub(super) use uploads::PAYLOADS_BUILT;
 /// Each frame admits at most 4 MiB of decoded uploads (8 MiB framed), keeping
 /// packing/compression bounded even for highly compressible resources. Deferred
 /// placements leave the caller's cell fallback intact and retry on later frames.
-/// A 16 MiB decoded-image quota retains visible resources ahead of LRU overscan;
+/// A 64 MiB decoded-image quota retains visible resources, smallest first, ahead of LRU overscan;
 /// eviction deletes placements before freeing their terminal image.
 #[derive(Clone, Debug)]
 pub struct KittyFrameBridge {
@@ -54,7 +54,7 @@ pub struct KittyFrameBridge {
     pub(super) placement_tokens: BTreeMap<u64, crate::TerminalPlacement>,
     pub(super) placement_geometry: BTreeMap<u64, KittyCropResult>,
     pub(super) last_cell_bytes: Option<Vec<u8>>,
-    resource_budget: budget::KittyResourceBudget,
+    pub(in crate::kitty::placement::frame_plan) resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
     /// Cells of the frame being prepared, for the placeholder cells drawn over them.
@@ -633,7 +633,7 @@ impl KittyFrameBridge {
         self.placement_geometry.clear();
         self.placeholder_tints.clear();
         self.last_cell_bytes = None;
-        self.resource_budget = budget::KittyResourceBudget::default();
+        self.resource_budget = self.resource_budget.cleared();
         self
     }
 
@@ -657,7 +657,7 @@ impl KittyFrameBridge {
             placement_tokens: BTreeMap::new(),
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
-            resource_budget: budget::KittyResourceBudget::default(),
+            resource_budget: self.resource_budget.cleared(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
             placeholder_backdrop: self.placeholder_backdrop.clone(),

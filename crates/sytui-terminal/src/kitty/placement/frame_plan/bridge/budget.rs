@@ -7,21 +7,42 @@ use super::super::model::{KittyFramePlacement, KittyFramePlan};
 use super::KittyFrameBridge;
 
 const MAX_FRAME_UPLOAD_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
-const MAX_RESIDENT_BYTES: usize = 16 * 1024 * 1024;
+/// Decoded image bytes the terminal may hold for one bridge: the resource ledger's ceiling, far
+/// under the storage quota Kitty-protocol terminals grant (320 MiB), and room for a full
+/// retina-size window of layered rounded surfaces.
+const MAX_RESIDENT_BYTES: usize = 64 * 1024 * 1024;
 pub(super) const MAX_FRAME_ENCODED_UPLOAD_BYTES: usize = 8 * 1024 * 1024;
 
 /// Admission bounds decoded work as well as terminal memory. Every valid
 /// resource fits one upload frame, so deferred resources can make progress.
-#[derive(Clone, Debug, Default)]
-pub(super) struct KittyResourceBudget {
+#[derive(Clone, Debug)]
+pub(in crate::kitty::placement::frame_plan) struct KittyResourceBudget {
     last_used: BTreeMap<(u64, u64), u64>,
     clock: u64,
+    /// Decoded image bytes the terminal may hold.
+    pub(in crate::kitty::placement::frame_plan) quota: usize,
+}
+
+impl KittyResourceBudget {
+    /// An empty record under the same quota.
+    pub(super) fn cleared(&self) -> Self {
+        Self { quota: self.quota, ..Self::default() }
+    }
+}
+
+impl Default for KittyResourceBudget {
+    fn default() -> Self {
+        Self { last_used: BTreeMap::new(), clock: 0, quota: MAX_RESIDENT_BYTES }
+    }
 }
 
 impl KittyFrameBridge {
     /// Choose the resources this frame uploads or keeps resident under the
     /// byte and residency budgets, without recording the choice.
-    pub(super) fn select_frame_resources(&self, plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
+    pub(in crate::kitty::placement::frame_plan) fn select_frame_resources(
+        &self,
+        plan: &KittyFramePlan,
+    ) -> BTreeSet<(u64, u64)> {
         let resident = plan.resident_resource_keys();
         let visible = visible_resource_keys(plan);
         let mut resources = plan
@@ -29,12 +50,16 @@ impl KittyFrameBridge {
             .iter()
             .filter(|resource| resident.contains(&(resource.id, resource.generation)))
             .collect::<Vec<_>>();
-        // Visible newcomers precede overscan. Within each class, keep the
-        // most recently used images and evict the least recently used first.
+        // Visible images precede overscan. Among the visible, the smaller come first: a frame
+        // over the quota then keeps the most surfaces, and the ones left to cells are the large
+        // plain backgrounds rather than the text and controls drawn on them. Within overscan,
+        // keep the most recently used images and evict the least recently used first.
         resources.sort_unstable_by_key(|resource| {
             let key = (resource.id, resource.generation);
+            let is_visible = visible.contains(&key);
             (
-                !visible.contains(&key),
+                !is_visible,
+                if is_visible { resource.rgba.len() } else { 0 },
                 Reverse(self.resource_budget.last_used.get(&key).copied().unwrap_or(u64::MAX)),
                 key,
             )
@@ -47,7 +72,7 @@ impl KittyFrameBridge {
             let upload =
                 if self.resource_keys.contains_key(&key) { 0 } else { resource.rgba.len() };
             if upload > MAX_FRAME_UPLOAD_BYTES.saturating_sub(upload_bytes)
-                || resource.rgba.len() > MAX_RESIDENT_BYTES.saturating_sub(resident_bytes)
+                || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)
                 || admitted.len() >= self.images.limits().max_residencies
             {
                 continue;

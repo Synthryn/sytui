@@ -481,8 +481,7 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     assert!(frame.warnings().is_empty(), "the raster layer composites its own group");
 }
 
-#[test]
-fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() {
+fn thin_groups_frame(budget: GraphicsBudget) -> sytui_engine::CommittedFrame {
     let root = handle(1);
     let left = handle(2);
     let right = handle(3);
@@ -540,19 +539,49 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("pixel geometry")
         .expect("observed geometry");
-    let budget =
-        // Each node rasterizes its shadow and its rounded body as separate
-        // resources padded to whole 1x4 cells (16x12, 768 bytes each). One fits the
-        // 1,000-byte decoded budget; together they must be rejected before allocation.
-        GraphicsBudget::with_bounds(1_000, 4_096, 16, 12, 192, 4, 4, 4, 1).expect("thin group budget");
-    let frame = engine
+    engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(16),
             geometry,
             RasterPromotionProfile::conservative(),
             budget,
         )
-        .expect("cell-safe budget fallback");
+        .expect("cell-safe budget fallback")
+}
+
+#[test]
+fn retained_rich_raster_budget_sheds_the_largest_thin_group_before_allocation() {
+    // The two rounded boxes rasterize to a 480-byte body surface and two 128-byte corner
+    // surfaces. Together they exceed the 700-byte decoded budget; the body is shed to cells
+    // before it is allocated and the corner surfaces keep their graphics.
+    let roomy = GraphicsBudget::with_bounds(1_000_000, 4_096, 16, 12, 192, 64, 64, 64, 1)
+        .expect("roomy budget");
+    let full = thin_groups_frame(roomy);
+    let full_bytes: Vec<usize> = full
+        .graphics()
+        .resources()
+        .iter()
+        .map(sytui_engine::GraphicsFrameResource::byte_len)
+        .collect();
+    assert_eq!(full_bytes, [480, 128, 128]);
+    let budget = GraphicsBudget::with_bounds(700, 4_096, 16, 12, 192, 4, 4, 4, 1)
+        .expect("thin group budget");
+    let frame = thin_groups_frame(budget);
+    assert!(!frame.graphics().is_cell_only_fallback(), "{:?}", frame.graphics().fallback_error());
+    let bytes: Vec<usize> = frame
+        .graphics()
+        .resources()
+        .iter()
+        .map(sytui_engine::GraphicsFrameResource::byte_len)
+        .collect();
+    assert_eq!(bytes, [128, 128]);
+}
+
+#[test]
+fn retained_rich_raster_budget_rejects_a_frame_whose_corner_surfaces_do_not_fit() {
+    let budget =
+        GraphicsBudget::with_bounds(16, 4_096, 16, 12, 192, 4, 4, 4, 1).expect("thin group budget");
+    let frame = thin_groups_frame(budget);
     assert!(frame.graphics().is_cell_only_fallback());
     assert_eq!(frame.graphics().resources(), []);
     assert_eq!(frame.graphics().surface_count(), 0);

@@ -98,6 +98,8 @@ fn quota_evicts_least_recent_overscan_before_freeing_the_image() {
     let (text, graphics) = proof();
     let mut plan = resource_plan(4, true);
     let mut bridge = KittyFrameBridge::new();
+    // Four 4 MiB images fill this quota.
+    bridge.resource_budget.quota = 16 * 1024 * 1024;
     // Warm four images across four frames. Only image one is visible.
     for placement in &mut plan.placements[1..] {
         placement.destination = ClipRect::new(80, 0, 8, 16);
@@ -195,6 +197,7 @@ fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
 fn rotating_working_set_keeps_the_resource_ledger_within_the_resident_budget() {
     let (text, graphics) = proof();
     let mut bridge = KittyFrameBridge::new();
+    bridge.resource_budget.quota = 16 * 1024 * 1024;
     for frame in 0..48_u64 {
         let mut plan = resource_plan(24, false);
         for (index, resource) in plan.resources.iter_mut().enumerate() {
@@ -212,6 +215,47 @@ fn rotating_working_set_keeps_the_resource_ledger_within_the_resident_budget() {
         assert!(bridge.resources.resident_bytes() <= 16 * 1024 * 1024, "frame {frame}");
         assert_eq!(bridge.resources.len(), bridge.resource_keys.len(), "frame {frame}");
     }
+}
+
+/// 40 distinct 1 MiB images, all visible: more than the old 16 MiB quota held, within the default.
+#[test]
+fn a_visible_working_set_past_sixteen_mebibytes_stays_resident_in_the_default_quota() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(40, false);
+    for (index, resource) in plan.resources.iter_mut().enumerate() {
+        let byte = u8::try_from(index + 1).expect("byte");
+        resource.width = 512;
+        resource.height = 512;
+        resource.rgba = vec![byte; 4 * 512 * 512];
+    }
+    let mut bridge = KittyFrameBridge::new();
+    // Uploads are metered per frame, so the set lands over several frames.
+    for _ in 0..16 {
+        bridge = bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("frame").0;
+    }
+    assert_eq!(bridge.residency_count(), 40);
+    assert!(bridge.deferred_source_orders(&plan).is_empty(), "every surface is shown");
+}
+
+/// Over the quota the large surfaces are the ones left to cells, so text and controls keep
+/// their images.
+#[test]
+fn over_the_quota_the_smaller_visible_images_stay_resident_first() {
+    let mut plan = resource_plan(3, false);
+    plan.resources[0].rgba = vec![1; 4 * 512 * 512];
+    plan.resources[0].width = 512;
+    plan.resources[0].height = 512;
+    for (resource, byte) in plan.resources.iter_mut().zip([1_u8, 2, 3]).skip(1) {
+        resource.rgba = vec![byte; 4];
+        resource.width = 1;
+        resource.height = 1;
+    }
+    let mut bridge = KittyFrameBridge::new();
+    bridge.resource_budget.quota = 4 * 512 * 512 - 4;
+    let admitted = bridge.select_frame_resources(&plan);
+    assert_eq!(admitted.len(), 2);
+    assert!(!admitted.contains(&(plan.resources[0].id, plan.resources[0].generation)));
+    assert_eq!(bridge.deferred_source_orders(&plan).len(), 1);
 }
 
 #[test]

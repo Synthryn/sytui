@@ -105,7 +105,7 @@ pub(super) fn rasterized_contexts(
     let device = paint_rect(geometry.device_bounds());
     let mut raster_items = Vec::new();
     for (candidate, output) in candidates.iter().zip(outputs) {
-        let RasterOutput::Surface(resource) = output else { continue };
+        let RasterOutput::Surface { resource, .. } = output else { continue };
         let visible =
             context_visible_bounds(order, candidate.source.context(), candidate.bounds, device)?;
         let bounds = candidate.bounds;
