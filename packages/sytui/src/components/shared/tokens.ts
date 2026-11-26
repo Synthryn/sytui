@@ -14,7 +14,7 @@
  * | `border` | outlines and separators |
  * | `ring` | the focus indicator colour (`text-ring`) |
  * | `destructive` / `destructive-foreground` | invalid state, error messages, and the text on them |
- * | `success` | added lines of a diff and other positive marks (`text-success`, tinted with `bg-success/15`) |
+ * | `success` | added lines of a diff and other positive marks (`text-success`, tinted with `bg-success/6`) |
  *
  * Focus is shown with `data-[focus-visible]:` text/background/underline utilities, not `ring-*` or
  * `outline-*`. Both paint on the cell route (a probe with `ring-1 ring-primary` tints the cells
