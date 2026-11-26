@@ -208,22 +208,25 @@ describe("CommandPalette", () => {
     expect(ran).toEqual([["s1", "sessions"]]);
   });
 
+  // Index 0: the empty query; index 1: any typed query.
+  const RANKINGS = [
+    [
+      { id: "alpha", label: "Alpha" },
+      { id: "zebra", label: "Zebra" },
+    ],
+    [
+      { id: "zebra", label: "Zebra" },
+      { id: "alpha", label: "Alpha" },
+    ],
+  ];
+
   it("highlights the new first result when a source reorders and keeps the old first one", async () => {
     const ran: Ran = [];
     const ranked: CommandPaletteSource = {
       id: "ranked",
       title: "Ranked",
       // The source ranks for itself: a query moves "Zebra" ahead of "Alpha", which stays listed.
-      items: (query) =>
-        query === ""
-          ? [
-              { id: "alpha", label: "Alpha" },
-              { id: "zebra", label: "Zebra" },
-            ]
-          : [
-              { id: "zebra", label: "Zebra" },
-              { id: "alpha", label: "Alpha" },
-            ],
+      items: (query) => RANKINGS.slice(Math.min(query.length, 1)).slice(0, 1).flat(),
     };
     const view = await mount(palette({ sources: [ranked] }, ran), SIZE);
     expect(highlighted(view, "Alpha")).not.toBeNull();
