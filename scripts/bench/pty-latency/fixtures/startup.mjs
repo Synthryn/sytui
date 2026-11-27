@@ -1,0 +1,27 @@
+// A small styled app that keeps its Tailwind snapshot in a file, like a packed client: the first
+// run compiles and saves it, later runs start from it. Measures warm start without the digest memo.
+import { createElement as h } from "react";
+import { run } from "sytui";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const snapshotFile = join(
+  process.env.SYTUI_STARTUP_CACHE ?? tmpdir(),
+  "sytui-startup-snapshot.json",
+);
+
+function App() {
+  return h(
+    "view",
+    { className: "flex flex-col gap-1 p-2 bg-slate-800" },
+    h("text", { className: "text-sky-400" }, "startup: ready"),
+    h(
+      "view",
+      { className: "flex flex-row gap-2 border border-slate-500" },
+      h("text", { className: "text-slate-400" }, "left"),
+      h("text", { className: "text-green-500" }, "right"),
+    ),
+  );
+}
+
+run(h(App), { tailwind: { snapshotFile }, interactionOptions: { onKey: () => true } });

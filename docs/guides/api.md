@@ -437,9 +437,13 @@ await run(<span className="p-4 text-fg">ready</span>, {
 A snapshot is used only when its `key` equals the key of the `tailwind` options and the packaged
 Tailwind compiler; a snapshot for another theme or compiler is ignored and the sheet is compiled
 live, so a stale file costs time and never correctness. With a snapshot the main thread does not
-load Tailwind: the compiler boots on a worker thread in the background and only a class that is
-not in the snapshot waits for it (and compiles on it), then behaves exactly as without a snapshot.
-The thread starts on the next turn of the event loop, not before the first frame. The snapshot also
+load Tailwind: the compiler boots on a worker thread in the background. A class that is not in
+the snapshot never blocks a frame: the frame draws without it, the worker compiles it, and the
+screen repaints with the class when the worker answers (a few tens of milliseconds, longer while
+the thread is still booting). In development each such class is logged once as a warning,
+`sytui.tailwind.uncompiled-class` with the class name, so the app can add it to the classes it
+precompiles (or let `snapshotFile` learn it). The thread starts on the next turn of the event loop,
+not before the first frame. The snapshot also
 carries the stylesheet's rules as plain data (`tree`), so a start does not parse the CSS; a
 snapshot without `tree`, or with one that does not read, parses its CSS instead.
 List every class string the first screens draw; tokens that produce no CSS belong in the list too,

@@ -118,7 +118,7 @@ export class DirectSink {
         this.#unmounted +
         this.#moved +
         this.#updated >
-      0
+        0 || this.#options.classPolicy.dirty
     );
   }
 

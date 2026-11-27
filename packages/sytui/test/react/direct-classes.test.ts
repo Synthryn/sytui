@@ -156,4 +156,44 @@ describe("class policy", () => {
     expect(retained).toEqual(["p-1"]);
     expect(entries).toEqual([]);
   });
+
+  it("repaints a retained source when the compiler learns a class it first left out", () => {
+    const { compiler: base, id } = scriptedCompiler();
+    let learned = false;
+    const listeners: (() => void)[] = [];
+    const woken: string[] = [];
+    const compiler = {
+      ...base,
+      // `slow` is the class a background build has not resolved yet; `quiet` is truly unknown.
+      compileClasses: (source: string) => {
+        const result = base.compileClasses(source.replace("slow", learned ? "slow" : ""));
+        return learned ? result : { ...result, unknown: [] };
+      },
+      onChange: (listener: () => void) => void listeners.push(listener),
+    };
+    const { entries, log } = logs();
+    const policy = createClassPolicy({
+      compiler,
+      encode,
+      log,
+      requestFrame: () => void woken.push("frame"),
+    });
+    expect(policy.admit("p-1 slow bogus", box)).toEqual([id("p-1")]);
+    expect(policy.flush().changed.size).toBe(0);
+    expect(policy.dirty).toBe(false);
+    learned = true;
+    for (const listener of listeners) listener();
+    expect(woken).toEqual(["frame"]);
+    expect(policy.dirty).toBe(true);
+    const flush = policy.flush();
+    expect([...flush.changed]).toEqual(["p-1 slow bogus"]);
+    expect(flush.register).toEqual([
+      {
+        kind: "register-programs",
+        programs: [encode({ programId: id("slow"), candidate: "slow" })],
+      },
+    ]);
+    expect(policy.dirty).toBe(false);
+    expect(entries.map((entry) => entry.fields.token)).toEqual(["bogus"]);
+  });
 });

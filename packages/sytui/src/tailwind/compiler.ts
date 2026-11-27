@@ -2,7 +2,7 @@
  * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
  * `compile()` output; no scanner, no preflight, no terminal resolution.
  */
-import { logSuppressedFailure } from "../core/logging.ts";
+import { logEvent, logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -15,8 +15,10 @@ import {
   type Condition,
   type ProgramRecord,
 } from "./contract.ts";
+import { isProduction } from "../env/env.ts";
 import {
   deferredWorkerOfficial,
+  isAsync,
   officialCompiler,
   workerOfficial,
   type Official,
@@ -55,7 +57,10 @@ export interface TailwindCompilerOptions {
   /**
    * A precompiled stylesheet from `compileTailwindSnapshot`. It is used only when its `key`
    * matches this configuration; any other snapshot is ignored and the sheet is compiled live.
-   * With a snapshot the official compiler loads on a worker thread in the background.
+   * With a snapshot the official compiler loads on a worker thread in the background, and a class
+   * the snapshot does not cover never blocks a frame: it renders unstyled, is compiled on the
+   * worker, and the sheet repaints when the worker answers (`onChange`). Each such class is logged
+   * once as a warning (`sytui.tailwind.uncompiled-class`) so the app can precompile it.
    */
   readonly snapshot?: TailwindSnapshot;
   /**
@@ -101,6 +106,11 @@ export interface TailwindCompiler {
   release(source: string): void;
   /** Program ids evicted since the last call, for `retire-programs` mutations. */
   takeRetired(): number[];
+  /**
+   * Calls `listener` after a background build changed what `compileClasses` answers (a class the
+   * snapshot lacked resolved); callers re-resolve the class strings they hold. Returns an unsubscribe.
+   */
+  onChange(listener: () => void): () => void;
   /** The cumulative official CSS of the last build. */
   readonly css: string;
   readonly stylesheet: string;
@@ -361,6 +371,11 @@ class Session implements TailwindCompiler {
   private readonly base: readonly string[];
   private readonly baseTokens: ReadonlySet<string>;
   private unseeded: boolean;
+  /** Classes a background build was asked for and has not answered: they render unstyled meanwhile. */
+  private readonly pending = new Set<string>();
+  private queued: string[] = [];
+  private inflight = false;
+  private readonly listeners = new Set<() => void>();
   private built = 0;
   private readonly maxCandidates: number;
   private readonly maxStrings: number;
@@ -405,6 +420,11 @@ class Session implements TailwindCompiler {
 
   get css(): string {
     return this.sheet;
+  }
+
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   get stats(): TailwindCompilerStats {
@@ -510,7 +530,7 @@ class Session implements TailwindCompiler {
 
   /** Whether the sheet already answers for `name`: a cached entry or a precompiled token. */
   private isKnown(name: string): boolean {
-    return this.candidates.has(name) || this.baseTokens.has(name);
+    return this.candidates.has(name) || this.baseTokens.has(name) || this.pending.has(name);
   }
 
   private touch(name: string, entry: Entry): void {
@@ -552,13 +572,14 @@ class Session implements TailwindCompiler {
     if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
 
-  private rebuildSheet(fresh: string[]): void {
+  /** Counts the build and picks what the official compiler is asked for: `fresh`, plus a reseed after a swap. */
+  private prepareBatch(fresh: string[]): string[] {
     this.builds++;
     this.saveSoon();
     let batch = fresh;
     let reseed = this.unseeded;
     if (this.spareReady !== undefined) {
-      this.official.close?.();
+      if (isAsync(this.official)) this.official.close();
       this.official = this.spareReady;
       this.spareReady = undefined;
       this.spare = undefined;
@@ -572,7 +593,10 @@ class Session implements TailwindCompiler {
         if (entry.status !== "unknown") batch.push(name);
       }
     }
-    const next = this.official.build(batch);
+    return batch;
+  }
+
+  private afterBatch(batch: readonly string[]): void {
     this.built += batch.length - this.base.length;
     if (
       this.spare === undefined &&
@@ -580,10 +604,95 @@ class Session implements TailwindCompiler {
     ) {
       this.spare = this.prepareSpare();
     }
+  }
+
+  private adopt(next: string): void {
     if (next === this.sheet) return;
     this.sheet = next;
     this.index = indexOfSheet(next);
     this.generation++;
+  }
+
+  /** In-process compilers build here and now; a worker answers later (`land`) and the frame goes on. */
+  private rebuildSheet(fresh: string[]): void {
+    if (isAsync(this.official)) {
+      for (const token of fresh) {
+        if (this.pending.has(token)) continue;
+        this.pending.add(token);
+        this.queued.push(token);
+      }
+      this.pump();
+      return;
+    }
+    const batch = this.prepareBatch(fresh);
+    if (isAsync(this.official)) throw new TypeError("the spare compiler must match the live one");
+    const next = this.official.build(batch);
+    this.afterBatch(batch);
+    this.adopt(next);
+  }
+
+  /** Sends the queued classes to the worker, one build in flight; the rest wait for its answer. */
+  private pump(): void {
+    if (this.inflight || this.queued.length === 0) return;
+    const sent = this.queued.splice(0);
+    const batch = this.prepareBatch(sent);
+    const official = this.official;
+    if (!isAsync(official)) throw new TypeError("the spare compiler must match the live one");
+    this.inflight = true;
+    this.afterBatch(batch);
+    void official.buildAsync(batch).then(
+      (css) => this.land(css, sent),
+      (error: unknown) => this.abandon(sent, error),
+    );
+  }
+
+  private settle(sent: readonly string[], resolve: (token: string) => Entry): void {
+    this.inflight = false;
+    for (const token of sent) {
+      this.pending.delete(token);
+      const entry = resolve(token);
+      this.touch(token, entry);
+      // A string retained while the class was pending pinned nothing for it yet.
+      for (const cached of this.strings.values()) {
+        if (cached.retained.count > 0 && cached.tokens.includes(token)) entry.pins++;
+      }
+    }
+    this.generation++;
+    for (const listener of this.listeners) listener();
+    this.pump();
+  }
+
+  private land(css: string, sent: readonly string[]): void {
+    try {
+      const index = indexOfSheet(css);
+      this.sheet = css;
+      this.index = index;
+    } catch (error: unknown) {
+      this.abandon(sent, error);
+      return;
+    }
+    this.settle(sent, (token) => {
+      const entry = this.build(token);
+      // A class with CSS the snapshot lacked: the app should precompile it.
+      if (entry.status === "records" && !isProduction()) {
+        logEvent("warn", "sytui.tailwind.uncompiled-class", {
+          token,
+          reason:
+            "the class is not in the precompiled Tailwind snapshot, so its first frame drew without it",
+          remedy:
+            "add it to the classes passed to compileTailwindSnapshot, or set tailwind.snapshotFile",
+        });
+      }
+      return entry;
+    });
+  }
+
+  /** The worker cannot answer: the classes it held stay unstyled and are reported as unknown. */
+  private abandon(sent: readonly string[], error: unknown): void {
+    logSuppressedFailure("sytui.tailwind.worker-build-failed", error);
+    const rest = this.queued.splice(0);
+    for (const token of rest) this.pending.add(token);
+    this.settle([...sent, ...rest], (token) => this.hold(token, "unknown"));
   }
 
   private cached(source: string): CachedString | undefined {
@@ -642,7 +751,9 @@ class Session implements TailwindCompiler {
     }
     if (fresh.size === 0) return;
     this.rebuildSheet([...fresh]);
-    for (const token of fresh) this.touch(token, this.build(token));
+    for (const token of fresh) {
+      if (!this.pending.has(token)) this.touch(token, this.build(token));
+    }
   }
 
   compileClasses(source: string): TailwindCompileResult {
@@ -656,6 +767,7 @@ class Session implements TailwindCompiler {
     const unknown: string[] = [];
     const unsupported: UnsupportedCandidate[] = [];
     for (const token of tokens) {
+      if (this.pending.has(token)) continue;
       const known = this.candidates.get(token);
       let entry: Entry;
       if (known === undefined) entry = this.build(token);

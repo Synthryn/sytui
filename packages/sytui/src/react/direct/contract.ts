@@ -64,6 +64,8 @@ export interface ClassPolicy {
   /** One candidate the compiler or the native evaluator refused; strict policies throw, others warn once. */
   report(problem: ClassProblem, context: ClassContext): void;
   release(source: string): void;
+  /** Retained sources must be resolved again: the compiler learned a class after they were admitted. */
+  readonly dirty: boolean;
   flush(): ClassFlush;
 }
 

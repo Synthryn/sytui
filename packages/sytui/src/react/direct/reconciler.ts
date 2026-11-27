@@ -171,6 +171,7 @@ const NO_CLASSES: ClassPolicy = Object.freeze({
   releaseInline: (): void => undefined,
   report: (): void => undefined,
   release: (): void => undefined,
+  dirty: false,
   flush: () => ({ register: [], retire: [], changed: new Set<string>() }),
 });
 const UNKNOWN_CONTEXT: ClassContext = Object.freeze({

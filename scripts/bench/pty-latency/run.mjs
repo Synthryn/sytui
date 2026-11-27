@@ -3,7 +3,7 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
- *          |list-10k|feed-10k|document-2000|document-5000|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |list-10k|feed-10k|document-2000|document-5000|counter|startup|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile] [--reply-delay-ms N]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
@@ -120,6 +120,12 @@ const SCENARIOS = {
   counter: {
     command: ["scripts/bench/pty-latency/fixtures/counter.mjs"],
     ready: "count: ",
+    key: () => "j",
+  },
+  // A styled app on a snapshot file, the way a packed client starts: first-frame cost with the Tailwind snapshot warm.
+  startup: {
+    command: ["scripts/bench/pty-latency/fixtures/startup.mjs"],
+    ready: "startup: ready",
     key: () => "j",
   },
   "leaf-2000": {

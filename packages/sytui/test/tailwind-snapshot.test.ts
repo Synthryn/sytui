@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,27 @@ async function pair(snapshotOptions = options) {
   const live = await createTailwindCompiler(tailwind);
   live.prime(covered); // rule order is a property of the cumulative sheet
   return { snapshot, warm, live };
+}
+
+/** Resolves when the compiler next reports that a background build changed its answers. */
+function nextChange(compiler: Awaited<ReturnType<typeof createTailwindCompiler>>): Promise<void> {
+  return new Promise((resolve) => {
+    const off = compiler.onChange(() => {
+      off();
+      resolve();
+    });
+  });
+}
+
+/** Resolves a class outside the snapshot: the call answers at once, the worker's answer follows. */
+async function resolved(
+  compiler: Awaited<ReturnType<typeof createTailwindCompiler>>,
+  source: string,
+) {
+  const changed = nextChange(compiler);
+  const early = compiler.compileClasses(source);
+  await changed;
+  return { early, records: shaped(compiler, source) };
 }
 
 /** Records without their allocation-order ids, which depend on what each compiler saw first. */
@@ -60,13 +81,45 @@ describe("precompiled Tailwind snapshot", () => {
     expect(damaged.stats.builds).toBe(0);
   });
 
-  it("compiles a class outside the snapshot on the worker and keeps the covered ones", async () => {
+  it("answers a class outside the snapshot at once without it, then compiles it on the worker", async () => {
     const { warm, live } = await pair();
     const [first = ""] = covered;
-    expect(shaped(warm, outside)).toEqual(shaped(live, outside));
+    const { early, records } = await resolved(warm, outside);
+    expect(early.records).toEqual([]);
+    expect(early.unknown).toEqual([]);
+    expect(records).toEqual(shaped(live, outside));
     expect(warm.stats.builds).toBe(1);
     expect(shaped(warm, first)).toEqual(shaped(live, first));
     expect(shaped(warm, outside)).toEqual(shaped(live, outside));
+  });
+
+  it("builds the classes that arrive during a build in one follow-up build", async () => {
+    const { warm, live } = await pair();
+    const changed = nextChange(warm);
+    warm.compileClasses("mt-3");
+    warm.compileClasses("mb-3 not-a-utility");
+    await changed;
+    await nextChange(warm);
+    expect(warm.stats.builds).toBe(2);
+    expect(shaped(warm, "mt-3 mb-3")).toEqual(shaped(live, "mt-3 mb-3"));
+    expect(warm.compileClasses("not-a-utility").unknown).toEqual(["not-a-utility"]);
+  });
+
+  it("warns once, naming a class the snapshot lacked", async () => {
+    const log = join(mkdtempSync(join(tmpdir(), "sytui-uncompiled-")), "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${log}`);
+    try {
+      const { warm } = await pair();
+      await resolved(warm, "mt-3");
+      const lines = readFileSync(log, "utf8")
+        .split("\n")
+        .filter((line) => line.includes("uncompiled-class"));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain("mt-3");
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(join(log, ".."), { recursive: true, force: true });
+    }
   });
 
   it("keeps the precompiled classes when a spare worker replaces the compiler", async () => {
@@ -77,8 +130,7 @@ describe("precompiled Tailwind snapshot", () => {
       maxCandidates: 1,
     });
     for (let step = 1; step <= 12; step += 1) {
-      warm.compileClasses(`m-${step}`);
-      await new Promise((resolve) => setImmediate(resolve));
+      await resolved(warm, `m-${step}`);
     }
     expect(warm.stats.builds).toBe(12);
     expect(warm.css).toContain(".text-brand");
@@ -127,10 +179,12 @@ describe("snapshot file kept by the compiler", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  /** One start: compiles `source`, lets the save timer run, and returns the compiler. */
-  async function start(source: string) {
+  /** One start: compiles `source` (waiting for the worker when `background`), lets the save timer run. */
+  async function start(source: string, background = false) {
     const compiler = await createTailwindCompiler({ ...tailwind, snapshotFile: file });
+    const changed = background ? nextChange(compiler) : undefined;
     const records = shaped(compiler, source);
+    await changed;
     vi.advanceTimersByTime(1000);
     return { compiler, records };
   }
@@ -144,14 +198,14 @@ describe("snapshot file kept by the compiler", () => {
     const second = await start(source);
     expect(second.compiler.stats.builds).toBe(0);
     expect(second.records).toEqual(first.records);
-    expect(shaped(second.compiler, outside).length).toBeGreaterThan(0);
+    expect((await resolved(second.compiler, outside)).records.length).toBeGreaterThan(0);
     expect(second.compiler.stats.builds).toBe(1);
   });
 
   it("learns the classes a later run adds and keeps the earlier ones", async () => {
     const [source = ""] = covered;
     await start(source);
-    await start(outside);
+    await start(outside, true);
     const third = await start(source);
     expect(third.compiler.stats.builds).toBe(0);
     expect(shaped(third.compiler, outside).length).toBeGreaterThan(0);

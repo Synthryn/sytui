@@ -3,64 +3,62 @@
  * `tailwindcss` is imported on first use, so loading the package stays cheap (D-16) and a
  * precompiled snapshot never pays for it on the main thread.
  */
-import {
-  MessageChannel,
-  receiveMessageOnPort,
-  Worker,
-  type MessagePort,
-} from "node:worker_threads";
+import { MessageChannel, Worker, type MessagePort } from "node:worker_threads";
 import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord } from "../runtime/guards.ts";
-import { startImmediate } from "../runtime/timers.ts";
+import { startImmediate, type Timer } from "../runtime/timers.ts";
 
-export interface Official {
+/** The in-process compiler: `build` blocks until the sheet is ready. */
+export interface SyncOfficial {
   build(candidates: string[]): string;
-  /** Releases a worker; a no-op for the in-process compiler. */
-  close?(): void;
 }
 
-export async function officialCompiler(source: string): Promise<Official> {
+/** A compiler on its own thread: the caller keeps running while it builds. */
+export interface AsyncOfficial {
+  /** The cumulative sheet once the thread has built `candidates`; builds answer in call order. */
+  buildAsync(candidates: string[]): Promise<string>;
+  close(): void;
+}
+
+export type Official = SyncOfficial | AsyncOfficial;
+
+export function isAsync(official: Official): official is AsyncOfficial {
+  return "buildAsync" in official;
+}
+
+export async function officialCompiler(source: string): Promise<SyncOfficial> {
   // Runtime-lazy on purpose: a precompiled snapshot never loads tailwindcss on the main thread.
   const { compile } = await import("tailwindcss");
   return compile(source);
 }
 
-/** Longest the main thread waits for the worker, covering its boot (import + compile) and a build. */
-const WAIT_MS = 30_000;
-
 /**
  * Runs in the worker: loads `tailwindcss`, compiles `source`, then answers every candidate list
- * with the cumulative stylesheet. Each reply is posted before the counter is bumped so the
- * waiting main thread never sleeps past a message that is already queued.
+ * with the cumulative stylesheet. Requests posted during the boot wait on the port until the
+ * listener exists; a boot failure is reported once and fails every request.
  */
 const WORKER_SOURCE = `
 const { workerData } = require("node:worker_threads");
-const { port, signal, tailwind, source } = workerData;
-const answer = (message) => {
-  port.postMessage(message);
-  Atomics.add(signal, 0, 1);
-  Atomics.notify(signal, 0);
-};
+const { port, tailwind, source } = workerData;
 (async () => {
   try {
     const { compile } = await import(tailwind);
     const official = await compile(source);
     port.on("message", (candidates) => {
       try {
-        answer({ css: official.build(candidates) });
+        port.postMessage({ css: official.build(candidates) });
       } catch (error) {
-        answer({ error: String(error?.stack ?? error) });
+        port.postMessage({ error: String(error?.stack ?? error) });
       }
     });
-    answer({ ready: true });
   } catch (error) {
-    answer({ error: String(error?.stack ?? error) });
+    port.postMessage({ boot: true, error: String(error?.stack ?? error) });
   }
 })();
 `;
 
 interface Reply {
-  readonly ready?: true;
+  readonly boot?: true;
   readonly css?: string;
   readonly error?: string;
 }
@@ -69,64 +67,60 @@ function isReply(value: unknown): value is Reply {
   return isRecord(value);
 }
 
+interface Waiting {
+  readonly resolve: (css: string) => void;
+  readonly reject: (error: Error) => void;
+}
+
 /**
- * A compiler that lives on its own thread. The thread boots in the background, so the main thread
- * only waits (synchronously, because style resolution during a commit cannot be asynchronous)
- * when a class outside the precompiled snapshot arrives before the boot finished.
+ * A compiler that lives on its own thread and never blocks the caller: style resolution during a
+ * commit cannot wait for it, so a class outside the precompiled snapshot is requested here and
+ * applied when the reply lands.
  */
-class WorkerOfficial implements Official {
+class WorkerOfficial implements AsyncOfficial {
   private readonly worker: Worker;
   private readonly port: MessagePort;
-  private readonly signal: Int32Array;
-  private booted = false;
+  private readonly waiting: Waiting[] = [];
+  private failure: Error | undefined;
 
   constructor(source: string) {
     const { port1, port2 } = new MessageChannel();
     this.port = port1;
-    this.signal = new Int32Array(new SharedArrayBuffer(4));
     this.worker = new Worker(WORKER_SOURCE, {
       eval: true,
       execArgv: [],
-      workerData: {
-        port: port2,
-        signal: this.signal,
-        tailwind: import.meta.resolve("tailwindcss"),
-        source,
-      },
+      workerData: { port: port2, tailwind: import.meta.resolve("tailwindcss"), source },
       transferList: [port2],
     });
     this.worker.unref();
-    this.worker.on("error", () => undefined); // surfaced by the next `build` through its reply timeout
+    this.port.unref();
+    this.port.on("message", (message: unknown) => this.onReply(message));
+    this.worker.on("error", (error) => this.fail(error));
+    this.worker.on("exit", () => this.fail(new Error("the Tailwind worker exited")));
   }
 
-  private next(): Reply {
-    const deadline = performance.now() + WAIT_MS;
-    for (;;) {
-      const seen = Atomics.load(this.signal, 0);
-      const received: unknown = receiveMessageOnPort(this.port)?.message;
-      if (isReply(received)) return received;
-      const left = deadline - performance.now();
-      if (left <= 0 || Atomics.wait(this.signal, 0, seen, left) === "timed-out") {
-        throw new Error("the Tailwind worker did not answer in time");
-      }
+  private fail(error: Error): void {
+    this.failure ??= error;
+    for (const { reject } of this.waiting.splice(0)) reject(error);
+  }
+
+  private onReply(message: unknown): void {
+    if (!isReply(message)) return;
+    if (message.boot === true) {
+      this.fail(new Error(`the Tailwind worker failed: ${message.error ?? "unknown"}`));
+      return;
     }
+    const next = this.waiting.shift();
+    if (message.css !== undefined) next?.resolve(message.css);
+    else next?.reject(new Error(`the Tailwind worker failed: ${message.error ?? "no sheet"}`));
   }
 
-  private expect(): Reply {
-    const reply = this.next();
-    if (reply.error !== undefined) throw new Error(`the Tailwind worker failed: ${reply.error}`);
-    return reply;
-  }
-
-  build(candidates: string[]): string {
-    if (!this.booted) {
-      this.expect();
-      this.booted = true;
-    }
-    this.port.postMessage(candidates, []);
-    const { css } = this.expect();
-    if (css === undefined) throw new Error("the Tailwind worker sent an unexpected reply");
-    return css;
+  buildAsync(candidates: string[]): Promise<string> {
+    if (this.failure !== undefined) return Promise.reject(this.failure);
+    return new Promise((resolve, reject) => {
+      this.waiting.push({ resolve, reject });
+      this.port.postMessage(candidates, []);
+    });
   }
 
   close(): void {
@@ -136,34 +130,40 @@ class WorkerOfficial implements Official {
 }
 
 /** Starts the compiler thread; throws where worker threads are unavailable. */
-export function workerOfficial(source: string): Official {
+export function workerOfficial(source: string): AsyncOfficial {
   return new WorkerOfficial(source);
 }
 
 /**
- * A worker compiler that starts on the next turn of the event loop, or at the first build if that
- * comes sooner: creating the thread costs a few milliseconds, which a start that never builds
- * (a snapshot covers its classes) should not spend before its first frame.
+ * A worker compiler that starts on the next turn of the event loop: creating the thread costs a
+ * few milliseconds, which neither a start that never builds (a snapshot covers its classes) nor the
+ * frame that asks for the first build should spend. Builds requested sooner wait for the thread.
  */
-export function deferredWorkerOfficial(source: string): Official {
-  let worker: Official | undefined;
+export function deferredWorkerOfficial(source: string): AsyncOfficial {
+  let worker: AsyncOfficial | undefined;
   let closed = false;
-  const start = (): Official => (worker ??= workerOfficial(source));
-  const starting = startImmediate(() => {
-    if (closed) return;
-    try {
-      start();
-    } catch (error: unknown) {
-      // The first build starts it again and reports the failure to its caller.
-      logSuppressedFailure("sytui.tailwind.worker-start-failed", error);
-    }
+  let starting: Timer | undefined;
+  const started = new Promise<AsyncOfficial>((resolve, reject) => {
+    starting = startImmediate(() => {
+      if (closed) return;
+      try {
+        worker = workerOfficial(source);
+        resolve(worker);
+      } catch (error: unknown) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
   });
+  // Without a build to carry the failure, it is only logged.
+  started.catch((error: unknown) =>
+    logSuppressedFailure("sytui.tailwind.worker-start-failed", error),
+  );
   return {
-    build: (candidates) => start().build(candidates),
+    buildAsync: (candidates) => started.then((ready) => ready.buildAsync(candidates)),
     close() {
       closed = true;
-      starting.cancel();
-      worker?.close?.();
+      starting?.cancel();
+      worker?.close();
     },
   };
 }

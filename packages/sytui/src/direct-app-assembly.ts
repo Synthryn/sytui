@@ -152,10 +152,12 @@ function assertStyleTheme({
 function createDirectClassPolicy(
   compiler: TailwindCompiler,
   strict: boolean | undefined,
+  requestFrame: () => void,
 ): ReturnType<typeof createClassPolicy> {
   return createClassPolicy({
     compiler,
     encode: encodeProgramRecord,
+    requestFrame,
     ...(strict === undefined ? {} : { strict }),
     log: (event, fields) => logEvent("warn", event, logFields({ ...fields, className: null })),
   });
@@ -168,6 +170,7 @@ function createDirectClassPolicy(
 function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
   let current: TailwindCompiler | undefined;
   let building: Promise<void> | undefined;
+  const listeners = new Set<() => void>();
   const active = (): TailwindCompiler => {
     if (current === undefined) throw new Error("the Tailwind compiler is not ready yet");
     return current;
@@ -179,6 +182,10 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
     retain: (source) => active().retain(source),
     release: (source) => active().release(source),
     takeRetired: () => active().takeRetired(),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     get css() {
       return active().css;
     },
@@ -199,6 +206,9 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
             tailwind === undefined
               ? await defaultTailwindCompiler()
               : await createTailwindCompiler(withComponentTheme(tailwind));
+          current.onChange(() => {
+            for (const listener of listeners) listener();
+          });
         })();
         // The failure surfaces where `start` awaits it, not as an unhandled rejection.
         observeRejection(building);
@@ -281,7 +291,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
     nodeAllocator,
     transactionAllocator,
-    classPolicy: createDirectClassPolicy(compilers.compiler, options.strictUtilities),
+    classPolicy: createDirectClassPolicy(
+      compilers.compiler,
+      options.strictUtilities,
+      signals.requestFrame,
+    ),
     interactionGraph: graph,
     gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
   });

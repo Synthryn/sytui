@@ -43,6 +43,8 @@ export interface ProgramCompiler<Program extends ProgramIdentity> {
   retain(source: string): void;
   release(source: string): void;
   takeRetired(): number[];
+  /** Calls `listener` when a background build changed what `compileClasses` answers. */
+  onChange?(listener: () => void): unknown;
 }
 
 export interface ClassPolicyOptions<Program extends ProgramIdentity> {
@@ -51,6 +53,8 @@ export interface ClassPolicyOptions<Program extends ProgramIdentity> {
   readonly encode: (record: Program) => Uint8Array;
   /** Throw {@link UnsupportedClassError} instead of dropping and warning. */
   readonly strict?: boolean;
+  /** Asks the host for a frame when the compiler learned a class after it was admitted. */
+  readonly requestFrame?: () => void;
   /** Injected logger; the host passes `logEvent` from `packages/sytui/src/core/logging.ts`. */
   readonly log?: (event: string, fields: Readonly<Record<string, unknown>>) => void;
 }
@@ -81,6 +85,8 @@ const MAX_REGISTER_BYTES = 1024 * 1024;
 interface Retained {
   count: number;
   ids: readonly number[];
+  /** Where the source was first admitted: diagnostics of a later resolution name it. */
+  readonly context: ClassContext;
 }
 
 function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
@@ -179,10 +185,19 @@ function classProblems(result: ProgramCompileResult<ProgramIdentity>): ClassProb
   ];
 }
 
+function reportProblems(
+  report: ReturnType<typeof createReporter>,
+  source: string,
+  result: ProgramCompileResult<ProgramIdentity>,
+  context: ClassContext,
+): void {
+  for (const problem of classProblems(result)) report({ ...problem, source }, context);
+}
+
 export function createClassPolicy<Program extends ProgramIdentity>(
   options: ClassPolicyOptions<Program>,
 ): ClassPolicy {
-  const { compiler, encode, strict = false, log } = options;
+  const { compiler, encode, strict = false, log, requestFrame } = options;
   const report = createReporter(strict, log);
   // Last packet the registry holds per id; packets owed to it by the next flush (a later one wins).
   const registered = new Map<number, Uint8Array>();
@@ -194,6 +209,10 @@ export function createClassPolicy<Program extends ProgramIdentity>(
   let seenGeneration = 0;
   /** The official sheet grew after some retained source was compiled. */
   let stale = false;
+  compiler.onChange?.(() => {
+    stale = true;
+    requestFrame?.();
+  });
 
   const packet = (record: Program): Uint8Array => {
     let bytes = packets.get(record);
@@ -218,29 +237,22 @@ export function createClassPolicy<Program extends ProgramIdentity>(
     return ids;
   };
 
-  const diagnostics = (
-    source: string,
-    result: ProgramCompileResult<Program>,
-    context: ClassContext,
-  ): void => {
-    for (const problem of classProblems(result)) report({ ...problem, source }, context);
-  };
-
   return {
     report,
-    prime(sources) {
-      compiler.prime(sources);
+    get dirty() {
+      return stale;
     },
+    prime: (sources) => compiler.prime(sources),
 
     admit(source, context) {
       const result = compiler.compileClasses(source);
-      diagnostics(source, result, context);
+      reportProblems(report, source, result, context);
       if (retained.size > 0 && result.generation > seenGeneration) stale = true;
       seenGeneration = Math.max(seenGeneration, result.generation);
       const ids = collect(result.records);
       compiler.retain(source);
       const entry = retained.get(source);
-      if (entry === undefined) retained.set(source, { count: 1, ids });
+      if (entry === undefined) retained.set(source, { count: 1, ids, context });
       else {
         entry.count += 1;
         entry.ids = ids;
@@ -248,14 +260,14 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       return ids;
     },
 
-    admitInline(source, _context) {
+    admitInline(source, context) {
       const entry = inline.get(source);
       if (entry !== undefined) {
         entry.count++;
         return entry.ids;
       }
       const ids = collect(compiler.compileInline(source));
-      inline.set(source, { count: 1, ids });
+      inline.set(source, { count: 1, ids, context });
       return ids;
     },
 
@@ -282,6 +294,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
         // The official sheet grew: rule order (and defaults) of live programs may have moved.
         for (const [source, entry] of retained) {
           const result = compiler.compileClasses(source);
+          reportProblems(report, source, result, entry.context);
           seenGeneration = Math.max(seenGeneration, result.generation);
           const ids = collect(result.records);
           if (!sameIds(ids, entry.ids)) {
