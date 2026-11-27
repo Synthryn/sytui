@@ -115,10 +115,10 @@ impl KittyFrameBridge {
         )
     }
 
-    /// Source orders of the placements [`Self::deferred_placements`] names.
+    /// Source orders of the surfaces the budget defers: the engine paints them with cells.
     #[must_use]
     pub fn deferred_source_orders(&self, plan: &KittyFramePlan) -> BTreeSet<u64> {
-        self.deferred_placements(plan).map(KittyFramePlacement::engine_source_order).collect()
+        deferred_orders(plan, &self.select_frame_resources(plan))
     }
 
     /// How many placements the budget defers. A surface split into bands is one source order
@@ -127,6 +127,23 @@ impl KittyFrameBridge {
     pub fn deferred_placement_count(&self, plan: &KittyFramePlan) -> usize {
         self.deferred_placements(plan).count()
     }
+}
+
+/// The source orders with a visible placement whose image `admitted` leaves out. The engine paints
+/// such a surface whole with cells, so none of its bands may be placed: an admitted band would
+/// draw its text a second time over the cells.
+pub(super) fn deferred_orders(
+    plan: &KittyFramePlan,
+    admitted: &BTreeSet<(u64, u64)>,
+) -> BTreeSet<u64> {
+    plan.placements
+        .iter()
+        .filter(|placement| placement.visible_destination.is_some())
+        .filter(|placement| {
+            !admitted.contains(&(placement.resource_id, placement.resource_generation))
+        })
+        .map(KittyFramePlacement::engine_source_order)
+        .collect()
 }
 
 fn visible_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {

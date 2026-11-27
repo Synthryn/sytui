@@ -443,6 +443,43 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
     assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
 }
 
+/// The engine paints a deferred surface whole with cells, so a band of it the budget did admit
+/// must not be placed: its image would draw the same text a second time over those cells.
+#[test]
+fn a_surface_with_a_deferred_band_places_no_band_until_every_band_is_resident() {
+    let (_, graphics) = proof();
+    let mut text = TerminalTextGeometryCapabilities::new(7);
+    text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
+    text.observe_window_pixels(crate::WindowPixels::new(1200, 880));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
+    let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
+    let mut plan = screen_plan(1200, 880);
+    let row_bytes = 1200 * 4;
+    plan.resources[0].rgba =
+        (0..row_bytes * 880).map(|at| u8::try_from(at / row_bytes % 251).unwrap_or(0)).collect();
+    plan.split_oversized_resources();
+
+    let bridge = KittyFrameBridge::new();
+    assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
+    let (bridge, first) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("first frame");
+    assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"), "bands still upload");
+    assert!(
+        !first.as_bytes().windows(4).any(|window| window == b"a=p,"),
+        "no band shows while the surface is drawn by cells"
+    );
+
+    // The bands that landed cost no upload now, so the rest fit and the whole surface shows.
+    assert!(bridge.deferred_source_orders(&plan).is_empty());
+    let (_, second) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("second frame");
+    let placed = second.as_bytes().windows(4).filter(|window| *window == b"a=p,").count();
+    assert_eq!(placed, plan.placements.len(), "every band shows once the surface is resident");
+}
+
 /// A flat scrim over the screen is one band of pixels shown once per band row, not a screen of
 /// resident bytes: the residency budget it takes decides how many other images stay pixels.
 #[test]

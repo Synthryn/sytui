@@ -240,8 +240,12 @@ impl KittyFrameBridge {
     ) -> Result<(DesiredPlacements, KittyStackingPlan), KittyFramePlanError> {
         let mut desired = DesiredPlacements::new();
         let mut stack_entries = Vec::new();
+        let deferred = super::budget::deferred_orders(frame.plan, &staged.resident);
         for placement in &frame.plan.placements {
             let Some(visible) = placement.visible_destination else { continue };
+            if deferred.contains(&placement.engine_source_order()) {
+                continue;
+            }
             if !staged.resident.contains(&(placement.resource_id, placement.resource_generation)) {
                 continue;
             }
