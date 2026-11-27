@@ -95,6 +95,17 @@ const grow = (list: readonly Message[], ids: readonly number[], rows: number): M
 const wrapped = (message: Message): ReactElement => (
   <div>{`m${message.id} ${"word ".repeat(2 + (message.id % 7) * 4)}`}</div>
 );
+const ended = (message: Message): ReactElement => (
+  <div>{`m${message.id} ${"word ".repeat(2 + (message.id % 7) * 4)}end${message.id}`}</div>
+);
+const streamed = (message: Message): ReactElement => (
+  <div>{`m${message.id} ${"word ".repeat(message.lines)}end${message.id}`}</div>
+);
+/** Forty long messages and a reply of `words` words. */
+const replyList = (words: number): Message[] => [
+  ...Array.from({ length: 40 }, (_, id) => ({ id, lines: 200 })),
+  { id: 40, lines: words },
+];
 const firstId = (result: RenderResult): number =>
   Number(/m(\d+)/u.exec(lines(result)[0] ?? "")?.[1] ?? Number.NaN);
 
@@ -207,9 +218,6 @@ describe("VirtualFeed", () => {
   });
 
   it("keeps following the tail through width changes and lets go once the user scrolled away", async () => {
-    const ended = (message: Message): ReactElement => (
-      <div>{`m${message.id} ${"word ".repeat(2 + (message.id % 7) * 4)}end${message.id}`}</div>
-    );
     const { result, handle } = await mountFeed(
       mixed(500),
       { renderItem: ended },
@@ -232,15 +240,8 @@ describe("VirtualFeed", () => {
   });
 
   it("keeps a streaming reply in view while the width changes under it", async () => {
-    const streamed = (message: Message): ReactElement => (
-      <div>{`m${message.id} ${"word ".repeat(message.lines)}end${message.id}`}</div>
-    );
-    const list = (words: number): Message[] => [
-      ...Array.from({ length: 40 }, (_, id) => ({ id, lines: 200 })),
-      { id: 40, lines: words },
-    ];
     const { result, handle, update } = await mountFeed(
-      list(1),
+      replyList(1),
       { renderItem: streamed },
       { columns: 150, rows: 41 },
     );
@@ -249,13 +250,13 @@ describe("VirtualFeed", () => {
     for (const columns of [120, 90, 70]) {
       for (let step = 0; step < 20; step += 1) {
         words += 3;
-        await update(list(words));
+        await update(replyList(words));
         await tick();
       }
       await result.user.resize(columns, 41);
       for (let step = 0; step < 5; step += 1) {
         words += 3;
-        await update(list(words));
+        await update(replyList(words));
         await tick();
       }
       expect(handle.current?.isAtTail()).toBe(true);

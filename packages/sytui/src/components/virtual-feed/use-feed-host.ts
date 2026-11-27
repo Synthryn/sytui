@@ -22,6 +22,8 @@ interface Pending {
   readonly align: VirtualFeedAlign;
 }
 
+const TAIL: Pending = { kind: "tail", index: 0, align: "end" };
+
 interface Placed {
   readonly top: number;
   readonly height: number;
@@ -102,6 +104,29 @@ function report<T>(
     props.onVisibleRangeChange?.({ first, last: lastVisible });
   }
 }
+
+/** Ends `following` when the offset moved on its own: content and viewport changes keep it. */
+function keepFollowing(
+  state: ReportState,
+  followTail: boolean,
+  extent: number,
+  viewport: number,
+): void {
+  const unmoved = extent !== state.extent || viewport !== state.viewport;
+  state.following = followTail && (state.atTail || (state.following && unmoved));
+  state.extent = extent;
+  state.viewport = viewport;
+}
+
+const initialReport = (): ReportState => ({
+  atTail: true,
+  following: true,
+  extent: 0,
+  viewport: 0,
+  reachedStart: false,
+  first: -1,
+  last: -1,
+});
 
 interface Geometry {
   readonly viewport: number;
@@ -221,8 +246,7 @@ function useLayoutEvents(
       width.current = columns;
       lastRef.current = { ...lastRef.current, viewport: height };
       const { first, atTail, following } = stateRef.current;
-      if (rewrapped && first >= 0 && (atTail || following))
-        pendingRef.current = { kind: "tail", index: 0, align: "end" };
+      if (rewrapped && first >= 0 && (atTail || following)) pendingRef.current = TAIL;
       else if (rewrapped && first >= 0)
         pendingRef.current = { kind: "index", index: first, align: "start" };
       request();
@@ -253,9 +277,7 @@ export function useFeedHost<T>(
   const { items, getKey } = props;
   const { overscan, estimatedItemHeight, initialItems, followTail, startAtTail } = tuning;
   const root = useRef<DirectHandle | null>(null);
-  const pending = useRef<Pending | null>(
-    startAtTail ? { kind: "tail", index: 0, align: "end" } : null,
-  );
+  const pending = useRef<Pending | null>(startAtTail ? TAIL : null);
   const trimmed = useRef(false);
   const scheduled = useRef(false);
   /** A window change was issued and the host has not reported a frame for it yet. */
@@ -263,15 +285,8 @@ export function useFeedHost<T>(
   const shifted = useRef("");
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
   const repinned = useRef("");
-  const state = useRef({
-    atTail: true,
-    following: true,
-    extent: 0,
-    viewport: 0,
-    reachedStart: false,
-    first: -1,
-    last: -1,
-  });
+  const state = useRef<ReportState>(initialReport());
+
   const [handles, register] = useHandleRegistry();
   const placement = (index: number, containerRow: number): Placed | null =>
     placementOf(items, getKey, handles, containerRow, index);
@@ -346,12 +361,7 @@ export function useFeedHost<T>(
       setWin(windowOf(items, getKey, next.start, next.end));
     }
     report(props, state.current, current, { ...last.current, margin, first, lastVisible });
-    // Only an offset that moved on its own is the user leaving: content and viewport changes keep it.
-    const unmoved = extent !== state.current.extent || viewport !== state.current.viewport;
-    state.current.following =
-      followTail && (state.current.atTail || (state.current.following && unmoved));
-    state.current.extent = extent;
-    state.current.viewport = viewport;
+    keepFollowing(state.current, followTail, extent, viewport);
   });
 
   /** Item and container layout events arrive in bursts: one pass after the burst. */
@@ -365,8 +375,7 @@ export function useFeedHost<T>(
 
   const jump = useEvent((target: Pending): void => {
     pending.current = target;
-    // A jump is a choice: to the end it follows again, anywhere else it lets the tail go.
-    state.current.following = followTail && target.kind === "tail";
+    state.current.following = followTail && target.kind === "tail"; // a jump is a choice
     if (settle()) {
       pending.current = null;
       return;
