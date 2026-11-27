@@ -206,6 +206,63 @@ describe("VirtualFeed", () => {
     }
   });
 
+  it("keeps following the tail through width changes and lets go once the user scrolled away", async () => {
+    const ended = (message: Message): ReactElement => (
+      <div>{`m${message.id} ${"word ".repeat(2 + (message.id % 7) * 4)}end${message.id}`}</div>
+    );
+    const { result, handle } = await mountFeed(
+      mixed(500),
+      { renderItem: ended },
+      { columns: 60, rows: 10 },
+    );
+    await tick();
+    for (const columns of [24, 12, 40, 16]) {
+      await result.user.resize(columns, 10);
+      await tick();
+      expect(handle.current?.isAtTail()).toBe(true);
+      expect(lines(result).join("")).toContain("end499");
+    }
+    handle.current?.scrollToIndex(250, "start");
+    await tick();
+    expect(handle.current?.isAtTail()).toBe(false);
+    await result.user.resize(20, 10);
+    await tick();
+    expect(handle.current?.isAtTail()).toBe(false);
+    expect(firstId(result)).toBe(250);
+  });
+
+  it("keeps a streaming reply in view while the width changes under it", async () => {
+    const streamed = (message: Message): ReactElement => (
+      <div>{`m${message.id} ${"word ".repeat(message.lines)}end${message.id}`}</div>
+    );
+    const list = (words: number): Message[] => [
+      ...Array.from({ length: 40 }, (_, id) => ({ id, lines: 200 })),
+      { id: 40, lines: words },
+    ];
+    const { result, handle, update } = await mountFeed(
+      list(1),
+      { renderItem: streamed },
+      { columns: 150, rows: 41 },
+    );
+    await tick();
+    let words = 1;
+    for (const columns of [120, 90, 70]) {
+      for (let step = 0; step < 20; step += 1) {
+        words += 3;
+        await update(list(words));
+        await tick();
+      }
+      await result.user.resize(columns, 41);
+      for (let step = 0; step < 5; step += 1) {
+        words += 3;
+        await update(list(words));
+        await tick();
+      }
+      expect(handle.current?.isAtTail()).toBe(true);
+      expect(lines(result).join("")).toContain("end40");
+    }
+  });
+
   it("applies the tuning props: a larger overscan mounts more items", async () => {
     const small = await mountFeed(mixed(5000), { overscan: 0.25 });
     await tick();

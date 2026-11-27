@@ -58,6 +58,15 @@ function targetOffset(
 
 interface ReportState {
   atTail: boolean;
+  /**
+   * The feed is meant to stay at its tail: it was there and only the content or the viewport moved
+   * away from it, never the user. Content that grows (a streaming reply, a narrower width) leaves
+   * `atTail` false for a pass without ending it.
+   */
+  following: boolean;
+  /** The extent and viewport rows of the last pass: `following` ends when the offset moves alone. */
+  extent: number;
+  viewport: number;
   reachedStart: boolean;
   first: number;
   last: number;
@@ -195,8 +204,8 @@ function useFeedControls(
 
 /**
  * The container's layout events: they keep the viewport rows current and ask for a pass. A new
- * width rewraps every item, and content that shrank cannot hold the first visible item where it
- * was, so the pass over the new frame brings that item back to the top.
+ * width rewraps every item: a feed that was following its tail returns to it, any other brings the
+ * first visible item back to the top, as the rewrapped content cannot hold it where it was.
  */
 function useLayoutEvents(
   lastRef: RefObject<{ viewport: number; offset: number; extent: number }>,
@@ -211,8 +220,11 @@ function useLayoutEvents(
       const rewrapped = width.current !== 0 && columns !== width.current;
       width.current = columns;
       lastRef.current = { ...lastRef.current, viewport: height };
-      if (rewrapped && stateRef.current.first >= 0 && !stateRef.current.atTail)
-        pendingRef.current = { kind: "index", index: stateRef.current.first, align: "start" };
+      const { first, atTail, following } = stateRef.current;
+      if (rewrapped && first >= 0 && (atTail || following))
+        pendingRef.current = { kind: "tail", index: 0, align: "end" };
+      else if (rewrapped && first >= 0)
+        pendingRef.current = { kind: "index", index: first, align: "start" };
       request();
     },
     [lastRef, pendingRef, stateRef, request],
@@ -251,7 +263,15 @@ export function useFeedHost<T>(
   const shifted = useRef("");
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
   const repinned = useRef("");
-  const state = useRef({ atTail: true, reachedStart: false, first: -1, last: -1 });
+  const state = useRef({
+    atTail: true,
+    following: true,
+    extent: 0,
+    viewport: 0,
+    reachedStart: false,
+    first: -1,
+    last: -1,
+  });
   const [handles, register] = useHandleRegistry();
   const placement = (index: number, containerRow: number): Placed | null =>
     placementOf(items, getKey, handles, containerRow, index);
@@ -326,6 +346,12 @@ export function useFeedHost<T>(
       setWin(windowOf(items, getKey, next.start, next.end));
     }
     report(props, state.current, current, { ...last.current, margin, first, lastVisible });
+    // Only an offset that moved on its own is the user leaving: content and viewport changes keep it.
+    const unmoved = extent !== state.current.extent || viewport !== state.current.viewport;
+    state.current.following =
+      followTail && (state.current.atTail || (state.current.following && unmoved));
+    state.current.extent = extent;
+    state.current.viewport = viewport;
   });
 
   /** Item and container layout events arrive in bursts: one pass after the burst. */
@@ -339,6 +365,8 @@ export function useFeedHost<T>(
 
   const jump = useEvent((target: Pending): void => {
     pending.current = target;
+    // A jump is a choice: to the end it follows again, anywhere else it lets the tail go.
+    state.current.following = followTail && target.kind === "tail";
     if (settle()) {
       pending.current = null;
       return;
