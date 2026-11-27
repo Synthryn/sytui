@@ -119,3 +119,19 @@ fn a_word_breaks_to_a_new_line_only_when_it_does_not_fit_the_rest_of_the_line() 
         }
     }
 }
+
+#[test]
+fn a_code_chip_is_its_characters_and_its_padding_with_the_punctuation_flush_against_it() {
+    // The chip is a text node of its own: cell text, so no proportional slack sits inside it.
+    let chip = [Run::Mono("greet.ts"), Run::Sans(": ")];
+    let after = [Run::Sans("add")];
+    let mut engine = rich(&[&chip, &after], 60, "pre");
+    let all = placements(&mut engine);
+    let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+    // Word `n` is a box, then its parts: the chip word 10 with the chip 11 and the colon 12.
+    let (code, colon) = (at(11), at(12));
+    assert_eq!(code.rect.width, 8 + 2, "its characters and a cell of padding each side");
+    assert_eq!(code.content_rect.width, 8, "the padding is outside the characters");
+    assert_eq!(code.content_rect.x, code.rect.x + 1, "one cell in from the left edge");
+    assert_eq!(colon.rect.x, i32::try_from(right(&code)).expect("cell"), "flush against the chip");
+}

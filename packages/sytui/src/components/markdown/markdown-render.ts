@@ -1,6 +1,7 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
+import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { checkboxMark } from "../shared/selection-marks.ts";
 import { inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
@@ -121,6 +122,24 @@ function marker(
   return markers.bullets[Math.min(depth, markers.bullets.length - 1)] ?? "";
 }
 
+/** The cells a task box takes: `w-[2ch]` in `checkboxMark`. */
+const TASK_BOX_CELLS = 2;
+
+/** The cells of the widest marker of a list: every item's marker column is this wide. */
+function markerCells(list: MarkdownNode, depth: number, markers: MarkdownMarkers): number {
+  return Math.max(
+    0,
+    ...list.children.map((item, index) =>
+      taskBox(item, markers)
+        ? TASK_BOX_CELLS
+        : graphemeMetrics(marker(list, item, index, depth, markers)).widths.reduce(
+            (sum, width) => sum + width,
+            0,
+          ),
+    ),
+  );
+}
+
 function listElement(
   node: MarkdownNode,
   key: number,
@@ -128,6 +147,12 @@ function listElement(
   options: MarkdownRenderOptions,
 ): ReactElement {
   const { classes } = options;
+  // One marker column per list, as wide as its widest marker with the markers against the body:
+  // proportional digits differ in width, so without it the bodies of items 9 and 10 start apart.
+  const markerClass = joined(
+    classes.itemMarker,
+    `w-[${String(markerCells(node, depth, options.markers))}ch] shrink-0 text-right`,
+  );
   const items = node.children.map((item, index) =>
     createElement(
       "li",
@@ -139,7 +164,7 @@ function listElement(
       },
       createElement(
         taskBox(item, options.markers) ? "div" : "span",
-        { key: "marker", className: classes.itemMarker, "data-markdown": "itemMarker" },
+        { key: "marker", className: markerClass, "data-markdown": "itemMarker" },
         drawnMarker(node, item, index, depth, options.markers),
       ),
       createElement(

@@ -5,6 +5,7 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod list;
 mod paragraph;
 
 use sytui_engine::LayoutPlacement;

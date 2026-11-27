@@ -121,7 +121,7 @@ describe("Markdown element structure", () => {
     const [paragraph] = build("a *b* **c** ~~d~~ `e` f");
     expect(paragraph?.type).toBe("p");
     const inline = inlineElementsOf(paragraph);
-    expect(inline.map((el) => el.type)).toEqual(["em", "strong", "s", "code"]);
+    expect(inline.map((el) => el.type)).toEqual(["em", "strong", "s", "span"]);
     expect(inline.map((el) => propsOf(el).className)).toEqual([
       MARKDOWN_CLASSES.emphasis,
       MARKDOWN_CLASSES.strong,

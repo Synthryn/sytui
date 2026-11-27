@@ -161,8 +161,11 @@ function flatten(
         draw: () =>
           around(
             wraps,
+            // A text node of its own: `font-mono` on a wrapping box would not reach the text, which
+            // then draws proportional and leaves a slack of cells inside the chip. As cell text a
+            // chip is its characters plus its padding, the same width on both routes.
             createElement(
-              "code",
+              "span",
               { className: classes.inlineCode, "data-markdown": "inlineCode" },
               node.text,
             ),

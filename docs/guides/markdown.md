@@ -25,10 +25,10 @@ of language `html`.
 | Heading          | `h1` to `h6`                                | `heading1` to `heading6`                                                                                                |
 | Paragraph        | `p`                                         | `paragraph`                                                                                                             |
 | Emphasis, strong | `em`, `strong`, `s`                         | `emphasis`, `strong`, `strikethrough`                                                                                   |
-| Inline code      | `code` chip                                 | `inlineCode`                                                                                                            |
+| Inline code      | code chip (mono text, one cell of padding)  | `inlineCode`                                                                                                            |
 | Link, image      | `a` (or text when the address is refused)   | `link`, `image`                                                                                                         |
 | Block quote      | `div`, with a title line for an alert       | `blockQuote`, `alertTitle`, `alertNote` ... `alertCaution`                                                              |
-| List             | `ul` or `ol` of `li` with a marker column   | `list`, `orderedList`, `item`, `itemMarker`, `itemBody`                                                                 |
+| List             | `ul` or `ol` of `li`, one marker column     | `list`, `orderedList`, `item`, `itemMarker`, `itemBody`                                                                 |
 | Table            | `table`, `thead`, `tbody`, `tr`, `th`, `td` | `table`, `tableHead`, `tableBody`, `tableRow`, `tableHeaderCell`, `tableCell`, `alignLeft`, `alignCenter`, `alignRight` |
 | Thematic break   | `hr`                                        | `thematicBreak`                                                                                                         |
 | Fenced code      | `CodeBlock`                                 | `codeBlock`                                                                                                             |
