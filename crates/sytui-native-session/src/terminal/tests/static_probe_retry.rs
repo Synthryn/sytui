@@ -74,7 +74,7 @@ fn expire(terminal: &mut NativeTerminal) {
 
 #[test]
 fn a_quiet_display_stage_starts_a_fresh_proof_that_can_still_complete() {
-    let (mut terminal, display) = terminal_at_first_static_stage();
+    let (mut terminal, _display) = terminal_at_first_static_stage();
     let first = static_image(&terminal);
     expire(&mut terminal);
 
@@ -101,7 +101,7 @@ fn a_quiet_display_stage_starts_a_fresh_proof_that_can_still_complete() {
 
 #[test]
 fn a_proof_quiet_every_time_gives_up_after_its_retries() {
-    let (mut terminal, display) = terminal_at_first_static_stage();
+    let (mut terminal, _display) = terminal_at_first_static_stage();
     expire(&mut terminal);
     expire(&mut terminal);
     expire(&mut terminal);
@@ -126,7 +126,7 @@ fn a_refused_display_stage_is_not_asked_again() {
 
 #[test]
 fn a_resize_gives_the_new_proof_its_retries_back() {
-    let (mut terminal, display) = terminal_at_first_static_stage();
+    let (mut terminal, _display) = terminal_at_first_static_stage();
     expire(&mut terminal);
     assert_eq!(terminal.static_probe_retries, 1);
     terminal.resize(100, 30).expect("resize");
