@@ -72,7 +72,9 @@ test(
   async () => {
     assert.ok(nodePty, "node-pty is required");
     const output = await runUntilReceipt({
-      TMUX: "/tmp/tmux-501/default,1,0",
+      // A socket no tmux server listens on: the buffer route fails, so the passthrough is used even
+      // when a real tmux server runs on this machine.
+      TMUX: `/tmp/sytui-no-tmux-${process.pid}/default,1,0`,
       TERM: "tmux-256color",
     });
     assert.ok(
