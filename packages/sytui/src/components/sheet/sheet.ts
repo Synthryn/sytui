@@ -137,6 +137,7 @@ export function Sheet(props: SheetProps): ReactElement | null {
       onOpenChange,
       isDismissable,
       isKeyboardDismissDisabled,
+      initialFocus: props.initialFocus,
       invokerId: props.invokerId,
       exitDuration: SLIDE_MS,
       className: OVERLAY_CLASS_NAMES[props.side ?? "right"],

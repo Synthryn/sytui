@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
+import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { Heading } from "../../src/components/heading/index.ts";
 import { Modal, ModalOverlay, type ModalProps } from "../../src/components/modal/index.ts";
 import { DialogTrigger, Popover } from "../../src/components/popover/index.ts";
@@ -343,6 +344,52 @@ describe("Modal and Dialog", () => {
       );
       await open(view);
       expect(focusedId()).toBe("b");
+    });
+
+    it("leaves focus on a text field with autoFocus below a close button", async () => {
+      const view = await mount(
+        page({
+          body: [
+            h(Button, { key: "close", id: "close", slot: "close" }, "Close"),
+            h(TextField, { key: "field", autoFocus: true }, h(Input, { id: "field" })),
+          ],
+        }),
+        SIZE,
+      );
+      await open(view);
+      expect(focusedId()).toBe("field");
+    });
+
+    it("focuses the control named by initialFocus instead of the first", async () => {
+      const pick: { current: DirectHandle | null } = { current: null };
+      const view = await mount(
+        page({
+          modal: { initialFocus: pick },
+          body: [
+            h(Button, { key: "close", id: "close", slot: "close" }, "Close"),
+            h(Button, { key: "pick", id: "pick", ref: pick }, "pick"),
+          ],
+        }),
+        SIZE,
+      );
+      await open(view);
+      expect(focusedId()).toBe("pick");
+    });
+
+    it("prefers a control with autoFocus over initialFocus", async () => {
+      const pick: { current: DirectHandle | null } = { current: null };
+      const view = await mount(
+        page({
+          modal: { initialFocus: pick },
+          body: [
+            h(Button, { key: "pick", id: "pick", ref: pick }, "pick"),
+            h(Button, { key: "auto", id: "auto", autoFocus: true }, "auto"),
+          ],
+        }),
+        SIZE,
+      );
+      await open(view);
+      expect(focusedId()).toBe("auto");
     });
 
     it("focuses the dialog itself when it holds nothing to tab to", async () => {

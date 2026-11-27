@@ -17,6 +17,7 @@ import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
+import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay } from "../shared/overlay/index.ts";
 import {
@@ -49,6 +50,11 @@ export interface ModalOverlayProps
   isKeyboardDismissDisabled?: boolean;
   /** The id of the element that opened the modal: focus returns to it on close. A `DialogTrigger` provides it. */
   invokerId?: string;
+  /**
+   * The element that takes focus when the modal opens. A descendant with `autoFocus` wins over it;
+   * without either, the first focusable element takes focus.
+   */
+  initialFocus?: RefObject<DirectHandle | null>;
   /** Milliseconds the overlay stays mounted after it closes, with `isExiting` true, so an exit animation can play. Default 0. */
   exitDuration?: number;
   slot?: string | null;
@@ -118,11 +124,17 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const manager = useFocusManagerRef(root);
   const scopeProps = useFocusScope(root, { restoreFocus: true });
   // The content only exists natively once the host placed it, so focus moves in on the first layout,
-  // unless a child (`autoFocus`) already took it. A dialog with nothing to tab to takes it itself.
+  // unless a child (`autoFocus`) already took it; then `initialFocus`, then the first control. A dialog with nothing to tab to takes it itself.
   const focused = useRef(false);
+  const claim = useRef(false);
+  const claimFocus = useEvent((): void => {
+    claim.current = true;
+  });
   const onLayoutChange = useEvent((_event: LayoutEvent): void => {
     if (focused.current) return;
     focused.current = true;
+    if (claim.current) return;
+    props.initialFocus?.current?.focus();
     if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
   });
@@ -157,6 +169,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
           provide(OverlayModalContext, true),
           provide(ModalExitingContext, props.isExiting),
           provide(ModalSurfaceContext, surface),
+          provide(AutoFocusClaimContext, claimFocus),
           provide(ButtonContext, null),
           provide(PopoverContext, null),
           provide(ModalContext, null),

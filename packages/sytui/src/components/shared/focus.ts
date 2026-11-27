@@ -1,8 +1,22 @@
-import { useLayoutEffect, useRef, useState, type Ref, useEffectEvent } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+  useEffectEvent,
+} from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { useMergedRefs, useEvent } from "./utils.ts";
+
+/**
+ * Provided by a modal: a descendant with `autoFocus` calls it when it takes focus on mount,
+ * so the modal leaves focus there instead of moving it to its `initialFocus` or first control.
+ */
+export const AutoFocusClaimContext = createContext<(() => void) | null>(null);
 
 export interface UseFocusRingProps {
   isDisabled?: boolean;
@@ -76,12 +90,15 @@ export interface FocusableProps extends FocusRingResult {
 export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const { isDisabled = false, autoFocus = false, excludeFromTabOrder = false } = props;
   const handle = useRef<DirectHandle | null>(null);
+  const claim = useContext(AutoFocusClaimContext);
   const { focusProps, isFocused, isFocusVisible } = useFocusRing(props);
   const { keyboardProps } = useKeyboard(props);
   const external = props.ref;
   const ref = useMergedRefs<DirectHandle>(handle, external);
   const focusOnMount = useEffectEvent(() => {
-    if (autoFocus && !isDisabled) handle.current?.focus();
+    if (!autoFocus || isDisabled) return;
+    handle.current?.focus();
+    claim?.();
   });
   // Focus on mount only; a later change of the prop does not steal focus.
   useLayoutEffect(() => focusOnMount(), []);
