@@ -88,6 +88,16 @@ function markedClasses(): MarkdownClasses {
   return marked;
 }
 
+/** The inline elements of a paragraph in order, looking through the word rows and bare words text is flowed in. */
+function inlineElementsOf(element: ReactElement | undefined): ReactElement[] {
+  return elementsOf(element).flatMap((child) => {
+    if (child.type === "div" && propsOf(child).className === "flex flex-row") {
+      return inlineElementsOf(child);
+    }
+    return child.type === "span" && propsOf(child).className === "whitespace-pre" ? [] : [child];
+  });
+}
+
 /** The marker text of the first item of a list. */
 function firstMarkerText(list: ReactElement | undefined): string {
   return textOf(elementsOf(elementsOf(list)[0])[0]);
@@ -110,7 +120,7 @@ describe("Markdown element structure", () => {
   it("nests emphasis, strong, strikethrough and code chips as inline elements of one paragraph", () => {
     const [paragraph] = build("a *b* **c** ~~d~~ `e` f");
     expect(paragraph?.type).toBe("p");
-    const inline = elementsOf(paragraph);
+    const inline = inlineElementsOf(paragraph);
     expect(inline.map((el) => el.type)).toEqual(["em", "strong", "s", "code"]);
     expect(inline.map((el) => propsOf(el).className)).toEqual([
       MARKDOWN_CLASSES.emphasis,
@@ -123,7 +133,7 @@ describe("Markdown element structure", () => {
 
   it("turns a safe link into a link element with its href and title and refuses an unsafe scheme", () => {
     const [safe] = build('[docs](https://example.com/a "T")');
-    const [anchor] = elementsOf(safe);
+    const [anchor] = inlineElementsOf(safe);
     expect(propsOf(anchor)).toMatchObject({
       href: "https://example.com/a",
       title: "T",
@@ -131,15 +141,15 @@ describe("Markdown element structure", () => {
       className: MARKDOWN_CLASSES.link,
     });
     const [unsafe] = build("[bad](javascript:alert(1))");
-    const [stand] = elementsOf(unsafe);
-    expect(stand?.type).toBe("span");
+    const [stand] = inlineElementsOf(unsafe);
+    expect(stand?.type).toBe("div");
     expect(propsOf(stand).href).toBeUndefined();
     expect(textOf(unsafe)).toBe("bad");
   });
 
   it("links a bare address in running text", () => {
     const [paragraph] = build("see https://x.y/a, ok");
-    const [anchor] = elementsOf(paragraph);
+    const [anchor] = inlineElementsOf(paragraph);
     expect(propsOf(anchor).href).toBe("https://x.y/a");
     expect(textOf(paragraph)).toBe("see https://x.y/a, ok");
   });

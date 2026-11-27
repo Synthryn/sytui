@@ -11,12 +11,8 @@ import {
   type MarkdownDefaults,
   type MarkdownMarkers,
 } from "./markdown-defaults.ts";
-import {
-  OpenLinkContext,
-  renderBlock,
-  renderedText,
-  type MarkdownRenderOptions,
-} from "./markdown-render.ts";
+import { OpenLinkContext } from "./markdown-inline.ts";
+import { renderBlock, renderedText, type MarkdownRenderOptions } from "./markdown-render.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
 
 /** A window of top-level blocks. */

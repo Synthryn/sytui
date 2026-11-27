@@ -1,8 +1,8 @@
-import { createContext, createElement, useContext, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { checkboxMark } from "../shared/selection-marks.ts";
-import { isSafeHyperlinkUri } from "../../core/link-policy.ts";
+import { inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
 /** What the renderer needs besides the tree. */
@@ -12,33 +12,6 @@ export interface MarkdownRenderOptions {
   readonly imageLabel: MarkdownDefaults["imageLabel"];
   readonly alertTitle: MarkdownDefaults["alertTitle"];
   readonly codeBlock: Partial<CodeBlockProps>;
-}
-
-/** Called with the destination of a pressed link; `undefined` leaves links unpressable. */
-export const OpenLinkContext = createContext<((uri: string) => void) | undefined>(undefined);
-
-interface AnchorProps {
-  readonly href: string;
-  readonly title: string;
-  readonly className: string;
-  readonly kind: string;
-  readonly children?: ReactNode;
-}
-
-/** A link element; it reads the open handler from context so a new handler never redraws a document. */
-function MarkdownAnchor({ href, title, className, kind, children }: AnchorProps): ReactElement {
-  const open = useContext(OpenLinkContext);
-  return createElement(
-    "a",
-    {
-      className,
-      href,
-      ...(title === "" ? {} : { title }),
-      ...(open === undefined ? {} : { onClick: () => open(href) }),
-      "data-markdown": kind,
-    },
-    children,
-  );
 }
 
 const joined = (...names: readonly (string | undefined)[]): string =>
@@ -69,76 +42,6 @@ const alignClass = (classes: MarkdownClasses, align: string | undefined): string
     : align === "right"
       ? classes.alignRight
       : classes.alignLeft;
-
-function inline(nodes: readonly MarkdownNode[], options: MarkdownRenderOptions): ReactNode[] {
-  return nodes.map((node, index) => inlineNode(node, index, options));
-}
-
-function inlineNode(node: MarkdownNode, key: number, options: MarkdownRenderOptions): ReactNode {
-  const { classes } = options;
-  const wrap = (tag: string, className: string): ReactElement =>
-    createElement(
-      tag,
-      { key, className, "data-markdown": node.kind },
-      ...inline(node.children, options),
-    );
-  switch (node.kind) {
-    case "text":
-      return node.text;
-    case "softBreak":
-      return " ";
-    case "hardBreak":
-      return createElement("br", { key });
-    case "inlineCode":
-      return createElement(
-        "code",
-        { key, className: classes.inlineCode, "data-markdown": "inlineCode" },
-        node.text,
-      );
-    case "strong":
-      return wrap("strong", classes.strong);
-    case "emphasis":
-      return wrap("em", classes.emphasis);
-    case "strikethrough":
-      return wrap("s", classes.strikethrough);
-    case "link":
-      return link(node, key, options, inline(node.children, options));
-    case "image":
-      return link(node, key, options, [options.imageLabel(plainText(node.children))]);
-    case "paragraph":
-    case "heading":
-    case "blockQuote":
-    case "codeBlock":
-    case "list":
-    case "item":
-    case "thematicBreak":
-    case "table":
-    case "tableRow":
-    case "tableCell":
-      break;
-  }
-  // A block node cannot occur inside inline content; its text still shows.
-  return plainText([node]);
-}
-
-function link(
-  node: MarkdownNode,
-  key: number,
-  options: MarkdownRenderOptions,
-  content: ReactNode[],
-): ReactElement {
-  const { classes } = options;
-  const className = node.kind === "image" ? classes.image : classes.link;
-  // Only addresses the terminal-safe link policy admits become links; anything else stays text.
-  if (!isSafeHyperlinkUri(node.text)) {
-    return createElement("span", { key, className, "data-markdown": node.kind }, ...content);
-  }
-  return createElement(
-    MarkdownAnchor,
-    { key, href: node.text, title: node.info, className, kind: node.kind },
-    ...content,
-  );
-}
 
 function tableElement(
   node: MarkdownNode,
@@ -358,18 +261,6 @@ function blocks(
   depth: number,
 ): ReactElement[] {
   return nodes.map((node, index) => block(node, index, depth, options));
-}
-
-/** The text of inline nodes without any markup. */
-function plainText(nodes: readonly MarkdownNode[]): string {
-  return nodes
-    .map((node) => {
-      if (node.kind === "text" || node.kind === "inlineCode") return node.text;
-      if (node.kind === "softBreak") return " ";
-      if (node.kind === "hardBreak") return "\n";
-      return plainText(node.children);
-    })
-    .join("");
 }
 
 /** The text of blocks as drawn: no markup characters, list markers and table rows kept. */
