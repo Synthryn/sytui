@@ -1,0 +1,134 @@
+//! A static proof that went quiet starts over instead of leaving the route on cells.
+
+use sytui_terminal::{
+    CapabilityEvidence, GeometryProbeKind, InputEvent, InputReplyKind, KittyStaticFeature,
+    TerminalInputEvent,
+};
+
+use super::super::NativeTerminal;
+
+fn reply(
+    terminal: &NativeTerminal,
+    kind: InputReplyKind,
+    command: &str,
+    payload: &str,
+) -> TerminalInputEvent {
+    let generation = terminal.probe_generation();
+    TerminalInputEvent {
+        session_generation: generation.session(),
+        route_generation: generation.route().to_owned(),
+        event: InputEvent::Reply { kind, command: command.to_owned(), payload: payload.to_owned() },
+    }
+}
+
+fn observe(terminal: &mut NativeTerminal, kind: InputReplyKind, command: &str, payload: &str) {
+    let record = reply(terminal, kind, command, payload);
+    terminal.observe_probe_record(&record).expect("reply");
+}
+
+/// The command a Kitty terminal answers the newest graphics query in `output` under: the image
+/// and the last placement, or the frame number of a frame edit.
+fn kitty_reply_command(output: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(output);
+    let query = text.rsplit("\x1b_G").next().filter(|_| text.contains("\x1b_G"))?;
+    let fields: Vec<&str> = query.split([';', '\x1b']).next()?.split(',').collect();
+    let pick = |prefix: &str| fields.iter().find(|field| field.starts_with(prefix)).copied();
+    let last = if fields.contains(&"a=f") { pick("r=") } else { pick("p=") };
+    Some(["G", pick("i=")?, last.map_or("", |_| ","), last.unwrap_or("")].concat())
+}
+
+/// Answer the terminal-side queries up to the first static stage, which stays unanswered; the
+/// display query it wrote comes back with the terminal.
+fn terminal_at_first_static_stage() -> (NativeTerminal, Vec<u8>) {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
+    observe(&mut terminal, InputReplyKind::Csi, "y", "2026;2");
+    observe(&mut terminal, InputReplyKind::Csi, "t", "4;480;640");
+    observe(&mut terminal, InputReplyKind::Csi, "t", "6;16;8");
+    assert!(
+        terminal
+            .geometry_probe
+            .as_ref()
+            .is_some_and(|probe| !probe.is_active(GeometryProbeKind::CellDimensions))
+    );
+    for _ in 0..2 {
+        let output = terminal.take_output(1 << 20).expect("query");
+        let command = kitty_reply_command(&output).expect("a graphics query was written");
+        observe(&mut terminal, InputReplyKind::Apc, &command, "OK");
+    }
+    let output = terminal.take_output(1 << 20).expect("static query");
+    assert!(String::from_utf8_lossy(&output).contains("\x1b_Ga=T,"), "the display stage is asked");
+    (terminal, output)
+}
+
+fn static_image(terminal: &NativeTerminal) -> u32 {
+    terminal.kitty_static_probe.as_ref().expect("static proof").image_id().get()
+}
+
+fn expire(terminal: &mut NativeTerminal) {
+    let wait = terminal.next_probe_deadline().expect("the stage arms a deadline");
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).expect("ms"));
+    terminal.poll_overdue_probe_deadline();
+}
+
+#[test]
+fn a_quiet_display_stage_starts_a_fresh_proof_that_can_still_complete() {
+    let (mut terminal, display) = terminal_at_first_static_stage();
+    let first = static_image(&terminal);
+    expire(&mut terminal);
+
+    let second = static_image(&terminal);
+    assert_ne!(first, second, "a late reply to the first proof cannot answer the second");
+    assert!(!terminal.kitty_static_probe.as_ref().expect("proof").is_finished());
+    let output = terminal.take_output(1 << 20).expect("restarted proof");
+    assert!(
+        String::from_utf8_lossy(&output).contains("\x1b_Ga=T,"),
+        "the display stage is asked again"
+    );
+
+    let mut pending = output;
+    for payload in ["OK", "OK", "ENOENT:image not found"] {
+        let command = kitty_reply_command(&pending)
+            .unwrap_or_else(|| panic!("stage query in {:?}", String::from_utf8_lossy(&pending)));
+        observe(&mut terminal, InputReplyKind::Apc, &command, payload);
+        pending = terminal.take_output(1 << 20).expect("next stage");
+    }
+    let proof = terminal.kitty_static_probe.as_ref().expect("proof");
+    assert!(proof.is_complete(), "the restarted proof settled every stage");
+    assert_eq!(terminal.static_probe_retries, 1);
+}
+
+#[test]
+fn a_proof_quiet_every_time_gives_up_after_its_retries() {
+    let (mut terminal, display) = terminal_at_first_static_stage();
+    expire(&mut terminal);
+    expire(&mut terminal);
+    expire(&mut terminal);
+    let proof = terminal.kitty_static_probe.as_ref().expect("proof");
+    assert!(proof.is_finished() && !proof.is_complete());
+    assert_eq!(terminal.static_probe_retries, 2);
+    assert!(!terminal.renders_kitty_graphics());
+}
+
+#[test]
+fn a_refused_display_stage_is_not_asked_again() {
+    let (mut terminal, display) = terminal_at_first_static_stage();
+    let command = kitty_reply_command(&display).expect("display query");
+    observe(&mut terminal, InputReplyKind::Apc, &command, "EINVAL:refused");
+    let proof = terminal.kitty_static_probe.as_ref().expect("proof");
+    assert_eq!(
+        proof.profile().evidence(KittyStaticFeature::Placement).state,
+        CapabilityEvidence::Unsupported
+    );
+    assert_eq!(terminal.static_probe_retries, 0);
+}
+
+#[test]
+fn a_resize_gives_the_new_proof_its_retries_back() {
+    let (mut terminal, display) = terminal_at_first_static_stage();
+    expire(&mut terminal);
+    assert_eq!(terminal.static_probe_retries, 1);
+    terminal.resize(100, 30).expect("resize");
+    assert_eq!(terminal.static_probe_retries, 0);
+}

@@ -9,6 +9,9 @@ use super::{
     is_device_attributes,
 };
 
+/// How often a quiet static proof starts over before the route stays on cells.
+const MAX_STATIC_PROBE_RETRIES: u8 = 2;
+
 impl NativeTerminal {
     /// Whether this route can run the startup probe chain: the physical terminal,
     /// or an injected one a test opted in.
@@ -38,6 +41,7 @@ impl NativeTerminal {
         self.arm_cursor_probe(&generation);
         self.arm_sync_probe(&generation);
         self.release_static_probe();
+        self.static_probe_retries = 0;
         self.start_next_graphics_probe()
     }
 
@@ -232,6 +236,20 @@ impl NativeTerminal {
             return Ok(());
         }
         if self.kitty_static_probe.as_ref().is_some_and(|probe| *probe.generation() != generation) {
+            self.release_static_probe();
+        }
+        // The RGBA query proved this terminal answers, so a proof that went quiet at its first
+        // stage lost a reply more often than it met a refusal. A fresh proof (its own image id,
+        // so a late reply cannot answer it) keeps one lost reply from leaving the whole screen on
+        // cells until the next resize.
+        if self.kitty_static_probe.as_ref().is_some_and(|probe| {
+            probe.is_finished()
+                && !probe.is_complete()
+                && probe.profile().evidence(sytui_terminal::KittyStaticFeature::Placement).state
+                    == CapabilityEvidence::Unknown
+        }) && self.static_probe_retries < MAX_STATIC_PROBE_RETRIES
+        {
+            self.static_probe_retries += 1;
             self.release_static_probe();
         }
         if self.kitty_static_probe.is_none() {
@@ -537,6 +555,7 @@ impl NativeTerminal {
         self.arm_cursor_probe(&generation);
         self.arm_sync_probe(&generation);
         self.release_static_probe();
+        self.static_probe_retries = 0;
         self.start_next_graphics_probe()
     }
 

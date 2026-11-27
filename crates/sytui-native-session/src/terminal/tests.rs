@@ -7,4 +7,5 @@ mod output;
 mod placeholder_tint;
 mod prepared_uploads;
 mod probes;
+mod static_probe_retry;
 mod support;
