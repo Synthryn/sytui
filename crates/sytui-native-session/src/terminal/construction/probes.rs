@@ -558,6 +558,12 @@ impl NativeTerminal {
                 || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
     }
 
+    /// Whether a first frame may wait for the startup probes: only on a local terminal, where
+    /// they answer within a frame. Over SSH the answer costs a round trip the user would see.
+    pub(crate) fn graphics_hold_allowed(&self) -> bool {
+        matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
+    }
+
     /// Whether the static proof's image sits on the terminal between its transmission and its
     /// cleanup; a screen clear in that window frees it before the proof's later stages use it.
     pub(crate) fn static_probe_image_resident(&self) -> bool {

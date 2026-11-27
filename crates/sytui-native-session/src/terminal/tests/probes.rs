@@ -2,7 +2,7 @@
 
 use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
 
-use super::super::NativeTerminal;
+use super::super::{NativeGraphicsRoute, NativeTerminal};
 
 fn geometry_active(terminal: &NativeTerminal, kind: GeometryProbeKind) -> bool {
     terminal.geometry_probe.as_ref().is_some_and(|probe| probe.is_active(kind))
@@ -38,6 +38,19 @@ fn csi_reply(terminal: &NativeTerminal, command: &str, payload: &str) -> Termina
             command: command.to_owned(),
             payload: payload.to_owned(),
         },
+    }
+}
+
+#[test]
+fn only_a_direct_route_lets_the_first_frame_wait_for_probes() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(terminal.graphics_probe_in_flight());
+    assert!(terminal.graphics_hold_allowed());
+    for route in
+        [NativeGraphicsRoute::Ssh, NativeGraphicsRoute::Mosh, NativeGraphicsRoute::Multiplexer]
+    {
+        terminal.graphics_route = route;
+        assert!(!terminal.graphics_hold_allowed());
     }
 }
 

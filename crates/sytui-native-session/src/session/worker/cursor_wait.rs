@@ -17,17 +17,19 @@ use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
 
-/// Longest the first layout waits for the startup probes to settle.
+/// Longest the first layout waits for the startup probes to settle on a local terminal.
 const FIRST_COMMIT_GRAPHICS_HOLD: Duration = Duration::from_millis(100);
 
 /// Whether the first commit still waits for startup graphics proof. The hold is
-/// anchored at the first query and, once `now` passes it, stays released.
+/// anchored at the first query and, once `now` passes it, stays released. A remote
+/// route never holds: the first frame paints on cells and graphics follow the proof.
 pub(super) fn first_commit_waits_for_graphics(
     terminal: &NativeTerminal,
     deadline: &mut Option<Instant>,
     now: Instant,
 ) -> bool {
-    terminal.graphics_probe_in_flight()
+    terminal.graphics_hold_allowed()
+        && terminal.graphics_probe_in_flight()
         && now < *deadline.get_or_insert_with(|| now + FIRST_COMMIT_GRAPHICS_HOLD)
 }
 
