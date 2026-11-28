@@ -49,6 +49,8 @@ import {
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
 import { sha256Hex } from "./native-hash.ts";
+import { logSuppressedFailure } from "../core/logging.ts";
+import { prefetchArtifactDigest } from "./native-digest-prefetch.ts";
 import { withDigestMemo } from "./native-digest-memo.ts";
 import { requiredString, verifyAttestedFile } from "./native-attested-file.ts";
 import { packageRoot } from "./package-root.ts";
@@ -783,4 +785,13 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {
   return loadNativeBinding(options).create(options);
+}
+
+// Hash the native binary on another thread while the rest of the package loads; the first load
+// still verifies the digest before any native code runs.
+try {
+  prefetchArtifactDigest(resolveNativeArtifactPath());
+} catch (error: unknown) {
+  // The first real load reports an unsupported or broken package with its own error.
+  logSuppressedFailure("sytui.native.digest-prefetch-unresolved", error);
 }

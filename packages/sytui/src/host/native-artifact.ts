@@ -7,6 +7,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { digestIdentity, digestRemembered, verifiedDigest } from "./native-digest-memo.ts";
+import { claimPrefetchedDigest } from "./native-digest-prefetch.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 export type NativeArtifactErrorCode =
@@ -725,20 +726,24 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
-  let bytes: Uint8Array;
+  let bytes: Uint8Array | null = null;
   const identity = digestIdentity(path);
   // The native binary is tens of megabytes; an unchanged one that was verified before is not read.
   if (digestRemembered(path, identity, descriptor.sha256)) return null;
-  try {
-    bytes = readFileSync(fileDescriptor ?? path);
-  } catch (cause: unknown) {
-    throw fail(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `could not read the native artifact for integrity verification (${cause instanceof Error ? cause.message : "read failed"})`,
-      path,
-    );
+  // A memo that is filling records what it hashes itself, so it does not take the prefetch.
+  let actual = identity === null ? claimPrefetchedDigest(path) : undefined;
+  if (actual === undefined) {
+    try {
+      bytes = readFileSync(fileDescriptor ?? path);
+    } catch (cause: unknown) {
+      throw fail(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        `could not read the native artifact for integrity verification (${cause instanceof Error ? cause.message : "read failed"})`,
+        path,
+      );
+    }
+    actual = verifiedDigest(path, identity, bytes, descriptor.sha256);
   }
-  const actual = verifiedDigest(path, identity, bytes, descriptor.sha256);
   if (actual !== descriptor.sha256) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
