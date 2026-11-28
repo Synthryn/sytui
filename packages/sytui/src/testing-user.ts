@@ -5,12 +5,16 @@ const TYPE_BURST = 128;
 
 export type PointerAction = "move" | "down" | "up" | "click";
 
+export type PointerButton = "primary" | "middle" | "secondary";
+
 export interface PointerInput {
   /** A query result to point at, or explicit zero-based cell coordinates. */
   readonly target?: TestHandle;
   readonly column?: number;
   readonly row?: number;
   readonly action?: PointerAction;
+  /** The button for `down`, `up` and `click`; defaults to `primary`. A `move` holds no button. */
+  readonly button?: PointerButton;
 }
 
 /** Simulated user input; every call resolves once the application has settled its frame. */
@@ -170,12 +174,19 @@ function encodeKeys(keys: string): readonly string[] {
   return out;
 }
 
+const BUTTON_CODES: Readonly<Record<PointerButton, number>> = { primary: 0, middle: 1, secondary: 2 };
+
 /** SGR mouse report for a zero-based cell. */
-function mouse(action: PointerAction, column: number, row: number): string {
+function mouse(
+  action: PointerAction,
+  column: number,
+  row: number,
+  button: PointerButton,
+): string {
   const at = `${String(column + 1)};${String(row + 1)}`;
   if (action === "move") return `\u001b[<35;${at}M`;
-  if (action === "down") return `\u001b[<0;${at}M`;
-  return `\u001b[<0;${at}m`;
+  const code = String(BUTTON_CODES[button]);
+  return `\u001b[<${code};${at}${action === "down" ? "M" : "m"}`;
 }
 
 /** SGR wheel report (64 up, 65 down) for a zero-based cell. */
@@ -209,7 +220,7 @@ export function createUser(
     const action = event.action ?? "click";
     // Hover first so the press lands on the node the pointer is actually over.
     const steps: PointerAction[] = action === "click" ? ["move", "down", "up"] : [action];
-    for (const step of steps) await send(mouse(step, column, row));
+    for (const step of steps) await send(mouse(step, column, row, event.button ?? "primary"));
   };
   return Object.freeze({
     press: (target: TestHandle) => pointer({ target }),

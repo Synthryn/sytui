@@ -14,7 +14,7 @@ import { createScreen, frameText, type Screen } from "./testing-screen.ts";
 import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 
-export type { PointerAction, PointerInput, User } from "./testing-user.ts";
+export type { PointerAction, PointerButton, PointerInput, User } from "./testing-user.ts";
 export type { ScrollFeel } from "./direct-scroll.ts";
 export type {
   RoleQueryOptions,

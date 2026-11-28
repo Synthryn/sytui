@@ -118,6 +118,22 @@ describe("sytui/testing render", () => {
     expect(events).toEqual(["in", "out"]);
   });
 
+  it("presses with the requested pointer button", async () => {
+    const buttons: string[] = [];
+    const { user, getByText } = await mount(
+      createElement(
+        "view",
+        { onPointerDown: (event: { button: string }) => buttons.push(event.button) },
+        createElement("text", null, "Target"),
+      ),
+    );
+    const target = getByText("Target");
+    await user.pointer({ target });
+    await user.pointer({ target, button: "secondary" });
+    await user.pointer({ target, button: "middle" });
+    expect(buttons).toEqual(["primary", "secondary", "middle"]);
+  });
+
   it("types into a controlled input", async () => {
     const { user, getByText } = await mount(createElement(Field));
     await user.keyboard("{Tab}");

@@ -103,7 +103,11 @@ Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
 `defaultValue`, `checked`, `placeholder`. Events: `onClick`, `onKeyDown`,
 `onKeyUp`, `onFocus`, `onBlur`, `onChange`, `onInput`, `onSubmit`,
-`onMouseEnter`, `onMouseLeave` and `onScroll`.
+`onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
+`onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLayoutChange` and
+`onScroll`. The pointer and layout payloads are `DirectPointerEvent` and
+`DirectLayoutEvent` (with `DirectRect` for the placement), exported from `sytui`;
+`DirectStateEvent` is the hover payload.
 
 A plain `<button>` takes focus and presses on Enter, Space and click; `<a href>`
 is a focusable link (`onClick` runs; SyTUI does not open the address); `<input>`
@@ -353,6 +357,10 @@ function Card({ busy }: { readonly busy: boolean }) {
 
 await run(<Card busy={false} />).waitUntilExit();
 ```
+
+Lengths are measured in terminal cells: `1rem` is 2 columns by 1 row (a cell is
+8 by 16 px), and `1ch` is one column. Size an overlay or a popup in `rem` and `ch`
+when it must line up with text, for example `w-[40ch]` or `h-[10rem]`.
 
 Use `cx` for conditional composition. Colors are semantic tokens (`bg-muted`,
 `text-primary`, `border-border`, `text-destructive`) declared by the theme.
@@ -774,7 +782,9 @@ terminal streams and resolves once the first frame is settled. It returns
 over the live frame and accessibility snapshot), `rerender`, `unmount` and
 `frame()`. `user` offers `press`, `type`, `keyboard("{Enter}")`, `pointer`,
 `hover`, `scroll`, `advanceTime` and `resize`; each resolves once the frame has
-settled. Always `unmount()` in a `finally` block.
+settled. `pointer({ target, action, button })` takes `button: "primary"`
+(the default), `"middle"` or `"secondary"`, so `button: "secondary"` simulates a
+right-click. Always `unmount()` in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";

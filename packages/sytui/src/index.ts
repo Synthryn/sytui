@@ -69,8 +69,11 @@ export {
   useRenderContext,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
+export type { DirectPointerEvent, DirectStateEvent } from "./direct-events.ts";
 export type {
   DirectHandle,
+  DirectLayoutEvent,
+  DirectRect,
   DirectScrollEvent,
   DirectWheelEvent,
   DirectScrollToOptions,

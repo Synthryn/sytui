@@ -2,6 +2,7 @@ import type { CSSProperties, Key, ReactNode, Ref } from "react";
 import type {
   DirectKeyEvent,
   DirectPasteEvent,
+  DirectPointerEvent,
   DirectPressEvent,
   DirectStateEvent,
 } from "./direct-events.ts";
@@ -11,7 +12,11 @@ import type {
   UICommonProps,
   UIResponsiveProps,
 } from "./jsx/index.ts";
-import type { DirectHandle, DirectScrollEvent } from "./react/direct/public-instance.ts";
+import type {
+  DirectHandle,
+  DirectLayoutEvent,
+  DirectScrollEvent,
+} from "./react/direct/public-instance.ts";
 
 /** What `onSubmit` receives: Enter pressed anywhere inside the form. */
 interface HtmlSubmitEvent {
@@ -75,6 +80,16 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onSubmit?: (event: HtmlSubmitEvent) => void;
   readonly onMouseEnter?: (event: DirectStateEvent) => void;
   readonly onMouseLeave?: (event: DirectStateEvent) => void;
+  /** Hover reported as a state event (the same events `onMouseEnter`/`onMouseLeave` carry). */
+  readonly onHoverStart?: (event: DirectStateEvent) => void;
+  readonly onHoverEnd?: (event: DirectStateEvent) => void;
+  /** A pointer press goes to the nearest element at or above the hit one with any pointer handler, which captures the pointer until release. */
+  readonly onPointerDown?: (event: DirectPointerEvent) => void;
+  readonly onPointerMove?: (event: DirectPointerEvent) => void;
+  readonly onPointerUp?: (event: DirectPointerEvent) => void;
+  readonly onPointerCancel?: (event: DirectPointerEvent) => void;
+  /** The element's placement or scroll state changed after an accepted commit. */
+  readonly onLayoutChange?: (event: DirectLayoutEvent) => void;
   readonly onScroll?: (event: DirectScrollEvent) => void;
   /** On a scrolling element: the name scroll-linked elements use to refer to it. */
   readonly scrollId?: string;
