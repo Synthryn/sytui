@@ -232,6 +232,14 @@ export function instanceTarget(
   );
 }
 
+/** The host refuses a command title over 256 UTF-16 units; a longer name is cut, never mid-pair. */
+const MAX_COMMAND_TITLE = 256;
+function commandTitle(label: string): string {
+  if (label.length <= MAX_COMMAND_TITLE) return label;
+  const head = label.slice(0, MAX_COMMAND_TITLE - 1);
+  return `${/[\ud800-\udbff]$/u.test(head) ? head.slice(0, -1) : head}…`;
+}
+
 class SnapshotBuilder {
   readonly targets: InteractionTarget[] = [];
   readonly parents: InputInteractionParent[] = [];
@@ -470,7 +478,7 @@ class SnapshotBuilder {
   #press(instance: DirectInstance, known: number): void {
     const node = instance.handle.node;
     const label = instance.props["aria-label"];
-    const title = typeof label === "string" && label.length > 0 ? label : "Press";
+    const title = typeof label === "string" && label.length > 0 ? commandTitle(label) : "Press";
     const knownBinding = this.#previous?.bindings[known];
     const knownCommand = this.#previous?.commandTargets?.[known];
     // Everything else in both records follows from the node.

@@ -371,6 +371,20 @@ describe("direct interaction snapshot", () => {
     expect(snapshot.parents).toHaveLength(snapshot.targets.length);
   });
 
+  it("cuts a press label the host would refuse, so a long item name cannot crash the tree", () => {
+    const fixture = createFixture();
+    const label = `${"é".repeat(254)}😀 ask first.`;
+    expect(() =>
+      fixture.render(
+        h("view", null, h("view", { id: "b", onPress: () => undefined, "aria-label": label })),
+      ),
+    ).not.toThrow();
+    const title = defined(fixture.snapshots.at(-1)?.bindings[0]?.title, "title");
+    expect(title.length).toBeLessThanOrEqual(256);
+    expect(title.endsWith("…")).toBe(true);
+    expect(title.slice(0, -1)).toBe("é".repeat(254));
+  });
+
   it("follows mount, move and unmount incrementally", () => {
     const fixture = createFixture();
     fixture.render(list(["a", "b"]));
