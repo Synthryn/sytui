@@ -15,16 +15,16 @@ import { mapDelete, mapGet, mapSet, nativeMap } from "./native-map.ts";
  */
 const SOURCE = `
 const { workerData } = require("node:worker_threads");
-const fs = require("node:fs");
-const { createHash } = require("node:crypto");
 const { path, identity, shared } = workerData;
 const state = new Int32Array(shared, 0, 1);
+let result = 2;
+try {
+const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const fingerprint = (fd) => {
   const s = fs.fstatSync(fd, { bigint: true });
   return [s.dev, s.ino, s.mode, s.size, s.mtimeNs, s.ctimeNs].map(String).join(":");
 };
-let result = 2;
-try {
   const fd = fs.openSync(path, fs.constants.O_RDONLY | (process.platform === "win32" ? 0 : fs.constants.O_NOFOLLOW));
   try {
     if (fingerprint(fd) === identity) {
@@ -40,9 +40,11 @@ try {
   } finally {
     fs.closeSync(fd);
   }
-} catch {}
+} catch {} finally {
+// Always answer, so a failed start costs one ordinary hash, not the full wait.
 Atomics.store(state, 0, result);
 Atomics.notify(state, 0);
+}
 `;
 
 /** Longer than any healthy read of the binary; a stalled worker costs one ordinary hash instead. */
