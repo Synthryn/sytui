@@ -174,15 +174,14 @@ function encodeKeys(keys: string): readonly string[] {
   return out;
 }
 
-const BUTTON_CODES: Readonly<Record<PointerButton, number>> = { primary: 0, middle: 1, secondary: 2 };
+const BUTTON_CODES: Readonly<Record<PointerButton, number>> = {
+  primary: 0,
+  middle: 1,
+  secondary: 2,
+};
 
 /** SGR mouse report for a zero-based cell. */
-function mouse(
-  action: PointerAction,
-  column: number,
-  row: number,
-  button: PointerButton,
-): string {
+function mouse(action: PointerAction, column: number, row: number, button: PointerButton): string {
   const at = `${String(column + 1)};${String(row + 1)}`;
   if (action === "move") return `\u001b[<35;${at}M`;
   const code = String(BUTTON_CODES[button]);
