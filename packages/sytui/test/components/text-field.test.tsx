@@ -3,6 +3,7 @@ import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Label } from "../../src/components/label/label.ts";
+import { TextArea } from "../../src/components/text-area/text-area.ts";
 import { Text } from "../../src/components/text/text.ts";
 import {
   Input,
@@ -345,7 +346,20 @@ describe("TextField", () => {
       h(
         "view",
         { onKeyDown: (event: { key: string }) => seen.push(event.key) },
-        field({ onKeyDown: (event) => void (event.key === "Enter" && event.preventDefault()) }),
+        field({ onKeyDown: () => undefined }),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Escape}");
+    expect(seen).toContain("Escape");
+  });
+
+  it("lets Escape reach an ancestor past a TextArea with its own onKeyDown", async () => {
+    const seen: string[] = [];
+    const view = await mount(
+      h(
+        "view",
+        { onKeyDown: (event: { key: string }) => seen.push(event.key) },
+        h(TextField, null, h(Label, null, "Notes"), h(TextArea, { onKeyDown: () => undefined })),
       ),
     );
     await view.user.keyboard("{Tab}{Escape}");

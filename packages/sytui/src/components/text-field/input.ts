@@ -92,10 +92,17 @@ const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readO
  * A text input does not own the keys its caller's handler ignores: Escape, shortcuts and Tab must
  * still reach ancestors. The handler can still `stopPropagation()` or `preventDefault()` explicitly.
  */
-function continuing(handler: (event: KeyboardEvent) => void): (event: KeyboardEvent) => void {
-  return (event) => {
-    event.continuePropagation();
-    handler(event);
+export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) => void }>(
+  props: P,
+): P {
+  const handler = props.onKeyDown;
+  if (handler === undefined) return props;
+  return {
+    ...props,
+    onKeyDown: (event: KeyboardEvent) => {
+      event.continuePropagation();
+      handler(event);
+    },
   };
 }
 
@@ -135,7 +142,7 @@ export function useInputElement(
     ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
     ...(props.onBlur === undefined ? {} : { onBlur: props.onBlur }),
     ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
-    ...(props.onKeyDown === undefined ? {} : { onKeyDown: continuing(props.onKeyDown) }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
     ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
   });
   const values: InputRenderProps = {
@@ -182,7 +189,7 @@ export function useInputElement(
 
 /** A single-line text input. Inside a `TextField` or `SearchField` it takes its value, validation and naming from the field. */
 export function Input(props: InputProps): ReactElement {
-  const [merged, ref] = useContextProps(props, InputContext);
+  const [merged, ref] = useContextProps(continuingKeys(props), InputContext);
   const size = useFieldSize(merged.size);
   const defaultClassName = useContext(FieldGroupContext)
     ? `${GROUPED_INPUT} ${GROUPED_SIZE_CLASS_NAMES[size]}`

@@ -21,7 +21,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { TextAreaContext } from "../text-area/text-area.ts";
-import { InputContext, type InputProps } from "./input.ts";
+import { continuingKeys, InputContext, type InputProps } from "./input.ts";
 import { useTextFieldState, type TextFieldState } from "./text-field-state.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import type { ValidationResult } from "../form/form-validation.ts";
@@ -105,7 +105,7 @@ export function fieldInputProps(
     },
     ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
     ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
-    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: continuingKeys(props).onKeyDown }),
   });
 }
 
