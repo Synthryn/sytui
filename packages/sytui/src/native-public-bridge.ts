@@ -702,10 +702,9 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     if (bridge.disposed || session === null || options.assembled.app.snapshot.state !== "active")
       return;
     const observed = session.terminalObservation?.call(session) ?? null;
-    const backend = observed?.renderBackend ?? null;
-    const reuploads = observed?.graphicsReuploadGeneration ?? null;
-    if (backend === null || (backend === renderedBackend && reuploads === renderedReuploads))
-      return;
+    if (observed === null) return;
+    const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
+    if (backend === renderedBackend && reuploads === renderedReuploads) return;
     renderedBackend = backend;
     renderedReuploads = reuploads;
     if (backendRepaint !== null) return undefined;
