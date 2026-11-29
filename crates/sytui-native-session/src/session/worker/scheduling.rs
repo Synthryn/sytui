@@ -35,13 +35,7 @@ pub(crate) fn worker_loop(
     cancel: &Arc<AtomicBool>,
 ) {
     loop {
-        let Some(work) = next_work(
-            state,
-            signal,
-            notifier,
-            &mut runtime,
-            cancel,
-        ) else {
+        let Some(work) = next_work(state, signal, notifier, &mut runtime, cancel) else {
             return;
         };
         if !run_work(state, signal, notifier, &mut runtime, cancel, work) {

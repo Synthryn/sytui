@@ -43,6 +43,7 @@ fn frame_ansi(href: Option<&str>, osc8: bool) -> String {
             ..AnsiEncodeOptions::default()
         },
         selection: None,
+        graphics_pending: false,
     };
     engine.commit_frame_with_options(options).expect("frame").ansi().as_str().to_owned()
 }

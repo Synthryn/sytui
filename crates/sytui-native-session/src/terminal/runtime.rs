@@ -171,7 +171,10 @@ impl NativeTerminal {
             })
             .min_by_key(|(_, due)| *due)
             .map(|(_, due)| Duration::from_millis(due.saturating_sub(now)));
-        [kitty, self.next_probe_deadline(), self.pending_frame_deadline()].into_iter().flatten().min()
+        [kitty, self.next_probe_deadline(), self.pending_frame_deadline()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {

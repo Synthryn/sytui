@@ -117,6 +117,18 @@ fn fallback_fills_parent_content_without_affecting_siblings_or_scroll_extent() {
 }
 
 #[test]
+fn a_pending_graphics_frame_leaves_the_fallback_space_blank() {
+    let mut fallback = scene(true);
+    fallback.layout(viewport()).expect("fallback layout");
+    let pending = FramePipelineOptions { graphics_pending: true, ..FramePipelineOptions::new(20) };
+    let output = fallback.commit_frame_with_options(pending).expect("pending cells");
+    assert!(!plain(&output).contains("FALLBACK"));
+    // The same revision shows its fallback once the proof settles without graphics.
+    let settled = fallback.commit_frame_with_options(FramePipelineOptions::new(20)).expect("cells");
+    assert!(plain(&settled).contains("FALLBACK"));
+}
+
+#[test]
 fn fallback_nodes_never_receive_hits() {
     let mut engine = scene(true);
     assert!(engine.is_cell_fallback_node(handle(5)).expect("container"));

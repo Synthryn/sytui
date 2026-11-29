@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { cardsCellProblems } from "./cards-cells.mjs";
 import { noisePng } from "./fixtures/noise-png.mjs";
-import { ptySkip, runScenarioAsync } from "./harness.mjs";
+import { CONTENT_UPLOAD, ptySkip, runScenarioAsync } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
@@ -120,7 +120,7 @@ function sum(layers, key) {
 // The runs are mostly the app idling for a few seconds, so a few tests share the wall clock.
 void describe("graphics scenarios", { concurrency: SCENARIO_CONCURRENCY }, () => {
   void test(
-    "startup with graphics proof selects graphics before the first cell layer",
+    "startup paints the first cell layer without waiting for the proof, then upgrades to graphics",
     { skip },
     async () => {
       const run = await scenario("cards");
@@ -129,9 +129,10 @@ void describe("graphics scenarios", { concurrency: SCENARIO_CONCURRENCY }, () =>
       assert.deepEqual(replay.violations, []);
       assert.deepEqual(replay.unmodelled, []);
       assert.ok(replay.contentUploads >= 1, "rich card surfaces must reach the terminal as images");
-      const firstApc = text(run).indexOf("\u001b_G");
+      // The first frame is not held for the probe replies; graphics follow once proven.
       const firstCells = text(run).indexOf("\u001b[2J");
-      assert.ok(firstApc >= 0 && firstCells > firstApc, "graphics proof precedes the first layout");
+      const firstUpload = text(run).search(new RegExp(CONTENT_UPLOAD, "u"));
+      assert.ok(firstCells >= 0 && firstUpload > firstCells, "graphics follow the first layout");
       assert.deepEqual(replay.negativeProbes.length, 1, "exactly one ENOENT placement probe");
       const cards = replay.placementHistory.filter((spec) => spec.content);
       assert.ok(cards.length >= 1);

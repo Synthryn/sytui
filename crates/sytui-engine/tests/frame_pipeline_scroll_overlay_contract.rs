@@ -594,6 +594,7 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
                 ..AnsiEncodeOptions::default()
             },
             selection: None,
+            graphics_pending: false,
         })
         .expect("bounded repeated overlays should paint");
     assert_eq!(frame.screen().text_at(0, 0).map(str::len), Some(source.len()));

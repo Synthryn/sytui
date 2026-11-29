@@ -504,6 +504,7 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
         profile: sytui_engine::default_unicode_profile(),
         ansi: AnsiEncodeOptions { maximum_bytes: 1, ..AnsiEncodeOptions::default() },
         selection: None,
+        graphics_pending: false,
     };
     lay_out(&mut engine, 8, 1);
     engine.commit_frame_with_options(options).unwrap_err();
@@ -544,6 +545,7 @@ fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
             ..AnsiEncodeOptions::default()
         },
         selection: None,
+        graphics_pending: false,
     };
     lay_out(&mut engine, 12, 1);
     let frame = engine.commit_frame_with_options(options).expect("frame");

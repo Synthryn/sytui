@@ -8,9 +8,9 @@ use sytui_terminal::{
 };
 
 use super::NativeGraphicsRoute;
-use std::time::Duration;
 use super::{NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame};
 use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
+use std::time::Duration;
 
 #[derive(Clone, Debug)]
 pub(super) struct TrustedGraphicsEvidence {

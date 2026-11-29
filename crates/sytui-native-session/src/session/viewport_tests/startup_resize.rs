@@ -1,6 +1,6 @@
 //! The host sends the viewport size right after it creates the session, while the startup probe
 //! chain still waits for its first reply. A resize to the size the chain started with must not
-//! restart it; a different size must, and the first frame waits for the chain either way.
+//! restart it; a different size must. The first frame never waits for the chain.
 
 use super::*;
 
@@ -31,19 +31,14 @@ impl StartupRun {
         position.unwrap_or_default()
     }
 
-    /// The chain's probes ran in order and the first frame came after the last of them.
-    fn assert_first_frame_follows_the_chain(&self) {
+    /// The chain's probes ran in order, and the first commit settled whenever it was ready.
+    fn assert_chain_ran_in_order(&self) {
         let cursor = self.at(b"\x1b[6n");
         let window = self.at(b"\x1b[14t");
         let cell = self.at(b"\x1b[16t");
         let graphics = self.at(b"\x1b_G");
         assert!(cursor < window && window < cell && cell < graphics, "probe order");
-        let settled = self.at(COMMIT_SETTLED);
-        assert!(
-            settled > graphics,
-            "the first commit ran before the probes settled: {:?}",
-            String::from_utf8_lossy(&self.master)
-        );
+        self.at(COMMIT_SETTLED);
     }
 }
 
@@ -155,21 +150,21 @@ fn run_startup_resize_child(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-pub(super) fn resize_to_the_probed_size_keeps_the_startup_chain_and_the_first_frame_waits()
+pub(super) fn resize_to_the_probed_size_keeps_the_startup_chain()
 -> Result<(), Box<dyn std::error::Error>> {
     let run = run_startup_resize_child((80, 24))?;
     assert_eq!(run.count(b"\x1b[6n"), 1, "the chain was restarted by a same-size resize");
-    run.assert_first_frame_follows_the_chain();
+    run.assert_chain_ran_in_order();
     Ok(())
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-pub(super) fn resize_to_another_size_restarts_the_startup_chain_and_the_first_frame_waits()
+pub(super) fn resize_to_another_size_restarts_the_startup_chain()
 -> Result<(), Box<dyn std::error::Error>> {
     let run = run_startup_resize_child((100, 30))?;
     assert_eq!(run.count(b"\x1b[6n"), 2, "a new size must ask the cursor again");
-    run.assert_first_frame_follows_the_chain();
+    run.assert_chain_ran_in_order();
     Ok(())
 }
 
