@@ -98,7 +98,7 @@ fn run(terminal: Terminal) -> (KittyStaticProbe, Vec<String>) {
                 }
             }
         } else {
-            now += 5_000;
+            now += 5_001;
             for event in coordinator.poll(now).expect("deadline") {
                 probe.apply_event(&event);
             }

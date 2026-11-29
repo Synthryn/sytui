@@ -24,6 +24,19 @@ fn expire_armed_probe(terminal: &mut NativeTerminal) {
     terminal.poll_overdue_probe_deadline();
 }
 
+/// Expire every armed deadline of a terminal that never answers: the chain must end, with no
+/// probe in flight and no deadline left armed.
+fn expire_until_silent_chain_ends(terminal: &mut NativeTerminal) {
+    for _ in 0..32 {
+        if terminal.next_probe_deadline().is_none() {
+            break;
+        }
+        expire_armed_probe(terminal);
+    }
+    assert!(terminal.next_probe_deadline().is_none());
+    assert!(!terminal.graphics_probe_in_flight());
+}
+
 fn device_attributes(terminal: &NativeTerminal) -> TerminalInputEvent {
     csi_reply(terminal, "c", "62;22")
 }
@@ -111,13 +124,11 @@ fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
     assert!(!kitty_in_flight(&terminal));
     assert!(terminal.next_probe_deadline().is_some());
 
-    // The 16t query never answers: its deadline expires it. The 10 s startup budget cannot
-    // fund the Kitty query after that, so the chain ends instead of waiting on a dead probe.
+    // The 16t query never answers: its deadline expires it and the Kitty query follows, which
+    // the startup budget still funds; a terminal that stays silent ends the chain by deadlines.
     expire_armed_probe(&mut terminal);
-    assert!(terminal.geometry_probe.is_none());
-    assert!(terminal.kitty_probe.is_none());
-    assert!(terminal.next_probe_deadline().is_none());
-    assert!(!terminal.graphics_probe_in_flight());
+    assert!(kitty_in_flight(&terminal));
+    expire_until_silent_chain_ends(&mut terminal);
 }
 
 #[test]
@@ -127,12 +138,8 @@ fn silent_terminal_ends_its_startup_probes_cleanly() {
     expire_armed_probe(&mut terminal);
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 
-    // Nothing answers 14t: the startup budget cannot fund another 5 s query.
-    expire_armed_probe(&mut terminal);
-    assert!(terminal.geometry_probe.is_none());
-    assert!(terminal.kitty_probe.is_none());
-    assert!(terminal.next_probe_deadline().is_none());
-    assert!(!terminal.graphics_probe_in_flight());
+    // Nothing answers any query: each deadline expires its probe and the chain ends.
+    expire_until_silent_chain_ends(&mut terminal);
 }
 
 #[test]
@@ -330,7 +337,7 @@ fn replies_that_waited_in_a_busy_queue_are_judged_by_when_they_arrived() {
 #[test]
 fn a_reply_with_no_arrival_time_is_judged_when_the_worker_reaches_it() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    terminal.set_runtime_kitty_time_for_test(30_000);
+    terminal.set_runtime_kitty_time_for_test(120_000);
     let reply = device_attributes(&terminal);
     terminal.observe_probe_record(&reply).expect_err("the cursor probe timed out long ago");
 }

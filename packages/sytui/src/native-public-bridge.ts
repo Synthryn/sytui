@@ -709,19 +709,17 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       // A terminal that never answers sends no read; its pending first frame still settles.
       if (commit !== null && !pendingFrameChecked) {
         pendingFrameChecked = true;
-        startTimer(pollRenderBackend, PENDING_FRAME_CHECK_MS, { unref: true });
+        startTimer(() => pollRenderBackend(), PENDING_FRAME_CHECK_MS, { unref: true });
       }
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
-  let backendPolls = 0;
-  const pollRenderBackend = (): void => {
+  const pollRenderBackend = (polls = 0): void => {
     repaintForRenderBackend();
-    if (bridge.disposed || renderedBackend === "kitty" || ++backendPolls >= BACKEND_POLL_LIMIT)
-      return;
-    startTimer(pollRenderBackend, BACKEND_POLL_MS, { unref: true });
+    if (bridge.disposed || renderedBackend === "kitty" || polls >= BACKEND_POLL_LIMIT) return;
+    startTimer(() => pollRenderBackend(polls + 1), BACKEND_POLL_MS, { unref: true });
   };
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {

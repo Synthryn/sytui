@@ -10,27 +10,35 @@ const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 
 for (const delay of [0.2, 1, 3]) {
-  void test(`a graphics proof answered ${delay} s late still upgrades to graphics`, { skip }, async () => {
-    const run = await runScenarioAsync("cards", {
-      replyDelaySeconds: delay,
-      quitAt: delay + 4,
-    });
-    const replay = replayGraphics(run.transcript, VIEWPORT, run.frameBoundaries);
-    assert.equal(run.exit, 0);
-    assert.deepEqual(replay.violations, []);
-    assert.ok(replay.contentUploads >= 1, "card surfaces reach the terminal as images");
-    assert.ok(
-      run.transcript.toString("latin1").search(new RegExp(CONTENT_UPLOAD, "u")) >= 0,
-      "a content upload follows the proof",
-    );
-    assert.deepEqual(replay.leftoverImages, [], "the proof's own image is freed");
-  });
+  void test(
+    `a graphics proof answered ${delay} s late still upgrades to graphics`,
+    { skip },
+    async () => {
+      const run = await runScenarioAsync("cards", {
+        replyDelaySeconds: delay,
+        quitAt: delay + 4,
+      });
+      const replay = replayGraphics(run.transcript, VIEWPORT, run.frameBoundaries);
+      assert.equal(run.exit, 0);
+      assert.deepEqual(replay.violations, []);
+      assert.ok(replay.contentUploads >= 1, "card surfaces reach the terminal as images");
+      assert.ok(
+        run.transcript.toString("latin1").search(new RegExp(CONTENT_UPLOAD, "u")) >= 0,
+        "a content upload follows the proof",
+      );
+      assert.deepEqual(replay.leftoverImages, [], "the proof's own image is freed");
+    },
+  );
 }
 
-void test("Ctrl-C while a placement proof is unanswered leaves no proof image", { skip }, async () => {
-  const run = await runScenarioAsync("cards", { noPlacementReply: true, quitAt: 0.5 });
-  const replay = replayGraphics(run.transcript, VIEWPORT, run.frameBoundaries);
-  assert.equal(run.exit, 0);
-  assert.deepEqual(replay.leftoverImages, [], "the proof's own image is freed on exit");
-  assert.deepEqual(replay.leftoverPlacements, []);
-});
+void test(
+  "Ctrl-C while a placement proof is unanswered leaves no proof image",
+  { skip },
+  async () => {
+    const run = await runScenarioAsync("cards", { noPlacementReply: true, quitAt: 0.5 });
+    const replay = replayGraphics(run.transcript, VIEWPORT, run.frameBoundaries);
+    assert.equal(run.exit, 0);
+    assert.deepEqual(replay.leftoverImages, [], "the proof's own image is freed on exit");
+    assert.deepEqual(replay.leftoverPlacements, []);
+  },
+);
