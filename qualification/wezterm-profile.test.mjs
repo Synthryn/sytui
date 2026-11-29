@@ -17,7 +17,13 @@ void test(
   "a terminal that answers capability queries but not placement proofs gets cards as cells",
   { skip },
   () => {
-    const run = runScenario("cards", { term: "xterm-256color", noPlacementReply: true });
+    // Quit after the unanswered proof chain (three 1.5 s stages) has freed its image: an exit during
+    // a stage leaves the 1x1 proof image, which the earlier first frame no longer hides.
+    const run = runScenario("cards", {
+      term: "xterm-256color",
+      noPlacementReply: true,
+      quitAt: 8,
+    });
     const replay = replayGraphics(run.transcript, VIEWPORT, run.frameBoundaries);
     assert.equal(run.exit, 0);
     assert.equal(

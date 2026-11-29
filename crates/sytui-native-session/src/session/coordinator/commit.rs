@@ -460,7 +460,9 @@ pub(in crate::session) fn commit_frame_for(
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
 ) -> BindingResult<(sytui_engine::CommittedFrame, bool)> {
     let mut options = frame_options(terminal, columns, context)?;
-    options.graphics_pending = candidate.has_cell_fallbacks() && terminal.graphics_pending_window();
+    // The window opens with the first frame whatever it holds, so a later page never hides.
+    let pending_window = terminal.graphics_pending_window();
+    options.graphics_pending = pending_window && candidate.has_cell_fallbacks();
     if options.graphics_pending {
         terminal.note_pending_fallbacks_hidden();
     }
