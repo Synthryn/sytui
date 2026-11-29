@@ -251,11 +251,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     {
         let state =
             session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
-        if !output_hook
-            .transcript()
-            .iter()
-            .any(|bytes| bytes == b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u")
-        {
+        if count_sgr_disables(&output_hook.transcript()) == 0 {
             return Err(String::from("release command did not reach the physical writer"));
         }
         if state.input_parser.route_generation() != route_generation {
