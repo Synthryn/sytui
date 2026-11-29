@@ -37,6 +37,11 @@ impl LengthScale {
         Self { cell_height }
     }
 
+    /// A shadow blur in device pixels, capped so an authored value never fails a frame.
+    pub(crate) fn blur_px(self, value: u32) -> u32 {
+        self.px(value).min(sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS)
+    }
+
     pub(crate) fn px(self, value: u32) -> u32 {
         let scaled = (u64::from(value) * u64::from(self.cell_height)
             + u64::from(Self::LOGICAL_PIXELS_PER_CELL_HEIGHT / 2))

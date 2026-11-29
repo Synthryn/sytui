@@ -314,7 +314,7 @@ pub(super) fn style_clip(
         crate::shadow_effect_bounds(
             bounds,
             PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
-            scale.px(shadow.blur_radius()),
+            scale.blur_px(shadow.blur_radius()),
             scale.px(shadow.spread()),
         )?
     } else {
