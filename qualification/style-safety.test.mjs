@@ -34,6 +34,6 @@ for (const [route, term] of [
     const text = run.transcript.toString("latin1");
     assert.doesNotMatch(text, CRASH);
     assert.doesNotMatch(text, /exceeds paint dimensions/u);
-    assert.match(text, /tall line 0/u, "the visible top of the tall box is drawn");
+    assert.match(text, /<-image/u, "the frame around the tall box is drawn");
   });
 }

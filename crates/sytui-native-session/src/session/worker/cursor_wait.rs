@@ -18,7 +18,7 @@ use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
 
 /// Longest the first layout waits for the startup probes to settle on a local terminal.
-const FIRST_COMMIT_GRAPHICS_HOLD: Duration = Duration::from_millis(100);
+const FIRST_COMMIT_GRAPHICS_HOLD: Duration = Duration::from_millis(0);
 
 /// Whether the first commit still waits for startup graphics proof. The hold is
 /// anchored at the first query and, once `now` passes it, stays released. A remote
