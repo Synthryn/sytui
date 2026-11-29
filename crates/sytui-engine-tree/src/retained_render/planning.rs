@@ -11,7 +11,8 @@ use super::lowering::{
     opacity_owner_context, opacity_path,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, contains_rect, paint_rect, union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, contains_rect, fit_paint_rect, paint_rect,
+    union_rect,
 };
 use super::rasterize::{RasterResources, resolve};
 use super::text::TextRaster;
@@ -209,6 +210,11 @@ fn placement_record(
         || placement.inherited_clip.map(cell_rect),
         |pixel| pixel.inherited_clip().map(|value| paint_rect(value.device())),
     ) else {
+        return Ok(None);
+    };
+    let (Some(bounds), Some(content_bounds)) =
+        (fit_paint_rect(bounds, clip), fit_paint_rect(content_bounds, clip))
+    else {
         return Ok(None);
     };
     // Without a pixel witness one authored length unit is one cell, and a

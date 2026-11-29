@@ -122,6 +122,35 @@ pub(super) fn paint_rect(rect: crate::PixelRect) -> PaintRect {
     PaintRect::new(rect.x(), rect.y(), rect.width(), rect.height())
 }
 
+/// A box past the paint limit (a long list or tool output) keeps only the part near `clip`, so
+/// it still paints and scrolls instead of failing the frame. The margin keeps rounded corners,
+/// borders and shadows of the cut edges beyond what the clip shows. `None`: nothing of it is visible.
+pub(super) fn fit_paint_rect(rect: PaintRect, clip: PaintRect) -> Option<PaintRect> {
+    const MARGIN: u32 = 2048;
+    let limit = i64::from(sytui_engine_paint::MAX_PAINT_DIMENSION);
+    let fits = rect.width <= sytui_engine_paint::MAX_PAINT_DIMENSION
+        && rect.height <= sytui_engine_paint::MAX_PAINT_DIMENSION
+        && [
+            i64::from(rect.x),
+            i64::from(rect.y),
+            i64::from(rect.x) + i64::from(rect.width),
+            i64::from(rect.y) + i64::from(rect.height),
+        ]
+        .iter()
+        .all(|edge| edge.abs() <= limit);
+    if fits {
+        return Some(rect);
+    }
+    let margin = i32::try_from(MARGIN).unwrap_or(i32::MAX);
+    let window = PaintRect::new(
+        clip.x.saturating_sub(margin),
+        clip.y.saturating_sub(margin),
+        clip.width.saturating_add(2 * MARGIN),
+        clip.height.saturating_add(2 * MARGIN),
+    );
+    intersect_rect(rect, window)
+}
+
 pub(super) fn intersect_rect(left: PaintRect, right: PaintRect) -> Option<PaintRect> {
     let left_right = i64::from(left.x).checked_add(i64::from(left.width))?;
     let right_right = i64::from(right.x).checked_add(i64::from(right.width))?;
@@ -175,7 +204,22 @@ pub(super) fn contains_rect(container: PaintRect, value: PaintRect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::LengthScale;
+    use super::{LengthScale, fit_paint_rect};
+    use crate::PaintRect;
+
+    #[test]
+    fn tall_boxes_keep_the_part_near_the_clip() {
+        let clip = PaintRect::new(0, 0, 800, 600);
+        let small = PaintRect::new(0, 0, 100, 100);
+        assert_eq!(fit_paint_rect(small, clip), Some(small));
+        let fitted = fit_paint_rect(PaintRect::new(0, 0, 800, 60_000), clip).expect("top visible");
+        assert_eq!((fitted.x, fitted.y, fitted.width, fitted.height), (0, 0, 800, 600 + 2048));
+        // Scrolled so that its middle crosses the viewport, the cut stays around the clip.
+        let middle = fit_paint_rect(PaintRect::new(0, -30_000, 800, 60_000), clip).expect("middle");
+        assert_eq!((middle.y, middle.height), (-2048, 600 + 2 * 2048));
+        // Entirely above the viewport (and past the window): nothing to paint.
+        assert_eq!(fit_paint_rect(PaintRect::new(0, -50_000, 800, 40_000), clip), None);
+    }
 
     #[test]
     fn shadow_blur_is_capped_not_rejected() {
