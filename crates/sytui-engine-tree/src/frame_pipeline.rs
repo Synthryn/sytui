@@ -145,7 +145,7 @@ const SHADOW_CAPPED_MESSAGE: &str = "shadow blur is capped at 64 px; the shadow 
 /// Warn once per placement whose shadow lowering capped the blur (a shadow at the cap is one).
 fn note_capped_shadows(frame: CompositeFrame, pixel_paint: &crate::PaintIR) -> CompositeFrame {
     let mut warnings = Vec::new();
-    for node in pixel_paint.iter() {
+    for node in pixel_paint {
         let crate::PaintNode::Shadow(shadow) = node else { continue };
         let order = shadow.stacking.order;
         if shadow.blur_radius >= sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS

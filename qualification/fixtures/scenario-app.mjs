@@ -138,8 +138,8 @@ const FADES = [0.5, 1, 0.75, 0.25, 0, 1];
  * Style values that once killed an app: a shadow past the blur cap, and opacity over a subtree of
  * text, an image, a gradient and a canvas that fades and rises one step per advance.
  */
-function safetyView(scenario, variant) {
-  if (scenario === "shadow-2xl") {
+function safetyView(name, variant) {
+  if (name === "shadow-2xl") {
     return [
       column("w-[30ch] p-1 rounded-xl bg-slate-700 shadow-2xl", h("text", null, "Deep shadow")),
     ];
