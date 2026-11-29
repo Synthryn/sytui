@@ -497,3 +497,30 @@ fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
         [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
     ));
 }
+
+#[test]
+fn kitty_disambiguated_enter_tab_and_backspace_keep_their_modifiers() {
+    let mut parser = InputParser::new();
+    let result = parser.feed(b"\x1b[13;5u\x1b[13;2u\x1b[13;3u\x1b[9;5u\x1b[127;3u", 1);
+    let reports: Vec<_> = result
+        .events
+        .iter()
+        .map(|record| match &record.event {
+            InputEvent::Key(KeyEvent {
+                key, modifiers, protocol: KeyboardProtocol::Kitty, ..
+            }) => (key.clone(), modifiers.bits()),
+            other => panic!("expected a Kitty key, got {other:?}"),
+        })
+        .collect();
+
+    assert_eq!(
+        reports,
+        [
+            (Key::Enter, Modifiers::CONTROL),
+            (Key::Enter, Modifiers::SHIFT),
+            (Key::Enter, Modifiers::ALT),
+            (Key::Tab, Modifiers::CONTROL),
+            (Key::Backspace, Modifiers::ALT),
+        ]
+    );
+}

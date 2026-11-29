@@ -11,10 +11,13 @@ use crate::output::{
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
-/// SGR mouse encoding and bracketed paste share one lease: an application that takes
-/// pointer reports also wants pasted text delimited, and both are released together.
-const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h";
-const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l";
+/// SGR mouse encoding, bracketed paste and Kitty keyboard disambiguation share one lease: an
+/// application that takes pointer reports also wants pasted text delimited and modified Enter, Tab
+/// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
+/// sets (not pushes) flag 1 so a retried write stays idempotent; the alternate screen has its own
+/// flag stack, and terminals without the protocol ignore the sequence.
+const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
+const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where

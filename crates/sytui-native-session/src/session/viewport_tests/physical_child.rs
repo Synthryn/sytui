@@ -30,7 +30,7 @@ fn physical_mouse_mode_write_failure_child() {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 /// How many SGR mouse-mode disable sequences were written as their own chunk.
 fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
-    transcript.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l\x1b[?2004l").count()
+    transcript.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u").count()
 }
 
 /// Printed once the first mouse acquire is flushed; the parent orders its transcript by it.
@@ -248,7 +248,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     {
         let state =
             session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
-        if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l\x1b[?2004l") {
+        if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u") {
             return Err(String::from("release command did not reach the physical writer"));
         }
         if state.input_parser.route_generation() != route_generation {
