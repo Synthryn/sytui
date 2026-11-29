@@ -148,12 +148,16 @@ function livePlacements(commands) {
   return live.values();
 }
 
-/** The card's screen box after every completed frame of the run, in order. */
+/**
+ * The card's screen box after every completed frame of the Kitty route, in order. The first
+ * frame is painted on cells before the proof arrives; measuring starts at the first upload.
+ */
 function boxes(run) {
   const text = run.transcript.toString("latin1");
+  const proven = text.search(new RegExp(CONTENT_UPLOAD, "u"));
   const ends = [];
   for (let at = text.indexOf(SYNC_END); at >= 0; at = text.indexOf(SYNC_END, at + 1)) {
-    ends.push(at + SYNC_END.length);
+    if (at > proven) ends.push(at + SYNC_END.length);
   }
   assert.ok(ends.length > 0, "the run draws synchronized frames");
   return ends.map((end) => composedBox(run, end)).filter((box) => box !== null);
@@ -289,7 +293,9 @@ void test(
     assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
     // Capture k is the screen after the k-th glyph write; the glyph is on screen at every capture.
     const text = run.transcript.toString("utf8");
-    const writes = [...text.matchAll(/[\u25dc-\u25df]/gu)];
+    // Writes before the first upload belong to the cell frame painted ahead of the proof.
+    const proven = text.search(new RegExp(CONTENT_UPLOAD, "u"));
+    const writes = [...text.matchAll(/[\u25dc-\u25df]/gu)].filter((match) => match.index > proven);
     assert.ok(writes.length >= 8, `the glyph is redrawn over the run: ${writes.length} writes`);
     const glyphs = writes.map((match) => match[0]);
     assert.deepEqual(

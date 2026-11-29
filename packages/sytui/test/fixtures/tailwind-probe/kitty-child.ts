@@ -126,6 +126,12 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
     },
     `the first frame (${JSON.stringify(app.snapshot)})`,
   );
+  // The first frame is painted on cells; graphics follow the proof, and the scene is measured then.
+  // NO_COLOR keeps the cell route, which no proof upgrades.
+  await until(
+    () => app.styleEnvironment.noColor === true || app.capabilities.supports("images"),
+    "the graphics proof",
+  );
   await present(app);
   return {
     app,

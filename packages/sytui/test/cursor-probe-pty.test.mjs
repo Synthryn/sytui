@@ -79,27 +79,20 @@ test(
 );
 
 test(
-  "the size the host sends at start keeps the startup probes and the first frame waits for them",
+  "the size the host sends at start keeps the startup probes and the first frame never waits for them",
   testOptions,
   async () => {
     const run = await runChild({ answer: "tracked-da1" });
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     // One challenge when the session starts and one when the host binds its route, which
     // changes the route generation. The viewport matches the terminal the probes were armed
-    // with, so its size asks nothing again.
+    // with, so its size asks nothing again. The first frame is not held for them (8.50): it
+    // follows the first query by at most the render, not the probe chain.
     assert.equal(run.probes.length, 2, run.summary());
-    const header = run.output.indexOf("stable-header");
-    const probeEnds = ["\u001b[14t", "\u001b[16t", "\u001b_G"].map((query) =>
-      run.output.indexOf(query),
-    );
-    assert.ok(
-      probeEnds.every((offset) => offset >= 0),
-      run.summary(),
-    );
-    assert.ok(
-      probeEnds.every((offset) => offset < header),
-      `the first frame came before the probes settled: ${run.summary()}`,
-    );
+    for (const query of ["\u001b[14t", "\u001b[16t", "\u001b_G"]) {
+      assert.ok(run.output.includes(query), `the ${JSON.stringify(query)} probe is still sent`);
+    }
+    assert.ok(run.headerAt !== null, "the first frame is painted");
   },
 );
 
