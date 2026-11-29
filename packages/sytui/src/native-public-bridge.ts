@@ -37,7 +37,7 @@ import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { colorProofHolds, dropColorProof, recordColorProof } from "./native-color-proof.ts";
-import { startTimer } from "./runtime/timers.ts";
+import { createBackendWatch } from "./native-backend-watch.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -669,17 +669,6 @@ async function refreshRemoteStyleEnvironment<State>(
   return undefined;
 }
 
-/** Past the native pending-frame window (100 ms) that follows the first frame. */
-const PENDING_FRAME_CHECK_MS = 150;
-/**
- * The native session upgrades to the Kitty route when the startup proof completes, at whatever
- * moment the terminal answers (a link can take seconds), on a worker thread that may not have
- * read the reply yet when the host's read callback runs. The host looks again until the proof
- * lands or the native startup probe budget (60 s) is spent.
- */
-const BACKEND_POLL_MS = 100;
-const BACKEND_POLL_LIMIT = 700;
-
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
@@ -692,6 +681,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   let renderedBackend: NativeRenderBackend = "cell";
   let renderedReuploads = "0";
   let pendingFrameChecked = false;
+  const backendWatch = createBackendWatch(
+    () => repaintForRenderBackend(),
+    () => bridge.disposed || renderedBackend === "kitty",
+  );
   const bridge = createPublicNativeBridge({
     source: options.source,
     dimensions: options.dimensions,
@@ -709,18 +702,13 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       // A terminal that never answers sends no read; its pending first frame still settles.
       if (commit !== null && !pendingFrameChecked) {
         pendingFrameChecked = true;
-        startTimer(() => pollRenderBackend(), PENDING_FRAME_CHECK_MS, { unref: true });
+        backendWatch.afterFirstFrame();
       }
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
-  const pollRenderBackend = (polls = 0): void => {
-    repaintForRenderBackend();
-    if (bridge.disposed || renderedBackend === "kitty" || polls >= BACKEND_POLL_LIMIT) return;
-    startTimer(() => pollRenderBackend(polls + 1), BACKEND_POLL_MS, { unref: true });
-  };
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {
     const session = bridge.session;
@@ -760,7 +748,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       bridge.forceNativeFullFrameAfterNextRoot();
     },
     refreshAfterNativeRead: (): void => {
-      repaintForRenderBackend();
+      backendWatch.afterRead();
       const assembled = options.assembled;
       const session = bridge.session;
       if (
