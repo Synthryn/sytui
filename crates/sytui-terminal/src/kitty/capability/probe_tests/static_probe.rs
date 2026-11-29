@@ -39,7 +39,7 @@ fn static_stage(
                 at_ms + 1,
             )
             .expect("dispatch reply"),
-        None => coordinator.poll(at_ms + 1_501).expect("timeout"),
+        None => coordinator.poll(at_ms + 5_001).expect("timeout"),
     };
     for event in &events {
         probe.apply_event(event);
@@ -178,7 +178,7 @@ fn a_terminal_that_refuses_or_ignores_frame_edits_still_completes_the_static_pro
         static_stage(&mut probe, &mut coordinator, 0, Some("OK"));
         static_stage(&mut probe, &mut coordinator, 10, reply);
         assert_eq!(probe.frame_edit().state, expected, "{reply:?}");
-        static_stage(&mut probe, &mut coordinator, 1_600, Some("ENOENT:image not found"));
+        static_stage(&mut probe, &mut coordinator, 5_100, Some("ENOENT:image not found"));
         assert!(probe.is_finished() && probe.is_complete(), "{reply:?}");
     }
 }
@@ -214,7 +214,7 @@ fn temp_file_stage(
                 41,
             )
             .expect("dispatch reply"),
-        None => coordinator.poll(40 + 1_501).expect("timeout"),
+        None => coordinator.poll(40 + 5_001).expect("timeout"),
     };
     for event in &events {
         probe.apply_event(event);
