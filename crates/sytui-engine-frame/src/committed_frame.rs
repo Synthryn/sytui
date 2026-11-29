@@ -55,6 +55,10 @@ pub struct FramePipelineOptions {
     pub ansi: AnsiEncodeOptions,
     /// Optional renderer-wide cell selection applied after composition.
     pub selection: Option<ScreenSelection>,
+    /// The terminal may still prove graphics: a cell frame leaves the space of the cell
+    /// fallbacks blank instead of drawing them, so the proof does not swap the layout under
+    /// the first frame.
+    pub graphics_pending: bool,
 }
 
 impl FramePipelineOptions {
@@ -66,6 +70,7 @@ impl FramePipelineOptions {
             profile: crate::default_unicode_profile(),
             ansi: AnsiEncodeOptions::default(),
             selection: None,
+            graphics_pending: false,
         }
     }
 

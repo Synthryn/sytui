@@ -118,7 +118,7 @@ pub(crate) fn build_composite(
         };
         let Some(fallback) = fallbacks.ancestor(state, id) else { continue };
         let owned = state.cell_fallback_owned(fallback, &raster_node_ids);
-        if owned {
+        if owned || options.graphics_pending {
             sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
         }
     }

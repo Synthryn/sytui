@@ -29,7 +29,9 @@ pub(crate) fn execute_input(
     {
         runtime.terminal.disable_graphics_probes_after(&error);
     }
-    if runtime.terminal.renders_kitty_graphics() != rendered_kitty
+    let settled = runtime.terminal.settle_pending_frame();
+    if settled
+        || runtime.terminal.renders_kitty_graphics() != rendered_kitty
         || runtime.terminal.graphics_reupload_generation() != reuploads
     {
         publish_terminal_observation(state, runtime);
@@ -158,6 +160,16 @@ pub(crate) fn publish_terminal_observation(
         if !guard.disposed {
             guard.terminal_observation = Some(observation);
         }
+    }
+}
+
+/// A startup probe that expired without a reply settles a pending frame too.
+pub(crate) fn settle_pending_frame_after_deadline(
+    state: &Arc<Mutex<SessionState>>,
+    runtime: &mut WorkerRuntime,
+) {
+    if runtime.terminal.settle_pending_frame() {
+        publish_terminal_observation(state, runtime);
     }
 }
 

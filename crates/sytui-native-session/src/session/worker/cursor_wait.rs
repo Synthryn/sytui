@@ -8,7 +8,7 @@
 //! so the replies already on their way still count.
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::super::coordinator::cursor_admission_waits_for_proof;
 use super::super::types::PendingWork;
@@ -16,22 +16,6 @@ use crate::terminal::NativeTerminal;
 use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
-
-/// Longest the first layout waits for the startup probes to settle on a local terminal.
-const FIRST_COMMIT_GRAPHICS_HOLD: Duration = Duration::from_millis(0);
-
-/// Whether the first commit still waits for startup graphics proof. The hold is
-/// anchored at the first query and, once `now` passes it, stays released. A remote
-/// route never holds: the first frame paints on cells and graphics follow the proof.
-pub(super) fn first_commit_waits_for_graphics(
-    terminal: &NativeTerminal,
-    deadline: &mut Option<Instant>,
-    now: Instant,
-) -> bool {
-    terminal.graphics_hold_allowed()
-        && terminal.graphics_probe_in_flight()
-        && now < *deadline.get_or_insert_with(|| now + FIRST_COMMIT_GRAPHICS_HOLD)
-}
 
 pub(super) enum CursorGate {
     /// Run the front of the queue.
@@ -142,44 +126,6 @@ mod tests {
 
     fn reply(kind: InputReplyKind, command: &str) -> PendingWork {
         input(InputEvent::Reply { kind, command: command.to_owned(), payload: String::new() })
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The deadline test anchors to a real monotonic instant."
-    )]
-    #[test]
-    fn first_commit_hold_releases_at_its_deadline_and_stays_released() {
-        let terminal = NativeTerminal::new_probing_for_test();
-        assert!(terminal.graphics_probe_in_flight());
-        let start = Instant::now();
-        let mut deadline = None;
-        assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, start));
-        assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
-        let before =
-            start + FIRST_COMMIT_GRAPHICS_HOLD.checked_sub(Duration::from_millis(1)).unwrap();
-        assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, before));
-        let at = start + FIRST_COMMIT_GRAPHICS_HOLD;
-        assert!(!first_commit_waits_for_graphics(&terminal, &mut deadline, at));
-        // The anchor never moves, so a probe that re-arms later cannot re-hold the layout.
-        assert!(!first_commit_waits_for_graphics(&terminal, &mut deadline, at + CURSOR_WAIT_SLICE));
-        assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The deadline test anchors to a real monotonic instant."
-    )]
-    #[test]
-    fn first_commit_hold_releases_when_probes_settle_and_never_holds_without_probes() {
-        let mut probing = NativeTerminal::new_probing_for_test();
-        let now = Instant::now();
-        assert!(first_commit_waits_for_graphics(&probing, &mut None, now));
-        probing.disable_graphics_probes();
-        assert!(!first_commit_waits_for_graphics(&probing, &mut None, now));
-
-        let injected = NativeTerminal::new_injected(80, 24, 1_024).expect("terminal");
-        assert!(!first_commit_waits_for_graphics(&injected, &mut None, now));
     }
 
     #[test]

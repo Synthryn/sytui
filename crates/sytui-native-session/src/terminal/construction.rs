@@ -178,6 +178,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
+            pending_frame_painted: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
@@ -241,6 +242,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
+            pending_frame_painted: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,

@@ -460,6 +460,7 @@ pub(in crate::session) fn commit_frame_for(
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
 ) -> BindingResult<(sytui_engine::CommittedFrame, bool)> {
     let mut options = frame_options(terminal, columns, context)?;
+    options.graphics_pending = terminal.claim_graphics_pending();
     let snapshot_cursor = snapshot_cursor_for_current_route(terminal, context);
     let cursor_requires_physical_proof = requires_physical_cursor_proof(
         options.ansi.capabilities.cursor,

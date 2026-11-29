@@ -75,7 +75,9 @@ impl Engine {
         let paint =
             crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
         self.diagnostics.enter(crate::FramePhase::Composition);
-        let composite = if let Some(composite) = self.state.render_cache.get(key) {
+        // A pending frame hides the fallbacks the same revision shows once graphics settle.
+        let cached = if options.graphics_pending { None } else { self.state.render_cache.get(key) };
+        let composite = if let Some(composite) = cached {
             composite
         } else {
             let composite = crate::frame_pipeline::build_composite(
@@ -86,7 +88,9 @@ impl Engine {
                 None,
                 (None, &self.text_frames),
             )?;
-            self.state.render_cache.insert(key, composite.clone());
+            if !options.graphics_pending {
+                self.state.render_cache.insert(key, composite.clone());
+            }
             composite
         };
         let frame = crate::finish_frame(

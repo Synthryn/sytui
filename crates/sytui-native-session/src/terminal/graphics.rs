@@ -116,6 +116,29 @@ impl NativeTerminal {
         self.graphics_reupload_generation
     }
 
+    /// Whether the frame painted now should leave its cell fallbacks blank: startup can still
+    /// prove graphics, whose first frame would replace them. Claiming records that the host
+    /// owes a repaint once the proof settles.
+    pub(crate) fn claim_graphics_pending(&self) -> bool {
+        let pending = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
+        if pending {
+            self.pending_frame_painted.set(true);
+        }
+        pending
+    }
+
+    /// Ends the pending state once the startup proof settles without graphics: the generation
+    /// moves so the host repaints the frame with its fallbacks. A proof that succeeds moves the
+    /// render backend instead. Returns whether the observation changed.
+    pub(crate) fn settle_pending_frame(&mut self) -> bool {
+        if !self.pending_frame_painted.get() || self.graphics_probe_in_flight() {
+            return false;
+        }
+        self.pending_frame_painted.set(false);
+        self.graphics_reupload_generation += 1;
+        true
+    }
+
     /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
     /// admission; `None` until a valid observation exists for this route.
     pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {

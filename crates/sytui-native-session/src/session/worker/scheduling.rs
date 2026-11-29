@@ -4,7 +4,6 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::Instant;
 
 #[cfg(test)]
 use super::super::types::WorkerOperationKind;
@@ -14,13 +13,12 @@ use super::super::types::{
     InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
 };
 use super::commit::execute_commit;
-use super::cursor_wait::{
-    CURSOR_WAIT_SLICE, CursorGate, first_commit_waits_for_graphics, gate_commit_on_cursor_proof,
-};
+use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
+    settle_pending_frame_after_deadline,
 };
 use super::outcome::{
     WorkerOutcome, fail_terminal_control_held, finish_host_route_binding, finish_terminal_control,
@@ -36,8 +34,6 @@ pub(crate) fn worker_loop(
     mut runtime: WorkerRuntime,
     cancel: &Arc<AtomicBool>,
 ) {
-    let mut first_commit = true;
-    let mut first_probe_deadline = None;
     loop {
         let Some(work) = next_work(
             state,
@@ -45,8 +41,6 @@ pub(crate) fn worker_loop(
             notifier,
             &mut runtime,
             cancel,
-            &mut first_commit,
-            &mut first_probe_deadline,
         ) else {
             return;
         };
@@ -66,17 +60,15 @@ fn next_work(
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
     cancel: &Arc<AtomicBool>,
-    first_commit: &mut bool,
-    first_probe_deadline: &mut Option<Instant>,
 ) -> Option<PendingWork> {
     let mut guard = crate::lock::lock(state);
     loop {
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
         }
-        match pick_work(&mut guard, runtime, *first_commit, first_probe_deadline) {
+        match pick_work(&mut guard, runtime) {
             Ok(Some(work)) => {
-                register_in_flight(&mut guard, &work, first_commit);
+                register_in_flight(&mut guard, &work);
                 return Some(work);
             }
             Err(CursorWait) => {
@@ -87,6 +79,7 @@ fn next_work(
                 if let Err(error) = runtime.terminal.poll_probe_deadlines() {
                     runtime.terminal.disable_graphics_probes_after(&error);
                 }
+                settle_pending_frame_after_deadline(state, runtime);
                 guard = crate::lock::lock(state);
             }
             Ok(None) => {
@@ -96,15 +89,9 @@ fn next_work(
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The worker loop anchors the first-commit graphics hold to a real monotonic instant."
-)]
 fn pick_work(
     guard: &mut SessionState,
     runtime: &WorkerRuntime,
-    first_commit: bool,
-    first_probe_deadline: &mut Option<Instant>,
 ) -> Result<Option<PendingWork>, CursorWait> {
     let work = if guard.output_desynchronized {
         guard
@@ -122,13 +109,7 @@ fn pick_work(
         // A frame that clears the screen frees the proof image mid-sequence, so no commit
         // passes while the terminal holds it.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-            && (runtime.terminal.static_probe_image_resident()
-                || (first_commit
-                    && first_commit_waits_for_graphics(
-                        &runtime.terminal,
-                        first_probe_deadline,
-                        Instant::now(),
-                    )));
+            && runtime.terminal.static_probe_image_resident();
         match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),
@@ -138,7 +119,7 @@ fn pick_work(
     Ok(work)
 }
 
-fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit: &mut bool) {
+fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     guard.in_flight_work = Some(match work {
         PendingWork::Commit(pending) => InFlightWork::Commit {
             transaction: pending.transaction,
@@ -163,7 +144,6 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork, first_commit
     guard.in_flight = guard.in_flight.saturating_add(1);
     match work {
         PendingWork::Commit(_) => {
-            *first_commit = false;
             guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
         }
         PendingWork::Input(_) | PendingWork::Resize { .. } => {
@@ -201,6 +181,7 @@ fn wait_for_idle_work<'a>(
             return None;
         }
         refresh_native_graphics_evidence(state, runtime);
+        settle_pending_frame_after_deadline(state, runtime);
     }
     if deferred_wait == Some(wait) {
         execute_deferred_uploads(state, signal, notifier, runtime, cancel);

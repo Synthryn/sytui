@@ -642,13 +642,6 @@ function setNativePointerAdmissionForCurrentRoute<State>(
   });
 }
 
-function startupBackend(
-  session: NativeSessionHandle | null,
-): [NativeRenderBackend | null, string | null] {
-  const observed = session?.terminalObservation?.call(session) ?? null;
-  return [observed?.renderBackend ?? null, observed?.graphicsReuploadGeneration ?? null];
-}
-
 async function refreshRemoteStyleEnvironment<State>(
   session: NativeSessionHandle,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
@@ -682,8 +675,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  let renderedBackend: NativeRenderBackend | null = null;
-  let renderedReuploads: string | null = null;
+  // A session starts on cells with no reuploads: the first frame is painted before any startup
+  // probe reply is read, so the proof that follows (a backend or generation change) repaints it.
+  let renderedBackend: NativeRenderBackend = "cell";
+  let renderedReuploads = "0";
   const bridge = createPublicNativeBridge({
     source: options.source,
     dimensions: options.dimensions,
@@ -697,12 +692,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     nativeSession: resolvePublicNativeSession(options.nativeSession),
     nativeVectorGraphicsEvidence: options.nativeVectorGraphicsEvidence,
     textSelection: options.textSelection,
-    onAcceptedAppliedCommit: (commit) => {
-      // Seed from the presented startup frame, not its first later input receipt.
-      if (commit !== null && renderedBackend === null)
-        [renderedBackend, renderedReuploads] = startupBackend(bridge.session);
-      options.onAcceptedAppliedCommit?.(commit);
-    },
+    onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
@@ -716,10 +706,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const reuploads = observed?.graphicsReuploadGeneration ?? null;
     if (backend === null || (backend === renderedBackend && reuploads === renderedReuploads))
       return;
-    const first = renderedBackend === null;
     renderedBackend = backend;
     renderedReuploads = reuploads;
-    if (first && backend === "cell") return undefined;
     if (backendRepaint !== null) return undefined;
     backendRepaint = bridge
       .whenIdle()

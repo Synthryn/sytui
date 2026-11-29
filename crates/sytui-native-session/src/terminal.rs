@@ -284,6 +284,8 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     graphics_reupload_generation: u64,
+    /// A frame painted while startup could still prove graphics hid its cell fallbacks.
+    pending_frame_painted: std::cell::Cell<bool>,
     graphics_evidence_closed: bool,
     #[cfg(test)]
     test_graphics: bool,
