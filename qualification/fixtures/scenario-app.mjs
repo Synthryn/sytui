@@ -230,6 +230,17 @@ function View({ state }) {
     children.push(...buttonsView("", "opacity-50"));
   } else if (scenario === "shadow-2xl" || scenario === "opacity-subtree") {
     children.push(...safetyView(scenario, state.variant));
+  } else if (scenario === "tall-box") {
+    // Far taller than the 32768 px paint limit (about 1490 rows at 22 px cells), with an image.
+    children.push(...mediaView());
+    children.push(
+      column(
+        "rounded-lg bg-slate-800 shadow-md",
+        ...Array.from({ length: 3000 }, (_, line) =>
+          h("text", { key: line, className: "text-white" }, `tall line ${String(line)}`),
+        ),
+      ),
+    );
   } else if (scenario === "scroll") {
     for (let index = state.offset; index < state.offset + 3; index += 1) {
       children.push(card(index, `Session ${index}`, `row ${index} of 40`, state.variant));
