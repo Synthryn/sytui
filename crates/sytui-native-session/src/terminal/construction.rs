@@ -17,7 +17,7 @@ use super::io::{
 use super::io::{OutputDelayHook, RestorationHook};
 use super::{
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
-    RuntimeKittyClock, TrustedGraphicsEvidence,
+    PendingFrame, RuntimeKittyClock, TrustedGraphicsEvidence,
 };
 use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
@@ -178,7 +178,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
-            pending_frame_painted: std::cell::Cell::new(false),
+            pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
@@ -242,7 +242,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
-            pending_frame_painted: std::cell::Cell::new(false),
+            pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,

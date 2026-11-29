@@ -230,6 +230,20 @@ pub(super) use io::{OutputDelayHook, RestorationHook};
 pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
+/// The startup window in which a cell frame leaves its fallbacks blank.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum PendingFrame {
+    /// No frame was painted yet.
+    Unclaimed,
+    /// The first frame hid its fallbacks at this runtime clock time.
+    Pending { since_ms: u64 },
+    /// The window ended: later frames draw their fallbacks.
+    Settled,
+}
+
+/// How long after the first frame the proof may still arrive before the fallbacks draw.
+const PENDING_FRAME_WINDOW_MS: u64 = 100;
+
 /// Concrete terminal owner used by one native session.
 #[expect(
     clippy::struct_excessive_bools,
@@ -284,8 +298,8 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     graphics_reupload_generation: u64,
-    /// A frame painted while startup could still prove graphics hid its cell fallbacks.
-    pending_frame_painted: std::cell::Cell<bool>,
+    /// Whether the first frame hid its cell fallbacks while startup could still prove graphics.
+    pending_frame: std::cell::Cell<PendingFrame>,
     graphics_evidence_closed: bool,
     #[cfg(test)]
     test_graphics: bool,

@@ -668,6 +668,9 @@ async function refreshRemoteStyleEnvironment<State>(
   return undefined;
 }
 
+/** Past the native pending-frame window (100 ms) that follows the first frame. */
+const PENDING_FRAME_CHECK_MS = 150;
+
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
@@ -679,6 +682,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   // probe reply is read, so the proof that follows (a backend or generation change) repaints it.
   let renderedBackend: NativeRenderBackend = "cell";
   let renderedReuploads = "0";
+  let pendingFrameChecked = false;
   const bridge = createPublicNativeBridge({
     source: options.source,
     dimensions: options.dimensions,
@@ -692,7 +696,14 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     nativeSession: resolvePublicNativeSession(options.nativeSession),
     nativeVectorGraphicsEvidence: options.nativeVectorGraphicsEvidence,
     textSelection: options.textSelection,
-    onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
+    onAcceptedAppliedCommit: (commit) => {
+      // A terminal that never answers sends no read; its pending first frame still settles.
+      if (commit !== null && !pendingFrameChecked) {
+        pendingFrameChecked = true;
+        setTimeout(() => repaintForRenderBackend(), PENDING_FRAME_CHECK_MS).unref();
+      }
+      options.onAcceptedAppliedCommit?.(commit);
+    },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();

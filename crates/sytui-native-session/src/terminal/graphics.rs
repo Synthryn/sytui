@@ -8,7 +8,8 @@ use sytui_terminal::{
 };
 
 use super::NativeGraphicsRoute;
-use super::{NativeTerminal, NativeTerminalBackend};
+use std::time::Duration;
+use super::{NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame};
 use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
 
 #[derive(Clone, Debug)]
@@ -116,25 +117,46 @@ impl NativeTerminal {
         self.graphics_reupload_generation
     }
 
-    /// Whether the frame painted now should leave its cell fallbacks blank: startup can still
-    /// prove graphics, whose first frame would replace them. Claiming records that the host
-    /// owes a repaint once the proof settles.
+    /// Whether the frame painted now should leave its cell fallbacks blank: the first frame of a
+    /// local terminal whose startup can still prove graphics, which would replace them. The
+    /// window is bounded so a terminal that never answers shows its fallbacks soon after.
     pub(crate) fn claim_graphics_pending(&self) -> bool {
-        let pending = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
-        if pending {
-            self.pending_frame_painted.set(true);
+        let now = self.runtime_kitty_clock.now_ms();
+        match self.pending_frame.get() {
+            PendingFrame::Settled => false,
+            PendingFrame::Unclaimed => {
+                let pending = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
+                self.pending_frame.set(if pending {
+                    PendingFrame::Pending { since_ms: now }
+                } else {
+                    PendingFrame::Settled
+                });
+                pending
+            }
+            PendingFrame::Pending { since_ms } => {
+                now.saturating_sub(since_ms) < PENDING_FRAME_WINDOW_MS
+                    && self.graphics_probe_in_flight()
+            }
         }
-        pending
     }
 
-    /// Ends the pending state once the startup proof settles without graphics: the generation
-    /// moves so the host repaints the frame with its fallbacks. A proof that succeeds moves the
-    /// render backend instead. Returns whether the observation changed.
+    /// Time until the pending window ends, while a frame is pending.
+    pub(crate) fn pending_frame_deadline(&self) -> Option<Duration> {
+        let PendingFrame::Pending { since_ms } = self.pending_frame.get() else { return None };
+        let due = since_ms.saturating_add(PENDING_FRAME_WINDOW_MS);
+        Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
+    }
+
+    /// Ends the pending window once the proof settled or the window passed: the generation moves
+    /// so the host repaints the frame with its fallbacks. A proof that succeeds moves the render
+    /// backend as well. Returns whether the observation changed.
     pub(crate) fn settle_pending_frame(&mut self) -> bool {
-        if !self.pending_frame_painted.get() || self.graphics_probe_in_flight() {
+        let PendingFrame::Pending { since_ms } = self.pending_frame.get() else { return false };
+        let elapsed = self.runtime_kitty_clock.now_ms().saturating_sub(since_ms);
+        if elapsed < PENDING_FRAME_WINDOW_MS && self.graphics_probe_in_flight() {
             return false;
         }
-        self.pending_frame_painted.set(false);
+        self.pending_frame.set(PendingFrame::Settled);
         self.graphics_reupload_generation += 1;
         true
     }
