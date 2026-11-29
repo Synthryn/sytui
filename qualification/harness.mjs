@@ -94,6 +94,9 @@ function ptyInvocation(command, options) {
   if (options.replyTailDelaySeconds) {
     args.push("--reply-tail-delay", String(options.replyTailDelaySeconds));
   }
+  if (options.replyDelaySeconds) {
+    args.push("--reply-delay", String(options.replyDelaySeconds));
+  }
   for (const [key, value] of Object.entries(options.env ?? {})) {
     args.push("--env", `${key}=${value}`);
   }

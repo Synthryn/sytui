@@ -463,8 +463,9 @@ impl KittyStaticProbe {
     }
 }
 
-/// Each stage waits briefly: the RGBA query already proved this terminal replies.
-const KITTY_STATIC_PROBE_DEADLINE_MS: u64 = 1_500;
+/// Each stage may wait out a slow link: the RGBA query already proved this terminal replies, and
+/// a reply after the deadline is dropped, which would leave a slow terminal on cells for good.
+const KITTY_STATIC_PROBE_DEADLINE_MS: u64 = 5_000;
 
 /// Features proven by an accepted transmit of the reserved RGBA image.
 const TRANSMIT_FEATURES: [KittyStaticFeature; 3] =

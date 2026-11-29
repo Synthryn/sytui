@@ -302,9 +302,9 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.clear_cursor_probe();
-        self.release_static_probe();
         self.runtime_kitty_frames.clear();
         let cancel = AtomicBool::new(false);
+        self.release_static_probe_unless(&cancel);
         let maximum_writes = self.maximum_output()?.max(1);
         self.recover_graphics_cleanup(maximum_writes, &cancel)?;
         if self.graphics.has_state() {

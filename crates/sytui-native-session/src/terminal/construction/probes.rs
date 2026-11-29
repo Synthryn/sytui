@@ -1,5 +1,7 @@
 //! Startup probe chain: the replies the native terminal waits for before it trusts a capability.
 
+use std::sync::atomic::AtomicBool;
+
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
     DEVICE_ATTRIBUTES_QUERY, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
@@ -312,6 +314,14 @@ impl NativeTerminal {
 
     /// Drop the static proof, deleting its image first when one may remain.
     pub(crate) fn release_static_probe(&mut self) {
+        let cancel = Arc::clone(&self.cancel);
+        self.release_static_probe_unless(&cancel);
+    }
+
+    /// [`Self::release_static_probe`] whose delete is cancelled by `cancel` rather than by the
+    /// session's own flag, which closing has already raised: a Ctrl-C during the proof must still
+    /// free the 1x1 image it left on screen.
+    pub(crate) fn release_static_probe_unless(&mut self, cancel: &AtomicBool) {
         let Some(probe) = self.kitty_static_probe.take() else { return };
         if let Some(bytes) = probe.cleanup_bytes() {
             // Best effort: the route may already be gone, and Kitty never replies to q=2.
@@ -319,18 +329,26 @@ impl NativeTerminal {
                 clippy::let_underscore_must_use,
                 reason = "a rejected or redundant update leaves the owner state unchanged by contract"
             )]
-            let _ = self.write_probe_bytes(bytes);
+            let _ = self.write_probe_bytes_unless(bytes, cancel);
         }
     }
 
     pub(super) fn write_probe_bytes(&mut self, bytes: Vec<u8>) -> BindingResult<()> {
+        let cancel = Arc::clone(&self.cancel);
+        self.write_probe_bytes_unless(bytes, &cancel)
+    }
+
+    fn write_probe_bytes_unless(
+        &mut self,
+        bytes: Vec<u8>,
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
-        let cancel = Arc::clone(&self.cancel);
-        self.write_envelope(&envelope, None, maximum_writes, &cancel).map(|_| ())
+        self.write_envelope(&envelope, None, maximum_writes, cancel).map(|_| ())
     }
 
     pub(crate) fn start_probe_submission(

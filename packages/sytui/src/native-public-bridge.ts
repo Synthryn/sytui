@@ -671,6 +671,14 @@ async function refreshRemoteStyleEnvironment<State>(
 
 /** Past the native pending-frame window (100 ms) that follows the first frame. */
 const PENDING_FRAME_CHECK_MS = 150;
+/**
+ * The native session upgrades to the Kitty route when the startup proof completes, at whatever
+ * moment the terminal answers (a link can take seconds), on a worker thread that may not have
+ * read the reply yet when the host's read callback runs. The host looks again until the proof
+ * lands or the native startup probe budget (60 s) is spent.
+ */
+const BACKEND_POLL_MS = 100;
+const BACKEND_POLL_LIMIT = 700;
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
@@ -701,13 +709,20 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       // A terminal that never answers sends no read; its pending first frame still settles.
       if (commit !== null && !pendingFrameChecked) {
         pendingFrameChecked = true;
-        startTimer(() => repaintForRenderBackend(), PENDING_FRAME_CHECK_MS, { unref: true });
+        startTimer(pollRenderBackend, PENDING_FRAME_CHECK_MS, { unref: true });
       }
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
+  let backendPolls = 0;
+  const pollRenderBackend = (): void => {
+    repaintForRenderBackend();
+    if (bridge.disposed || renderedBackend === "kitty" || ++backendPolls >= BACKEND_POLL_LIMIT)
+      return;
+    startTimer(pollRenderBackend, BACKEND_POLL_MS, { unref: true });
+  };
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {
     const session = bridge.session;

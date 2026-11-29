@@ -21,9 +21,11 @@ pub const DEFAULT_MAX_DIAGNOSTIC_BYTES: usize = 16_384;
 /// Maximum retained diagnostics.
 pub const DEFAULT_MAX_DIAGNOSTICS: usize = 64;
 /// Maximum duration of the startup probe window.
-pub const DEFAULT_MAX_STARTUP_BUDGET_MS: u64 = 10_000;
+///
+/// Long enough for the serial startup chain over a link that takes seconds per round trip.
+pub const DEFAULT_MAX_STARTUP_BUDGET_MS: u64 = 60_000;
 /// Maximum probe attempts in the startup window.
-pub const DEFAULT_MAX_STARTUP_PROBES: usize = 16;
+pub const DEFAULT_MAX_STARTUP_PROBES: usize = 32;
 /// Maximum reply bytes consumed by the startup window.
 pub const DEFAULT_MAX_STARTUP_REPLY_BYTES: usize = 32_768;
 
