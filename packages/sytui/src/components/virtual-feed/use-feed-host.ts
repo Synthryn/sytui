@@ -194,6 +194,23 @@ function useHandleRegistry(): readonly [
   return [handles, register];
 }
 
+/** Relative scroll for the imperative handle, by rows or by whole viewports. */
+function useScrollBy(
+  root: RefObject<DirectHandle | null>,
+  last: RefObject<{ viewport: number }>,
+): VirtualFeedHandle["scrollBy"] {
+  return useCallback(
+    (delta, unit = "row") => {
+      const handle = root.current;
+      const at = handle?.getScroll();
+      if (handle === null || at === null || at === undefined) return;
+      const rows = unit === "viewport" ? delta * last.current.viewport : delta;
+      handle.scrollTo(Math.max(0, at.offset.row + Math.round(rows)), { smooth: false });
+    },
+    [root, last],
+  );
+}
+
 type Jump = (target: Pending) => void;
 
 /** The imperative handle of a feed and the Home/End keys of its container. */
@@ -396,14 +413,7 @@ export function useFeedHost<T>(
     shifted.current = signature;
     if (!awaiting.current) process();
   });
-  const scrollBy = useCallback<VirtualFeedHandle["scrollBy"]>((delta, unit = "row") => {
-    const handle = root.current;
-    const at = handle?.getScroll();
-    if (handle === null || at === null || at === undefined) return;
-    const rows = unit === "viewport" ? delta * last.current.viewport : delta;
-    handle.scrollTo(Math.max(0, at.offset.row + Math.round(rows)), { smooth: false });
-  }, []);
-  const onKeyDown = useFeedControls(ref, jump, scrollBy, items.length, state);
+  const onKeyDown = useFeedControls(ref, jump, useScrollBy(root, last), items.length, state);
   const rootRef = useCallback((handle: DirectHandle | null): void => {
     root.current = handle;
   }, []);
