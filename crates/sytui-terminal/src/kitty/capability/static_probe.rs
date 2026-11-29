@@ -463,9 +463,26 @@ impl KittyStaticProbe {
     }
 }
 
-/// Each stage may wait out a slow link: the RGBA query already proved this terminal replies, and
-/// a reply after the deadline is dropped, which would leave a slow terminal on cells for good.
-const KITTY_STATIC_PROBE_DEADLINE_MS: u64 = 5_000;
+/// Each stage waits briefly: the RGBA query already proved this terminal replies. A slow link
+/// stretches it by the round trip it measured, up to [`KITTY_STATIC_PROBE_MAX_DEADLINE_MS`].
+const KITTY_STATIC_PROBE_DEADLINE_MS: u64 = 1_500;
+
+/// The longest a static stage waits, whatever the round trip: a quiet terminal holds the first
+/// frames back (the commit gate) while its proof image is resident.
+const KITTY_STATIC_PROBE_MAX_DEADLINE_MS: u64 = 5_000;
+
+/// The wait for one static stage over a link whose measured round trip is `round_trip_ms`: a
+/// reply after the deadline is dropped, which would leave a slow link on cells for good.
+#[must_use]
+pub const fn kitty_static_probe_deadline_ms(round_trip_ms: u64) -> u64 {
+    let stretched = round_trip_ms.saturating_mul(3) / 2 + 500;
+    let wait = if stretched > KITTY_STATIC_PROBE_DEADLINE_MS {
+        stretched
+    } else {
+        KITTY_STATIC_PROBE_DEADLINE_MS
+    };
+    if wait > KITTY_STATIC_PROBE_MAX_DEADLINE_MS { KITTY_STATIC_PROBE_MAX_DEADLINE_MS } else { wait }
+}
 
 /// Features proven by an accepted transmit of the reserved RGBA image.
 const TRANSMIT_FEATURES: [KittyStaticFeature; 3] =

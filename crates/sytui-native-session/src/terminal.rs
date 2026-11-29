@@ -294,6 +294,9 @@ pub(super) struct NativeTerminal {
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.
     static_probe_retries: u8,
+    /// When the probe in flight was sent, and the slowest round trip a probe reply has shown.
+    probe_started_ms: Option<u64>,
+    probe_round_trip_ms: u64,
     /// The route last written to the log, so a change is recorded once.
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,

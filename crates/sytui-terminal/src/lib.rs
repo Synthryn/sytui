@@ -220,8 +220,8 @@ pub use kitty_probe::{
     KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
     MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes,
     kitty_graphics_query, kitty_probe_query, kitty_probe_query_for_encoding,
-    kitty_probe_query_with_reply_policy, parse_device_attributes, parse_kitty_reply,
-    parse_kitty_reply_payload,
+    kitty_probe_query_with_reply_policy, kitty_static_probe_deadline_ms, parse_device_attributes,
+    parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{

@@ -274,12 +274,14 @@ impl NativeTerminal {
             }
             return Ok(());
         }
-        let Some(request) = probe.next_request().map_err(|error| {
+        let Some(mut request) = probe.next_request().map_err(|error| {
             BindingError::invalid_state(format!("native Kitty static probe failed: {error}"))
         })?
         else {
             return Ok(());
         };
+        request.spec.request.deadline_ms =
+            sytui_terminal::kitty_static_probe_deadline_ms(self.probe_round_trip_ms);
         // A refused admission (for example an exhausted startup budget) only
         // forgoes the pixel route; query and geometry evidence stay intact.
         let start = match self
@@ -377,6 +379,7 @@ impl NativeTerminal {
         // One probe is in flight at a time; its deadline wakes an otherwise silent worker.
         // The coordinator expires a probe strictly after its deadline, so wake on the next tick.
         self.probe_due_ms = Some(at_ms.saturating_add(deadline_ms).saturating_add(1));
+        self.probe_started_ms = Some(at_ms);
         Ok(start)
     }
 
@@ -522,6 +525,12 @@ impl NativeTerminal {
                 | sytui_terminal::ProbeEvent::Closed { .. }
         ) {
             self.probe_due_ms = None;
+        }
+        if matches!(event, sytui_terminal::ProbeEvent::Completed { .. })
+            && let Some(started) = self.probe_started_ms.take()
+        {
+            let round_trip = self.observed_now_ms().saturating_sub(started);
+            self.probe_round_trip_ms = self.probe_round_trip_ms.max(round_trip);
         }
         self.apply_cursor_probe_event(event);
         self.apply_sync_probe_event(event);
