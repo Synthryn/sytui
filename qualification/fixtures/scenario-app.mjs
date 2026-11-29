@@ -132,6 +132,48 @@ function largeImageView() {
   ];
 }
 
+const FADES = [0.5, 1, 0.75, 0.25, 0, 1];
+
+/**
+ * Style values that once killed an app: a shadow past the blur cap, and opacity over a subtree of
+ * text, an image, a gradient and a canvas that fades and rises one step per advance.
+ */
+function safetyView(scenario, variant) {
+  if (scenario === "shadow-2xl") {
+    return [
+      column("w-[30ch] p-1 rounded-xl bg-slate-700 shadow-2xl", h("text", null, "Deep shadow")),
+    ];
+  }
+  const fade = FADES[variant];
+  return [
+    h(
+      "view",
+      {
+        className: "flex flex-col w-[40ch] gap-1 p-1 rounded-xl bg-slate-700",
+        style: { opacity: fade, paddingTop: `${String(Math.round(2 * (1 - fade)))}rem` },
+      },
+      h("text", { className: "font-bold text-white" }, "Faded subtree"),
+      h(Image, {
+        alt: "ALTIMG",
+        cellFallback: "FALLIMG",
+        bounds: { columns: 16, rows: 4 },
+        source: { mimeType: "image/png", data: tinyPng().toString("base64"), width: 8, height: 4 },
+      }),
+      row(
+        "gap-1 opacity-50 rounded-lg bg-gradient-to-r from-[#3050c0] to-[#c03070]",
+        h("text", { className: "text-white" }, "nested"),
+      ),
+      h(Canvas, {
+        width: 16,
+        height: 2,
+        alt: "ALTCANVAS",
+        cellFallback: h("text", null, "FALLCANVAS"),
+        shapes: [{ path: "M 4 4 L 124 4 L 124 30 L 4 30 Z", fill: "#00ff00" }],
+      }),
+    ),
+  ];
+}
+
 const CARD_PAINT = [
   "rounded-lg bg-[#203060] bg-gradient-to-r from-[#3050c0] to-[#c03070] shadow-md",
   "rounded-2xl bg-[#602030] bg-gradient-to-r from-[#c05030] to-[#c03070] shadow-xl",
@@ -186,6 +228,8 @@ function View({ state }) {
     children.push(...buttonsView("bg-slate-800", "opacity-80"));
   } else if (scenario === "buttons-default-canvas") {
     children.push(...buttonsView("", "opacity-50"));
+  } else if (scenario === "shadow-2xl" || scenario === "opacity-subtree") {
+    children.push(...safetyView(scenario, state.variant));
   } else if (scenario === "scroll") {
     for (let index = state.offset; index < state.offset + 3; index += 1) {
       children.push(card(index, `Session ${index}`, `row ${index} of 40`, state.variant));
@@ -270,6 +314,10 @@ const ACTIONS = {
     () => updateState((s) => ({ ...s, modal: false })),
   ],
   replace: [() => updateState((s) => ({ ...s, variant: 1 }))],
+  "opacity-subtree": Array.from(
+    { length: SCENARIO_ADVANCES["opacity-subtree"] },
+    (_, index) => () => updateState((s) => ({ ...s, variant: index + 1 })),
+  ),
   crash: [
     () => {
       throw new Error("qualification crash");

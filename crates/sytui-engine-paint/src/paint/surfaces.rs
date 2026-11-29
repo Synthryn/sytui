@@ -408,6 +408,10 @@ impl Gradient {
     }
 }
 
+/// Largest blur radius, in paint units, a shadow is drawn with. A larger authored blur is capped
+/// to this when the shadow is lowered, so a style value never fails a frame.
+pub const MAX_SHADOW_BLUR_RADIUS: u32 = 64;
+
 /// A shadow paint node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Shadow {

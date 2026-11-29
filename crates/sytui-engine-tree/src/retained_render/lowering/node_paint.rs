@@ -88,7 +88,7 @@ impl NodePaint<'_> {
                     scale.signed_px(shadow.offset_x()),
                     scale.signed_px(shadow.offset_y()),
                 ),
-                scale.px(shadow.blur_radius()),
+                scale.px(shadow.blur_radius()).min(sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS),
                 scale.px(shadow.spread()),
             )
         } else {

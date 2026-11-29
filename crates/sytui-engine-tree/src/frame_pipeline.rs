@@ -122,7 +122,7 @@ pub(crate) fn build_composite(
             sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
         }
     }
-    cell_backend::lower_to_composite(
+    let frame = cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
         &cell_backend::RasterOwnership { orders: &raster_orders, text: &raster_text, interiors },
@@ -132,7 +132,38 @@ pub(crate) fn build_composite(
             profile: options.profile,
             depth: options.ansi.capabilities.color_depth,
         },
-    )
+    )?;
+    Ok(match layer {
+        CellLayer::UnderGraphics { pixel_paint, .. } => note_capped_shadows(frame, pixel_paint),
+        CellLayer::Complete => frame,
+    })
+}
+
+const SHADOW_CAPPED_MESSAGE: &str = "shadow blur is capped at 64 px; the shadow is drawn with the \
+     capped blur; remedy: use a smaller blur radius such as shadow-xl";
+
+/// Warn once per placement whose shadow lowering capped the blur (a shadow at the cap is one).
+fn note_capped_shadows(frame: CompositeFrame, pixel_paint: &crate::PaintIR) -> CompositeFrame {
+    let mut warnings = Vec::new();
+    for node in pixel_paint.iter() {
+        let crate::PaintNode::Shadow(shadow) = node else { continue };
+        let order = shadow.stacking.order;
+        if shadow.blur_radius >= sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS
+            && warnings.iter().all(|warning: &FrameWarning| warning.source_order() != order)
+        {
+            warnings.push(FrameWarning::new(
+                STYLE_UNSUPPORTED_PROPERTY_CODE,
+                order,
+                SHADOW_CAPPED_MESSAGE,
+            ));
+        }
+    }
+    if warnings.is_empty() {
+        return frame;
+    }
+    let mut all = frame.warnings().to_vec();
+    all.extend(warnings);
+    frame.with_warnings(all)
 }
 
 pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {

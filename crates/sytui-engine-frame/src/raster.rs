@@ -9,6 +9,7 @@
 //! Shadows rasterize a blur-radius halo before cropping and applying scope
 //! coverage, so offscreen geometry cannot introduce a false blur boundary.
 
+use sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS;
 use tiny_skia::{
     BlendMode, Color, FillRule, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint,
     PixmapRef, Point, Rect, Shader, SpreadMode, Transform,
@@ -30,8 +31,6 @@ mod tests;
 
 #[cfg(test)]
 mod path_tests;
-/// Largest blur radius a shadow may request.
-pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
 
 /// One premultiplied raster target positioned in absolute device pixels.
 #[derive(Debug)]
@@ -323,9 +322,9 @@ impl RasterCanvas {
         if shadow.color.alpha == 0 {
             return Ok(());
         }
-        if shadow.blur_radius > MAX_RASTER_SHADOW_BLUR_RADIUS {
+        if shadow.blur_radius > MAX_SHADOW_BLUR_RADIUS {
             return Err(raster_error(format!(
-                "shadow blur radius {} exceeds maximum {MAX_RASTER_SHADOW_BLUR_RADIUS}",
+                "shadow blur radius {} exceeds maximum {MAX_SHADOW_BLUR_RADIUS}",
                 shadow.blur_radius
             )));
         }
@@ -455,9 +454,9 @@ pub fn shadow_effect_bounds(
     if bounds.width == 0 || bounds.height == 0 {
         return Err(raster_error("shadow bounds must be non-empty"));
     }
-    if blur_radius > MAX_RASTER_SHADOW_BLUR_RADIUS {
+    if blur_radius > MAX_SHADOW_BLUR_RADIUS {
         return Err(raster_error(format!(
-            "shadow blur radius {blur_radius} exceeds maximum {MAX_RASTER_SHADOW_BLUR_RADIUS}"
+            "shadow blur radius {blur_radius} exceeds maximum {MAX_SHADOW_BLUR_RADIUS}"
         )));
     }
     let expansion = i64::from(spread) + i64::from(blur_radius);

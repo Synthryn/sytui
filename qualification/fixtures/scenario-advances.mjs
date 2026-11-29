@@ -7,4 +7,5 @@ export const SCENARIO_ADVANCES = Object.freeze({
   busy: 2,
   replace: 1,
   crash: 1,
+  "opacity-subtree": 5,
 });

@@ -365,7 +365,9 @@ when it must line up with text, for example `w-[40ch]` or `h-[10rem]`.
 Use `cx` for conditional composition. Colors are semantic tokens (`bg-muted`,
 `text-primary`, `border-border`, `text-destructive`) declared by the theme.
 Opacity below 100% needs an output route that composites paint; ANSI cell
-output cannot blend with the terminal's own background.
+output cannot blend with the terminal's own background. A style value never fails
+a frame: a shadow blur beyond 64 px (`shadow-2xl` at a large cell size) is drawn
+with the 64 px cap and reported as a frame warning.
 
 ## Themes
 
