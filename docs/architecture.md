@@ -99,7 +99,9 @@ The engine builds one layout and one `PaintList` and derives output from it.
 - Selection is by capability probe at startup (`auto`); `renderer: "cell"` in
   `sytui.config.ts` or `SYTUI_RENDERER=cell` forces cells. The first frame paints
   on the cell route without waiting for the probe replies; when graphics proof
-  arrives the host repaints on the Kitty route. Surfaces with equal pixels share
+  arrives the host repaints on the Kitty route. On a local terminal the first frame
+  leaves the cell-fallback space blank for up to 100 ms, so the proof does not swap
+  the layout under it; a terminal that never answers repaints with its fallbacks. Surfaces with equal pixels share
   one image. A frame whose surfaces exceed the graphics budget sheds only the
   largest of them to cells and keeps the rest as pixels; when the terminal's
   64 MiB image quota is exceeded the larger visible images are the ones left to

@@ -559,7 +559,7 @@ impl NativeTerminal {
         self.start_next_graphics_probe()
     }
 
-    /// Keep the first layout on hold while startup can still prove the pixel route.
+    /// Whether startup can still prove the pixel route.
     pub(crate) fn graphics_probe_in_flight(&self) -> bool {
         !self.renders_kitty_graphics()
             && (self.cursor_probe_in_flight()
@@ -577,8 +577,9 @@ impl NativeTerminal {
                 || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
     }
 
-    /// Whether a first frame may wait for the startup probes: only on a local terminal, where
-    /// they answer within a frame. Over SSH the answer costs a round trip the user would see.
+    /// Whether the first frame may leave its cell fallbacks blank for the startup probes: only on a
+    /// local terminal, where they answer within a frame. Over SSH the answer costs a round trip,
+    /// so the fallbacks draw at once.
     pub(crate) fn graphics_hold_allowed(&self) -> bool {
         matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
     }
