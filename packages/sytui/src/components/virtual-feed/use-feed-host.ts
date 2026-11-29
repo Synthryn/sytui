@@ -200,6 +200,7 @@ type Jump = (target: Pending) => void;
 function useFeedControls(
   ref: Ref<VirtualFeedHandle> | undefined,
   jump: Jump,
+  scrollBy: VirtualFeedHandle["scrollBy"],
   count: number,
   state: RefObject<ReportState>,
 ): (event: { key: string; preventDefault(): void }) => void {
@@ -209,9 +210,10 @@ function useFeedControls(
       jumpToTail: () => jump({ kind: "tail", index: 0, align: "end" }),
       scrollToIndex: (index, align = "nearest") =>
         jump({ kind: "index", index: Math.max(0, Math.min(Math.trunc(index), count - 1)), align }),
+      scrollBy,
       isAtTail: () => state.current.atTail,
     }),
-    [jump, count, state],
+    [jump, scrollBy, count, state],
   );
   return useCallback(
     (event) => {
@@ -394,7 +396,14 @@ export function useFeedHost<T>(
     shifted.current = signature;
     if (!awaiting.current) process();
   });
-  const onKeyDown = useFeedControls(ref, jump, items.length, state);
+  const scrollBy = useCallback<VirtualFeedHandle["scrollBy"]>((delta, unit = "row") => {
+    const handle = root.current;
+    const at = handle?.getScroll();
+    if (handle === null || at === null || at === undefined) return;
+    const rows = unit === "viewport" ? delta * last.current.viewport : delta;
+    handle.scrollTo(Math.max(0, at.offset.row + Math.round(rows)), { smooth: false });
+  }, []);
+  const onKeyDown = useFeedControls(ref, jump, scrollBy, items.length, state);
   const rootRef = useCallback((handle: DirectHandle | null): void => {
     root.current = handle;
   }, []);

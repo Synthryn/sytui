@@ -32,6 +32,11 @@ export interface VirtualFeedHandle {
   jumpToTail(): void;
   /** Scrolls item `index` into view, mounting its neighbourhood first when it is far away. */
   scrollToIndex(index: number, align?: VirtualFeedAlign): void;
+  /**
+   * Scrolls by `delta` rows (negative is up), or by `delta` viewport heights with `"viewport"`
+   * (`0.5` is half a page). The layout clamps at the ends; the mounted window follows the move.
+   */
+  scrollBy(delta: number, unit?: "row" | "viewport"): void;
   /** Whether the viewport shows the end of the newest item, as of the last accepted frame. */
   isAtTail(): boolean;
 }

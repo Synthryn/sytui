@@ -152,7 +152,7 @@ const doc: ComponentDoc = {
     {
       name: "ref",
       type: "Ref<VirtualFeedHandle>",
-      description: "`jumpToTail()`, `scrollToIndex(index, align)` and `isAtTail()`.",
+      description: "`jumpToTail()`, `scrollToIndex(index, align)`, `scrollBy(delta, unit)` and `isAtTail()`.",
     },
   ],
   renderProps: [],

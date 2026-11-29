@@ -123,6 +123,28 @@ describe("VirtualFeed", () => {
     expect(probe.range?.last).toBe(99_999);
   });
 
+  it("scrollBy moves by rows and by viewport fractions, clamped at both ends", async () => {
+    const { result, handle } = await mountFeed(mixed(1000));
+    handle.current?.scrollToIndex(500, "start");
+    await tick();
+    const top = lines(result);
+    handle.current?.scrollBy(1);
+    await tick();
+    expect(lines(result).slice(0, -1)).toEqual(top.slice(1));
+    handle.current?.scrollBy(-1);
+    await tick();
+    expect(lines(result)).toEqual(top);
+    handle.current?.scrollBy(0.5, "viewport");
+    await tick();
+    expect(lines(result)[0]).toBe(top[Math.round(top.length / 2)]);
+    handle.current?.scrollToIndex(0, "start");
+    await tick();
+    handle.current?.scrollBy(-50);
+    await tick();
+    expect(firstId(result)).toBe(0);
+    expect(lines(result)[0]).toBe("m0");
+  });
+
   it("reaches any item of 100,000, past the 32,768-row native ceiling", async () => {
     const { result, handle } = await mountFeed(mixed(100_000));
     for (const target of [60_000, 99_000, 40_001, 0]) {
