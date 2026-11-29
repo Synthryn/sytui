@@ -172,3 +172,16 @@ pub(super) fn contains_rect(container: PaintRect, value: PaintRect) -> bool {
         && value_right <= container_right
         && value_bottom <= container_bottom
 }
+
+#[cfg(test)]
+mod tests {
+    use super::LengthScale;
+
+    #[test]
+    fn shadow_blur_is_capped_not_rejected() {
+        // `shadow-2xl` is a 94 logical-pixel blur: 223 px at a 38 px cell, past the raster cap.
+        let scale = LengthScale::new(38);
+        assert_eq!(scale.blur_px(94), sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS);
+        assert_eq!(scale.blur_px(8), scale.px(8));
+    }
+}
