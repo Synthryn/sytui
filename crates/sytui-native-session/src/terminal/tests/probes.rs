@@ -55,27 +55,39 @@ fn only_a_direct_route_lets_the_first_frame_wait_for_probes() {
 }
 
 #[test]
-fn the_first_frame_hides_fallbacks_only_for_the_pending_window() {
+fn the_first_frames_hide_fallbacks_only_for_the_pending_window() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    assert!(terminal.claim_graphics_pending(), "the first frame is not held for the proof");
-    assert!(!terminal.settle_pending_frame(), "probes in flight, window open");
+    assert!(terminal.graphics_pending_window(), "the first frame is not held for the proof");
+    terminal.note_pending_fallbacks_hidden();
+    assert!(terminal.pending_frame_deadline().is_some());
+    assert!(!terminal.settle_pending_frame(), "window open, nothing proven");
     let now = terminal.runtime_kitty_clock.now_ms();
     terminal.set_runtime_kitty_time_for_test(now + 99);
-    assert!(terminal.claim_graphics_pending());
+    assert!(terminal.graphics_pending_window());
     terminal.set_runtime_kitty_time_for_test(now + 100);
-    assert!(!terminal.claim_graphics_pending(), "a silent terminal shows its fallbacks");
+    assert!(!terminal.graphics_pending_window(), "a silent terminal shows its fallbacks");
     let before = terminal.graphics_reupload_generation();
     assert!(terminal.settle_pending_frame(), "the host repaints once");
     assert_eq!(terminal.graphics_reupload_generation(), before + 1);
     assert!(!terminal.settle_pending_frame());
-    assert!(!terminal.claim_graphics_pending(), "a later re-probe never hides again");
+    assert!(!terminal.graphics_pending_window(), "a later re-probe never hides again");
+}
+
+#[test]
+fn a_window_that_hid_nothing_owes_no_repaint() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(terminal.graphics_pending_window());
+    assert!(terminal.pending_frame_deadline().is_none());
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + 100);
+    assert!(!terminal.settle_pending_frame());
 }
 
 #[test]
 fn a_frame_without_probes_in_flight_never_hides_fallbacks() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.disable_graphics_probes();
-    assert!(!terminal.claim_graphics_pending());
+    assert!(!terminal.graphics_pending_window());
     assert!(!terminal.settle_pending_frame());
 }
 

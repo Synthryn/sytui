@@ -235,8 +235,8 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 pub(super) enum PendingFrame {
     /// No frame was painted yet.
     Unclaimed,
-    /// The first frame hid its fallbacks at this runtime clock time.
-    Pending { since_ms: u64 },
+    /// The window opened with the first frame, at this runtime clock time.
+    Open { since_ms: u64 },
     /// The window ended: later frames draw their fallbacks.
     Settled,
 }
@@ -298,8 +298,10 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     graphics_reupload_generation: u64,
-    /// Whether the first frame hid its cell fallbacks while startup could still prove graphics.
+    /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
+    /// A frame of the window did leave fallbacks blank, so the host owes a repaint.
+    pending_hid_fallbacks: std::cell::Cell<bool>,
     graphics_evidence_closed: bool,
     #[cfg(test)]
     test_graphics: bool,

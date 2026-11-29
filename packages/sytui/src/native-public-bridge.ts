@@ -37,6 +37,7 @@ import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { colorProofHolds, dropColorProof, recordColorProof } from "./native-color-proof.ts";
+import { startTimer } from "./runtime/timers.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -700,7 +701,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       // A terminal that never answers sends no read; its pending first frame still settles.
       if (commit !== null && !pendingFrameChecked) {
         pendingFrameChecked = true;
-        setTimeout(() => repaintForRenderBackend(), PENDING_FRAME_CHECK_MS).unref();
+        startTimer(() => repaintForRenderBackend(), PENDING_FRAME_CHECK_MS, { unref: true });
       }
       options.onAcceptedAppliedCommit?.(commit);
     },

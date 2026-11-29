@@ -28,12 +28,16 @@ for (const [route, term] of [
   ["Kitty", "xterm-kitty"],
   ["cell", "xterm-256color"],
 ]) {
-  void test(`a box taller than the paint limit does not crash the app on the ${route} route`, { skip }, () => {
-    const run = runScenario("tall-box", { term });
-    assert.equal(run.exit, 0, "the app exits through the harness Ctrl-C, not through a crash");
-    const text = run.transcript.toString("latin1");
-    assert.doesNotMatch(text, CRASH);
-    assert.doesNotMatch(text, /exceeds paint dimensions/u);
-    assert.match(text, /<-image/u, "the frame around the tall box is drawn");
-  });
+  void test(
+    `a box taller than the paint limit does not crash the app on the ${route} route`,
+    { skip },
+    () => {
+      const run = runScenario("tall-box", { term });
+      assert.equal(run.exit, 0, "the app exits through the harness Ctrl-C, not through a crash");
+      const text = run.transcript.toString("latin1");
+      assert.doesNotMatch(text, CRASH);
+      assert.doesNotMatch(text, /exceeds paint dimensions/u);
+      assert.match(text, /<-image/u, "the frame around the tall box is drawn");
+    },
+  );
 }

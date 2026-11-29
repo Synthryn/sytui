@@ -179,6 +179,7 @@ impl NativeTerminal {
             resize_generation: 0,
             graphics_reupload_generation: 0,
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
+            pending_hid_fallbacks: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
@@ -243,6 +244,7 @@ impl NativeTerminal {
             resize_generation: 0,
             graphics_reupload_generation: 0,
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
+            pending_hid_fallbacks: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,

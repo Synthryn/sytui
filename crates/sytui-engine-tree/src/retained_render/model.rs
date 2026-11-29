@@ -1,3 +1,5 @@
+//! Paint records of the placements a retained frame lowers, and the length and rectangle helpers they share.
+
 use sytui_protocol::NodeId;
 
 use crate::PaintRect;

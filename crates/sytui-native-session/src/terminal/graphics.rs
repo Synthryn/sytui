@@ -117,46 +117,59 @@ impl NativeTerminal {
         self.graphics_reupload_generation
     }
 
-    /// Whether the frame painted now should leave its cell fallbacks blank: the first frame of a
-    /// local terminal whose startup can still prove graphics, which would replace them. The
-    /// window is bounded so a terminal that never answers shows its fallbacks soon after.
-    pub(crate) fn claim_graphics_pending(&self) -> bool {
+    /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
+    /// of a local terminal whose startup can still prove graphics, which would replace them.
+    /// The window opens with the first frame and is bounded, so a terminal that never answers
+    /// shows its fallbacks soon after.
+    pub(crate) fn graphics_pending_window(&self) -> bool {
         let now = self.runtime_kitty_clock.now_ms();
         match self.pending_frame.get() {
             PendingFrame::Settled => false,
             PendingFrame::Unclaimed => {
-                let pending = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
-                self.pending_frame.set(if pending {
-                    PendingFrame::Pending { since_ms: now }
+                let open = self.graphics_hold_allowed() && self.graphics_probe_in_flight();
+                self.pending_frame.set(if open {
+                    PendingFrame::Open { since_ms: now }
                 } else {
                     PendingFrame::Settled
                 });
-                pending
+                open
             }
-            PendingFrame::Pending { since_ms } => {
+            PendingFrame::Open { since_ms } => {
                 now.saturating_sub(since_ms) < PENDING_FRAME_WINDOW_MS
-                    && self.graphics_probe_in_flight()
+                    && !self.renders_kitty_graphics()
             }
         }
     }
 
-    /// Time until the pending window ends, while a frame is pending.
+    /// Records that a frame left its fallbacks blank: the host repaints when the window ends.
+    pub(crate) fn note_pending_fallbacks_hidden(&self) {
+        self.pending_hid_fallbacks.set(true);
+    }
+
+    /// Time until the pending window ends, while a frame waits on it.
     pub(crate) fn pending_frame_deadline(&self) -> Option<Duration> {
-        let PendingFrame::Pending { since_ms } = self.pending_frame.get() else { return None };
+        let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return None };
+        if !self.pending_hid_fallbacks.get() {
+            return None;
+        }
         let due = since_ms.saturating_add(PENDING_FRAME_WINDOW_MS);
         Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
     }
 
-    /// Ends the pending window once the proof settled or the window passed: the generation moves
-    /// so the host repaints the frame with its fallbacks. A proof that succeeds moves the render
-    /// backend as well. Returns whether the observation changed.
+    /// Ends the pending window once graphics are proven or the window passed. After a window
+    /// that hid fallbacks without a proof, the generation moves so the host repaints them; a
+    /// proof moves the render backend instead. Returns whether the observation changed.
     pub(crate) fn settle_pending_frame(&mut self) -> bool {
-        let PendingFrame::Pending { since_ms } = self.pending_frame.get() else { return false };
+        let PendingFrame::Open { since_ms } = self.pending_frame.get() else { return false };
+        let proven = self.renders_kitty_graphics();
         let elapsed = self.runtime_kitty_clock.now_ms().saturating_sub(since_ms);
-        if elapsed < PENDING_FRAME_WINDOW_MS && self.graphics_probe_in_flight() {
+        if !proven && elapsed < PENDING_FRAME_WINDOW_MS {
             return false;
         }
         self.pending_frame.set(PendingFrame::Settled);
+        if proven || !self.pending_hid_fallbacks.replace(false) {
+            return false;
+        }
         self.graphics_reupload_generation += 1;
         true
     }

@@ -132,6 +132,12 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
+    /// Whether any node is a cell-fallback container.
+    #[must_use]
+    pub fn has_cell_fallbacks(&self) -> bool {
+        self.state.has_cell_fallback_node()
+    }
+
     /// Set whether the frames this engine commits draw display typography as pixels.
     ///
     /// The host sets it from the route a frame is committed on: only a graphics route with
