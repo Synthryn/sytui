@@ -339,6 +339,19 @@ describe("TextField", () => {
     expect(inputProps().value).toBe("kept");
   });
 
+  it("lets a key the caller's onKeyDown ignores reach an ancestor handler", async () => {
+    const seen: string[] = [];
+    const view = await mount(
+      h(
+        "view",
+        { onKeyDown: (event: { key: string }) => seen.push(event.key) },
+        field({ onKeyDown: (event) => void (event.key === "Enter" && event.preventDefault()) }),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Escape}");
+    expect(seen).toContain("Escape");
+  });
+
   it("types into a 1000-character value at 10 columns without throwing", async () => {
     const view = await mount(field({ defaultValue: "y".repeat(1000) }), { columns: 40 });
     await view.user.resize(10, 24);

@@ -89,6 +89,17 @@ const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-m
 const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;
 
 /**
+ * A text input does not own the keys its caller's handler ignores: Escape, shortcuts and Tab must
+ * still reach ancestors. The handler can still `stopPropagation()` or `preventDefault()` explicitly.
+ */
+function continuing(handler: (event: KeyboardEvent) => void): (event: KeyboardEvent) => void {
+  return (event) => {
+    event.continuePropagation();
+    handler(event);
+  };
+}
+
+/**
  * The one implementation of a native text input element, shared by `Input` and `TextArea`.
  * The caller merges its context first; `multiline` selects the host's multi-line editing.
  */
@@ -124,7 +135,7 @@ export function useInputElement(
     ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
     ...(props.onBlur === undefined ? {} : { onBlur: props.onBlur }),
     ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
-    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: continuing(props.onKeyDown) }),
     ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
   });
   const values: InputRenderProps = {
