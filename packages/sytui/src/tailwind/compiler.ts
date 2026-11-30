@@ -19,6 +19,7 @@ import { isProduction } from "../env/env.ts";
 import {
   deferredWorkerOfficial,
   isAsync,
+  type BuiltSheet,
   officialCompiler,
   workerOfficial,
   type Official,
@@ -641,7 +642,7 @@ class Session implements TailwindCompiler {
     this.inflight = true;
     this.afterBatch(batch);
     void official.buildAsync(batch).then(
-      (css) => this.land(css, sent),
+      (sheet) => this.land(sheet, sent),
       (error: unknown) => this.abandon(sent, error),
     );
   }
@@ -662,9 +663,9 @@ class Session implements TailwindCompiler {
     this.pump();
   }
 
-  private land(css: string, sent: readonly string[]): void {
+  private land({ css, tree }: BuiltSheet, sent: readonly string[]): void {
     try {
-      const index = indexOfSheet(css);
+      const index = indexOfSheet(css, tree);
       this.sheet = css;
       this.index = index;
     } catch (error: unknown) {

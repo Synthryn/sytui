@@ -2,7 +2,7 @@ import { SHARE_ENV, Worker } from "node:worker_threads";
 
 import { logSuppressedFailure } from "../core/logging.ts";
 import { nativeFileFingerprint } from "./native-artifact-load-manifest.ts";
-import { mapDelete, mapGet, mapSet, nativeMap } from "./native-map.ts";
+import { mapDelete, mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts";
 
 /**
  * Hashes the native binary on a worker thread while the rest of the package loads, so the loader
@@ -54,9 +54,11 @@ class Prefetch {
   readonly identity: string;
   readonly state: Int32Array;
   readonly digest: Uint8Array;
+  readonly worker: Worker;
 
-  constructor(identity: string, shared: SharedArrayBuffer) {
+  constructor(identity: string, shared: SharedArrayBuffer, worker: Worker) {
     this.identity = identity;
+    this.worker = worker;
     this.state = new Int32Array(shared, 0, 1);
     this.digest = new Uint8Array(shared, 4, 64);
   }
@@ -79,7 +81,7 @@ export function prefetchArtifactDigest(path: string): void {
     });
     worker.on("error", () => undefined);
     worker.unref();
-    mapSet(prefetches, path, new Prefetch(identity, shared));
+    mapSet(prefetches, path, new Prefetch(identity, shared, worker));
   } catch (error: unknown) {
     logSuppressedFailure("sytui.native.digest-prefetch-unstarted", error);
   }
@@ -97,4 +99,26 @@ export function claimPrefetchedDigest(path: string): string | undefined {
   if (Atomics.load(claimed.state, 0) !== 1) return undefined;
   if (nativeFileFingerprint(path) !== claimed.identity) return undefined;
   return String.fromCharCode(...claimed.digest);
+}
+
+/**
+ * Stops the hash of `path` when a persistent memo already vouches for it, so a cached start does
+ * not read the binary in the background. Only the head start is lost: the loader hashes whenever
+ * the memo does not match the attested digest.
+ */
+export function cancelPrefetchedDigest(path: string): void {
+  const claimed = mapGet(prefetches, path);
+  if (!(claimed instanceof Prefetch)) return;
+  mapDelete(prefetches, path);
+  void claimed.worker.terminate();
+}
+
+/** Paths with a prefetch in flight and the identity each started from. */
+export function prefetchedIdentities(): [string, string][] {
+  const out: [string, string][] = [];
+  for (const path of stringKeys(mapKeys(prefetches))) {
+    const claimed = mapGet(prefetches, path);
+    if (claimed instanceof Prefetch) out.push([path, claimed.identity]);
+  }
+  return out;
 }

@@ -20,6 +20,7 @@ import {
 } from "../../src/host/native-digest-memo.js";
 import { loadNativeBinding } from "../../src/host/native-loader.js";
 import { sha256Hex } from "../../src/host/native-hash.js";
+import { claimPrefetchedDigest, prefetchArtifactDigest } from "../../src/host/native-digest-prefetch.js";
 
 describe("verified digest memo", () => {
   let root = "";
@@ -106,5 +107,18 @@ describe("verified digest memo", () => {
     expect(withDigestMemo(undefined, () => verify("tampered"))).toBe(
       sha256Hex(Buffer.from("tampered")),
     );
+  });
+
+  it("stops the background hash of a file the memo vouches for, and keeps it for others", () => {
+    rememberDigestsIn(memoFile);
+    withDigestMemo(undefined, () => verify("genuine"));
+    prefetchArtifactDigest(artifact);
+    rememberDigestsIn(memoFile);
+    expect(claimPrefetchedDigest(artifact)).toBeUndefined();
+    const other = join(root, "other.node");
+    writeFileSync(other, "other");
+    prefetchArtifactDigest(other);
+    rememberDigestsIn(memoFile);
+    expect(claimPrefetchedDigest(other)).toBe(sha256Hex(Buffer.from("other")));
   });
 });

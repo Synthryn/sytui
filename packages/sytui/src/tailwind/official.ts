@@ -15,9 +15,17 @@ export interface SyncOfficial {
 
 /** A compiler on its own thread: the caller keeps running while it builds. */
 export interface AsyncOfficial {
-  /** The cumulative sheet once the thread has built `candidates`; builds answer in call order. */
-  buildAsync(candidates: string[]): Promise<string>;
+  /**
+   * The cumulative sheet once the thread has built `candidates`, with its rule tree in wire form
+   * (parsed on the thread, so the caller never parses the sheet); builds answer in call order.
+   */
+  buildAsync(candidates: string[]): Promise<BuiltSheet>;
   close(): void;
+}
+
+export interface BuiltSheet {
+  readonly css: string;
+  readonly tree: readonly unknown[];
 }
 
 export type Official = SyncOfficial | AsyncOfficial;
@@ -39,14 +47,27 @@ export async function officialCompiler(source: string): Promise<SyncOfficial> {
  */
 const WORKER_SOURCE = `
 const { workerData } = require("node:worker_threads");
-const { port, tailwind, source } = workerData;
+const { port, tailwind, postcss, source } = workerData;
+// The wire form of rule-tree.ts: rules, at-rules and declarations, nothing else.
+const wire = (nodes) => {
+  const out = [];
+  for (const n of nodes) {
+    if (n.type === "decl") out.push({ type: "decl", prop: n.prop, value: n.value, important: n.important === true });
+    else if (n.type === "rule") out.push({ type: "rule", selector: n.selector, nodes: wire(n.nodes) });
+    else if (n.type === "atrule") out.push({ type: "atrule", name: n.name, params: n.params, nodes: wire(n.nodes ?? []) });
+  }
+  return out;
+};
 (async () => {
   try {
     const { compile } = await import(tailwind);
+    const loaded = await import(postcss);
+    const parse = (loaded.default ?? loaded).parse;
     const official = await compile(source);
     port.on("message", (candidates) => {
       try {
-        port.postMessage({ css: official.build(candidates) });
+        const css = official.build(candidates);
+        port.postMessage({ css, tree: wire(parse(css).nodes) });
       } catch (error) {
         port.postMessage({ error: String(error?.stack ?? error) });
       }
@@ -60,6 +81,7 @@ const { port, tailwind, source } = workerData;
 interface Reply {
   readonly boot?: true;
   readonly css?: string;
+  readonly tree?: readonly unknown[];
   readonly error?: string;
 }
 
@@ -68,7 +90,7 @@ function isReply(value: unknown): value is Reply {
 }
 
 interface Waiting {
-  readonly resolve: (css: string) => void;
+  readonly resolve: (sheet: BuiltSheet) => void;
   readonly reject: (error: Error) => void;
 }
 
@@ -89,7 +111,10 @@ class WorkerOfficial implements AsyncOfficial {
     this.worker = new Worker(WORKER_SOURCE, {
       eval: true,
       execArgv: [],
-      workerData: { port: port2, tailwind: import.meta.resolve("tailwindcss"), source },
+      workerData: { port: port2, tailwind: import.meta.resolve("tailwindcss"),
+        postcss: import.meta.resolve("postcss"),
+        source,
+      },
       transferList: [port2],
     });
     this.worker.unref();
@@ -111,11 +136,12 @@ class WorkerOfficial implements AsyncOfficial {
       return;
     }
     const next = this.waiting.shift();
-    if (message.css !== undefined) next?.resolve(message.css);
+    if (message.css !== undefined && message.tree !== undefined)
+      next?.resolve({ css: message.css, tree: message.tree });
     else next?.reject(new Error(`the Tailwind worker failed: ${message.error ?? "no sheet"}`));
   }
 
-  buildAsync(candidates: string[]): Promise<string> {
+  buildAsync(candidates: string[]): Promise<BuiltSheet> {
     if (this.failure !== undefined) return Promise.reject(this.failure);
     return new Promise((resolve, reject) => {
       this.waiting.push({ resolve, reject });

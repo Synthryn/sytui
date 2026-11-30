@@ -3,6 +3,7 @@ import { isRecord } from "../runtime/guards.ts";
 import { readPrivateFile, writePrivateFile } from "../runtime/private-file.ts";
 import { nativeFileFingerprint } from "./native-artifact-load-manifest.ts";
 import { mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts";
+import { cancelPrefetchedDigest, prefetchedIdentities } from "./native-digest-prefetch.ts";
 import { sha256Hex } from "./native-hash.ts";
 
 /**
@@ -30,6 +31,14 @@ let processMemoFile: string | undefined;
  */
 export function rememberDigestsIn(file: string | undefined): void {
   processMemoFile = file;
+  if (file === undefined) return;
+  // The prefetch starts at import, before the memo is known; stop it for files the memo vouches for.
+  const pending = prefetchedIdentities();
+  if (pending.length === 0) return;
+  const entries = loadEntries(file);
+  for (const [path, identity] of pending) {
+    if (String(mapGet(entries, path)).startsWith(`${identity} `)) cancelPrefetchedDigest(path);
+  }
 }
 
 function loadEntries(file: string): Map<string, string> {

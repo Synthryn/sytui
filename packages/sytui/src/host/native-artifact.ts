@@ -7,7 +7,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { digestIdentity, digestRemembered, verifiedDigest } from "./native-digest-memo.ts";
-import { claimPrefetchedDigest } from "./native-digest-prefetch.ts";
+import { cancelPrefetchedDigest, claimPrefetchedDigest } from "./native-digest-prefetch.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 export type NativeArtifactErrorCode =
@@ -729,7 +729,10 @@ export function verifyArtifactIntegrity(
   let bytes: Uint8Array | null = null;
   const identity = digestIdentity(path);
   // The native binary is tens of megabytes; an unchanged one that was verified before is not read.
-  if (digestRemembered(path, identity, descriptor.sha256)) return null;
+  if (digestRemembered(path, identity, descriptor.sha256)) {
+    cancelPrefetchedDigest(path);
+    return null;
+  }
   // A memo that is filling records what it hashes itself, so it does not take the prefetch.
   let actual = identity === null ? claimPrefetchedDigest(path) : undefined;
   if (actual === undefined) {
