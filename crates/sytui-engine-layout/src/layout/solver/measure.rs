@@ -74,11 +74,13 @@ impl Measure<'_> {
             return size;
         }
         let size = if let Some(text) = &leaf.text {
-            let width = known.width.map(columns).or(match available.width {
+            // `known` is the border box; `available` already holds the content box of it (padding,
+            // border and scrollbar gutter taken off), which is the width the text wraps in.
+            let width = match available.width {
                 AvailableSpace::Definite(value) => Some(columns(value)),
                 AvailableSpace::MinContent => Some(0),
                 AvailableSpace::MaxContent => None,
-            });
+            };
             // A display size lays text out as if each cell were `size` cells; proportional text
             // is measured in layout cells already and only its rows are `size` tall.
             let size = text.size.max(1);

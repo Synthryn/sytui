@@ -337,3 +337,31 @@ pub fn paint_text(
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str =
+        "Folder of user themes, one .json file per theme; empty means <home>/themes.";
+
+    #[test]
+    fn every_width_keeps_every_word() {
+        for policy in [
+            LayoutTextPolicy::default(),
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..Default::default() },
+        ] {
+            for columns in 20..=60 {
+                let lines = flow_lines(TEXT, &policy, columns, None);
+                let squash = |text: &str| text.split_whitespace().collect::<String>();
+                assert_eq!(squash(&lines.join(" ")), squash(TEXT), "{columns} columns: {lines:?}");
+                assert!(
+                    lines.iter().all(|line| cells(line.trim_end()) <= columns),
+                    "{columns}: {lines:?}"
+                );
+                let painted = paint_text(TEXT, &policy, columns, false, None);
+                assert_eq!(painted.split('\n').count(), measure(TEXT, &policy, columns, None).1);
+            }
+        }
+    }
+}

@@ -470,3 +470,54 @@ fn shared_placements_share_one_digest_and_detach_on_edit() {
     assert_eq!(rebuilt.placements, solved.placements);
     assert_eq!(rebuilt.geometry_hash(), solved.geometry_hash());
 }
+
+const SETTING_HELP: &str =
+    "Folder of user themes, one .json file per theme; empty means <home>/themes.";
+
+/// The box a text leaf is given must hold every row its width wraps to: at each width, in a
+/// padded and bordered column, with a padded text box, plain and nested one more box deep, in
+/// cells and in shaped widths.
+#[test]
+fn wrapped_text_box_holds_every_row_its_width_wraps_to() {
+    for (deep, proportional) in [(false, false), (true, false), (false, true), (true, true)] {
+        for columns in 20..=60 {
+            let measure = proportional.then(shaped);
+            let mut text = LayoutNode::new(4);
+            text.text = Some(LayoutText {
+                content: SETTING_HELP.into(),
+                policy: LayoutTextPolicy::default(),
+                size: 1,
+                measure: measure.clone(),
+            });
+            text.padding = LayoutInsets { top: 0, right: 0, bottom: 0, left: 3 };
+            let mut inner = LayoutNode::new(3);
+            inner.padding = LayoutInsets { top: 0, right: 1, bottom: 0, left: 1 };
+            inner.border = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
+            if deep {
+                let mut wrapper = LayoutNode::new(5);
+                wrapper.push_child(text);
+                inner.push_child(wrapper);
+            } else {
+                inner.push_child(text);
+            }
+            let mut root = LayoutNode::new(1);
+            root.push_child(inner);
+            let result = LayoutAdapter::new()
+                .solve(&LayoutRequest::new(LayoutViewport { columns, rows: 40 }, root))
+                .expect("layout");
+            let placed = result.placements.iter().find(|p| p.id == 4).expect("text");
+            let rows = text_flow::flow_lines(
+                SETTING_HELP,
+                &LayoutTextPolicy::default(),
+                usize::try_from(placed.content_rect.width).expect("width"),
+                measure.as_ref(),
+            )
+            .len();
+            assert!(
+                usize::try_from(placed.content_rect.height).expect("height") >= rows,
+                "{columns} columns deep={deep} proportional={proportional}: {rows} rows wrap into {:?}",
+                placed.content_rect
+            );
+        }
+    }
+}
