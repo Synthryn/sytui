@@ -25,7 +25,7 @@ type HyperlinkUriSafety =
  * Classifies a URI for terminal hyperlink emission without resolving or
  * fetching it. Only conservative web, email and file schemes are linkable.
  */
-function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
+function classifyHyperlinkUri(uri: string, appSchemes: readonly string[] = []): HyperlinkUriSafety {
   if (typeof uri !== "string") {
     return Object.freeze({ ok: false, reason: "unsupported-scheme" });
   }
@@ -40,10 +40,11 @@ function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
     return Object.freeze({ ok: false, reason: "terminal-control" });
   }
   const scheme = URI_SCHEME_PATTERN.exec(uri)?.[1];
-  if (scheme === undefined || !SAFE_URI_SCHEMES.has(scheme.toLowerCase())) {
+  const lower = scheme?.toLowerCase();
+  if (lower === undefined || !(SAFE_URI_SCHEMES.has(lower) || appSchemes.includes(lower))) {
     return Object.freeze({ ok: false, reason: "unsupported-scheme" });
   }
-  if (!hasSafeUriShape(uri, scheme.toLowerCase())) {
+  if (!hasSafeUriShape(uri, lower)) {
     return Object.freeze({ ok: false, reason: "unsupported-scheme" });
   }
   return Object.freeze({ ok: true });
@@ -52,6 +53,31 @@ function classifyHyperlinkUri(uri: string): HyperlinkUriSafety {
 /** Returns whether a CellLink URI may be emitted as an OSC 8 hyperlink. */
 export function isSafeHyperlinkUri(uri: string): boolean {
   return classifyHyperlinkUri(uri).ok;
+}
+
+/**
+ * Returns whether `uri` is an address of an app-handled scheme (see `normalizeAppLinkSchemes`):
+ * bounded, free of control characters and whitespace, with something after the colon. Such a link
+ * is pressable in-app and is never a terminal hyperlink, so `isSafeHyperlinkUri` stays false.
+ */
+export function isSafeAppLinkUri(uri: string, appSchemes: readonly string[]): boolean {
+  return appSchemes.length > 0 && classifyHyperlinkUri(uri, appSchemes).ok;
+}
+
+const APP_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,63}$/u;
+
+/**
+ * Lower-cases and validates app link scheme names (`"sypi-address"`, no colon). Names that are
+ * malformed or already terminal-safe schemes are dropped, so an app cannot widen what reaches OSC 8.
+ */
+export function normalizeAppLinkSchemes(schemes: readonly string[] | undefined): readonly string[] {
+  if (schemes === undefined) return [];
+  const out = new Set<string>();
+  for (const name of schemes) {
+    const lower = typeof name === "string" ? name.toLowerCase() : "";
+    if (APP_SCHEME_PATTERN.test(lower) && !SAFE_URI_SCHEMES.has(lower)) out.add(lower);
+  }
+  return [...out];
 }
 
 function hasUnpairedSurrogate(value: string): boolean {

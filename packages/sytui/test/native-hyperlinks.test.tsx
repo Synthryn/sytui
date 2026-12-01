@@ -57,7 +57,7 @@ const node = (
   children,
 });
 
-function markdownLink(destination: string): ReactElement {
+function markdownLink(destination: string, appLinkSchemes?: readonly string[]): ReactElement {
   const link = node("link", destination, [text("docs")]);
   const paragraph = node("paragraph", "", [text("see "), link, text(" now")]);
   const rendered = renderBlock(paragraph, 0, {
@@ -65,6 +65,7 @@ function markdownLink(destination: string): ReactElement {
     markers: MARKDOWN_DEFAULTS.markers,
     imageLabel: MARKDOWN_DEFAULTS.imageLabel,
     alertTitle: MARKDOWN_DEFAULTS.alertTitle,
+    ...(appLinkSchemes === undefined ? {} : { appLinkSchemes }),
     codeBlock: {},
   });
   if (rendered === null) throw new Error("the paragraph rendered nothing");
@@ -129,6 +130,16 @@ describe("OSC 8 hyperlinks", () => {
     expect(first).toContain(`${OPEN(URL)}docs${CLOSE}`);
     expect(first).toContain("see ");
     expect(first).not.toContain(`${OPEN(URL)}see`);
+  });
+
+  it("an app scheme link is drawn but never written as a hyperlink", async () => {
+    const app = "app-address:abc123";
+    const first = pick(await outputs([markdownLink(app, ["app-address"])]), 0);
+    expect(first).toContain("docs");
+    expect(first).not.toContain("\u001b]8;");
+    expect(first).not.toContain("abc123");
+    const web = pick(await outputs([markdownLink(URL, ["app-address"])]), 0);
+    expect(web).toContain(`${OPEN(URL)}docs${CLOSE}`);
   });
 
   it("a frame that edits text inside a link reopens and closes it", async () => {

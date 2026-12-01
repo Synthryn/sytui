@@ -12,6 +12,7 @@ export interface MarkdownRenderOptions {
   readonly markers: MarkdownMarkers;
   readonly imageLabel: MarkdownDefaults["imageLabel"];
   readonly alertTitle: MarkdownDefaults["alertTitle"];
+  readonly appLinkSchemes?: readonly string[];
   readonly codeBlock: Partial<CodeBlockProps>;
 }
 

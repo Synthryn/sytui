@@ -11,6 +11,7 @@ import {
   type MarkdownDefaults,
   type MarkdownMarkers,
 } from "./markdown-defaults.ts";
+import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
 import { renderBlock, renderedText, type MarkdownRenderOptions } from "./markdown-render.ts";
 import { MarkdownStream } from "./markdown-stream.ts";
@@ -47,6 +48,13 @@ export interface MarkdownProps {
   onCopy?: (text: string) => void;
   /** Called with the destination of a pressed link; links are not pressable without it. */
   onOpenLink?: (uri: string) => void;
+  /**
+   * Schemes the app handles itself, such as `"app-address"` (names without the colon). A link
+   * to one is drawn as a link, takes focus and calls `onOpenLink`, but is never written to the
+   * terminal as an OSC 8 hyperlink. `http`, `https`, `mailto` and `file` keep their usual
+   * behaviour; any other scheme stays plain text.
+   */
+  appLinkSchemes?: readonly string[];
   /** Replaces the classes of the named elements. */
   classes?: Partial<MarkdownClasses>;
   /** Replaces the list markers. */
@@ -211,6 +219,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     markers,
     imageLabel,
     alertTitle,
+    appLinkSchemes: normalizeAppLinkSchemes(merged.appLinkSchemes),
     codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
   });
   const onKeyDown = (event: DirectKeyEvent): void => {

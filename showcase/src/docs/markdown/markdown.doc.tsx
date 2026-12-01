@@ -110,6 +110,12 @@ const doc: ComponentDoc = {
         "Called with the destination of a pressed link. Links whose address the terminal-safe link policy refuses are drawn as plain text.",
     },
     {
+      name: "appLinkSchemes",
+      type: "readonly string[]",
+      description:
+        "Schemes the app opens itself, such as app-address (names without the colon). A link to one is focusable and pressable and reaches onOpenLink, but is never written to the terminal as a hyperlink. Any other scheme outside the terminal-safe set stays plain text.",
+    },
+    {
       name: "classes",
       type: "Partial<MarkdownClasses>",
       default: "MARKDOWN_CLASSES",

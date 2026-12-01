@@ -148,6 +148,48 @@ describe("Markdown", () => {
     expect(view.queryByRole("link", { name: "bad" })).toBeNull();
   });
 
+  it("presses an app scheme in-app and leaves unregistered schemes as text", async () => {
+    const opened: string[] = [];
+    const view = await mount(
+      h(Markdown, {
+        source: "[one](app-address:abc) [two](other-scheme:abc) [web](https://example.com/x)",
+        appLinkSchemes: ["App-Address"],
+        onOpenLink: (uri: string) => opened.push(uri),
+      }),
+      SIZE,
+    );
+    expect(view.queryByRole("link", { name: "two" })).toBeNull();
+    await view.user.press(view.getByRole("link", { name: "one" }));
+    await view.user.press(view.getByRole("link", { name: "web" }));
+    expect(opened).toEqual(["app-address:abc", "https://example.com/x"]);
+  });
+
+  it("an app scheme link takes focus from the keyboard", async () => {
+    const opened: string[] = [];
+    const view = await mount(
+      h(Markdown, {
+        source: "[one](app-address:abc)",
+        appLinkSchemes: ["app-address"],
+        copyable: false,
+        onOpenLink: (uri: string) => opened.push(uri),
+      }),
+      SIZE,
+    );
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(opened).toEqual(["app-address:abc"]);
+  });
+
+  it("ignores app schemes that are malformed or already terminal-safe", async () => {
+    const view = await mount(
+      h(Markdown, {
+        source: "[bad](javascript:alert(1))",
+        appLinkSchemes: ["javascript:", "bad scheme", "https"],
+      }),
+      SIZE,
+    );
+    expect(view.queryByRole("link", { name: "bad" })).toBeNull();
+  });
+
   it("colours a chip with the muted surface and a link with the ring colour", async () => {
     const view = await mount(
       h(Markdown, { source: "a `chip` and [link](https://example.com)" }),

@@ -6,7 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { isSafeHyperlinkUri } from "../../core/link-policy.ts";
+import { isSafeAppLinkUri, isSafeHyperlinkUri } from "../../core/link-policy.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import type { MarkdownClasses } from "./markdown-defaults.ts";
 
@@ -14,6 +14,8 @@ import type { MarkdownClasses } from "./markdown-defaults.ts";
 export interface MarkdownInlineOptions {
   readonly classes: MarkdownClasses;
   readonly imageLabel: (alt: string) => string;
+  /** Normalized schemes handled in-app: pressable links the terminal never receives. */
+  readonly appLinkSchemes?: readonly string[];
 }
 
 /** Called with the destination of a pressed link; `undefined` leaves links unpressable. */
@@ -75,7 +77,10 @@ function link(
   const className = node.kind === "image" ? classes.image : classes.link;
   // Only addresses the terminal-safe link policy admits become links; anything else stays text.
   // A view, not a text leaf: what it holds is an element.
-  if (!isSafeHyperlinkUri(node.text)) {
+  if (
+    !isSafeHyperlinkUri(node.text) &&
+    !isSafeAppLinkUri(node.text, options.appLinkSchemes ?? [])
+  ) {
     return createElement("div", { key, className, "data-markdown": node.kind }, ...content);
   }
   return createElement(

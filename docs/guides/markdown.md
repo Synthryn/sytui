@@ -58,6 +58,12 @@ A link is an `a` element with `href`, so it takes focus and Enter or a click cal
 `onOpenLink(uri)`. Only `http`, `https`, `mailto` and `file` addresses pass the terminal-safe
 link policy (no control characters or whitespace); any other scheme is drawn as plain text.
 
+An app that handles its own addresses lists the schemes in `appLinkSchemes`
+(`appLinkSchemes={["app-address"]}`, names without the colon). A link to one is focusable,
+pressable and calls `onOpenLink(uri)` like any other, but it is never written to the terminal as
+an OSC 8 hyperlink, so no terminal tries to open it. Schemes that are malformed or already in the
+list above are ignored; `http` links keep both the OSC 8 hyperlink and `onOpenLink`.
+
 The engine also writes the address into the terminal as an OSC 8 hyperlink around the label,
 so a terminal that opens links on its own opens it with a click. Any element with an `href`
 property links the text beneath it. The link is written only when the output profile sets
