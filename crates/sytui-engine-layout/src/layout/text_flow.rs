@@ -117,24 +117,72 @@ fn chunk_cells(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec
     out
 }
 
-/// Greedy whitespace wrapping where an over-long word overflows its own line.
-fn words_overflow(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
+/// Characters a word too long for its line prefers to break after, such as in a path or identifier.
+const WORD_BREAK_AFTER: [char; 4] = ['/', '-', '_', '.'];
+
+/// Cut an over-long word to pieces of at most `columns` cells: after the last separator that
+/// fits each piece, at a grapheme boundary when none does.
+fn chunk_word(word: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
+    let mut rest = word;
+    let mut out = Vec::new();
+    while !rest.is_empty() {
+        let mut head = fitting_prefix(rest, columns, measure);
+        if head == 0 {
+            // A glyph wider than the box still advances one cluster.
+            head = rest.chars().next().map_or(0, char::len_utf8);
+        }
+        // A separator in the first cell would leave a piece of that cell alone.
+        let separator =
+            rest[..head].rfind(WORD_BREAK_AFTER).filter(|at| *at > 0 && head < rest.len());
+        if let Some(at) = separator {
+            head = at + rest[at..].chars().next().map_or(1, char::len_utf8);
+        }
+        out.push(rest[..head].to_owned());
+        rest = &rest[head..];
+    }
+    out
+}
+
+/// Greedy whitespace wrapping. An over-long word overflows its own line, or with `cut_long` is
+/// cut by `chunk_word`, its last piece starting the line the next words join.
+fn words_wrap(
+    line: &str,
+    columns: usize,
+    cut_long: bool,
+    measure: Option<&TextMeasure>,
+) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     let mut used = 0.0_f32;
+    let room = f32::saturating_from(columns) + 1e-3;
     for word in line.split_inclusive(' ') {
         let trimmed = word.trim_end_matches(' ');
         let trimmed_advance = advance(trimmed, measure);
-        if !current.is_empty() && used + trimmed_advance > f32::saturating_from(columns) + 1e-3 {
+        if !current.is_empty() && used + trimmed_advance > room {
             lines.push(current.trim_end_matches(' ').to_owned());
             current = String::new();
             used = 0.0;
+        }
+        if cut_long && trimmed_advance > room {
+            let mut pieces = chunk_word(trimmed, columns, measure);
+            let tail = pieces.pop().unwrap_or_default();
+            lines.append(&mut pieces);
+            current = tail;
+            used = advance(&current, measure);
+            current.push_str(&word[trimmed.len()..]);
+            used += advance(&word[trimmed.len()..], measure);
+            continue;
         }
         current.push_str(word);
         used += advance(word, measure);
     }
     lines.push(current.trim_end_matches(' ').to_owned());
     lines
+}
+
+/// Greedy whitespace wrapping where an over-long word overflows its own line.
+fn words_overflow(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
+    words_wrap(line, columns, false, measure)
 }
 
 fn wrap_line(
@@ -154,18 +202,9 @@ fn wrap_line(
     if policy.overflow_wrap == LayoutOverflowWrap::Normal {
         return words_overflow(line, columns, measure);
     }
-    if measure.is_some() {
+    if measure.is_some() || longest_word(line, measure) > columns {
         // A word wider than the box breaks only once nothing else fits.
-        return words_overflow(line, columns, measure)
-            .into_iter()
-            .flat_map(|word_line| {
-                if width(&word_line, measure) > columns {
-                    chunk_cells(&word_line, columns, measure)
-                } else {
-                    vec![word_line]
-                }
-            })
-            .collect();
+        return words_wrap(line, columns, true, measure);
     }
     match wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), profile()) {
         Ok(lines) => lines.into_iter().map(|wrapped| wrapped.text).collect(),
@@ -363,5 +402,26 @@ mod tests {
                 assert_eq!(painted.split('\n').count(), measure(TEXT, &policy, columns, None).1);
             }
         }
+    }
+
+    #[test]
+    fn a_word_wider_than_the_line_breaks_after_a_separator_before_any_grapheme() {
+        let policy =
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..Default::default() };
+        let word = "/Users/me/some_deeply/nested.file-name.tsx";
+        for columns in 8..=20 {
+            let lines = flow_lines(word, &policy, columns, None);
+            assert_eq!(lines.concat(), word, "{columns}: {lines:?}");
+            for line in &lines[..lines.len() - 1] {
+                assert!(cells(line) <= columns, "{columns}: {lines:?}");
+                let tail = line.chars().last().expect("a line");
+                // Only a stretch with no separator in reach is cut inside.
+                assert!(
+                    WORD_BREAK_AFTER.contains(&tail) || line[1..].find(WORD_BREAK_AFTER).is_none(),
+                    "{columns}: {lines:?}"
+                );
+            }
+        }
+        assert_eq!(flow_lines("aaaaaaaaaa", &policy, 4, None), ["aaaa", "aaaa", "aa"]);
     }
 }

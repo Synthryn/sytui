@@ -135,3 +135,58 @@ fn a_code_chip_is_its_characters_and_its_padding_with_the_punctuation_flush_agai
     assert_eq!(code.content_rect.x, code.rect.x + 1, "one cell in from the left edge");
     assert_eq!(colon.rect.x, i32::try_from(right(&code)).expect("cell"), "flush against the chip");
 }
+
+const PATH: &str = "/Users/someone/projects/very/long/path/to/some/deeply/nested/file-name.tsx";
+
+/// The markdown renderer's word row around a chip as long as a path: the row, the chip, and the
+/// comma that touches it, with the shrink and break styles the renderer gives a chip.
+fn path_chip(columns: u16) -> Vec<LayoutPlacement> {
+    let mut engine = wide(columns, true, |row| {
+        let div = handle(10);
+        let mut mutations = vec![
+            Mutation::CreateView { handle: div, parent: row },
+            style(div, "flex-direction", text("row")),
+            style(div, "min-width", PropertyValue::Integer(0)),
+        ];
+        mutations.extend(sans(handle(11), div, PATH, "normal"));
+        mutations.push(style(handle(11), "fontFamily", text("mono")));
+        mutations.push(style(handle(11), "min-width", PropertyValue::Integer(0)));
+        mutations.push(style(handle(11), "overflow-wrap", text("break-word")));
+        for side in ["padding-left", "padding-right"] {
+            mutations.push(style(handle(11), side, PropertyValue::Integer(1)));
+        }
+        mutations.extend(sans(handle(12), div, ", ", "pre"));
+        mutations
+    });
+    engine
+        .layout(LayoutViewport { columns: u32::from(columns), rows: 40 })
+        .expect("layout")
+        .placements
+        .to_vec()
+}
+
+#[test]
+fn a_chip_wider_than_the_line_breaks_inside_it_at_every_width() {
+    for columns in 20_u16..=60 {
+        let all = path_chip(columns);
+        let at = |id: u64| *all.iter().find(|placement| placement.id == id).expect("node");
+        let (word, chip) = (at(10), at(11));
+        assert!(
+            right(&word) <= i64::from(columns),
+            "at {columns}: the word row ends at {}",
+            right(&word)
+        );
+        assert!(
+            right(&chip) <= i64::from(columns),
+            "at {columns}: the chip ends at {}",
+            right(&chip)
+        );
+        let rows = (PATH.len() as u32 + 2).div_ceil(u32::from(columns));
+        assert!(
+            chip.rect.height >= rows,
+            "at {columns}: {} rows for a path of {} cells",
+            chip.rect.height,
+            PATH.len()
+        );
+    }
+}

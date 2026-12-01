@@ -91,7 +91,7 @@ function markedClasses(): MarkdownClasses {
 /** The inline elements of a paragraph in order, looking through the word rows and bare words text is flowed in. */
 function inlineElementsOf(element: ReactElement | undefined): ReactElement[] {
   return elementsOf(element).flatMap((child) => {
-    if (child.type === "div" && propsOf(child).className === "flex flex-row") {
+    if (child.type === "div" && propsOf(child).className === "flex flex-row min-w-0") {
       return inlineElementsOf(child);
     }
     return child.type === "span" && propsOf(child).className === "whitespace-pre" ? [] : [child];
@@ -126,7 +126,7 @@ describe("Markdown element structure", () => {
       MARKDOWN_CLASSES.emphasis,
       MARKDOWN_CLASSES.strong,
       MARKDOWN_CLASSES.strikethrough,
-      MARKDOWN_CLASSES.inlineCode,
+      `${MARKDOWN_CLASSES.inlineCode} min-w-0 break-words`,
     ]);
     expect(textOf(paragraph)).toBe("a b c d e f");
   });

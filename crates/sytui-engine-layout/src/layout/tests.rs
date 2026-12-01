@@ -327,6 +327,28 @@ fn lines_break_where_the_shaped_widths_stop_fitting() {
 }
 
 #[test]
+fn a_shaped_word_wider_than_the_box_breaks_after_a_separator_before_any_grapheme() {
+    let measure = shaped();
+    let policy = LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..wrapping() };
+    let word = "/Users/me/some_deeply/nested.file-name.tsx";
+    for columns in 8..=20 {
+        let lines = text_flow::flow_lines(word, &policy, columns, Some(&measure));
+        assert_eq!(lines.concat(), word, "{columns}: {lines:?}");
+        for line in &lines[..lines.len() - 1] {
+            assert!(
+                measure.0.advance(line) <= f32::from(u16::try_from(columns).unwrap()),
+                "{lines:?}"
+            );
+            let tail = line.chars().last().expect("a line");
+            assert!(
+                "/-_.".contains(tail) || line[1..].find(['/', '-', '_', '.']).is_none(),
+                "{columns}: {lines:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn truncation_and_clamping_cut_by_shaped_width() {
     let measure = shaped();
     let truncate = LayoutTextPolicy { truncate: true, ..LayoutTextPolicy::default() };

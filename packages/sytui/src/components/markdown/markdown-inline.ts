@@ -114,7 +114,10 @@ interface Part {
   readonly wraps: readonly Wrap[];
 }
 
-const WORD = "flex flex-row";
+// `min-w-0`: a flex item never shrinks below its longest word, so without it a word wider than
+// the line (a long code span, with `break-words` below) overflows instead of breaking.
+const WORD = "flex flex-row min-w-0";
+const BREAKABLE = "min-w-0 break-words";
 const LITERAL = "whitespace-pre";
 
 const literal = (text: string): ReactElement => createElement("span", { className: LITERAL }, text);
@@ -163,10 +166,11 @@ function flatten(
             wraps,
             // A text node of its own: `font-mono` on a wrapping box would not reach the text, which
             // then draws proportional and leaves a slack of cells inside the chip. As cell text a
-            // chip is its characters plus its padding, the same width on both routes.
+            // chip is its characters plus its padding, the same width on both routes. A span wider
+            // than the line is the only one that breaks, at `/`, `-`, `_` or `.`, each line a chip.
             createElement(
               "span",
-              { className: classes.inlineCode, "data-markdown": "inlineCode" },
+              { className: `${classes.inlineCode} ${BREAKABLE}`, "data-markdown": "inlineCode" },
               node.text,
             ),
           ),
