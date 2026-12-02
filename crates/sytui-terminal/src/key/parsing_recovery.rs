@@ -228,6 +228,11 @@ impl InputParser {
             self.emit_key(events, KeyEvent::plain(Key::Escape));
             return;
         }
+        if self.state == InputParserState::Ss3 && self.sequence_bytes == 2 {
+            self.abort_pending();
+            self.emit_key(events, Self::alt_character('O'));
+            return;
+        }
         let timed_out_state = self.state;
         let x10_candidate = timed_out_state == InputParserState::Csi
             && self.csi_parameters.is_empty()

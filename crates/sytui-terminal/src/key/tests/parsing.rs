@@ -266,6 +266,27 @@ fn standalone_escape_uses_its_own_configurable_deadline() {
 }
 
 #[test]
+fn escape_o_alone_is_alt_shift_o_once_the_escape_window_passes() {
+    let mut parser = InputParser::new();
+    // One read carries both bytes: they may still be the start of an SS3 key such as ESC O A.
+    assert!(parser.feed(b"\x1bO", 100).events.is_empty(), "nothing is emitted");
+    assert_eq!(parser.pending_deadline_at_ms(), Some(150));
+    assert!(parser.advance(149).is_empty(), "nothing is emitted");
+    let alt_o = parser.advance(150);
+    assert!(matches!(
+        alt_o.as_slice(),
+        [TerminalInputEvent { event: InputEvent::Key(KeyEvent {
+            key: Key::Character('O'), modifiers, ..
+        }), .. }] if *modifiers == Modifiers::new(Modifiers::ALT).expect("alt")
+    ));
+    assert_eq!(parser.pending_deadline_at_ms(), None);
+    assert_eq!(
+        parser.feed(b"\x1bOA", 200).events[0].event,
+        InputEvent::Key(KeyEvent::plain(Key::Up))
+    );
+}
+
+#[test]
 fn escape_continuations_keep_sequence_alt_and_paste_contracts() {
     let mut parser = InputParser::new();
     assert!(parser.feed(b"\x1b", 100).events.is_empty(), "nothing is emitted");

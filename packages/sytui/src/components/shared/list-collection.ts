@@ -182,6 +182,25 @@ export function useListBehavior<Item>(
     orientation,
     direction,
   });
+  // Arrow keys (also with virtual focus, where nothing scrolls natively) keep the focused row inside the scrolled box.
+  const { focusedKey } = state.selectionManager;
+  const pendingReveal = useRef(false);
+  useLayoutEffect(() => {
+    pendingReveal.current = focusedKey !== null;
+  }, [focusedKey]);
+  useLayoutEffect(() => {
+    const box = root.current?.getRect();
+    const row = focusedKey === null ? undefined : handles.get(focusedKey)?.getRect();
+    const scrolled = root.current?.getScroll();
+    if (!pendingReveal.current || !box || !row || !scrolled) return;
+    pendingReveal.current = false;
+    // Positions inside the scrolled content: a key press ahead of the last frame still lands the row.
+    const top = row.row - box.row + scrolled.offset.row;
+    const bottom = top + row.height;
+    const offset = scrolled.offset.row;
+    if (top < offset || row.height > box.height) root.current?.scrollTo(top);
+    else if (bottom > offset + box.height) root.current?.scrollTo(bottom - box.height);
+  });
   const itemRef = (key: Key): Ref<DirectHandle> => {
     const known = callbacks.get(key);
     if (known !== undefined) return known;
@@ -238,6 +257,8 @@ export interface ListItemInput {
   isTabStop: boolean;
   /** The collection's own `onAction`. */
   onAction?: ((key: Key) => void) | undefined;
+  /** Hovering the item moves the collection's focus to it, as the arrow keys do. */
+  focusOnHover?: boolean | undefined;
   ref?: Ref<DirectHandle> | undefined;
   /** Moves native focus to the item; rows with focusable content override it. */
   focus?: (() => void) | undefined;
@@ -279,7 +300,13 @@ export function useListItem(input: ListItemInput): ListItem {
   const { hoverProps, isHovered } = useHover(
     omitUndefined({
       isDisabled: selectable.isDisabled,
-      onHoverStart: props.onHoverStart,
+      onHoverStart: (event: StateEvent) => {
+        if (input.focusOnHover === true) {
+          manager.setFocused(true);
+          manager.setFocusedKey(node.key);
+        }
+        props.onHoverStart?.(event);
+      },
       onHoverEnd: props.onHoverEnd,
       onHoverChange: props.onHoverChange,
     }),

@@ -73,6 +73,8 @@ export interface ListBoxProps<T = object> extends ListCollectionProps<T>, ListBe
   onAction?: (key: Key) => void;
   /** Drag and drop of the items from `useDragAndDrop`. */
   dragAndDropHooks?: DragAndDropHooks;
+  /** Hovering an item moves focus to it, so one row is highlighted whether the pointer or the keys moved last. */
+  shouldFocusOnHover?: boolean;
   /** What to show while there are no items. */
   renderEmptyState?: (values: ListBoxRenderProps) => ReactNode;
   className?: ClassNameProp<ListBoxRenderProps>;
@@ -106,6 +108,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   signature: string;
   isTabStop: boolean;
   onAction: ((key: Key) => void) | undefined;
+  focusOnHover: boolean;
   itemRef: Ref<DirectHandle>;
   dnd: CollectionDnd;
   /** Rows of a windowed item; null in a list that renders every item. */
@@ -119,6 +122,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
     props: itemProps,
     isTabStop: props.isTabStop,
     onAction: props.onAction,
+    focusOnHover: props.focusOnHover,
     ref: props.itemRef,
     defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
     dnd: dnd.enabled
@@ -253,6 +257,7 @@ function ListBoxBody<T>(
       signature: `${itemSignature(state.selectionManager, node.key)}|${String(dnd.isDragging(node.key))}${String(dnd.isDropOn(node.key))}`,
       isTabStop: behavior.tabStopKey === node.key,
       onAction: merged.onAction === undefined ? undefined : onAction,
+      focusOnHover: merged.shouldFocusOnHover === true,
       itemRef: behavior.itemRef(node.key),
       height,
       dnd,

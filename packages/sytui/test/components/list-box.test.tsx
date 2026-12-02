@@ -25,6 +25,9 @@ import {
   rootProps,
   selectedNames,
 } from "./list-support.ts";
+import { Autocomplete } from "../../src/components/autocomplete/index.ts";
+import { SearchField } from "../../src/components/search-field/index.ts";
+import { Input } from "../../src/components/text-field/index.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -455,6 +458,49 @@ describe("ListBox", () => {
       expect.arrayContaining(["data-focused", "data-focus-visible", "data-hovered"]),
     );
     expect(dataAttributesOf("listbox", "Banana")).toEqual(["data-selected"]);
+  });
+});
+
+describe("ListBox hover and scrolling focus", () => {
+  afterEach(unmountAll);
+
+  it("shouldFocusOnHover moves the focused row to the hovered one", async () => {
+    const view = await mountList(
+      h(ListBox, { "aria-label": "Fruit", shouldFocusOnHover: true }, ...items()),
+    );
+    await view.user.hover(view.getByRole("option", { name: "Cherry" }));
+    expect(dataAttributesOf("listbox", "Cherry")).toEqual(
+      expect.arrayContaining(["data-focused", "data-hovered"]),
+    );
+    await view.user.hover(view.getByRole("option", { name: "Date" }));
+    expect(dataAttributesOf("listbox", "Cherry")).not.toContain("data-focused");
+    expect(dataAttributesOf("listbox", "Date")).toContain("data-focused");
+  });
+
+  it("a hover leaves focus alone without the option", async () => {
+    const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
+    await view.user.hover(view.getByRole("option", { name: "Cherry" }));
+    expect(dataAttributesOf("listbox", "Cherry")).not.toContain("data-focused");
+  });
+
+  it("arrow keys under virtual focus scroll the focused row into view", async () => {
+    const many = Array.from({ length: 40 }, (_, index) => `Row ${String(index)}`);
+    const view = await mount(
+      h(
+        Autocomplete,
+        { filter: null },
+        h(SearchField, { "aria-label": "Rows", autoFocus: true }, h(Input)),
+        h(
+          ListBox,
+          { "aria-label": "Rows", className: "h-[80px] overflow-y-auto flex-col" },
+          ...many.map((name) => h(ListBoxItem, { id: name, key: name }, name)),
+        ),
+      ),
+      { rows: 12 },
+    );
+    for (let i = 0; i < 20; i += 1) await view.user.keyboard("{ArrowDown}");
+    expect(view.frame()).toContain("Row 19");
+    expect(view.frame()).not.toContain("Row 0 ");
   });
 });
 

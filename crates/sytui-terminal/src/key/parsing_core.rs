@@ -204,6 +204,19 @@ impl InputParser {
         }
     }
 
+    /// Alt held with a printable character: what legacy terminals send as ESC then the character.
+    pub(super) fn alt_character(character: char) -> KeyEvent {
+        KeyEvent {
+            key: Key::Character(character),
+            modifiers: Modifiers::new(Modifiers::ALT).unwrap_or_else(|_| Modifiers::empty()),
+            protocol: KeyboardProtocol::Classic,
+            phase: KeyPhase::Press,
+            shifted_key: None,
+            base_layout_key: None,
+            text: None,
+        }
+    }
+
     pub(super) fn process_escape(
         &mut self,
         byte: u8,
@@ -239,20 +252,7 @@ impl InputParser {
             }
             0x20..=0x7e => {
                 self.abort_pending();
-                let modifiers =
-                    Modifiers::new(Modifiers::ALT).unwrap_or_else(|_| Modifiers::empty());
-                self.emit_key(
-                    events,
-                    KeyEvent {
-                        key: Key::Character(char::from(byte)),
-                        modifiers,
-                        protocol: KeyboardProtocol::Classic,
-                        phase: KeyPhase::Press,
-                        shifted_key: None,
-                        base_layout_key: None,
-                        text: None,
-                    },
-                );
+                self.emit_key(events, Self::alt_character(char::from(byte)));
                 true
             }
             _ => {

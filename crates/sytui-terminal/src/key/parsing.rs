@@ -321,7 +321,13 @@ impl InputParser {
     #[must_use]
     pub fn pending_timeout_ms(&self) -> u64 {
         match self.state {
-            InputParserState::Escape if self.sequence_bytes == 1 => {
+            // ESC O alone is Alt+Shift+O as often as the start of an SS3 key: wait as long as for a bare Escape.
+            InputParserState::Escape | InputParserState::Ss3
+                if matches!(
+                    (self.state, self.sequence_bytes),
+                    (InputParserState::Escape, 1) | (InputParserState::Ss3, 2)
+                ) =>
+            {
                 self.limits.standalone_escape_timeout_ms
             }
             InputParserState::Ground if self.utf8_bytes.is_empty() => {
