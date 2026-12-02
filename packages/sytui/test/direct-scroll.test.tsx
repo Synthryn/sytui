@@ -58,6 +58,20 @@ describe("direct scrolling", () => {
     expect(shown(result)).toEqual(["row00", "row01", "row02", "row03"]);
   });
 
+  it("a flick of reports written at once moves every report's rows, then clamps", async () => {
+    const result = await mount(
+      createElement("view", { className: "h-[64px] overflow-y-auto" }, lines(900)),
+    );
+    const { user, getByText } = result;
+    await user.scroll(getByText("row00"), 120);
+    expect(shown(result)[0]).toBe("row120");
+    // More reports than the native queue holds: the read is split, not stalled or dropped.
+    await user.scroll(getByText("row120"), 2000);
+    expect(shown(result)[0]).toBe("row896");
+    await user.scroll(getByText("row896"), -2000);
+    expect(shown(result)[0]).toBe("row00");
+  });
+
   it("wheel scrolls the intrinsic scroll-area", async () => {
     const result = await mount(
       createElement("scroll-area", { className: "h-[64px] overflow-y-auto" }, lines(8)),

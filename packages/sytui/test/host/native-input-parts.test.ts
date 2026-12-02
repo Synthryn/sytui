@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InputArrivalRange } from "../../src/host/host-node-contracts.ts";
 import { feedNativeInputInParts } from "../../src/host/native-input-parts.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
 /** A parser that accepts at most `limit` bytes per feed and records what it took. */
 function boundedIngress(limit: number): {
@@ -79,5 +80,25 @@ describe("feeding terminal input in parts", () => {
     };
     await feedNativeInputInParts(watched, new Uint8Array(4000), undefined, () => current);
     expect(fed).toHaveLength(1);
+  });
+});
+
+describe("a read the native queue cannot hold", () => {
+  it("is split at once instead of waiting out the backpressure window", async () => {
+    const { messages } = loadNativeBinding();
+    const full = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.queueFull} (300 > 256)`);
+    const fed: Uint8Array[] = [];
+    const ingress = {
+      feedInput: (bytes: Uint8Array): void => {
+        if (bytes.byteLength > 1000) throw full;
+        fed.push(Uint8Array.from(bytes));
+      },
+      resize: () => undefined,
+    };
+    const input = Uint8Array.from({ length: 6000 }, (_, index) => index % 251);
+    const started = performance.now();
+    await feedNativeInputInParts(ingress, input, undefined, () => true);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(bytesOf(fed)).toEqual([...input]);
   });
 });

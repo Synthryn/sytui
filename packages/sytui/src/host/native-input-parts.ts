@@ -4,7 +4,7 @@ import type {
   NodeTerminalNativeInputResult,
 } from "./host-node-contracts.ts";
 import { mergeNativeInputResults } from "./host-node-read-receipts.ts";
-import { retryWhileNativeBackpressured } from "./native-backpressure.ts";
+import { isNativeBackpressure, retryWhileNativeBackpressured } from "./native-backpressure.ts";
 
 /** Below this size a refused feed is not split further: it cannot hold more events than a feed takes. */
 const SMALLEST_INPUT_PART_BYTES = 256;
@@ -31,8 +31,10 @@ function arrivalRangesWithin(
 
 /**
  * Feed terminal input, in halves when the native parser refuses the whole. One read can hold more
- * events than a feed accepts (a large paste from a terminal without bracketed paste arrives as
- * plain keys), and a refused feed changes nothing, so each half is offered again on its own.
+ * events than a feed accepts (a large paste from a terminal without bracketed paste, or a trackpad
+ * flick of wheel reports), and a refused feed changes nothing, so each half is offered again on its
+ * own. Only a part too small to split waits for the worker to drain: waiting on a feed that holds
+ * more events than the queue can ever take would stall the whole read for the wait limit.
  */
 export async function feedNativeInputInParts(
   ingress: NodeTerminalNativeInputIngress,
@@ -41,9 +43,16 @@ export async function feedNativeInputInParts(
   canContinue: () => boolean,
 ): Promise<NodeTerminalNativeInputResult | void> {
   try {
-    return await retryWhileNativeBackpressured(() => ingress.feedInput(input, ranges), canContinue);
+    return await ingress.feedInput(input, ranges);
   } catch (cause: unknown) {
-    if (input.byteLength <= SMALLEST_INPUT_PART_BYTES || !canContinue()) throw cause;
+    if (!canContinue()) throw cause;
+    if (input.byteLength <= SMALLEST_INPUT_PART_BYTES) {
+      if (!isNativeBackpressure(cause)) throw cause;
+      return await retryWhileNativeBackpressured(
+        () => ingress.feedInput(input, ranges),
+        canContinue,
+      );
+    }
     const middle = input.byteLength >> 1;
     const first = await feedNativeInputInParts(
       ingress,
