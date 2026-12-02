@@ -215,8 +215,8 @@ fn a_late_device_attributes_reply_for_an_answered_query_does_not_settle_the_next
     assert!(kitty_in_flight(&terminal));
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("kitty DA1");
     assert!(!terminal.graphics_probe_in_flight());
-    // The probe itself still runs to its deadline; only the first-layout hold ends.
-    assert!(kitty_in_flight(&terminal));
+    // The query's own DA1 with no graphics reply ends the query, not just the first-layout hold.
+    assert!(!kitty_in_flight(&terminal));
 }
 
 #[test]
@@ -340,4 +340,58 @@ fn a_reply_with_no_arrival_time_is_judged_when_the_worker_reaches_it() {
     terminal.set_runtime_kitty_time_for_test(120_000);
     let reply = device_attributes(&terminal);
     terminal.observe_probe_record(&reply).expect_err("the cursor probe timed out long ago");
+}
+
+fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) {
+    terminal.observe_probe_record(&device_attributes(terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&device_attributes(terminal)).expect("mode DA1");
+    terminal.observe_probe_record(&csi_reply(terminal, "t", "4;480;640")).expect("14t");
+    terminal.observe_probe_record(&device_attributes(terminal)).expect("14t DA1");
+    terminal.observe_probe_record(&csi_reply(terminal, "t", "6;16;8")).expect("16t");
+    terminal.observe_probe_record(&device_attributes(terminal)).expect("16t DA1");
+    terminal.observe_probe_record(&device_attributes(terminal)).expect("kitty DA1");
+}
+
+/// A terminal that draws no Kitty graphics answers each query with DA1 alone. The Kitty query
+/// ends on that DA1 at once, at startup and after a resize alike, and no RGBA query waits out
+/// a second deadline behind it.
+#[test]
+fn a_device_attributes_reply_settles_the_kitty_query_at_startup_and_after_a_resize() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    for _ in 0..2 {
+        answer_chain_like_a_terminal_without_graphics(&mut terminal);
+        assert!(!kitty_in_flight(&terminal), "the DA1 ended the Kitty query");
+        assert!(!terminal.graphics_probe_in_flight());
+        assert!(terminal.next_probe_deadline().is_none(), "nothing left waiting on a deadline");
+        let output = terminal.take_output(1 << 20).expect("chain written");
+        let text = String::from_utf8_lossy(&output).into_owned();
+        assert!(text.contains("f=24"), "the RGB query was asked: {text:?}");
+        assert!(!text.contains("f=32"), "no RGBA query follows a DA1-only answer: {text:?}");
+        terminal.resize(100, 30).expect("resize");
+    }
+}
+
+/// An RGB reply that did arrive keeps the RGBA stage, even though a DA1 follows it.
+#[test]
+fn a_kitty_reply_before_the_device_attributes_still_leads_to_the_rgba_query() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("mode DA1");
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("14t DA1");
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("16t DA1");
+    assert!(kitty_in_flight(&terminal));
+    terminal.take_output(1 << 20).expect("chain so far");
+    let id = terminal.kitty_probe.as_ref().expect("probe").id().get();
+    let ok = TerminalInputEvent {
+        session_generation: terminal.probe_generation().session(),
+        route_generation: terminal.probe_generation().route().to_owned(),
+        event: InputEvent::Reply {
+            kind: InputReplyKind::Apc,
+            command: format!("Gi={id}"),
+            payload: "OK".to_owned(),
+        },
+    };
+    terminal.observe_probe_record(&ok).expect("kitty reply");
+    let output = terminal.take_output(1 << 20).expect("rgba query");
+    assert!(String::from_utf8_lossy(&output).contains("f=32"));
 }

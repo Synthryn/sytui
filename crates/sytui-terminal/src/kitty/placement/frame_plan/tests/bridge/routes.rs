@@ -539,9 +539,8 @@ fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_acc
     let mut plan = screen_plan(width, 32);
     let row_bytes = width as usize * 4;
     // Every column differs, so no tile repeats another.
-    plan.resources[0].rgba = (0..row_bytes * 32)
-        .map(|at| u8::try_from(at % row_bytes / 4 % 251).unwrap_or(0))
-        .collect();
+    plan.resources[0].rgba =
+        (0..row_bytes * 32).map(|at| u8::try_from(at % row_bytes / 4 % 251).unwrap_or(0)).collect();
     let unsplit = plan.clone();
 
     let error = KittyFrameBridge::new()
@@ -573,9 +572,8 @@ fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_acc
 fn a_surface_taller_than_the_image_bound_is_tiled_down_the_rows() {
     let height = crate::MAX_GRAPHICS_RESOURCE_DIMENSION + 16;
     let mut plan = screen_plan(8, height);
-    plan.resources[0].rgba = (0..8 * 4 * height as usize)
-        .map(|at| u8::try_from(at / 32 % 251).unwrap_or(0))
-        .collect();
+    plan.resources[0].rgba =
+        (0..8 * 4 * height as usize).map(|at| u8::try_from(at / 32 % 251).unwrap_or(0)).collect();
     plan.split_oversized_resources();
     assert_eq!(plan.resources.len(), 2);
     assert!(plan.resources.iter().all(|r| r.height <= crate::MAX_GRAPHICS_RESOURCE_DIMENSION));

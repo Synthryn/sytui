@@ -126,23 +126,23 @@ impl KittyFramePlan {
         let band_budget = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
         let cell_width = self.geometry.cell_width.max(1);
         let cell_height = self.geometry.cell_height.max(1);
-        let max_tile_width = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_width * cell_width;
-        let max_tile_height = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_height * cell_height;
+        let width_cap = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_width * cell_width;
+        let height_cap = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_height * cell_height;
         let mut resource_ids =
             self.resources.iter().map(|resource| resource.id).collect::<BTreeSet<_>>();
         let mut placement_ids =
             self.placements.iter().map(|placement| placement.id).collect::<BTreeSet<_>>();
         let mut resources = Vec::with_capacity(self.resources.len());
-        let mut tiled = std::collections::BTreeMap::new();
+        let mut by_resource = std::collections::BTreeMap::new();
         for resource in std::mem::take(&mut self.resources) {
             let row_bytes = (resource.width as usize).saturating_mul(4);
-            let tile_width = resource.width.min(max_tile_width);
+            let tile_width = resource.width.min(width_cap);
             let tile_row_bytes = (tile_width as usize).saturating_mul(4);
             let tile_height = u32::try_from(
                 (band_budget / tile_row_bytes.max(1)) / cell_height as usize * cell_height as usize,
             )
             .unwrap_or(u32::MAX)
-            .min(max_tile_height);
+            .min(height_cap);
             let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
                 || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
                 || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
@@ -166,11 +166,7 @@ impl KittyFramePlan {
                 let height = tile_height.min(resource.height - y);
                 for x in (0..resource.width).step_by(tile_width as usize) {
                     let width = tile_width.min(resource.width - x);
-                    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
-                    for row in y..y + height {
-                        let start = row as usize * row_bytes + x as usize * 4;
-                        rgba.extend_from_slice(&resource.rgba[start..start + width as usize * 4]);
-                    }
+                    let rgba = cut_tile(&resource, (x, y), (width, height));
                     let tile = tiles.len();
                     if let Some((index, first_width, first_height)) = first {
                         let first: &KittyFrameResource = &resources[index];
@@ -197,40 +193,66 @@ impl KittyFramePlan {
                     });
                 }
             }
-            tiled.insert(resource.id, tiles);
+            by_resource.insert(resource.id, tiles);
         }
         self.resources = resources;
         let mut placements = Vec::with_capacity(self.placements.len());
         for placement in std::mem::take(&mut self.placements) {
-            let Some(tiles) = tiled.get(&placement.resource_id) else {
+            let Some(tiles) = by_resource.get(&placement.resource_id) else {
                 placements.push(placement);
                 continue;
             };
-            for (tile, &(resource_id, x, y, width, height)) in tiles.iter().enumerate() {
-                let destination = ClipRect::new(
-                    placement.destination.x.saturating_add_unsigned(x),
-                    placement.destination.y.saturating_add_unsigned(y),
-                    width,
-                    height,
-                );
-                placements.push(KittyFramePlacement {
-                    id: if tile == 0 {
-                        placement.id
-                    } else {
-                        unused_id(placement.id, tile, &mut placement_ids)
-                    },
-                    resource_id,
-                    source_order: placement.source_order
-                        | (u64::try_from(tile).unwrap_or(u64::MAX) << BAND_SOURCE_ORDER_SHIFT),
-                    destination,
-                    visible_destination: placement
-                        .visible_destination
-                        .and_then(|visible| visible.intersect(destination)),
-                    ..placement
-                });
+            for (tile, spec) in tiles.iter().enumerate() {
+                let id = if tile == 0 {
+                    placement.id
+                } else {
+                    unused_id(placement.id, tile, &mut placement_ids)
+                };
+                placements.push(tiled_placement(placement, tile, *spec, id));
             }
         }
         self.placements = placements;
+    }
+}
+
+/// The rectangle `(x, y)` of `resource` of the given `(width, height)`, as row-major RGBA.
+fn cut_tile(
+    resource: &KittyFrameResource,
+    (x, y): (u32, u32),
+    (width, height): (u32, u32),
+) -> Vec<u8> {
+    let row_bytes = resource.width as usize * 4;
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in y..y + height {
+        let start = row as usize * row_bytes + x as usize * 4;
+        rgba.extend_from_slice(&resource.rgba[start..start + width as usize * 4]);
+    }
+    rgba
+}
+
+/// `placement` narrowed to one tile `(resource id, x, y, width, height)` of its image.
+fn tiled_placement(
+    placement: KittyFramePlacement,
+    tile: usize,
+    (resource_id, x, y, width, height): (u64, u32, u32, u32, u32),
+    id: u64,
+) -> KittyFramePlacement {
+    let destination = ClipRect::new(
+        placement.destination.x.saturating_add_unsigned(x),
+        placement.destination.y.saturating_add_unsigned(y),
+        width,
+        height,
+    );
+    KittyFramePlacement {
+        id,
+        resource_id,
+        source_order: placement.source_order
+            | (u64::try_from(tile).unwrap_or(u64::MAX) << BAND_SOURCE_ORDER_SHIFT),
+        destination,
+        visible_destination: placement
+            .visible_destination
+            .and_then(|visible| visible.intersect(destination)),
+        ..placement
     }
 }
 

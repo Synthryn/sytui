@@ -195,9 +195,13 @@ impl NativeTerminal {
             BindingError::invalid_state("native graphics probe generation is invalid")
                 .with_source(&cause)
         })?;
+        // A terminal that answered DA1 without answering the RGB query does not draw Kitty
+        // graphics at all: the RGBA query would only wait out its own deadline.
         let switch_to_rgba = self.kitty_probe.as_ref().is_some_and(|probe| {
             probe.encoding() == GraphicsEncoding::RawRgb
                 && !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+                && !(probe.saw_device_attributes()
+                    && matches!(probe.status(), sytui_terminal::KittyProbeStatus::Quiet(_)))
         });
         if switch_to_rgba {
             let route =
@@ -478,16 +482,20 @@ impl NativeTerminal {
             return runtime_error.map_or(Ok(()), Err);
         }
         // Kitty answers the graphics query before the trailing DA1, so a DA1 with no
-        // graphics reply is a negative answer, not a slow one.
-        if da1_for.is_none()
+        // graphics reply is a negative answer, not a slow one: the query is settled now
+        // instead of at its deadline. Only the first query is: a DA1 that arrives while
+        // the RGBA one is out may still be the first query's, answered in time.
+        let kitty_da1_for = if da1_for.is_none()
             && let Some(probe) = self.kitty_probe.as_mut()
+            && probe.observe_record(record)
+            && probe.encoding() == GraphicsEncoding::RawRgb
+            && matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
         {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "a rejected or redundant update leaves the owner state unchanged by contract"
-            )]
-            let _ = probe.observe_record(record);
-        }
+            probe.token()
+        } else {
+            None
+        };
+        let da1_for = da1_for.or(kitty_da1_for);
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.poll_async_probes([record.clone()], at_ms)
