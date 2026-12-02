@@ -301,6 +301,7 @@ class Events implements DirectInputHooks {
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
+  readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
@@ -320,6 +321,7 @@ class Events implements DirectInputHooks {
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
     this.#onReply = options.onReply;
+    this.#requestFrame = options.requestFrame;
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
@@ -347,6 +349,7 @@ class Events implements DirectInputHooks {
   acceptCommit(commit: NativeAppliedCommit | null): void {
     this.#scroll.accept(commit);
     this.#graph.flushFocus();
+    if (this.#input.sync()) this.#requestFrame?.();
     this.#fireLayoutChanges();
   }
 

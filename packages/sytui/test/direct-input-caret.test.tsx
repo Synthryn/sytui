@@ -107,4 +107,28 @@ describe("direct input caret", () => {
     fixture.root.flushSync(() => setter.current("ab"));
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(2n);
   });
+
+  it("moves to the end when the app replaces the text, like a DOM value assignment", async () => {
+    const fixture = createFixture();
+    const setter: { current: (value: string) => void } = { current: () => undefined };
+    const Replaced = (): ReactElement => {
+      const [value, setValue] = useState("see @alp");
+      setter.current = setValue;
+      return h("input", { id: "in", value, onChange: setValue });
+    };
+    fixture.render(createElement(Replaced));
+    caretProps(fixture, "in");
+    await fixture.key("Home");
+    expect(caretProps(fixture, "in").get("inputCursor")).toBe(0n);
+    fixture.root.flushSync(() => setter.current("see @alpha.txt "));
+    fixture.events.acceptCommit(null);
+    expect(caretProps(fixture, "in").get("inputCursor")).toBe(15n);
+    // The next keystroke goes at the new caret, and an ordinary edit is not mistaken for a replacement.
+    await fixture.key("!");
+    expect(caretProps(fixture, "in").get("inputCursor")).toBe(16n);
+    await fixture.key("Home");
+    await fixture.key("x");
+    fixture.events.acceptCommit(null);
+    expect(caretProps(fixture, "in").get("inputCursor")).toBe(1n);
+  });
 });

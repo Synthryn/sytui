@@ -57,6 +57,11 @@ export interface DirectInput {
   paste(event: InputPasteEvent): boolean;
   /** Focuses the input that took native focus, so its caret shows before the first key. */
   focus(node: bigint): void;
+  /**
+   * After a commit: the focused input whose app-controlled value was replaced since its last edit
+   * takes its caret to the end of the new text, as a DOM value assignment does. True when it moved.
+   */
+  sync(): boolean;
   /** The caret state of an input, or null when it was never edited or focused through here. */
   state(node: bigint): DirectInputState | null;
   /** Ends any IME composition and drops the focus of the input that lost native focus. */
@@ -150,6 +155,24 @@ class Input implements DirectInput {
       dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
     }
     this.#publish(instance, controller);
+  }
+
+  sync(): boolean {
+    const node = this.#graph.focusedNode();
+    const instance = node === null ? null : this.#editable(node);
+    const controller = instance === null ? undefined : this.#controllers.get(instance);
+    if (instance === null || controller === undefined || !this.#replaced(instance, controller))
+      return false;
+    const current = controlled(instance) ?? "";
+    this.#restore(controller, current, current.length);
+    this.#publish(instance, controller);
+    return true;
+  }
+
+  /** Whether the app set a controlled value that is not the text the controller holds. */
+  #replaced(instance: DirectInstance, controller: TextInputController): boolean {
+    const current = controlled(instance);
+    return current !== null && current !== controller.snapshot.value;
   }
 
   blur(node: bigint): void {
