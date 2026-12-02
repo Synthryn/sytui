@@ -518,3 +518,67 @@ fn a_uniform_screen_surface_is_resident_as_one_band_placed_down_the_screen() {
         "each band is its own placement"
     );
 }
+
+/// A window wider than the terminal's per-image bound still shows its full-width surface: the
+/// surface is tiled across columns instead of failing the frame and the client with it.
+#[test]
+fn a_surface_wider_than_the_image_bound_is_tiled_across_columns_the_terminal_accepts() {
+    let (_, graphics) = proof();
+    let width = crate::MAX_GRAPHICS_RESOURCE_DIMENSION + 8;
+    let mut text = TerminalTextGeometryCapabilities::new(7);
+    text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
+    text.observe_window_pixels(crate::WindowPixels::new(width, 32));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
+    let _ = text.reconcile_with_size(crate::TerminalSize::new(
+        u16::try_from(width / 8).expect("columns"),
+        2,
+    ));
+    let mut plan = screen_plan(width, 32);
+    let row_bytes = width as usize * 4;
+    // Every column differs, so no tile repeats another.
+    plan.resources[0].rgba = (0..row_bytes * 32)
+        .map(|at| u8::try_from(at % row_bytes / 4 % 251).unwrap_or(0))
+        .collect();
+    let unsplit = plan.clone();
+
+    let error = KittyFrameBridge::new()
+        .prepare(b"cells", &unsplit, Some(&text), Some(&graphics))
+        .expect_err("one image wider than the bound");
+    assert_ne!(error.kind(), KittyFramePlanErrorKind::StaleGeneration);
+
+    plan.split_oversized_resources();
+    assert_eq!(plan.resources.len(), 2);
+    let mut columns = 0;
+    for (resource, placement) in plan.resources.iter().zip(&plan.placements) {
+        assert!(resource.width <= crate::MAX_GRAPHICS_RESOURCE_DIMENSION);
+        assert_eq!(resource.width % 8, 0, "tiles break on cell columns");
+        assert_eq!(placement.resource_id, resource.id);
+        assert_eq!(placement.destination, ClipRect::new(columns, 0, resource.width, 32));
+        assert_eq!(placement.visible_destination, Some(placement.destination));
+        assert_eq!(placement.engine_source_order(), unsplit.placements[0].source_order);
+        columns += i32::try_from(resource.width).expect("width");
+    }
+    assert_eq!(columns, i32::try_from(width).expect("width"));
+    assert_eq!(plan.resources.iter().map(|r| r.rgba.len()).sum::<usize>(), row_bytes * 32);
+    let (_, frame) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+        .expect("tiled frame");
+    assert!(frame.has_graphics());
+}
+
+#[test]
+fn a_surface_taller_than_the_image_bound_is_tiled_down_the_rows() {
+    let height = crate::MAX_GRAPHICS_RESOURCE_DIMENSION + 16;
+    let mut plan = screen_plan(8, height);
+    plan.resources[0].rgba = (0..8 * 4 * height as usize)
+        .map(|at| u8::try_from(at / 32 % 251).unwrap_or(0))
+        .collect();
+    plan.split_oversized_resources();
+    assert_eq!(plan.resources.len(), 2);
+    assert!(plan.resources.iter().all(|r| r.height <= crate::MAX_GRAPHICS_RESOURCE_DIMENSION));
+    let heights = plan.placements.iter().map(|p| p.destination.height).sum::<u32>();
+    assert_eq!(heights, height);
+}

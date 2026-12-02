@@ -110,32 +110,45 @@ impl KittyFramePlan {
         super::validation::resident_resource_keys(self)
     }
 
-    /// Replace each image over the single-image payload bound with horizontal
-    /// cell-row bands that fit it, so a screen-sized surface can reach the
-    /// terminal in pieces the upload budget admits one frame at a time.
+    /// Replace each image over the single-image payload bound or the terminal's
+    /// per-image dimension bound with cell-aligned tiles that fit both, so a
+    /// screen-sized surface can reach the terminal in pieces the upload budget
+    /// admits one frame at a time, however wide or tall the window is.
     ///
-    /// Only images drawn 1:1 and uncropped are split: a band is then the same
-    /// rows of the destination. Band 0 keeps the original identities and the
-    /// others derive theirs (see [`KittyFramePlacement::engine_source_order`]),
-    /// so ids stay stable from frame to frame. A band that repeats band 0
-    /// pixel for pixel (a flat scrim) shows band 0's image instead of
-    /// holding its own copy, so a uniform surface costs one band of
-    /// residency, not a screen. Anything else is left for validation to
-    /// reject as a limit.
+    /// Only images drawn 1:1 and uncropped are split: a tile is then the same
+    /// rectangle of the destination. Tile 0 keeps the original identities and
+    /// the others derive theirs (see [`KittyFramePlacement::engine_source_order`]),
+    /// so ids stay stable from frame to frame. A tile that repeats tile 0 pixel
+    /// for pixel (a flat scrim) shows tile 0's image instead of holding its own
+    /// copy, so a uniform surface costs one tile of residency, not a screen.
+    /// Anything else is left for validation to reject as a limit.
     pub fn split_oversized_resources(&mut self) {
         let band_budget = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
-        let cell_height = self.geometry.cell_height.max(1) as usize;
+        let cell_width = self.geometry.cell_width.max(1);
+        let cell_height = self.geometry.cell_height.max(1);
+        let max_tile_width = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_width * cell_width;
+        let max_tile_height = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_height * cell_height;
         let mut resource_ids =
             self.resources.iter().map(|resource| resource.id).collect::<BTreeSet<_>>();
         let mut placement_ids =
             self.placements.iter().map(|placement| placement.id).collect::<BTreeSet<_>>();
         let mut resources = Vec::with_capacity(self.resources.len());
-        let mut bands = std::collections::BTreeMap::new();
+        let mut tiled = std::collections::BTreeMap::new();
         for resource in std::mem::take(&mut self.resources) {
             let row_bytes = (resource.width as usize).saturating_mul(4);
-            let rows = (band_budget / row_bytes.max(1)) / cell_height * cell_height;
-            let splittable = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
-                && rows > 0
+            let tile_width = resource.width.min(max_tile_width);
+            let tile_row_bytes = (tile_width as usize).saturating_mul(4);
+            let tile_height = u32::try_from(
+                (band_budget / tile_row_bytes.max(1)) / cell_height as usize * cell_height as usize,
+            )
+            .unwrap_or(u32::MAX)
+            .min(max_tile_height);
+            let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
+                || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
+                || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
+            let splittable = oversized
+                && tile_width > 0
+                && tile_height > 0
                 && resource.rgba.len() == row_bytes * resource.height as usize
                 && self.placements.iter().filter(|p| p.resource_id == resource.id).all(|p| {
                     p.crop.is_none()
@@ -146,56 +159,69 @@ impl KittyFramePlan {
                 resources.push(resource);
                 continue;
             }
-            let mut ids = Vec::new();
-            for (band, chunk) in resource.rgba.chunks(rows * row_bytes).enumerate() {
-                if band > 0
-                    && chunk.len() == rows * row_bytes
-                    && chunk == &resource.rgba[..chunk.len()]
-                {
-                    ids.push(resource.id);
-                    continue;
+            // (id, x, y, width, height) of each tile, row-major.
+            let mut tiles = Vec::new();
+            let mut first = None;
+            for y in (0..resource.height).step_by(tile_height as usize) {
+                let height = tile_height.min(resource.height - y);
+                for x in (0..resource.width).step_by(tile_width as usize) {
+                    let width = tile_width.min(resource.width - x);
+                    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+                    for row in y..y + height {
+                        let start = row as usize * row_bytes + x as usize * 4;
+                        rgba.extend_from_slice(&resource.rgba[start..start + width as usize * 4]);
+                    }
+                    let tile = tiles.len();
+                    if let Some((index, first_width, first_height)) = first {
+                        let first: &KittyFrameResource = &resources[index];
+                        if (width, height) == (first_width, first_height) && first.rgba == rgba {
+                            tiles.push((first.id, x, y, width, height));
+                            continue;
+                        }
+                    }
+                    let id = if tile == 0 {
+                        resource.id
+                    } else {
+                        unused_id(resource.id, tile, &mut resource_ids)
+                    };
+                    if tile == 0 {
+                        first = Some((resources.len(), width, height));
+                    }
+                    tiles.push((id, x, y, width, height));
+                    resources.push(KittyFrameResource {
+                        id,
+                        generation: resource.generation,
+                        width,
+                        height,
+                        rgba,
+                    });
                 }
-                let id = if band == 0 {
-                    resource.id
-                } else {
-                    unused_id(resource.id, band, &mut resource_ids)
-                };
-                ids.push(id);
-                resources.push(KittyFrameResource {
-                    id,
-                    generation: resource.generation,
-                    width: resource.width,
-                    height: u32::try_from(chunk.len() / row_bytes).unwrap_or(u32::MAX),
-                    rgba: chunk.to_vec(),
-                });
             }
-            bands.insert(resource.id, (u32::try_from(rows).unwrap_or(u32::MAX), ids));
+            tiled.insert(resource.id, tiles);
         }
         self.resources = resources;
         let mut placements = Vec::with_capacity(self.placements.len());
         for placement in std::mem::take(&mut self.placements) {
-            let Some((rows, ids)) = bands.get(&placement.resource_id) else {
+            let Some(tiles) = tiled.get(&placement.resource_id) else {
                 placements.push(placement);
                 continue;
             };
-            let total = placement.destination.height;
-            for (band, resource_id) in ids.iter().enumerate() {
-                let top = rows.saturating_mul(u32::try_from(band).unwrap_or(u32::MAX));
+            for (tile, &(resource_id, x, y, width, height)) in tiles.iter().enumerate() {
                 let destination = ClipRect::new(
-                    placement.destination.x,
-                    placement.destination.y.saturating_add_unsigned(top),
-                    placement.destination.width,
-                    (total - top).min(*rows),
+                    placement.destination.x.saturating_add_unsigned(x),
+                    placement.destination.y.saturating_add_unsigned(y),
+                    width,
+                    height,
                 );
                 placements.push(KittyFramePlacement {
-                    id: if band == 0 {
+                    id: if tile == 0 {
                         placement.id
                     } else {
-                        unused_id(placement.id, band, &mut placement_ids)
+                        unused_id(placement.id, tile, &mut placement_ids)
                     },
-                    resource_id: *resource_id,
+                    resource_id,
                     source_order: placement.source_order
-                        | (u64::try_from(band).unwrap_or(u64::MAX) << BAND_SOURCE_ORDER_SHIFT),
+                        | (u64::try_from(tile).unwrap_or(u64::MAX) << BAND_SOURCE_ORDER_SHIFT),
                     destination,
                     visible_destination: placement
                         .visible_destination
@@ -208,7 +234,7 @@ impl KittyFramePlan {
     }
 }
 
-/// Bands of one image keep its source order in the low bits and take their
+/// Tiles of one image keep its source order in the low bits and take their
 /// index above them, so stacking sees distinct orders.
 const BAND_SOURCE_ORDER_SHIFT: u32 = 32;
 
