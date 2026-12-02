@@ -428,3 +428,25 @@ export function failRefreshRender(
   if (context.reason === "refresh") throw new Error("refresh render failed");
   return frame("1", "1   ");
 }
+
+/**
+ * A terminal can hold a frame back until its probe replies arrive, and the replies are input: the
+ * frame an input step renders is written only once a further read has started.
+ */
+export async function runWithWriteHeldUntilNextRead(): Promise<{ readonly outcome: string }> {
+  const readAgain = Promise.withResolvers<void>();
+  const onRead = [() => undefined, readAgain.resolve];
+  // Write 1 is the first frame; write 2 is the frame the key press renders.
+  const writeDelays = [Promise.resolve(), readAgain.promise];
+  const state = fixture({
+    reads: [{ outcome: "input", input: "\r" }, { outcome: "eof" }],
+    onKey: () => true,
+    readDelay: () => {
+      onRead.shift()?.();
+      return Promise.resolve();
+    },
+    writeDelay: () => writeDelays.shift() ?? Promise.resolve(),
+  });
+  const receipt = await awaitWithTimeout(state.app.run(), () => readAgain.resolve());
+  return { outcome: receipt.outcome };
+}

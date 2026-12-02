@@ -598,7 +598,7 @@ export class TerminalApp {
     let output: NodeHostWriteReceipt | null = null;
     if (shouldRender) {
       try {
-        output = await this.enqueueRender(() =>
+        output = await this.renderWhileReading(() =>
           renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
         );
       } catch (cause: unknown) {
@@ -620,12 +620,22 @@ export class TerminalApp {
     if (this.#deferredInputRender.pending === undefined) return;
     try {
       this.#deferredInputRender.resolve(
-        await this.enqueueRender(() => this.renderFrame("refresh", [])),
+        await this.renderWhileReading(() => this.renderFrame("refresh", [])),
       );
     } catch (cause: unknown) {
       this.#deferredInputRender.reject(cause);
       throw cause;
     }
+  }
+
+  /**
+   * Render for a step that is not reading. A frame the terminal holds back until its probe
+   * replies arrive (the proof image is on screen) completes only if those replies are read, and
+   * the step's own next read is the one waiting behind this render.
+   */
+  private renderWhileReading<Value>(render: () => Promise<Value>): Promise<Value> {
+    this.#host.primeInputRead();
+    return this.enqueueRender(render);
   }
 
   private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {
