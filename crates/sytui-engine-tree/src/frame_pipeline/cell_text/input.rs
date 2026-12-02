@@ -1,5 +1,6 @@
 //! The selection, caret and viewport an input's text is laid out with.
 
+use sytui_engine_text::InputWrap;
 use sytui_protocol::PropertyValue;
 
 use super::FramePipelineError;
@@ -42,26 +43,32 @@ fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
 
 pub(super) fn input_viewport(
     node: &crate::node::RetainedNode,
-) -> Result<Option<(usize, usize, bool)>, FramePipelineError> {
+) -> Result<Option<(usize, usize, InputWrap)>, FramePipelineError> {
     let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
     let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
     match (top_line, left_column) {
         (None, None) => Ok(None),
         (Some(top_line), Some(left_column)) => {
-            let wrap = match node.properties.get("inputWrap") {
-                None => false,
-                Some(PropertyValue::Bool(value)) => *value,
-                Some(_) => {
-                    return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                        "inputWrap must be a boolean",
-                    )));
-                }
+            let wrap = match (input_flag(node, "inputWrap")?, input_flag(node, "inputWordWrap")?) {
+                (false, _) => InputWrap::Off,
+                (true, false) => InputWrap::Char,
+                (true, true) => InputWrap::Word,
             };
             Ok(Some((top_line, left_column, wrap)))
         }
         _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
             "input viewport requires both top-line and left-column offsets",
         ))),
+    }
+}
+
+fn input_flag(node: &crate::node::RetainedNode, name: &str) -> Result<bool, FramePipelineError> {
+    match node.properties.get(name) {
+        None => Ok(false),
+        Some(PropertyValue::Bool(value)) => Ok(*value),
+        Some(_) => Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a boolean"
+        )))),
     }
 }
 

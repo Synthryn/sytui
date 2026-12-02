@@ -195,12 +195,20 @@ export function cursorAtCellColumn(
   return boundaries[last] ?? line.end;
 }
 
+/** A cluster that belongs to a word: anything but whitespace. */
+function isWordCluster(value: string, boundaries: readonly number[], index: number): boolean {
+  const start = boundaries[index];
+  const end = boundaries[index + 1];
+  return start !== undefined && end !== undefined && /\S/u.test(value.slice(start, end));
+}
+
 /** Build visual rows while retaining hard-newline and source-offset semantics. */
 export function visualLineRanges(
   value: string,
   boundaries: readonly number[],
   widths: readonly number[],
   columns: number,
+  wordWrap = false,
 ): readonly TextVisualLineRange[] {
   const widthLimit = Math.max(1, Math.trunc(columns));
   const visual: TextVisualLineRange[] = [];
@@ -224,6 +232,20 @@ export function visualLineRanges(
       let cursor = start;
       let occupied = 0;
       while (cursor < last) {
+        if (
+          wordWrap &&
+          occupied > 0 &&
+          isWordCluster(value, boundaries, cursor) &&
+          !(cursor > first && isWordCluster(value, boundaries, cursor - 1))
+        ) {
+          // A word that would straddle the row end moves whole to the next row; one wider
+          // than a row still breaks by cell. The native layout applies the same rule.
+          let wordWidth = 0;
+          for (let at = cursor; at < last && isWordCluster(value, boundaries, at); at += 1) {
+            wordWidth += visualClusterWidth(value, boundaries, widths, at, 0, widthLimit);
+          }
+          if (occupied + wordWidth > widthLimit && wordWidth <= widthLimit) break;
+        }
         const clusterWidth = visualClusterWidth(
           value,
           boundaries,

@@ -33,9 +33,9 @@ pub use text_raster::{
     RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, bundled_covers, rasterize,
 };
 pub use text_runs::{
-    CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,
-    MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS, TextCell, TextCursor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
+    CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, InputWrap,
+    MAX_TEXT_BUFFER_BYTES, MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS, TextCell, TextCursor,
+    TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
     materialize_text_runs,
 };
 pub use unicode::{

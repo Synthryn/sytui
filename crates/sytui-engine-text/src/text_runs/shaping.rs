@@ -162,7 +162,7 @@ impl TextRunBuffer {
         columns: usize,
         options: TextLayoutOptions,
     ) -> Result<TextFrame, TextRunError> {
-        self.layout_inner(columns, options, None, TextAlign::Start)
+        self.layout_inner(columns, options, None, TextAlign::Start, false)
     }
 
     /// Materialize runs with bounded inline text alignment.
@@ -176,14 +176,16 @@ impl TextRunBuffer {
         options: TextLayoutOptions,
         alignment: TextAlign,
     ) -> Result<TextFrame, TextRunError> {
-        self.layout_inner(columns, options, None, alignment)
+        self.layout_inner(columns, options, None, alignment, false)
     }
 
     /// Materialize an input's explicit logical line and grapheme viewport.
     ///
     /// The host supplies the first visual line and grapheme column. Wrapped
     /// input rows are sliced from the ordinary cell layout, so selection and
-    /// cursor source mapping remain native and grapheme-safe.
+    /// cursor source mapping remain native and grapheme-safe. With `word_wrap`,
+    /// a wrapped input moves a word that would straddle the row end to the next
+    /// row; a word wider than a row still breaks by cell.
     ///
     /// # Errors
     ///
@@ -194,14 +196,20 @@ impl TextRunBuffer {
         rows: usize,
         top_line: usize,
         left_column: usize,
-        wrap: bool,
+        wrap: InputWrap,
         options: TextLayoutOptions,
     ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         validate_dimensions(columns, rows)?;
-        if wrap {
+        if wrap != InputWrap::Off {
             let row_limit = top_line.saturating_add(rows).min(MAX_TEXT_ROWS);
-            let laid_out = self.layout_with_row_limit(columns, options, row_limit.max(rows))?;
+            let laid_out = self.layout_inner(
+                columns,
+                options,
+                Some(row_limit.max(rows)),
+                TextAlign::Start,
+                wrap == InputWrap::Word,
+            )?;
             let top_line = top_line.min(laid_out.rows().saturating_sub(rows));
             let visible_end = top_line.saturating_add(rows);
             let spans: Vec<CellSpan> = laid_out
@@ -287,7 +295,7 @@ impl TextRunBuffer {
         if max_rows == 0 || max_rows > MAX_TEXT_ROWS {
             return Err(TextRunError::InvalidDimensions { columns, rows: max_rows });
         }
-        self.layout_inner(columns, options, Some(max_rows), TextAlign::Start)
+        self.layout_inner(columns, options, Some(max_rows), TextAlign::Start, false)
     }
 
     /// Materialize aligned runs while retaining only a bounded row prefix.
@@ -305,7 +313,7 @@ impl TextRunBuffer {
         if max_rows == 0 || max_rows > MAX_TEXT_ROWS {
             return Err(TextRunError::InvalidDimensions { columns, rows: max_rows });
         }
-        self.layout_inner(columns, options, Some(max_rows), alignment)
+        self.layout_inner(columns, options, Some(max_rows), alignment, false)
     }
 
     fn layout_inner(
@@ -314,10 +322,14 @@ impl TextRunBuffer {
         options: TextLayoutOptions,
         row_limit: Option<usize>,
         alignment: TextAlign,
+        word_wrap: bool,
     ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         let mut state = LayoutState::default();
-        for atom in &self.atoms {
+        for (index, atom) in self.atoms.iter().enumerate() {
+            if word_wrap && !state.wrap_before_word(&self.atoms, index, columns, row_limit) {
+                break;
+            }
             if !state.append(atom, columns, self.profile, options, row_limit)? {
                 break;
             }
@@ -488,6 +500,37 @@ impl LayoutState {
         Ok(true)
     }
 
+    /// Starts a new row ahead of a word that would straddle the row end but fits a
+    /// whole row. False once the row limit is reached.
+    fn wrap_before_word(
+        &mut self,
+        atoms: &[TextAtom],
+        index: usize,
+        columns: usize,
+        row_limit: Option<usize>,
+    ) -> bool {
+        if self.column == 0
+            || !is_word_atom(&atoms[index])
+            || (index > 0 && is_word_atom(&atoms[index - 1]))
+        {
+            return true;
+        }
+        let mut width = 0_usize;
+        for atom in atoms[index..].iter().take_while(|atom| is_word_atom(atom)) {
+            let cells = atom.width.max(1);
+            width = width.saturating_add(if cells > columns { 1 } else { cells });
+        }
+        if self.column.saturating_add(width) <= columns || width > columns {
+            return true;
+        }
+        if row_limit.is_some_and(|max_rows| self.row.saturating_add(1) >= max_rows) {
+            return false;
+        }
+        self.row = self.row.saturating_add(1);
+        self.column = 0;
+        true
+    }
+
     fn place_atom(
         &mut self,
         atom: &TextAtom,
@@ -514,6 +557,22 @@ impl LayoutState {
         }
         (atom_text(atom, width), width)
     }
+}
+
+/// How an input's text soft-wraps at the row end.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputWrap {
+    /// Logical lines scroll horizontally.
+    Off,
+    /// Lines wrap at the cell where they overflow.
+    Char,
+    /// Lines wrap before a word that would straddle the row end.
+    Word,
+}
+
+/// Whether an atom belongs to a word: visible text, not a space, tab or break.
+fn is_word_atom(atom: &TextAtom) -> bool {
+    atom.kind == UnicodeClusterKind::Text && !atom.text.chars().all(char::is_whitespace)
 }
 
 /// Materialize runs directly for callers that do not need to retain a buffer.

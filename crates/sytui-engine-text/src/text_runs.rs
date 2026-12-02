@@ -31,5 +31,5 @@ pub use model::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, TextCell, TextCursor,
     TextFrame, TextLayoutOptions, TextRun, TextSelection, TextStyle,
 };
-pub use shaping::{TextRunBuffer, materialize_text_runs};
+pub use shaping::{InputWrap, TextRunBuffer, materialize_text_runs};
 pub use validation::TextRunError;

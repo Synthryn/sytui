@@ -1,7 +1,11 @@
 import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import { type TextInputNavigationCache, visualLineRanges } from "./text-input-navigation.ts";
-import { textInputCaretFor, textInputLayoutLines } from "./text-input-layout.ts";
+import {
+  textInputCaretFor,
+  textInputLayoutLines,
+  type TextInputWrap,
+} from "./text-input-layout.ts";
 import {
   clampTextInputViewport,
   MAX_TEXT_INPUT_VIEWPORT_DIMENSION,
@@ -17,7 +21,7 @@ import { failure } from "../runtime/result.ts";
 interface TextInputViewportContext {
   readonly snapshot: TextInputSnapshot;
   readonly viewport: TextInputViewport;
-  readonly wrap: boolean;
+  readonly wrap: TextInputWrap;
   readonly navigation: TextInputNavigationCache;
   readonly metrics: TextInputMetricsCache;
   readonly active: (operation: string) => ControllerResult<true>;
@@ -31,11 +35,13 @@ export function initialTextInputViewport(
   height: number,
   boundaries: readonly number[],
   widths: readonly number[],
-  wrap: boolean,
+  wrap: TextInputWrap,
   navigation: TextInputNavigationCache,
 ): Readonly<{ readonly caret: TextInputCaret; readonly viewport: TextInputViewport }> {
   const lines = textInputLayoutLines(value, boundaries, widths, width, wrap, navigation);
-  const visualLines = wrap ? visualLineRanges(value, boundaries, widths, width) : undefined;
+  const visualLines = wrap
+    ? visualLineRanges(value, boundaries, widths, width, wrap === "word")
+    : undefined;
   const caret = textInputCaretFor(
     value,
     boundaries,
@@ -87,7 +93,13 @@ export function resizeTextInputViewport(
     context.navigation,
   );
   const visualLines = context.wrap
-    ? visualLineRanges(context.snapshot.value, metrics.boundaries, metrics.widths, width)
+    ? visualLineRanges(
+        context.snapshot.value,
+        metrics.boundaries,
+        metrics.widths,
+        width,
+        context.wrap === "word",
+      )
     : undefined;
   const caret = textInputCaretFor(
     context.snapshot.value,

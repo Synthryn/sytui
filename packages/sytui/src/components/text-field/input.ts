@@ -86,7 +86,14 @@ const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-m
 /** Default utilities at the default size (theme tokens only). */
 
 /** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
-const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;
+const INPUT_EXTRA = [
+  "value",
+  "defaultValue",
+  "placeholder",
+  "multiline",
+  "wordWrap",
+  "readOnly",
+] as const;
 
 /**
  * A text input does not own the keys its caller's handler ignores: Escape, shortcuts and Tab must
@@ -113,7 +120,7 @@ export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) =>
 export function useInputElement(
   props: InputProps,
   ref: Ref<DirectHandle> | undefined,
-  options: { multiline: boolean; defaultClassName: string },
+  options: { multiline: boolean; wordWrap?: boolean; defaultClassName: string },
 ): ReactElement {
   const [value, setValue] = useControlledState(
     props.value,
@@ -174,6 +181,7 @@ export function useInputElement(
         defaultValue: undefined,
         onChange: isReadOnly ? undefined : setValue,
         multiline: options.multiline ? true : undefined,
+        wordWrap: options.multiline && options.wordWrap ? true : undefined,
         readOnly: isReadOnly ? true : undefined,
         isInvalid: isInvalid ? true : undefined,
         // Both always published: `valid:` and `optional:` match on the explicit `false`.

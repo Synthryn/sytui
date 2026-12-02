@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{
-    CellGrid, CellRole, CellSpan, CursorShape, TextCursor, TextLayoutOptions, TextRun,
+    CellGrid, CellRole, CellSpan, CursorShape, InputWrap, TextCursor, TextLayoutOptions, TextRun,
     TextRunBuffer, TextSelection, TextStyle,
 };
 use crate::default_unicode_profile;
@@ -78,8 +78,9 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
         selection: Some(TextSelection::new(3, 8).expect("selection")),
         cursor: Some(TextCursor::new(7, CursorShape::Bar, true)),
     };
-    let frame =
-        buffer.layout_with_input_viewport(3, 2, 1, 0, true, options).expect("wrapped input layout");
+    let frame = buffer
+        .layout_with_input_viewport(3, 2, 1, 0, InputWrap::Char, options)
+        .expect("wrapped input layout");
 
     assert_eq!(frame.rows(), 2);
     assert_eq!(
@@ -97,7 +98,7 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
             2,
             0,
             0,
-            true,
+            InputWrap::Char,
             TextLayoutOptions {
                 cursor: Some(TextCursor::new(3, CursorShape::Bar, true)),
                 ..TextLayoutOptions::default()
@@ -121,7 +122,7 @@ fn wrapped_input_viewport_matches_controller_tab_and_overflow_rows() {
         let buffer =
             TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
-            .layout_with_input_viewport(4, 2, 0, 0, true, TextLayoutOptions::default())
+            .layout_with_input_viewport(4, 2, 0, 0, InputWrap::Char, TextLayoutOptions::default())
             .expect("wrapped input layout");
         let rows = (0..2)
             .map(|row| {
@@ -142,7 +143,7 @@ fn input_viewport_continues_with_later_rows_after_over_width_line() {
     let buffer =
         TextRunBuffer::new(&[run("界a\nb", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(1, 2, 0, 0, false, TextLayoutOptions::default())
+        .layout_with_input_viewport(1, 2, 0, 0, InputWrap::Off, TextLayoutOptions::default())
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -150,11 +151,45 @@ fn input_viewport_continues_with_later_rows_after_over_width_line() {
 }
 
 #[test]
+fn word_wrapped_input_moves_straddling_words_and_breaks_overlong_ones() {
+    for (value, columns, expected_rows) in [
+        ("ab cdef", 5, vec!["ab ", "cdef"]),
+        ("abcdefgh ij", 5, vec!["abcde", "fgh ", "ij"]),
+        ("ab cd", 5, vec!["ab cd"]),
+        ("ab\ncdef gh", 4, vec!["ab", "cdef", " gh"]),
+    ] {
+        let buffer =
+            TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
+        let frame = buffer
+            .layout_with_input_viewport(
+                columns,
+                4,
+                0,
+                0,
+                InputWrap::Word,
+                TextLayoutOptions::default(),
+            )
+            .expect("word wrapped input layout");
+        let rows = (0..expected_rows.len())
+            .map(|row| {
+                frame
+                    .spans()
+                    .iter()
+                    .filter(|span| span.row() == row)
+                    .map(CellSpan::text)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(rows, expected_rows, "{value:?} at {columns} columns");
+    }
+}
+
+#[test]
 fn input_viewport_scrolls_to_requested_logical_line() {
     let buffer =
         TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(1, 1, 1, 0, false, TextLayoutOptions::default())
+        .layout_with_input_viewport(1, 1, 1, 0, InputWrap::Off, TextLayoutOptions::default())
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -166,7 +201,7 @@ fn input_viewport_scrolls_to_requested_logical_line() {
 fn input_viewport_clips_left_graphemes_without_changing_source_offsets() {
     let buffer = TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
     let frame = buffer
-        .layout_with_input_viewport(2, 1, 0, 1, false, TextLayoutOptions::default())
+        .layout_with_input_viewport(2, 1, 0, 1, InputWrap::Off, TextLayoutOptions::default())
         .expect("input layout");
 
     assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b", "c"]);
@@ -183,8 +218,9 @@ fn input_viewport_resolves_cursor_at_the_visible_source_boundary() {
         cursor: Some(TextCursor::new(2, CursorShape::Underline, true)),
         ..TextLayoutOptions::default()
     };
-    let frame =
-        buffer.layout_with_input_viewport(2, 1, 0, 1, false, options).expect("input layout");
+    let frame = buffer
+        .layout_with_input_viewport(2, 1, 0, 1, InputWrap::Off, options)
+        .expect("input layout");
 
     let cursor = frame.cursor().expect("visible cursor");
     assert_eq!(cursor.row(), 0);
@@ -416,7 +452,14 @@ fn caret_at_end(value: &str, columns: usize, rows: usize, wrap: bool) -> Vec<(us
     };
     let flat = buffer.layout(columns, options).expect("flat layout");
     let viewport = buffer
-        .layout_with_input_viewport(columns, rows, 0, 0, wrap, options)
+        .layout_with_input_viewport(
+            columns,
+            rows,
+            0,
+            0,
+            if wrap { InputWrap::Char } else { InputWrap::Off },
+            options,
+        )
         .expect("viewport layout");
     [flat, viewport]
         .iter()

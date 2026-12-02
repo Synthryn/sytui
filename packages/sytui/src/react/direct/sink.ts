@@ -291,6 +291,10 @@ export class DirectSink {
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
       next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn));
       next.set("inputWrap", { kind: "bool", value: instance.props.multiline === true });
+      next.set("inputWordWrap", {
+        kind: "bool",
+        value: instance.props.multiline === true && instance.props.wordWrap === true,
+      });
     }
     const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
     this.#sentCarets.set(instance, sent);

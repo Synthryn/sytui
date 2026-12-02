@@ -51,6 +51,27 @@ describe("TextInputController multiline wrapping", () => {
     expect(controller.snapshot.value).toBe(value);
   });
 
+  it.each([
+    ["ab cdef", 5, ["ab ", "cdef"]],
+    ["abcdefgh ij", 5, ["abcde", "fgh ", "ij"]],
+    ["ab cd", 5, ["ab cd"]],
+    ["ab\ncdef gh", 4, ["ab\n", "cdef", " gh"]],
+  ])("word wrap matches native visual rows for %j at width %i", (value, width, expected) => {
+    const metrics = graphemeMetrics(value);
+    const rows = visualLineRanges(value, metrics.boundaries, metrics.widths, width, true);
+    expect(rows.map((line) => value.slice(line.start, line.end).replace(/\n$/, ""))).toEqual(
+      expected.map((row) => row.replace(/\n$/, "")),
+    );
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      wordWrap: true,
+      viewport: { width, height: 4 },
+    });
+    expect(controller.snapshot).toMatchObject({ wrap: true, wordWrap: true });
+    expect(controller.snapshot.caret.line).toBe(expected.length - 1);
+  });
+
   it("wraps and reveals a ZWJ grapheme whose join is invalidated by a combining mark", () => {
     const value = "x👶🏿̈‍👶🏿y";
     const metrics = graphemeMetrics(value);

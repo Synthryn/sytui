@@ -49,7 +49,7 @@ import {
   type TextInputViewport,
   type TextInputViewportSize,
 } from "./text-input-viewport.ts";
-import { textInputCaretFor } from "./text-input-layout.ts";
+import { textInputCaretFor, type TextInputWrap } from "./text-input-layout.ts";
 import { sameTextInputState } from "./text-input-state.ts";
 import {
   initialTextInputViewport,
@@ -102,6 +102,8 @@ export interface TextInputSnapshot extends ControllerSnapshot {
   readonly readOnly: boolean;
   /** Whether logical lines are soft-wrapped to the viewport width. */
   readonly wrap: boolean;
+  /** Whether wrapping breaks before whole words rather than at the overflowing cell. */
+  readonly wordWrap: boolean;
   readonly maxLength: number;
   readonly wordPolicy: TextInputWordPolicy;
   readonly caret: TextInputCaret;
@@ -120,6 +122,8 @@ export interface TextInputControllerOptions {
   readonly multiline?: boolean;
   /** Soft-wrap logical lines; defaults to `multiline`. */
   readonly wrap?: boolean;
+  /** When wrapping, move a word that would straddle the row end to the next row. */
+  readonly wordWrap?: boolean;
   readonly maxLength?: number;
   readonly viewport?: TextInputViewportSize;
   readonly maxHistory?: number;
@@ -176,7 +180,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #preferredColumn: number | undefined;
   #history: TextInputHistory;
   #viewport: TextInputViewport;
-  readonly #wrap: boolean;
+  readonly #wrap: TextInputWrap;
   #composition: ActiveTextInputComposition | null = null;
   #pointerAnchor: number | undefined;
   #pointerDragging = false;
@@ -213,8 +217,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const disabled = textInputBooleanOption(options.disabled, "disabled");
     const readOnly = textInputBooleanOption(options.readOnly, "readOnly");
     const multiline = textInputBooleanOption(options.multiline, "multiline");
-    const wrap =
+    const wrapped =
       options.wrap === undefined ? multiline : textInputBooleanOption(options.wrap, "wrap");
+    const wordWrap = textInputBooleanOption(options.wordWrap, "wordWrap") && wrapped;
+    const wrap: TextInputWrap = wordWrap ? "word" : wrapped;
     if (typeof value !== "string") throw new ControllerInputError("initial text must be a string");
     if (value.length > maxLength) throw new ControllerInputError("initial text exceeds maxLength");
     if (!value.isWellFormed()) {
@@ -247,7 +253,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         focused: false,
         disabled,
         readOnly,
-        wrap,
+        wrap: wrapped,
+        wordWrap,
         maxLength,
         wordPolicy,
         caret,
@@ -545,15 +552,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       const line =
         lines[
           this.#wrap
-            ? visualLineIndexAt(
-                visualLineRanges(
-                  value,
-                  this.#metrics.get(value).boundaries,
-                  this.#metrics.get(value).widths,
-                  this.#viewport.width,
-                ),
-                cursor,
-              )
+            ? visualLineIndexAt(this.visualRows(value), cursor)
             : lineIndexAt(lines, cursor)
         ];
       if (line !== undefined) {
@@ -570,12 +569,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       const lines = this.layoutLines(value);
       const vertical = this.#wrap
         ? moveVerticallyVisual(
-            visualLineRanges(
-              value,
-              this.#metrics.get(value).boundaries,
-              this.#metrics.get(value).widths,
-              this.#viewport.width,
-            ),
+            this.visualRows(value),
             boundaries,
             this.#metrics.get(value).widths,
             cursor,
@@ -769,9 +763,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       lines,
       this.#wrap,
       this.#viewport.width,
-      this.#wrap
-        ? visualLineRanges(value, metrics.boundaries, metrics.widths, this.#viewport.width)
-        : undefined,
+      this.#wrap ? this.visualRows(value, metrics) : undefined,
     );
     if (revealCaret) {
       const revealed = revealTextInputCaret(
@@ -810,10 +802,17 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     });
   }
 
+  private visualRows = (value: string, metrics = this.#metrics.get(value)) =>
+    visualLineRanges(
+      value,
+      metrics.boundaries,
+      metrics.widths,
+      this.#viewport.width,
+      this.#wrap === "word",
+    );
+
   private layoutLines = (value: string, metrics = this.#metrics.get(value)) =>
-    this.#wrap
-      ? visualLineRanges(value, metrics.boundaries, metrics.widths, this.#viewport.width)
-      : this.#navigation.lines(value);
+    this.#wrap ? this.visualRows(value, metrics) : this.#navigation.lines(value);
 
   private viewportContext() {
     return {
