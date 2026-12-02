@@ -206,8 +206,6 @@ export function createUser(
   input: { feed(bytes: string): void; columns: number; rows: number },
   output: { emit(event: string): boolean; columns: number; rows: number },
   settle: () => Promise<void>,
-  /** Republish the frame: a native resize relayouts without a commit the host could capture. */
-  redraw: () => Promise<void>,
   clock: { advanceClock: (millis: number) => void; frame: () => Promise<void> },
 ): User {
   const send = async (bytes: string): Promise<void> => {
@@ -269,8 +267,6 @@ export function createUser(
         stream.rows = rows;
       }
       output.emit("resize");
-      await settle();
-      await redraw();
       await settle();
     },
   });

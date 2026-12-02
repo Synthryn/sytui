@@ -518,6 +518,13 @@ export class TerminalApp {
     }
   }
 
+  /** The size the host draws at now: what a renderer reads, and what a resize changes. */
+  #geometryKey(): string {
+    const { renderWidth, renderHeight, terminalWidth, terminalHeight } =
+      this.#host.snapshot.session.geometry;
+    return `${renderWidth}x${renderHeight}/${terminalWidth}x${terminalHeight}`;
+  }
+
   private async stepOnceInternal(): Promise<TerminalAppStepReceipt> {
     await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
@@ -577,7 +584,12 @@ export class TerminalApp {
     }
     // Native-routed handlers ran inside the read: a render they requested whose renderer has
     // since started already shows their state, so an input render would be zero operations.
-    const covered = this.#coverage.coveredSince(requestsBeforeRead, input.nativeRouted === true);
+    const covered = this.#coverage.coveredSince(
+      requestsBeforeRead,
+      input.nativeRouted === true,
+      routed.some((event) => event.event.type === "resize"),
+      () => this.#geometryKey(),
+    );
     const shouldRender = shouldRenderTerminalInput(
       this,
       routed,
@@ -696,7 +708,7 @@ export class TerminalApp {
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
     const context = (): TerminalAppRenderContext => {
-      this.#coverage.begin();
+      this.#coverage.begin(this.#geometryKey());
       return {
         events,
         height: this.#host.snapshot.session.geometry.renderHeight,

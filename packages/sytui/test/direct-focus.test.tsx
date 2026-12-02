@@ -231,6 +231,26 @@ describe("focus model", () => {
     expect(await move("c")).toEqual(["a:blur", "p:out:a", "root:out:a"]);
   });
 
+  it("reaches an HTML div shell through onFocusWithin when a descendant takes focus (onFocus does not bubble)", async () => {
+    const shell = (name: string): ReactElement =>
+      createElement(
+        "div",
+        {
+          key: name,
+          onFocus: () => log.push(`${name}:focus`),
+          onFocusWithin: (event: { target: DirectHandle }) =>
+            log.push(`${name}:in:${event.target.id}`),
+          onBlurWithin: (event: { target: DirectHandle }) =>
+            log.push(`${name}:out:${event.target.id}`),
+        },
+        stop(`${name}-child`),
+      );
+    await mount(createElement("div", { className: "flex-col" }, shell("s1"), shell("s2")));
+    await move("s2-child");
+    expect(await move("s1-child")).toEqual(["s2:out:s2-child", "s1:in:s1-child"]);
+    expect(await move("s2-child")).toEqual(["s1:out:s1-child", "s2:in:s2-child"]);
+  });
+
   it("tells onFocus whether the keyboard moved focus", async () => {
     const seen: (boolean | undefined)[] = [];
     const result = await mount(

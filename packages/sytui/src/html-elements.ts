@@ -74,6 +74,13 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onPaste?: (event: DirectPasteEvent) => void;
   readonly onFocus?: (event: DirectStateEvent) => void;
   readonly onBlur?: (event: DirectStateEvent) => void;
+  /**
+   * Like `onFocus`/`onBlur` but for the element and everything inside it (the DOM's `focusin`/
+   * `focusout`; `onFocus` itself does not bubble). Each ancestor the focus entered or left is
+   * called once per move, with the descendant that gained or lost focus as `target`.
+   */
+  readonly onFocusWithin?: (event: DirectStateEvent) => void;
+  readonly onBlurWithin?: (event: DirectStateEvent) => void;
   /** An `input` or `textarea` reports its new text as a string. */
   readonly onChange?: (value: string) => void;
   readonly onInput?: (value: string) => void;

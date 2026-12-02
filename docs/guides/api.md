@@ -102,12 +102,12 @@ box (otherwise it overflows). These classes on a box reach the text inside it, a
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
 `defaultValue`, `checked`, `placeholder`. Events: `onClick`, `onKeyDown`,
-`onKeyUp`, `onFocus`, `onBlur`, `onChange`, `onInput`, `onSubmit`,
+`onKeyUp`, `onFocus`, `onBlur`, `onFocusWithin`, `onBlurWithin`, `onChange`, `onInput`, `onSubmit`,
 `onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
 `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLayoutChange` and
 `onScroll`. The pointer and layout payloads are `DirectPointerEvent` and
 `DirectLayoutEvent` (with `DirectRect` for the placement), exported from `sytui`;
-`DirectStateEvent` is the hover payload.
+`DirectStateEvent` is the hover and focus payload.
 
 A plain `<button>` takes focus and presses on Enter, Space and click; `<a href>`
 is a focusable link (`onClick` runs; SyTUI does not open the address); `<input>`
@@ -124,6 +124,16 @@ document:
   `{ type: "submit", target }`.
 - Key events carry `key`, `text`, `modifiers` and `repeat`; call `preventDefault`
   as in the DOM.
+- `onFocus` and `onBlur` fire on the element that gains or loses focus only; they do not
+  bubble. For a container that wants to know when focus enters or leaves anything inside it
+  (the DOM's `focusin`/`focusout`, or a region of a focus cycle) use `onFocusWithin` and
+  `onBlurWithin`: each ancestor the focus entered or left is called once per move, with the
+  descendant as `target`.
+- A focusable element with `readOnly` (an `input`, or `TextArea` with `isReadOnly`) takes focus
+  and receives keys but is not edited and shows no terminal caret; use it, or a
+  `tabIndex={0}` element, as a key-receiving focus target on a screen with nothing to type into.
+  Keys pressed after the focused element unmounted and before its replacement's focus request
+  is published go to that replacement.
 - `ul`, `ol` and `li` draw no bullets or numbers, `select` and `option` do not
   keep a selection, `details` does not collapse and `label` does not move
   focus. Use `Select`, `Disclosure` and the field components for those

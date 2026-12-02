@@ -163,7 +163,7 @@ export async function render(
   }
   const screen = createScreen(app, settled);
   return Object.freeze({
-    user: createUser(input, output, settled, async () => void (await app.invalidate()), {
+    user: createUser(input, output, settled, {
       advanceClock: (millis) => {
         if (advanceClock === undefined) throw new Error("user.advanceTime: no native session");
         advanceClock(millis);

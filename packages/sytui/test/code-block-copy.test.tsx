@@ -64,4 +64,17 @@ describe("copying code and Markdown", () => {
       .join("");
     expect(text.trim()).toBe("const a = 1;");
   });
+
+  it("folds a token longer than the line onto further rows instead of clipping it", async () => {
+    const token = "x".repeat(30);
+    const spans = await selectable(
+      createElement(CodeBlock, { code: `const a = "${token}";`, language: "ts", wrap: true }),
+    );
+    const text = spans
+      .filter((span) => span.selectable)
+      .map((span) => span.text)
+      .join("");
+    expect(text).toContain(token);
+    expect(new Set(spans.map((span) => span.row)).size).toBeGreaterThan(1);
+  });
 });

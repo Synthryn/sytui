@@ -35,7 +35,7 @@ export interface CodeBlockProps {
   language?: string;
   /** Draw a line-number gutter. Default `CODE_BLOCK_DEFAULTS.lineNumbers`. */
   lineNumbers?: boolean;
-  /** Fold long lines onto further rows; off clips them. Default `CODE_BLOCK_DEFAULTS.wrap`. */
+  /** Fold long lines onto further rows, breaking inside a token wider than the line; off clips them. Default `CODE_BLOCK_DEFAULTS.wrap`. */
   wrap?: boolean;
   /** Lines to mark, numbered from 1 as the gutter shows them: `[3, [7, 9]]`. */
   highlightLines?: readonly CodeBlockLineSelector[];
@@ -107,7 +107,7 @@ function codeLine(
         "span",
         {
           key: index,
-          className: `${classes.token} ${classes.tokens[token.class]}`,
+          className: `${classes.token} ${classes.tokens[token.class]}${clipped ? "" : ` ${classes.tokenWrapped}`}`,
           selectable: true,
           "data-token": token.class,
         },

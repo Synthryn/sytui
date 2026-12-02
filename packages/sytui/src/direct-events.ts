@@ -564,11 +564,23 @@ class Events implements DirectInputHooks {
     this.#batch(() => handler(event));
   }
 
+  /**
+   * The element keys go to: the focused one, or, when it unmounted in a commit that is not
+   * published yet, the one that commit asked to focus in its place (a step that swaps itself out
+   * and focuses its successor), so keys pressed in between are not dropped.
+   */
+  #focusTarget(): DirectInstance | undefined {
+    const node = this.#graph.focusedNode();
+    const focused = node === null ? undefined : this.#graph.resolve(node);
+    if (focused !== undefined) return focused;
+    const pending = this.#graph.pendingFocusTarget();
+    return pending === null ? undefined : this.#graph.resolve(pending);
+  }
+
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
     if (input.phase !== "release") this.#setKeyboardFocus(true);
-    const node = this.#graph.focusedNode();
-    const target = node === null ? undefined : this.#graph.resolve(node);
+    const target = this.#focusTarget();
     if (this.#observeKey(input, target)) {
       this.syncFocus();
       return true;
@@ -589,8 +601,7 @@ class Events implements DirectInputHooks {
 
   /** A paste no input took goes to the focused element's `onPaste`; true when it had one. */
   #elementPaste(text: string): boolean {
-    const node = this.#graph.focusedNode();
-    const target = node === null ? undefined : this.#graph.resolve(node);
+    const target = this.#focusTarget();
     const handler = target === undefined ? null : propFunction(target, "onPaste");
     if (target === undefined || handler === null) return false;
     const event: DirectPasteEvent = { type: "paste", text, target: publicInstanceOf(target) };
@@ -622,8 +633,7 @@ class Events implements DirectInputHooks {
    * `preventDefault()` drops that character. IME composition is not key input and goes straight to the input.
    */
   #text(event: InputTextEvent): boolean {
-    const node = this.#graph.focusedNode();
-    const target = node === null ? undefined : this.#graph.resolve(node);
+    const target = this.#focusTarget();
     if (event.composition !== undefined || target === undefined || event.text.length === 0) {
       return this.#input.text(event);
     }

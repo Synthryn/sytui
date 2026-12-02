@@ -131,4 +131,27 @@ describe("direct input caret", () => {
     fixture.events.acceptCommit(null);
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(1n);
   });
+
+  it("shows no caret in a read-only input, which still takes focus and keys but is not edited", async () => {
+    const fixture = createFixture();
+    const changes: string[] = [];
+    const keys: string[] = [];
+    fixture.render(
+      h("input", {
+        id: "ro",
+        readOnly: true,
+        value: "abc",
+        onChange: (value: string) => changes.push(value),
+        onKeyDown: (event: { key: string }) => keys.push(event.key),
+      }),
+    );
+    const props = caretProps(fixture, "ro");
+    expect(props.get("inputFocused")).not.toBe(true);
+    expect(props.has("inputCursor")).toBe(false);
+    await fixture.key("ArrowRight");
+    await fixture.key("x");
+    expect(keys).toEqual(["ArrowRight", "x"]);
+    expect(changes).toEqual([]);
+    expect(caretProps(fixture, "ro").has("inputCursor")).toBe(false);
+  });
 });

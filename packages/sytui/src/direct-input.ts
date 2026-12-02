@@ -188,7 +188,8 @@ class Input implements DirectInput {
     const measured = this.#fit(instance, controller);
     const { focused, cursor, selectionStart, selectionEnd, viewport } = controller.snapshot;
     this.#setCaret?.(instance, {
-      focused,
+      // A read-only input takes focus and keys but is not a place to type: it shows no caret.
+      focused: focused && instance.props.readOnly !== true,
       cursor,
       selectionStart,
       selectionEnd,
@@ -231,6 +232,8 @@ class Input implements DirectInput {
       this.#controllers.set(instance, controller);
     }
     this.#fit(instance, controller);
+    const readOnly = instance.props.readOnly === true;
+    if (controller.snapshot.readOnly !== readOnly) controller.setReadOnly(readOnly);
     return controller;
   }
 
