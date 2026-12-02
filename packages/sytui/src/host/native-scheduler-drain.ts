@@ -98,6 +98,40 @@ function findRecoveryLineage(
     : { transaction: candidate[0], lineage: candidate[1] };
 }
 
+/**
+ * What the failure of one commit leaves to recover. Native says a dropped stale commit leaves
+ * nothing: that holds for a recovery replay a newer commit overtook and for an unrelated commit
+ * dropped while a recovery is in flight, so neither makes the pending recovery lineage a reason to
+ * fail closed.
+ */
+function resolveCommitRecovery(
+  recoveryLineage: Map<string, NativeSliceRecoveryLineage>,
+  recoveryState: boolean | undefined,
+  failure: unknown,
+  reportedTransaction: string | null,
+): Readonly<{
+  readonly transaction: string | null;
+  readonly lineage: NativeSliceRecoveryLineage | undefined;
+  readonly recoveryRequired: boolean;
+}> {
+  const found = findRecoveryLineage(recoveryLineage, reportedTransaction);
+  const dropped =
+    recoveryState === false &&
+    isStaleCommitRefusal(failure) &&
+    (found.lineage === undefined || found.transaction === reportedTransaction);
+  if (dropped)
+    return { transaction: reportedTransaction, lineage: undefined, recoveryRequired: false };
+  return {
+    ...found,
+    recoveryRequired: isRecoveryRequired(
+      recoveryState,
+      found.transaction,
+      recoveryLineage.size,
+      found.lineage,
+    ),
+  };
+}
+
 type InputDecodeResult =
   | Readonly<{ readonly ok: true; readonly batch: SemanticEventBatch }>
   | Readonly<{ readonly ok: false; readonly error: unknown }>;
@@ -284,15 +318,11 @@ export function drainNativeCommitEvents(
     } catch (metadataError: unknown) {
       throw failTerminal(options, metadataError, "native commit failure metadata is invalid");
     }
-    const { transaction, lineage } = findRecoveryLineage(
+    const { transaction, lineage, recoveryRequired } = resolveCommitRecovery(
       options.recoveryLineage,
-      reportedTransaction,
-    );
-    const recoveryRequired = isRecoveryRequired(
       recoveryState,
-      transaction,
-      options.recoveryLineage.size,
-      lineage,
+      drainFailure,
+      reportedTransaction,
     );
     // A newer commit is already applied, so nothing is desynchronized even when the dropped
     // commit was a full frame: the failure handler asks for a fresh one.

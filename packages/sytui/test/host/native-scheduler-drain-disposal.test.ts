@@ -15,6 +15,7 @@ import {
   fullFrameAdmissionFailureFixture,
   concurrentAdmissionFailureFixture,
   recoveryAdmissionCollisionFixture,
+  recoveryFailureSession,
 } from "./native-scheduler-support.ts";
 
 describe("native slice scheduler", () => {
@@ -400,6 +401,72 @@ describe("native slice scheduler", () => {
     expect(failures).toEqual([[false, stale]]);
     expect(terminalCallbacks).toBe(0);
     expect(fixture.disposeCalls()).toBe(1);
+  });
+
+  const staleMessage =
+    "SYTUI_NAPI_INVALID_STATE: native commit is stale after a newer commit was applied; submit a new commit";
+
+  /** A recovery commit "2" is in flight for failed "1"; the next drain drops `staleTransaction`. */
+  function staleWhileRecoveringFixture(staleTransaction: string) {
+    const output = new Error("native output write failed");
+    const stale = new Error(staleMessage);
+    const fixture = recoveryFailureSession(output);
+    let drains = 0;
+    let failed: string | null = null;
+    let requiresRecovery = false;
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      drainEvents: () => {
+        drains += 1;
+        if (drains === 1) {
+          failed = "1";
+          requiresRecovery = true;
+          throw output;
+        }
+        if (drains === 2) {
+          failed = staleTransaction;
+          requiresRecovery = false;
+          throw stale;
+        }
+        return [];
+      },
+      failedCommitTransaction: () => failed,
+      failedCommitRequiresRecovery: () => requiresRecovery,
+      pendingEvents: () => (drains < 2 ? 1 : 0),
+      pendingReadyEvents: () => (drains < 2 ? 1 : 0),
+    };
+    return { session, stale, output, disposed: fixture.disposed };
+  }
+
+  it.each([
+    ["the recovery replay itself", "2"],
+    ["an unrelated commit dropped during recovery", "3"],
+  ])("keeps running when %s is dropped as stale", async (_name, staleTransaction) => {
+    const fixture = staleWhileRecoveringFixture(staleTransaction);
+    const failures: unknown[] = [];
+    let terminalCallbacks = 0;
+    // Only the first failure (the original output) is answered with a recovery replay.
+    const answers = [{ submission: Uint8Array.of(9), recoveryFor: "1" }, undefined];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: (_transaction, recoveryRequired, error) => {
+        failures.push([recoveryRequired, error]);
+        return answers.shift();
+      },
+      onTerminalFailure: () => {
+        terminalCallbacks += 1;
+      },
+    });
+
+    await scheduler.wake();
+    await scheduler.wake();
+    await scheduler.disposeAsync();
+
+    expect(failures).toEqual([
+      [true, fixture.output],
+      [false, fixture.stale],
+    ]);
+    expect(terminalCallbacks).toBe(0);
   });
 
   it("fails closed when a full-frame admission rejects", async () => {
