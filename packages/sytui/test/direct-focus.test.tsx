@@ -1,4 +1,4 @@
-import { createElement, useContext, type ReactElement } from "react";
+import { createElement, useContext, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import {
@@ -266,5 +266,33 @@ describe("focus model", () => {
     handle("a").focus();
     await result.user.keyboard("{Tab}");
     expect(seen).toEqual([true]);
+  });
+
+  it("paints a programmatic focus move that changes only onFocusWithin state, without further input", async () => {
+    const Shell = (): ReactElement => {
+      const [within, setWithin] = useState(false);
+      return createElement(
+        "view",
+        {
+          className: "flex-col",
+          onFocusWithin: () => setWithin(true),
+          onBlurWithin: () => setWithin(false),
+        },
+        createElement("text", { key: "state" }, within ? "within" : "outside"),
+        stop("in"),
+      );
+    };
+    const result = await mount(
+      createElement("view", { className: "flex-col" }, stop("out"), createElement(Shell)),
+    );
+    await move("out");
+    expect(result.frame()).toContain("outside");
+    // A timer, not an input event, drives the move (F6 region cycling).
+    setTimeout(() => handle("in").focus(), 0);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(result.frame()).toContain("within");
+    handle("out").focus();
+    await new Promise((done) => setTimeout(done, 100));
+    expect(result.frame()).toContain("outside");
   });
 });

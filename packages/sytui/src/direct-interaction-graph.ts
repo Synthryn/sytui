@@ -37,6 +37,8 @@ export interface DirectInteractionGraphOptions {
   readonly focusedNode?: () => bigint | null;
   /** Moves native focus to a node (`host.requestFocus`); `ref.focus()` throws without it. */
   readonly requestFocus?: (node: bigint) => void;
+  /** After each `ref.focus()`: the move needs a frame of its own when no input event follows it. */
+  readonly onFocusRequest?: () => void;
   /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
   readonly releaseFocus?: () => void;
 }
@@ -212,7 +214,7 @@ class Graph implements DirectInteractionGraph {
       this.#dispatcher.registerTarget(instanceTarget(instance, this.#registeredParent(instance))),
     );
     this.#mounted.set(node, instance);
-    const { requestFocus, releaseFocus } = this.#options;
+    const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {
       focus: (): void => {
         if (requestFocus === undefined) {
@@ -227,6 +229,7 @@ class Graph implements DirectInteractionGraph {
           this.#pendingFrom = this.focusedNode();
           this.#focusFlushes = 0;
         }
+        onFocusRequest?.();
       },
       blur: (): void => {
         if (this.#pendingFocus === node) this.#pendingFocus = null;

@@ -122,8 +122,10 @@ function createHostLink() {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
   };
+  let wake = (): void => {};
   const graph = createDirectInteractionGraph({
     focusedNode,
+    onFocusRequest: () => wake(),
     requestFocus: (node) => {
       if (host === null) throw new TypeError("this host does not accept focus requests");
       host.focus(node);
@@ -135,6 +137,10 @@ function createHostLink() {
     isInputBound,
     style,
     graph,
+    /** Late: the frame signal is built after the graph. */
+    onFocusRequest: (next: () => void): void => {
+      wake = next;
+    },
     bind: (next: DirectHostBindings): void => {
       host = next;
     },
@@ -307,6 +313,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
+  hostLink.onFocusRequest(requestFrame);
   const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options);
   const publisher = new DirectFramePublisher({
     graph,
