@@ -34,6 +34,11 @@ export interface FocusManager {
   focusPrevious(options?: FocusManagerOptions): DirectHandle | null;
   focusFirst(options?: FocusManagerOptions): DirectHandle | null;
   focusLast(options?: FocusManagerOptions): DirectHandle | null;
+  /**
+   * The element that holds focus now, null when none does. Read it before a sheet opens to give
+   * focus back to the opener when it closes: `getFocused()?.focus()`.
+   */
+  getFocused(): DirectHandle | null;
 }
 
 const FocusManagerContext = createContext<FocusManager | null>(null);
@@ -83,6 +88,7 @@ export function useFocusManager(): FocusManager {
         focusPrevious: (options) => app.focusPrevious(undefined, options),
         focusFirst: (options) => app.focusFirst(undefined, options),
         focusLast: (options) => app.focusLast(undefined, options),
+        getFocused: () => app.getFocused(),
       },
     [scoped, app],
   );
@@ -101,6 +107,7 @@ export function useFocusManagerRef(root: { readonly current: DirectHandle | null
       focusPrevious: (options) => within((handle) => focusPrevious(handle, options)),
       focusFirst: (options) => within((handle) => focusFirst(handle, options)),
       focusLast: (options) => within((handle) => focusLast(handle, options)),
+      getFocused,
     };
   }, [root]);
 }

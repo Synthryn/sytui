@@ -125,6 +125,7 @@ function useSegmentFocus(root: { readonly current: DirectHandle | null }): Focus
       focusPrevious: (options) => group.focusPrevious({ ...options, accept: isSegment }),
       focusFirst: (options) => group.focusFirst({ ...options, accept: isSegment }),
       focusLast: (options) => group.focusLast({ ...options, accept: isSegment }),
+      getFocused: () => group.getFocused(),
     }),
     [group],
   );

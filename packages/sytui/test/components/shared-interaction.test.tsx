@@ -501,6 +501,28 @@ describe("FocusScope", () => {
     expect(manager?.focusFirst({ accept: (handle) => handle.id === "b" })?.id).toBe("b");
   });
 
+  it("useFocusManager reads the focused element and puts focus back on it", async () => {
+    const managers: FocusManager[] = [];
+    await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Manager, { onManager: (value) => managers.push(value) }),
+        stop("a"),
+        stop("b"),
+      ),
+    );
+    const manager = managers.at(0);
+    expect(manager?.getFocused()).toBeNull();
+    manager?.focusFirst();
+    const opener = manager?.getFocused();
+    expect(opener?.id).toBe("a");
+    manager?.focusNext();
+    expect(manager?.getFocused()?.id).toBe("b");
+    opener?.focus();
+    expect(manager?.getFocused()?.id).toBe("a");
+  });
+
   it("nested scopes contain independently", async () => {
     const { user } = await mount(
       h(
