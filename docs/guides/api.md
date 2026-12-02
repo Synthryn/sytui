@@ -212,6 +212,34 @@ await run(<span>ready</span>, { interactionOptions: { onCommand } }).waitUntilEx
 Use observers only for cross-cutting logging or an embedding that owns the
 command behaviour itself; component state belongs in the component.
 
+### Observing committed frames
+
+`onFrameAccessibility` receives each committed frame: its accessibility
+snapshot, the focused and hovered node, and every placed element that carries a
+`data-testid`, with the cells it visibly covers on the surface. It exists for
+end-to-end tests and tooling; an app that does not pass it does no per-frame
+work, and an exception thrown by the callback is ignored. A frame is delivered
+when the native session accepts a commit, so a pointer move that changes no
+style produces none. `hovered` is true for the element under the pointer and
+its ancestors; `bounds` is null when nothing of the element is visible. An
+element without a role or a name has `role`, `name` and `state` null, but still
+has its id and cells.
+
+```tsx
+import { run, type SytuiFrameAccessibility } from "sytui";
+
+const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
+  const send = frame.nodes.find((node) => node.testId === "composer-send");
+  if (send?.bounds !== null && send !== undefined) {
+    // click at send.bounds.column + 1, send.bounds.row
+  }
+};
+
+await run(<button data-testid="composer-send">Send</button>, {
+  onFrameAccessibility,
+}).waitUntilExit();
+```
+
 ### Moving focus
 
 A component takes focus on mount with its `autoFocus` prop. To move focus

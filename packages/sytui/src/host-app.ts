@@ -27,6 +27,7 @@ import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { type SytuiApp, type SytuiInteractionOptions } from "./facade-types.ts";
+import { frameObservation } from "./frame-accessibility.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import {
@@ -260,6 +261,7 @@ export function createSourceAppInternal<State>(
       textSelection,
     });
     interactionState.current = interactionAssembly.publicInteraction;
+    const acceptedCommit = directAcceptedCommit(source.direct, measured);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
@@ -280,7 +282,14 @@ export function createSourceAppInternal<State>(
         interactionState.app = app;
       },
       ...measured.acceptedCommitCallbacks,
-      ...directAcceptedCommit(source.direct, measured),
+      ...acceptedCommit,
+      ...frameObservation(
+        options.onFrameAccessibility,
+        source.direct,
+        () => interactionState.current?.artifacts,
+        acceptedCommit.onAcceptedAppliedCommit ??
+          measured.acceptedCommitCallbacks.onAcceptedAppliedCommit,
+      ),
 
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),

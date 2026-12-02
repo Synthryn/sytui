@@ -529,8 +529,47 @@ export interface SytuiRenderFeedbackLoop {
   readonly consecutiveFrames: number;
 }
 
+/** One element carrying a `data-testid`, as the committed frame placed it. */
+export interface SytuiFrameNode {
+  /** Scene node id; the `id` of the matching accessibility node, when the element publishes one. */
+  readonly id: string;
+  /** The element's `data-testid`. */
+  readonly testId: string;
+  /** Accessibility role, or null when the element publishes no accessibility node (no role and no name). */
+  readonly role: PublicTypes.SytuiAccessibilityNode["role"] | null;
+  readonly name: string | null;
+  /** Accessibility state; null with `role`. */
+  readonly state: PublicTypes.SytuiAccessibilityNode["state"] | null;
+  /** The visible cells on the surface, clipped by scroll owners; null when nothing of it is visible. */
+  readonly bounds: PublicTypes.SytuiInteractionRect | null;
+  readonly focused: boolean;
+  /** The pointer is over the element or a descendant of it, like CSS `:hover`. */
+  readonly hovered: boolean;
+}
+
+/** What the application sees of one committed frame. */
+export interface SytuiFrameAccessibility {
+  /** Scene revision of the committed frame; grows with every commit. */
+  readonly revision: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly focusedNodeId: string | null;
+  /** The node the pointer is over, null when it is outside the surface or over nothing targetable. */
+  readonly hoveredNodeId: string | null;
+  /** The frame's whole accessibility snapshot, as `app.interaction.artifacts.accessibility`. */
+  readonly accessibility: PublicTypes.SytuiAccessibilitySnapshot;
+  /** Every placed element with a `data-testid`, in scene order. */
+  readonly nodes: readonly SytuiFrameNode[];
+}
+
 /** Explicit high-level options for the standard SyTUI application facade. */
 export interface SytuiAppOptions {
+  /**
+   * Called after every committed frame with its accessibility snapshot and the placed elements
+   * that carry a `data-testid`, for end-to-end tests and tooling. Absent means no work is done
+   * per frame. An exception thrown here is ignored.
+   */
+  readonly onFrameAccessibility?: (frame: SytuiFrameAccessibility) => void;
   /** Optional application commands compiled through the host interaction registry. */
   readonly keymap?: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap;
   /** Bounded compiler controls used when `keymap` is an authored definition. */

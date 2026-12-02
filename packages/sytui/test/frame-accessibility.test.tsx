@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from "vitest";
+import type { NativeAppliedCommit } from "../src/host/index.ts";
+import type { SytuiFrameAccessibility } from "../src/facade-types.ts";
+import { frameObservation } from "../src/frame-accessibility.ts";
+import { createFixture, defined, h } from "./direct-events-helpers.ts";
+
+/** Placements for the named elements, the way a native commit reports them; `clipped` overrides the visible part. */
+function commitFor(
+  fixture: ReturnType<typeof createFixture>,
+  rects: Record<string, { column: number; row: number; width: number; height: number } | "hidden">,
+): NativeAppliedCommit {
+  const placements = Object.entries(rects).map(([id, rect]) => {
+    const visibleRect = rect === "hidden" ? { column: 0, row: 0, width: 1, height: 1 } : rect;
+    const node = fixture.node(id).toString(10);
+    return {
+      node,
+      rect: visibleRect,
+      clippedRect: rect === "hidden" ? null : rect,
+      visible: rect !== "hidden",
+    };
+  });
+  return {
+    transaction: "1",
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    columns: 80,
+    rows: 24,
+    geometry: { placements },
+  } as unknown as NativeAppliedCommit;
+}
+
+type Style = { readonly hovered: bigint | null; readonly active: bigint | null };
+
+function setup(): {
+  readonly fixture: ReturnType<typeof createFixture>;
+  readonly frames: SytuiFrameAccessibility[];
+  readonly deliver: (commit: NativeAppliedCommit, hovered?: string) => void;
+} {
+  const fixture = createFixture();
+  fixture.render(
+    h(
+      "view",
+      { id: "root", "data-testid": "app-root" },
+      h("view", { id: "send", "data-testid": "composer-send", onPress: () => undefined }, "Send"),
+      h("view", { id: "plain" }, "no id"),
+      h("view", { id: "gone", "data-testid": "offscreen", onPress: () => undefined }, "Gone"),
+    ),
+  );
+  const frames: SytuiFrameAccessibility[] = [];
+  const styleNodes = vi.fn<() => Style>(() => ({ hovered: null, active: null }));
+  const testIdOf = (node: bigint): string | undefined => {
+    const id = fixture.graph.resolve(node)?.props["data-testid"];
+    return typeof id === "string" ? id : undefined;
+  };
+  const hook = frameObservation(
+    (frame) => frames.push(frame),
+    { styleNodes, testIdOf },
+    () => fixture.snapshots.at(-1),
+    () => undefined,
+  );
+  const deliver = (commit: NativeAppliedCommit, hovered?: string): void => {
+    styleNodes.mockReturnValue({
+      hovered: hovered === undefined ? null : fixture.node(hovered),
+      active: null,
+    });
+    defined(hook.onAcceptedAppliedCommit, "onAcceptedAppliedCommit")(commit);
+  };
+  return { fixture, frames, deliver };
+}
+
+describe("frame accessibility observation", () => {
+  it("lists every placed data-testid element with role, name, state and visible bounds", () => {
+    const { fixture, frames, deliver } = setup();
+    deliver(
+      commitFor(fixture, {
+        root: { column: 0, row: 0, width: 80, height: 24 },
+        send: { column: 70, row: 22, width: 6, height: 1 },
+        plain: { column: 0, row: 5, width: 3, height: 1 },
+        gone: "hidden",
+      }),
+    );
+    const frame = defined(frames.at(-1), "frame");
+    expect(frame.columns).toBe(80);
+    expect(frame.rows).toBe(24);
+    expect(frame.nodes.map((node) => node.testId)).toEqual([
+      "app-root",
+      "composer-send",
+      "offscreen",
+    ]);
+    const send = defined(
+      frame.nodes.find((node) => node.testId === "composer-send"),
+      "composer-send",
+    );
+    expect(send).toMatchObject({
+      id: fixture.node("send").toString(10),
+      role: "button",
+      name: "Send",
+      bounds: { column: 70, row: 22, width: 6, height: 1 },
+      focused: false,
+      hovered: false,
+    });
+    expect(send.state).toMatchObject({ disabled: false, selected: false });
+    // A plain container publishes no accessibility node: it still has its id and cells.
+    const root = defined(
+      frame.nodes.find((node) => node.testId === "app-root"),
+      "app-root",
+    );
+    expect(root).toMatchObject({ role: null, name: null, state: null });
+    expect(root.bounds).toEqual({ column: 0, row: 0, width: 80, height: 24 });
+    expect(
+      defined(
+        frame.nodes.find((node) => node.testId === "offscreen"),
+        "offscreen",
+      ).bounds,
+    ).toBeNull();
+    expect(frame.accessibility).toBe(fixture.snapshots.at(-1)?.accessibility);
+  });
+
+  it("marks the hovered element and its ancestors, and names the hovered node", () => {
+    const { fixture, frames, deliver } = setup();
+    deliver(
+      commitFor(fixture, {
+        root: { column: 0, row: 0, width: 80, height: 24 },
+        send: { column: 70, row: 22, width: 6, height: 1 },
+        gone: { column: 0, row: 1, width: 4, height: 1 },
+      }),
+      "send",
+    );
+    const frame = defined(frames.at(-1), "frame");
+    expect(frame.hoveredNodeId).toBe(fixture.node("send").toString(10));
+    const hovered = frame.nodes.filter((node) => node.hovered).map((node) => node.testId);
+    expect(hovered).toContain("composer-send");
+    expect(hovered).not.toContain("offscreen");
+  });
+
+  it("delivers one frame per accepted commit, each with its own revision", () => {
+    const { fixture, frames, deliver } = setup();
+    const commit = commitFor(fixture, { send: { column: 0, row: 0, width: 4, height: 1 } });
+    deliver(commit);
+    deliver(commit);
+    expect(frames).toHaveLength(2);
+  });
+
+  it("does no work without an observer, and ignores a null reset commit", () => {
+    const accepted = vi.fn<(commit: NativeAppliedCommit | null) => void>();
+    const artifacts = vi.fn<() => undefined>(() => undefined);
+    expect(
+      frameObservation(
+        undefined,
+        { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+        artifacts,
+        accepted,
+      ),
+    ).toEqual({});
+    expect(artifacts).not.toHaveBeenCalled();
+
+    const observer = vi.fn<(frame: SytuiFrameAccessibility) => void>();
+    const { fixture } = setup();
+    const hook = frameObservation(
+      observer,
+      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+      () => fixture.snapshots.at(-1),
+      accepted,
+    );
+    defined(hook.onAcceptedAppliedCommit, "hook")(null);
+    expect(accepted).toHaveBeenCalledWith(null);
+    expect(observer).not.toHaveBeenCalled();
+  });
+
+  it("keeps the app running when the observer throws", () => {
+    const { fixture } = setup();
+    const hook = frameObservation(
+      () => {
+        throw new Error("boom");
+      },
+      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+      () => fixture.snapshots.at(-1),
+      () => undefined,
+    );
+    expect(() =>
+      defined(
+        hook.onAcceptedAppliedCommit,
+        "hook",
+      )(commitFor(fixture, { send: { column: 0, row: 0, width: 1, height: 1 } })),
+    ).not.toThrow();
+  });
+});

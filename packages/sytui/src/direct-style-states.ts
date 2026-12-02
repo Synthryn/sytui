@@ -101,7 +101,7 @@ function ariaTrue(evidence: DirectStyleEvidence | undefined, key: string): boole
 }
 
 /** The hit node and its ancestors: like CSS `:hover`, every element under the pointer is hovered. */
-function hoverChain(
+export function hoverChain(
   hit: bigint | null,
   artifacts: InputInteractionArtifactSnapshot,
 ): ReadonlySet<string> {

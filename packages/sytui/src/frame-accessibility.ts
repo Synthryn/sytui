@@ -1,0 +1,77 @@
+import { hoverChain } from "./direct-style-states.ts";
+import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
+import type { DirectFrameHost } from "./host-source.ts";
+import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
+
+/**
+ * The frame an `onFrameAccessibility` observer receives: the committed artifacts' accessibility
+ * snapshot, plus every placed element with a `data-testid`, its visible cells taken from the
+ * commit's native geometry. Only runs when an observer is installed.
+ */
+function frameAccessibility(
+  artifacts: InputInteractionArtifactSnapshot,
+  commit: NativeAppliedCommit,
+  hovered: bigint | null,
+  testIdOf: (node: bigint) => string | undefined,
+): SytuiFrameAccessibility {
+  const { accessibility } = artifacts;
+  const published = new Map(accessibility.nodes.map((node) => [node.id, node]));
+  const hover = hoverChain(hovered, artifacts);
+  const focusedNodeId = accessibility.focusedNodeId;
+  const nodes: SytuiFrameNode[] = [];
+  for (const placement of commit.geometry?.placements ?? []) {
+    const testId = testIdOf(BigInt(placement.node));
+    if (testId === undefined) continue;
+    const node = published.get(placement.node);
+    nodes.push(
+      Object.freeze({
+        id: placement.node,
+        testId,
+        role: node?.role ?? null,
+        name: node?.name ?? null,
+        state: node?.state ?? null,
+        bounds:
+          placement.visible && placement.clippedRect !== null
+            ? Object.freeze({ ...placement.clippedRect })
+            : null,
+        focused: focusedNodeId === placement.node,
+        hovered: hover.has(placement.node),
+      }),
+    );
+  }
+  return Object.freeze({
+    revision: artifacts.sceneRevision,
+    columns: commit.columns,
+    rows: commit.rows,
+    focusedNodeId,
+    hoveredNodeId: hovered?.toString(10) ?? null,
+    accessibility,
+    nodes: Object.freeze(nodes),
+  });
+}
+
+/**
+ * The accepted-commit hook that delivers each frame to `observer`, after `accepted` (the app's own
+ * handling of the commit). Without an observer there is no hook, so an unobserved app does no work.
+ * An observer's exception is dropped: it must not take the application down.
+ */
+export function frameObservation(
+  observer: SytuiAppOptions["onFrameAccessibility"],
+  direct: Pick<DirectFrameHost, "styleNodes" | "testIdOf">,
+  artifacts: () => InputInteractionArtifactSnapshot | null | undefined,
+  accepted: (commit: NativeAppliedCommit | null) => void,
+): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
+  if (observer === undefined) return {};
+  return {
+    onAcceptedAppliedCommit: (commit) => {
+      accepted(commit);
+      const current = artifacts();
+      if (commit === null || current === null || current === undefined) return;
+      try {
+        observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
+      } catch {
+        // See above.
+      }
+    },
+  };
+}

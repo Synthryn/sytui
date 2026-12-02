@@ -21,6 +21,7 @@ import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-sour
 import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
+import { testIdOf } from "./direct-interaction-props.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
@@ -360,6 +361,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     focusedNode,
     defaultFocusTarget,
     pendingFocus: graph.pendingFocusTarget.bind(graph),
+    testIdOf: (node) => testIdOf(graph.resolve(node)),
     renderRoot,
     bind: hostLink.bind,
     profiler,

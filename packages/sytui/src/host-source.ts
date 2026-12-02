@@ -56,6 +56,8 @@ export interface DirectFrameHost {
   reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
   /** The hover owner and pressed node the tree was last styled with. */
   styleNodes(): DirectStyleNodes;
+  /** The `data-testid` of a live node, undefined when it has none. */
+  testIdOf(node: bigint): string | undefined;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
   /** Raw key, press, hover and focus handlers around the host input route. */

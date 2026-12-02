@@ -282,3 +282,9 @@ export function accessibilitySource(
     ]),
   };
 }
+
+/** The element's `data-testid`, undefined when it has none. */
+export function testIdOf(instance: DirectInstance | undefined): string | undefined {
+  const id = instance?.props["data-testid"];
+  return typeof id === "string" && id.length > 0 ? id : undefined;
+}

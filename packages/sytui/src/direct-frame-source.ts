@@ -59,6 +59,7 @@ export interface DirectFrameSourceOptions {
   readonly defaultFocusTarget: () => bigint | null;
   /** The node a refused `ref.focus()` waits to focus once publication creates it. */
   readonly pendingFocus: () => bigint | null;
+  readonly testIdOf: (node: bigint) => string | undefined;
 
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
@@ -180,6 +181,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
               }),
             ],
       styleNodes: () => events.styleNodes(),
+      testIdOf: options.testIdOf,
       styleEvidence: () => root.styleEvidence,
       reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>
         root.reportStyleDiagnostics(problems),
