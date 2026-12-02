@@ -27,6 +27,7 @@ import {
 } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -153,6 +154,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     ...(isOpen ? { state: "open" } : {}),
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(itemProps),
     className: itemProps.className,
     style: itemProps.style,
     children: itemProps.children,
@@ -267,6 +269,7 @@ function MenuSectionView(props: { node: Node<unknown>; children?: ReactNode }): 
   const sectionProps = propsOf<MenuSectionProps>(node);
   const hasHeader = node.rendered !== undefined && node.rendered !== null;
   const resolved = useRenderProps({
+    ...forwardedAttributes(sectionProps),
     className: sectionProps.className,
     style: sectionProps.style,
     values: {},
@@ -313,6 +316,7 @@ function OwnedMenu<T>(props: {
     isFocusWithin: state.selectionManager.isFocused,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,

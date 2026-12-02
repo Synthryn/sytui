@@ -31,6 +31,7 @@ import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/
 import { ButtonContext } from "../button/button.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -180,6 +181,7 @@ function ListBoxSectionView(props: {
   const sectionProps = propsOf<ListBoxSectionProps>(node);
   const hasHeader = node.rendered !== undefined && node.rendered !== null;
   const resolved = useRenderProps({
+    ...forwardedAttributes(sectionProps),
     className: sectionProps.className,
     style: sectionProps.style,
     values: {},
@@ -243,6 +245,7 @@ function ListBoxBody<T>(
     orientation,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,

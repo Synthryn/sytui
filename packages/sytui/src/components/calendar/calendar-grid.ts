@@ -27,6 +27,7 @@ import { useKeyboard } from "../shared/keyboard.ts";
 import { usePress } from "../shared/press.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type RenderProps,
   type RenderValues,
@@ -168,6 +169,7 @@ export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement
     });
   }, [timeZone, locale, firstDayOfWeek, weekdayStyle]);
   const resolved = useRenderProps({
+    ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     values: {},
@@ -219,6 +221,7 @@ export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   const { state } = useCalendarParts("CalendarGridBody");
   const { startDate } = useGridParts("CalendarGridBody");
   const resolved = useRenderProps({
+    ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     values: {},

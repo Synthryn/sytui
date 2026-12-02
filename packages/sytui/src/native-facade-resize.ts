@@ -14,6 +14,8 @@ export interface NativeFacadeResizeOptions {
   readonly directEvents?: DirectInputHooks | undefined;
   readonly interaction: InputInteractionHost | undefined;
   readonly notifySourceCommit: (source: string) => void;
+  /** The terminal was resized and back: its screen may be clobbered at the same size, so paint it all again. */
+  readonly repaint: () => void;
   readonly routeGeneration: string | undefined;
   readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };
   readonly session: () => NativeSessionHandle | null;
@@ -26,8 +28,12 @@ export interface NativeFacadeResizeOptions {
 export function createNativeFacadeResizeHandler(
   options: NativeFacadeResizeOptions,
 ): (columns: number, rows: number) => Promise<NodeTerminalNativeInputResult | void> {
+  // The terminal's last reported size; a viewport left unchanged by a different size (a footer) is no clobber.
+  let reported = { columns: options.viewport.columns, rows: options.viewport.rows };
   return async (columns, rows): Promise<NodeTerminalNativeInputResult | void> => {
     await Promise.resolve();
+    const unchangedSize = reported.columns === columns && reported.rows === rows;
+    reported = { columns, rows };
     if (options.disposed() && !options.disposing()) {
       throw new Error("native facade bridge is disposed");
     }
@@ -40,6 +46,7 @@ export function createNativeFacadeResizeHandler(
       options.viewport.columns === renderDimensions.columns &&
       options.viewport.rows === renderDimensions.rows
     ) {
+      if (unchangedSize) options.repaint();
       return;
     }
     options.viewport.columns = renderDimensions.columns;

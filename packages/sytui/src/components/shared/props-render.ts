@@ -97,6 +97,21 @@ export interface UseRenderPropsInput<Values extends RenderValues> {
   values: Values;
 }
 
+/**
+ * The `data-*` scalars the author set (a `data-testid` for a frame observer or a test to find the
+ * element by). Not `aria-*`: a label belongs to the control a component names, and each component
+ * places its own.
+ */
+export function forwardedAttributes(props: object): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (const [name, value] of Object.entries(props)) {
+    if (!name.startsWith("data-")) continue;
+    const text = attributeValue(value);
+    if (text !== undefined) out[name] = text;
+  }
+  return out;
+}
+
 export interface ResolvedRenderProps extends DataAttributes {
   className: string | undefined;
   style: CSSProperties | undefined;
@@ -125,6 +140,7 @@ export function useRenderProps<Values extends RenderValues>(
       typeof children === "function"
         ? children({ ...values, defaultChildren })
         : (children ?? defaultChildren),
+    ...forwardedAttributes(input),
     ...dataAttrs(values),
   };
 }

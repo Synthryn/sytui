@@ -8,11 +8,18 @@ import {
   type VirtualScreenSnapshot,
 } from "../host/virtual-screen.ts";
 import * as host from "../../src/host-app.ts";
-import type { SytuiApp } from "../../src/facade-types.ts";
+import type { SytuiApp, SytuiAppOptions } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";
 
 /** The loop tests (100 mounts, 200 key presses) check for leaks, not speed: a loaded gate runs them several times slower. */
 export const STRESS_TIMEOUT_MS = 30_000;
+
+/** The scripted terminal output of a mounted app: set its size, then emit `resize`. */
+export interface ScriptedOutput {
+  columns?: number;
+  rows?: number;
+  emit: (event: string) => boolean;
+}
 
 export type Mounted = RenderResult & {
   /** The accessibility snapshot the native session last published. */
@@ -35,7 +42,13 @@ const open: RenderResult[] = [];
  */
 export async function mount(
   element: ReactElement,
-  options?: RenderOptions & { readonly painted?: boolean },
+  options?: RenderOptions & {
+    readonly painted?: boolean;
+    /** Called with the scripted output stream the moment the app is created, before it starts. */
+    readonly onOutput?: (output: ScriptedOutput) => void;
+    /** Receives every committed frame's accessibility observation. */
+    readonly onFrameAccessibility?: SytuiAppOptions["onFrameAccessibility"];
+  },
 ): Promise<Mounted> {
   const create = host.createSourceApp;
   const apps: SytuiApp<unknown>[] = [];
@@ -44,6 +57,7 @@ export async function mount(
   let written = 0;
   const spy = vi.spyOn(host, "createSourceApp").mockImplementation((appOptions) => {
     const output = appOptions.advanced?.output;
+    if (output !== undefined) options?.onOutput?.(output as unknown as ScriptedOutput);
     if (options?.painted === true && output !== undefined) {
       output.write = (chunk?: unknown, ...rest: unknown[]): boolean => {
         const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
@@ -58,7 +72,11 @@ export async function mount(
         return true;
       };
     }
-    const app = create(appOptions);
+    const app = create(
+      options?.onFrameAccessibility === undefined
+        ? appOptions
+        : { ...appOptions, onFrameAccessibility: options.onFrameAccessibility },
+    );
     apps.push(app);
     return app;
   });

@@ -28,6 +28,7 @@ import {
 import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/dnd/index.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -189,6 +190,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     isFocusWithin: manager.isFocused,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,

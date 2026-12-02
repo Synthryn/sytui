@@ -21,6 +21,7 @@ import { content, propsOf, useListBehavior, useListItem } from "../shared/list-c
 import { selectionScope } from "../shared/selection-scope.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -132,6 +133,7 @@ function TabListView<T extends object>(props: {
   );
   const values: TabListRenderProps = { orientation };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,

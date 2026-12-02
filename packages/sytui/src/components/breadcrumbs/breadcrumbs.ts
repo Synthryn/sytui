@@ -8,6 +8,7 @@ import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { content, propsOf, useListCollectionState } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -55,6 +56,7 @@ function BreadcrumbItem(props: {
   const crumb = propsOf<BreadcrumbProps>(node);
   const values: BreadcrumbRenderProps = { isCurrent, isDisabled };
   const { children, ...resolved } = useRenderProps({
+    ...forwardedAttributes(crumb),
     className: crumb.className,
     style: crumb.style,
     children: crumb.children,
@@ -86,6 +88,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
   const { direction } = useLocale();
   const state = useListCollectionState<T>(props);
   const resolved = useRenderProps({
+    ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     values: {},

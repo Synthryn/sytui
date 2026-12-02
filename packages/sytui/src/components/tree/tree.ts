@@ -38,6 +38,7 @@ import {
 import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/dnd/index.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -181,6 +182,7 @@ const TreeRow = memo(function TreeRow(props: {
   };
   const body = contentOf(node);
   const resolved = useRenderProps({
+    ...forwardedAttributes(itemProps),
     className: itemProps.className,
     style: itemProps.style,
     values,
@@ -349,6 +351,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
     isFocusWithin: state.selectionManager.isFocused,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,

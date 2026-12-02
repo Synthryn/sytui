@@ -160,6 +160,8 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #resizeSource: StdioResizeSource | null;
   readonly #sink: WriterSink;
   #dimensions: TerminalDimensions;
+  /** A stream resize was handled in the current turn: its SIGWINCH is not a second one. */
+  #resizedThisTurn = false;
   #geometry: TerminalScreenGeometry;
 
   constructor(options: StdioTerminalOptions = {}) {
@@ -300,7 +302,19 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#inputIsTTY,
       this.#dimensions,
     );
-    if (dimensions === null || sameDimensions(this.#dimensions, dimensions)) return;
+    if (dimensions === null) return;
+    if (sameDimensions(this.#dimensions, dimensions)) {
+      // A resize and its reverse inside one turn leave the size unchanged, yet the terminal has
+      // reflowed or cleared its screen: the signal alone, with no stream resize beside it, asks for a repaint.
+      if (arguments_[0] === "SIGWINCH" && !this.#resizedThisTurn) {
+        this.#framing.enqueue({ outcome: "resize", ...dimensions }, this.#lifecycle.state);
+      }
+      return;
+    }
+    this.#resizedThisTurn = true;
+    queueMicrotask(() => {
+      this.#resizedThisTurn = false;
+    });
     this.#dimensions = dimensions;
     this.#geometry = screenGeometry(this.#screen, dimensions);
     this.#framing.noteResize();

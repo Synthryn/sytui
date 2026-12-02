@@ -18,6 +18,7 @@ describe("native facade physical resize", () => {
       disposing: () => false,
       interaction: undefined,
       notifySourceCommit: () => undefined,
+      repaint: () => undefined,
       routeGeneration: "1",
       viewport: { columns: 80, rows: 12 },
       renderDimensions: () => ({ columns: 80, rows: 12 }),
@@ -36,6 +37,30 @@ describe("native facade physical resize", () => {
     ]);
   });
 
+  it("repaints when the terminal reports the size it already had, not when a footer keeps the viewport", async () => {
+    const repaint = vi.fn();
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 12 },
+      disposed: () => false,
+      disposing: () => false,
+      interaction: undefined,
+      notifySourceCommit: () => undefined,
+      repaint,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 12 },
+      renderDimensions: () => ({ columns: 80, rows: 12 }),
+      session: () => new FakeNativeSession(),
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+
+    await resize(80, 24);
+    expect(repaint).not.toHaveBeenCalled();
+    await resize(80, 24);
+    expect(repaint).toHaveBeenCalledTimes(1);
+  });
+
   it("uses ordered async dispatch for physical resizes and propagates failures", async () => {
     const interaction = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -52,6 +77,7 @@ describe("native facade physical resize", () => {
       disposing: () => false,
       interaction,
       notifySourceCommit: () => undefined,
+      repaint: () => undefined,
       routeGeneration: "1",
       viewport: { columns: 80, rows: 24 },
       session: () => session,

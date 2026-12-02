@@ -425,9 +425,9 @@ function resolveResizeSource<State, Root>(
 ): StdioResizeSource | undefined {
   if (options.resizeSource !== undefined) return options.resizeSource;
   if (environment.resizeSource !== undefined) return environment.resizeSource;
+  // A stream reports only a resize that changed its size; the signal also reports one that came back.
   if (
-    environment.inputIsTTY === true &&
-    environment.outputIsTTY !== true &&
+    (environment.inputIsTTY === true || environment.outputIsTTY === true) &&
     typeof environment.platform === "string" &&
     POSIX_RESIZE_PLATFORMS.has(environment.platform) &&
     POSIX_RESIZE_PLATFORMS.has(process.platform)

@@ -7,6 +7,7 @@ import { useHover } from "./hover.ts";
 import { usePress } from "./press.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ChildrenProp,
   type RenderProps,
@@ -179,6 +180,7 @@ export function useSelectionRoot<Values extends RenderValues>(
     hasContent && props["aria-label"] === undefined,
   );
   const resolved = useRenderProps<Values>({
+    ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     children: draws

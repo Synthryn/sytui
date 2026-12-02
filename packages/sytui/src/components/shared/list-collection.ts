@@ -32,6 +32,7 @@ import { useHover } from "./hover.ts";
 import { useCollectionDnd, type CollectionDnd, type DragAndDropHooks } from "./dnd/index.ts";
 import { useLocale } from "./i18n.ts";
 import {
+  forwardedAttributes,
   useRenderProps,
   type ResolvedRenderProps,
   type RenderProps,
@@ -326,6 +327,7 @@ export function useListItem(input: ListItemInput): ListItem {
     hasAction: selectable.hasAction,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(props),
     className: props.className,
     style: props.style,
     children: props.children,

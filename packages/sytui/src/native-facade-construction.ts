@@ -221,6 +221,7 @@ export class NativeFacadeRuntime<State> {
         directEvents: this.source.direct.events,
         interaction: this.interaction,
         notifySourceCommit: (source) => this.notifySourceCommit?.(source),
+        repaint: () => this.nativeReconciler?.forceNativeFullFrame(),
         routeGeneration: this.routeGeneration,
         renderDimensions: options.renderDimensions,
         session: () => this.session,

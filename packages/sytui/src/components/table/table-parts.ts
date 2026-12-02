@@ -20,7 +20,7 @@ import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
-import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { cellHeight } from "../shared/virtualizer/index.ts";
@@ -102,6 +102,7 @@ function TableCell(props: CellViewProps): ReactElement {
     isDisabled: item.isDisabled,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(cellProps),
     className: cellProps.className,
     style: cellProps.style,
     values,
@@ -286,6 +287,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     sortDirection: direction,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(columnProps),
     className: columnProps.className,
     style: columnProps.style,
     children: node.rendered,

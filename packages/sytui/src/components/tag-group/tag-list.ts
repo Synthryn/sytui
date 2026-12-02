@@ -25,6 +25,7 @@ import {
 } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
+  forwardedAttributes,
   useRenderProps,
   type ClassNameProp,
   type RenderValues,
@@ -158,6 +159,7 @@ function TagListView<T>(props: {
     isFocusWithin: manager.isFocused,
   };
   const resolved = useRenderProps({
+    ...forwardedAttributes(merged),
     className: merged.className,
     style: merged.style,
     values,
