@@ -10,12 +10,11 @@ import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
 import { logEvent } from "./core/logging.ts";
 import { isRecord } from "./runtime/guards.ts";
+import { environmentValue } from "./env/env.ts";
 
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";
 const PUBLIC_FAILURE_REMEDY = "review the application error and try again";
 const NATIVE_CURSOR_FAILURE_MESSAGE = "physical terminal cursor capability is unavailable";
-const NATIVE_CURSOR_FAILURE_REMEDY =
-  "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile";
 const CELL_OPACITY_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
 const CELL_OPACITY_NATIVE_ORIGINS = new WeakMap<SytuiAppError, symbol>();
 const PUBLIC_AGGREGATE_MESSAGE = "SyTUI operation failed";
@@ -195,9 +194,15 @@ function readNativeCursorCapabilityError(value: unknown): SytuiAppError | null {
   if (!isOwnedNativeCursorCapabilityError(value)) return null;
   return new SytuiAppError({
     code: "SYTUI_APP_WRITE_FAILURE",
-    message: NATIVE_CURSOR_FAILURE_MESSAGE,
-    remedy: NATIVE_CURSOR_FAILURE_REMEDY,
+    message: `${NATIVE_CURSOR_FAILURE_MESSAGE} for ${nativeCursorTermLabel()}: it has no terminfo entry with cursor addressing and did not answer the cursor position report; install its terminfo (tic -x, or set TERMINFO) or set TERM=xterm-256color`,
+    remedy:
+      "install the terminfo entry for TERM, or run from a terminal that answers the cursor position report (CSI 6n)",
   });
+}
+
+function nativeCursorTermLabel(): string {
+  const term = environmentValue("TERM");
+  return term !== undefined && /^[\w.+@-]{1,64}$/.test(term) ? `TERM=${term}` : "an unusable TERM";
 }
 
 function onlyRepeatedCellOpacityError(

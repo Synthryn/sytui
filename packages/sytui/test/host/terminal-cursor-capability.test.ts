@@ -1,6 +1,12 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { compiledTerminfo } from "./terminfo-fixture.ts";
 
 import {
   createNodeTerminalApp,
@@ -43,6 +49,7 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
 function app(
   capabilities: NodeTerminalEnvironment["capabilities"],
   terminalOwnership: "host" | "native" = "host",
+  term = "xterm-256color",
 ) {
   return createNodeTerminalApp({
     terminalOwnership,
@@ -54,7 +61,7 @@ function app(
       platform: "linux",
       rawModeAvailable: true,
       route: "direct",
-      term: "xterm-256color",
+      term,
     }),
     input: new TestInput(),
     output: new TestOutput(),
@@ -138,5 +145,36 @@ describe("physical cursor capability configuration", () => {
       state: "unknown",
     });
     runtime.app.dispose();
+  });
+
+  describe("unrecognized TERM names", () => {
+    const home = mkdtempSync(join(tmpdir(), "sytui-terminfo-"));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("seeds native cursor evidence when ~/.terminfo resolves cursor addressing", () => {
+      mkdirSync(join(home, ".terminfo", "77"), { recursive: true });
+      writeFileSync(join(home, ".terminfo", "77", "wezterm-fixture"), compiledTerminfo(true));
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("TERMINFO", "");
+      vi.stubEnv("TERMINFO_DIRS", "");
+      const runtime = app(undefined, "native", "wezterm-fixture");
+
+      expect(runtime.selection.kind).toBe("posix-tty");
+      expect(runtime.capabilities.get("cursor")).toMatchObject({ state: "observed" });
+      runtime.app.dispose();
+    });
+
+    it("leaves cursor evidence to the position probe without a terminfo entry", () => {
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("TERMINFO", "");
+      vi.stubEnv("TERMINFO_DIRS", "");
+      const runtime = app(undefined, "native", "no-such-terminal");
+
+      expect(runtime.selection.kind).toBe("posix-tty");
+      expect(runtime.selection.modes.cursor).toBe(true);
+      expect(runtime.capabilities.get("cursor")).toMatchObject({ state: "unknown" });
+      runtime.app.dispose();
+      rmSync(home, { recursive: true, force: true });
+    });
   });
 });

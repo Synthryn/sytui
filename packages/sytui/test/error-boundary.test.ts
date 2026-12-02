@@ -1,6 +1,6 @@
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { at } from "../src/runtime/indexed.ts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 import { adaptPublicApp, adaptPublicPromise } from "../src/public-app-boundary.ts";
 import { NativeLoaderError, type NativeLoaderErrorCode } from "../src/host/index.ts";
@@ -150,6 +150,8 @@ function createSourceApp(): SytuiApp<null> {
 }
 
 describe("public error boundary", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("preserves null failure sentinels in every public receipt", async () => {
     expect(adaptPublicFailure(null)).toBeNull();
 
@@ -216,6 +218,7 @@ describe("public error boundary", () => {
   });
 
   it("adapts only a branded native cursor failure with a static write remedy", () => {
+    vi.stubEnv("TERM", "wezterm");
     const nativeFailure = nativeCursorFailure(
       "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
         "private route=password=do-not-forward",
@@ -226,9 +229,10 @@ describe("public error boundary", () => {
     expect(adapted).not.toBe(nativeFailure);
     expect(requirePublicError(adapted)).toMatchObject({
       code: "SYTUI_APP_WRITE_FAILURE",
-      message: "physical terminal cursor capability is unavailable",
-      remedy:
-        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+      message: expect.stringContaining(
+        "cursor capability is unavailable for TERM=wezterm:",
+      ) as unknown,
+      remedy: expect.stringContaining("terminfo entry for TERM") as unknown,
       redacted: true,
     });
     expect(requirePublicError(adapted).cause).toBeUndefined();
@@ -244,9 +248,10 @@ describe("public error boundary", () => {
     const members = Array.from<unknown>(requireAggregateFailure(mixed).errors);
     expect(requirePublicError(members[0])).toMatchObject({
       code: "SYTUI_APP_WRITE_FAILURE",
-      message: "physical terminal cursor capability is unavailable",
-      remedy:
-        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+      message: expect.stringContaining(
+        "cursor capability is unavailable for TERM=wezterm:",
+      ) as unknown,
+      remedy: expect.stringContaining("terminfo entry for TERM") as unknown,
     });
     expect(requirePublicError(members[1])).toMatchObject({
       code: "SYTUI_APP_FAILURE",

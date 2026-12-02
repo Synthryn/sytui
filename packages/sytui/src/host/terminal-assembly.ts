@@ -38,6 +38,8 @@ import {
 } from "./platform-adapter.ts";
 import { ProbeBroker } from "./probe.ts";
 import { SerializedWriter } from "./writer.ts";
+import { isRecognizedTerminalFamily } from "./platform-selection.ts";
+import { terminfoAddressesCursor } from "./terminfo-cursor.ts";
 import {
   createStdioTerminal,
   type StdioJobControlSignalSource,
@@ -588,7 +590,8 @@ function seedExplicitCapabilities(
     declared === undefined &&
     terminalOwnership === "native" &&
     selection.modes.cursor &&
-    environment.outputIsTTY === true
+    environment.outputIsTTY === true &&
+    termProvesCursor(environment.term)
   ) {
     capabilities.observe({
       feature: "cursor",
@@ -633,6 +636,12 @@ function seedExplicitCapabilities(
       observedAt: "0",
     });
   }
+}
+
+// An unrecognized TERM is admitted to the interactive route, but only a terminfo entry with
+// cursor addressing vouches for it here; otherwise the native cursor position probe must.
+function termProvesCursor(term: string | undefined): boolean {
+  return term === undefined || isRecognizedTerminalFamily(term) || terminfoAddressesCursor(term);
 }
 
 function capabilityRouteMatches(

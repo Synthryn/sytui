@@ -565,17 +565,13 @@ function posixProfile(
   route: PlatformRouteHint | undefined,
 ): PosixTerminalProfile | null {
   const normalized = term.toLowerCase();
+  if (normalized === "unknown") return null;
   const inferredRoute = terminalRoute(normalized);
-  const recognizedTerminalFamily = isRecognizedTerminalFamily(normalized, inferredRoute);
-  if (route === "ssh") {
-    return recognizedTerminalFamily ? { modes: SSH_MODES, route } : null;
-  }
-  if (route === "tmux" || route === "zellij") {
-    return recognizedTerminalFamily ? { modes: MUX_MODES, route } : null;
-  }
-  if (route === "screen") {
-    return recognizedTerminalFamily ? { modes: SCREEN_MODES, route } : null;
-  }
+  // Any other name is an xterm-compatible terminal until it proves otherwise:
+  // cursor admission rests on its terminfo entry or the cursor position probe.
+  if (route === "ssh") return { modes: SSH_MODES, route };
+  if (route === "tmux" || route === "zellij") return { modes: MUX_MODES, route };
+  if (route === "screen") return { modes: SCREEN_MODES, route };
   if (
     terminalFamily(normalized, "xterm") ||
     terminalFamily(normalized, "kitty") ||
@@ -592,15 +588,14 @@ function posixProfile(
   if (terminalFamily(normalized, "linux")) return { modes: LINUX_MODES };
   if (terminalFamily(normalized, "ansi")) return { modes: ANSI_MODES };
   if (terminalFamily(normalized, "vt100")) return { modes: VT100_MODES };
-  return null;
+  return { modes: DIRECT_MODES };
 }
 
-function isRecognizedTerminalFamily(
-  term: string,
-  inferredRoute: PlatformRouteHint | undefined,
-): boolean {
+/** Whether `term` names a family whose cursor addressing is known without consulting terminfo. */
+export function isRecognizedTerminalFamily(rawTerm: string): boolean {
+  const term = rawTerm.toLowerCase();
   return (
-    inferredRoute !== undefined ||
+    terminalRoute(term) !== undefined ||
     terminalFamily(term, "xterm") ||
     terminalFamily(term, "kitty") ||
     terminalFamily(term, "iterm") ||
