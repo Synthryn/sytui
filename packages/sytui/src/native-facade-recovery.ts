@@ -31,8 +31,8 @@ export function handleNativeFacadeCommitFailure(options: {
   const { transaction } = options;
   const pending = transaction === null ? undefined : options.pendingCommits.get(transaction);
   const recoveryReplay = transaction !== null && options.recoveryTransactions.has(transaction);
-  const superseded =
-    options.recoveryRequired !== true && !recoveryReplay && isStaleCommitRefusal(options.error);
+  // A recovery replay a newer commit overtook is superseded like any other dropped commit.
+  const superseded = options.recoveryRequired !== true && isStaleCommitRefusal(options.error);
   if (
     options.recoveryRequired === true &&
     options.error !== undefined &&
@@ -72,6 +72,7 @@ export function handleNativeFacadeCommitFailure(options: {
     options.pendingCommits.clear();
     options.pendingPublications.length = 0;
   } else if (transaction !== null) {
+    options.recoveryTransactions.delete(transaction);
     options.pendingCommits.delete(transaction);
   }
   return undefined;

@@ -99,10 +99,10 @@ function findRecoveryLineage(
 }
 
 /**
- * What the failure of one commit leaves to recover. Native says a dropped stale commit leaves
- * nothing: that holds for a recovery replay a newer commit overtook and for an unrelated commit
- * dropped while a recovery is in flight, so neither makes the pending recovery lineage a reason to
- * fail closed.
+ * What the failure of one commit leaves to recover. A dropped stale commit leaves nothing: a newer
+ * commit is already on screen. That holds for a recovery replay a newer commit overtook (native
+ * still flags it as a recovery commit) and for an unrelated commit dropped while a recovery is in
+ * flight, so neither makes the pending recovery lineage a reason to fail closed.
  */
 function resolveCommitRecovery(
   recoveryLineage: Map<string, NativeSliceRecoveryLineage>,
@@ -116,7 +116,6 @@ function resolveCommitRecovery(
 }> {
   const found = findRecoveryLineage(recoveryLineage, reportedTransaction);
   const dropped =
-    recoveryState === false &&
     isStaleCommitRefusal(failure) &&
     (found.lineage === undefined || found.transaction === reportedTransaction);
   if (dropped)

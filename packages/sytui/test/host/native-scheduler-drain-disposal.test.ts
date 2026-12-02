@@ -425,7 +425,8 @@ describe("native slice scheduler", () => {
         }
         if (drains === 2) {
           failed = staleTransaction;
-          requiresRecovery = false;
+          // Native flags a dropped recovery replay as a recovery commit.
+          requiresRecovery = staleTransaction === "2";
           throw stale;
         }
         return [];

@@ -405,6 +405,37 @@ describe("native facade recovery", () => {
     expect(pendingCommitQueue).toEqual([newer]);
   });
 
+  it("keeps the queue when a newer applied commit overtakes a recovery replay", () => {
+    const stale = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native commit is stale after a newer commit was applied; submit a new commit",
+    );
+    const replay = pendingCommit(2n);
+    const newer = pendingCommit(3n);
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>([
+      ["2", replay],
+      ["3", newer],
+    ]);
+    const pendingCommitQueue: NativeFacadePendingCommit[] = [newer];
+    const recoveryTransactions = new Set(["2"]);
+
+    expect(
+      handleNativeFacadeCommitFailure({
+        transaction: "2",
+        recoveryRequired: false,
+        error: stale,
+        pendingCommits,
+        pendingCommitQueue,
+        pendingPublications: [],
+        recoveryTransactions,
+        onRecoverableError: vi.fn<(error: unknown) => void>(),
+      }),
+    ).toBeUndefined();
+
+    expect([...pendingCommits.keys()]).toEqual(["3"]);
+    expect(pendingCommitQueue).toEqual([newer]);
+    expect(recoveryTransactions.size).toBe(0);
+  });
+
   it("skips transactions already retained or queued when allocating recovery", () => {
     const failed = pendingCommit(1n);
     const retained = pendingCommit(2n);
