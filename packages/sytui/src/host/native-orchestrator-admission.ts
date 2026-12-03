@@ -138,8 +138,13 @@ export class NativeOrchestratorAdmission<TReason> {
     this.#retainedGraphBytes = 0;
   }
 
+  /** Whether a new commit would exceed the cap; drained events free room. */
+  get atCapacity(): boolean {
+    return this.#admittedCommits.size >= this.#maxPending;
+  }
+
   assertCapacity(): void {
-    if (this.#admittedCommits.size >= this.#maxPending) {
+    if (this.atCapacity) {
       const error = new NativeCommitAdmissionCapacityError(this.#maxPending);
       this.#scheduleFatalDisposal(error);
       throw error;

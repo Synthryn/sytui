@@ -548,6 +548,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       );
       return;
     }
+    // Admitted commits free up as the slice drains their events, which needs the event loop: a
+    // burst (e.g. resizes) waits for it, and only a drain that never comes fails closed.
+    if (deferOnBackpressure && this.#admission.atCapacity) throw new NativeBackpressureRetry();
     try {
       this.#admission.assertCapacity();
     } catch (error: unknown) {

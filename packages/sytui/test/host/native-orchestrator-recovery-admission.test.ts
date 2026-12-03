@@ -1,6 +1,6 @@
 import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 import { encodedKey, FakeSource, fakeSession, target } from "./native-orchestrator-fixtures.ts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createNativeOrchestrator,
@@ -19,6 +19,8 @@ import {
 } from "./native-orchestrator-support.ts";
 
 describe("native orchestrator", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("routes callback input through the native slice and resizes once", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();
@@ -371,7 +373,8 @@ describe("native orchestrator", () => {
     expect(source.disposed).toBe(true);
   });
 
-  it("fails closed before exceeding the applied-commit admission capacity", async () => {
+  it("fails closed when drains never free applied-commit admission capacity", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true });
     let releaseAcknowledgement: (() => void) | undefined;
@@ -409,6 +412,12 @@ describe("native orchestrator", () => {
     source.emit(2n);
     await new Promise<void>((resolve) => setImmediate(resolve));
 
+    // The second commit waits for room rather than failing the app outright.
+    expect(fixture.commits).toHaveLength(1);
+    expect(orchestrator.closed).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(11_000);
+    vi.useRealTimers();
     expect(fixture.commits).toHaveLength(1);
     expect(orchestrator.closed).toBe(true);
     expect(errors).toHaveLength(1);
