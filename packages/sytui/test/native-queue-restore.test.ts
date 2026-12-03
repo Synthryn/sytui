@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { NativeMutationTransactionAllocator } from "../src/host/index.ts";
-import { decodeSliceMutationCommit } from "../src/jsx/index.ts";
 import { lazyCommit } from "../src/react/direct/commit.ts";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { DirectFramePublisher } from "../src/direct-frame-publisher.ts";
@@ -9,11 +8,33 @@ import {
   createNativeFacadeReconciler,
   type NativeFacadeReconcilerOptions,
 } from "../src/native-facade-reconciler.ts";
+import { handleNativeFacadeCommitFailure } from "../src/native-facade-recovery.ts";
+import {
+  abortNativeFacadeRootCommit,
+  cleanupNativeFacadePublicationContext,
+  type NativeFacadeRootAbortOptions,
+} from "../src/native-facade-root-abort.ts";
 import { discardPendingNativeCommit } from "../src/native-facade-root-support.ts";
 import type { SytuiRenderOutput } from "../src/facade-types.ts";
 import type { DirectFramePayload } from "../src/host-source.ts";
 import { renderContext as context } from "./native-facade-fixtures.ts";
 
+vi.mock("../src/native-facade-context.ts", () => ({
+  nativeCommitContext: () => ({
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "7",
+    columns: 80,
+    rows: 24,
+    frame: "1",
+  }),
+}));
+vi.mock("../src/direct-style-states.ts", () => ({
+  DirectContextCache: class {
+    bindings = () => [];
+    styleStates = () => [];
+  },
+}));
 const handle = { session: 1n, node: 9n, generation: 1n };
 
 function entry(rootEpoch: string, restore?: () => void, overlay = false): NativeFacadePendingCommit {
@@ -58,16 +79,15 @@ describe("forcing a full native frame", () => {
   });
 });
 
-describe("a refused frame after an admitted one", () => {
-  it("does not give back what native already admitted", () => {
+describe("a later empty commit of an already admitted direct frame", () => {
+  it("carries no direct frame, so discarding it never gives back admitted mutations", () => {
     const transactionAllocator = new NativeMutationTransactionAllocator();
-    const requestFrame = vi.fn<() => void>();
     const publisher = new DirectFramePublisher({
       graph: createDirectInteractionGraph({}),
       sessionGeneration: 1n,
       transactionAllocator,
       onCommitted: undefined,
-      requestFrame,
+      requestFrame: vi.fn<() => void>(),
     });
     publisher.stage(
       lazyCommit(
@@ -80,15 +100,124 @@ describe("a refused frame after an admitted one", () => {
         null,
       ),
     );
-    const admitted = direct(publisher.publish(context));
-    admitted.submitted = true;
-    const refused = direct(publisher.publish(context));
-    refused.submitted = true;
-    refused.restore();
-    expect(requestFrame).not.toHaveBeenCalled();
-    const kinds = decodeSliceMutationCommit(direct(publisher.publish(context)).encoded).operations.map(
-      (op) => op.kind,
+    const frame = direct(publisher.publish(context));
+    const restore = vi.spyOn(frame, "restore");
+    const queue: NativeFacadePendingCommit[] = [];
+    const reconciler = createNativeFacadeReconciler({
+      pendingCommitQueue: queue,
+      preparedRootCommit: () => null,
+      committedRootCommit: () => ({
+        epoch: 7n,
+        direct: frame,
+        artifacts: { accessibility: { focusedNodeId: null }, targets: [] },
+        viewport: { columns: 80, rows: 24 },
+      }),
+      committedViewport: { columns: 80, rows: 24 },
+      committedViewportEpoch: () => 1n,
+      rootEpoch: () => 7n,
+      nativeRootEpoch: () => -1n,
+      nativeViewportEpoch: () => -1n,
+      setNativeViewportEpoch: vi.fn<(epoch: bigint) => void>(),
+      setNativeRootEpoch: vi.fn<(epoch: bigint) => void>(),
+      interaction: undefined,
+      source: {
+        direct: {
+          emptyCommit: () => new Uint8Array([1]),
+          events: { takeScroll: () => undefined, scrollMoved: () => false },
+          overlays: () => [],
+          styleNodes: () => ({}),
+          styleEvidence: () => ({}),
+          generationOf: () => 1n,
+          defaultFocusTarget: () => null,
+        },
+      },
+    } as unknown as NativeFacadeReconcilerOptions<unknown>);
+    reconciler.reconcile(undefined as never, undefined as never);
+    reconciler.reconcile(undefined as never, undefined as never);
+    expect(queue).toHaveLength(2);
+    expect(queue[0]?.direct).toBe(frame);
+    expect(queue[1]?.direct).toBeUndefined();
+    queue.shift(); // native admitted the first frame
+    discardPendingNativeCommit(queue, 7n);
+    expect(restore).not.toHaveBeenCalled();
+  });
+});
+
+describe("other paths that drop never-admitted queued frames", () => {
+  it("restores every entry of an aborted root, and only that root's", () => {
+    const mine = [vi.fn<() => void>(), vi.fn<() => void>()];
+    const other = vi.fn<() => void>();
+    const queue = [entry("7", mine[0]), entry("8", other), entry("7", mine[1])];
+    abortNativeFacadeRootCommit({ epoch: 7n } as never, {
+      abortedRootEpochs: new Set(),
+      discardOverlayFollowups: vi.fn<() => void>(),
+      output: { removeRootEpoch: vi.fn<() => void>() },
+      onNativeRootAborted: undefined,
+      pendingCommitQueue: queue,
+      pendingPublications: [],
+      pendingCommits: new Map(),
+      nativeRecoveryTransactions: new Set(),
+      getLastNativeCommit: () => null,
+      setLastNativeCommit: vi.fn<() => void>(),
+      setNativeRootEpoch: vi.fn<() => void>(),
+      setNativeViewportEpoch: vi.fn<() => void>(),
+      getPreparedRootCommit: () => null,
+      setPreparedRootCommit: vi.fn<() => void>(),
+      getPendingRootCommit: () => null,
+      setPendingRootCommit: vi.fn<() => void>(),
+      getRootEpoch: () => 0n,
+      setRootEpoch: vi.fn<() => void>(),
+      getCommittedRootCommit: () => null,
+      hasOrchestrator: () => false,
+      notifySourceCommit: vi.fn<() => void>(),
+      requestBackgroundDrain: vi.fn<() => void>(),
+    } as unknown as NativeFacadeRootAbortOptions);
+    expect(mine[0]).toHaveBeenCalledOnce();
+    expect(mine[1]).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+    expect(queue).toHaveLength(1);
+  });
+
+  it("restores the queued frames of a publication context being cleaned up", () => {
+    const restores = [vi.fn<() => void>(), vi.fn<() => void>()];
+    const failed = entry("7");
+    const queue = [entry("7", restores[0]), entry("7", restores[1])];
+    cleanupNativeFacadePublicationContext(
+      {
+        pendingCommits: new Map([["1", failed]]),
+        nativeRecoveryTransactions: new Set(),
+        pendingCommitQueue: queue,
+        pendingPublications: [],
+      },
+      "1",
+      failed,
+      (first, second) => first.rootEpoch === second.rootEpoch,
+      true,
     );
-    expect(kinds).toEqual(["commit"]);
+    expect(restores[0]).toHaveBeenCalledOnce();
+    expect(restores[1]).toHaveBeenCalledOnce();
+    expect(queue).toHaveLength(0);
+  });
+
+  it.each([
+    ["a recovery-required failure", true],
+    ["a failed full-frame commit", false],
+  ])("restores every queued frame after %s", (_name, recoveryRequired) => {
+    const restores = [vi.fn<() => void>(), vi.fn<() => void>()];
+    const queue = [entry("7", restores[0]), entry("7", restores[1])];
+    const failed = { context: { rootEpoch: "7", fullFrame: true } } as NativeFacadePendingCommit;
+    handleNativeFacadeCommitFailure({
+      transaction: "1",
+      recoveryRequired,
+      error: new Error("output failed"),
+      pendingCommits: new Map([["1", failed]]),
+      pendingCommitQueue: queue,
+      pendingPublications: [],
+      recoveryTransactions: new Set(),
+      onRecoverableError: vi.fn<() => void>(),
+    });
+    expect(restores[0]).toHaveBeenCalledOnce();
+    expect(restores[1]).toHaveBeenCalledOnce();
+    expect(queue).toHaveLength(0);
   });
 });

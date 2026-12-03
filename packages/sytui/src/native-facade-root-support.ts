@@ -37,6 +37,12 @@ export function removeQueuedNativeCommit(
   pending?.direct?.restore();
 }
 
+/** Drops every queued entry; all are unadmitted, so each restores its mutations. */
+export function clearQueuedNativeCommits(pendingCommitQueue: NativeFacadePendingCommit[]): void {
+  for (let index = pendingCommitQueue.length - 1; index >= 0; index -= 1)
+    removeQueuedNativeCommit(pendingCommitQueue, index);
+}
+
 export function clearNativeTracking(
   pendingCommits: Map<string, NativeFacadePendingCommit>,
   nativeRecoveryTransactions: Set<string>,

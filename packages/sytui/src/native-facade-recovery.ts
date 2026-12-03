@@ -6,6 +6,7 @@ import {
   type SliceMutation,
 } from "./jsx/index.ts";
 
+import { clearQueuedNativeCommits } from "./native-facade-root-support.ts";
 import type {
   NativeFacadePendingCommit,
   NativeFacadePendingPublication,
@@ -62,14 +63,14 @@ export function handleNativeFacadeCommitFailure(options: {
     });
   }
   if (options.recoveryRequired === true) {
-    // Cleared without restore: recovery rebuilds the native session from a full frame.
-    options.pendingCommitQueue.length = 0;
+    // Queued frames were never admitted and no recovery replay carries them: restore their mutations.
+    clearQueuedNativeCommits(options.pendingCommitQueue);
     options.pendingCommits.clear();
     options.pendingPublications.length = 0;
     options.recoveryTransactions.clear();
   } else if (!superseded && (pending?.context.fullFrame === true || recoveryReplay)) {
     if (transaction !== null) options.recoveryTransactions.delete(transaction);
-    options.pendingCommitQueue.length = 0;
+    clearQueuedNativeCommits(options.pendingCommitQueue);
     options.pendingCommits.clear();
     options.pendingPublications.length = 0;
   } else if (transaction !== null) {
