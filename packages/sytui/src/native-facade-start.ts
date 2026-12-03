@@ -179,6 +179,7 @@ interface NativeFacadeStartContext<State> {
   readonly cancelledCorrelations: Set<string>;
   readonly getNativeCommitAuthority: () => NativeFacadeCommitAuthority;
   readonly abortStaleRoot: (rootEpoch: string, refused: Uint8Array) => boolean;
+  readonly forceFullFrameAfterNextRoot: () => void;
   readonly resizeNativeInput: (
     columns: number,
     rows: number,
@@ -572,7 +573,11 @@ function createNativeFacadeStartOrchestrator<State>(
         });
       } finally {
         if (supersededFullFrame(failed, recoveryRequired, error)) {
-          context.getNativeReconciler()?.forceNativeFullFrame();
+          // Resubmitting a root the native session has already passed is refused as stale again, and
+          // so on forever: the repaint rides the first root newer than the one that was dropped.
+          if (failed !== undefined && context.rootEpoch() > BigInt(failed.context.rootEpoch)) {
+            context.getNativeReconciler()?.forceNativeFullFrame();
+          } else context.forceFullFrameAfterNextRoot();
         }
         const inputFailure = new Error("native commit failed before input publication", {
           cause: error,

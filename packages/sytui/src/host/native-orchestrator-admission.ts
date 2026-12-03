@@ -230,7 +230,7 @@ export class NativeOrchestratorAdmission<TReason> {
       this.clear();
       this.#scheduleFatalDisposal(error);
     } else {
-      this.#settleFailedCommit(transaction);
+      this.#settleFailedCommit(transaction, superseded);
     }
     if (this.#onCommitFailure === undefined && error !== undefined) this.#recordError(error);
     return undefined;
@@ -498,12 +498,15 @@ export class NativeOrchestratorAdmission<TReason> {
     return barrier;
   }
 
-  #settleFailedCommit(transaction: string | null): void {
+  #settleFailedCommit(transaction: string | null, superseded: boolean): void {
     if (transaction === null) return;
     const admitted = this.#admittedCommits.get(transaction);
     if (admitted === undefined) return;
     this.#admittedCommits.delete(transaction);
     this.#releaseAdmissionGraph(admitted.retainedGraphBytes);
+    // A commit a newer one overtook was never applied and cannot be: a burst of them must not
+    // fill the quarantine, which is reserved for commits whose late events would be a protocol breach.
+    if (superseded) return;
     this.#quarantineCommit(transaction, [admitted.acknowledgement]);
   }
 

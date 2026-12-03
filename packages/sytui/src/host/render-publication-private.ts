@@ -17,6 +17,7 @@ import type {
 } from "./app-render-publication.ts";
 import type { TerminalTransaction } from "../spec/index.ts";
 import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
+import { isStaleCommitRefusal } from "./native-stale-commit.ts";
 import {
   nativeOutputAbortError,
   type NativeOutputWatermarkInput,
@@ -495,7 +496,12 @@ export function failNativeRenderLayout(
   const layout = host === undefined ? undefined : NATIVE_RENDER_LAYOUTS.get(host);
   if (layout === undefined) return;
   layout.discard = true;
-  layout.reject(cause);
+  // A commit a newer one overtook was never rendered: the render is rebuilt like one a resize aborted.
+  layout.reject(
+    isStaleCommitRefusal(cause)
+      ? nativeOutputAbortError(layout.attempt.targetFrameId, layout.rootEpoch ?? "superseded")
+      : cause,
+  );
   layout.resume();
   layout.settle();
 }

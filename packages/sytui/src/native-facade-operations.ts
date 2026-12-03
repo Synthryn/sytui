@@ -297,6 +297,7 @@ export class NativeFacadeOperations<State> {
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
       abortStaleRoot: (epoch, refused) =>
         abortNativeRootByEpoch(runtime, epoch, (root) => this.abortRootCommit(root), refused),
+      forceFullFrameAfterNextRoot: () => this.forceNativeFullFrameAfterNextRoot(),
       resizeNativeInput: runtime.resizeNativeInput,
       isStarting: () => runtime.startOperation !== null,
       isDisposed: () => runtime.disposed,

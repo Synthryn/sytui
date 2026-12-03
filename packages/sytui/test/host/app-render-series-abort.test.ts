@@ -24,7 +24,9 @@ describe("retryAfterNativeAbort", () => {
   it("recognises an aborted root, also through a wrapping cause", async () => {
     const abort = await abortError();
     expect(isNativeOutputAbortCancellation(abort)).toBe(true);
-    expect(isNativeOutputAbortCancellation(new Error("wrap", { cause: abort }))).toBe(true);
+    expect(
+      isNativeOutputAbortCancellation(new Error("wrap", { cause: abort })),
+    ).toBe(true);
     expect(isNativeOutputAbortCancellation(new Error("plain"))).toBe(false);
   });
 
@@ -39,16 +41,14 @@ describe("retryAfterNativeAbort", () => {
     expect([result, render.mock.calls.length]).toEqual(["ok", 3]);
   });
 
-  it("gives up after a bounded number of aborts and never retries other failures", async () => {
+  it("keeps rebuilding through a long run of aborts and never retries other failures", async () => {
     const abort = await abortError();
     let calls = 0;
-    await expect(
-      retryAfterNativeAbort(() => {
-        calls += 1;
-        return Promise.reject(abort);
-      }),
-    ).rejects.toBe(abort);
-    expect(calls).toBe(9);
+    const result = await retryAfterNativeAbort(() => {
+      calls += 1;
+      return calls <= 40 ? Promise.reject(abort) : Promise.resolve("settled");
+    });
+    expect([result, calls]).toEqual(["settled", 41]);
 
     const failure = new Error("boom");
     calls = 0;
@@ -59,6 +59,18 @@ describe("retryAfterNativeAbort", () => {
       }),
     ).rejects.toBe(failure);
     expect(calls).toBe(1);
+  });
+
+  it("lets events that arrive after an abort land before it rebuilds", async () => {
+    const abort = await abortError();
+    let size = 1;
+    setImmediate(() => (size = 2));
+    const built: number[] = [];
+    await retryAfterNativeAbort(() => {
+      built.push(size);
+      return built.length === 1 ? Promise.reject(abort) : Promise.resolve(size);
+    });
+    expect(built).toEqual([1, 2]);
   });
 });
 
@@ -71,30 +83,40 @@ describe("rebuildAfterNativeAbort", () => {
       .mockRejectedValueOnce(abort)
       .mockResolvedValue("refreshed");
     const result = await rebuildAfterNativeAbort(first, rebuild);
-    expect([result, first.mock.calls.length, rebuild.mock.calls.length]).toEqual([
-      "refreshed",
-      1,
-      2,
-    ]);
+    expect([
+      result,
+      first.mock.calls.length,
+      rebuild.mock.calls.length,
+    ]).toEqual(["refreshed", 1, 2]);
   });
 
   it("does not rebuild a render that settled or failed for another reason", async () => {
-    const rebuild = vi.fn<() => Promise<string>>().mockResolvedValue("refreshed");
-    expect(await rebuildAfterNativeAbort(() => Promise.resolve("input"), rebuild)).toBe("input");
+    const rebuild = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValue("refreshed");
+    expect(
+      await rebuildAfterNativeAbort(() => Promise.resolve("input"), rebuild),
+    ).toBe("input");
     const failure = new Error("boom");
-    await expect(rebuildAfterNativeAbort(() => Promise.reject(failure), rebuild)).rejects.toBe(
-      failure,
-    );
+    await expect(
+      rebuildAfterNativeAbort(() => Promise.reject(failure), rebuild),
+    ).rejects.toBe(failure);
     expect(rebuild).not.toHaveBeenCalled();
   });
 });
 
-type Render = (reason: "input" | "refresh", events: readonly string[]) => Promise<string>;
+type Render = (
+  reason: "input" | "refresh",
+  events: readonly string[],
+) => Promise<string>;
 
 describe("renderInputFrame", () => {
   it("delivers the input once and rebuilds an aborted frame as a refresh", async () => {
     const abort = await abortError();
-    const render = vi.fn<Render>().mockRejectedValueOnce(abort).mockResolvedValue("frame");
+    const render = vi
+      .fn<Render>()
+      .mockRejectedValueOnce(abort)
+      .mockResolvedValue("frame");
     expect(await renderInputFrame(() => false, ["key"], render)).toBe("frame");
     expect(render.mock.calls).toEqual([
       ["input", ["key"]],

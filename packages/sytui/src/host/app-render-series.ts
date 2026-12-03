@@ -8,18 +8,20 @@ import { isNativeOutputAbortCancellation } from "./native-output.ts";
  */
 const MAX_REQUEST_RENDER_SERIES_FRAMES = 8;
 
-/** Bound on first-frame rebuilds when resizes keep cancelling the native root. */
-const MAX_ABORT_RETRIES = 8;
-
-/** Rebuild a render whose native root was aborted by a resize, then settle on the latest. */
+/**
+ * Rebuild a render whose native root was aborted by a resize or by a newer commit. Every abort
+ * comes from newer state, so there is no bound: the rebuild waits one turn for the burst that
+ * aborted it to land and settles on the latest, however many resizes arrive.
+ */
 export async function retryAfterNativeAbort<Output>(
   render: () => Promise<Output>,
 ): Promise<Output> {
-  for (let retries = 0; ; retries += 1) {
+  for (;;) {
     try {
       return await render();
     } catch (cause: unknown) {
-      if (retries >= MAX_ABORT_RETRIES || !isNativeOutputAbortCancellation(cause)) throw cause;
+      if (!isNativeOutputAbortCancellation(cause)) throw cause;
+      await new Promise<void>((resolve) => startImmediate(resolve));
     }
   }
 }
