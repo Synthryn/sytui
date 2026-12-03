@@ -6,6 +6,7 @@ import type {
 
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
+import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
 
 export interface NativeFacadeResizeOptions {
   readonly committedViewport: { columns: number; rows: number };
@@ -40,7 +41,12 @@ export function createNativeFacadeResizeHandler(
     const session = options.session();
     if (session === null)
       throw new Error("native resize arrived before the native session started");
-    session.resize(columns, rows);
+    // A burst of resizes behind a slow worker can fill the native queue; a refused resize changes
+    // nothing, so wait for the worker to drain and offer it again instead of failing the read.
+    await retryWhileNativeBackpressured(
+      () => session.resize(columns, rows),
+      () => !options.disposed(),
+    );
     const renderDimensions = options.renderDimensions?.() ?? { columns, rows };
     if (
       options.viewport.columns === renderDimensions.columns &&

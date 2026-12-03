@@ -6,6 +6,7 @@ import { type InteractionError } from "../src/core/interaction-shared.ts";
 import { InputInteractionHost } from "../src/host/index.ts";
 import { describe, expect, it, vi } from "vitest";
 
+import { admitNativeMessages } from "../src/host/native-messages.ts";
 import { createNativeFacadeResizeHandler } from "../src/native-facade-resize.ts";
 import { FakeNativeSession } from "./native-facade-fake-session.ts";
 
@@ -112,5 +113,46 @@ describe("native facade physical resize", () => {
     } as const satisfies InteractionError;
     dispatchAsync.mockResolvedValueOnce({ ok: false, error: dispatchError });
     await expect(resize(82, 24)).rejects.toThrow(dispatchError.remedy);
+  });
+
+  it("waits for native queue room instead of failing when a resize is refused as full", async () => {
+    admitNativeMessages(
+      {
+        queueFull: "native pending work queue is full",
+        residentLimit: "native resident limit",
+        incompleteDisposal: "native disposal incomplete",
+      },
+      "test",
+    );
+    const session = new FakeNativeSession();
+    let refusals = 3;
+    const accept = session.resize.bind(session);
+    session.resize = (columns, rows) => {
+      if (refusals-- > 0) {
+        throw new Error(
+          "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4194419 > 4194304)",
+        );
+      }
+      return accept(columns, rows);
+    };
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 12 },
+      disposed: () => false,
+      disposing: () => false,
+      interaction: undefined,
+      notifySourceCommit: () => undefined,
+      repaint: () => undefined,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 12 },
+      renderDimensions: () => ({ columns: 80, rows: 12 }),
+      session: () => session,
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+
+    await resize(80, 24);
+
+    expect(session.resizes).toEqual([[80, 24]]);
   });
 });
