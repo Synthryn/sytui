@@ -28,6 +28,7 @@ export {
   instanceOfHandle,
   latestFocusHost,
   publicInstanceOf,
+  unbindInstanceFocus,
 } from "./direct/public-instance.ts";
 export type {
   DirectFocusHost,

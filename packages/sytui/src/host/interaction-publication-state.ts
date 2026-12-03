@@ -52,8 +52,9 @@ export class InputInteractionPublicationState {
    * Focus `nodeId` when the next publication commits, if it is eligible there
    * (an active modal scope excludes targets outside it) and focus has not moved
    * since this call: a request made against a stale focus never overrides the
-   * user. The request is consumed by that commit, honoured or not; a
-   * rolled-back publication leaves it pending.
+   * user. The request is consumed by that commit, honoured or not, except that
+   * a request for a control an open modal bars stays pending while focus has not
+   * moved; a rolled-back publication leaves it pending.
    */
   requestFocusOnPublication(nodeId: bigint): void {
     this.#focusRequest = {
@@ -222,8 +223,17 @@ export class InputInteractionPublicationState {
       }
       return applied;
     }
-    this.#focusRequest = null;
     const focused = this.#registries.focus.state.focusedNodeId;
+    // A request for a control an open modal still bars is the app's focus hand-off from a closing
+    // sheet that raced this publication: the next one, without the modal, honours it unless focus
+    // moves first.
+    const barred =
+      requested !== null &&
+      focused !== requested &&
+      this.#registries.dispatcher.getTarget(requested) !== undefined &&
+      !this.#registries.focus.allowsNode(requested);
+    // Focus the publication itself re-seated inside the modal is not the user moving it.
+    this.#focusRequest = barred ? { nodeId: requested, focusedWhenRequested: focused } : null;
     this.#fallbackFocus =
       outcome.genericFallback ?? (focused === this.#fallbackFocus ? this.#fallbackFocus : null);
     this.#snapshot = committedArtifactSnapshot(

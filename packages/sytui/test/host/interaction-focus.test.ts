@@ -668,6 +668,48 @@ describe("application focus intent", () => {
     expect(focus.state.focusedNodeId).toBe(10n);
   });
 
+  it("honours a request made while a modal closes once the publication without it lands", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const dialog = { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" };
+    const { focus, host } = publishedFixture(targets, [root]);
+    expect(host.replaceArtifacts(artifacts(targets, [root, dialog], 2n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(10n);
+    host.requestFocusOnPublication(2n);
+    // A publication already in flight still shows the modal: it cannot honour the request.
+    expect(host.replaceArtifacts(artifacts(targets, [root, dialog], 3n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(10n);
+    expect(host.replaceArtifacts(artifacts([target(1n), target(2n)], [root], 4n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("keeps a barred request across a publication that re-seats focus inside the modal", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const dialog = { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" };
+    const replaced = [target(1n), target(2n), target(11n, { layer: "modal" })];
+    const { focus, host } = publishedFixture(targets, [root]);
+    expect(host.replaceArtifacts(artifacts(targets, [root, dialog], 2n))).toMatchObject({
+      ok: true,
+    });
+    host.requestFocusOnPublication(2n);
+    // The dialog's focused control is rebuilt under a new node: the publication re-seats focus.
+    expect(
+      host.replaceArtifacts(artifacts(replaced, [root, { ...dialog, nodeIds: [11n] }], 3n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(11n);
+    expect(host.replaceArtifacts(artifacts([target(1n), target(2n)], [root], 4n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
   it("drops a request whose target is not eligible in the next publication", () => {
     const { focus, host } = intentFixture(() => 3n);
     expect(

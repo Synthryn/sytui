@@ -114,7 +114,7 @@ export function projectNativeModalFocusScopes(
       scopeNode: scopeNode ?? null,
     };
   });
-  const ordered = projected
+  const ranked = projected
     .toSorted((left, right) => {
       if (left.scope.id === "root") return -1;
       if (right.scope.id === "root") return 1;
@@ -130,6 +130,7 @@ export function projectNativeModalFocusScopes(
       );
     })
     .map(({ scope }) => scope);
+  const ordered = parentsFirst(ranked);
   const scopesById = new Map(ordered.map((scope) => [scope.id, scope]));
   return Object.freeze(
     ordered.map((scope) => {
@@ -146,6 +147,32 @@ export function projectNativeModalFocusScopes(
       return Object.freeze(withoutInvoker);
     }),
   );
+}
+
+/**
+ * Keeps every scope after its parent. A scope native geometry has not placed yet carries no rank
+ * and sorts first, which would put a nested modal before the modal that opened it.
+ */
+function parentsFirst(scopes: readonly FocusScopeDefinition[]): readonly FocusScopeDefinition[] {
+  const ids = new Set(scopes.map((scope) => scope.id));
+  const emitted = new Set<string>();
+  const pending = [...scopes];
+  const ordered: FocusScopeDefinition[] = [];
+  while (pending.length > 0) {
+    const next = pending.findIndex(
+      (scope) =>
+        scope.parentId === undefined ||
+        scope.parentId === null ||
+        !ids.has(scope.parentId) ||
+        emitted.has(scope.parentId),
+    );
+    // A parent cycle cannot come from the builder; keep the remaining order rather than loop.
+    const [scope] = pending.splice(next === -1 ? 0 : next, 1);
+    if (scope === undefined) break;
+    emitted.add(scope.id);
+    ordered.push(scope);
+  }
+  return ordered;
 }
 
 /**

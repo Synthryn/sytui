@@ -421,8 +421,18 @@ function artifactFailure(options: TerminalRenderExecutionOptions, error: Interac
     error.received[0] ?? error.code,
     error.remedy,
   );
-  failure.cause = getInteractionHandlerCause(error) ?? error;
+  failure.cause = interactionErrorCause(error);
   return failure;
+}
+
+/** The throwable behind an interaction error: the handler's own, else one that states the error. */
+function interactionErrorCause(error: InteractionError): unknown {
+  return (
+    getInteractionHandlerCause(error) ??
+    new Error(
+      `${error.code} at ${error.operation}: expected ${error.expected.join("; ")}; received ${error.received.join("; ")}`,
+    )
+  );
 }
 
 function createRenderPublicationAttempt(
@@ -567,12 +577,14 @@ function prepareRenderArtifacts(
   if (artifacts === undefined) return null;
   const prepared = options.interaction.prepareArtifacts(artifacts, options.lease);
   if (!prepared.ok) {
-    throw options.createError(
+    const failure = options.createError(
       "SYTUI_APP_ARTIFACT_FAILURE",
       "a complete interaction artifact snapshot accepted by the host",
       prepared.error.received[0] ?? prepared.error.code,
       prepared.error.remedy,
     );
+    failure.cause = interactionErrorCause(prepared.error);
+    throw failure;
   }
   return prepared.value;
 }

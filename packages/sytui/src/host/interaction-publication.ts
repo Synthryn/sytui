@@ -4,6 +4,7 @@ import type { FocusManager } from "../core/interaction-focus.ts";
 import type { HitTester } from "../core/interaction-pointer.ts";
 import type { InteractionResult } from "../core/interaction-shared.ts";
 import { artifactError, type InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+import { withInteractionCause } from "./interaction-handlers.ts";
 import { forgetPointerFocus, pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { success, failure } from "../runtime/result.ts";
 
@@ -109,12 +110,15 @@ export function applyArtifactRegistries(
     return success(true);
   } catch (cause: unknown) {
     return failure(
-      artifactError(
-        "interaction-target-invalid",
-        "interaction.artifacts.replace",
-        ["registries that accept the complete artifact snapshot"],
-        [cause instanceof Error ? "registry threw an Error" : "registry threw an unknown value"],
-        "repair the interaction artifact boundary before publishing again",
+      withInteractionCause(
+        artifactError(
+          "interaction-target-invalid",
+          "interaction.artifacts.replace",
+          ["registries that accept the complete artifact snapshot"],
+          [cause instanceof Error ? "registry threw an Error" : "registry threw an unknown value"],
+          "repair the interaction artifact boundary before publishing again",
+        ),
+        cause,
       ),
     );
   }

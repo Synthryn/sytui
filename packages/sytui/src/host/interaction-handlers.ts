@@ -503,6 +503,12 @@ export function handlerError(operation: string, cause: unknown): InteractionErro
   return error;
 }
 
+/** Records the throwable behind an interaction error so the app failure it becomes carries it. */
+export function withInteractionCause(error: InteractionError, cause: unknown): InteractionError {
+  HANDLER_CAUSES.set(error, cause);
+  return error;
+}
+
 export function getInteractionHandlerCause(error: InteractionError): unknown {
   return HANDLER_CAUSES.get(error);
 }

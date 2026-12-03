@@ -150,6 +150,11 @@ export function bindInstanceFocus(instance: DirectInstance, target: DirectFocusT
   latestHost = new WeakRef(target.host);
 }
 
+/** Detaches a handle from its host: a handle kept past unmount no longer reports a rect or takes focus. */
+export function unbindInstanceFocus(instance: DirectInstance): void {
+  focusTargets.delete(instance);
+}
+
 /** The host of the most recently mounted element: the application focus walkers act on without a root. */
 export function latestFocusHost(): DirectFocusHost | undefined {
   return latestHost?.deref();

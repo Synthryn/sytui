@@ -132,9 +132,12 @@ describe("SyTUI terminal app runner", () => {
 
     await app.start();
     const writesBefore = fixtureState.writes.length;
-    await expect(app.step()).rejects.toMatchObject({
-      code: "SYTUI_APP_ARTIFACT_FAILURE",
-    });
+    const failure: unknown = await app.step().then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+    expect(failure).toMatchObject({ code: "SYTUI_APP_ARTIFACT_FAILURE" });
+    expect(failure).toHaveProperty("cause.message", expect.stringMatching(/^interaction-/u));
     expect(fixtureState.writes.length).toBe(writesBefore);
     expect(fixtureState.interaction.artifacts).toMatchObject({
       accessibility: { revision: "1" },

@@ -78,4 +78,20 @@ describe("native modal focus scope projection", () => {
     expect(inner?.parentId).toBe("outer");
     expect(inner).not.toHaveProperty("invokerId");
   });
+
+  it("keeps a nested modal after its parent while native geometry has not placed it", () => {
+    const scopes: readonly FocusScopeDefinition[] = [
+      { id: "root", inert: true, nodeIds: [11n] },
+      { id: "modal", modal: true, parentId: "root", nodeIds: [23n, 44n] },
+      { id: "modal:9", modal: true, parentId: "modal", nodeIds: [44n] },
+    ];
+    const targets = [target(11n, "content"), target(23n, "modal"), target(44n, "modal")];
+    const geometry: NativeInteractionGeometry = Object.freeze({
+      geometryHash: "test",
+      placements: Object.freeze([placement("11", null, 0), placement("23", "outer", 1)]),
+    });
+
+    const projected = projectNativeModalFocusScopes(scopes, targets, geometry);
+    expect(projected.map((scope) => scope.id)).toEqual(["root", "modal", "modal:9"]);
+  });
 });

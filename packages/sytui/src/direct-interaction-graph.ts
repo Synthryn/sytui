@@ -11,6 +11,7 @@ import {
   type DirectRect,
   type DirectScrollInfo,
   type InteractionGraph,
+  unbindInstanceFocus,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import { topModal } from "./direct-focus.ts";
@@ -260,6 +261,7 @@ class Graph implements DirectInteractionGraph {
     this.#layoutWatchers.delete(node);
     this.#modals.delete(instance);
     this.#dispatcher.unregisterTarget(node);
+    unbindInstanceFocus(instance);
   }
 
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void {
