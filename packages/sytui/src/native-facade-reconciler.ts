@@ -28,6 +28,7 @@ import {
   type NativeFacadeCommitAuthority,
 } from "./native-facade-authority.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
+import { removeQueuedNativeCommit } from "./native-facade-root-support.ts";
 import type {
   DirectFrameHost,
   DirectFramePayload,
@@ -135,7 +136,7 @@ export function createNativeFacadeReconciler<State>(
       reusableOverlay = null;
       for (let index = options.pendingCommitQueue.length - 1; index >= 0; index -= 1) {
         if (options.pendingCommitQueue[index]?.nativeOverlayFollowup !== undefined)
-          options.pendingCommitQueue.splice(index, 1);
+          removeQueuedNativeCommit(options.pendingCommitQueue, index);
       }
       fullFramePending = true;
       options.setNativeRootEpoch(-1n);

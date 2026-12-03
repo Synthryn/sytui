@@ -62,6 +62,7 @@ export function handleNativeFacadeCommitFailure(options: {
     });
   }
   if (options.recoveryRequired === true) {
+    // Cleared without restore: recovery rebuilds the native session from a full frame.
     options.pendingCommitQueue.length = 0;
     options.pendingCommits.clear();
     options.pendingPublications.length = 0;

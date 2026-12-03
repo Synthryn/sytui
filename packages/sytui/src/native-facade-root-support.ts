@@ -24,10 +24,17 @@ export function discardPendingNativeCommit(
   for (let index = pendingCommitQueue.length - 1; index >= 0; index -= 1) {
     const pending = pendingCommitQueue[index];
     if (pending?.context.rootEpoch !== value) continue;
-    pendingCommitQueue.splice(index, 1);
-    // Never admitted: the mutations it carried were not applied and are owed to a later frame.
-    pending.direct?.restore();
+    removeQueuedNativeCommit(pendingCommitQueue, index);
   }
+}
+
+/** Drops a never-admitted queued entry; its mutations were not applied and are owed to a later frame. */
+export function removeQueuedNativeCommit(
+  pendingCommitQueue: NativeFacadePendingCommit[],
+  index: number,
+): void {
+  const [pending] = pendingCommitQueue.splice(index, 1);
+  pending?.direct?.restore();
 }
 
 export function clearNativeTracking(

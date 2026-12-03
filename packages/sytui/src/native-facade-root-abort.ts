@@ -13,6 +13,7 @@ import {
   cancelNativeRootCorrelation,
   rememberAbortedRecoveryTransaction,
   rememberAbortedRootEpoch,
+  removeQueuedNativeCommit,
 } from "./native-facade-root-support.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 
@@ -128,9 +129,7 @@ function discardRootAbortPendingState(
         pending.context.rootEpoch === rootEpoch &&
         options.matchesContext?.(pending.context) !== false
       ) {
-        options.pendingCommitQueue.splice(index, 1);
-        // Never admitted: its mutations were not applied and are owed to a later frame.
-        pending.direct?.restore();
+        removeQueuedNativeCommit(options.pendingCommitQueue, index);
       }
     }
   });
@@ -196,7 +195,7 @@ export function cleanupNativeFacadePublicationContext(
     for (let index = queue.length - 1; index >= 0; index -= 1) {
       const candidate = queue[index];
       if (candidate !== undefined && matches(candidate.context, pending.context))
-        queue.splice(index, 1);
+        removeQueuedNativeCommit(queue, index);
     }
   }
   for (let index = options.pendingPublications.length - 1; index >= 0; index -= 1) {

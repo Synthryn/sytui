@@ -390,6 +390,7 @@ export class NativeFacadeOperations<State> {
       clearPendingState: () => {
         runtime.backgroundPending = false;
         runtime.pendingRootCommit = runtime.preparedRootCommit = runtime.committedRootCommit = null;
+        // Cleared without restore: this resets the whole native session, which a full frame rebuilds.
         runtime.pendingCommitQueue.length = runtime.pendingNativePublications.length = 0;
         clearNativeTracking(
           runtime.pendingCommits,

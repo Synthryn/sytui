@@ -206,6 +206,7 @@ export class DirectFramePublisher {
     if (frame.submitted) this.#giveBack(frame);
   }
 
+  // Assumes at most one frame is unsent at a time (`#latest`); an older unsent frame would be skipped.
   #giveBack(frame: DirectFramePayload): void {
     const operations = this.#operations.get(frame);
     this.#operations.delete(frame);
