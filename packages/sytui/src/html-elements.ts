@@ -16,6 +16,7 @@ import type {
   DirectHandle,
   DirectLayoutEvent,
   DirectScrollEvent,
+  DirectWheelEvent,
 } from "./react/direct/public-instance.ts";
 
 /** What `onSubmit` receives: Enter pressed anywhere inside the form. */
@@ -70,6 +71,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onClick?: (event: DirectPressEvent) => void;
   readonly onKeyDown?: (event: DirectKeyEvent) => void;
   readonly onKeyUp?: (event: DirectKeyEvent) => void;
+  /** A wheel report over the element; the element claims it, so nothing scrolls unless the handler calls `event.scroll`. */
+  readonly onWheel?: (event: DirectWheelEvent) => void;
   /** The focused element receives a paste that no `input` or `textarea` took, with its text. */
   readonly onPaste?: (event: DirectPasteEvent) => void;
   readonly onFocus?: (event: DirectStateEvent) => void;

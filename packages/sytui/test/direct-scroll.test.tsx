@@ -117,6 +117,25 @@ describe("direct scrolling", () => {
     expect(shown(result).slice(0, 4)).toEqual(["in04", "in05", "out00", "out01"]);
   });
 
+  it("a div's onWheel claims the wheel and receives the rows", async () => {
+    const seen: number[] = [];
+    const result = await mount(
+      createElement(
+        "view",
+        { className: "h-[64px] overflow-y-auto" },
+        createElement(
+          "div",
+          { key: "claim", onWheel: (event: { deltaRow: number }) => seen.push(event.deltaRow) },
+          lines(8),
+        ),
+      ),
+    );
+    await result.user.scroll(result.getByText("row00"), 2);
+    await result.user.scroll(result.getByText("row00"), -1);
+    expect(seen).toEqual([2, -1]);
+    expect(shown(result)).toEqual(["row00", "row01", "row02", "row03"]);
+  });
+
   it("a container that cannot scroll leaves the wheel to the container around it", async () => {
     const result = await mount(
       createElement(
