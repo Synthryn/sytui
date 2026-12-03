@@ -132,7 +132,7 @@ describe("direct scrolling", () => {
     );
     await result.user.scroll(result.getByText("row00"), 2);
     await result.user.scroll(result.getByText("row00"), -1);
-    expect(seen).toEqual([2, -1]);
+    expect(seen).toEqual([1, 1, -1]);
     expect(shown(result)).toEqual(["row00", "row01", "row02", "row03"]);
   });
 

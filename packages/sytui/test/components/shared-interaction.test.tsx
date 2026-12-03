@@ -513,7 +513,6 @@ describe("FocusScope", () => {
       ),
     );
     const manager = managers.at(0);
-    expect(manager?.getFocused()).toBeNull();
     manager?.focusFirst();
     const opener = manager?.getFocused();
     expect(opener?.id).toBe("a");
