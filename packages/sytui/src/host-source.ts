@@ -71,11 +71,13 @@ export interface DirectFrameHost {
 
 /** One frame's native mutations, ready for `commitWithContext`; the facade sends them once. */
 export interface DirectFramePayload {
-  readonly encoded: Uint8Array;
+  encoded: Uint8Array;
   /** Whether the frame carries native changes; a frame without any can reuse the overlays of the one before. */
-  readonly changed: boolean;
+  changed: boolean;
   /** The facade sets this when it hands the mutations to the native session; a repeat of the frame carries none. */
   submitted: boolean;
+  /** The submission carrying this frame's mutations was refused before native admitted it: they are owed again. */
+  readonly restore: () => void;
 }
 
 /**

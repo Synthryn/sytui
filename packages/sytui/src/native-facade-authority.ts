@@ -171,7 +171,7 @@ function shouldAdmitNativeFacadeCommit(options: {
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly authority: NativeFacadeCommitAuthority;
-  readonly onStale: (rootEpoch: string, refused: Uint8Array) => void;
+  readonly onStale: (rootEpoch: string) => void;
   readonly admitted?: NativeCommitContext | undefined;
 }): boolean {
   if (
@@ -193,7 +193,7 @@ function shouldAdmitNativeFacadeCommit(options: {
   if (isNativeFacadeCommitCurrent({ context: options.submission.context }, options.authority))
     return true;
   discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
-  options.onStale(options.submission.context.rootEpoch, options.submission.bytes);
+  options.onStale(options.submission.context.rootEpoch);
   return false;
 }
 
@@ -201,7 +201,7 @@ export function createNativeFacadeCommitAdmission(
   abortedRootEpochs: ReadonlySet<string>,
   pendingCommitQueue: NativeFacadePendingCommit[],
   authority: () => NativeFacadeCommitAuthority,
-  onStale: (rootEpoch: string, refused: Uint8Array) => void,
+  onStale: (rootEpoch: string) => void,
 ): (submission: NativeCommitSubmission | Uint8Array, admitted?: NativeCommitContext) => boolean {
   return (submission, admitted) =>
     shouldAdmitNativeFacadeCommit({

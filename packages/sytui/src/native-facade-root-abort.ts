@@ -127,8 +127,11 @@ function discardRootAbortPendingState(
         pending !== undefined &&
         pending.context.rootEpoch === rootEpoch &&
         options.matchesContext?.(pending.context) !== false
-      )
+      ) {
         options.pendingCommitQueue.splice(index, 1);
+        // Never admitted: its mutations were not applied and are owed to a later frame.
+        pending.direct?.restore();
+      }
     }
   });
   runRootAbortCleanup(failures, () =>
@@ -224,37 +227,7 @@ export function guardNativeFacadeRootOutput(
   };
 }
 
-/**
- * A refused submission never reached the engine. When it was the one carrying a root's mutations,
- * the frame is unsent again, so aborting the root hands those mutations to the next frame instead
- * of dropping them; every later batch is a delta on top of them.
- */
-export function restoreRefusedDirectFrame(
-  roots: {
-    readonly preparedRootCommit: NativeRootCommit | null;
-    readonly pendingRootCommit: NativeRootCommit | null;
-  },
-  rootEpoch: string,
-  refused: Uint8Array,
-): void {
-  for (const root of [roots.preparedRootCommit, roots.pendingRootCommit]) {
-    const frame = root?.direct;
-    if (root === null || frame === undefined || String(root.epoch) !== rootEpoch) continue;
-    const sent = frame.encoded;
-    if (
-      frame.submitted &&
-      frame.changed &&
-      sent.length === refused.length &&
-      sent.every((byte, index) => byte === refused[index])
-    )
-      frame.submitted = false;
-  }
-}
-
-/**
- * Abort the prepared or pending root whose epoch matches a stale submission; false when none does.
- * `refused` is that submission's bytes: the root's mutations survive the abort when it carried them.
- */
+/** Abort the prepared or pending root whose epoch matches a stale submission; false when none does. */
 export function abortNativeRootByEpoch(
   roots: {
     readonly preparedRootCommit: NativeRootCommit | null;
@@ -262,9 +235,7 @@ export function abortNativeRootByEpoch(
   },
   rootEpoch: string,
   abort: (root: NativeRootCommit) => void,
-  refused?: Uint8Array,
 ): boolean {
-  if (refused !== undefined) restoreRefusedDirectFrame(roots, rootEpoch, refused);
   const { preparedRootCommit, pendingRootCommit } = roots;
   const root = [preparedRootCommit, pendingRootCommit].find((c) => String(c?.epoch) === rootEpoch);
   if (root === undefined || root === null) return false;

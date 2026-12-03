@@ -22,7 +22,11 @@ export function discardPendingNativeCommit(
 ): void {
   const value = String(rootEpoch);
   for (let index = pendingCommitQueue.length - 1; index >= 0; index -= 1) {
-    if (pendingCommitQueue[index]?.context.rootEpoch === value) pendingCommitQueue.splice(index, 1);
+    const pending = pendingCommitQueue[index];
+    if (pending?.context.rootEpoch !== value) continue;
+    pendingCommitQueue.splice(index, 1);
+    // Never admitted: the mutations it carried were not applied and are owed to a later frame.
+    pending.direct?.restore();
   }
 }
 

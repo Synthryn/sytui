@@ -59,6 +59,9 @@ export class DirectFramePublisher {
   #previous: InputInteractionArtifactSnapshot | null = null;
   /** Mutations of frames aborted before the native session saw them, oldest first. */
   #lost: SliceMutation[] = [];
+  /** Each published frame's mutations (commit last) while it may still be given back. */
+  readonly #operations = new WeakMap<DirectFramePayload, readonly SliceMutation[]>();
+  #latest: DirectFramePayload | null = null;
   #paintedFocus: bigint | null = null;
   #peeked: {
     readonly commit: DirectCommit | null;
@@ -141,14 +144,21 @@ export class DirectFramePublisher {
     );
     const changed = commit !== null || this.#lost.length > 0;
     const { operations, encoded } = this.#frame(commit);
-    const direct: DirectFramePayload = { encoded, changed, submitted: false };
+    const direct: DirectFramePayload = {
+      encoded,
+      changed,
+      submitted: false,
+      restore: () => this.#restore(direct),
+    };
+    this.#operations.set(direct, operations);
+    this.#latest = direct;
     this.#options.profiler?.published(operations, encoded.byteLength);
     return Object.freeze({
       artifacts: published,
       nativeFrameId: this.#revision.toString(10),
       nativeOnly: true as const,
       direct,
-      onAbort: (): void => this.#abandon(direct, operations),
+      onAbort: (): void => this.#abandon(direct),
     });
   }
 
@@ -184,10 +194,34 @@ export class DirectFramePublisher {
     return { kind: "commit", transaction: this.#options.transactionAllocator.allocate() };
   }
 
-  #abandon(frame: DirectFramePayload, operations: readonly SliceMutation[]): void {
+  /** A frame no one will send: its mutations ride the next frame out, ahead of that frame's own. */
+  #abandon(frame: DirectFramePayload): void {
     if (frame.submitted) return;
     frame.submitted = true;
-    this.#lost.push(...operations.slice(0, -1));
-    if (this.#lost.length > 0) this.#options.requestFrame();
+    this.#giveBack(frame);
+  }
+
+  /** A submission refused before native admitted it: its mutations were consumed but never applied. */
+  #restore(frame: DirectFramePayload): void {
+    if (frame.submitted) this.#giveBack(frame);
+  }
+
+  #giveBack(frame: DirectFramePayload): void {
+    const operations = this.#operations.get(frame);
+    this.#operations.delete(frame);
+    const own = operations?.slice(0, -1) ?? [];
+    if (own.length === 0) return;
+    // A newer frame already published but not sent holds deltas over these: it must carry them first.
+    const next = this.#latest;
+    const nextOperations = next === null ? undefined : this.#operations.get(next);
+    if (next !== null && next !== frame && !next.submitted && nextOperations !== undefined) {
+      const merged = [...own, ...nextOperations];
+      this.#operations.set(next, merged);
+      next.encoded = encodeOperations(merged);
+      next.changed = true;
+      return;
+    }
+    this.#lost.push(...own);
+    this.#options.requestFrame();
   }
 }

@@ -440,7 +440,12 @@ function fakeDirectOutput(
   const { source } = (fakeOutputSource ??= fakeOutputSourceFixture());
   const base = {
     artifacts: nativeInteractionArtifacts(),
-    direct: { encoded: source.direct.emptyCommit(), changed: false, submitted: false },
+    direct: {
+      encoded: source.direct.emptyCommit(),
+      changed: false,
+      submitted: false,
+      restore: () => undefined,
+    },
   };
   // A framed output carries its frame; a native-only one carries a frame id.
   const { frame, nativeFrameId, ...lifecycle } = extra;

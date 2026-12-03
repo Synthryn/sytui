@@ -90,3 +90,43 @@ describe("direct frame publisher", () => {
     expect(quiet.artifacts).toMatchObject({ unchanged: "1" });
   });
 });
+
+describe("direct frame publisher: a submission refused before native admitted it", () => {
+  it("owes its mutations to the next frame", () => {
+    const { publisher, commit, requestFrame } = setup();
+    publisher.stage(commit("one"));
+    const refused = publisher.publish(context);
+    markSubmitted(refused);
+    refused.direct?.restore();
+    expect(requestFrame).toHaveBeenCalledOnce();
+    publisher.stage(commit("two"));
+    expect(texts(publisher.publish(context))).toEqual(["one", "two"]);
+  });
+
+  it("puts them ahead of a newer frame that was published but not yet sent", () => {
+    // The newer frame is a delta over them (it may retire a program they register): order matters.
+    const { publisher, commit } = setup();
+    publisher.stage(commit("one"));
+    const refused = publisher.publish(context);
+    markSubmitted(refused);
+    publisher.stage(commit("two"));
+    const newer = publisher.publish(context);
+    refused.direct?.restore();
+    expect(texts(newer)).toEqual(["one", "two"]);
+    expect(newer.direct?.changed).toBe(true);
+    // Restoring again, or aborting the refused frame, does not duplicate them.
+    refused.direct?.restore();
+    refused.onAbort?.();
+    expect(texts(newer)).toEqual(["one", "two"]);
+  });
+
+  it("puts an aborted older frame ahead of a newer unsent one too", () => {
+    const { publisher, commit } = setup();
+    publisher.stage(commit("one"));
+    const older = publisher.publish(context);
+    publisher.stage(commit("two"));
+    const newer = publisher.publish(context);
+    older.onAbort?.();
+    expect(texts(newer)).toEqual(["one", "two"]);
+  });
+});

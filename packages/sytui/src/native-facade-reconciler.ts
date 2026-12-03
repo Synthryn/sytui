@@ -28,7 +28,12 @@ import {
   type NativeFacadeCommitAuthority,
 } from "./native-facade-authority.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
-import type { DirectFrameHost, DirectOverlayRequest, FrameSource } from "./host-source.ts";
+import type {
+  DirectFrameHost,
+  DirectFramePayload,
+  DirectOverlayRequest,
+  FrameSource,
+} from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {
@@ -254,7 +259,15 @@ function reconcileDirectFrame<State>(
   const submitted = cloneNativeCommitContext(selectionPaintContext(paint, context, reused));
   options.pendingCommitQueue.push(
     withSelectionPaintTicket(
-      nativeFacadePendingCommit(bytes, submitted, undefined, artifacts, followup, reused),
+      nativeFacadePendingCommit(
+        bytes,
+        submitted,
+        undefined,
+        artifacts,
+        followup,
+        reused,
+        changed ? frame : undefined,
+      ),
       paint,
     ),
   );
@@ -284,6 +297,7 @@ function nativeFacadePendingCommit(
     | ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null)
     | undefined,
   nativeOverlayPlan: NativeOverlayPlan | null,
+  direct: DirectFramePayload | undefined,
 ): NativeFacadePendingCommit {
   return Object.freeze({
     bytes: new Uint8Array(bytes),
@@ -292,6 +306,7 @@ function nativeFacadePendingCommit(
     ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
     ...(nativeOverlayFollowup === undefined ? {} : { nativeOverlayFollowup }),
     ...(nativeOverlayPlan === null ? {} : { nativeOverlayPlan }),
+    ...(direct === undefined ? {} : { direct }),
   });
 }
 
