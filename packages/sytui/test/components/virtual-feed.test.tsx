@@ -166,6 +166,20 @@ describe("VirtualFeed", () => {
     expect(lines(result)).toEqual(before);
   });
 
+  it("keeps the requested first item on top while the window trims and re-windows around it", async () => {
+    const { result, handle } = await mountFeed(mixed(600), { initialPosition: "head" });
+    await tick();
+    // Short hops through the middle of the list: each one lands near the edge of the mounted
+    // window, which the feed then trims and refills, and the item must not slip with it.
+    let target = 0;
+    for (const hop of [3, 7, 1, 8, 2, 6, 4, 8, 5, 1, 7, 3, 8, 8, 2, 6, 1, 4, 7, 3, 8, 5, 2, 8]) {
+      target += hop;
+      handle.current?.scrollToIndex(target, "start");
+      await tick();
+      expect(lines(result)[0]).toBe(`m${target}`);
+    }
+  });
+
   it("follows the tail while at it and stops once the user scrolls away", async () => {
     const { result, probe, handle, update } = await mountFeed(mixed(200));
     await tick();

@@ -22,6 +22,9 @@ interface Pending {
   readonly align: VirtualFeedAlign;
 }
 
+/** Passes after a jump in which it is re-aimed while the window grows to hold its target. */
+const JUMP_VERIFY_PASSES = 8;
+
 const TAIL: Pending = { kind: "tail", index: 0, align: "end" };
 
 interface Placed {
@@ -298,6 +301,7 @@ export function useFeedHost<T>(
   const root = useRef<DirectHandle | null>(null);
   const pending = useRef<Pending | null>(startAtTail ? TAIL : null);
   const trimmed = useRef(false);
+  const verifying = useRef<{ readonly target: Pending; passes: number } | null>(null);
   const scheduled = useRef(false);
   /** A window change was issued and the host has not reported a frame for it yet. */
   const awaiting = useRef(false);
@@ -325,7 +329,27 @@ export function useFeedHost<T>(
       return false;
     const { viewport, offset } = last.current;
     handle.scrollTo(Math.max(0, targetOffset(wanted.align, offset, viewport, placed)));
+    verifying.current = { target: wanted, passes: JUMP_VERIFY_PASSES };
     return true;
+  };
+
+  /**
+   * The host clamps a jump to the mounted content, so a target near the window's edge lands short
+   * until the window grows. Re-aims at the target from its placement while the window settles.
+   */
+  const reaim = (offset: number, viewport: number): void => {
+    const check = verifying.current;
+    const handle = root.current;
+    if (check === null || handle === null) return;
+    const { index, align } = check.target;
+    const placed = placement(index, handle.getRect()?.row ?? 0);
+    if (placed === null || index < current.start || index >= current.end || --check.passes < 0) {
+      verifying.current = null;
+      return;
+    }
+    const wanted = Math.max(0, targetOffset(align, offset, viewport, placed));
+    if (wanted === offset) verifying.current = null;
+    else handle.scrollTo(wanted);
   };
 
   /** Re-reads the host's geometry of the viewport and the mounted items and acts on it. */
@@ -365,6 +389,7 @@ export function useFeedHost<T>(
       trimmed.current = false;
       if (!followTail) root.current?.scrollTo(offset);
     }
+    reaim(offset, viewport);
     if (heights.includes(null)) return;
     const margin = Math.ceil(overscan * viewport);
     const next = planWindow(
