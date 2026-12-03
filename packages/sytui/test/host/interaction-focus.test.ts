@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
@@ -521,6 +521,13 @@ function intentFixture(defaultFocusTarget: () => bigint | null): {
   return { focus, host };
 }
 
+const dialogScope = (nodeIds: bigint[]): FocusScopeDefinition => ({
+  id: "dialog",
+  nodeIds,
+  modal: true,
+  parentId: "root",
+});
+
 describe("application focus intent", () => {
   const quit = target(1n);
   const approve = target(2n);
@@ -708,6 +715,75 @@ describe("application focus intent", () => {
       ok: true,
     });
     expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("drops a barred request after a few publications that never close the modal", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const dialog = { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" };
+    const { focus, host } = publishedFixture(targets, [root]);
+    expect(host.replaceArtifacts(artifacts(targets, [root, dialog], 2n))).toMatchObject({
+      ok: true,
+    });
+    host.requestFocusOnPublication(2n);
+    for (let revision = 3n; revision < 20n; revision += 1n) {
+      expect(host.replaceArtifacts(artifacts(targets, [root, dialog], revision))).toMatchObject({
+        ok: true,
+      });
+    }
+    expect(host.replaceArtifacts(artifacts([target(1n), target(2n)], [root], 20n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).not.toBe(2n);
+  });
+
+  it("keeps the unchanged-frame shortcut while a barred request is pending", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const dialog = { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" };
+    const { focus, host } = publishedFixture(targets, [root]);
+    expect(host.replaceArtifacts(artifacts(targets, [root, dialog], 2n))).toMatchObject({
+      ok: true,
+    });
+    host.requestFocusOnPublication(2n);
+    const held = artifacts(targets, [root, dialog], 3n);
+    expect(host.replaceArtifacts(held)).toMatchObject({ ok: true });
+    const replaceScopes = vi.spyOn(focus, "replaceScopes");
+    expect(
+      host.replaceArtifacts({
+        ...held,
+        sceneRevision: "4",
+        unchanged: "3",
+        accessibility: { ...held.accessibility, revision: "4" },
+      }),
+    ).toMatchObject({ ok: true });
+    expect(replaceScopes).not.toHaveBeenCalled();
+  });
+
+  it("does not revive a barred request when the default target moved focus", () => {
+    const { focus, host } = intentFixture(() => 11n);
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const base = [target(1n), target(2n)];
+    const modal = (id: bigint): InteractionTarget => target(id, { layer: "modal" });
+    expect(host.replaceArtifacts(artifacts(base, [root], 1n))).toMatchObject({ ok: true });
+    expect(
+      host.replaceArtifacts(artifacts([...base, modal(10n)], [root, dialogScope([10n])], 2n)),
+    ).toMatchObject({ ok: true });
+    // The focused control is rebuilt: a generic fallback seats focus on its replacement.
+    expect(
+      host.replaceArtifacts(artifacts([...base, modal(12n)], [root, dialogScope([12n])], 3n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(12n);
+    host.requestFocusOnPublication(2n);
+    // The default target appears: it takes focus from the fallback, which is not a re-seat.
+    expect(
+      host.replaceArtifacts(
+        artifacts([...base, modal(12n), modal(11n)], [root, dialogScope([12n, 11n])], 4n),
+      ),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(11n);
+    expect(host.replaceArtifacts(artifacts(base, [root], 5n))).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).not.toBe(2n);
   });
 
   it("drops a request whose target is not eligible in the next publication", () => {

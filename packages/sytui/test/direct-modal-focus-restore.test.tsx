@@ -15,12 +15,12 @@ const stop = (id: string, extra: Record<string, unknown> = {}): ReactElement =>
   );
 
 /** A modal sheet. */
-function Sheet(): ReactElement {
+function Sheet({ generation = 0 }: { readonly generation?: number }): ReactElement {
   return createElement(
     "overlay",
     { layer: "modal", className: "w-full h-full flex items-center justify-center" },
     createElement("view", { key: "backdrop", stacking: "backdrop", className: "absolute inset-0" }),
-    stop("sheet-button"),
+    stop("sheet-button", { key: `sheet-button-${generation}` }),
   );
 }
 
@@ -37,13 +37,13 @@ const withOpener = (open: boolean, sheet: boolean): ReactElement =>
     sheet ? createElement(Sheet, { key: "sheet" }) : null,
   );
 
-const page = (withSheet: boolean, label = "composer"): ReactElement =>
+const page = (withSheet: boolean, label = "composer", generation = 0): ReactElement =>
   createElement(
     "view",
     { className: "flex-col" },
     stop("menu"),
     stop("composer", { label, ref: (next: DirectHandle | null) => (composer = next) }),
-    withSheet ? createElement(Sheet, { key: "sheet" }) : null,
+    withSheet ? createElement(Sheet, { key: "sheet", generation }) : null,
   );
 
 describe("focus handed to the composer as a modal closes", () => {
@@ -60,7 +60,9 @@ describe("focus handed to the composer as a modal closes", () => {
     expect(getFocused()?.id).toBe("sheet-button");
     // The close path asks for the composer while the modal is still published.
     composer?.focus();
-    await mounted.rerender(page(true, "composer again"));
+    // The sheet's focused control is rebuilt under a new node, so the publication re-seats focus
+    // inside the modal: that is not the user moving it, and the request must survive it.
+    await mounted.rerender(page(true, "composer again", 1));
     expect(getFocused()?.id).toBe("sheet-button");
     await mounted.rerender(page(false));
     expect(getFocused()?.id).toBe("composer");

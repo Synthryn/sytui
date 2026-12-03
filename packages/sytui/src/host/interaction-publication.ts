@@ -37,6 +37,8 @@ export interface PublicationFocusIntent {
 export interface PublicationFocusOutcome {
   /** The target focused by generic first-target fallback, if any. */
   genericFallback: bigint | null;
+  /** Whether a pending press or the default-target upgrade moved focus, as opposed to the scopes or targets changing under it. */
+  chosen: boolean;
 }
 
 const NO_FOCUS_INTENT: PublicationFocusIntent = Object.freeze({
@@ -49,7 +51,7 @@ export function applyArtifactRegistries(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
   intent: PublicationFocusIntent = NO_FOCUS_INTENT,
-  outcome: PublicationFocusOutcome = { genericFallback: null },
+  outcome: PublicationFocusOutcome = { genericFallback: null, chosen: false },
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
@@ -153,6 +155,7 @@ function reconcileFocus(
   );
   if (pressed !== undefined) forgetPointerFocus(registries.focus);
   if (pressed !== undefined && registries.focus.state.focusedNodeId !== pressed) {
+    outcome.chosen = true;
     const focusedPressed = registries.focus.focus(pressed);
     if (!focusedPressed.ok) return focusedPressed;
     return success(true);
@@ -164,7 +167,10 @@ function reconcileFocus(
     return success(true);
   }
   const upgraded = upgradeFallbackFocus(registries, intent, eligible);
-  if (upgraded !== null) return upgraded;
+  if (upgraded !== null) {
+    outcome.chosen = true;
+    return upgraded;
+  }
   const current = registries.focus.state.focusedNodeId;
   if (
     current !== null &&

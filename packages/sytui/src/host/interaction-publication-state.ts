@@ -25,9 +25,14 @@ import {
 } from "./interaction-publication.ts";
 import { success, failure } from "../runtime/result.ts";
 
+/** Publications a request for a control an open modal bars survives; the graph retries as often. */
+const BARRED_REQUEST_PUBLICATIONS = 8;
+
 interface FocusRequest {
   readonly nodeId: bigint;
   readonly focusedWhenRequested: bigint | null;
+  /** Publications left once an open modal barred the target; null while no commit has met it. */
+  readonly barredPublicationsLeft: number | null;
 }
 
 export class InputInteractionPublicationState {
@@ -53,13 +58,15 @@ export class InputInteractionPublicationState {
    * (an active modal scope excludes targets outside it) and focus has not moved
    * since this call: a request made against a stale focus never overrides the
    * user. The request is consumed by that commit, honoured or not, except that
-   * a request for a control an open modal bars stays pending while focus has not
-   * moved; a rolled-back publication leaves it pending.
+   * a request for a control an open modal bars stays pending for a few
+   * publications while focus has not moved; a rolled-back publication leaves it
+   * pending.
    */
   requestFocusOnPublication(nodeId: bigint): void {
     this.#focusRequest = {
       nodeId,
       focusedWhenRequested: this.#registries.focus.state.focusedNodeId,
+      barredPublicationsLeft: null,
     };
   }
 
@@ -181,8 +188,19 @@ export class InputInteractionPublicationState {
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
-    if (this.#unchanged.has(preparation) && this.#focusRequest === null) {
+    // A barred request cannot be honoured by registries that hold exactly these arrays.
+    if (
+      this.#unchanged.has(preparation) &&
+      (this.#focusRequest === null || this.#focusRequest.barredPublicationsLeft !== null)
+    ) {
       // The registries already hold exactly these arrays; only the scalars and accessibility move.
+      const barred = this.#focusRequest;
+      if (barred !== null && barred.barredPublicationsLeft !== null) {
+        this.#focusRequest =
+          barred.barredPublicationsLeft > 1
+            ? { ...barred, barredPublicationsLeft: barred.barredPublicationsLeft - 1 }
+            : null;
+      }
       this.#snapshot = committedArtifactSnapshot(
         preparation.artifacts,
         this.#registries.focus.state.focusedNodeId,
@@ -191,7 +209,8 @@ export class InputInteractionPublicationState {
       return success(true);
     }
     const previous = this.#snapshot;
-    const outcome: PublicationFocusOutcome = { genericFallback: null };
+    const outcome: PublicationFocusOutcome = { genericFallback: null, chosen: false };
+    const focusedBefore = this.#registries.focus.state.focusedNodeId;
     const requested = this.#currentFocusRequest();
     const applied = applyArtifactRegistries(
       this.#registries,
@@ -227,13 +246,25 @@ export class InputInteractionPublicationState {
     // A request for a control an open modal still bars is the app's focus hand-off from a closing
     // sheet that raced this publication: the next one, without the modal, honours it unless focus
     // moves first.
+    const request = this.#focusRequest;
+    const left = (request?.barredPublicationsLeft ?? BARRED_REQUEST_PUBLICATIONS) - 1;
     const barred =
+      request !== null &&
       requested !== null &&
+      left > 0 &&
       focused !== requested &&
       this.#registries.dispatcher.getTarget(requested) !== undefined &&
       !this.#registries.focus.allowsNode(requested);
-    // Focus the publication itself re-seated inside the modal is not the user moving it.
-    this.#focusRequest = barred ? { nodeId: requested, focusedWhenRequested: focused } : null;
+    // Focus the publication itself re-seated (a modal push, a rebuilt node) is not the user moving
+    // it; focus a pending press or the default target chose is, so it makes the request stale.
+    const reseated = focused !== focusedBefore && !outcome.chosen;
+    this.#focusRequest = barred
+      ? {
+          nodeId: request.nodeId,
+          focusedWhenRequested: reseated ? focused : request.focusedWhenRequested,
+          barredPublicationsLeft: left,
+        }
+      : null;
     this.#fallbackFocus =
       outcome.genericFallback ?? (focused === this.#fallbackFocus ? this.#fallbackFocus : null);
     this.#snapshot = committedArtifactSnapshot(

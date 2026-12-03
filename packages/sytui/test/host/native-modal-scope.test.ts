@@ -94,4 +94,20 @@ describe("native modal focus scope projection", () => {
     const projected = projectNativeModalFocusScopes(scopes, targets, geometry);
     expect(projected.map((scope) => scope.id)).toEqual(["root", "modal", "modal:9"]);
   });
+
+  it("keeps a sibling modal native geometry has not placed after the placed ones", () => {
+    const scopes: readonly FocusScopeDefinition[] = [
+      { id: "root", inert: true, nodeIds: [11n] },
+      { id: "placed", modal: true, parentId: "root", nodeIds: [23n] },
+      { id: "late", modal: true, parentId: "root", nodeIds: [44n] },
+    ];
+    const targets = [target(11n, "content"), target(23n, "modal"), target(44n, "modal")];
+    const geometry: NativeInteractionGeometry = Object.freeze({
+      geometryHash: "test",
+      placements: Object.freeze([placement("11", null, 0), placement("23", "outer", 1)]),
+    });
+
+    const projected = projectNativeModalFocusScopes(scopes, targets, geometry);
+    expect(projected.map((scope) => scope.id)).toEqual(["root", "placed", "late"]);
+  });
 });

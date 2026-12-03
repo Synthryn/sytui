@@ -121,8 +121,9 @@ export function projectNativeModalFocusScopes(
       const leftRank = left.scopeNode === null ? undefined : ranks.get(left.scopeNode);
       const rightRank = right.scopeNode === null ? undefined : ranks.get(right.scopeNode);
       if (leftRank === undefined && rightRank === undefined) return left.index - right.index;
-      if (leftRank === undefined) return -1;
-      if (rightRank === undefined) return 1;
+      // A scope geometry has not placed yet is newer than every placed one, in builder order.
+      if (leftRank === undefined) return 1;
+      if (rightRank === undefined) return -1;
       return (
         leftRank.zIndex - rightRank.zIndex ||
         leftRank.sourceOrder - rightRank.sourceOrder ||
@@ -151,7 +152,7 @@ export function projectNativeModalFocusScopes(
 
 /**
  * Keeps every scope after its parent. A scope native geometry has not placed yet carries no rank
- * and sorts first, which would put a nested modal before the modal that opened it.
+ * and sorts last among its siblings; a nested one would still precede its parent.
  */
 function parentsFirst(scopes: readonly FocusScopeDefinition[]): readonly FocusScopeDefinition[] {
   const ids = new Set(scopes.map((scope) => scope.id));

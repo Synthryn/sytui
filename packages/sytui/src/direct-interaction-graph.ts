@@ -105,6 +105,8 @@ class Graph implements DirectInteractionGraph {
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
   #pendingFrom: bigint | null = null;
+  /** The focused node when the latest frame was built, while a request is pending; undefined once flushed. */
+  #builtFrom: bigint | null | undefined;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void = () => {};
@@ -129,9 +131,16 @@ class Graph implements DirectInteractionGraph {
     if (node === null) return;
     // Focus moved since the request (the user, or the node itself): the request is stale, and
     // re-applying it mid-press would cancel the pointer.
+    // Focus the publication itself moved (a modal it opened took it) is not the user's: when focus
+    // was unmoved as that frame was built, the request stands from where the publication left it.
+    const built = this.#builtFrom;
+    this.#builtFrom = undefined;
     if (this.focusedNode() !== this.#pendingFrom) {
-      this.#pendingFocus = null;
-      return;
+      if (built !== this.#pendingFrom) {
+        this.#pendingFocus = null;
+        return;
+      }
+      this.#pendingFrom = this.focusedNode();
     }
     // Already there: asking again changes nothing and would cancel a press in progress.
     if (!this.#mounted.has(node) || this.focusedNode() === node) {
@@ -228,6 +237,7 @@ class Graph implements DirectInteractionGraph {
           // Not focusable yet; the latest request wins and the next publication retries it.
           this.#pendingFocus = node;
           this.#pendingFrom = this.focusedNode();
+          this.#builtFrom = undefined;
           this.#focusFlushes = 0;
         }
         onFocusRequest?.();
@@ -285,6 +295,7 @@ class Graph implements DirectInteractionGraph {
   }
 
   snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
+    if (this.#pendingFocus !== null) this.#builtFrom = this.focusedNode();
     const memo = this.#memo;
     // A build that throws leaves the memo's records half rewritten: the next one starts over.
     this.#memo = undefined;
