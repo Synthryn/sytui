@@ -189,8 +189,12 @@ export class NativeOrchestratorAdmission<TReason> {
       !superseded &&
       ((admitted?.submission !== undefined && isFullFrameSubmission(admitted.submission)) ||
         (transaction !== null && this.#fullFrameTransactions.has(transaction)));
+    // A superseded commit needs no pause: a second one arriving while an earlier pause is still
+    // replaying (a resize storm) would otherwise find the fence held and read it as a collision.
     const recoveryFence =
-      transaction === null || fullFrame ? null : this.#beginRecoveryPause(transaction, error);
+      transaction === null || fullFrame || superseded
+        ? null
+        : this.#beginRecoveryPause(transaction, error);
     let recovery: NativeSliceCommitRecovery | null | undefined | void;
     try {
       recovery = this.#onCommitFailure?.(transaction, recoveryRequired, error);

@@ -40,4 +40,35 @@ describe("a burst of commits that newer commits overtook", () => {
     }
     expect(fatal).not.toHaveBeenCalled();
   });
+
+  it("does not collide when a second one arrives while a resize replay is still pending", () => {
+    const fatal = vi.fn<(error?: unknown) => void>();
+    const admission = new NativeOrchestratorAdmission<string>({
+      maxPending: 64,
+      recoveryFence: new NativeRecoveryFence<string>({
+        maxPending: 64,
+        isClosed: () => false,
+        admitSubmission: () => undefined,
+        deliverBatch: () => undefined,
+        deliverRecords: () => undefined,
+        replayResize: () => new Promise<void>(() => undefined),
+        onReplayError: () => undefined,
+        onReleased: () => undefined,
+      }),
+      onCommitAdmitted: undefined,
+      onCommitFailure: () => undefined,
+      onCommitAcknowledged: undefined,
+      scheduleFatalDisposal: fatal,
+      recordError: () => undefined,
+    });
+    for (const id of ["156", "157"]) {
+      admission.recordCommitAdmission(
+        { accepted: true, transaction: id, queued: 1, woke: false },
+        "source",
+      );
+    }
+    admission.handleCommitFailure("156", false, stale);
+    admission.handleCommitFailure("157", false, stale);
+    expect(fatal).not.toHaveBeenCalled();
+  });
 });
