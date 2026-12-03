@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- partial reconciler and queue stubs stand in for native-backed state */
 import { describe, expect, it, vi } from "vitest";
 import { NativeMutationTransactionAllocator } from "../src/host/index.ts";
 import { lazyCommit } from "../src/react/direct/commit.ts";
@@ -37,7 +38,11 @@ vi.mock("../src/direct-style-states.ts", () => ({
 }));
 const handle = { session: 1n, node: 9n, generation: 1n };
 
-function entry(rootEpoch: string, restore?: () => void, overlay = false): NativeFacadePendingCommit {
+function entry(
+  rootEpoch: string,
+  restore?: () => void,
+  overlay = false,
+): NativeFacadePendingCommit {
   return {
     context: { rootEpoch },
     ...(restore === undefined ? {} : { direct: { restore } }),
@@ -132,8 +137,8 @@ describe("a later empty commit of an already admitted direct frame", () => {
         },
       },
     } as unknown as NativeFacadeReconcilerOptions<unknown>);
-    reconciler.reconcile(undefined as never, undefined as never);
-    reconciler.reconcile(undefined as never, undefined as never);
+    void reconciler.reconcile(undefined as never, undefined as never);
+    void reconciler.reconcile(undefined as never, undefined as never);
     expect(queue).toHaveLength(2);
     expect(queue[0]?.direct).toBe(frame);
     expect(queue[1]?.direct).toBeUndefined();
@@ -148,30 +153,33 @@ describe("other paths that drop never-admitted queued frames", () => {
     const mine = [vi.fn<() => void>(), vi.fn<() => void>()];
     const other = vi.fn<() => void>();
     const queue = [entry("7", mine[0]), entry("8", other), entry("7", mine[1])];
-    abortNativeFacadeRootCommit({ epoch: 7n } as never, {
-      abortedRootEpochs: new Set(),
-      discardOverlayFollowups: vi.fn<() => void>(),
-      output: { removeRootEpoch: vi.fn<() => void>() },
-      onNativeRootAborted: undefined,
-      pendingCommitQueue: queue,
-      pendingPublications: [],
-      pendingCommits: new Map(),
-      nativeRecoveryTransactions: new Set(),
-      getLastNativeCommit: () => null,
-      setLastNativeCommit: vi.fn<() => void>(),
-      setNativeRootEpoch: vi.fn<() => void>(),
-      setNativeViewportEpoch: vi.fn<() => void>(),
-      getPreparedRootCommit: () => null,
-      setPreparedRootCommit: vi.fn<() => void>(),
-      getPendingRootCommit: () => null,
-      setPendingRootCommit: vi.fn<() => void>(),
-      getRootEpoch: () => 0n,
-      setRootEpoch: vi.fn<() => void>(),
-      getCommittedRootCommit: () => null,
-      hasOrchestrator: () => false,
-      notifySourceCommit: vi.fn<() => void>(),
-      requestBackgroundDrain: vi.fn<() => void>(),
-    } as unknown as NativeFacadeRootAbortOptions);
+    abortNativeFacadeRootCommit(
+      { epoch: 7n } as never,
+      {
+        abortedRootEpochs: new Set(),
+        discardOverlayFollowups: vi.fn<() => void>(),
+        output: { removeRootEpoch: vi.fn<() => void>() },
+        onNativeRootAborted: undefined,
+        pendingCommitQueue: queue,
+        pendingPublications: [],
+        pendingCommits: new Map(),
+        nativeRecoveryTransactions: new Set(),
+        getLastNativeCommit: () => null,
+        setLastNativeCommit: vi.fn<() => void>(),
+        setNativeRootEpoch: vi.fn<() => void>(),
+        setNativeViewportEpoch: vi.fn<() => void>(),
+        getPreparedRootCommit: () => null,
+        setPreparedRootCommit: vi.fn<() => void>(),
+        getPendingRootCommit: () => null,
+        setPendingRootCommit: vi.fn<() => void>(),
+        getRootEpoch: () => 0n,
+        setRootEpoch: vi.fn<() => void>(),
+        getCommittedRootCommit: () => null,
+        hasOrchestrator: () => false,
+        notifySourceCommit: vi.fn<() => void>(),
+        requestBackgroundDrain: vi.fn<() => void>(),
+      } as unknown as NativeFacadeRootAbortOptions,
+    );
     expect(mine[0]).toHaveBeenCalledOnce();
     expect(mine[1]).toHaveBeenCalledOnce();
     expect(other).not.toHaveBeenCalled();

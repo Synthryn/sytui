@@ -10,6 +10,12 @@ import { admitNativeMessages } from "../src/host/native-messages.ts";
 import { createNativeFacadeResizeHandler } from "../src/native-facade-resize.ts";
 import { FakeNativeSession } from "./native-facade-fake-session.ts";
 
+function queueFull(): never {
+  throw new Error(
+    "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4194419 > 4194304)",
+  );
+}
+
 describe("native facade physical resize", () => {
   it("forwards a physical resize when the mapped footer viewport is unchanged", async () => {
     const session = new FakeNativeSession();
@@ -39,7 +45,7 @@ describe("native facade physical resize", () => {
   });
 
   it("repaints when the terminal reports the size it already had, not when a footer keeps the viewport", async () => {
-    const repaint = vi.fn();
+    const repaint = vi.fn<() => void>();
     const resize = createNativeFacadeResizeHandler({
       committedViewport: { columns: 80, rows: 12 },
       disposed: () => false,
@@ -125,16 +131,10 @@ describe("native facade physical resize", () => {
       "test",
     );
     const session = new FakeNativeSession();
-    let refusals = 3;
-    const accept = session.resize.bind(session);
-    session.resize = (columns, rows) => {
-      if (refusals-- > 0) {
-        throw new Error(
-          "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (4194419 > 4194304)",
-        );
-      }
-      return accept(columns, rows);
-    };
+    vi.spyOn(session, "resize")
+      .mockImplementationOnce(queueFull)
+      .mockImplementationOnce(queueFull)
+      .mockImplementationOnce(queueFull);
     const resize = createNativeFacadeResizeHandler({
       committedViewport: { columns: 80, rows: 12 },
       disposed: () => false,
