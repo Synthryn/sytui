@@ -155,4 +155,59 @@ describe("native facade physical resize", () => {
 
     expect(session.resizes).toEqual([[80, 24]]);
   });
+
+  it("never lets a refused older resize reach native after a newer one", async () => {
+    admitNativeMessages(
+      {
+        queueFull: "native pending work queue is full",
+        residentLimit: "native resident limit",
+        incompleteDisposal: "native disposal incomplete",
+      },
+      "test",
+    );
+    const session = new FakeNativeSession();
+    vi.spyOn(session, "resize").mockImplementationOnce(queueFull);
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 12 },
+      disposed: () => false,
+      disposing: () => false,
+      interaction: undefined,
+      notifySourceCommit: () => undefined,
+      repaint: () => undefined,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 12 },
+      session: () => session,
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+
+    await Promise.all([resize(90, 30), resize(100, 40)]);
+
+    expect(session.resizes).toEqual([[100, 40]]);
+  });
+
+  it("repaints after a resize and back whose intermediate report was superseded", async () => {
+    const session = new FakeNativeSession();
+    const repaint = vi.fn<() => void>();
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 12 },
+      disposed: () => false,
+      disposing: () => false,
+      interaction: undefined,
+      notifySourceCommit: () => undefined,
+      repaint,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 12 },
+      session: () => session,
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+
+    await Promise.all([resize(90, 30), resize(80, 12)]);
+
+    expect(session.resizes).toEqual([[80, 12]]);
+    expect(repaint).toHaveBeenCalledOnce();
+  });
 });

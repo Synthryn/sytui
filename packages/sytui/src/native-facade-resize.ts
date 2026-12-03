@@ -31,10 +31,11 @@ export function createNativeFacadeResizeHandler(
 ): (columns: number, rows: number) => Promise<NodeTerminalNativeInputResult | void> {
   // The terminal's last reported size; a viewport left unchanged by a different size (a footer) is no clobber.
   let reported = { columns: options.viewport.columns, rows: options.viewport.rows };
+  // Reports may overlap; a refused one must not reach native after a newer size.
+  let latest = 0;
   return async (columns, rows): Promise<NodeTerminalNativeInputResult | void> => {
+    const request = (latest += 1);
     await Promise.resolve();
-    const unchangedSize = reported.columns === columns && reported.rows === rows;
-    reported = { columns, rows };
     if (options.disposed() && !options.disposing()) {
       throw new Error("native facade bridge is disposed");
     }
@@ -43,10 +44,15 @@ export function createNativeFacadeResizeHandler(
       throw new Error("native resize arrived before the native session started");
     // A burst of resizes behind a slow worker can fill the native queue; a refused resize changes
     // nothing, so wait for the worker to drain and offer it again instead of failing the read.
-    await retryWhileNativeBackpressured(
-      () => session.resize(columns, rows),
+    // A newer report supersedes this one: it resizes native and updates the viewport itself.
+    const current = await retryWhileNativeBackpressured(
+      () => request === latest && (session.resize(columns, rows), true),
       () => !options.disposed(),
     );
+    if (!current) return;
+    // Against the last size native took: a superseded report in between still clobbered the screen.
+    const unchangedSize = reported.columns === columns && reported.rows === rows;
+    reported = { columns, rows };
     const renderDimensions = options.renderDimensions?.() ?? { columns, rows };
     if (
       options.viewport.columns === renderDimensions.columns &&
