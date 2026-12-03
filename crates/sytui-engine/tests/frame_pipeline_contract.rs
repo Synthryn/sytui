@@ -94,7 +94,7 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
                 && replacement.new.as_ref().is_some_and(|patch| patch.text.as_ref() == "r")
     ));
     assert_eq!(frame.ansi().spans().len(), 5);
-    assert!(frame.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(frame.ansi().as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"));
 }
 
 #[test]
@@ -422,7 +422,7 @@ fn resetting_the_frame_baseline_forces_a_complete_repaint() {
     let repaint = engine.commit_frame(8).expect("complete repaint");
 
     assert!(!repaint.is_noop());
-    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(repaint.ansi().as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"));
 }
 
 #[test]
@@ -438,7 +438,7 @@ fn complete_repaint_clears_an_empty_screen() {
     let repaint = engine.commit_frame_with_options(options).expect("empty repaint");
 
     assert!(repaint.is_noop());
-    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(repaint.ansi().as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"));
 }
 
 #[test]
@@ -457,7 +457,7 @@ fn full_frame_option_still_clears_an_unchanged_cached_screen() {
 
     assert!(!repaint.is_noop());
     assert_eq!(repaint.screen().text_at(0, 0), Some("r"));
-    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(repaint.ansi().as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"));
     assert!(without_csi_sequences(repaint.ansi().as_str()).contains("ready"));
 }
 

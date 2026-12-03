@@ -131,7 +131,7 @@ impl NativeTerminal {
         self.cursor_probe.as_ref().is_some_and(|probe| probe.is_active() || probe.is_pending())
     }
 
-    fn has_current_cursor_proof(&self) -> bool {
+    pub(super) fn has_current_cursor_proof(&self) -> bool {
         self.cursor_proof
             .as_ref()
             .is_some_and(|proof| proof.route() == self.probe_generation().route())

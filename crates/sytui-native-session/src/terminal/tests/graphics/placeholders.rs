@@ -25,6 +25,19 @@ pub(super) fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
 }
 
 #[test]
+pub(super) fn losing_graphics_evidence_keeps_positioned_output_proved_by_the_cursor_challenge() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
+    let committed = (terminal.probe_generation(), 0);
+    terminal.cursor_proof = Some(terminal.probe_generation());
+    terminal.positioned_output_committed = Some(committed.clone());
+    terminal.update_trusted_graphics();
+    assert_eq!(terminal.positioned_output_committed, Some(committed));
+    terminal.cursor_proof = None;
+    terminal.update_trusted_graphics();
+    assert!(terminal.positioned_output_committed.is_none());
+}
+
+#[test]
 pub(super) fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
     let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
     let result = terminal.write_committed_graphics_frame_checked(

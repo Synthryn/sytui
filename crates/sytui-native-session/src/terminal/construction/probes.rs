@@ -629,7 +629,10 @@ impl NativeTerminal {
 
     pub(crate) fn update_trusted_graphics(&mut self) {
         self.trusted_graphics = self.resolve_trusted_graphics();
-        if self.trusted_graphics.is_none() {
+        // Losing graphics evidence only invalidates positioned output that graphics proved;
+        // a cursor challenge proves absolute addressing independently, and this runs on every
+        // input record, so clearing it here repainted the whole screen after every keystroke.
+        if self.trusted_graphics.is_none() && !self.has_current_cursor_proof() {
             self.positioned_output_committed = None;
         }
         self.log_route_change();

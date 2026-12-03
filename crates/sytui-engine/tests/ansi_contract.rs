@@ -28,13 +28,13 @@ fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
 }
 
 #[test]
-fn full_frame_encoding_preserves_exact_control_order_and_reset() {
+fn full_frame_encoding_clears_inside_the_synchronized_block() {
     let after = screen("a", 2, 1, TextLayoutOptions::default());
     let diff = diff_frames(None, &after).expect("diff");
     let options = AnsiEncodeOptions { full_frame: true, ..AnsiEncodeOptions::default() };
     let frame = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
-    assert_eq!(frame.as_str(), "\x1b[2J\x1b[H\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m\x1b[?2026l");
+    assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[2J\x1b[H\x1b[1;1H\x1b[0;39;49ma\x1b[0m\x1b[?2026l");
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn resize_remains_the_first_wire_operation() {
     let diff = diff_frames(Some(&before), &after).expect("diff");
     assert!(matches!(diff.operations()[0], DiffOperation::Resize { .. }));
     let frame = encode_frame_diff(&diff).expect("ANSI");
-    assert!(frame.as_str().starts_with("\x1b[2J\x1b[H"));
+    assert!(frame.as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"));
 }
 
 #[test]

@@ -61,11 +61,12 @@ pub fn encode_frame_diff_with_options(
     let reparks_cursor =
         diff.caret_changed() && options.capabilities.cursor && !options.plain_output;
     if !diff.is_noop() || options.full_frame || reparks_cursor {
-        if full_frame && !options.plain_output && options.capabilities.cursor {
-            replacement_context.output.output.push_str(CLEAR_AND_HOME);
-        }
         if options.capabilities.synchronized_output && !options.plain_output {
             replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
+        }
+        // The clear belongs inside the synchronized block so the blank frame is never shown.
+        if full_frame && !options.plain_output && options.capabilities.cursor {
+            replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
         for operation in diff.operations() {
             match operation {

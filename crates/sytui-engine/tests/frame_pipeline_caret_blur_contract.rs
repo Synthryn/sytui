@@ -73,6 +73,6 @@ fn a_complete_repaint_without_a_caret_hides_a_cursor_the_cut_short_write_left_sh
     let mut options = FramePipelineOptions::new(20);
     options.ansi.full_frame = true;
     let repaint = engine.commit_frame_with_options(options).expect("complete repaint");
-    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"), "{:?}", repaint.ansi());
+    assert!(repaint.ansi().as_str().starts_with("\x1b[?2026h\x1b[2J\x1b[H"), "{:?}", repaint.ansi());
     assert!(repaint.ansi().as_str().contains("\x1b[?25l"), "{:?}", repaint.ansi());
 }
