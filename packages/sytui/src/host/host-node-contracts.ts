@@ -210,9 +210,10 @@ export class NodeTerminalHostError extends Error {
     _expected: string,
     _received: string,
     _remedy: string,
+    options?: ErrorOptions,
   ) {
     const summary = HOST_ERROR_SUMMARIES[code];
-    super(`${code}: ${summary.received}`);
+    super(`${code}: ${summary.received}`, options);
     this.name = "NodeTerminalHostError";
     this.code = code;
     this.expected = summary.expected;

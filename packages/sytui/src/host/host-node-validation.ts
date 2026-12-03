@@ -616,16 +616,17 @@ export function toHostError(
 ): NodeTerminalHostError {
   if (cause instanceof NodeTerminalHostError) return cause;
   if (cause instanceof TerminalSessionError) {
-    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy);
+    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy, { cause });
   }
   if (cause instanceof PlatformAdapterError) {
-    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy);
+    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy, { cause });
   }
   return new NodeTerminalHostError(
     code,
     `a successful ${operation}`,
     "the injected operation failed",
     "inspect the typed host boundary and create a fresh route",
+    { cause },
   );
 }
 
