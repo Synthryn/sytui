@@ -156,7 +156,12 @@ function detectGraphics(
     route = declared("mosh", "MOSH_*");
   } else if (multiplexer === "tmux" && kittyOptIn) {
     route = declared("tmux-kitty", "TMUX with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
-  } else if (multiplexer === "tmux" || multiplexer === "screen" || multiplexer === "zellij") {
+  } else if (
+    multiplexer === "tmux" ||
+    multiplexer === "screen" ||
+    multiplexer === "zellij" ||
+    multiplexer === "rex"
+  ) {
     route = declared("multiplexer", `${multiplexer} marker`);
   } else if (ssh) {
     route = declared("ssh", "SSH_*");

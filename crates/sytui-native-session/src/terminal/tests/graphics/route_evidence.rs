@@ -32,6 +32,16 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             TransferRoute::Multiplexer,
             false,
         ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_SESSION", false),
+            TransferRoute::Multiplexer,
+            false,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_SERVER", true),
+            TransferRoute::Multiplexer,
+            false,
+        ),
         (NativeGraphicsRoute::CellOverride, TransferRoute::Unsupported, false),
         (
             NativeGraphicsRoute::from_environment(

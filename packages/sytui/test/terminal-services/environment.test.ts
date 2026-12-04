@@ -132,6 +132,7 @@ describe("graphics", () => {
     [{ TMUX: "x" }, "multiplexer"],
     [{ STY: "x" }, "multiplexer"],
     [{ ZELLIJ: "0" }, "multiplexer"],
+    [{ REX_SESSION: "s" }, "multiplexer"],
     [{ SSH_TTY: "x" }, "ssh"],
     [{}, "direct"],
   ])("routes %j as %s", (environment, route) => {
@@ -152,6 +153,14 @@ describe("graphics", () => {
       confidence: "declared",
     });
     expect(detect({ TERM: "xterm-256color" }).graphics.renderer.value).toBe("unknown");
+  });
+
+  it("keeps a Rex session on cells even though its server answers graphics queries", () => {
+    const rex = detectEnvironment({
+      environment: { REX_SESSION: "s", REX_SERVER: "unix://x", TERM: "xterm-256color" },
+      capabilities: { get: () => record("unknown") },
+    });
+    expect(rex.graphics.renderer).toMatchObject({ value: "cell", confidence: "inferred" });
   });
 
   it("takes probe evidence over every table", () => {

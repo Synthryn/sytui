@@ -145,7 +145,10 @@ impl NativeGraphicsRoute {
             Self::Mosh
         } else if present("TMUX") && kitty_opt_in {
             Self::TmuxKitty
-        } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) {
+        } else if ["TMUX", "ZELLIJ", "STY", "REX_SESSION", "REX_SERVER"]
+            .into_iter()
+            .any(&mut present)
+        {
             Self::Multiplexer
         } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {
             Self::Ssh
@@ -178,7 +181,9 @@ impl NativeGraphicsRoute {
 
     /// Graphics are probed only where positioned Kitty placements are known to
     /// land: a direct terminal or one reached over SSH. Multiplexers re-render
-    /// the screen and Mosh drops escape sequences, so they stay on cells.
+    /// the screen and Mosh drops escape sequences, so they stay on cells. A Rex
+    /// server answers graphics queries itself, but its remote viewers do not draw
+    /// the placements, so an OK reply there proves nothing about the screen.
     pub(super) const fn allows_graphics_probe(self) -> bool {
         matches!(self, Self::Direct | Self::Ssh)
     }
