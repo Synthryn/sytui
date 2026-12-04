@@ -601,8 +601,10 @@ error also ends the run. Restoring modes at exit (mouse, cursor and the alternat
 the same way, so a terminal that is slow but draining is always restored and the run ends clean,
 even after Ctrl+C. Once the terminal has shown it stopped draining, restoring stays short (the
 alternate screen waits 250 ms, the other controls do not wait) and closing a run stays bounded.
-Over SSH the remote colour proof is made
-once and kept until a resize, a resume from suspend or a different terminal.
+Over SSH the colour depth comes from the same evidence as a local run
+(`COLORTERM`, then `TERM`: `256color` is 256 colours, a known `TERM` is 16, `dumb` and unknown are none;
+`NO_COLOR` wins), for any terminal. A native observation of the remote terminal is trusted once it is
+proved; the proof is made once and kept until a resize, a resume from suspend or a different terminal.
 
 ## Terminal environment, clipboard and notifications
 

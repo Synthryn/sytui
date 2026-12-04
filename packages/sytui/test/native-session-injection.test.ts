@@ -291,7 +291,7 @@ describe("public native session injection", () => {
     expect(session.disposeCalls()).toBe(1);
   });
 
-  it("admits only current same-session Kitty SSH proof and downgrades after resize", async () => {
+  it("keeps the native terminal colour over SSH across a resize that drops the graphics proof", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const native = provedSshNativeSession();
@@ -333,10 +333,10 @@ describe("public native session injection", () => {
     label = "resized";
     await app.invalidate();
     await app.whenIdle();
-    expect(app.styleEnvironment).toMatchObject({ colorDepth: "monochrome", noColor: true });
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "truecolor", noColor: false });
     expect(native.session.contexts.at(-1)).toMatchObject({
-      colorDepth: "monochrome",
-      noColor: true,
+      colorDepth: "truecolor",
+      noColor: false,
     });
 
     native.setProof(true);
@@ -352,7 +352,7 @@ describe("public native session injection", () => {
     expect(native.session.disposeCalls()).toBe(1);
   });
 
-  it("promotes Kitty SSH color after a probe-only native read", async () => {
+  it("uses the native terminal colour over SSH before any graphics proof", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const native = provedSshNativeSession(false);
@@ -373,7 +373,7 @@ describe("public native session injection", () => {
     });
 
     await app.start();
-    expect(app.styleEnvironment.colorDepth).toBe("monochrome");
+    expect(app.styleEnvironment.colorDepth).toBe("truecolor");
     native.setProof(true);
     const step = app.step();
     input.emit("data", Uint8Array.of(0x1b, 0x5b, 0x30, 0x6e));

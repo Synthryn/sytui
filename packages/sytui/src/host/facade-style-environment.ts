@@ -133,9 +133,7 @@ function resolveColorEnvironment(
         ? colorDepthValue(hostEnvironment.capabilities?.colorDepth)
         : undefined;
   const routeColorDepth =
-    nativeHeadless ||
-    selection.route === "ssh" ||
-    (selection.kind === "plain" && !nativePhysicalOutput)
+    nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
       ? "monochrome"
       : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
   const physicalColorDepth = observedColorDepth ?? routeColorDepth;
@@ -165,8 +163,6 @@ function nativeObservationIsTrusted(
     environment.remote === true ||
     (selection.route === "ssh" &&
       (selection.kind !== "posix-tty" ||
-        selection.profile.kind !== "terminfo" ||
-        selection.profile.name.toLowerCase() !== "xterm-kitty" ||
         !observation.inputIsTerminal ||
         !observation.outputIsTerminal ||
         !nativeSshColorProofMatches(observation, witness)))
@@ -187,7 +183,6 @@ function nativeSshColorProofMatches(
   if (
     witness === undefined ||
     !isLoadedNativeSession(witness.session) ||
-    observation.colorDepth !== "truecolor" ||
     observation.hostRoute !== witness.route ||
     observation.hostRouteGeneration !== witness.routeGeneration ||
     observation.hostRouteEpoch !== witness.epoch
@@ -197,14 +192,7 @@ function nativeSshColorProofMatches(
     const current = witness.session.terminalObservation?.call(witness.session);
     const graphics = witness.session.nativeVectorGraphicsEvidence?.call(witness.session);
     const after = witness.session.terminalObservation?.call(witness.session);
-    if (
-      current === null ||
-      current === undefined ||
-      after === null ||
-      after === undefined ||
-      graphics === null ||
-      graphics === undefined
-    )
+    if (current === null || current === undefined || after === null || after === undefined)
       return false;
     const fields = [
       "route",
@@ -221,16 +209,22 @@ function nativeSshColorProofMatches(
       "nativeRouteGeneration",
       "resizeGeneration",
     ] as const;
-    return (
-      fields.every(
+    if (
+      !fields.every(
         (field) => current[field] === observation[field] && after[field] === observation[field],
-      ) &&
-      graphics.route === witness.route &&
-      graphics.routeGeneration === witness.routeGeneration &&
-      graphics.epoch === witness.epoch &&
-      graphics.nativeSessionGeneration === observation.nativeSessionGeneration &&
-      graphics.nativeRouteGeneration === observation.nativeRouteGeneration &&
-      graphics.resizeGeneration === observation.resizeGeneration
+      )
+    )
+      return false;
+    // Graphics evidence exists only for graphics-capable terminals; when present it must agree.
+    return (
+      graphics === null ||
+      graphics === undefined ||
+      (graphics.route === witness.route &&
+        graphics.routeGeneration === witness.routeGeneration &&
+        graphics.epoch === witness.epoch &&
+        graphics.nativeSessionGeneration === observation.nativeSessionGeneration &&
+        graphics.nativeRouteGeneration === observation.nativeRouteGeneration &&
+        graphics.resizeGeneration === observation.resizeGeneration)
     );
   } catch {
     // Unreadable graphics evidence cannot match the witness; fail closed.

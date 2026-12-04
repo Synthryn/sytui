@@ -214,7 +214,7 @@ describe("effective color capability", () => {
       term: "xterm-256color",
     });
 
-    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("ansi256");
     runtime.app.dispose();
   });
 
@@ -374,10 +374,6 @@ describe("effective color capability", () => {
 
   it.each([
     {
-      label: "missing graphics proof",
-      session: () => provedSshSession(provedSshObservation, null),
-    },
-    {
       label: "peer route",
       session: () =>
         provedSshSession(provedSshObservation, {
@@ -414,8 +410,8 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it.each(["tmux-256color", "zellij", "screen-256color", "mosh", "unknown"])(
-    "does not treat %s as a direct Kitty SSH route",
+  it.each(["unknown"])(
+    "keeps TERM=%s monochrome over SSH even with a proved observation",
     (term) => {
       const runtime = createColorApp({
         inputIsTTY: true,
