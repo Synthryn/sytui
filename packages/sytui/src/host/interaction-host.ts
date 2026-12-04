@@ -820,7 +820,7 @@ export class InputInteractionHost {
 
   /** Apply an application focus request, refused while a dispatch owns input state. */
   requestFocus(nodeId: bigint): InteractionResult<bigint | null> {
-    return this.synchronously(() => this.#operations.focusNode(nodeId));
+    return this.synchronously(() => this.#operations.focusNode(nodeId, undefined, true));
   }
 
   /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. */

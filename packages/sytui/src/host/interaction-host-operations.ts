@@ -117,7 +117,12 @@ export class InputInteractionHostOperations {
     );
   }
 
-  focusNode(nodeId: bigint | null, scope?: NativeDispatchScope): InteractionResult<bigint | null> {
+  /** `keepReachablePress`: an application request that leaves a press alone while its target stays reachable. */
+  focusNode(
+    nodeId: bigint | null,
+    scope?: NativeDispatchScope,
+    keepReachablePress = false,
+  ): InteractionResult<bigint | null> {
     const authorize = scope?.validate;
     const previousFocus = this.#options.focus.state.focusedNodeId;
     const previousHover = this.#hoverOwner();
@@ -145,10 +150,12 @@ export class InputInteractionHostOperations {
     if (!composition.ok) return failure(composition.error);
     const beforeCancellation = authorize?.();
     if (beforeCancellation !== undefined && !beforeCancellation.ok) return beforeCancellation;
-    const cancelled = this.cancelPointer(
-      scope === undefined ? undefined : this.#options.mouseDispatchOptions(undefined, scope),
-    );
-    if (!cancelled.ok) return failure(cancelled.error);
+    if (!(keepReachablePress && this.#pressIsReachable())) {
+      const cancelled = this.cancelPointer(
+        scope === undefined ? undefined : this.#options.mouseDispatchOptions(undefined, scope),
+      );
+      if (!cancelled.ok) return failure(cancelled.error);
+    }
     const beforeFocus = authorize?.();
     if (beforeFocus !== undefined && !beforeFocus.ok) return beforeFocus;
     const focused = this.#options.focus.focus(nodeId);
@@ -162,6 +169,20 @@ export class InputInteractionHostOperations {
       authorize,
     );
     return lifecycle.ok ? focused : failure(lifecycle.error);
+  }
+
+  /** Like `element.focus()` in a mousedown handler: it does not cancel a click whose target is still reachable. */
+  #pressIsReachable(): boolean {
+    const active = this.#options.activePointer();
+    return (
+      active !== null &&
+      isPointerTargetAllowed(
+        this.#options.focus,
+        this.#options.dispatcher,
+        active.targetId,
+        active.ownerId,
+      )
+    );
   }
 
   cancelPointer(
