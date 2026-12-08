@@ -100,3 +100,31 @@ describe("a focus request during a press", () => {
     });
   });
 });
+
+describe("a press with no preceding motion (a touch tap)", () => {
+  const at = (action: "press" | "release" | "move"): InputMouseEvent => ({
+    ...mouse(action === "move" ? "release" : action),
+    action,
+    button: action === "press" ? "primary" : "none",
+  });
+
+  it("focuses and activates the target under it", () => {
+    const { focus, host } = fixture();
+    expect(host.dispatch(at("press"))).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(focus.state.focusedNodeId).toBe(1n);
+    expect(host.dispatch(at("release"))).toMatchObject({
+      ok: true,
+      value: { pointer: { targetId: 1n, activated: true } },
+    });
+  });
+
+  it("does the same when the motion arrives in the same chunk", () => {
+    const { focus, host } = fixture();
+    const results = host.dispatchBatch([at("move"), at("press"), at("release")]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(focus.state.focusedNodeId).toBe(1n);
+    expect(results[2]).toMatchObject({
+      value: { pointer: { targetId: 1n, activated: true } },
+    });
+  });
+});
