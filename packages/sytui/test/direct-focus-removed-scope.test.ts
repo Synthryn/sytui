@@ -1,5 +1,17 @@
+import { createElement, useLayoutEffect, type ReactElement, type RefObject } from "react";
 import { describe, expect, it } from "vitest";
+import type { DirectHandle } from "../src/react/index.ts";
+import { useHandleRef } from "../src/components/shared/utils.ts";
 import { createFixture, h } from "./direct-events-helpers.ts";
+
+/** Asks for focus as it mounts, like `autoFocus`. */
+const focusIn = (ref: RefObject<DirectHandle | null>): void => ref.current?.focus();
+
+function AutoFocus({ log }: { readonly log: string[] }): ReactElement {
+  const ref = useHandleRef();
+  useLayoutEffect(() => focusIn(ref), [ref]);
+  return h("view", { id: "auto", ref, focusable: true, onKeyDown: () => log.push("auto") });
+}
 
 /** A page whose modal sheet holds the focus; `open` false removes the sheet from the tree. */
 const page = (open: boolean, log: string[]) =>
@@ -31,5 +43,25 @@ describe("a key that arrives after a modal scope left the tree, before it is pub
     fixture.render(page(true, []));
     fixture.render(page(false, []));
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("opener"));
+  });
+});
+
+describe("a sheet swapped for another that requests focus on mount", () => {
+  it("sends a key before publication to the successor, not the restored opener", async () => {
+    const log: string[] = [];
+    const opener = h("view", {
+      id: "opener",
+      focusable: true,
+      onKeyDown: () => log.push("opener"),
+    });
+    const first = h("overlay", { layer: "modal" }, h("view", { id: "field", focusable: true }));
+    const next = h("overlay", { layer: "modal" }, createElement(AutoFocus, { log }));
+    const fixture = createFixture();
+    fixture.render(h("view", null, opener));
+    fixture.render(h("view", null, opener, first));
+    fixture.root.flushSync(() => fixture.root.render(h("view", null, opener, next)));
+    await fixture.key("p");
+    // The opener sits outside the new modal: a key there would run the composer under it.
+    expect(log).toEqual(["auto"]);
   });
 });

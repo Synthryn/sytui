@@ -26,6 +26,7 @@ import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct
 import {
   hasHandler,
   isDisabled,
+  isFocusable,
   isPressable,
   pressCommandId,
   pressCommandNode,
@@ -220,6 +221,20 @@ class KeyEvent implements DirectKeyEvent, PropagatingEvent {
 
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
 const RETURN_FOCUS_DEPTH = 16;
+/** Not hidden, and inside the open modal when one is open: where native focus can land. */
+function reachable(instance: DirectInstance, modal: DirectInstance | undefined): boolean {
+  let inModal = modal === undefined;
+  for (
+    let at: DirectInstance | undefined = instance;
+    at !== undefined;
+    at = at.parent ?? undefined
+  ) {
+    if (at.hidden) return false;
+    if (at === modal) inModal = true;
+  }
+  return inModal;
+}
+
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
@@ -581,17 +596,20 @@ class Events implements DirectInputHooks {
     const node = this.#graph.focusedNode();
     const focused = node === null ? undefined : this.#graph.resolve(node);
     if (focused !== undefined) return focused;
+    const pending = this.#graph.pendingFocusTarget();
+    if (pending !== null) return this.#graph.resolve(pending);
     // The focused element unmounted (a closed sheet) and the publication that moves focus off it
-    // has not landed: the stroke goes where that publication restores focus, the most recent earlier
-    // focus still mounted, not nowhere.
-    if (node !== null) {
-      for (const earlier of this.#returnTo.toReversed()) {
-        const restored = this.#graph.resolve(earlier);
-        if (restored !== undefined) return restored;
+    // has not landed, and the commit asked for no successor: the stroke goes to the most recent
+    // earlier focus still mounted and reachable, where that publication restores focus.
+    if (node === null) return undefined;
+    const modal = this.#graph.topModal();
+    for (const earlier of this.#returnTo.toReversed()) {
+      const restored = this.#graph.resolve(earlier);
+      if (restored !== undefined && isFocusable(restored) && reachable(restored, modal)) {
+        return restored;
       }
     }
-    const pending = this.#graph.pendingFocusTarget();
-    return pending === null ? undefined : this.#graph.resolve(pending);
+    return undefined;
   }
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
