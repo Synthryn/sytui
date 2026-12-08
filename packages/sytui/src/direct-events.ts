@@ -218,6 +218,8 @@ class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   }
 }
 
+/** Earlier focus targets kept to restore from when the focused element unmounts. */
+const RETURN_FOCUS_DEPTH = 16;
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
@@ -303,6 +305,8 @@ class Events implements DirectInputHooks {
   readonly #onReply: DirectEventsOptions["onReply"];
   readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
+  /** The nodes focus left most recently, oldest first: where it returns when its holder unmounts. */
+  readonly #returnTo: bigint[] = [];
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
   readonly #input: DirectInput;
@@ -504,6 +508,10 @@ class Events implements DirectInputHooks {
     if (now === this.#focused) return;
     const before = this.#focused;
     this.#focused = now;
+    if (before !== null) {
+      this.#returnTo.push(before);
+      if (this.#returnTo.length > RETURN_FOCUS_DEPTH) this.#returnTo.shift();
+    }
     if (before !== null) this.#input.blur(before);
     const blurred = before === null ? undefined : this.#graph.resolve(before);
     const focusing = now === null ? undefined : this.#graph.resolve(now);
@@ -573,6 +581,15 @@ class Events implements DirectInputHooks {
     const node = this.#graph.focusedNode();
     const focused = node === null ? undefined : this.#graph.resolve(node);
     if (focused !== undefined) return focused;
+    // The focused element unmounted (a closed sheet) and the publication that moves focus off it
+    // has not landed: the stroke goes where that publication restores focus, the most recent earlier
+    // focus still mounted, not nowhere.
+    if (node !== null) {
+      for (const earlier of this.#returnTo.toReversed()) {
+        const restored = this.#graph.resolve(earlier);
+        if (restored !== undefined) return restored;
+      }
+    }
     const pending = this.#graph.pendingFocusTarget();
     return pending === null ? undefined : this.#graph.resolve(pending);
   }
