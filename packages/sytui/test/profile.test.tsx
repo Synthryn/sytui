@@ -123,6 +123,7 @@ function stubHooks(): DirectInputHooks {
     focusAhead: () => undefined,
     takeScroll: () => undefined,
     scrollMoved: () => false,
+    pointerHeld: () => false,
     styleNodes: () => ({ hovered: null, active: null }),
   };
 }

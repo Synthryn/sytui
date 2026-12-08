@@ -55,5 +55,6 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     styleNodes: () => events.styleNodes(),
     takeScroll: () => events.takeScroll(),
     scrollMoved: () => events.scrollMoved(),
+    pointerHeld: () => events.pointerHeld(),
   };
 }

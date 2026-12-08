@@ -58,6 +58,19 @@ describe("direct press", () => {
     expect(log).toEqual(["start", "end", "press"]);
   });
 
+  it("holds the pointer from press to release or cancel", async () => {
+    const fixture = createFixture();
+    fixture.render(h("view", null, h("view", { id: "b", onPress: () => undefined })));
+    expect(fixture.events.pointerHeld()).toBe(false);
+    await fixture.pointer("press", "b");
+    expect(fixture.events.pointerHeld()).toBe(true);
+    await fixture.pointer("release", "b");
+    expect(fixture.events.pointerHeld()).toBe(false);
+    await fixture.pointer("press", "b");
+    await fixture.pointer("cancel", "b");
+    expect(fixture.events.pointerHeld()).toBe(false);
+  });
+
   it("ends the press without Press when the pointer is released elsewhere", async () => {
     const log: string[] = [];
     const fixture = createFixture();

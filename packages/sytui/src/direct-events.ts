@@ -71,6 +71,8 @@ export interface DirectInputHooks {
   takeScroll(): NativeScrollInput | undefined;
   /** Whether the last accepted commit moved a scroll offset. */
   scrollMoved(): boolean;
+  /** Whether a pointer is down: pressed and not yet released or cancelled. */
+  pointerHeld(): boolean;
 }
 
 export interface DirectEventsOptions {
@@ -439,6 +441,10 @@ class Events implements DirectInputHooks {
 
   scrollMoved(): boolean {
     return this.#scroll.moved();
+  }
+
+  pointerHeld(): boolean {
+    return this.#lastAt.size > 0;
   }
 
   preRouteEvent(event: SemanticEvent): boolean {

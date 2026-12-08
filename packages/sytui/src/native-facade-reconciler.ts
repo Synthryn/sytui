@@ -226,7 +226,9 @@ function reconcileDirectFrame<State>(
       modes: options.modes,
       selection: options.selection?.(),
       unicodeProfile: options.unicodeProfile,
-      revealFocus: takeFocusReveal(options.interaction, artifacts),
+      // A press focuses its target before the release: scrolling it then would slide it from under the
+      // pointer and lose the click. The reveal stays owed to the first commit after the release.
+      revealFocus: !host.events.pointerHeld() && takeFocusReveal(options.interaction, artifacts),
       styleStates: cache.styleStates(
         targetBindings,
         artifacts,

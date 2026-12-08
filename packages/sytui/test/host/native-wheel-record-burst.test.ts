@@ -178,6 +178,7 @@ describe("native wheel record bursts", () => {
           focusAhead: () => undefined,
           takeScroll: () => undefined,
           scrollMoved: () => false,
+          pointerHeld: () => false,
           styleNodes: () => ({ hovered: null, active: null }),
         },
       },

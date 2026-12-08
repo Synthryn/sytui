@@ -128,7 +128,11 @@ describe("a later empty commit of an already admitted direct frame", () => {
       source: {
         direct: {
           emptyCommit: () => new Uint8Array([1]),
-          events: { takeScroll: () => undefined, scrollMoved: () => false },
+          events: {
+            takeScroll: () => undefined,
+            scrollMoved: () => false,
+            pointerHeld: () => false,
+          },
           overlays: () => [],
           styleNodes: () => ({}),
           styleEvidence: () => ({}),
