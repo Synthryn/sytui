@@ -346,6 +346,7 @@ class Events implements DirectInputHooks {
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
+      focusTarget: () => this.#focusTarget(),
       ...(options.isInputBound === undefined ? {} : { isBound: options.isInputBound }),
       contentSize: (node) => this.#scroll.contentSize(node),
       ...(options.setInputCaret === undefined ? {} : { setCaret: options.setInputCaret }),

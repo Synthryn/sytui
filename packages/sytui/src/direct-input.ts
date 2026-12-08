@@ -35,6 +35,8 @@ export interface DirectInputOptions {
   readonly setValue?: (instance: DirectInstance, value: string) => void;
   /** Reports the caret of an input whenever its focus, caret or selection may have changed (`DirectRoot.setInputCaret`). */
   readonly setCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
+  /** Where keys go when native focus is not yet where they should (see `DirectEvents`); defaults to the focused node. */
+  readonly focusTarget?: () => DirectInstance | undefined;
   /** True for a node an explicit input binding owns: it is never edited here, so its controller gets the input. */
   readonly isBound?: (node: bigint) => boolean;
   /** The content box of a node as of the last commit; a multiline input wraps and moves its caret by lines of that width. */
@@ -97,6 +99,7 @@ class Input implements DirectInput {
   readonly #setCaret: DirectInputOptions["setCaret"];
   readonly #contentSize: DirectInputOptions["contentSize"];
   readonly #isBound: (node: bigint) => boolean;
+  readonly #focusTarget: (() => DirectInstance | undefined) | undefined;
 
   constructor(options: DirectInputOptions) {
     this.#graph = options.graph;
@@ -105,6 +108,7 @@ class Input implements DirectInput {
     this.#setCaret = options.setCaret;
     this.#contentSize = options.contentSize;
     this.#isBound = options.isBound ?? ((): boolean => false);
+    this.#focusTarget = options.focusTarget;
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {
@@ -207,7 +211,7 @@ class Input implements DirectInput {
 
   /** The focused enabled input no explicit binding owns, or null. */
   #target(): DirectInstance | null {
-    const node = this.#graph.focusedNode();
+    const node = this.#focusTarget?.()?.handle.node ?? this.#graph.focusedNode();
     return node === null ? null : this.#editable(node);
   }
 

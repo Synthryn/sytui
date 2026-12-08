@@ -37,6 +37,21 @@ describe("a key that arrives after a modal scope left the tree, before it is pub
     expect(log).toEqual(["root:p"]);
   });
 
+  it("types into the restore target when it is an input", async () => {
+    const values: string[] = [];
+    const composer = h("input", {
+      id: "composer",
+      onChange: (value: string) => values.push(value),
+    });
+    const sheet = h("overlay", { layer: "modal" }, h("view", { id: "field", focusable: true }));
+    const fixture = createFixture();
+    fixture.render(h("view", null, composer));
+    fixture.render(h("view", null, composer, sheet));
+    fixture.root.flushSync(() => fixture.root.render(h("view", null, composer)));
+    await fixture.key("h");
+    expect(values).toEqual(["h"]);
+  });
+
   it("moves host focus off the removed node in the same commit", () => {
     const fixture = createFixture();
     fixture.render(page(false, []));
