@@ -35,7 +35,7 @@ type Style = { readonly hovered: bigint | null; readonly active: bigint | null }
 function setup(): {
   readonly fixture: ReturnType<typeof createFixture>;
   readonly frames: SytuiFrameAccessibility[];
-  readonly deliver: (commit: NativeAppliedCommit, hovered?: string) => void;
+  readonly deliver: (commit: NativeAppliedCommit, hovered?: string) => Promise<void>;
 } {
   const fixture = createFixture();
   fixture.render(
@@ -59,20 +59,21 @@ function setup(): {
     () => fixture.snapshots.at(-1),
     () => undefined,
   );
-  const deliver = (commit: NativeAppliedCommit, hovered?: string): void => {
+  const deliver = async (commit: NativeAppliedCommit, hovered?: string): Promise<void> => {
     styleNodes.mockReturnValue({
       hovered: hovered === undefined ? null : fixture.node(hovered),
       active: null,
     });
     defined(hook.onAcceptedAppliedCommit, "onAcceptedAppliedCommit")(commit);
+    await Promise.resolve();
   };
   return { fixture, frames, deliver };
 }
 
 describe("frame accessibility observation", () => {
-  it("lists every placed data-testid element with role, name, state and visible bounds", () => {
+  it("lists every placed data-testid element with role, name, state and visible bounds", async () => {
     const { fixture, frames, deliver } = setup();
-    deliver(
+    await deliver(
       commitFor(fixture, {
         root: { column: 0, row: 0, width: 80, height: 24 },
         send: { column: 70, row: 22, width: 6, height: 1 },
@@ -117,9 +118,9 @@ describe("frame accessibility observation", () => {
     expect(frame.accessibility).toBe(fixture.snapshots.at(-1)?.accessibility);
   });
 
-  it("marks the hovered element and its ancestors, and names the hovered node", () => {
+  it("marks the hovered element and its ancestors, and names the hovered node", async () => {
     const { fixture, frames, deliver } = setup();
-    deliver(
+    await deliver(
       commitFor(fixture, {
         root: { column: 0, row: 0, width: 80, height: 24 },
         send: { column: 70, row: 22, width: 6, height: 1 },
@@ -134,29 +135,30 @@ describe("frame accessibility observation", () => {
     expect(hovered).not.toContain("offscreen");
   });
 
-  it("delivers one frame per accepted commit, each with its own revision", () => {
+  it("delivers one frame per accepted commit, each with its own revision", async () => {
     const { fixture, frames, deliver } = setup();
     const commit = commitFor(fixture, { send: { column: 0, row: 0, width: 4, height: 1 } });
-    deliver(commit);
-    deliver(commit);
+    await deliver(commit);
+    await deliver(commit);
     expect(frames).toHaveLength(2);
   });
 
-  it("asks for the artifacts of the commit's own scene revision, not whatever the host holds", () => {
+  it("reads the interaction artifacts after the host adopted the commit's publication", async () => {
     const { fixture } = setup();
-    const asked: string[] = [];
+    const frames: SytuiFrameAccessibility[] = [];
+    let published = fixture.snapshots.at(-1);
     const hook = frameObservation(
-      () => undefined,
+      (frame) => frames.push(frame),
       { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
-      (sceneRevision) => {
-        asked.push(sceneRevision);
-        return fixture.snapshots.at(-1);
-      },
+      () => published,
       () => undefined,
     );
-    const commit = { ...commitFor(fixture, {}), sceneRevision: "42" } as NativeAppliedCommit;
-    defined(hook.onAcceptedAppliedCommit, "hook")(commit);
-    expect(asked).toEqual(["42"]);
+    published = undefined;
+    defined(hook.onAcceptedAppliedCommit, "hook")(commitFor(fixture, {}));
+    expect(frames).toHaveLength(0);
+    published = fixture.snapshots.at(-1);
+    await Promise.resolve();
+    expect(frames).toHaveLength(1);
   });
 
   it("does no work without an observer, and ignores a null reset commit", () => {
