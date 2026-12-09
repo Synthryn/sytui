@@ -1,0 +1,43 @@
+import type { SytuiResolvedConfig } from "./config/types.ts";
+import type { SytuiApp } from "./facade-types.ts";
+import type { InlineBridge } from "./inline-bridge.ts";
+import type { AppServices } from "./react/index.ts";
+import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
+import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
+
+/** What the hooks of a running application reach: the app is read lazily, once it exists. */
+export function createAppServices(request: {
+  readonly exit: () => void;
+  readonly started: () => SytuiApp<null>;
+  readonly notifications: () => SytuiResolvedConfig["notifications"];
+  readonly inline: InlineBridge;
+}): AppServices {
+  const { exit, started, inline } = request;
+  return {
+    exit,
+    inline,
+    clearScrollback: () => inline.clearScrollback(),
+    clipboard: {
+      write: async (text, target) => started().clipboard.write(text, target),
+      read: async (readOptions) => started().clipboard.read(readOptions),
+      receivePaste: async (text, pasteOptions) =>
+        started().clipboard.receivePaste(text, pasteOptions),
+    },
+    notify: async (notification) =>
+      started().notify({ route: request.notifications(), ...notification }),
+    onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
+    environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
+    capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
+    capabilities: {
+      get snapshot() {
+        return started().capabilities.snapshot;
+      },
+      get pointer() {
+        return started().capabilities.pointer;
+      },
+      get: (feature) => started().capabilities.get(feature),
+      supports: (feature) => started().capabilities.supports(feature),
+      subscribe: (listener) => started().capabilities.subscribe(listener),
+    },
+  };
+}

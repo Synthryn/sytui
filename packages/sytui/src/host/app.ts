@@ -43,6 +43,7 @@ import { getRenderPublicationControl } from "./render-publication-control.ts";
 import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
 import type { CellFrame, ResourceProfile, TerminalTransaction } from "../spec/index.ts";
 import type { InputEvent } from "./index.ts";
+import { LayoutHeight } from "./layout-height.ts";
 import {
   ReentrantQueueWaitError,
   getInteractionHandlerCause,
@@ -155,6 +156,7 @@ export class TerminalApp {
   #state: TerminalAppState = "new";
   #transactionNumber = 0;
   #inputAdmissionPolicy: TerminalAppInputAdmissionPolicy | null = null;
+  readonly layout = new LayoutHeight(() => this.#host.snapshot.session.geometry);
 
   constructor(options: TerminalAppOptions) {
     this.#host = options.host;
@@ -687,7 +689,7 @@ export class TerminalApp {
     lifecycleGeneration: number,
   ): Promise<readonly InputInteractionReceipt[]> {
     const results = await rejectInteractionOnAbort(
-      this.#interaction.dispatchBatchAsync(events),
+      this.#interaction.dispatchBatchAsync(this.layout.resizes(events)),
       this.#lifecycleAbort.signal,
       () => this.lifecycleCancellation("step", lifecycleGeneration),
     );
@@ -721,7 +723,7 @@ export class TerminalApp {
       this.#coverage.begin(this.#geometryKey());
       return {
         events,
-        height: this.#host.snapshot.session.geometry.renderHeight,
+        height: this.layout.rows(),
         interaction: this.#interaction.snapshot,
         previousFrame: this.#frame,
         reason,
@@ -855,13 +857,10 @@ export class TerminalApp {
   }
 
   private assertLifecycle(generation: number, operation: string): void {
-    if (
-      generation === this.#lifecycleGeneration &&
-      (this.#state === "opening" || this.#state === "active")
-    ) {
-      return;
+    const live = this.#state === "opening" || this.#state === "active";
+    if (generation !== this.#lifecycleGeneration || !live) {
+      throw this.lifecycleCancellation(operation);
     }
-    throw this.lifecycleCancellation(operation);
   }
 }
 

@@ -4,6 +4,7 @@ import { createCapabilityInspection } from "../../src/capabilities.ts";
 import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
 import { CapabilityLedger } from "../../src/host/capability.ts";
 import { createSourceApp } from "../../src/host-app.ts";
+import { InlineBridge } from "../../src/inline-bridge.ts";
 import { useCapabilities, useEnvironment } from "../../src/index.ts";
 import type { AppServices } from "../../src/react/index.ts";
 import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
@@ -17,6 +18,8 @@ function services(ledger: CapabilityLedger): AppServices {
   const capabilities = createCapabilityInspection(ledger);
   return {
     exit: () => undefined,
+    inline: new InlineBridge(),
+    clearScrollback: () => Promise.reject(new Error("unused")),
     clipboard: { ...UNAVAILABLE_CLIPBOARD, write: () => Promise.reject(new Error("unused")) },
     notify: () => Promise.reject(new Error("unused")),
     capabilities,

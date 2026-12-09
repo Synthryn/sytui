@@ -1,10 +1,13 @@
+import { stripVTControlCharacters } from "node:util";
 import { observeRejection } from "./runtime/promise-observation.ts";
+import { createAppServices } from "./app-services.ts";
+import { InlineBridge } from "./inline-bridge.ts";
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
 
 import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
-import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
+import type { ScreenMode, SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
@@ -41,6 +44,12 @@ export interface RenderOptions {
    * wheel report and no gliding, so `user.scroll(target, rows)` moves exactly `rows`.
    */
   readonly scrollFeel?: ScrollFeel;
+  /** `"split-footer"` runs the app as an inline footer under the terminal's own scrollback. */
+  readonly screenMode?: ScreenMode;
+  /** Footer rows in split-footer mode; `"auto"` follows the content height. */
+  readonly footerHeight?: number | "auto";
+  /** Cap for `footerHeight: "auto"`. */
+  readonly footerMaxHeight?: number;
 }
 
 export interface RenderResult {
@@ -56,6 +65,10 @@ export interface RenderResult {
   rerender: (element: ReactNode) => Promise<void>;
   /** End the React tree and close the terminal session. Idempotent. */
   unmount: () => Promise<void>;
+  /** Plain-text rows written above the footer so far, oldest first (split-footer mode). */
+  scrollback: () => string[];
+  /** Rows the footer currently takes (split-footer mode; 0 before the first commit). */
+  footerRows: () => number;
   /** The visible text of the current frame, one line per row, trailing blanks removed. */
   frame: () => string;
 }
@@ -104,7 +117,33 @@ export async function render(
   const rows = options.rows ?? DEFAULT_SIZE.rows;
   const input = new TestInputStream(columns, rows);
   const output = new TestOutputStream(columns, rows);
+  const written: string[] = [];
+  // A split footer starts one row tall.
+  let footerRows = options.screenMode === "split-footer" ? 1 : 0;
+  const inline = new InlineBridge({
+    screen: {
+      writeAbove: (lines) => {
+        written.push(...lines.map((line) => stripVTControlCharacters(line)));
+        return Promise.resolve();
+      },
+      setFooterRows: (next) => {
+        footerRows = next;
+        return Promise.resolve();
+      },
+      clearScrollback: () => {
+        written.length = 0;
+        return Promise.resolve();
+      },
+    },
+  });
   const assembly = createDirectAppAssembly({
+    app: createAppServices({
+      exit: () => undefined,
+      started: () => app,
+      notifications: () => "auto",
+      inline,
+    }),
+    ...(options.footerHeight === "auto" ? { fitHeight: true } : {}),
     ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
     ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
     scrollFeel: options.scrollFeel ?? { notchRows: 1, animate: false },
@@ -115,8 +154,14 @@ export async function render(
   });
   assembly.render(element);
   let advanceClock: ((millis: number) => void) | undefined;
-  const app = createSourceApp({
+  const app: SytuiApp<null> = createSourceApp({
+    inline,
     advanced: {
+      ...(options.screenMode === undefined ? {} : { screenMode: options.screenMode }),
+      ...(options.footerHeight === undefined ? {} : { footerHeight: options.footerHeight }),
+      ...(options.footerMaxHeight === undefined
+        ? {}
+        : { footerMaxHeight: options.footerMaxHeight }),
       nativeSession: observedHeadlessNativeSession((session) => {
         advanceClock = session.testAdvanceMotionClock?.bind(session);
       }),
@@ -178,6 +223,8 @@ export async function render(
       await settled();
     },
     unmount,
+    scrollback: () => [...written],
+    footerRows: () => footerRows,
     frame: () => frameText(app),
   });
 }

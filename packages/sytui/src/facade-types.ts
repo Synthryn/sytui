@@ -383,8 +383,13 @@ export interface SytuiAdvancedAppOptions {
   readonly output?: SytuiOutputStream;
   /** Select which terminal region the application owns. */
   readonly screenMode?: ScreenMode;
-  /** Requested footer rows when `screenMode` is `split-footer`. */
-  readonly footerHeight?: number;
+  /**
+   * Footer rows when `screenMode` is `split-footer`. `"auto"` makes the footer follow the height of
+   * the app's content, from one row up to `footerMaxHeight` or the terminal height.
+   */
+  readonly footerHeight?: number | "auto";
+  /** Cap for `footerHeight: "auto"`, in rows. Default: the terminal height. */
+  readonly footerMaxHeight?: number;
   /** Route configured output writes through split-footer capture. */
   readonly externalOutputMode?: ExternalOutputMode;
   /** Treat custom streams as remote unless explicitly disabled. */

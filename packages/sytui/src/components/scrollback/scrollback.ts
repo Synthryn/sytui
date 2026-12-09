@@ -1,0 +1,98 @@
+import {
+  createElement,
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { instanceOfHandle } from "../../react/direct/public-instance.ts";
+import { useInlineBridge, type DirectHandle } from "../../react/index.ts";
+import type { NativeInputTarget } from "../../host/native-public-types.ts";
+import type { ScrollbackSource } from "../../inline-bridge.ts";
+
+export interface ScrollbackProps<T> {
+  /**
+   * The finished items. Append-only: an item that is already in the terminal's scrollback is never
+   * repainted, so changing or removing an earlier item has no effect. Give the component a new
+   * `key` (after `useApp().clearScrollback()`) to start a new history.
+   */
+  items: readonly T[];
+  /** Renders one item; it sees the app's context. Called until the item has been written out. */
+  children: (item: T, index: number) => ReactNode;
+}
+
+function targetOf(handle: DirectHandle | undefined): NativeInputTarget | null {
+  const native = handle === undefined ? undefined : instanceOfHandle(handle)?.handle;
+  if (native === undefined) return null;
+  return {
+    session: native.session.toString(),
+    node: native.node.toString(),
+    generation: native.generation.toString(),
+  };
+}
+
+/**
+ * Finished output that belongs to the terminal's scrollback rather than the live screen.
+ *
+ * In `screenMode: "split-footer"` each item is laid out once at the full terminal width, written
+ * above the footer in order, and then leaves the live tree. In any other screen mode the items
+ * render in normal flow.
+ */
+export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactElement {
+  const bridge = useInlineBridge();
+  const split = bridge?.active === true;
+  const [emitted, setEmitted] = useState(0);
+  const handles = useRef(new Map<number, DirectHandle>());
+  const claimed = useRef(0);
+  const count = useRef(items.length);
+  count.current = items.length;
+
+  useEffect(() => {
+    if (bridge === null || !split) return undefined;
+    const source: ScrollbackSource = {
+      pending: () =>
+        Array.from({ length: Math.max(0, count.current - claimed.current) }, (_, offset) => {
+          const index = claimed.current + offset;
+          return { index, target: targetOf(handles.current.get(index)) };
+        }),
+      claim: (upTo) => {
+        claimed.current = Math.max(claimed.current, upTo);
+      },
+      emitted: (upTo) => {
+        for (const index of handles.current.keys()) if (index < upTo) handles.current.delete(index);
+        setEmitted((current) => Math.max(current, upTo));
+      },
+    };
+    return bridge.register(source);
+  }, [bridge, split]);
+
+  if (!split) {
+    return createElement(
+      Fragment,
+      null,
+      ...items.map((item, index) => createElement(Fragment, { key: index }, children(item, index))),
+    );
+  }
+  return createElement(
+    Fragment,
+    null,
+    ...items.slice(emitted).map((item, offset) => {
+      const index = emitted + offset;
+      return createElement(
+        "view",
+        {
+          key: index,
+          detached: true,
+          className: "flex flex-col",
+          ref: (handle: DirectHandle | null) => {
+            if (handle === null) handles.current.delete(index);
+            else handles.current.set(index, handle);
+          },
+        },
+        children(item, index),
+      );
+    }),
+  );
+}

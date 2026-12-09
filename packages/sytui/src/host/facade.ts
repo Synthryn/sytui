@@ -28,6 +28,7 @@ import {
   type TerminalAppOptions,
 } from "./app.ts";
 import { isLifecycleCancellation, TerminalAppError } from "./app-error.ts";
+import type { LayoutHeight } from "./layout-height.ts";
 import { InputInteractionHost, type InputInteractionHostOptions } from "./interaction-host.ts";
 import type { ExternalOutputMode, ScreenMode } from "./screen.ts";
 
@@ -209,6 +210,11 @@ export class TerminalAppFacade<State, Root> {
 
   setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
     this.#app.setBeforeHostClose(callback);
+  }
+
+  /** @internal */
+  get layout(): LayoutHeight {
+    return this.#app.layout;
   }
 
   /** @internal */

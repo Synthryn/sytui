@@ -60,6 +60,8 @@ export interface DirectAppAssemblyOptions {
   readonly profile?: ResolvedProfile;
   /** Wheel acceleration and gliding; the defaults suit a terminal, tests inject a clock. */
   readonly scrollFeel?: ScrollFeel;
+  /** Fit the native root to its content height, with the viewport rows as the cap (inline footer). */
+  readonly fitHeight?: boolean;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -298,6 +300,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
     nodeAllocator,
     transactionAllocator,
+    ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(
       compilers.compiler,
       options.strictUtilities,

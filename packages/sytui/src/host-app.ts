@@ -7,8 +7,10 @@ import type {
   InputInteractionHostOptions,
   createFacadeInteractionHost,
   NativeAppliedCommit,
+  NativeSessionHandle,
   NodeTerminalApp,
 } from "./host/index.ts";
+import type { InlineBridge } from "./inline-bridge.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import {
@@ -92,6 +94,7 @@ function bindDirectHost<State>(
 function directAcceptedCommit(
   direct: DirectFrameHost | undefined,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+  inline: InlineBridge | undefined,
 ): {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
 } {
@@ -102,8 +105,24 @@ function directAcceptedCommit(
       direct.events.acceptCommit(commit);
       if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
+      inline?.onApplied(commit);
     },
   };
+}
+
+/** Tells the inline bridge how the footer is sized and what paints the finished items. */
+function linkInline<State>(
+  options: SourceAppOptions<State>,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  session: () => NativeSessionHandle | null,
+): void {
+  const advanced = options.advanced;
+  options.inline?.configure(
+    advanced?.screenMode === "split-footer",
+    advanced?.footerHeight === "auto",
+    assembled.screen.footerHeight,
+  );
+  options.inline?.link({ screen: assembled.inline, session });
 }
 
 /** Releasing the source also cancels the compositions of the explicitly bound inputs. */
@@ -261,7 +280,8 @@ export function createSourceAppInternal<State>(
       textSelection,
     });
     interactionState.current = interactionAssembly.publicInteraction;
-    const acceptedCommit = directAcceptedCommit(source.direct, measured);
+    const sessionLease: { session: NativeSessionHandle | null } = { session: null };
+    const acceptedCommit = directAcceptedCommit(source.direct, measured, options.inline);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
@@ -277,6 +297,10 @@ export function createSourceAppInternal<State>(
       jobControlOptions,
       onAssembled: (nextAssembled) => {
         assemblyState.assembled = nextAssembled;
+        linkInline(options, nextAssembled, () => sessionLease.session);
+      },
+      onSessionLease: (session) => {
+        sessionLease.session = session;
       },
       onInteractionApp: (app) => {
         interactionState.app = app;

@@ -7,6 +7,7 @@ import type {
   SytuiEnvironment,
   SytuiNotify,
 } from "./app-controls.ts";
+import type { InlineBridge } from "../inline-bridge.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
@@ -113,6 +114,11 @@ const ActionScopeContext = React.createContext<ReactActionScope | null>(null);
 export interface AppControls {
   /** Close the application; the run settles once the terminal is restored. Idempotent. */
   exit(): void;
+  /**
+   * Clear the screen and the terminal's scrollback, then repaint the footer. Rejects unless the app
+   * runs `screenMode: "split-footer"`.
+   */
+  clearScrollback(): Promise<void>;
 }
 
 /** A reply the terminal sent to a query: the reply family, its command word and its payload. */
@@ -135,7 +141,13 @@ export interface AppServices extends AppControls {
   /** The capability evidence, the same object while nothing recorded has changed. */
   readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
+  readonly inline: InlineBridge;
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
+}
+
+/** The inline screen of the running application, or null where no `run()` application hosts the root. */
+export function useInlineBridge(): InlineBridge | null {
+  return React.useContext(AppContext)?.inline ?? null;
 }
 
 const AppContext = React.createContext<AppServices | null>(null);

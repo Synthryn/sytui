@@ -917,3 +917,13 @@ Every environment variable is listed in the [environment reference](../reference
 `outputBytes`, `terminalOperations` and `writeBoundaries`. Runtime, extension
 and persistence budgets are owned by their respective host boundaries and are
 not accepted as high-level terminal options.
+
+## Inline mode
+
+`advanced.screenMode: "split-footer"` runs the app as a footer at the bottom of the terminal, under the terminal's own scrollback.
+
+- `advanced.footerHeight`: a row count, or `"auto"` to follow the height of the content. `advanced.footerMaxHeight` caps an auto footer (default: the terminal height).
+- `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
+- `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
+- Resizing preserves the scrollback already written.
+- A clean exit leaves the footer on screen.

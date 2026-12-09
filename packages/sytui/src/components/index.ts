@@ -7,6 +7,7 @@ export * from "./diff-view/index.ts";
 export * from "./command-palette/index.ts";
 export * from "./markdown/index.ts";
 export * from "./keyboard/index.ts";
+export * from "./scrollback/index.ts";
 export * from "./separator/index.ts";
 export * from "./canvas/index.ts";
 export * from "./chart/index.ts";

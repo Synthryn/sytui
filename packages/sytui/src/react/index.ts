@@ -9,6 +9,7 @@ export {
   useClipboard,
   useOptionalClipboard,
   useFocusRequest,
+  useInlineBridge,
   useRenderContext,
 } from "./root-context.ts";
 export type {

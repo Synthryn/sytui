@@ -17,6 +17,7 @@ import type {
   NodeTerminalOutputOwnership,
   StdioJobControlSignalSource,
   StdioInputStream,
+  NativeSessionHandle,
   StdioOutputStream,
   TerminalDimensions,
   createFacadeInteractionHost,
@@ -123,7 +124,12 @@ function initialViewport<State>(
     advanced?.footerHeight,
     advanced?.externalOutputMode,
   );
-  const geometry = facadeScreenGeometry(screen.screenMode, screen.footerHeight, terminalDimensions);
+  // An auto footer is laid out under a cap; the host sizes the terminal footer to what is used.
+  const footerRows =
+    advanced?.footerHeight === "auto"
+      ? autoFooterCap(advanced.footerMaxHeight, terminalDimensions.rows)
+      : screen.footerHeight;
+  const geometry = facadeScreenGeometry(screen.screenMode, footerRows, terminalDimensions);
   return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
 }
 
@@ -145,9 +151,15 @@ function initialTerminalViewport<State>(
   );
 }
 
+/** The most rows an auto footer may take. */
+function autoFooterCap(maxHeight: number | undefined, terminalRows: number): number {
+  if (maxHeight === undefined) return terminalRows;
+  return Math.min(normalizeFacadeFooterHeight(maxHeight), terminalRows);
+}
+
 function resolveFacadeScreenOptions(
   screenMode: ScreenMode | undefined,
-  footerHeight: number | undefined,
+  footerHeight: number | "auto" | undefined,
   externalOutputMode: ExternalOutputMode | undefined,
 ): Readonly<{
   readonly screenMode: ScreenMode;
@@ -185,8 +197,10 @@ function resolveFacadeScreenOptions(
   });
 }
 
-function normalizeFacadeFooterHeight(value: number | undefined): number {
+function normalizeFacadeFooterHeight(value: number | "auto" | undefined): number {
   if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
+  // An auto footer starts at one row and grows with its content.
+  if (value === "auto") return 1;
   if (!Number.isFinite(value)) throw new TypeError("footerHeight must be a finite number");
   const normalized = Math.trunc(value);
   if (normalized <= 0) throw new TypeError("footerHeight must be greater than 0");
@@ -325,6 +339,8 @@ export interface PublicAppAssemblyRequest<State> {
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
   readonly lifecycle: InterruptLifecycle;
   readonly jobControlOptions: JobControlOptions;
+  /** Receives the native session once the app holds it (the inline footer paints through it). */
+  readonly onSessionLease?: (session: NativeSessionHandle) => void;
   readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
@@ -391,6 +407,14 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
+    // An auto footer lays out under its cap; the terminal footer follows the content it reports.
+    if (
+      request.advanced?.screenMode === "split-footer" &&
+      request.advanced.footerHeight === "auto"
+    ) {
+      const { footerMaxHeight } = request.advanced;
+      assembled.app.layout.set((terminalRows) => autoFooterCap(footerMaxHeight, terminalRows));
+    }
     callbacks = bindJobControlCallbacks(assembled.app);
     const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(
       assembled.capabilities,
@@ -425,6 +449,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         nativeVectorGraphicsEvidence,
         onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
         onAcceptedMotionCommit: request.onAcceptedMotionCommit,
+        onSessionLease: request.onSessionLease,
       }),
     );
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
@@ -528,7 +553,9 @@ function assemblePublicNodeApp<State>(
     ...(request.output === undefined ? {} : { output: request.output }),
     ...(request.remote === undefined ? {} : { remote: request.remote }),
     ...(request.screenMode === undefined ? {} : { screenMode: request.screenMode }),
-    ...(request.footerHeight === undefined ? {} : { footerHeight: request.footerHeight }),
+    ...(request.footerHeight === undefined
+      ? {}
+      : { footerHeight: request.footerHeight === "auto" ? 1 : request.footerHeight }),
     ...(request.externalOutputMode === undefined
       ? {}
       : { externalOutputMode: request.externalOutputMode }),

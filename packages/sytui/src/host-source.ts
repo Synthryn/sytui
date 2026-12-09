@@ -1,4 +1,5 @@
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
+import type { InlineBridge } from "./inline-bridge.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { NativeLoaderOptions } from "./host/native-public-types.ts";
@@ -106,4 +107,6 @@ export interface SourceAppOptions<State> extends SytuiAppOptions {
   readonly source: FrameSource<State>;
   /** The renderer and log settings this app's native session is created with. */
   readonly nativeSettings?: NativeSettings;
+  /** Internal: connects `<Scrollback>` and the auto-height footer to the split-footer host. */
+  readonly inline?: InlineBridge;
 }

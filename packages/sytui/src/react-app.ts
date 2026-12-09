@@ -2,6 +2,8 @@ import { observeRejection } from "./runtime/promise-observation.ts";
 import { randomUUID } from "node:crypto";
 import { createElement, type ReactNode } from "react";
 import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
+import { createAppServices } from "./app-services.ts";
+import { InlineBridge } from "./inline-bridge.ts";
 import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp } from "./host-app.ts";
 import { runSourceApp } from "./host-run.ts";
@@ -17,8 +19,7 @@ import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config
 import { validateConfigArgument } from "./config/validate.ts";
 import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
-import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
-import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
+import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
@@ -145,6 +146,7 @@ function createReactRoot(
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
+    ...(options.advanced?.footerHeight === "auto" ? { fitHeight: true } : {}),
     ...(resolvedProfile === null ? {} : { profile: resolvedProfile }),
   });
   return {
@@ -153,6 +155,7 @@ function createReactRoot(
     },
     hostOptions: {
       ...hostOptions,
+      ...(app === undefined ? {} : { inline: app.inline }),
       actions: assembly.actionRegistry,
       source: assembly.source,
     },
@@ -184,30 +187,12 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     if (app === null) throw new TypeError("the application has not started");
     return app;
   };
-  const services: AppServices = {
+  const services = createAppServices({
     exit,
-    clipboard: {
-      write: async (text, target) => started().clipboard.write(text, target),
-      read: async (readOptions) => started().clipboard.read(readOptions),
-      receivePaste: async (text, pasteOptions) =>
-        started().clipboard.receivePaste(text, pasteOptions),
-    },
-    notify: async (notification) => started().notify({ route: notifications, ...notification }),
-    onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
-    environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
-    capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
-    capabilities: {
-      get snapshot() {
-        return started().capabilities.snapshot;
-      },
-      get pointer() {
-        return started().capabilities.pointer;
-      },
-      get: (feature) => started().capabilities.get(feature),
-      supports: (feature) => started().capabilities.supports(feature),
-      subscribe: (listener) => started().capabilities.subscribe(listener),
-    },
-  };
+    started,
+    notifications: () => notifications,
+    inline: new InlineBridge(),
+  });
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
   observeRejection(configured.promise);

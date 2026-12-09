@@ -292,7 +292,13 @@ export function assembleNodeTerminalApp<State, Root>(
     );
   const beforeInitialRender =
     explicitDimensions === null
-      ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
+      ? () =>
+          refreshStandardViewport(
+            stdio.handle,
+            interaction,
+            route.routeGeneration,
+            (geometry): number => app.layout.rows(geometry),
+          )
       : undefined;
   const app = createTerminalApp(
     omitUndefined({
@@ -687,9 +693,13 @@ function refreshStandardViewport(
   handle: StdioTerminal["handle"],
   interaction: InputInteractionHost,
   routeGeneration: string,
+  layoutRows: (geometry: StdioTerminal["handle"]["geometry"]) => number,
 ): void {
   handle.refreshDimensions();
-  const dimensions = renderDimensions(handle);
+  const dimensions = Object.freeze({
+    columns: renderDimensions(handle).columns,
+    rows: layoutRows(handle.geometry),
+  });
   const current = interaction.snapshot.viewport;
   if (
     current !== null &&

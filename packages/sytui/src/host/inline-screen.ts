@@ -29,6 +29,10 @@ export interface InlineScreen {
   clearScrollback(): Promise<void>;
 }
 
+function unsupported(name: string): never {
+  throw new TypeError(`native session does not support ${name}`);
+}
+
 export function createInlineScreen<State, Root>(
   app: TerminalAppFacade<State, Root>,
   session: TerminalSession,
@@ -39,13 +43,6 @@ export function createInlineScreen<State, Root>(
     return stdio.handle;
   };
   let native: NativeInlineSession | null = null;
-  const nativeMethod = <Name extends keyof NativeInlineSession>(
-    name: Name,
-  ): NonNullable<NativeInlineSession[Name]> => {
-    const method = native?.[name];
-    if (method === undefined) throw new TypeError(`native session does not support ${name}`);
-    return method;
-  };
   const inline: InlineScreen = Object.freeze({
     async setFooterRows(rows: number): Promise<void> {
       if (native === null) {
@@ -54,14 +51,19 @@ export function createInlineScreen<State, Root>(
         await terminal.setFooterHeight(rows);
       } else {
         session.setFooterHeight(rows);
-        await nativeMethod("setFooterRows")(session.snapshot.requestedFooterHeight);
+        await (native.setFooterRows?.(session.snapshot.requestedFooterHeight) ??
+          unsupported("setFooterRows"));
       }
       app.repaintInFull();
     },
     writeAbove: (rows: readonly string[]): Promise<void> =>
-      native === null ? handle().writeAbove(rows) : nativeMethod("writeAbove")(rows),
+      native === null
+        ? handle().writeAbove(rows)
+        : (native.writeAbove?.(rows) ?? unsupported("writeAbove")),
     async clearScrollback(): Promise<void> {
-      await (native === null ? handle().clearScrollback() : nativeMethod("clearScrollback")());
+      await (native === null
+        ? handle().clearScrollback()
+        : (native.clearScrollback?.() ?? unsupported("clearScrollback")));
       session.invalidateBaseline();
       app.repaintInFull();
     },

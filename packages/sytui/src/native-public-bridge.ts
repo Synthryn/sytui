@@ -373,6 +373,7 @@ interface PublicNativeBridgeInput<State> {
   readonly textSelection?: TextSelectionController | undefined;
   readonly onAcceptedAppliedCommit?: ((commit: NativeAppliedCommit | null) => void) | undefined;
   readonly onAcceptedMotionCommit?: ((commit: NativeAppliedCommit) => void) | undefined;
+  readonly onSessionLease?: ((session: NativeSessionHandle) => void) | undefined;
 }
 
 function createPublicNativeBridge<State>({
@@ -390,6 +391,7 @@ function createPublicNativeBridge<State>({
   textSelection,
   onAcceptedAppliedCommit,
   onAcceptedMotionCommit,
+  onSessionLease,
 }: PublicNativeBridgeInput<State>): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
@@ -422,6 +424,7 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
         }
         bindNativeInlineScreen(assembled.inline, session);
+        onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
       },
       onSessionLeaseFailure: () => {
@@ -624,6 +627,8 @@ export interface PublicNativeAppOptions<State> {
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  /** Called once the app holds its native session lease. */
+  readonly onSessionLease?: (session: NativeSessionHandle) => void;
   readonly textSelection?: TextSelectionController;
 }
 
@@ -714,6 +719,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
+    onSessionLease: options.onSessionLease,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
   let backendRepaint: Promise<void> | null = null;
