@@ -3,6 +3,8 @@ import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
 import { logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
+import { bindNativeInlineScreen } from "./host/inline-screen.ts";
+import { normalizeFooterHeight } from "./host/screen.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import type {
   NativeSessionHandle,
@@ -125,7 +127,11 @@ export function withDefaultNativeSession(
   }
   let session: NativeSessionHandle;
   try {
-    session = createNativeSession(settings);
+    session = createNativeSession(
+      advanced?.screenMode === "split-footer"
+        ? { ...settings, splitFooterRows: normalizeFooterHeight(advanced.footerHeight) }
+        : settings,
+    );
   } catch (error: unknown) {
     logSuppressedFailure("sytui.native.probe-session-failed", error);
     return advanced;
@@ -415,6 +421,7 @@ function createPublicNativeBridge<State>({
           if (assembled.selection.route === "ssh") assembled.app.setBeforeRender(refresh);
           else assembled.app.setBeforeFirstRender(refresh);
         }
+        bindNativeInlineScreen(assembled.inline, session);
         nativeSession.markHandedOff?.(session);
       },
       onSessionLeaseFailure: () => {

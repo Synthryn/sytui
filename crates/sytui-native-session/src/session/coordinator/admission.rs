@@ -1,7 +1,7 @@
 //! Generation-fenced admission of input, resize and control work onto the session queues.
 
 use super::super::types::{
-    DetachedPaint, MAX_CAPABILITY_FIELD_BYTES, PendingWork,
+    DetachedPaint, MAX_CAPABILITY_FIELD_BYTES, PendingWork, SplitFooterOp,
     ensure_native_mouse_mode_platform_supported, parse_binding_id,
 };
 use super::super::{
@@ -151,10 +151,34 @@ impl NativeSession {
     /// Returns an error when the sequence is empty or too large, the session or
     /// worker is unavailable, the terminal is not physical, output recovery is
     /// pending, or the work queue is full.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn write_terminal_sequence_handle(
         &self,
         sequence: &[u8],
+    ) -> BindingResult<NativeTerminalControlCompletion> {
+        self.queue_sequence_control(sequence.len(), |generation| {
+            NativeTerminalControl::SequenceWrite { generation, payload: sequence.to_vec() }
+        })
+    }
+
+    /// Queue a split-footer operation behind the frames and writes already admitted.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Self::write_terminal_sequence_handle`].
+    pub fn split_footer_handle(
+        &self,
+        operation: SplitFooterOp,
+    ) -> BindingResult<NativeTerminalControlCompletion> {
+        self.queue_sequence_control(operation.len(), |generation| {
+            NativeTerminalControl::SplitFooter { generation, operation }
+        })
+    }
+
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+    fn queue_sequence_control(
+        &self,
+        payload_len: usize,
+        control: impl FnOnce(ProbeGeneration) -> NativeTerminalControl,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
         let _dispatch = self
@@ -179,12 +203,11 @@ impl NativeSession {
                     "native terminal sequence write requires a physical terminal",
                 ));
             }
-            if sequence.is_empty() || sequence.len() > MAX_TERMINAL_SEQUENCE_BYTES {
+            if payload_len == 0 || payload_len > MAX_TERMINAL_SEQUENCE_BYTES {
                 return Err(BindingError::invalid_input(
                     "native terminal sequence is empty or exceeds the write bound",
                 ));
             }
-            let payload = sequence.to_vec();
             let generation = ProbeGeneration::new(
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
@@ -198,13 +221,13 @@ impl NativeSession {
             }
             let resident_bytes = core::mem::size_of::<PendingWork>()
                 .checked_add(generation.route().len())
-                .and_then(|bytes| bytes.checked_add(payload.len()))
+                .and_then(|bytes| bytes.checked_add(payload_len))
                 .ok_or_else(|| {
                     BindingError::invalid_input("native clipboard write size overflowed")
                 })?;
             let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
             state.work.push_back(PendingWork::TerminalControl {
-                command: NativeTerminalControl::SequenceWrite { generation, payload },
+                command: control(generation),
                 completion: completion_sender,
                 resident_bytes,
             });

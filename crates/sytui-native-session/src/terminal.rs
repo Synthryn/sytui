@@ -16,6 +16,7 @@ mod output;
 mod restoration;
 mod runtime;
 mod runtime_protocol;
+mod split_footer;
 mod synchronized;
 #[cfg(test)]
 mod tests;
@@ -54,6 +55,8 @@ const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
     Physical(Renderer),
+    /// A physical terminal whose frames render in a footer of this many rows on the main screen.
+    PhysicalSplitFooter(Renderer, u16),
     Headless,
 }
 
@@ -305,6 +308,7 @@ pub(super) struct NativeTerminal {
     /// The route last written to the log, so a change is recorded once.
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
+    split_footer: Option<split_footer::SplitFooter>,
     graphics_reupload_generation: u64,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,

@@ -258,6 +258,9 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
             core::config::SessionSettings {
                 renderer: core::config::Renderer::from_setting(options.renderer.as_deref()),
                 log: options.log,
+                split_footer_rows: options
+                    .split_footer_rows
+                    .map(|rows| u16::try_from(rows).unwrap_or(u16::MAX)),
             },
         ),
         None => (false, None, core::config::SessionSettings::default()),

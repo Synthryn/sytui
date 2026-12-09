@@ -81,6 +81,15 @@ impl WorkerRuntime {
                 DEFAULT_ROWS,
                 DEFAULT_OUTPUT_BYTES,
                 renderer,
+                None,
+                cancel,
+            )?,
+            NativeTerminalMode::PhysicalSplitFooter(renderer, rows) => NativeTerminal::new(
+                DEFAULT_COLUMNS,
+                DEFAULT_ROWS,
+                DEFAULT_OUTPUT_BYTES,
+                renderer,
+                Some(rows),
                 cancel,
             )?,
             NativeTerminalMode::Headless => {

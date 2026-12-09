@@ -61,6 +61,7 @@ impl NativeTerminal {
         rows: u16,
         maximum_output: usize,
         renderer: Renderer,
+        split_footer_rows: Option<u16>,
         cancel: &Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
@@ -71,6 +72,7 @@ impl NativeTerminal {
                     &physical,
                     maximum_output,
                     graphics_route,
+                    split_footer_rows,
                     Arc::clone(cancel),
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
@@ -102,6 +104,7 @@ impl NativeTerminal {
         physical: &PhysicalTerminal,
         maximum_output: usize,
         graphics_route: NativeGraphicsRoute,
+        split_footer_rows: Option<u16>,
         cancel: Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         let runtime_kitty_clock = RuntimeKittyClock::new();
@@ -115,7 +118,16 @@ impl NativeTerminal {
                 "native physical terminal output could not open: {error}"
             ))
         })?;
-        let mut session = TerminalSession::open(io, session_platform).map_err(|error| {
+        let opened = match split_footer_rows {
+            Some(rows) => TerminalSession::open_with_screen_mode_and_footer_height(
+                io,
+                session_platform,
+                sytui_terminal::TerminalScreenMode::SplitFooter,
+                rows,
+            ),
+            None => TerminalSession::open(io, session_platform),
+        };
+        let mut session = opened.map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
         // A slow terminal delays setup writes; zero progress for the window ends them.
@@ -179,6 +191,7 @@ impl NativeTerminal {
             probe_round_trip_ms: 0,
             logged_route: None,
             resize_generation: 0,
+            split_footer: None,
             graphics_reupload_generation: 0,
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
@@ -196,6 +209,9 @@ impl NativeTerminal {
             terminal.disable_graphics_probes_after(&error);
         }
         terminal.install_declared_graphics();
+        if let Some(rows) = split_footer_rows {
+            terminal.enable_split_footer(rows);
+        }
         Ok(terminal)
     }
 
@@ -246,6 +262,7 @@ impl NativeTerminal {
             probe_round_trip_ms: 0,
             logged_route: None,
             resize_generation: 0,
+            split_footer: None,
             graphics_reupload_generation: 0,
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),

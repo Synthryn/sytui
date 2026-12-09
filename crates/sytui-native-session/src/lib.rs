@@ -55,7 +55,7 @@ pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
-    NativeSession, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
+    NativeSession, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence, SplitFooterOp,
 };
 pub use session::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};

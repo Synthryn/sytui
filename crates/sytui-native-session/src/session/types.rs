@@ -16,7 +16,7 @@ pub use commit::{CommitContext, InputDeadlineMetadata};
 pub(crate) use completion::NativeTerminalControl;
 pub use completion::{
     InputDrain, InputFeedAck, NativeMouseModeLeaseCommand, NativePresentationCompletion,
-    NativeTerminalControlCompletion,
+    NativeTerminalControlCompletion, SplitFooterOp,
 };
 pub use foundation::{NativeHostRouteWitness, NativeVectorGraphicsEvidence};
 pub use work::NativeOutputChunkData;

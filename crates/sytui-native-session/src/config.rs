@@ -42,6 +42,8 @@ pub struct SessionSettings {
     pub renderer: Renderer,
     /// `<level>[,file=<path>]`; unset or `off` disables diagnostics.
     pub log: Option<String>,
+    /// Footer rows when the terminal is a split footer on the main screen.
+    pub split_footer_rows: Option<u16>,
 }
 
 /// A variable is set to a non-empty value.

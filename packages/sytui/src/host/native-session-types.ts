@@ -15,6 +15,8 @@ export interface NativeSessionOptions {
   readonly renderer?: string;
   /** `<level>[,file=<path>]`: the diagnostic log setting; the native session never reads the environment for it. */
   readonly log?: string;
+  /** Footer rows when the session owns a split-footer terminal on the main screen. */
+  readonly splitFooterRows?: number;
 }
 
 interface NativeInputParserOptions {
@@ -125,6 +127,9 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly readFrameInspection?: (...args: readonly unknown[]) => unknown;
   readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
   readonly writeTerminalSequence?: (...args: readonly unknown[]) => unknown;
+  readonly setFooterRows?: (...args: readonly unknown[]) => unknown;
+  readonly writeAbove?: (...args: readonly unknown[]) => unknown;
+  readonly clearScrollback?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly enableCompletionReceipts?: (...args: readonly unknown[]) => unknown;
   readonly completionReceipt?: (...args: readonly unknown[]) => unknown;
@@ -178,6 +183,9 @@ export type NativeOptionalSessionMethods = Pick<
   | "nativeVectorGraphicsEvidence"
   | "setMouseModeLease"
   | "writeTerminalSequence"
+  | "setFooterRows"
+  | "writeAbove"
+  | "clearScrollback"
   | "mouseModeRestoreStatus"
   | "lastFrameWarnings"
   | "enableCompletionReceipts"

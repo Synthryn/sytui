@@ -49,7 +49,11 @@ fn submit_frame(
             None,
         )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
-        let envelope = KittyFrameEnvelope::new(frame.ansi().bytes().to_vec());
+        let bytes = runtime
+            .terminal
+            .split_footer_frame(frame.ansi().bytes())
+            .unwrap_or_else(|| frame.ansi().bytes().to_vec());
+        let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
         (
             runtime

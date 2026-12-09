@@ -19,6 +19,8 @@ pub struct NativeSessionOptions {
     /// `<level>[,file=<path>]`: the diagnostic log setting. The session reads no environment
     /// variable for it.
     pub log: Option<String>,
+    /// Footer rows when the session owns a split-footer terminal on the main screen.
+    pub split_footer_rows: Option<u32>,
 }
 
 /// Bounded output profile selected by the owning host for one native frame.

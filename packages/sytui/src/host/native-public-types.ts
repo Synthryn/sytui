@@ -31,6 +31,8 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly renderer?: string;
   /** `<level>[,file=<path>]`; overrides `SYTUI_LOG` for this session. */
   readonly log?: string;
+  /** Footer rows when the session owns a split-footer terminal on the main screen. */
+  readonly splitFooterRows?: number;
   /**
    * File where verified digests of the native package files are remembered between starts. A file
    * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified
@@ -474,6 +476,12 @@ export interface NativeSessionHandle {
    * written; terminals send no acceptance reply.
    */
   readonly writeTerminalSequence?: (sequence: Uint8Array) => Promise<void>;
+  /** Split-footer terminal only: resize the footer; resolves once the terminal bytes are written. */
+  readonly setFooterRows?: (rows: number) => Promise<void>;
+  /** Split-footer terminal only: append finished rows to the scrollback above the footer. */
+  readonly writeAbove?: (rows: readonly string[]) => Promise<void>;
+  /** Split-footer terminal only: clear the screen and scrollback. */
+  readonly clearScrollback?: () => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /**

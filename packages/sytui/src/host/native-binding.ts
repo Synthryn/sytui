@@ -211,6 +211,9 @@ export function loadedNativeSession(
     declare readonly writeTerminalSequence?: NonNullable<
       NativeSessionHandle["writeTerminalSequence"]
     >;
+    declare readonly setFooterRows?: NonNullable<NativeSessionHandle["setFooterRows"]>;
+    declare readonly writeAbove?: NonNullable<NativeSessionHandle["writeAbove"]>;
+    declare readonly clearScrollback?: NonNullable<NativeSessionHandle["clearScrollback"]>;
     declare readonly mouseModeRestoreStatus?: NonNullable<
       NativeSessionHandle["mouseModeRestoreStatus"]
     >;

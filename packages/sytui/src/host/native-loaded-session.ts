@@ -170,6 +170,7 @@ export function installNativeLoadedSessionMethods(
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
   installNativeLoadedTerminalSequenceMethod(target, handle, receiverGuard);
+  installNativeLoadedSplitFooterMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
   installNativeLoadedFrameWarningsMethod(target, handle, receiverGuard);
   installNativeLoadedCompletionReceiptMethods(target, handle, receiverGuard);
@@ -228,6 +229,37 @@ function installNativeLoadedTerminalSequenceMethod(
       return handle.writeTerminalSequence?.(sequence);
     },
   });
+}
+
+function installNativeLoadedSplitFooterMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.setFooterRows !== undefined) {
+    defineProperty(target, "setFooterRows", {
+      value: function (this: unknown, rows: number) {
+        receiverGuard(this);
+        return handle.setFooterRows?.(rows);
+      },
+    });
+  }
+  if (handle.writeAbove !== undefined) {
+    defineProperty(target, "writeAbove", {
+      value: function (this: unknown, rows: readonly string[]) {
+        receiverGuard(this);
+        return handle.writeAbove?.(rows);
+      },
+    });
+  }
+  if (handle.clearScrollback !== undefined) {
+    defineProperty(target, "clearScrollback", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.clearScrollback?.();
+      },
+    });
+  }
 }
 
 function installNativeLoadedMouseModeLeaseMethod(

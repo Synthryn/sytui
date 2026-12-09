@@ -606,6 +606,7 @@ export function nativeOptionalSessionMethods(
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalPaintDetachedMethod(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalSplitFooterMethods(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalStyleInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalFrameInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(setMouseModeLease)
@@ -700,6 +701,41 @@ function nativeOptionalTerminalSequence(
           invalidArtifact,
         ),
     ),
+  };
+}
+
+function nativeOptionalSplitFooterMethods(
+  value: NativeSessionValue,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+  receiverGuard: NativeSessionReceiverGuard,
+): Pick<NativeSessionHandle, "setFooterRows" | "writeAbove" | "clearScrollback"> {
+  const { setFooterRows, writeAbove, clearScrollback } = value;
+  const completion = (result: unknown, operation: string): Promise<void> =>
+    nativeTerminalControlPromise(result, operation, artifactPath, invalidArtifact);
+  return {
+    ...(isFunction(setFooterRows)
+      ? {
+          setFooterRows: guardedNativeMethod<[number], Promise<void>>(receiverGuard, (rows) =>
+            completion(setFooterRows.call(value, rows), "footer resize"),
+          ),
+        }
+      : {}),
+    ...(isFunction(writeAbove)
+      ? {
+          writeAbove: guardedNativeMethod<[readonly string[]], Promise<void>>(
+            receiverGuard,
+            (rows) => completion(writeAbove.call(value, [...rows]), "scrollback write"),
+          ),
+        }
+      : {}),
+    ...(isFunction(clearScrollback)
+      ? {
+          clearScrollback: guardedNativeMethod<[], Promise<void>>(receiverGuard, () =>
+            completion(clearScrollback.call(value), "scrollback clear"),
+          ),
+        }
+      : {}),
   };
 }
 

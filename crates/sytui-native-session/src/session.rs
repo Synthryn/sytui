@@ -34,7 +34,7 @@ pub(super) use types::{
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
-    NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
+    NativeTerminalControlCompletion, NativeVectorGraphicsEvidence, SplitFooterOp,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, PendingWork};

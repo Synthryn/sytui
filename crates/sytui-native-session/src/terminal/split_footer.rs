@@ -1,0 +1,224 @@
+//! Split-footer output: a live footer on the main screen under rows committed to scrollback.
+
+use std::sync::atomic::AtomicBool;
+
+use sytui_terminal::KittyFrameEnvelope;
+
+use super::{NativeTerminal, NativeTerminalBackend};
+use crate::{BindingError, BindingResult};
+
+/// The footer of a split-footer terminal; its rows are the requested height before clamping.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SplitFooter {
+    pub(super) rows: u16,
+}
+
+impl SplitFooter {
+    /// Rows the footer occupies on a terminal of `terminal_rows`.
+    fn effective(self, terminal_rows: u16) -> u16 {
+        self.rows.min(terminal_rows).max(1)
+    }
+
+    /// Zero-based row where the footer starts.
+    fn offset(self, terminal_rows: u16) -> u16 {
+        terminal_rows - self.effective(terminal_rows)
+    }
+}
+
+/// A frame confined to the footer region: origin mode puts the frame's row 0 at the region top.
+fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8> {
+    let mut bytes =
+        format!("\x1b[{};{terminal_rows}r\x1b[?6h\x1b[H", footer.offset(terminal_rows) + 1)
+            .into_bytes();
+    bytes.extend_from_slice(frame);
+    bytes.extend_from_slice(b"\x1b[0m\x1b[?6l\x1b[r");
+    bytes
+}
+
+/// Row that closes the area above the footer; the whole screen when the footer fills it.
+fn bottom_above(footer: SplitFooter, terminal_rows: u16) -> u16 {
+    match footer.offset(terminal_rows) {
+        0 => terminal_rows,
+        offset => offset,
+    }
+}
+
+fn resize_bytes(before: u16, after: u16, terminal_rows: u16) -> Vec<u8> {
+    let mut bytes = b"\x1b[?2026h\x1b[0m".to_vec();
+    if after > before {
+        let above = terminal_rows - before;
+        bytes.extend_from_slice(format!("\x1b[1;{above}r\x1b[{above};1H").as_bytes());
+        bytes.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
+        bytes.extend_from_slice(b"\x1b[r");
+    } else {
+        for row in (terminal_rows - before + 1)..=(terminal_rows - after) {
+            bytes.extend_from_slice(format!("\x1b[{row};1H\x1b[2K").as_bytes());
+        }
+    }
+    bytes.extend_from_slice(b"\x1b[?2026l");
+    bytes
+}
+
+fn write_above_bytes(footer: SplitFooter, terminal_rows: u16, rows: &[String]) -> Vec<u8> {
+    let bottom = bottom_above(footer, terminal_rows);
+    let mut bytes = format!("\x1b[?2026h\x1b[0m\x1b[1;{bottom}r\x1b[{bottom};1H").into_bytes();
+    for row in rows {
+        bytes.extend_from_slice(b"\r\n");
+        bytes.extend_from_slice(row.as_bytes());
+    }
+    bytes.extend_from_slice(b"\x1b[0m\x1b[r\x1b[?2026l");
+    bytes
+}
+
+const CLEAR_SCROLLBACK: &[u8] = b"\x1b[?2026h\x1b[0m\x1b[r\x1b[2J\x1b[3J\x1b[H\x1b[?2026l";
+
+impl NativeTerminal {
+    pub(crate) fn enable_split_footer(&mut self, rows: u16) {
+        self.split_footer = Some(SplitFooter { rows });
+    }
+
+    fn terminal_rows(&self) -> u16 {
+        match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.size().rows,
+            NativeTerminalBackend::Injected { session, .. } => session.size().rows,
+        }
+    }
+
+    /// The frame wrapped for the footer region, or `None` outside split-footer mode.
+    pub(crate) fn split_footer_frame(&self, frame: &[u8]) -> Option<Vec<u8>> {
+        self.split_footer.map(|footer| frame_bytes(footer, self.terminal_rows(), frame))
+    }
+
+    fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
+        let envelope = KittyFrameEnvelope::new(bytes);
+        let maximum_writes = envelope.len().max(1);
+        self.write_envelope(&envelope, None, maximum_writes, cancel).map(|_| ())
+    }
+
+    fn split_footer_state(&self) -> BindingResult<SplitFooter> {
+        self.split_footer
+            .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))
+    }
+
+    /// Change the footer height, clamped to the terminal; the next frame is a complete one.
+    pub(crate) fn set_footer_rows(&mut self, rows: u16, cancel: &AtomicBool) -> BindingResult<()> {
+        let footer = self.split_footer_state()?;
+        let terminal_rows = self.terminal_rows();
+        let before = footer.effective(terminal_rows);
+        let after = SplitFooter { rows }.effective(terminal_rows);
+        if after != before {
+            self.write_split_bytes(resize_bytes(before, after, terminal_rows), cancel)?;
+        }
+        self.split_footer = Some(SplitFooter { rows });
+        Ok(())
+    }
+
+    pub(crate) fn write_above(
+        &mut self,
+        rows: &[String],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        let footer = self.split_footer_state()?;
+        let bytes = write_above_bytes(footer, self.terminal_rows(), rows);
+        self.write_split_bytes(bytes, cancel)
+    }
+
+    pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        self.split_footer_state()?;
+        self.write_split_bytes(CLEAR_SCROLLBACK.to_vec(), cancel)
+    }
+
+    /// Leave the footer on screen with the cursor on a fresh row below it.
+    pub(crate) fn write_split_footer_exit(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        if self.split_footer.is_none() {
+            return Ok(());
+        }
+        let rows = self.terminal_rows();
+        self.write_split_bytes(
+            format!("\x1b[0m\x1b[?6l\x1b[r\x1b[{rows};1H\r\n").into_bytes(),
+            cancel,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FOOTER: SplitFooter = SplitFooter { rows: 3 };
+
+    #[test]
+    fn frame_is_confined_to_the_footer_region() {
+        assert_eq!(
+            frame_bytes(FOOTER, 24, b"X"),
+            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[0m\x1b[?6l\x1b[r".to_vec()
+        );
+    }
+
+    #[test]
+    fn footer_clamps_to_the_terminal() {
+        assert_eq!(SplitFooter { rows: 99 }.effective(10), 10);
+        assert_eq!(bottom_above(SplitFooter { rows: 99 }, 10), 10);
+        assert_eq!(bottom_above(FOOTER, 24), 21);
+    }
+
+    #[test]
+    fn growing_scrolls_rows_above_into_scrollback() {
+        assert_eq!(
+            resize_bytes(3, 5, 24),
+            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\n\n\x1b[r\x1b[?2026l".to_vec()
+        );
+    }
+
+    #[test]
+    fn shrinking_clears_the_freed_rows() {
+        assert_eq!(
+            resize_bytes(5, 3, 24),
+            b"\x1b[?2026h\x1b[0m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[?2026l".to_vec()
+        );
+    }
+
+    #[test]
+    fn write_above_appends_rows_at_the_bottom_of_the_area_above() {
+        assert_eq!(
+            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()]),
+            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\r\na\r\nb\x1b[0m\x1b[r\x1b[?2026l".to_vec()
+        );
+    }
+
+    fn injected(rows: u16) -> NativeTerminal {
+        let mut terminal =
+            NativeTerminal::new_headless(80, rows, 1 << 16).expect("injected terminal opens");
+        terminal.enable_split_footer(3);
+        terminal
+    }
+
+    fn drain(terminal: &NativeTerminal) -> Vec<u8> {
+        terminal.take_output(usize::MAX).expect("output")
+    }
+
+    #[test]
+    fn terminal_writes_ops_and_exit_in_order() {
+        let cancel = AtomicBool::new(false);
+        let mut terminal = injected(24);
+        terminal.set_footer_rows(5, &cancel).expect("grow");
+        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24));
+        terminal.write_above(&["row".to_owned()], &cancel).expect("above");
+        assert_eq!(
+            drain(&terminal),
+            write_above_bytes(SplitFooter { rows: 5 }, 24, &["row".to_owned()])
+        );
+        terminal.clear_scrollback(&cancel).expect("clear");
+        assert_eq!(drain(&terminal), CLEAR_SCROLLBACK);
+        terminal.write_split_footer_exit(&cancel).expect("exit");
+        assert_eq!(drain(&terminal), b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n".to_vec());
+    }
+
+    #[test]
+    fn ops_are_refused_outside_split_footer() {
+        let cancel = AtomicBool::new(false);
+        let mut terminal = NativeTerminal::new_headless(80, 24, 1 << 16).expect("opens");
+        assert!(terminal.write_above(&[], &cancel).is_err());
+        assert!(terminal.split_footer_frame(b"x").is_none());
+    }
+}

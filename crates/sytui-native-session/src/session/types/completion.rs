@@ -53,13 +53,38 @@ pub(crate) enum NativeTerminalControl {
     MouseModeLease(NativeMouseModeLeaseCommand),
     /// Write one complete control sequence for this terminal generation.
     SequenceWrite { generation: ProbeGeneration, payload: Vec<u8> },
+    /// Change a split footer: its height, the rows above it, or the scrollback.
+    SplitFooter { generation: ProbeGeneration, operation: SplitFooterOp },
+}
+
+/// One split-footer operation, run on the worker in order with frames.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SplitFooterOp {
+    /// Set the footer height in rows.
+    SetRows(u16),
+    /// Append rows above the footer.
+    WriteAbove(Vec<String>),
+    /// Clear the screen and scrollback.
+    ClearScrollback,
+}
+
+impl SplitFooterOp {
+    /// Bytes this operation queues, never zero.
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::SetRows(_) | Self::ClearScrollback => 1,
+            Self::WriteAbove(rows) => rows.iter().map(|row| row.len() + 2).sum(),
+        }
+    }
 }
 
 impl NativeTerminalControl {
     pub(crate) fn generation(&self) -> &ProbeGeneration {
         match self {
             Self::MouseModeLease(command) => command.generation(),
-            Self::SequenceWrite { generation, .. } => generation,
+            Self::SequenceWrite { generation, .. } | Self::SplitFooter { generation, .. } => {
+                generation
+            }
         }
     }
 }

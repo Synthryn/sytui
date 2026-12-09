@@ -5,15 +5,15 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+use super::super::coordinator::frame_options;
 #[cfg(test)]
 use super::super::types::WorkerOperationKind;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
 use super::super::types::{
     DetachedPaint, InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork,
-    SessionState,
+    SessionState, SplitFooterOp,
 };
-use super::super::coordinator::frame_options;
 use super::commit::execute_commit;
 use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
@@ -320,7 +320,9 @@ fn fail_misrouted_terminal_control(
 const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
         NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
-        NativeTerminalControl::SequenceWrite { .. } => WorkerOperationKind::SequenceWrite,
+        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. } => {
+            WorkerOperationKind::SequenceWrite
+        }
     }
 }
 
@@ -347,7 +349,8 @@ fn execute_terminal_control(
         Some(Ok(_)) => validate_terminal_control_generation(state, command),
         _ => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
     };
-    if matches!(command, NativeTerminalControl::SequenceWrite { .. }) {
+    let is_sequence = !matches!(command, NativeTerminalControl::MouseModeLease(_));
+    if is_sequence {
         drop(dispatch.take());
     }
     #[cfg(test)]
@@ -368,17 +371,17 @@ fn execute_terminal_control(
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)
                 }
+                NativeTerminalControl::SplitFooter { operation, .. } => match operation {
+                    SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
+                    SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),
+                    SplitFooterOp::ClearScrollback => runtime.terminal.clear_scrollback(cancel),
+                },
             };
             match written {
                 Ok(()) => Ok(()),
                 // A clipboard write that left no partial output fails alone;
                 // the terminal and later frames are unaffected.
-                Err(error)
-                    if matches!(command, NativeTerminalControl::SequenceWrite { .. })
-                        && !error.is_output_fenced() =>
-                {
-                    Err(error)
-                }
+                Err(error) if is_sequence && !error.is_output_fenced() => Err(error),
                 Err(error) => {
                     terminal_write_error = Some(error.clone());
                     Err(error)

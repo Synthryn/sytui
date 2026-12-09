@@ -163,7 +163,7 @@ describe("terminal app factory", () => {
     expect(() => createNodeTerminalApp(rawOptions)).toThrowError(
       expect.objectContaining({
         code: "SYTUI_APP_INVALID_STATE",
-        expected: "alternate-screen for native terminal ownership",
+        expected: "alternate-screen or split-footer for native terminal ownership",
         received: "native terminal ownership does not support main-screen",
       }),
     );

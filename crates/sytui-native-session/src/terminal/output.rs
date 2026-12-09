@@ -331,6 +331,7 @@ impl NativeTerminal {
         }
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
+        let exit_footer = self.write_split_footer_exit(&cancel);
         let terminal_restore = if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
             Err(BindingError::invalid_state("native mouse mode restoration is unknown"))
@@ -356,6 +357,7 @@ impl NativeTerminal {
                 })(),
             }
         };
+        let terminal_restore = exit_footer.and(terminal_restore);
         if terminal_restore.is_ok() {
             self.restoration_owner
                 .record_mouse_mode_restore_status(NativeMouseModeRestoreStatus::ConfirmedRestored);

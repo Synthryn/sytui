@@ -46,6 +46,10 @@ impl NativeTerminalControlTask {
         Self { completion: session.write_terminal_sequence_handle(sequence) }
     }
 
+    fn admit_split_footer(session: &CoreNativeSession, operation: core::SplitFooterOp) -> Self {
+        Self { completion: session.split_footer_handle(operation) }
+    }
+
     fn admit_mouse_mode(session: &CoreNativeSession, operation: &str) -> Self {
         let completion = (|| {
             let enabled = match operation {
@@ -488,6 +492,34 @@ impl NativeSession {
         sequence: Buffer,
     ) -> AsyncTask<NativeTerminalControlTask> {
         AsyncTask::new(NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
+    }
+
+    /// Set the split-footer height; the promise resolves once the terminal bytes are written.
+    #[napi]
+    pub fn set_footer_rows(&self, rows: u32) -> AsyncTask<NativeTerminalControlTask> {
+        let rows = u16::try_from(rows).unwrap_or(u16::MAX);
+        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
+            &self.inner,
+            core::SplitFooterOp::SetRows(rows),
+        ))
+    }
+
+    /// Append rows above the split footer.
+    #[napi]
+    pub fn write_above(&self, rows: Vec<String>) -> AsyncTask<NativeTerminalControlTask> {
+        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
+            &self.inner,
+            core::SplitFooterOp::WriteAbove(rows),
+        ))
+    }
+
+    /// Clear the screen and scrollback of a split-footer terminal.
+    #[napi]
+    pub fn clear_scrollback(&self) -> AsyncTask<NativeTerminalControlTask> {
+        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
+            &self.inner,
+            core::SplitFooterOp::ClearScrollback,
+        ))
     }
 }
 

@@ -221,15 +221,15 @@ export function rejectUnsupportedNodeJobControl<State, Root>(
   );
 }
 
-/** Native terminal owners do not expose a screen-region policy to the host. */
+/** Native terminal owners keep the alternate screen or a split footer on the main screen. */
 export function rejectUnsupportedNodeScreenMode<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
   terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
   if (terminalOwnership !== "native" || options.screenMode === undefined) return;
-  if (options.screenMode === "alternate-screen") return;
+  if (options.screenMode === "alternate-screen" || options.screenMode === "split-footer") return;
   throw factoryError(
-    "alternate-screen for native terminal ownership",
+    "alternate-screen or split-footer for native terminal ownership",
     `native terminal ownership does not support ${options.screenMode}`,
   );
 }
