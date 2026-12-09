@@ -9,6 +9,27 @@ fn parses_control_and_arrow_keys() {
 }
 
 #[test]
+fn line_feed_is_ctrl_j_while_carriage_return_stays_enter() {
+    assert_eq!(parse_key(b"\n"), Ok(Key::Control('j')));
+    assert_eq!(parse_key(b"\r"), Ok(Key::Enter));
+    let mut parser = InputParser::new();
+    assert_eq!(
+        parser.feed(b"\x1b[200~a\nb\x1b[201~", 0).events[0].event,
+        InputEvent::Paste(String::from("a\nb"))
+    );
+}
+
+#[test]
+fn escape_b_and_f_are_alt_characters() {
+    for (bytes, key) in [(&b"\x1bb"[..], 'b'), (&b"\x1bf"[..], 'f')] {
+        let mut parser = InputParser::new();
+        let events = parser.feed(bytes, 0).events;
+        assert!(matches!(&events[0].event, InputEvent::Key(event)
+            if event.key == Key::Character(key) && event.modifiers.bits() == Modifiers::ALT));
+    }
+}
+
+#[test]
 fn parses_the_legacy_control_punctuation_keys() {
     assert_eq!(parse_key(b"\x1c"), Ok(Key::Control('\\')));
     assert_eq!(parse_key(b"\x1d"), Ok(Key::Control(']')));

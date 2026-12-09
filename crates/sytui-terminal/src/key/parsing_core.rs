@@ -173,7 +173,7 @@ impl InputParser {
             0x03 => self.emit_key(events, KeyEvent::plain(Key::Control('c'))),
             0x08 | 0x7f => self.emit_key(events, KeyEvent::plain(Key::Backspace)),
             0x09 => self.emit_key(events, KeyEvent::plain(Key::Tab)),
-            0x0a | 0x0d => self.emit_key(events, KeyEvent::plain(Key::Enter)),
+            0x0d => self.emit_key(events, KeyEvent::plain(Key::Enter)),
             0x01..=0x1a | 0x1c..=0x1f => self.emit_key(events, Self::control_key(byte)),
             _ => self.emit_control(
                 events,
