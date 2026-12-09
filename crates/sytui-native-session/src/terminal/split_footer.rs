@@ -25,12 +25,29 @@ impl SplitFooter {
     }
 }
 
+const BEGIN_SYNCHRONIZED: &[u8] = b"\x1b[?2026h";
+const CLEAR_SCREEN: &[u8] = b"\x1b[2J";
+/// Erase from the cursor to the end of the screen.
+const CLEAR_BELOW: &[u8] = b"\x1b[J";
+
 /// A frame confined to the footer region: origin mode puts the frame's row 0 at the region top.
+/// A complete frame opens by clearing the screen; at the footer that clear stops at the region
+/// top, so the rows above keep what was written there.
 fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8> {
     let mut bytes =
         format!("\x1b[{};{terminal_rows}r\x1b[?6h\x1b[H", footer.offset(terminal_rows) + 1)
             .into_bytes();
-    bytes.extend_from_slice(frame);
+    let synchronized =
+        usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
+    match frame[synchronized..].strip_prefix(CLEAR_SCREEN) {
+        Some(rest) => {
+            bytes.extend_from_slice(&frame[..synchronized]);
+            bytes.extend_from_slice(b"\x1b[H");
+            bytes.extend_from_slice(CLEAR_BELOW);
+            bytes.extend_from_slice(rest);
+        }
+        None => bytes.extend_from_slice(frame),
+    }
     bytes.extend_from_slice(b"\x1b[0m\x1b[?6l\x1b[r");
     bytes
 }
@@ -85,8 +102,16 @@ impl NativeTerminal {
     }
 
     /// The frame wrapped for the footer region, or `None` outside split-footer mode.
-    pub(crate) fn split_footer_frame(&self, frame: &[u8]) -> Option<Vec<u8>> {
-        self.split_footer.map(|footer| frame_bytes(footer, self.terminal_rows(), frame))
+    pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
+        let footer = self.split_footer?;
+        self.split_footer_repaint = false;
+        Some(frame_bytes(footer, self.terminal_rows(), frame))
+    }
+
+    /// The footer rows no longer hold the last frame, so a sparse diff would patch the wrong
+    /// cells: the next frame must be a complete one.
+    pub(crate) const fn split_footer_needs_repaint(&self) -> bool {
+        self.split_footer_repaint
     }
 
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
@@ -108,6 +133,7 @@ impl NativeTerminal {
         let after = SplitFooter { rows }.effective(terminal_rows);
         if after != before {
             self.write_split_bytes(resize_bytes(before, after, terminal_rows), cancel)?;
+            self.split_footer_repaint = true;
         }
         self.split_footer = Some(SplitFooter { rows });
         Ok(())
@@ -125,7 +151,9 @@ impl NativeTerminal {
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.split_footer_state()?;
-        self.write_split_bytes(CLEAR_SCROLLBACK.to_vec(), cancel)
+        self.write_split_bytes(CLEAR_SCROLLBACK.to_vec(), cancel)?;
+        self.split_footer_repaint = true;
+        Ok(())
     }
 
     /// Leave the footer on screen with the cursor on a fresh row below it.
@@ -152,6 +180,15 @@ mod tests {
         assert_eq!(
             frame_bytes(FOOTER, 24, b"X"),
             b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[0m\x1b[?6l\x1b[r".to_vec()
+        );
+    }
+
+    #[test]
+    fn complete_frame_clears_only_the_footer_region() {
+        assert_eq!(
+            frame_bytes(FOOTER, 24, b"\x1b[?2026h\x1b[2J\x1b[HX"),
+            b"\x1b[22;24r\x1b[?6h\x1b[H\x1b[?2026h\x1b[H\x1b[J\x1b[HX\x1b[0m\x1b[?6l\x1b[r"
+                .to_vec()
         );
     }
 
@@ -212,6 +249,23 @@ mod tests {
         assert_eq!(drain(&terminal), CLEAR_SCROLLBACK);
         terminal.write_split_footer_exit(&cancel).expect("exit");
         assert_eq!(drain(&terminal), b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n".to_vec());
+    }
+
+    #[test]
+    fn moving_or_clearing_the_footer_owes_a_complete_frame() {
+        let cancel = AtomicBool::new(false);
+        let mut terminal = injected(24);
+        terminal.set_footer_rows(3, &cancel).expect("same height");
+        assert!(!terminal.split_footer_needs_repaint());
+        terminal.set_footer_rows(5, &cancel).expect("grow");
+        assert!(terminal.split_footer_needs_repaint());
+        terminal.split_footer_frame(b"x").expect("framed");
+        assert!(!terminal.split_footer_needs_repaint());
+        terminal.set_footer_rows(2, &cancel).expect("shrink");
+        assert!(terminal.split_footer_needs_repaint());
+        terminal.split_footer_frame(b"x").expect("framed");
+        terminal.clear_scrollback(&cancel).expect("clear");
+        assert!(terminal.split_footer_needs_repaint());
     }
 
     #[test]

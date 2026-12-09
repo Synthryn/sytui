@@ -309,6 +309,8 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     split_footer: Option<split_footer::SplitFooter>,
+    /// The footer moved or the screen was cleared under it: the next frame repaints it whole.
+    split_footer_repaint: bool,
     graphics_reupload_generation: u64,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
