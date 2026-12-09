@@ -112,6 +112,16 @@ export class TerminalSession {
     return dispatch.resize(this.#runtime, columns, rows, atMs);
   }
 
+  /** Change the split-footer height; the next frame must be complete at the new size. */
+  setFooterHeight(rows: number): void {
+    dispatch.setFooterHeight(this.#runtime, rows);
+  }
+
+  /** Require the next frame to be complete, as after the terminal screen was cleared. */
+  invalidateBaseline(): void {
+    this.#runtime.invalidateBaseline();
+  }
+
   signal(signal: InputSignal, atMs?: number): readonly InputEvent[] {
     return dispatch.signal(this.#runtime, signal, atMs);
   }

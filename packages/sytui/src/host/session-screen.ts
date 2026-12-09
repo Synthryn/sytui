@@ -2,6 +2,7 @@ import type { InputEvent } from "./input-types.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import type { TerminalDimensions } from "./platform-adapter.ts";
 import {
+  normalizeFooterHeight,
   resolveScreenOptions,
   screenGeometry,
   type ExternalOutputMode,
@@ -11,7 +12,7 @@ import {
 } from "./screen.ts";
 
 export interface SessionScreenState {
-  readonly options: TerminalScreenOptions;
+  options: TerminalScreenOptions;
   geometry: TerminalScreenGeometry;
 }
 
@@ -98,6 +99,19 @@ export function resizeSessionScreen(
   if (!events.some((event) => event.type === "resize")) return events;
   screen.geometry = screenGeometry(screen.options, dimensions);
   return mapScreenResizeEvents(events, screen.options.screenMode, screen.geometry);
+}
+
+/** Change the split-footer height at runtime; the geometry re-clamps to the current terminal. */
+export function setSessionFooterHeight(screen: SessionScreenState, rows: unknown): void {
+  if (screen.options.screenMode !== "split-footer") {
+    throw new TypeError("footer height can only change in split-footer screen mode");
+  }
+  screen.options = Object.freeze({ ...screen.options, footerHeight: normalizeFooterHeight(rows) });
+  const { terminalWidth, terminalHeight } = screen.geometry;
+  screen.geometry = screenGeometry(screen.options, {
+    columns: terminalWidth,
+    rows: terminalHeight,
+  });
 }
 
 export type { TerminalScreenGeometry, TerminalScreenOptions };

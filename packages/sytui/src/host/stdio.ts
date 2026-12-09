@@ -12,6 +12,7 @@ import { StdioOutputIo } from "./stdio-io.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
 import { resolveStdioTerminalConfiguration } from "./stdio-validation.ts";
 import {
+  normalizeFooterHeight,
   screenGeometry,
   type ExternalOutputMode,
   type ScreenMode,
@@ -153,7 +154,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #output: StdioOutputStream;
   readonly #outputIsTTY: boolean;
   readonly #outputIo: StdioOutputIo;
-  readonly #screen: TerminalScreenOptions;
+  #screen: TerminalScreenOptions;
   readonly #signalSource: StdioSignalSource | null;
   readonly #jobControl: boolean;
   readonly #jobControlStop: (() => void) | null;
@@ -238,6 +239,32 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
 
   get geometry(): TerminalScreenGeometry {
     return this.#geometry;
+  }
+
+  /**
+   * Change the split-footer height. Growing scrolls the rows above up into scrollback; shrinking
+   * clears the freed rows. Output queued earlier keeps the height it was queued under.
+   */
+  setFooterHeight(rows: number): Promise<void> {
+    if (this.#screen.screenMode !== "split-footer") {
+      return Promise.reject(new TypeError("footer height can only change in split-footer mode"));
+    }
+    const screen = Object.freeze({ ...this.#screen, footerHeight: normalizeFooterHeight(rows) });
+    const previous = this.#screen.footerHeight;
+    if (screen.footerHeight === previous) return Promise.resolve();
+    this.#screen = screen;
+    this.#geometry = screenGeometry(screen, this.#dimensions);
+    return this.#outputIo.resizeFooter(screen, previous);
+  }
+
+  /** Append rows at the bottom of the area above the footer, scrolling older rows into scrollback. */
+  writeAbove(rows: readonly string[]): Promise<void> {
+    return this.#outputIo.writeAbove(rows);
+  }
+
+  /** Clear the screen and scrollback; the caller repaints the footer. */
+  clearScrollback(): Promise<void> {
+    return this.#outputIo.clearScrollback();
   }
 
   get jobControlCapability(): StdioJobControlCapability {

@@ -120,6 +120,12 @@ export function resize(
   return sessionScreen.resizeSessionScreen(runtime.screen, events, { columns, rows });
 }
 
+export function setFooterHeight(runtime: SessionRuntime, rows: number): void {
+  assertInteractive(runtime);
+  sessionScreen.setSessionFooterHeight(runtime.screen, rows);
+  runtime.invalidateBaseline();
+}
+
 export function signal(
   runtime: SessionRuntime,
   signalValue: InputSignal,

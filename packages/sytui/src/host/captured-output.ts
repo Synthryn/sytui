@@ -1,5 +1,9 @@
 import { RegionSafeOutput } from "./region-safe-output.ts";
-import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
+import {
+  screenGeometry,
+  type TerminalScreenGeometry,
+  type TerminalScreenOptions,
+} from "./screen.ts";
 import { concatBytes } from "./stdio-utils.ts";
 
 type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
@@ -19,7 +23,11 @@ interface OutputOperation {
   readonly callbacks: readonly WriteCallback[];
   readonly capturedBytes: number;
   readonly retainedWrites: number;
-  readonly kind: "captured" | "frame" | "control";
+  readonly kind: "captured" | "frame" | "control" | "composed";
+  /** Requested footer height when the operation was queued; its bytes are laid out for it. */
+  readonly footerHeight: number;
+  /** Builds the final bytes from the dispatch-time geometry, for operations that move the screen. */
+  readonly compose: ((geometry: TerminalScreenGeometry) => Uint8Array) | undefined;
   callbackSettled: boolean;
   returned: boolean;
   drained: boolean;
@@ -57,7 +65,7 @@ export class CapturedOutput {
   readonly #writeOutput: OutputWrite;
   readonly #output: OutputEvents;
   readonly #geometry: () => TerminalScreenGeometry;
-  readonly #screen: TerminalScreenOptions;
+  #screen: TerminalScreenOptions;
   readonly #write: CapturedWrite;
   readonly #capturedParser = new RegionSafeOutput();
   readonly #frameParser = new RegionSafeOutput();
@@ -181,12 +189,100 @@ export class CapturedOutput {
       MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
     );
     this.#flushCaptured();
-    const operation = createOperation(safe, [], safe.byteLength, 1, "frame");
+    const operation = createOperation(safe, [], safe.byteLength, 1, "frame", this.#footerHeight());
     this.#capturedBytes += safe.byteLength;
     this.#capturedWrites += 1;
     this.#queue.push(operation);
     this.#pump();
     return operationResult(operation);
+  }
+
+  /**
+   * The footer changed from `previous` requested rows to the current screen's. Growing scrolls the region above
+   * up first so its bottom rows enter scrollback instead of being overwritten; shrinking clears
+   * the rows the footer gave up. The new height is the current screen's; the next frame is the caller's.
+   */
+  resizeFooter(previous: number): Promise<void> {
+    return this.#queueComposed("footer", (geometry) => {
+      const height = geometry.terminalHeight;
+      const before = Math.min(previous, height);
+      const after = geometry.effectiveFooterHeight;
+      if (after > before) {
+        const above = height - before;
+        // Line feeds at the region's bottom margin scroll through the terminal's own scrollback path.
+        return encode(
+          `\u001b[0m\u001b[1;${above}r\u001b[${above};1H${"\n".repeat(after - before)}\u001b[r`,
+        );
+      }
+      let erase = "\u001b[0m";
+      for (let row = height - before + 1; row <= height - after; row += 1) {
+        erase += `\u001b[${row};1H\u001b[2K`;
+      }
+      return encode(erase);
+    });
+  }
+
+  /** Adopt the screen options after a footer height change; queued operations keep their own height. */
+  setScreen(screen: TerminalScreenOptions): void {
+    this.#screen = screen;
+  }
+
+  /** Append `rows` at the bottom of the area above the footer, scrolling older rows into scrollback. */
+  writeAbove(rows: readonly string[]): Promise<void> {
+    if (rows.length === 0) return Promise.resolve();
+    const text = encode(rows.map((row) => `\r\n${row}`).join(""));
+    return this.#queueComposed(
+      "above",
+      (geometry) => {
+        const bottom = geometry.renderOffset || geometry.terminalHeight;
+        const safe = new RegionSafeOutput().transform(text, bottom, MAX_CAPTURED_OUTPUT_BYTES);
+        return concatBytes([
+          encode(`\u001b[0m\u001b[1;${bottom}r\u001b[${bottom};1H`),
+          safe,
+          encode("\u001b[0m\u001b[r"),
+        ]);
+      },
+      text.byteLength,
+    );
+  }
+
+  /** Clear the screen and the terminal's scrollback. */
+  clearScrollback(): Promise<void> {
+    return this.#queueComposed("clear", () =>
+      encode("\u001b[0m\u001b[r\u001b[2J\u001b[3J\u001b[H"),
+    );
+  }
+
+  #queueComposed(
+    name: string,
+    compose: (geometry: TerminalScreenGeometry) => Uint8Array,
+    size = 0,
+  ): Promise<void> {
+    if (this.#screen.screenMode !== "split-footer") {
+      return Promise.reject(new TypeError(`${name} requires split-footer screen mode`));
+    }
+    if (this.#failure !== null) throw this.#failure;
+    if (this.#closed || this.#restoreAfterSettle !== null)
+      throw new Error("stdio output is closing");
+    this.#assertCapacity(size);
+    this.#flushCaptured();
+    // Terminals without synchronized output ignore the mode, so the wrap is always safe.
+    const build = (geometry: TerminalScreenGeometry): Uint8Array =>
+      concatBytes([encode("\u001b[?2026h"), compose(geometry), encode("\u001b[?2026l")]);
+    const operation = createOperation(
+      new Uint8Array(),
+      [],
+      size,
+      1,
+      "composed",
+      this.#footerHeight(),
+      build,
+    );
+    this.#capturedBytes += size;
+    this.#capturedWrites += 1;
+    this.#queue.push(operation);
+    this.#pump();
+    return Promise.resolve(operationResult(operation)).then(() => undefined);
   }
 
   restore(output: object): void {
@@ -223,7 +319,14 @@ export class CapturedOutput {
     this.#assertCapacity(bytes.byteLength);
     this.#capturedBytes += bytes.byteLength;
     this.#capturedWrites += 1;
-    const operation = createOperation(bytes, [], bytes.byteLength, 1, "control");
+    const operation = createOperation(
+      bytes,
+      [],
+      bytes.byteLength,
+      1,
+      "control",
+      this.#footerHeight(),
+    );
     this.#queue.push(operation);
     this.#pump();
     if (operation.error !== undefined) throw operation.error;
@@ -332,6 +435,7 @@ export class CapturedOutput {
       payload.byteLength,
       retainedWrites,
       "captured",
+      this.#footerHeight(),
     );
     this.#queue.push(operation);
     return operation;
@@ -351,23 +455,11 @@ export class CapturedOutput {
         }
         this.#active = operation;
         try {
-          const geometry = this.#geometry();
-          const bytes =
-            operation.kind === "control"
-              ? operation.bytes
-              : new RegionSafeOutput().transform(
-                  operation.bytes,
-                  operation.kind === "frame"
-                    ? geometry.renderHeight
-                    : geometry.renderOffset || geometry.terminalHeight,
-                  MAX_CAPTURED_OUTPUT_BYTES,
-                );
+          const geometry = this.#geometryFor(operation);
           const enveloped =
-            operation.kind === "control"
-              ? bytes
-              : operation.kind === "frame"
-                ? frameEnvelope(bytes, geometry, this.#screen)
-                : capturedEnvelope(bytes, geometry, this.#screen);
+            operation.compose !== undefined
+              ? operation.compose(geometry)
+              : this.#envelope(operation, geometry);
           if (enveloped.byteLength > MAX_CAPTURED_OUTPUT_BYTES) {
             throw new RangeError("stdio captured output exceeds its post-transform byte limit");
           }
@@ -394,6 +486,34 @@ export class CapturedOutput {
       this.#pumping = false;
     }
     this.#maybeRestore();
+  }
+
+  #envelope(operation: OutputOperation, geometry: TerminalScreenGeometry): Uint8Array {
+    if (operation.kind === "control") return operation.bytes;
+    const bytes = new RegionSafeOutput().transform(
+      operation.bytes,
+      operation.kind === "frame"
+        ? geometry.renderHeight
+        : geometry.renderOffset || geometry.terminalHeight,
+      MAX_CAPTURED_OUTPUT_BYTES,
+    );
+    return operation.kind === "frame"
+      ? frameEnvelope(bytes, geometry, this.#screen)
+      : capturedEnvelope(bytes, geometry, this.#screen);
+  }
+
+  #footerHeight(): number {
+    return this.#geometry().footerHeight;
+  }
+
+  /** The geometry an operation was queued under, on the terminal's size now. */
+  #geometryFor(operation: OutputOperation): TerminalScreenGeometry {
+    const live = this.#geometry();
+    if (operation.footerHeight === live.footerHeight) return live;
+    return screenGeometry(
+      { ...this.#screen, footerHeight: operation.footerHeight },
+      { columns: live.terminalWidth, rows: live.terminalHeight },
+    );
   }
 
   #settleActive(): void {
@@ -499,7 +619,10 @@ export class CapturedOutput {
           this.#screen.screenMode === "split-footer" &&
           this.#failure === null
         ) {
-          this.writeControl(encode("\u001b[0m\u001b[?6l\u001b[r"));
+          // Leave the last footer frame in place and start the shell line below it.
+          this.writeControl(
+            encode(`\u001b[0m\u001b[?6l\u001b[r\u001b[${this.#geometry().terminalHeight};1H\r\n`),
+          );
         }
         const closeError = this.#finishClose?.();
         this.#restoreError ??= closeError ?? null;
@@ -553,6 +676,8 @@ function createOperation(
   capturedBytes: number,
   retainedWrites: number,
   kind: OutputOperation["kind"],
+  footerHeight: number,
+  compose?: OutputOperation["compose"],
 ): OutputOperation {
   return {
     bytes,
@@ -560,6 +685,8 @@ function createOperation(
     capturedBytes,
     retainedWrites,
     kind,
+    footerHeight,
+    compose,
     callbackSettled: false,
     returned: false,
     drained: false,

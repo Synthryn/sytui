@@ -37,7 +37,7 @@ export interface StdioOutputIoOptions {
 export class StdioOutputIo {
   readonly #input: StdioInputStream;
   readonly #output: StdioOutputStream;
-  readonly #screen: TerminalScreenOptions;
+  #screen: TerminalScreenOptions;
   readonly #capturedOutput: CapturedOutput;
   readonly #sink: WriterSink;
   readonly #modeManager: ModeLeaseManager;
@@ -57,6 +57,21 @@ export class StdioOutputIo {
     );
     this.#sink = createStdioWriter(this.#output, (bytes) => this.writeFrame(bytes));
     this.#modeManager = new ModeLeaseManager(this.#createModeController());
+  }
+
+  /** Adopt a new footer height: later geometry reads and this operation use it. */
+  resizeFooter(screen: TerminalScreenOptions, previous: number): Promise<void> {
+    this.#screen = screen;
+    this.#capturedOutput.setScreen(screen);
+    return this.#capturedOutput.resizeFooter(previous);
+  }
+
+  writeAbove(rows: readonly string[]): Promise<void> {
+    return this.#capturedOutput.writeAbove(rows);
+  }
+
+  clearScrollback(): Promise<void> {
+    return this.#capturedOutput.clearScrollback();
   }
 
   get modes(): ModeLeaseManager {

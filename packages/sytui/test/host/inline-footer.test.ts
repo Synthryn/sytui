@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { at } from "../../src/runtime/indexed.ts";
+import { createStdioTerminal } from "../../src/host/index.ts";
+import { CLOSE_PLAN, FakeInput, FakeOutput, OPEN_PLAN, textBytes } from "./stdio-support.ts";
+
+/** A scrolling terminal: scroll regions, origin mode and scrollback, enough for footer bytes. */
+class ScrollingTerminal {
+  readonly scrollback: string[] = [];
+  readonly screen: string[][];
+  readonly syncDepth: number[] = [];
+  top = 0;
+  bottom: number;
+  row = 0;
+  column = 0;
+  origin = false;
+
+  readonly columns: number;
+  readonly rows: number;
+
+  constructor(columns: number, rows: number) {
+    this.columns = columns;
+    this.rows = rows;
+    this.bottom = rows - 1;
+    this.screen = Array.from({ length: rows }, () => this.blank());
+  }
+
+  lines(): string[] {
+    return this.screen.map((line) => line.join("").trimEnd());
+  }
+
+  apply(bytes: Uint8Array): void {
+    const text = new TextDecoder().decode(bytes);
+    for (let index = 0; index < text.length; index += 1) {
+      const character = text.charAt(index);
+      if (character === "\u001b" && text[index + 1] === "[") {
+        const end = text.slice(index + 2).search(/[\u0040-\u007e]/);
+        const body = text.slice(index + 2, index + 2 + end);
+        this.csi(body, text.charAt(index + 2 + end));
+        index += 2 + end;
+      } else if (character === "\n") this.lineFeed();
+      else if (character === "\r") this.column = 0;
+      else if (this.column < this.columns) at(this.screen, this.row)[this.column++] = character;
+    }
+  }
+
+  private blank(): string[] {
+    return Array.from({ length: this.columns }, () => " ");
+  }
+
+  private lineFeed(): void {
+    if (this.row === this.bottom) {
+      const [gone] = this.screen.splice(this.top, 1);
+      if (this.top === 0) this.scrollback.push((gone ?? []).join("").trimEnd());
+      this.screen.splice(this.bottom, 0, this.blank());
+    } else this.row = Math.min(this.rows - 1, this.row + 1);
+  }
+
+  private csi(body: string, final: string): void {
+    const numbers = body.replace("?", "").split(";").map(Number);
+    const first = numbers[0] || 1;
+    if (body.startsWith("?")) {
+      if (numbers[0] === 6) this.origin = final === "h";
+      if (numbers[0] === 2026) this.syncDepth.push(final === "h" ? 1 : -1);
+      return;
+    }
+    if (final === "r") {
+      this.top = body === "" ? 0 : first - 1;
+      this.bottom = body === "" ? this.rows - 1 : (numbers[1] ?? this.rows) - 1;
+      this.home();
+    } else if (final === "H") {
+      const base = this.origin ? this.top : 0;
+      this.row = Math.min(this.rows - 1, base + first - 1);
+      this.column = (numbers[1] || 1) - 1;
+    } else if (final === "K" && numbers[0] === 2) this.screen[this.row] = this.blank();
+    else if (final === "J" && numbers[0] === 2) {
+      for (let row = 0; row < this.rows; row += 1) this.screen[row] = this.blank();
+    } else if (final === "J" && numbers[0] === 3) this.scrollback.length = 0;
+  }
+
+  private home(): void {
+    this.row = this.origin ? this.top : 0;
+    this.column = 0;
+  }
+}
+
+function setup(rows = 10, footerHeight = 3) {
+  const output = new FakeOutput();
+  output.rows = rows;
+  output.columns = 20;
+  const terminal = createStdioTerminal({
+    input: new FakeInput(),
+    output,
+    screenMode: "split-footer",
+    footerHeight,
+    dimensions: { columns: 20, rows },
+  });
+  expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+  const view = new ScrollingTerminal(20, rows);
+  const consumed = { count: 0 };
+  const flush = (): void => {
+    for (const bytes of output.writes.slice(consumed.count)) view.apply(bytes);
+    consumed.count = output.writes.length;
+  };
+  const frame = async (...lines: string[]): Promise<void> => {
+    await terminal.sink.write(textBytes(lines.join("\r\n")), 0);
+    flush();
+  };
+  return { output, terminal, view, flush, frame };
+}
+
+const committed = (view: ScrollingTerminal): string[] =>
+  [...view.scrollback, ...view.lines()].filter((line) => line !== "");
+
+describe("inline split-footer", () => {
+  it("writeAbove appends at the region bottom and scrolls older rows into scrollback", async () => {
+    const { terminal, view, flush, frame } = setup();
+    await frame("f1", "f2", "f3");
+    await terminal.handle.writeAbove(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
+    flush();
+    expect(view.lines().slice(0, 7)).toEqual(["r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
+    expect(view.scrollback.at(-1)).toBe("r1");
+    expect(view.lines().slice(7)).toEqual(["f1", "f2", "f3"]);
+  });
+
+  it("wraps writeAbove in one synchronized write", async () => {
+    const { output, terminal } = setup();
+    const before = output.writes.length;
+    await terminal.handle.writeAbove(["a", "b"]);
+    const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
+    expect(written).toHaveLength(1);
+    expect(written[0]?.split("\u001b[?2026")).toHaveLength(3);
+    expect(written[0]?.startsWith("\u001b[?2026h")).toBe(true);
+    expect(written[0]?.endsWith("\u001b[?2026l")).toBe(true);
+  });
+
+  it("orders writeAbove with frames and captured stdout", async () => {
+    const { output, terminal, view, flush } = setup();
+    const first = terminal.sink.write(textBytes("f1\r\nf2\r\nf3"), 0);
+    const above = terminal.handle.writeAbove(["one"]);
+    const second = terminal.sink.write(textBytes("g1\r\ng2\r\ng3"), 0);
+    output.write("plain\r\n");
+    const aboveAgain = terminal.handle.writeAbove(["two"]);
+    await Promise.all([first, above, second, aboveAgain]);
+    flush();
+    const order = output.writes.map((bytes) => new TextDecoder().decode(bytes));
+    const index = (needle: string): number => order.findIndex((chunk) => chunk.includes(needle));
+    expect(index("f1")).toBeLessThan(index("one"));
+    expect(index("one")).toBeLessThan(index("g1"));
+    expect(index("g1")).toBeLessThan(index("plain"));
+    expect(index("plain")).toBeLessThan(index("two"));
+    expect(view.lines().slice(7)).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("grows the footer by scrolling committed rows into scrollback, none overwritten", async () => {
+    const { terminal, view, flush, frame } = setup();
+    await terminal.handle.writeAbove(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
+    await frame("f1", "f2", "f3");
+    expect(committed(view).slice(0, 7)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
+
+    await terminal.handle.setFooterHeight(5);
+    flush();
+    expect(terminal.handle.geometry.renderHeight).toBe(5);
+    expect(terminal.handle.geometry.renderOffset).toBe(5);
+    await frame("g1", "g2", "g3", "g4", "g5");
+    expect(committed(view).slice(0, 7)).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
+    expect(view.lines().slice(3, 5)).toEqual(["r6", "r7"]);
+    expect(view.lines().slice(5)).toEqual(["g1", "g2", "g3", "g4", "g5"]);
+  });
+
+  it("shrinks the footer by clearing the freed rows", async () => {
+    const { terminal, view, flush, frame } = setup(10, 5);
+    await terminal.handle.writeAbove(["r1", "r2", "r3"]);
+    await frame("f1", "f2", "f3", "f4", "f5");
+    await terminal.handle.setFooterHeight(2);
+    flush();
+    expect(view.lines().slice(5, 8)).toEqual(["", "", ""]);
+    await frame("g1", "g2");
+    expect(view.lines().slice(8)).toEqual(["g1", "g2"]);
+    expect(view.lines().slice(0, 5)).toContain("r3");
+  });
+
+  it("clamps the footer to the terminal rows", async () => {
+    const { terminal, view, flush, frame } = setup(6, 2);
+    await terminal.handle.writeAbove(["r1", "r2", "r3", "r4"]);
+    await terminal.handle.setFooterHeight(50);
+    flush();
+    expect(terminal.handle.geometry.effectiveFooterHeight).toBe(6);
+    expect(terminal.handle.geometry.renderOffset).toBe(0);
+    await frame("a", "b", "c", "d", "e", "f");
+    expect(view.lines()).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(committed(view).slice(0, 4)).toEqual(["r1", "r2", "r3", "r4"]);
+  });
+
+  it("clears the screen and scrollback inside synchronized output", async () => {
+    const { output, terminal, view, flush, frame } = setup();
+    await terminal.handle.writeAbove(Array.from({ length: 12 }, (_, index) => `r${index}`));
+    await frame("f1", "f2", "f3");
+    expect(view.scrollback.length).toBeGreaterThan(0);
+    const before = output.writes.length;
+    await terminal.handle.clearScrollback();
+    flush();
+    const written = new TextDecoder().decode(output.writes[before]);
+    expect(written.startsWith("\u001b[?2026h")).toBe(true);
+    expect(written).toContain("\u001b[2J\u001b[3J");
+    expect(written.endsWith("\u001b[?2026l")).toBe(true);
+    expect(view.scrollback).toEqual([]);
+    expect(view.lines().every((line) => line === "")).toBe(true);
+    await frame("g1", "g2", "g3");
+    expect(view.lines().slice(7)).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("rejects footer changes outside split-footer mode", async () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "main-screen",
+    });
+    await expect(terminal.handle.setFooterHeight(4)).rejects.toThrow(TypeError);
+    await expect(terminal.handle.writeAbove(["x"])).rejects.toThrow(TypeError);
+  });
+
+  it("leaves the footer in place and puts the cursor on the line after it at exit", async () => {
+    const { output, terminal, view, flush, frame } = setup();
+    await terminal.handle.writeAbove(["r1", "r2"]);
+    await frame("f1", "f2", "f3");
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    flush();
+    const exit = new TextDecoder().decode(
+      output.writes.find((bytes) => new TextDecoder().decode(bytes).includes("\u001b[10;1H")),
+    );
+    expect(exit).toBe("\u001b[0m\u001b[?6l\u001b[r\u001b[10;1H\r\n");
+    expect(view.lines().slice(6, 9)).toEqual(["f1", "f2", "f3"]);
+    expect(view.row).toBe(9);
+    expect(view.column).toBe(0);
+    expect(view.origin).toBe(false);
+    expect([view.top, view.bottom]).toEqual([0, 9]);
+  });
+});

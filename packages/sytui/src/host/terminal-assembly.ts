@@ -51,6 +51,7 @@ import {
   type StdioTerminal,
 } from "./stdio.ts";
 import { TerminalSession } from "./session.ts";
+import { createInlineScreen, type InlineScreen } from "./inline-screen.ts";
 import {
   factoryError,
   rejectStandaloneAssemblyOverrides,
@@ -201,6 +202,8 @@ export interface NodeTerminalApp<State, Root> {
   readonly stdio: StdioTerminal | null;
   readonly screen: TerminalScreenOptions;
   readonly writer: SerializedWriter;
+  /** Inline footer controls; they reject unless the app owns a split-footer stdio terminal. */
+  readonly inline: InlineScreen;
 }
 
 export interface TerminalAppCreator {
@@ -310,6 +313,7 @@ export function assembleNodeTerminalApp<State, Root>(
     app,
     capabilities,
     host,
+    inline: createInlineScreen(app, session, stdio),
     interaction,
     probes,
     selection,
@@ -370,6 +374,7 @@ function assembleAdvancedTerminalApp<State, Root>(
     app,
     capabilities: advanced.capabilities,
     host,
+    inline: createInlineScreen(app, advanced.session, advanced.stdio),
     interaction,
     probes: advanced.probes,
     selection: advanced.selection,

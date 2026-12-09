@@ -327,6 +327,11 @@ export class TerminalAppFacade<State, Root> {
 
   /** Mark the next post-resume render as a complete terminal recovery frame. */
   resumeFromJobControl(): void {
+    this.repaintInFull();
+  }
+
+  /** Render again, as a complete frame, after the screen was rewritten under the host. */
+  repaintInFull(): void {
     if (this.#disposed) return;
     this.#app.invalidateForTerminalRecovery();
     this.#pending = true;

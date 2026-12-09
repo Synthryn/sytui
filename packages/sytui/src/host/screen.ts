@@ -98,7 +98,8 @@ export function screenGeometry(
   });
 }
 
-function normalizeFooterHeight(value: unknown): number {
+/** Validate a footer height request: a finite number above zero, truncated to whole rows. */
+export function normalizeFooterHeight(value: unknown): number {
   if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new TypeError("footerHeight must be a finite number");

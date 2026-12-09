@@ -143,7 +143,9 @@ describe("SyTUI stdio terminal boundary", () => {
     await Promise.resolve();
     expect(callbacks).toEqual(["captured", "tail"]);
     expect(Object.hasOwn(output, "write")).toBe(true);
-    expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[0m\u001b[?6l\u001b[r");
+    expect(new TextDecoder().decode(output.writes.at(-1))).toBe(
+      "\u001b[0m\u001b[?6l\u001b[r\u001b[40;1H\r\n",
+    );
     await output.settle(); // neutral state
     expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[?25h");
     expect(Object.hasOwn(output, "write")).toBe(true);
@@ -328,7 +330,9 @@ describe("SyTUI stdio terminal boundary", () => {
       expect(new TextDecoder().decode(bytes).endsWith("\u001b[0m\u001b[?6l\u001b[r")).toBe(true);
     }
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
-    expect(new TextDecoder().decode(output.writes.at(-1))).toBe("\u001b[0m\u001b[?6l\u001b[r");
+    expect(new TextDecoder().decode(output.writes.at(-1))).toBe(
+      "\u001b[0m\u001b[?6l\u001b[r\u001b[40;1H\r\n",
+    );
   });
 
   it("counts callback-free retained writes and releases capacity after settlement", () => {
