@@ -540,8 +540,10 @@ impl LayoutAdapter {
         let root = context.tree.solved(request.root.id)?;
         let mut viewport = request.viewport;
         if request.root.fit_height {
-            // The frame is the content's height, never more than the rows offered.
-            viewport.rows = u32::try_from(root.height).unwrap_or(0).clamp(1, viewport.rows.max(1));
+            // The frame is the content's height, or the reach of an open overlay, never more
+            // than the rows offered.
+            let used = root.height.max(context.tree.overlay_bottom());
+            viewport.rows = u32::try_from(used).unwrap_or(0).clamp(1, viewport.rows.max(1));
         }
         let viewport_clip =
             Some(LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows });

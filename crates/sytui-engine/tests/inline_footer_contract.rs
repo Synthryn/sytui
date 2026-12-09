@@ -6,6 +6,7 @@
 //! A root that fits its content reports the rows it used, and a detached subtree paints to
 //! terminal rows without joining the live frame.
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 
 use frame_pipeline_common::{handle, property, style, text};
@@ -79,6 +80,24 @@ fn a_fitting_root_is_painted_at_its_content_height() {
     engine.layout(LayoutViewport { columns: 20, rows: 40 }).expect("layout");
     let frame = engine.commit_frame(20).expect("frame");
     assert_eq!(frame.screen().rows(), 3);
+}
+
+#[test]
+fn a_fitting_root_keeps_the_rows_an_open_overlay_reaches() {
+    let mut mutations = lines(1, 2, 2);
+    mutations.extend([
+        fit(1),
+        Mutation::CreateView { handle: handle(10), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(10) },
+        property(handle(10), "overlay", PropertyValue::Bool(true)),
+        style(handle(10), "height", PropertyValue::Integer(9)),
+    ]);
+    let mut engine = engine(mutations);
+    let result = engine.layout(LayoutViewport { columns: 20, rows: 40 }).expect("layout");
+    // Placed at its static position under the two lines.
+    assert_eq!(result.viewport.rows, 11);
+    let capped = engine.layout(LayoutViewport { columns: 20, rows: 6 }).expect("layout");
+    assert_eq!(capped.viewport.rows, 6);
 }
 
 fn styled_options() -> FramePipelineOptions {

@@ -15,6 +15,19 @@ pub(super) fn nearest(value: f32) -> f32 {
 impl LayoutTree {
     /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
     /// no layout there, and takes the one its column holds.
+    /// The lowest row a viewport-rooted node reaches in the last solve, so a root that fits its
+    /// content still offers an open overlay the rows it was laid out in.
+    pub(crate) fn overlay_bottom(&self) -> i64 {
+        self.overlays
+            .iter()
+            .map(|&node| {
+                let layout = self.layout_of(node);
+                cells(layout.location.y + layout.size.height)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     pub(super) fn layout_of(&self, node: NodeId) -> &Layout {
         if self.tree.parent(node).is_none()
             && let Some(layout) = self.stacked_layout(node)
