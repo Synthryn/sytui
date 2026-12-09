@@ -80,3 +80,18 @@ describe("a sheet swapped for another that requests focus on mount", () => {
     expect(log).toEqual(["auto"]);
   });
 });
+
+describe("a sheet swapped for a step that requests focus, once host focus fell to nothing", () => {
+  it("still sends a key to the requested successor until its publication lands", async () => {
+    const log: string[] = [];
+    const first = h("overlay", { layer: "modal" }, h("view", { id: "field", focusable: true }));
+    const next = h("overlay", { layer: "modal" }, createElement(AutoFocus, { log }));
+    const fixture = createFixture();
+    fixture.render(h("view", null, first));
+    fixture.root.flushSync(() => fixture.root.render(h("view", null, next)));
+    // The publication that drops the removed field lands before the one that focuses its successor.
+    fixture.host.focusNode(null);
+    await fixture.key("p");
+    expect(log).toEqual(["auto"]);
+  });
+});

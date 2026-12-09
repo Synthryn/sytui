@@ -122,8 +122,11 @@ class Graph implements DirectInteractionGraph {
 
   pendingFocusTarget(): bigint | null {
     const node = this.#pendingFocus;
-    if (node === null || this.focusedNode() !== this.#pendingFrom) return null;
-    return this.#mounted.has(node) && this.focusedNode() !== node ? node : null;
+    const focused = this.focusedNode();
+    // Focus that fell to nothing is the publication dropping the unmounted focused element, not the
+    // user moving it: the request still stands, and keys typed meanwhile go to its target.
+    if (node === null || (focused !== this.#pendingFrom && focused !== null)) return null;
+    return this.#mounted.has(node) && focused !== node ? node : null;
   }
 
   flushFocus(): void {
