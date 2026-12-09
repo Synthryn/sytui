@@ -72,6 +72,8 @@ pub(crate) fn execute_commit(
         return;
     }
 
+    runtime.detached_context = Some(pending.context.clone());
+
     #[cfg(test)]
     runtime.wait_for_render_release();
 

@@ -43,6 +43,8 @@ export interface DirectSinkOptions {
   readonly transactionAllocator: TransactionAllocator;
   readonly classPolicy: ClassPolicy;
   readonly interactionGraph: InteractionGraph | undefined;
+  /** Sets the native root's `fitHeight`: layout treats the viewport rows as a cap and fits the content. */
+  readonly fitHeight?: boolean | undefined;
 }
 
 const ACCESSIBLE_PROPS = [
@@ -440,6 +442,14 @@ export class DirectSink {
     if (this.root.emitted) return;
     this.root.emitted = true;
     this.#operations.push({ kind: "create-root", handle: this.root.handle });
+    if (this.#options.fitHeight === true) {
+      this.#operations.push({
+        kind: "set-property",
+        handle: this.root.handle,
+        name: "fitHeight",
+        value: { kind: "bool", value: true },
+      });
+    }
   }
 
   #depth(instance: DirectInstance): number {

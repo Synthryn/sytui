@@ -32,6 +32,8 @@ pub(crate) struct WorkerRuntime {
     pub(crate) pending_authority: Option<AuthoritySnapshot>,
     pub(crate) input_dispatcher: NativeInputDispatcher,
     pub(crate) terminal: NativeTerminal,
+    /// The context of the last commit; detached paints derive their style options from it.
+    pub(crate) detached_context: Option<crate::session::types::CommitContext>,
     pub(crate) frame_columns: u16,
     pub(crate) frame_rows: u16,
     /// The last focus target admitted by the native interaction authority.
@@ -124,6 +126,7 @@ impl WorkerRuntime {
             pending_authority: None,
             input_dispatcher: NativeInputDispatcher::new(),
             terminal,
+            detached_context: None,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,

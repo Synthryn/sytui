@@ -6,6 +6,7 @@ mod document_bench;
 mod focus_reveal;
 mod frame_inspection;
 mod hit_paint_order;
+mod inline_footer;
 mod input;
 mod input_caret;
 mod input_stream_corpus;

@@ -253,14 +253,14 @@ impl CommitContext {
         Ok((context, next_base))
     }
 
-    pub(crate) fn geometry_witness(&self, transaction: u64) -> NativeGeometryWitness {
+    pub(crate) fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
         NativeGeometryWitness {
             transaction: transaction.to_string(),
             session_generation: self.session_generation.to_string(),
             scene_revision: self.scene_revision.to_string(),
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
-            rows: u32::from(self.rows),
+            rows,
         }
     }
 
@@ -272,6 +272,7 @@ impl CommitContext {
         geometry: NativeInteractionGeometry,
         native_frame: NativeFrameSnapshot,
         ansi_spans: &[sytui_engine::AnsiFrameSpan],
+        content_rows: u32,
     ) -> BindingResult<NativeAppliedCommit> {
         if !geometry.witness_matches(
             transaction,
@@ -279,7 +280,7 @@ impl CommitContext {
             self.scene_revision,
             self.root_epoch,
             self.columns,
-            self.rows,
+            content_rows,
         ) {
             return Err(BindingError::internal(
                 "native geometry witness does not match the applied commit",
@@ -292,6 +293,7 @@ impl CommitContext {
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
+            content_rows,
             frame: self.frame.clone().unwrap_or_else(|| native_frame.frame_hash.clone()),
             geometry,
             native_frame,

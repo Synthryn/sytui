@@ -109,14 +109,14 @@ impl NativeInteractionGeometry {
         scene_revision: u64,
         root_epoch: u64,
         columns: u16,
-        rows: u16,
+        rows: u32,
     ) -> bool {
         self.witness.transaction == transaction.to_string()
             && self.witness.session_generation == session_generation.to_string()
             && self.witness.scene_revision == scene_revision.to_string()
             && self.witness.root_epoch == root_epoch.to_string()
             && self.witness.columns == u32::from(columns)
-            && self.witness.rows == u32::from(rows)
+            && self.witness.rows == rows
     }
 
     /// True when every placement and hit-region key is unique, so a host that

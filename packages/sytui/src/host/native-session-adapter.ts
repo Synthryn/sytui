@@ -12,6 +12,7 @@ import type {
   NativeHitTestReceipt,
   NativeInputCaretCandidate,
   NativeInputCaretQuery,
+  NativeInputTarget,
   NativeSessionHandle,
   NativeTerminalObservation,
 } from "./native-public-types.ts";
@@ -377,6 +378,28 @@ function nativeOptionalInputCaretMethod(
   };
 }
 
+function nativeOptionalPaintDetachedMethod(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "paintDetached"> {
+  const paintDetached = value.paintDetached;
+  if (!isFunction(paintDetached)) return {};
+  return {
+    paintDetached: guardedNativeMethod<[NativeInputTarget, number], readonly string[]>(
+      receiverGuard,
+      (node, columns) => {
+        const rows: unknown = paintDetached.call(value, node, columns);
+        if (!isStringArray(rows)) {
+          throw invalidArtifact("native detached paint must return strings", artifactPath);
+        }
+        return Object.freeze([...rows]);
+      },
+    ),
+  };
+}
+
 function nativeInputCaretQueryForArtifact(
   query: NativeInputCaretQuery,
 ): Readonly<Record<string, unknown>> {
@@ -582,6 +605,7 @@ export function nativeOptionalSessionMethods(
       : {}),
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalPaintDetachedMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalStyleInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalFrameInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(setMouseModeLease)
@@ -721,4 +745,8 @@ export function guardedNativeMethod<Arguments extends readonly unknown[], Result
     receiverGuard(this);
     return operation(...args);
   };
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((row) => typeof row === "string");
 }

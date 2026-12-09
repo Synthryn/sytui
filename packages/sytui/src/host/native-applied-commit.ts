@@ -30,6 +30,7 @@ export function nativeAppliedCommit(
   const rows = value.rows;
   const ansiSpansValue = value.ansiSpans;
   const motionWake = value.motionWakeDelayMicros;
+  const contentRows = value.contentRows;
   if (
     typeof transaction !== "string" ||
     typeof sessionGeneration !== "string" ||
@@ -39,6 +40,7 @@ export function nativeAppliedCommit(
     !isSafeCount(rows) ||
     columns === 0 ||
     rows === 0 ||
+    (contentRows !== undefined && (!isSafeCount(contentRows) || contentRows > rows)) ||
     (motionWake !== undefined &&
       motionWake !== null &&
       (typeof motionWake !== "string" || !/^\d+$/u.test(motionWake)))
@@ -64,6 +66,7 @@ export function nativeAppliedCommit(
     rootEpoch,
     columns,
     rows,
+    ...(contentRows === undefined ? {} : { contentRows }),
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(ansiSpans === undefined ? {} : { ansiSpans }),
     ...(typeof motionWake === "string" ? { motionWakeDelayMicros: motionWake } : {}),

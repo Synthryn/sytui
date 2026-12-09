@@ -198,6 +198,7 @@ export function loadedNativeSession(
       NativeSessionHandle["nativeVectorGraphicsEvidence"]
     >;
     declare readonly inputCaretAt?: NonNullable<NativeSessionHandle["inputCaretAt"]>;
+    declare readonly paintDetached?: NonNullable<NativeSessionHandle["paintDetached"]>;
     declare readonly selectStyleInspection?: NonNullable<
       NativeSessionHandle["selectStyleInspection"]
     >;

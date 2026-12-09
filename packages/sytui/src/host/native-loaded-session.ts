@@ -312,6 +312,18 @@ function installNativeLoadedObservationMethods(
   installNativeLoadedHitTestMethod(target, handle, receiverGuard);
   installNativeLoadedInputCaretMethod(target, handle, receiverGuard);
   installNativeLoadedStyleInspectionMethods(target, handle, receiverGuard);
+  if (handle.paintDetached !== undefined) {
+    defineProperty(target, "paintDetached", {
+      value: function (
+        this: unknown,
+        node: Parameters<NonNullable<NativeSessionHandle["paintDetached"]>>[0],
+        columns: number,
+      ) {
+        receiverGuard(this);
+        return handle.paintDetached?.(node, columns);
+      },
+    });
+  }
   installNativeLoadedFrameInspectionMethods(target, handle, receiverGuard);
   if (handle.snapshot === undefined) return;
   defineProperty(target, "snapshot", {

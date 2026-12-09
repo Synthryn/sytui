@@ -302,7 +302,7 @@ fn assemble_geometry(
             base,
             &layout,
             &scroll_anchors,
-            pending.context.geometry_witness(transaction),
+            pending.context.geometry_witness(transaction, layout.viewport.rows),
         )
     }) {
         return Ok((layout, geometry?));
@@ -331,6 +331,7 @@ fn assemble_geometry(
     Ok((layout, geometry))
 }
 
+#[expect(clippy::too_many_lines, reason = "one commit is one ordered pipeline")]
 pub(in crate::session) fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -369,7 +370,7 @@ pub(in crate::session) fn apply_pending_commit(
     let geometry = if let Some(shared) = reused_geometry.as_ref() {
         // The retained hit map and modal scope of the cloned engine are still current. This
         // entry-less header carries the witness; the worker swaps in the shared snapshot.
-        shared.without_entries(pending.context.geometry_witness(transaction))
+        shared.without_entries(pending.context.geometry_witness(transaction, layout.viewport.rows))
     } else {
         // Text edits leave every node's hit state alone, so only placements can have moved.
         let base = (patchable == Some(PatchableBatch::Text)
@@ -403,8 +404,13 @@ pub(in crate::session) fn apply_pending_commit(
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
-    let mut applied =
-        pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?;
+    let mut applied = pending.context.applied(
+        transaction,
+        geometry,
+        native_frame,
+        frame.ansi().spans(),
+        layout.viewport.rows,
+    )?;
     applied.motion_wake_delay_micros = candidate
         .motion_wake_delay_micros(|node| {
             layout

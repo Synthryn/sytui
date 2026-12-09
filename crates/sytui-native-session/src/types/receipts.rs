@@ -95,6 +95,8 @@ pub struct NativeAppliedCommit {
     pub columns: u32,
     /// Viewport height in rows.
     pub rows: u32,
+    /// Rows the committed frame occupies: below `rows` when the root fits its content.
+    pub content_rows: u32,
     /// Logical frame identity from the admitted context.
     pub frame: String,
     /// Layout evidence of the applied frame.

@@ -188,6 +188,12 @@ export interface NativeAppliedCommit {
   readonly rootEpoch: string;
   readonly columns: number;
   readonly rows: number;
+  /**
+   * Rows the committed frame occupies. Below `rows` only when the root sets `fitHeight`: the
+   * layout then treats `rows` as a cap and paints at content height. Internal; the inline
+   * footer reads it to size itself.
+   */
+  readonly contentRows?: number;
   /** Logical frame identity from the commit context, not a host chunk counter. */
   readonly frame?: string;
   readonly geometry?: NativeInteractionGeometry;
@@ -569,6 +575,13 @@ export interface NativeSessionHandle {
   /** Query a structural source-map caret candidate for the exact applied hit receipt. */
   readonly inputCaretAt?: (query: NativeInputCaretQuery) => NativeInputCaretCandidate | null;
   readonly snapshot?: () => NativeAuthoritySnapshot | null;
+  /**
+   * Internal. Paint a detached subtree at `columns` into styled rows (SGR present, no cursor
+   * movement, coloured like the live frame). `node` is the host handle of the subtree root; the
+   * session must have committed a frame. Rows come back in a single call; nothing is written to
+   * the terminal.
+   */
+  readonly paintDetached?: (node: NativeInputTarget, columns: number) => readonly string[];
   /**
    * Select the one node whose style producers Rust captures from its next class
    * lowering on, or `null` to disable. Opt-in, bounded, redacted, and stale-safe.

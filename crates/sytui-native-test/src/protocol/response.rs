@@ -246,7 +246,7 @@ pub(crate) fn applied_json(value: &NativeAppliedCommit) -> Result<Value, Request
     enforce_geometry_bounds(&value.geometry)?;
     enforce_applied_response_budget(value)?;
     Ok(
-        json!({ "transaction": value.transaction, "sessionGeneration": value.session_generation, "sceneRevision": value.scene_revision, "rootEpoch": value.root_epoch, "columns": value.columns, "rows": value.rows, "frame": value.frame, "geometry": geometry_json(&value.geometry), "nativeFrame": frame_json(&value.native_frame), "ansiSpans": value.ansi_spans.iter().map(|span| json!({ "row": span.row, "column": span.column, "width": span.width, "start": span.start, "end": span.end })).collect::<Vec<_>>() }),
+        json!({ "transaction": value.transaction, "sessionGeneration": value.session_generation, "sceneRevision": value.scene_revision, "rootEpoch": value.root_epoch, "columns": value.columns, "rows": value.rows, "contentRows": value.content_rows, "frame": value.frame, "geometry": geometry_json(&value.geometry), "nativeFrame": frame_json(&value.native_frame), "ansiSpans": value.ansi_spans.iter().map(|span| json!({ "row": span.row, "column": span.column, "width": span.width, "start": span.start, "end": span.end })).collect::<Vec<_>>() }),
     )
 }
 

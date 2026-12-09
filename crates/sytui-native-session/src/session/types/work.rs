@@ -17,6 +17,14 @@ pub(crate) struct PendingCommit {
     pub(crate) rich_resident_bytes: usize,
 }
 
+/// A request to paint one detached subtree on the worker, which owns the engine.
+#[derive(Debug)]
+pub(crate) struct DetachedPaint {
+    pub(crate) handle: sytui_protocol::HostHandle,
+    pub(crate) columns: u16,
+    pub(crate) reply: std::sync::mpsc::SyncSender<BindingResult<Vec<String>>>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct PendingInput {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,

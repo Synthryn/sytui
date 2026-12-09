@@ -1,12 +1,14 @@
 //! Generation-fenced admission of input, resize and control work onto the session queues.
 
 use super::super::types::{
-    MAX_CAPABILITY_FIELD_BYTES, PendingWork, ensure_native_mouse_mode_platform_supported,
+    DetachedPaint, MAX_CAPABILITY_FIELD_BYTES, PendingWork,
+    ensure_native_mouse_mode_platform_supported, parse_binding_id,
 };
 use super::super::{
     AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeSession, NativeTerminalControl,
-    NativeTerminalControlCompletion, Ordering, TerminalEventAssembler, TerminalInputEvent,
+    NativeTerminalControlCompletion, NodeGeneration, NodeId, Ordering, SessionId,
+    TerminalEventAssembler, TerminalInputEvent,
 };
 #[cfg(feature = "napi")]
 use super::super::{
@@ -16,7 +18,11 @@ use super::super::{
     project_motion_commit, project_motion_frame, project_motion_start,
 };
 use std::sync::Arc;
+use sytui_protocol::HostHandle;
 use sytui_terminal::{InputParser, ProbeGeneration};
+
+/// Longest the host waits for the worker to paint one detached subtree.
+const DETACHED_PAINT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Largest control sequence one terminal write accepts: a 1 MiB clipboard text as base64, plus its envelope.
 const MAX_TERMINAL_SEQUENCE_BYTES: usize = 2 * 1024 * 1024;
@@ -206,6 +212,56 @@ impl NativeSession {
         };
         self.worker.notify();
         Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
+    }
+
+    /// Paint a detached subtree at `columns` as styled rows, coloured like the live frame.
+    ///
+    /// The worker owns the engine, so the paint runs there between units of work.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is disposed, no frame was committed yet, the node is
+    /// unknown, or the worker does not answer.
+    pub fn paint_detached_handle(
+        &self,
+        target: &crate::NativeInputTarget,
+        columns: u32,
+    ) -> BindingResult<Vec<String>> {
+        let columns = u16::try_from(columns)
+            .ok()
+            .filter(|columns| *columns > 0)
+            .ok_or_else(|| BindingError::invalid_input("detached paint columns are invalid"))?;
+        let parse = |value: &str, label: &str| parse_binding_id(value, label, false);
+        let session =
+            SessionId::new(parse(&target.session, "detached paint session")?).map_err(|cause| {
+                BindingError::invalid_input("detached paint session is invalid").with_source(&cause)
+            })?;
+        let node = NodeId::new(parse(&target.node, "detached paint node")?).map_err(|cause| {
+            BindingError::invalid_input("detached paint node is invalid").with_source(&cause)
+        })?;
+        let generation = NodeGeneration::new(parse(
+            &target.generation,
+            "detached paint generation",
+        )?)
+        .map_err(|cause| {
+            BindingError::invalid_input("detached paint generation is invalid").with_source(&cause)
+        })?;
+        let (reply, receiver) = std::sync::mpsc::sync_channel(1);
+        {
+            let mut state = crate::lock::lock(&self.state);
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is disposed"));
+            }
+            state.detached_paints.push_back(DetachedPaint {
+                handle: HostHandle::new(session, node, generation),
+                columns,
+                reply,
+            });
+        }
+        self.worker.notify();
+        receiver.recv_timeout(DETACHED_PAINT_TIMEOUT).map_err(|cause| {
+            BindingError::internal("native detached paint did not complete").with_source(&cause)
+        })?
     }
 
     /// Bind the host's selected route witness to a fresh native probe generation.

@@ -107,6 +107,8 @@ export interface DirectRootOptions {
   /** Defaults to attaching no programs: classes style nothing without a compiler. */
   readonly classPolicy?: ClassPolicy;
   readonly interactionGraph?: InteractionGraph;
+  /** Makes the native root fit its content height, with the viewport rows as a cap (inline footer). */
+  readonly fitHeight?: boolean;
   /**
    * Holds React's scheduled work until the host renders a frame; the host
    * config's `requestFrame` must make the host call `take`. Defaults to
@@ -320,6 +322,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     transactionAllocator: options.transactionAllocator,
     classPolicy,
     interactionGraph: options.interactionGraph,
+    fitHeight: options.fitHeight,
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];

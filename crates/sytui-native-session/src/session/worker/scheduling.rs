@@ -10,8 +10,10 @@ use super::super::types::WorkerOperationKind;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
 use super::super::types::{
-    InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
+    DetachedPaint, InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork,
+    SessionState,
 };
+use super::super::coordinator::frame_options;
 use super::commit::execute_commit;
 use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
@@ -60,6 +62,15 @@ fn next_work(
         if guard.disposed || guard.worker_failure.is_some() || cancel.load(Ordering::Acquire) {
             return None;
         }
+        if !guard.detached_paints.is_empty() {
+            let requests = std::mem::take(&mut guard.detached_paints);
+            drop(guard);
+            for request in requests {
+                serve_detached_paint(runtime, &request);
+            }
+            guard = crate::lock::lock(state);
+            continue;
+        }
         match pick_work(&mut guard, runtime) {
             Ok(Some(work)) => {
                 register_in_flight(&mut guard, &work);
@@ -81,6 +92,28 @@ fn next_work(
             }
         }
     }
+}
+
+fn serve_detached_paint(runtime: &WorkerRuntime, request: &DetachedPaint) {
+    let result = runtime
+        .detached_context
+        .as_ref()
+        .ok_or_else(|| BindingError::invalid_state("no frame has been committed to paint with"))
+        .and_then(|context| {
+            let mut options = frame_options(&runtime.terminal, request.columns, context)?;
+            options.columns = request.columns;
+            runtime
+                .pending_engine
+                .as_ref()
+                .unwrap_or(&runtime.engine)
+                .paint_detached(request.handle, &options)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native detached paint failed: {error}"))
+                })
+        });
+    // The requester may have timed out; the reply has nowhere to go then.
+    #[expect(clippy::let_underscore_must_use, reason = "a gone receiver owns no outcome")]
+    let _ = request.reply.send(result);
 }
 
 fn pick_work(

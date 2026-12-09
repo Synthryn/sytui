@@ -5,12 +5,13 @@ import { encodeProgramRecord } from "../../src/tailwind/contract.ts";
 import { createHarness } from "../react/direct-helpers.ts";
 
 /** Renders React elements through the production direct root with the real Tailwind compiler. */
-export async function createDirectScene(): Promise<{
+export async function createDirectScene(options: { readonly fitHeight?: boolean } = {}): Promise<{
   readonly render: (element: ReactElement) => DirectCommit;
 }> {
   const compiler = await createTailwindCompiler();
   const h = createHarness({
     classPolicy: createClassPolicy({ compiler, encode: encodeProgramRecord }),
+    ...options,
   });
   return {
     render: (element) => {

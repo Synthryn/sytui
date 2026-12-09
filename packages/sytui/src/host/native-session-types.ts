@@ -118,6 +118,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly nativeVectorGraphicsEvidence?: (...args: readonly unknown[]) => unknown;
   readonly hitTest?: (...args: readonly unknown[]) => unknown;
   readonly inputCaretAt?: (...args: readonly unknown[]) => unknown;
+  readonly paintDetached?: (...args: readonly unknown[]) => unknown;
   readonly selectStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly readStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly enableFrameInspection?: (...args: readonly unknown[]) => unknown;
@@ -183,6 +184,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "completionReceipt"
   | "hitTest"
   | "inputCaretAt"
+  | "paintDetached"
   | "selectStyleInspection"
   | "readStyleInspection"
   | "enableFrameInspection"

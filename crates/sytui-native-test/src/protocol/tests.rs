@@ -318,6 +318,7 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
         root_epoch: String::from("1"),
         columns: 1,
         rows: 1,
+        content_rows: 1,
         frame: String::from("frame"),
         geometry: sytui_native_session::NativeInteractionGeometry {
             geometry_hash: geometry_hash.to_owned(),

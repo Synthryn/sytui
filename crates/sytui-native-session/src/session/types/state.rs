@@ -8,11 +8,11 @@ use super::super::{
 };
 use super::{
     AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
-    DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, InFlightWork,
-    MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, MAX_COMPLETION_RECEIPTS, MAX_PENDING_OUTPUT_RECORDS,
-    NativeHostRouteWitness, NativeVectorGraphicsEvidence, OutputRecord, PendingWork,
-    PreparedPresentation, WorkerCompletionReceiptState, commit_context_allocated_bytes,
-    output_recovery_error, queued_rich_bytes,
+    DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, DetachedPaint,
+    InFlightWork, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, MAX_COMPLETION_RECEIPTS,
+    MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeVectorGraphicsEvidence, OutputRecord,
+    PendingWork, PreparedPresentation, WorkerCompletionReceiptState,
+    commit_context_allocated_bytes, output_recovery_error, queued_rich_bytes,
 };
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
@@ -32,6 +32,8 @@ pub(crate) struct SessionState {
     pub(crate) full_frame_pending: bool,
     pub(crate) recovery_transaction: Option<u64>,
     pub(crate) work: VecDeque<PendingWork>,
+    /// Detached paints the worker serves between units of work; they never queue behind input.
+    pub(crate) detached_paints: VecDeque<DetachedPaint>,
     pub(crate) completed: VecDeque<CompletedCommit>,
     pub(crate) worker_completion_receipts: BTreeMap<u64, WorkerCompletionReceiptState>,
     pub(crate) worker_completion_probe_enabled: bool,
@@ -118,6 +120,7 @@ impl SessionState {
             full_frame_pending: false,
             recovery_transaction: None,
             work: VecDeque::new(),
+            detached_paints: VecDeque::new(),
             completed: VecDeque::new(),
             worker_completion_receipts: BTreeMap::new(),
             worker_completion_probe_enabled: false,

@@ -36,6 +36,21 @@ impl NativeSession {
         self.inner.input_caret_at_handle(&query).map_err(Into::into)
     }
 
+    /// Paints a detached subtree at `columns` into styled rows, coloured like the live frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers or columns, an unknown node, before the first
+    /// committed frame, or after disposal.
+    #[napi]
+    pub fn paint_detached(
+        &self,
+        target: NativeInputTarget,
+        columns: u32,
+    ) -> napi::Result<Vec<String>> {
+        self.inner.paint_detached_handle(&target, columns).map_err(Into::into)
+    }
+
     /// Selects the one node whose style producers are captured, or disables
     /// capture with `null`. Capture is opt-in, bounded, redacted, and starts at
     /// the node's next class lowering.
