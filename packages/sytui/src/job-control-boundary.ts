@@ -70,21 +70,13 @@ export function resolveJobControlOptions(
   processBoundaryExplicit: boolean | undefined,
   terminalOwnership: NodeTerminalOutputOwnership,
 ): JobControlOptions {
-  if (terminalOwnership === "native" && interrupts?.jobControl === true) {
-    throw new SytuiAppError({
-      code: "SYTUI_APP_INVALID_STATE",
-      message: "native terminal ownership does not provide suspend/resume restoration",
-      remedy: "omit interrupts.jobControl or use host terminal ownership",
-    });
-  }
   const hasExplicitProcessBoundary = processBoundaryExplicit ?? interrupts?.process !== undefined;
   const enabled =
     interrupts?.jobControl === true ||
     (interrupts?.jobControl === undefined &&
       interrupts?.enabled !== false &&
       runOwnedJobControl &&
-      interrupts?.signalPolicy !== "caller" &&
-      terminalOwnership !== "native");
+      interrupts?.signalPolicy !== "caller");
   if (!enabled) return Object.freeze({ enabled: false, terminalOwnership });
   const signals = createJobControlSignalSource(
     interrupts?.jobControlSource,

@@ -214,6 +214,8 @@ export function loadedNativeSession(
     declare readonly setFooterRows?: NonNullable<NativeSessionHandle["setFooterRows"]>;
     declare readonly writeAbove?: NonNullable<NativeSessionHandle["writeAbove"]>;
     declare readonly clearScrollback?: NonNullable<NativeSessionHandle["clearScrollback"]>;
+    declare readonly suspendTerminal?: NonNullable<NativeSessionHandle["suspendTerminal"]>;
+    declare readonly resumeTerminal?: NonNullable<NativeSessionHandle["resumeTerminal"]>;
     declare readonly mouseModeRestoreStatus?: NonNullable<
       NativeSessionHandle["mouseModeRestoreStatus"]
     >;
@@ -459,7 +461,9 @@ export function asNativeBinding(
         }
       : {}),
     ...(typeof nativeChildPty === "function"
-      ? { childProcess: nativeChildProcessProvider(nativeChildPty, artifactPath) }
+      ? {
+          childProcess: nativeChildProcessProvider(nativeChildPty, artifactPath),
+        }
       : {}),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);

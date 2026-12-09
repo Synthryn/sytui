@@ -209,18 +209,6 @@ export function validateScreenConfiguration(
   }
 }
 
-/** Native terminal owners do not expose a complete suspend/resume lifecycle. */
-export function rejectUnsupportedNodeJobControl<State, Root>(
-  options: NodeTerminalAppFactoryOptions<State, Root>,
-  terminalOwnership: NodeTerminalOutputOwnership,
-): void {
-  if (terminalOwnership !== "native" || options.jobControl !== true) return;
-  throw factoryError(
-    "jobControl supported by the selected terminal owner",
-    "native terminal ownership does not provide suspend/resume restoration",
-  );
-}
-
 /** Native terminal owners keep the alternate screen or a split footer on the main screen. */
 export function rejectUnsupportedNodeScreenMode<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,

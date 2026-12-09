@@ -55,6 +55,8 @@ pub(crate) enum NativeTerminalControl {
     SequenceWrite { generation: ProbeGeneration, payload: Vec<u8> },
     /// Change a split footer: its height, the rows above it, or the scrollback.
     SplitFooter { generation: ProbeGeneration, operation: SplitFooterOp },
+    /// Release the terminal for job-control suspend, or take it back on continue.
+    Suspend { generation: ProbeGeneration, suspended: bool },
 }
 
 /// One split-footer operation, run on the worker in order with frames.
@@ -82,9 +84,9 @@ impl NativeTerminalControl {
     pub(crate) fn generation(&self) -> &ProbeGeneration {
         match self {
             Self::MouseModeLease(command) => command.generation(),
-            Self::SequenceWrite { generation, .. } | Self::SplitFooter { generation, .. } => {
-                generation
-            }
+            Self::SequenceWrite { generation, .. }
+            | Self::SplitFooter { generation, .. }
+            | Self::Suspend { generation, .. } => generation,
         }
     }
 }

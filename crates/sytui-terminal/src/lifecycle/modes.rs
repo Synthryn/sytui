@@ -696,8 +696,10 @@ where
                 alternate_attempted,
             );
         }
+        // The snapshot only records a hidden cursor that was hidden with capability evidence or by
+        // an owner of the whole screen, so reacquiring needs no fresh capability check.
         if snapshot.intent.cursor_hidden
-            && let Err(error) = self.set_cursor_visible(false)
+            && let Err(error) = self.write_cursor_visibility(false)
         {
             return self.rollback_reacquire(
                 error,

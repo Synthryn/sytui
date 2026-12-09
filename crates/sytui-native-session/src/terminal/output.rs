@@ -111,6 +111,28 @@ impl NativeTerminal {
         }
     }
 
+    /// Restore every terminal mode this session owns, keeping what [`Self::resume`] needs.
+    pub(crate) fn suspend(&mut self) -> BindingResult<()> {
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.suspend(),
+            NativeTerminalBackend::Injected { session, .. } => session.suspend(),
+        };
+        result.map(|_| ()).map_err(|error| {
+            BindingError::invalid_state(format!("native terminal suspend failed: {error}"))
+        })
+    }
+
+    /// Take back the modes [`Self::suspend`] released.
+    pub(crate) fn resume(&mut self) -> BindingResult<()> {
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.reacquire(),
+            NativeTerminalBackend::Injected { session, .. } => session.reacquire(),
+        };
+        result.map_err(|error| {
+            BindingError::invalid_state(format!("native terminal resume failed: {error}"))
+        })
+    }
+
     #[cfg(test)]
     pub(crate) fn write_frame(
         &mut self,

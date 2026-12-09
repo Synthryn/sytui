@@ -13,6 +13,7 @@ mod physical_child;
 mod resize_probes;
 mod startup_resize;
 mod style_evidence;
+mod suspend_pty;
 mod tmux_pty;
 mod worker_failures;
 use commit_acceptance::*;

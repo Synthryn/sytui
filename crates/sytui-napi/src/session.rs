@@ -494,6 +494,27 @@ impl NativeSession {
         AsyncTask::new(NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
     }
 
+    /// Restores the terminal modes this session owns for job-control suspend and returns once
+    /// they are restored. It blocks: a SIGTSTP handler must finish before the process stops.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the terminal cannot be restored or the session cannot accept the command.
+    #[napi]
+    pub fn suspend_terminal(&self) -> napi::Result<()> {
+        self.inner.suspend_terminal_handle(true)?.wait_until_complete_handle().map_err(Into::into)
+    }
+
+    /// Takes the terminal modes back after job-control suspend and returns once they are held.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the terminal modes cannot be reacquired.
+    #[napi]
+    pub fn resume_terminal(&self) -> napi::Result<()> {
+        self.inner.suspend_terminal_handle(false)?.wait_until_complete_handle().map_err(Into::into)
+    }
+
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.
     #[napi]
     pub fn set_footer_rows(&self, rows: u32) -> AsyncTask<NativeTerminalControlTask> {

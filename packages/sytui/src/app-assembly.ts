@@ -135,7 +135,10 @@ function initialViewport<State>(
       ? autoFooterCap(advanced.footerMaxHeight, terminalDimensions.rows)
       : screen.footerHeight;
   const geometry = facadeScreenGeometry(screen.screenMode, footerRows, terminalDimensions);
-  return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
+  return Object.freeze({
+    columns: geometry.renderWidth,
+    rows: geometry.renderHeight,
+  });
 }
 
 function initialTerminalViewport<State>(
@@ -370,6 +373,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
+  // Native ownership: the session holds the terminal modes, so job control releases them there.
+  const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp(
@@ -380,11 +385,15 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         interaction: request.interaction,
         beforeSourceCleanup: request.interactionLifecycle.close,
         jobControlResume: () => {
+          lease.session?.resumeTerminal?.();
           forceNativeFullFrameAfterNextRoot?.();
           callbacks[1]();
         },
         jobControlOptions: request.jobControlOptions,
-        jobControlSuspended: () => callbacks[0](),
+        jobControlSuspended: () => {
+          callbacks[0]();
+          lease.session?.suspendTerminal?.();
+        },
         onRead: (receipt) => {
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
@@ -447,7 +456,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         nativeVectorGraphicsEvidence,
         onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
         onAcceptedMotionCommit: request.onAcceptedMotionCommit,
-        onSessionLease: request.onSessionLease,
+        onSessionLease: leaseNativeSession(lease, request.onSessionLease),
       }),
     );
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
@@ -469,6 +478,16 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   }
 }
 
+function leaseNativeSession(
+  lease: { session: NativeSessionHandle | null },
+  next: ((session: NativeSessionHandle) => void) | undefined,
+): (session: NativeSessionHandle) => void {
+  return (session) => {
+    lease.session = session;
+    next?.(session);
+  };
+}
+
 function nativeAssemblyOptions(
   advanced: SytuiAdvancedAppOptions | undefined,
   nativeSession: PublicNativeSessionConfiguration,
@@ -476,9 +495,15 @@ function nativeAssemblyOptions(
   const environment =
     nativeSession.observation === undefined
       ? nativeSession.sessionOwnership === "app" && nativeSession.terminalOwnership === "native"
-        ? { ...advanced?.environment, nativeObservation: CONSERVATIVE_NATIVE_OBSERVATION }
+        ? {
+            ...advanced?.environment,
+            nativeObservation: CONSERVATIVE_NATIVE_OBSERVATION,
+          }
         : advanced?.environment
-      : { ...advanced?.environment, nativeObservation: nativeSession.observation };
+      : {
+          ...advanced?.environment,
+          nativeObservation: nativeSession.observation,
+        };
   return {
     ...advanced,
     ...(environment === undefined ? {} : { environment }),
@@ -553,7 +578,9 @@ function assemblePublicNodeApp<State>(
     ...(request.screenMode === undefined ? {} : { screenMode: request.screenMode }),
     ...(request.footerHeight === undefined
       ? {}
-      : { footerHeight: request.footerHeight === "auto" ? 1 : request.footerHeight }),
+      : {
+          footerHeight: request.footerHeight === "auto" ? 1 : request.footerHeight,
+        }),
     ...(request.externalOutputMode === undefined
       ? {}
       : { externalOutputMode: request.externalOutputMode }),

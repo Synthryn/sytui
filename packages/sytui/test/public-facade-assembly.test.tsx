@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +69,10 @@ describe("sytui public facade", () => {
       calls.push(invocation);
       return Promise.resolve();
     };
-    const options = { onCommand, onCommandAsync } satisfies SytuiInteractionOptions;
+    const options = {
+      onCommand,
+      onCommandAsync,
+    } satisfies SytuiInteractionOptions;
 
     expect(options.onCommand).toBe(onCommand);
     expect(options.onCommandAsync).toBe(onCommandAsync);
@@ -170,7 +174,9 @@ describe("sytui public facade", () => {
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSourceApp({ ...appOptions(input, output, { nativeSession: factory }) });
+    const app = createSourceApp({
+      ...appOptions(input, output, { nativeSession: factory }),
+    });
 
     const failure = await app.start().then(
       () => null,
@@ -211,7 +217,10 @@ describe("sytui public facade", () => {
     expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
     processHooks.emit("SIGTERM");
 
-    await expect(running).resolves.toMatchObject({ outcome: "terminated", signal: "SIGTERM" });
+    await expect(running).resolves.toMatchObject({
+      outcome: "terminated",
+      signal: "SIGTERM",
+    });
     expect(session.commits.length).toBeGreaterThan(0);
     expect(input.rawCalls).toEqual([]);
     expect(output.bytes).toEqual([]);
@@ -219,30 +228,42 @@ describe("sytui public facade", () => {
     session.dispose();
   });
 
-  it("rejects explicit native job control before assembling public effects", async () => {
-    const events: string[] = [];
+  it("drives native job control through release, stop, reacquire and repaint", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const input = new TestInput();
     const output = new TestOutput();
-    const processHooks = new TestProcessHooks();
-    const base = appOptions(input, output, {
-      nativeSession: session,
-      interrupts: { jobControl: true, process: processHooks },
+    const signals = new EventEmitter();
+    const order: string[] = [];
+    const stop = vi.fn<() => void>(() => {
+      order.push(`stop after [${session.terminalControl.join(",")}]`);
     });
-    const source = trackedSource(events);
+    const app = createSourceApp({
+      ...appOptions(input, output, {
+        nativeSession: session,
+        interrupts: {
+          jobControl: true,
+          jobControlSource: signals,
+          jobControlStop: stop,
+        },
+      }),
+      source: ready(),
+    });
+    const running = app.run();
+    await waitForInput(input);
+    await app.whenIdle();
+    const before = session.commits.length;
 
-    await expect(runSourceApp({ ...base, source })).rejects.toMatchObject({
-      code: "SYTUI_APP_INVALID_STATE",
-      message: "native terminal ownership does not provide suspend/resume restoration",
-    });
-    expect(events).toEqual([]);
-    expect(processHooks.listenerCount("SIGINT")).toBe(0);
-    expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
-    expect(input.listenerCount("data")).toBe(0);
-    expect(input.rawCalls).toEqual([]);
-    expect(output.bytes).toEqual([]);
-    expect(session.isDisposed()).toBe(false);
+    app.suspend();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["stop after [suspend]"]);
+    signals.emit("SIGCONT");
+    expect(session.terminalControl).toEqual(["suspend", "resume"]);
+    await app.whenIdle();
+    expect(session.commits.length).toBeGreaterThan(before);
+
+    await app.close();
+    await running;
     session.dispose();
   });
 
@@ -269,7 +290,9 @@ describe("sytui public facade", () => {
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: factory,
+      }),
     });
 
     await app.start();
@@ -316,7 +339,9 @@ describe("sytui public facade", () => {
     const source = trackedSource(events);
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    Object.defineProperty(session, "peekOutputWithProvenance", { value: undefined });
+    Object.defineProperty(session, "peekOutputWithProvenance", {
+      value: undefined,
+    });
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const base = appOptions(new TestInput(), new TestOutput());
     const app = createSourceApp({
@@ -335,20 +360,28 @@ describe("sytui public facade", () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const first = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: session,
+      }),
     });
     const second = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: session,
+      }),
     });
 
     await first.start();
-    await expect(second.start()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    await expect(second.start()).rejects.toMatchObject({
+      code: "SYTUI_APP_INVALID_STATE",
+    });
     await expect(first.invalidate()).resolves.not.toBeNull();
     await first.close();
     expect(session.isDisposed()).toBe(false);
 
     const replacement = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: session,
+      }),
     });
     await replacement.start();
     await replacement.close();
@@ -447,8 +480,18 @@ describe("sytui public facade", () => {
       ...appOptions(new TestInput(), new TestOutput()),
       actions,
       keymap: [
-        { id: "first.activate", title: "first", source: "application", keys: "x" },
-        { id: "second.activate", title: "second", source: "application", keys: "y" },
+        {
+          id: "first.activate",
+          title: "first",
+          source: "application",
+          keys: "x",
+        },
+        {
+          id: "second.activate",
+          title: "second",
+          source: "application",
+          keys: "y",
+        },
       ],
       interactionOptions: {
         onCommandAsync: async () => {
@@ -483,7 +526,10 @@ describe("sytui public facade", () => {
     actions["first.activate"] = secondHandler;
     release.resolve();
 
-    await expect(pending).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(pending).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
     await expect(queued).resolves.toMatchObject([{ ok: true, value: { handled: true } }]);
     expect(calls).toEqual([
       { handler: "first", nodeId: focused },
@@ -578,11 +624,24 @@ describe("sytui public facade", () => {
     });
     await app.start();
     const viewport = app.interaction.snapshot.viewport;
-    const resize = { type: "resize", columns: 10, rows: 8, routeGeneration: "1" } as const;
-    const key = { type: "key", key: "x", modifiers: [], routeGeneration: "1" } as const;
+    const resize = {
+      type: "resize",
+      columns: 10,
+      rows: 8,
+      routeGeneration: "1",
+    } as const;
+    const key = {
+      type: "key",
+      key: "x",
+      modifiers: [],
+      routeGeneration: "1",
+    } as const;
     const rejected = {
       ok: false,
-      error: { code: "interaction-event-failed", operation: "interaction.dispatch.resize" },
+      error: {
+        code: "interaction-event-failed",
+        operation: "interaction.dispatch.resize",
+      },
     };
     expect(app.interaction.dispatch(resize)).toMatchObject(rejected);
     await expect(app.interaction.dispatchAsync(resize)).resolves.toMatchObject(rejected);
@@ -693,7 +752,10 @@ describe("sytui public facade", () => {
       mouse: false,
       noColor: true,
     });
-    expect(cellsOf(output).cells[0]?.[0]).toMatchObject({ foreground: null, background: null });
+    expect(cellsOf(output).cells[0]?.[0]).toMatchObject({
+      foreground: null,
+      background: null,
+    });
     await app.close();
   });
 

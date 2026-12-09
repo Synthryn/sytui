@@ -319,7 +319,9 @@ fn fail_misrouted_terminal_control(
 #[cfg(test)]
 const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
-        NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
+        NativeTerminalControl::MouseModeLease(_) | NativeTerminalControl::Suspend { .. } => {
+            WorkerOperationKind::MouseModeLease
+        }
         NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. } => {
             WorkerOperationKind::SequenceWrite
         }
@@ -349,7 +351,10 @@ fn execute_terminal_control(
         Some(Ok(_)) => validate_terminal_control_generation(state, command),
         _ => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
     };
-    let is_sequence = !matches!(command, NativeTerminalControl::MouseModeLease(_));
+    let is_sequence = matches!(
+        command,
+        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. }
+    );
     if is_sequence {
         drop(dispatch.take());
     }
@@ -367,6 +372,12 @@ fn execute_terminal_control(
             let written = match command {
                 NativeTerminalControl::MouseModeLease(lease) => {
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
+                }
+                NativeTerminalControl::Suspend { suspended: true, .. } => {
+                    runtime.terminal.suspend()
+                }
+                NativeTerminalControl::Suspend { suspended: false, .. } => {
+                    runtime.terminal.resume()
                 }
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)

@@ -174,6 +174,69 @@ impl NativeSession {
         })
     }
 
+    /// Queue the release (`suspended`) or reacquisition of the terminal for job control.
+    ///
+    /// The worker runs it behind the frames already admitted; the completion acknowledges once
+    /// the terminal modes are restored or taken again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session or worker is unavailable, the terminal is not physical,
+    /// output recovery is pending, or the work queue is full.
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+    pub fn suspend_terminal_handle(
+        &self,
+        suspended: bool,
+    ) -> BindingResult<NativeTerminalControlCompletion> {
+        let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            let observation = state.terminal_observation.as_ref().ok_or_else(|| {
+                BindingError::invalid_state("native terminal observation is unavailable")
+            })?;
+            if observation.headless || !observation.output_is_terminal {
+                return Err(BindingError::invalid_state(
+                    "native terminal suspend requires a physical terminal",
+                ));
+            }
+            let generation = ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .map_err(|cause| {
+                BindingError::invalid_state("native suspend generation is invalid")
+                    .with_source(&cause)
+            })?;
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state(crate::messages::QUEUE_FULL_REFUSAL));
+            }
+            let resident_bytes = core::mem::size_of::<PendingWork>()
+                .checked_add(generation.route().len())
+                .ok_or_else(|| BindingError::invalid_input("native suspend size overflowed"))?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            state.work.push_back(PendingWork::TerminalControl {
+                command: NativeTerminalControl::Suspend { generation, suspended },
+                completion: completion_sender,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+        };
+        self.worker.notify();
+        Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
+    }
+
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn queue_sequence_control(
         &self,

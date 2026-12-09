@@ -484,6 +484,10 @@ export interface NativeSessionHandle {
   readonly writeAbove?: (rows: readonly string[]) => Promise<void>;
   /** Split-footer terminal only: clear the screen and scrollback. */
   readonly clearScrollback?: () => Promise<void>;
+  /** Restores every terminal mode the session owns for job control; blocks until restored. */
+  readonly suspendTerminal?: () => void;
+  /** Takes the terminal modes back after `suspendTerminal`; blocks until they are held. */
+  readonly resumeTerminal?: () => void;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /**

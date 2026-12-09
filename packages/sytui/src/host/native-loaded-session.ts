@@ -260,6 +260,22 @@ function installNativeLoadedSplitFooterMethods(
       },
     });
   }
+  if (handle.suspendTerminal !== undefined) {
+    defineProperty(target, "suspendTerminal", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.suspendTerminal?.();
+      },
+    });
+  }
+  if (handle.resumeTerminal !== undefined) {
+    defineProperty(target, "resumeTerminal", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.resumeTerminal?.();
+      },
+    });
+  }
 }
 
 function installNativeLoadedMouseModeLeaseMethod(

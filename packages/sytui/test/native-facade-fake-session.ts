@@ -87,12 +87,17 @@ export class FakeNativeSession implements NativeSessionHandle {
   delayNextCommit = false;
   failNextDrainWithRecovery = false;
   disposeError: Error | null = null;
-  feedAdmission: { readonly count: number; readonly admissionId: string | null } | null = null;
+  feedAdmission: {
+    readonly count: number;
+    readonly admissionId: string | null;
+  } | null = null;
   #events: NativeSemanticEvent[] = [];
   #wake: (() => void) | null = null;
   #input: Uint8Array[] = [];
-  #delayedCommit: { readonly event: NativeSemanticEvent; readonly output: Uint8Array } | null =
-    null;
+  #delayedCommit: {
+    readonly event: NativeSemanticEvent;
+    readonly output: Uint8Array;
+  } | null = null;
   #disposed = false;
   #revision = 0;
   #lastApplied: NativeAppliedCommit | null = null;
@@ -102,6 +107,17 @@ export class FakeNativeSession implements NativeSessionHandle {
 
   constructor(headless = false) {
     this.headless = headless;
+  }
+
+  /** Job-control calls in order, as the session sees them. */
+  readonly terminalControl: string[] = [];
+
+  suspendTerminal(): void {
+    this.terminalControl.push("suspend");
+  }
+
+  resumeTerminal(): void {
+    this.terminalControl.push("resume");
   }
 
   dispose(): void {
@@ -156,7 +172,12 @@ export class FakeNativeSession implements NativeSessionHandle {
         throw new Error("native recovery admission failed");
       }
       if (this.recoveryAdmission === "reject") {
-        return { accepted: false, transaction: "rejected", queued: 0, woke: false };
+        return {
+          accepted: false,
+          transaction: "rejected",
+          queued: 0,
+          woke: false,
+        };
       }
     }
     this.commits.push(new Uint8Array(bytes));
@@ -199,7 +220,10 @@ export class FakeNativeSession implements NativeSessionHandle {
       nativeNode,
       generation,
     }));
-    const extra = this.placedNodes().map((nativeNode) => ({ nativeNode, generation: "1" }));
+    const extra = this.placedNodes().map((nativeNode) => ({
+      nativeNode,
+      generation: "1",
+    }));
     const placements = [...bound, ...extra].map((binding, index) => {
       const rect = { column: 0, row: index, width: 1, height: 1 };
       return {

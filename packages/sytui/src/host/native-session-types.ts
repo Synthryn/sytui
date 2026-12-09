@@ -37,7 +37,11 @@ export interface NativeInputParserHandle {
     bytes: Uint8Array,
     atMs: number,
     routeGeneration?: string,
-  ): { readonly events: unknown; readonly accepted: number; readonly remainder: Uint8Array };
+  ): {
+    readonly events: unknown;
+    readonly accepted: number;
+    readonly remainder: Uint8Array;
+  };
   advance(atMs: number): unknown;
   eof(atMs: number): unknown;
   resize(columns: number, rows: number, atMs: number): unknown;
@@ -130,6 +134,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly setFooterRows?: (...args: readonly unknown[]) => unknown;
   readonly writeAbove?: (...args: readonly unknown[]) => unknown;
   readonly clearScrollback?: (...args: readonly unknown[]) => unknown;
+  readonly suspendTerminal?: (...args: readonly unknown[]) => unknown;
+  readonly resumeTerminal?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly enableCompletionReceipts?: (...args: readonly unknown[]) => unknown;
   readonly completionReceipt?: (...args: readonly unknown[]) => unknown;
@@ -186,6 +192,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "setFooterRows"
   | "writeAbove"
   | "clearScrollback"
+  | "suspendTerminal"
+  | "resumeTerminal"
   | "mouseModeRestoreStatus"
   | "lastFrameWarnings"
   | "enableCompletionReceipts"

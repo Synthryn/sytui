@@ -492,8 +492,7 @@ function createStandardTerminalBoundary<State, Root>(
     : selectedModes;
   const rawMode = nativeOwnership ? false : selection.rawMode && isEnabledOverride(options.rawMode);
   const resizeSource = resolveResizeSource(options, environment);
-  const jobControl =
-    !nativeOwnership && options.jobControl === true && selection.kind === "posix-tty";
+  const jobControl = options.jobControl === true && selection.kind === "posix-tty";
   const sessionRef = { current: null as TerminalSession | null };
   const stdio = createStdioTerminal(
     omitUndefined({

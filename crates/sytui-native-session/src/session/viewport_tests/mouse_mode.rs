@@ -297,7 +297,7 @@ fn abort_pty_child(child: &mut std::process::Child, stderr_reader: std::thread::
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Forward the child's stderr lines to a channel until it closes.
-fn spawn_stderr_reader(
+pub(super) fn spawn_stderr_reader(
     child_stderr: std::process::ChildStderr,
 ) -> (std::sync::mpsc::Receiver<String>, std::thread::JoinHandle<()>) {
     let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
@@ -361,7 +361,8 @@ fn wait_for_ready_marker(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 /// A PTY master and the 80x24 slave opened on it.
-fn open_pty() -> Result<(std::os::fd::OwnedFd, std::fs::File), Box<dyn std::error::Error>> {
+pub(super) fn open_pty() -> Result<(std::os::fd::OwnedFd, std::fs::File), Box<dyn std::error::Error>>
+{
     use rustix::fs::{Mode, OFlags, open};
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     use rustix::termios::{Winsize, tcsetwinsize};
@@ -597,4 +598,28 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
 
     assert_mouse_mode_transcript(&output)
+}
+
+#[test]
+fn suspend_refuses_a_headless_terminal() {
+    let session = NativeSession::with_event_limit(4);
+    let error = session.suspend_terminal_handle(true).err().expect("refused");
+    assert_eq!(error.message(), "native terminal suspend requires a physical terminal");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn suspend_runs_the_terminal_restore_on_the_worker() {
+    let session = NativeSession::with_event_limit(4);
+    mark_test_terminal_physical(&session);
+
+    // The injected terminal was never acquired, so restore has nothing to undo and resume has no
+    // snapshot to take back: both reach the worker and report the terminal's own verdict.
+    let released = session.suspend_terminal_handle(true).expect("suspend queued");
+    released.wait_handle().expect("a terminal that owns no modes suspends cleanly");
+    let resumed = session.suspend_terminal_handle(false).expect("resume queued");
+    resumed.wait_handle().expect("resume after suspend succeeds");
+    let state = session.state.lock().expect("session state");
+    assert_eq!(state.pending_work_bytes, 0);
+    assert_eq!(state.in_flight, 0);
 }

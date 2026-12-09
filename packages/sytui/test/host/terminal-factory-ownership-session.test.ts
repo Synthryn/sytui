@@ -111,38 +111,6 @@ describe("terminal app factory", () => {
     expect(output.bytes).toEqual([]);
   });
 
-  it("rejects job-control restoration for native terminal ownership", () => {
-    const input = new FactoryInput();
-    const output = new FactoryOutput();
-    const signals = new FactoryJobControlSource();
-    const terminalOwnership: NodeTerminalOutputOwnership = "native";
-    const rawOptions = {
-      ...factoryOptions(input, output),
-      environment: {
-        inputIsTTY: true,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-      jobControl: true,
-      jobControlSource: signals,
-      terminalOwnership,
-    };
-
-    expect(() => createNodeTerminalApp(rawOptions)).toThrowError(
-      expect.objectContaining({
-        code: "SYTUI_APP_INVALID_STATE",
-        expected: "jobControl supported by the selected terminal owner",
-        received: "native terminal ownership does not provide suspend/resume restoration",
-      }),
-    );
-    expect(signals.listenerCount("SIGTSTP")).toBe(0);
-    expect(signals.listenerCount("SIGCONT")).toBe(0);
-    expect(input.listenerCount("data")).toBe(0);
-    expect(output.bytes).toEqual([]);
-  });
-
   it("rejects non-alternate screen ownership before a native terminal can acquire it", () => {
     const input = new FactoryInput();
     const output = new FactoryOutput();

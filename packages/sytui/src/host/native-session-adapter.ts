@@ -709,8 +709,11 @@ function nativeOptionalSplitFooterMethods(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
   receiverGuard: NativeSessionReceiverGuard,
-): Pick<NativeSessionHandle, "setFooterRows" | "writeAbove" | "clearScrollback"> {
-  const { setFooterRows, writeAbove, clearScrollback } = value;
+): Pick<
+  NativeSessionHandle,
+  "setFooterRows" | "writeAbove" | "clearScrollback" | "suspendTerminal" | "resumeTerminal"
+> {
+  const { setFooterRows, writeAbove, clearScrollback, suspendTerminal, resumeTerminal } = value;
   const completion = (result: unknown, operation: string): Promise<void> =>
     nativeTerminalControlPromise(result, operation, artifactPath, invalidArtifact);
   return {
@@ -734,6 +737,20 @@ function nativeOptionalSplitFooterMethods(
           clearScrollback: guardedNativeMethod<[], Promise<void>>(receiverGuard, () =>
             completion(clearScrollback.call(value), "scrollback clear"),
           ),
+        }
+      : {}),
+    ...(isFunction(suspendTerminal)
+      ? {
+          suspendTerminal: guardedNativeMethod<[], void>(receiverGuard, () => {
+            suspendTerminal.call(value);
+          }),
+        }
+      : {}),
+    ...(isFunction(resumeTerminal)
+      ? {
+          resumeTerminal: guardedNativeMethod<[], void>(receiverGuard, () => {
+            resumeTerminal.call(value);
+          }),
         }
       : {}),
   };

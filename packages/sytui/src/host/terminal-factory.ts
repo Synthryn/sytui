@@ -28,7 +28,6 @@ import {
 } from "./platform-adapter.ts";
 import {
   isFacadeOptions,
-  rejectUnsupportedNodeJobControl,
   rejectUnsupportedNodeScreenMode,
   resolveNodeTerminalOwnership,
   validateFactoryOptions,
@@ -87,7 +86,6 @@ export function createNodeTerminalApp<State, Root>(
 ): NodeTerminalApp<State, Root> {
   validateScreenConfiguration(options.screenMode, options.footerHeight, options.externalOutputMode);
   const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
-  rejectUnsupportedNodeJobControl(options, terminalOwnership);
   rejectUnsupportedNodeScreenMode(options, terminalOwnership);
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;

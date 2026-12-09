@@ -170,7 +170,7 @@ where
         self.write_cursor_visibility(false)
     }
 
-    fn write_cursor_visibility(&mut self, visible: bool) -> Result<(), SessionError> {
+    pub(super) fn write_cursor_visibility(&mut self, visible: bool) -> Result<(), SessionError> {
         self.ensure_control_ready(Operation::Cursor, RETRY_CURSOR)?;
         if visible != self.intent.cursor_hidden && self.control_retry & RETRY_CURSOR == 0 {
             return Ok(());
