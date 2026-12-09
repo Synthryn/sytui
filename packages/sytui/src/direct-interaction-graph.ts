@@ -14,7 +14,7 @@ import {
   unbindInstanceFocus,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
-import { topModal } from "./direct-focus.ts";
+import { topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
@@ -64,6 +64,8 @@ export interface DirectInteractionGraph
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance>;
   /** The modal overlay on top in the live tree, ahead of the commit that publishes it; undefined when none is open. */
   topModal(): DirectInstance | undefined;
+  /** The focus scope id the top modal in the live tree opens, null when none is open. */
+  topModalScopeId(): string | null;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
   /**
@@ -202,6 +204,10 @@ class Graph implements DirectInteractionGraph {
 
   topModal(): DirectInstance | undefined {
     return this.#modals.size === 0 ? undefined : topModal(this);
+  }
+
+  topModalScopeId(): string | null {
+    return this.#modals.size === 0 ? null : topModalScopeId(this);
   }
 
   roots(): readonly DirectInstance[] {

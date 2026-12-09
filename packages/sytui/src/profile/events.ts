@@ -49,6 +49,8 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     postRouteKey: (event, receipt) => events.postRouteKey(event, receipt),
     postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
     postRouteRecord: (record, receipt) => events.postRouteRecord(record, receipt),
+    focusedNode: (published) => events.focusedNode(published),
+    keyboardContext: (published) => events.keyboardContext(published),
     syncFocus: () => events.syncFocus(),
     cancelPointers: () => events.cancelPointers(),
     focusAhead: (node) => events.focusAhead(node),

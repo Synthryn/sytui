@@ -1,4 +1,5 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
+import type { CommandDefinition, CommandInvocation } from "../src/core/interaction-shared.ts";
 import { CommandRegistry } from "../src/core/interaction-commands.ts";
 import { EventDispatcher } from "../src/core/interaction-events.ts";
 import { FocusManager } from "../src/core/interaction-focus.ts";
@@ -46,13 +47,23 @@ export interface DirectFixture {
   render(element: ReactElement): void;
   /** The native node id of the element with this `id` prop. */
   node(id: string): bigint;
-  key(key: string, phase?: "press" | "release", modifiers?: readonly "shift"[]): Promise<void>;
+  key(
+    key: string,
+    phase?: "press" | "release",
+    modifiers?: readonly ("shift" | "control")[],
+  ): Promise<void>;
   pointer(phase: "move" | "press" | "release" | "cancel", id: string | null): Promise<void>;
 }
 
 const REVISION = { major: 0, minor: 1 } as const;
 
-export function createFixture(): DirectFixture {
+export function createFixture(
+  options: {
+    /** Commands the app declares beside the tree's own, published with each render. */
+    readonly bindings?: readonly CommandDefinition[];
+    readonly onCommand?: (invocation: CommandInvocation) => undefined;
+  } = {},
+): DirectFixture {
   let host!: InputInteractionHost;
   let nodes = 1n;
   let transactions = 1n;
@@ -73,6 +84,8 @@ export function createFixture(): DirectFixture {
     dispatcher: new EventDispatcher(),
     focus: new FocusManager(),
     hitTester: new HitTester(),
+    keyboardContext: (published) => events.keyboardContext(published),
+    ...(options.onCommand === undefined ? {} : { onCommand: options.onCommand }),
   });
   const root = createDirectRoot({
     nodeAllocator: {
@@ -127,7 +140,11 @@ export function createFixture(): DirectFixture {
       if (commit === null) return;
       for (const [id, handle] of commit.handles) ids.set(id, handle.node);
       scene = commit.revision;
-      const snapshot = graph.snapshot(commit.revision, 1n);
+      const built = graph.snapshot(commit.revision, 1n);
+      const snapshot =
+        options.bindings === undefined
+          ? built
+          : { ...built, bindings: [...built.bindings, ...options.bindings] };
       snapshots.push(snapshot);
       const replaced = host.replaceArtifacts(snapshot);
       if (!replaced.ok) throw new Error(JSON.stringify(replaced.error));

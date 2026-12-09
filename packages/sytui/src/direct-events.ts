@@ -20,6 +20,7 @@ import {
   type TerminalReplyRecord,
 } from "./react/index.ts";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
+import type { CommandContext } from "./core/interaction-shared.ts";
 import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct-scroll.ts";
@@ -57,6 +58,13 @@ export interface DirectInputHooks {
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void;
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
   postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void;
+  /**
+   * The context keyboard commands are looked up in: the published one, with focus and modal scope
+   * replaced by the app's own where a commit it has not published yet changed them.
+   */
+  keyboardContext(published: CommandContext): CommandContext;
+  /** The focused node the app has now, given the published one (null: the host had none). */
+  focusedNode(published: bigint | null): bigint | null;
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
   /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
@@ -608,7 +616,11 @@ class Events implements DirectInputHooks {
     // The focused element unmounted (a closed sheet) and the publication that moves focus off it
     // has not landed, and the commit asked for no successor: the stroke goes to the most recent
     // earlier focus still mounted and reachable, where that publication restores focus.
-    if (node === null) return this.#graph.body();
+    // Focus is nowhere: deliberately blurred (the body), unless the element that held it is gone.
+    const last = this.#returnTo.at(-1);
+    if (node === null && (last === undefined || this.#graph.resolve(last) !== undefined)) {
+      return this.#graph.body();
+    }
     const modal = this.#graph.topModal();
     for (const earlier of this.#returnTo.toReversed()) {
       const restored = this.#graph.resolve(earlier);
@@ -617,6 +629,24 @@ class Events implements DirectInputHooks {
       }
     }
     return this.#graph.body();
+  }
+
+  focusedNode(published: bigint | null): bigint | null {
+    return published === null ? null : (this.#focusTarget()?.handle.node ?? null);
+  }
+
+  keyboardContext(published: CommandContext): CommandContext {
+    const modalScopeId = this.#graph.topModalScopeId();
+    const focused = this.focusedNode(published.focusedNodeId);
+    if (focused === published.focusedNodeId && modalScopeId === published.modalScopeId) {
+      return published;
+    }
+    return {
+      ...published,
+      focusedNodeId: focused,
+      modalScopeId,
+      focusScopeId: modalScopeId ?? "root",
+    };
   }
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {

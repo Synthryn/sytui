@@ -21,6 +21,7 @@ import type { CommandRegistry } from "../core/interaction-commands.ts";
 import type { EventDispatcher } from "../core/interaction-events.ts";
 import type { FocusManager } from "../core/interaction-focus.ts";
 import type {
+  CommandContext,
   CommandInvocation,
   InteractionError,
   InteractionResult,
@@ -601,6 +602,12 @@ export interface InputInteractionHostOptions {
    * restoration, pointer presses and roving replacement keep precedence.
    */
   readonly defaultFocusTarget?: () => bigint | null;
+  /**
+   * Adjusts the context keyboard commands are looked up in. The published one lags the app's own
+   * focus and modals by the commits it has not published yet; a key typed after such a commit is
+   * for the state the app has.
+   */
+  readonly keyboardContext?: (published: CommandContext) => CommandContext;
 }
 
 export type InputInteractionRoute =

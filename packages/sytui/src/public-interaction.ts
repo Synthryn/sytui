@@ -110,6 +110,9 @@ export function createPublicInteraction({
     {
       ...existingInteractionOptions,
       ...interactionOptions,
+      ...(directKeys === undefined
+        ? {}
+        : { keyboardContext: (published) => directKeys.keyboardContext(published) }),
       ...(textSelection === undefined
         ? {}
         : {

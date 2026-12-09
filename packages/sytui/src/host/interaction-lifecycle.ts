@@ -2,6 +2,7 @@ import { resolveAdmittedKeyboardBurst } from "../core/interaction-admission-priv
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type { FocusManager } from "../core/interaction-focus.ts";
 import type {
+  CommandContext,
   InteractionError,
   InteractionResult,
   CommandInvocation,
@@ -133,6 +134,7 @@ export interface LifecycleContext {
   readonly setRouteGeneration: (generation: string) => void;
   readonly isCurrent: () => boolean;
   readonly authorizeCallbacks: (() => InteractionResult<boolean>) | undefined;
+  readonly keyboardContext: ((published: CommandContext) => CommandContext) | undefined;
 }
 
 function assertCurrent(context: LifecycleContext): InteractionResult<boolean> {
@@ -509,7 +511,9 @@ function canReplayPrintableBurst(context: LifecycleContext, text: string): boole
   const result = resolveAdmittedKeyboardBurst(
     context.keyboard,
     Array.from(text).map((key) => ({ key })),
-    createCommandContext(context.focus, "keyboard"),
+    (context.keyboardContext ?? ((published) => published))(
+      createCommandContext(context.focus, "keyboard"),
+    ),
     context.authorizeCallbacks,
   );
   if (!result.ok) throw new NativeDispatchAuthorityError(result.error);
@@ -528,6 +532,7 @@ export function dispatchInteractionKey(
     context.focus,
     event,
     context.authorizeCallbacks,
+    context.keyboardContext,
   );
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {
@@ -612,6 +617,7 @@ export async function dispatchInteractionKeyAsync(
     context.focus,
     event,
     context.authorizeCallbacks,
+    context.keyboardContext,
   );
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {

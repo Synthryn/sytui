@@ -115,6 +115,8 @@ function stubHooks(): DirectInputHooks {
     preRouteEvent: () => false,
     preRouteRecord: () => false,
     preRouteKey: () => false,
+    keyboardContext: (published) => published,
+    focusedNode: (published) => published,
     postRouteKey: () => undefined,
     postRouteEvent: () => undefined,
     postRouteRecord: () => undefined,

@@ -1,6 +1,6 @@
 import { admitInteractionInput } from "../core/interaction-admission-private.ts";
 import { type FocusManager } from "../core/interaction-focus.ts";
-import { type InteractionResult } from "../core/interaction-shared.ts";
+import { type CommandContext, type InteractionResult } from "../core/interaction-shared.ts";
 import { type KeyboardRouter, type KeyboardOutcome } from "../core/interaction-keyboard.ts";
 import { type PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
@@ -61,6 +61,7 @@ export function dispatchKeyboardEvent(
   focus: FocusManager,
   event: InputKeyEvent,
   authorize?: () => InteractionResult<boolean>,
+  commandContext: (published: CommandContext) => CommandContext = (published) => published,
 ): InteractionResult<KeyboardOutcome> {
   const unsupported = event.modifiers.filter((modifier) => modifier === "hyper");
   if (unsupported.length > 0) return rejectUnsupportedKittyModifiers(unsupported);
@@ -69,7 +70,7 @@ export function dispatchKeyboardEvent(
     (key) =>
       keyboard.dispatch(
         admitInteractionInput(keyboardInput(key, event.modifiers), authorize),
-        createCommandContext(focus, "keyboard"),
+        commandContext(createCommandContext(focus, "keyboard")),
       ),
     (value) => value.command !== null,
   );

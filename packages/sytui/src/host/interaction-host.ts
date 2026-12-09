@@ -284,6 +284,7 @@ export class InputInteractionHost {
   readonly #onSignalAsync: Handlers.InputInteractionHostOptions["onSignalAsync"];
   readonly #onText: Handlers.InputInteractionTextHandler | undefined;
   readonly #onTextAsync: Handlers.InputInteractionAsyncTextHandler | undefined;
+  readonly #keyboardContext: Handlers.InputInteractionHostOptions["keyboardContext"];
   readonly #lifecycle: Handlers.InputInteractionLifecycle;
   readonly #elementLifecycle: InputInteractionElementLifecycle;
   readonly #dispatchAbort = new AbortController();
@@ -331,6 +332,7 @@ export class InputInteractionHost {
       onResize: this.#onResize,
       onText: this.#onText,
       onTextAsync: this.#onTextAsync,
+      keyboardContext: this.#keyboardContext,
       lifecycle: scope?.lifecycle ?? this.#lifecycle,
       authorizeCallbacks: scope?.validate,
       cancelPointer: () =>
@@ -397,6 +399,7 @@ export class InputInteractionHost {
     this.#onSignalAsync = options.onSignalAsync;
     this.#onText = options.onText;
     this.#onTextAsync = options.onTextAsync;
+    this.#keyboardContext = options.keyboardContext;
     this.#elementLifecycle = new InputInteractionElementLifecycle(options.onLifecycleInvalidate);
     this.#dispatchQueue = createAsyncInteractionDispatchQueue(this.#dispatchAbort.signal);
     const inheritedLifecycle = options.lifecycle;

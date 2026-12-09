@@ -117,3 +117,40 @@ describe("a key while nothing is focused in an app wrapped in a theme scope", ()
     expect(log).toEqual(["root:p"]);
   });
 });
+
+describe("an app command pressed after a modal left the tree, before it is published", () => {
+  it("runs, and the removed modal's field gets no key", async () => {
+    const log: string[] = [];
+    const commands: string[] = [];
+    const fixture = createFixture({
+      bindings: [
+        {
+          id: "palette.open",
+          title: "Open",
+          source: "application",
+          keyboardRoutes: [{ keys: [{ key: "p", modifiers: ["control"] }] }],
+        },
+      ],
+      onCommand: (invocation) => void commands.push(invocation.commandId) as undefined,
+    });
+    const sheet = (open: boolean) =>
+      h(
+        "view",
+        { id: "root" },
+        h("view", { id: "composer", focusable: true }),
+        open
+          ? h(
+              "overlay",
+              { layer: "modal" },
+              h("view", { id: "field", focusable: true, onKeyDown: () => log.push("field") }),
+            )
+          : null,
+      );
+    fixture.render(sheet(false));
+    fixture.render(sheet(true));
+    fixture.root.flushSync(() => fixture.root.render(sheet(false)));
+    await fixture.key("p", "press", ["control"]);
+    expect(commands).toEqual(["palette.open"]);
+    expect(log).toEqual([]);
+  });
+});

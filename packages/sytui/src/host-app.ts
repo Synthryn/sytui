@@ -267,7 +267,9 @@ export function createSourceAppInternal<State>(
       actionPolicy,
       bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
-      currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      // The app's own focus: a command routed against it is checked against the same node.
+      currentFocusedNodeId: () =>
+        source.direct.events.focusedNode(interactionState.current?.snapshot.focusedNodeId ?? null),
       directKeys: source.direct.events,
       dimensions,
       existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),

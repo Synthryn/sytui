@@ -58,9 +58,22 @@ function focusables(roots: readonly DirectInstance[], skipModals: boolean): Dire
 
 /** The modal overlay on top, the last one open in tree order; undefined when none is open. */
 export function topModal(host: DirectFocusHost): DirectInstance | undefined {
+  return openModals(host).at(-1);
+}
+
+/** The open modal overlays in tree order; the snapshot opens their scopes in this order. */
+function openModals(host: DirectFocusHost): DirectInstance[] {
   const modals: DirectInstance[] = [];
   for (const root of host.roots()) collect(root, false, [], modals);
-  return modals.at(-1);
+  return modals;
+}
+
+/** The id of the top modal's focus scope in the live tree (the snapshot's naming), null when none is open. */
+export function topModalScopeId(host: DirectFocusHost): string | null {
+  const modals = openModals(host);
+  const top = modals.at(-1);
+  if (top === undefined) return null;
+  return modals.length === 1 ? "modal" : `modal:${top.handle.node.toString(10)}`;
 }
 
 /** Native focus scoping: while a modal overlay is open, only its subtree takes focus. */

@@ -135,6 +135,7 @@ export function createFacadeInteractionHost(
     ...(options.compositeKeyRouterOptions === undefined
       ? {}
       : { compositeKeyRouterOptions: options.compositeKeyRouterOptions }),
+    ...(options.keyboardContext === undefined ? {} : { keyboardContext: options.keyboardContext }),
     ...(options.defaultFocusTarget === undefined
       ? {}
       : { defaultFocusTarget: options.defaultFocusTarget }),
