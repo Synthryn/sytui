@@ -11,15 +11,23 @@ import type { SytuiRenderRoot } from "./facade-types.ts";
 export function createApplicationRenderRoot(
   canonicalRenderRoot: SytuiRenderRoot,
   inputBindings: readonly SytuiInputBinding[],
-  configuredKeymap: PublicTypes.SytuiCompiledKeymap | null,
+  configuredKeymap: () => PublicTypes.SytuiCompiledKeymap | null,
   focusedNodeId: () => bigint | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
 ): SytuiRenderRoot {
+  // The keymap merged into the committed artifacts: an unchanged scene restamps them, so a replaced
+  // keymap must publish the whole snapshot once.
+  let committedKeymap: PublicTypes.SytuiCompiledKeymap | null | undefined;
   return (root, context) => {
     const renderedOutput = canonicalRenderRoot(root, context);
+    const keymap = configuredKeymap();
     let artifacts: InputInteractionArtifactSnapshot | null;
     try {
-      artifacts = mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap);
+      artifacts = mergeApplicationKeymap(
+        renderedOutput.artifacts ?? null,
+        keymap,
+        committedKeymap !== undefined && keymap !== committedKeymap,
+      );
       validateInputBindings(inputBindings, artifacts);
     } catch (cause: unknown) {
       try {
@@ -35,6 +43,7 @@ export function createApplicationRenderRoot(
       ...renderedOutput,
       ...(artifacts === null ? {} : { artifacts }),
       onCommit: (): void => {
+        if (artifacts !== null) committedKeymap = keymap;
         recordArtifacts(artifacts);
         if (artifacts !== null && inputBindings.length > 0) {
           synchronizeBoundInputFocus(inputBindings, artifacts, focusedNodeId());
@@ -49,10 +58,14 @@ export function createApplicationRenderRoot(
 function mergeApplicationKeymap(
   artifacts: InputInteractionArtifactSnapshot | null,
   keymap: PublicTypes.SytuiCompiledKeymap | null,
+  keymapReplaced: boolean,
 ): InputInteractionArtifactSnapshot | null {
-  if (artifacts === null || keymap === null || keymap.commands.length === 0) return artifacts;
+  if (artifacts === null) return null;
+  const commands = keymap?.commands ?? [];
+  if (commands.length === 0 && !keymapReplaced) return artifacts;
+  const { unchanged, ...complete } = artifacts;
   return Object.freeze({
-    ...artifacts,
-    bindings: Object.freeze([...artifacts.bindings, ...keymap.commands]),
+    ...(keymapReplaced || unchanged === undefined ? complete : { ...complete, unchanged }),
+    bindings: Object.freeze([...artifacts.bindings, ...commands]),
   });
 }

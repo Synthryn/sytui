@@ -59,6 +59,11 @@ export interface SytuiHandle {
   whenIdle(): Promise<void>;
   /** Replace the rendered tree. State of components that stay mounted is preserved. */
   rerender(element: ReactNode): void;
+  /**
+   * Replace the application keymap (`RunOptions.keymap`) without remounting; see `SytuiApp.setKeymap`.
+   * Before the app starts, the replacement becomes the keymap it starts with.
+   */
+  setKeymap(keymap: RunOptions["keymap"] | null): void;
   /** The app id: `RunOptions.id`, or a generated one. Unique among the apps running in this process. */
   readonly id: string;
   /** The merged settings of this app; resolves once the project configuration file has loaded. */
@@ -192,6 +197,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   runningIds.add(id);
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
+  // A keymap replaced before the app exists applies as soon as it does.
+  let replacedKeymap: { readonly keymap: RunOptions["keymap"] | null } | null = null;
   const exit = (): void => {
     exitRequested = true;
     // A failed close surfaces through the run that `waitUntilExit` returns.
@@ -226,6 +233,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
+      if (replacedKeymap !== null) running.setKeymap(replacedKeymap.keymap ?? null);
       startedApp.resolve(running);
       if (running.textSelection !== undefined) {
         stopCopyOnSelect = installCopyOnSelect(running.textSelection, running.clipboard, () =>
@@ -264,6 +272,10 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     waitUntilExit: () => exited,
     whenIdle: async () => {
       await (await startedApp.promise)?.whenIdle();
+    },
+    setKeymap: (next: RunOptions["keymap"] | null) => {
+      if (app !== null) app.setKeymap(next ?? null);
+      else replacedKeymap = { keymap: next ?? null };
     },
     rerender: (next: ReactNode) => {
       pending = next;

@@ -645,8 +645,16 @@ export interface SytuiApp<State> {
   readonly notify: SytuiNotify;
   /** Terminal window title, available on a physical native terminal; `null` restores the person's own. */
   readonly terminalTitle: SytuiTerminalTitle;
-  /** Immutable application keymap published alongside scene bindings. */
+  /** The application keymap published alongside scene bindings: the one set last. */
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+  /**
+   * Replace the application keymap without restarting: keys route with it from the next commit,
+   * which this requests; keys handled before that use the previous one. An authored keymap compiles
+   * with the app's `keymapOptions`; `null` clears it. Throws when it does not compile, or when its
+   * `timeoutMs` or `transportTimeoutMs` differ from those of the keymap the app started with (they
+   * are fixed at start, so an app started without a keymap accepts only `null`).
+   */
+  setKeymap(keymap: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap | null): void;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment>;
   /** Last source or facade lifecycle failure observed without an awaiter. */
   readonly lastError: unknown;

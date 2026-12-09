@@ -14,6 +14,7 @@ import type {
   TerminalAppSnapshot,
   TerminalAppStepReceipt,
 } from "./host/index.ts";
+import type { PublicKeymapControl } from "./keymap.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 import type {
@@ -426,7 +427,7 @@ function exposeLifecycle<State>(
     whenIdle(): Promise<void>;
   },
   interaction: SytuiInteraction,
-  keymap: SytuiCompiledKeymap | null,
+  keymap: PublicKeymapControl,
   capabilities: SytuiCapabilityInspection,
   runSignal: () => SytuiRunSignal | null,
   interactionLifecycle: SytuiInteractionLifecycle,
@@ -446,7 +447,10 @@ function exposeLifecycle<State>(
     clipboard: UNAVAILABLE_CLIPBOARD,
     notify: UNAVAILABLE_NOTIFY,
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
-    keymap,
+    get keymap(): SytuiCompiledKeymap | null {
+      return keymap.current();
+    },
+    setKeymap: keymap.replace,
     capabilities,
     get styleEnvironment(): Readonly<PublicTypes.StyleEnvironment> {
       return facade.styleEnvironment;
@@ -526,7 +530,7 @@ export function createInterruptLifecycle(enabled: boolean): {
 export function bindAssembledPublicApp<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   interaction: SytuiInteraction,
-  keymap: PublicTypes.SytuiCompiledKeymap | null,
+  keymap: PublicKeymapControl,
   runSignal: () => SytuiRunSignal | null,
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,

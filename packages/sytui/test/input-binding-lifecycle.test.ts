@@ -158,6 +158,7 @@ function createHarness(): Harness {
     snapshot,
     interaction,
     keymap: null,
+    setKeymap: () => undefined,
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,

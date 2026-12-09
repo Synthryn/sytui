@@ -169,6 +169,13 @@ export function adaptPublicApp<State>(
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;
     },
+    setKeymap: (keymap): void => {
+      try {
+        app.setKeymap(keymap);
+      } catch (cause: unknown) {
+        throw adaptThrownFailure(cause);
+      }
+    },
     get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
       try {
         return app.styleEnvironment;

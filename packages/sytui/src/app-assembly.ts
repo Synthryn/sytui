@@ -59,6 +59,7 @@ import {
   mergeStyleEnvironments,
   resolveCanonicalRenderOptions,
 } from "./mouse-capture.ts";
+import type { PublicKeymapControl } from "./keymap.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import {
@@ -332,7 +333,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly interactionLifecycle: SytuiInteractionLifecycle;
   readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
   readonly interactionSurface: ReturnType<typeof createPublicInteraction>[1];
-  readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+  readonly keymap: PublicKeymapControl;
   readonly lifecycle: InterruptLifecycle;
   readonly jobControlOptions: JobControlOptions;
   /** Receives the native session once the app holds it (the inline footer paints through it). */

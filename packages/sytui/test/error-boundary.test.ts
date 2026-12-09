@@ -138,6 +138,7 @@ function createSourceApp(): SytuiApp<null> {
         }),
     },
     keymap: null,
+    setKeymap: () => undefined,
     styleEnvironment: {},
     lastError: null,
     start: () =>

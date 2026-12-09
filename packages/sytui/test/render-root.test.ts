@@ -31,7 +31,7 @@ describe("application render root", () => {
       }),
       // A bound input needs a complete artifact snapshot, which this output lacks.
       [{ nodeId: 1n, controller: new TextInputController() }],
-      null,
+      () => null,
       () => null,
       () => undefined,
     );

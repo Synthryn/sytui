@@ -585,6 +585,7 @@ function appFixture(
         }),
     },
     keymap: null,
+    setKeymap: () => undefined,
     styleEnvironment: Object.freeze({}),
     get lastError(): unknown {
       return null;

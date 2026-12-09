@@ -12,7 +12,7 @@ import type {
 } from "./host/index.ts";
 import { DEFAULT_RESIZE_SCROLLBACK_LIMIT, type InlineBridge } from "./inline-bridge.ts";
 import type * as PublicTypes from "./public-types.ts";
-import { compileKeymap, transportParserLimits } from "./keymap.ts";
+import { compileKeymap, createLiveKeymap, transportParserLimits } from "./keymap.ts";
 import {
   dispatchInputController,
   normalizeInputBindings,
@@ -246,6 +246,12 @@ export function createSourceAppInternal<State>(
       theme,
     } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
     const source = ownInputBindings(configuredSource, explicitInputBindings);
+    // A replacement keymap reaches the router with the next commit, which republishes the bindings.
+    // The direct React source has no invalidate of its own, so the running app renders that commit;
+    // a render failure is already handled by the app and closes it.
+    const keymap = createLiveKeymap(configuredKeymap, () => {
+      void interactionState.app?.invalidate().catch(() => undefined);
+    });
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -257,7 +263,7 @@ export function createSourceAppInternal<State>(
       createApplicationRenderRoot(
         source.direct.renderRoot,
         explicitInputBindings,
-        configuredKeymap,
+        keymap.current,
         () => interactionState.current?.snapshot.focusedNodeId ?? null,
         measured.recordArtifacts,
       ),
@@ -305,7 +311,13 @@ export function createSourceAppInternal<State>(
       interactionLifecycle,
       interactionOptions: interactionAssembly.interactionOptions,
       interactionSurface: interactionAssembly.interactionSurface,
-      keymap: configuredKeymap,
+      keymap: {
+        current: keymap.current,
+        replace: (next) =>
+          keymap.replace(
+            next === null ? null : resolveConfiguredKeymap(next, options.keymapOptions),
+          ),
+      },
       lifecycle,
       jobControlOptions,
       onAssembled: (nextAssembled) => {

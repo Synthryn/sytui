@@ -18,12 +18,56 @@ import {
   type CommandDefinition,
   type KeyStroke as CoreKeyStroke,
 } from "./core/interaction-shared.ts";
+import { SytuiAppError } from "./errors.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 const DEFAULT_KEYMAP_TIMEOUT_MS = 1_000;
 const MAX_KEYMAP_TIMEOUT_MS = 60_000;
 
 type PublicResult<Value> = PublicTypes.SytuiInteractionResult<Value>;
+
+/** A running app's application keymap: read at each commit and by `app.keymap`, replaced by `app.setKeymap`. */
+export interface LiveKeymap<Input = PublicTypes.SytuiCompiledKeymap | null> {
+  readonly current: () => PublicTypes.SytuiCompiledKeymap | null;
+  readonly replace: (next: Input) => void;
+}
+
+/** What `app.setKeymap` accepts: an authored keymap is compiled with the app's `keymapOptions`. */
+export type PublicKeymapControl = LiveKeymap<
+  PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap | null
+>;
+
+/**
+ * Holds the keymap a running app routes with. A replacement takes effect at the next commit, which
+ * `republish` requests: keys routed before it use the old commands, keys after it the new ones.
+ */
+export function createLiveKeymap(
+  initial: PublicTypes.SytuiCompiledKeymap | null,
+  republish: () => void,
+): LiveKeymap {
+  let current = initial;
+  // The chord router and the transport parser take their deadlines when the app starts.
+  const deadlines = keymapTiming(initial);
+  return Object.freeze({
+    current: () => current,
+    replace(next: PublicTypes.SytuiCompiledKeymap | null): void {
+      if (next !== null && keymapTiming(next) !== deadlines)
+        throw new SytuiAppError({
+          code: "SYTUI_KEYMAP_TIMING_CHANGED",
+          message: `the replacement keymap's deadlines (${keymapTiming(next)}) differ from the running app's (${deadlines})`,
+          remedy: "keep timeoutMs and transportTimeoutMs, or start a new app for new deadlines",
+        });
+      current = next;
+      republish();
+    },
+  });
+}
+
+function keymapTiming(keymap: PublicTypes.SytuiCompiledKeymap | null): string {
+  return keymap === null
+    ? "the host defaults, as it started without a keymap"
+    : `${keymap.timeoutMs}/${keymap.transportTimeoutMs} ms`;
+}
 
 /** Map a compiled keymap's transport profile to host parser limits. */
 export function transportParserLimits(

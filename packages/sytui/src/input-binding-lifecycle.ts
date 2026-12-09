@@ -27,7 +27,10 @@ function withInputBindingCleanup<State>(
     },
     interaction: app.interaction,
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
-    keymap: app.keymap,
+    get keymap(): SytuiApp<State>["keymap"] {
+      return app.keymap;
+    },
+    setKeymap: (keymap) => app.setKeymap(keymap),
     capabilities: app.capabilities,
     clipboard: app.clipboard,
     notify: app.notify,

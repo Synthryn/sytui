@@ -51,7 +51,10 @@ export function attachNativeFacade<State>(
     clipboard: nativeClipboard(bridge, environment),
     notify: nativeNotify(bridge, environment),
     terminalTitle: title.terminalTitle,
-    keymap: app.keymap,
+    get keymap() {
+      return app.keymap;
+    },
+    setKeymap: (keymap) => app.setKeymap(keymap),
     get styleEnvironment() {
       return app.styleEnvironment;
     },
