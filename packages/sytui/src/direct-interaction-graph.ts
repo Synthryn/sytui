@@ -72,6 +72,8 @@ export interface DirectInteractionGraph
    * a request the node cannot satisfy then is dropped, as is one for a node that unmounted.
    */
   flushFocus(): void;
+  /** What a key goes to when nothing is focused, as `document.body` does: the first mounted top-level element, whose capture handlers still run. */
+  body(): DirectInstance | undefined;
   /** The mounted node whose refused focus request `flushFocus` would apply now; null when none is pending or it went stale. */
   pendingFocusTarget(): bigint | null;
 }
@@ -118,6 +120,10 @@ class Graph implements DirectInteractionGraph {
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
+  }
+
+  body(): DirectInstance | undefined {
+    return this.#top().find((instance) => this.#mounted.get(instance.handle.node) === instance);
   }
 
   pendingFocusTarget(): bigint | null {

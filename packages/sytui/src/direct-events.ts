@@ -608,7 +608,7 @@ class Events implements DirectInputHooks {
     // The focused element unmounted (a closed sheet) and the publication that moves focus off it
     // has not landed, and the commit asked for no successor: the stroke goes to the most recent
     // earlier focus still mounted and reachable, where that publication restores focus.
-    if (node === null) return undefined;
+    if (node === null) return this.#graph.body();
     const modal = this.#graph.topModal();
     for (const earlier of this.#returnTo.toReversed()) {
       const restored = this.#graph.resolve(earlier);
@@ -616,7 +616,7 @@ class Events implements DirectInputHooks {
         return restored;
       }
     }
-    return undefined;
+    return this.#graph.body();
   }
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {

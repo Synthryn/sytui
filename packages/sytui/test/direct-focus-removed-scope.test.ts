@@ -95,3 +95,14 @@ describe("a sheet swapped for a step that requests focus, once host focus fell t
     expect(log).toEqual(["auto"]);
   });
 });
+
+describe("a key while nothing is focused", () => {
+  it("goes to the page like document.body: its capture handlers run", async () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    fixture.render(page(true, log));
+    fixture.host.focusNode(null);
+    await fixture.key("p");
+    expect(log).toEqual(["root:p"]);
+  });
+});
