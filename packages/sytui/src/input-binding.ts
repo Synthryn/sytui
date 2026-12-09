@@ -524,15 +524,10 @@ export function keyboardControllerInput(
       ? (event.baseLayoutKey ?? event.shiftedKey ?? event.key)
       : (event.shiftedKey ?? event.key),
   );
-  if (key === "Enter" && multiline && onlyShift(modifiers)) {
-    return { kind: "command", commandId: "input.insert", text: "\n" };
-  }
+  const newline = key === "Enter" ? onlyShift(modifiers) : key === "j" && onlyControl(modifiers);
+  if (multiline && newline) return { kind: "command", commandId: "input.insert", text: "\n" };
   if (!supportedControllerKey(key, modifiers)) return undefined;
-  return {
-    kind: "keyboard",
-    key,
-    modifiers,
-  };
+  return { kind: "keyboard", key, modifiers };
 }
 
 function supportedControllerKey(
@@ -546,6 +541,8 @@ function supportedControllerKey(
   if (CONTROL_EDIT_KEYS.has(lower) && modifiers.includes("control")) {
     return !modifiers.includes("alt") && !modifiers.includes("meta");
   }
+  const altWord = (lower === "b" || lower === "f") && modifiers.includes("alt");
+  if (altWord) return !modifiers.includes("control") && !modifiers.includes("meta");
   if (lower === "y") return modifiers.includes("control");
   if (lower === "z") return modifiers.includes("control") || modifiers.includes("meta");
   if (lower === "a" && (modifiers.includes("meta") || modifiers.includes("control"))) {
@@ -558,6 +555,9 @@ function supportedControllerKey(
     !modifiers.includes("meta")
   );
 }
+
+const onlyControl = (modifiers: readonly ControllerInputModifier[]) =>
+  modifiers.length === 1 && modifiers[0] === "control";
 
 const onlyShift = (modifiers: readonly ControllerInputModifier[]) =>
   modifiers.length === 0 || (modifiers.length === 1 && modifiers[0] === "shift");

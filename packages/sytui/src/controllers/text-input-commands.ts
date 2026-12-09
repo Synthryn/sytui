@@ -307,6 +307,11 @@ function keyboardCommand(key: string, modifiers: readonly string[]): TextCommand
   const control = modifiers.includes("control");
   const meta = modifiers.includes("meta");
   const alt = modifiers.includes("alt");
+  const lower = key.toLowerCase();
+  if (alt && !control && !meta && (lower === "b" || lower === "f")) {
+    const kind = lower === "b" ? "word-left" : "word-right";
+    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+  }
   return (
     keyboardShortcut(key, shift, control, meta) ??
     keyboardNavigation(key, shift, control || alt, meta) ??

@@ -240,3 +240,17 @@ describe("TextInputController multiline wrapping", () => {
     expect(controller.snapshot.selectedText).toBe("");
   });
 });
+
+describe("TextInputController Emacs word motion", () => {
+  it("moves the caret by word on alt+b and alt+f and extends with shift", () => {
+    const controller = new TextInputController({ value: "ab cd ef" });
+    key(controller, "b", ["alt"]);
+    expect(controller.snapshot.cursor).toBe(6);
+    key(controller, "b", ["alt"]);
+    expect(controller.snapshot.cursor).toBe(3);
+    key(controller, "f", ["alt"]);
+    expect(controller.snapshot.cursor).toBe(5);
+    key(controller, "b", ["alt", "shift"]);
+    expect(controller.snapshot.selectedText).toBe("cd");
+  });
+});
