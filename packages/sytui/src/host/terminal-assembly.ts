@@ -79,6 +79,8 @@ export interface NodeTerminalEnvironment {
   readonly capabilities?: PlatformModeCapabilities;
   /** The terminal opens OSC 8 hyperlinks (no other capability is implied). */
   readonly hyperlinks?: boolean;
+  /** The terminal draws Kitty text sizing (OSC 66); no other capability is implied. */
+  readonly textSizing?: boolean;
   /** Immutable facts captured by a native terminal owner before rendering. */
   readonly nativeObservation?: NativeTerminalObservation;
   /** Optional physical mouse-reporting policy; omitted preserves route defaults. */
@@ -593,6 +595,16 @@ function seedExplicitCapabilities(
       observedAt: "0",
     });
   }
+  if (environment.textSizing === true) {
+    capabilities.observe({
+      feature: "text-sizing",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
+  }
   // Native-owned output repaints with the cursor controls the host writer
   // would use for this same interactive selection; record that basis for
   // the native route instead of refusing to paint. Declared capabilities
@@ -630,6 +642,16 @@ function seedExplicitCapabilities(
   if (declared.osc8 === true) {
     capabilities.observe({
       feature: "osc-8",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
+  }
+  if (declared.textSizing === true) {
+    capabilities.observe({
+      feature: "text-sizing",
       state: "observed",
       route: route.routeId,
       routeGeneration: route.routeGeneration,

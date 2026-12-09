@@ -67,6 +67,8 @@ export interface PlatformModeCapabilities {
   readonly synchronizedOutput?: boolean;
   /** Explicit route-scoped affirmative evidence for OSC 8 hyperlinks; also enables the encoder option. */
   readonly osc8?: boolean;
+  /** Explicit route-scoped affirmative evidence for Kitty text sizing (OSC 66); also enables the encoder option. */
+  readonly textSizing?: boolean;
 }
 
 export interface PlatformProfileSelectionInput {

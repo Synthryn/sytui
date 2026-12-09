@@ -42,9 +42,13 @@ fn engine(label: &str, scale: bool, transaction: u64) -> Engine {
 }
 
 fn frame_ansi(engine: &mut Engine) -> String {
-    lay_out(engine, COLUMNS, 8);
+    frame_ansi_at(engine, COLUMNS)
+}
+
+fn frame_ansi_at(engine: &mut Engine, columns: u16) -> String {
+    lay_out(engine, columns, 8);
     let options = FramePipelineOptions {
-        columns: COLUMNS,
+        columns,
         profile: default_unicode_profile(),
         ansi: AnsiEncodeOptions {
             capabilities: AnsiCapabilities::supported(),
@@ -101,4 +105,16 @@ fn a_diff_frame_redraws_only_the_changed_block_and_never_the_rows_under_it() {
     assert!(output.contains("\x1b]66;s=2;o\x1b\\"), "{output:?}");
     assert!(!output.contains("\x1b[2;"), "{output:?}");
     assert!(!output.contains("tail"), "{output:?}");
+}
+
+#[test]
+fn a_full_repaint_after_a_resize_never_writes_under_a_scaled_block() {
+    let mut engine = engine("Hi", true, 1);
+    engine.set_text_sizing(true);
+    frame_ansi(&mut engine);
+    let output = frame_ansi_at(&mut engine, COLUMNS + 4);
+    assert!(output.contains("\x1b[2J"), "{output:?}");
+    assert!(output.contains("\x1b]66;s=2;H\x1b\\"), "{output:?}");
+    assert!(!output.contains("\x1b[2;"), "{output:?}");
+    assert!(output.contains("\x1b[3;1Htail"), "{output:?}");
 }

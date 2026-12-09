@@ -95,10 +95,10 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
   return "native";
 }
 
-/** Whether `environment` replaces anything about the process terminal beyond declaring hyperlinks. */
+/** Whether `environment` replaces anything about the process terminal beyond declaring hyperlinks or text sizing. */
 function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"]): boolean {
   if (environment === undefined) return false;
-  return Object.keys(environment).some((key) => key !== "hyperlinks");
+  return Object.keys(environment).some((key) => key !== "hyperlinks" && key !== "textSizing");
 }
 
 /**
@@ -106,7 +106,7 @@ function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"])
  * the only route that can prove and use Kitty graphics. Injected streams,
  * custom environments, explicit sessions and non-TTY processes keep their
  * existing route; a native session that cannot be created degrades to the
- * host-writer path. An environment that only declares `hyperlinks` (as
+ * host-writer path. An environment that only declares `hyperlinks` or `textSizing` (as
  * `run()` does) describes the same process terminal, so it keeps the native
  * default.
  */

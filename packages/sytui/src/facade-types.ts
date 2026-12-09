@@ -340,6 +340,8 @@ export interface SytuiTerminalEnvironment {
     readonly synchronizedOutput?: boolean;
     /** The terminal opens OSC 8 hyperlinks; the engine then writes `href` as a link. */
     readonly osc8?: boolean;
+    /** The terminal draws Kitty text sizing (OSC 66); the engine then honours `textScale`. */
+    readonly textSizing?: boolean;
   }>;
   /** Optional environment-level physical mouse policy for host integrations. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;
@@ -349,6 +351,11 @@ export interface SytuiTerminalEnvironment {
    * setting.
    */
   readonly hyperlinks?: boolean;
+  /**
+   * The terminal draws Kitty text sizing (OSC 66), so `textScale={2}` text is drawn at twice the
+   * size. Like `hyperlinks`, it declares nothing else; `run()` sets it from the `textSizing` option.
+   */
+  readonly textSizing?: boolean;
   readonly noColor?: boolean;
   readonly outputIsTTY?: boolean;
   readonly platform?: string;

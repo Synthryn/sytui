@@ -151,6 +151,7 @@ export function selectPlatformProfileFromAdapters(
             { kind: "ansi" },
             evidence.noColor === true,
             evidence.hyperlinks || osc8Evidence(evidence.capabilities, route),
+            evidence.textSizing || textSizingEvidence(evidence.capabilities, route),
           ),
           rawMode: true,
           modes: applyMouseCapturePolicy(
@@ -181,6 +182,7 @@ export function selectPlatformProfileFromAdapters(
         { kind: "terminfo", name: evidence.term },
         evidence.noColor === true,
         evidence.hyperlinks || osc8Evidence(evidence.capabilities, profile.route),
+        evidence.textSizing || textSizingEvidence(evidence.capabilities, profile.route),
       ),
       rawMode: true,
       modes: applyMouseCapturePolicy(
@@ -305,6 +307,7 @@ interface ProfileSelectionEvidence {
   readonly route: unknown;
   readonly capabilities: PlatformModeCapabilities | undefined;
   readonly hyperlinks: boolean;
+  readonly textSizing: boolean;
   readonly mouseCapture: PlatformMouseCapturePolicy | undefined;
   readonly conptyBuild: unknown;
 }
@@ -326,6 +329,7 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     "term",
     "capabilities",
     "hyperlinks",
+    "textSizing",
     "mouseCapture",
     "nativeObservation",
   ]);
@@ -358,8 +362,11 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
     if (mouseCapture !== undefined && !isMouseCapturePolicy(mouseCapture)) return null;
     const hyperlinks = properties.get("hyperlinks");
     if (hyperlinks !== undefined && typeof hyperlinks !== "boolean") return null;
+    const textSizing = properties.get("textSizing");
+    if (textSizing !== undefined && typeof textSizing !== "boolean") return null;
     return {
       hyperlinks: hyperlinks === true,
+      textSizing: textSizing === true,
       platform: properties.get("platform"),
       inputIsTTY: properties.get("inputIsTTY"),
       outputIsTTY: properties.get("outputIsTTY"),
@@ -432,6 +439,7 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     "osc8",
     "route",
     "synchronizedOutput",
+    "textSizing",
   ]);
   try {
     const prototype = Object.getPrototypeOf(value) as unknown;
@@ -515,15 +523,24 @@ function osc8Evidence(
   return capabilities?.osc8 === true && capabilityRouteMatches(capabilities.route, route);
 }
 
+function textSizingEvidence(
+  capabilities: PlatformModeCapabilities | undefined,
+  route: PlatformRouteHint | undefined,
+): boolean {
+  return capabilities?.textSizing === true && capabilityRouteMatches(capabilities.route, route);
+}
+
 function encoderProfile(
   profile: EncoderProfile,
   noColor: boolean,
   osc8: boolean,
+  textSizing: boolean,
 ): PlatformEncoderProfile {
   return Object.freeze({
     ...profile,
     ...(noColor ? { noColor: true } : {}),
     ...(osc8 ? { osc8: true } : {}),
+    ...(textSizing ? { textSizing: true } : {}),
   });
 }
 

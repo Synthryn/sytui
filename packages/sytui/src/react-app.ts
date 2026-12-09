@@ -16,11 +16,12 @@ import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.
 import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
-import { validateConfigArgument } from "./config/validate.ts";
+import { configError, validateConfigArgument } from "./config/validate.ts";
 import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
+import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -35,6 +36,12 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
    * does not hash the native binary again while it is unchanged. See `NativeLoaderOptions.trustCache`.
    */
   readonly nativeTrustCache?: string;
+  /**
+   * Draw `textScale={2}` text at twice the size with Kitty's text sizing protocol (OSC 66).
+   * Takes effect only in Kitty outside a multiplexer or Mosh; elsewhere, and by default, such
+   * text is drawn at the normal size.
+   */
+  readonly textSizing?: boolean;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -85,11 +92,18 @@ function mergeConfig(
 function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
   // NO_COLOR is a terminal standard: a configured depth never overrides it.
   const depth = environmentSet("NO_COLOR") ? undefined : config.colorDepth;
-  const hyperlinks = withHyperlinks(
-    options.advanced?.environment,
-    hyperlinksEnabled(config.hyperlinks, detectEnvironment(), processEnvironment()),
+  if (options.textSizing !== undefined && typeof options.textSizing !== "boolean") {
+    throw configError("run options.textSizing", "expected a boolean");
+  }
+  const detected = detectEnvironment();
+  const declared = withTextSizing(
+    withHyperlinks(
+      options.advanced?.environment,
+      hyperlinksEnabled(config.hyperlinks, detected, processEnvironment()),
+    ),
+    textSizingEnabled(options.textSizing, detected),
   );
-  const environmentOption = hyperlinks === undefined ? {} : { environment: hyperlinks };
+  const environmentOption = declared === undefined ? {} : { environment: declared };
   return {
     ...options,
     ...(config.theme === undefined ? {} : { theme: config.theme }),

@@ -46,6 +46,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly role?: string;
   readonly title?: string;
   readonly href?: string;
+  /** Draw the text twice as wide and tall; only with the `textSizing` run option, and inherited by descendants. */
+  readonly textScale?: 1 | 2;
   readonly src?: string;
   readonly alt?: string;
   readonly type?: string;

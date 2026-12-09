@@ -29,6 +29,8 @@ export interface TerminalAppHostEnvironment {
   readonly capabilities?: PlatformModeCapabilities;
   /** The terminal opens OSC 8 hyperlinks (no other capability is implied). */
   readonly hyperlinks?: boolean;
+  /** The terminal draws Kitty text sizing (OSC 66); no other capability is implied. */
+  readonly textSizing?: boolean;
   /** Immutable facts captured by a native terminal owner before rendering. */
   readonly nativeObservation?: NativeTerminalObservation;
   readonly dimensions?: TerminalDimensions;

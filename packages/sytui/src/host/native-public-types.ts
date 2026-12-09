@@ -90,6 +90,7 @@ export type NativeOutputProfile =
       readonly colorDepth?: NativeColorDepth;
       readonly noColor?: boolean;
       readonly osc8?: boolean;
+      readonly textSizing?: boolean;
     }>
   | Readonly<{
       readonly kind: "terminfo";
@@ -97,6 +98,7 @@ export type NativeOutputProfile =
       readonly colorDepth?: NativeColorDepth;
       readonly noColor?: boolean;
       readonly osc8?: boolean;
+      readonly textSizing?: boolean;
     }>;
 export type NativeCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
 export type NativeCapabilitySource =

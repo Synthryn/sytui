@@ -479,6 +479,7 @@ function validateEncoderProfile(profile: PlatformEncoderProfile): void {
     if (profile.osc8 !== undefined && typeof profile.osc8 !== "boolean") {
       throw factoryError("an ANSI profile with a boolean osc8 option", "an invalid osc8 option");
     }
+    validateTextSizing(profile, "an ANSI");
     return;
   }
   if (
@@ -491,9 +492,19 @@ function validateEncoderProfile(profile: PlatformEncoderProfile): void {
     if (profile.osc8 !== undefined && typeof profile.osc8 !== "boolean") {
       throw factoryError("a terminfo profile with a boolean osc8 option", "an invalid osc8 option");
     }
+    validateTextSizing(profile, "a terminfo");
     return;
   }
   throw factoryError("a bounded terminfo profile", "an invalid terminfo profile");
+}
+
+function validateTextSizing(profile: { readonly textSizing?: unknown }, kind: string): void {
+  if (profile.textSizing !== undefined && typeof profile.textSizing !== "boolean") {
+    throw factoryError(
+      `${kind} profile with a boolean textSizing option`,
+      "an invalid textSizing option",
+    );
+  }
 }
 
 function validateResourceProfile(profile: TerminalResourceProfile): void {

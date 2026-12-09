@@ -199,3 +199,29 @@ fn a_caret_that_leaves_without_a_cell_change_hides_the_terminal_cursor() {
     let still = crate::FrameDiff::no_op(4, 1).with_caret(Some((0, 2)), Some((0, 2)));
     assert_eq!(crate::encode_frame_diff(&still).expect("ansi").as_str(), "");
 }
+
+#[test]
+fn text_scale_bit_shares_no_bits_with_attributes_or_colors() {
+    use super::{
+        CompactColor, compact_style, compact_style_from_parts, concealed, text_scale,
+        with_text_scale2, without_text_scale,
+    };
+    let all_attributes = compact_style_from_parts(
+        Some("bold dim italic underline strikethrough reverse"),
+        CompactColor::TrueColor { red: 255, green: 255, blue: 255 },
+        CompactColor::TrueColor { red: 255, green: 255, blue: 255 },
+    );
+    let indexed = compact_style_from_parts(
+        Some("bold"),
+        CompactColor::Ansi256(255),
+        CompactColor::Ansi256(255),
+    );
+    for style in [all_attributes, indexed, concealed(TextStyle::default())] {
+        let scaled = with_text_scale2(style);
+        assert_eq!(text_scale(style), 1);
+        assert_eq!(text_scale(scaled), 2);
+        assert_eq!(compact_style(scaled.id()), compact_style(style.id()));
+        assert_eq!(scaled.id() ^ style.id(), 1 << 7);
+        assert_eq!(without_text_scale(scaled), style);
+    }
+}
