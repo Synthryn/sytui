@@ -846,6 +846,9 @@ class Events implements DirectInputHooks {
   #observe(input: NativePointer): boolean {
     let consumed = false;
     const at = input.target === null ? undefined : this.#graph.resolve(input.target);
+    // The host hit an element the app already unmounted (its next frame has not landed): a press on
+    // something, not on nothing, so it must not dismiss the overlay beneath that element.
+    if (input.target !== null && at === undefined) return false;
     this.#batch(() =>
       this.#graph.observePointer({
         phase: input.phase,
