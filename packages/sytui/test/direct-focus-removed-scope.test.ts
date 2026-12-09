@@ -96,6 +96,25 @@ describe("a sheet swapped for a step that requests focus, once host focus fell t
   });
 });
 
+describe("text after a modal left the tree, once host focus fell to nothing before focus synced", () => {
+  it("types into the restore target, not the page", async () => {
+    const values: string[] = [];
+    const composer = h("input", {
+      id: "composer",
+      onChange: (value: string) => values.push(value),
+    });
+    const sheet = h("overlay", { layer: "modal" }, h("view", { id: "field", focusable: true }));
+    const fixture = createFixture();
+    fixture.render(h("view", null, composer));
+    fixture.render(h("view", null, composer, sheet));
+    fixture.root.flushSync(() => fixture.root.render(h("view", null, composer)));
+    // The publication drops the removed field; the stroke arrives before focus syncs to that.
+    fixture.host.focusNode(null);
+    await fixture.key("h");
+    expect(values).toEqual(["h"]);
+  });
+});
+
 describe("a key while nothing is focused", () => {
   it("goes to the page like document.body: its capture handlers run", async () => {
     const log: string[] = [];

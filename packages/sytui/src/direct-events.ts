@@ -617,8 +617,9 @@ class Events implements DirectInputHooks {
     // has not landed, and the commit asked for no successor: the stroke goes to the most recent
     // earlier focus still mounted and reachable, where that publication restores focus.
     // Focus is nowhere: deliberately blurred (the body), unless the element that held it is gone.
-    const last = this.#returnTo.at(-1);
-    if (node === null && (last === undefined || this.#graph.resolve(last) !== undefined)) {
+    // That element is the one focus last synced to, while the drop to nothing is not synced yet.
+    const held = this.#focused ?? this.#returnTo.at(-1);
+    if (node === null && (held === undefined || this.#graph.resolve(held) !== undefined)) {
       return this.#graph.body();
     }
     const modal = this.#graph.topModal();
