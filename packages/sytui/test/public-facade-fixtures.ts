@@ -349,6 +349,7 @@ export {
   renderContext,
   required,
   requireAggregateFailure,
+  settles,
   requirePublicError,
   resourceProfile,
   stripAnsiCsi,

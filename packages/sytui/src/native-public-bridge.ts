@@ -4,7 +4,7 @@ import { environmentValue } from "./env/env.ts";
 import { logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
-import { normalizeFooterHeight } from "./host/screen.ts";
+import { footerHeightRows } from "./host/screen.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import type {
   NativeSessionHandle,
@@ -129,7 +129,7 @@ export function withDefaultNativeSession(
   try {
     session = createNativeSession(
       advanced?.screenMode === "split-footer"
-        ? { ...settings, splitFooterRows: normalizeFooterHeight(advanced.footerHeight) }
+        ? { ...settings, splitFooterRows: footerHeightRows(advanced.footerHeight) }
         : settings,
     );
   } catch (error: unknown) {
@@ -422,8 +422,9 @@ function createPublicNativeBridge<State>({
           };
           if (assembled.selection.route === "ssh") assembled.app.setBeforeRender(refresh);
           else assembled.app.setBeforeFirstRender(refresh);
+          // A session that only paints for the host writer cannot write to the terminal.
+          bindNativeInlineScreen(assembled.inline, session);
         }
-        bindNativeInlineScreen(assembled.inline, session);
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
       },

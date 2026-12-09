@@ -1,6 +1,7 @@
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { streamIsTTY } from "./host/stdio-utils.ts";
+import { footerHeightRows } from "./host/screen.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
@@ -154,7 +155,7 @@ function initialTerminalViewport<State>(
 /** The most rows an auto footer may take. */
 function autoFooterCap(maxHeight: number | undefined, terminalRows: number): number {
   if (maxHeight === undefined) return terminalRows;
-  return Math.min(normalizeFacadeFooterHeight(maxHeight), terminalRows);
+  return Math.min(footerHeightRows(maxHeight), terminalRows);
 }
 
 function resolveFacadeScreenOptions(
@@ -175,9 +176,7 @@ function resolveFacadeScreenOptions(
     throw new TypeError("screenMode must be alternate-screen, main-screen, or split-footer");
   }
   const normalizedFooterHeight =
-    resolvedScreenMode === "split-footer"
-      ? normalizeFacadeFooterHeight(footerHeight)
-      : DEFAULT_FOOTER_HEIGHT;
+    resolvedScreenMode === "split-footer" ? footerHeightRows(footerHeight) : DEFAULT_FOOTER_HEIGHT;
   const resolvedExternalOutputMode =
     externalOutputMode ??
     (resolvedScreenMode === "split-footer" ? "capture-stdout" : "passthrough");
@@ -195,16 +194,6 @@ function resolveFacadeScreenOptions(
     footerHeight: normalizedFooterHeight,
     externalOutputMode: resolvedExternalOutputMode,
   });
-}
-
-function normalizeFacadeFooterHeight(value: number | "auto" | undefined): number {
-  if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
-  // An auto footer starts at one row and grows with its content.
-  if (value === "auto") return 1;
-  if (!Number.isFinite(value)) throw new TypeError("footerHeight must be a finite number");
-  const normalized = Math.trunc(value);
-  if (normalized <= 0) throw new TypeError("footerHeight must be greater than 0");
-  return normalized;
 }
 
 function facadeScreenGeometry(

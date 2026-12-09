@@ -98,6 +98,11 @@ export function screenGeometry(
   });
 }
 
+/** A footer height option as rows: an auto footer starts at one row and grows with its content. */
+export function footerHeightRows(value: number | "auto" | undefined): number {
+  return value === "auto" ? 1 : normalizeFooterHeight(value);
+}
+
 /** Validate a footer height request: a finite number above zero, truncated to whole rows. */
 export function normalizeFooterHeight(value: unknown): number {
   if (value === undefined) return DEFAULT_FOOTER_HEIGHT;
