@@ -86,6 +86,14 @@ pub fn engine_state_clone_count_for_test() -> usize {
     ENGINE_STATE_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
+/// Whether the terminal draws `textScale` text itself; see `Engine::set_text_sizing`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum TextSizing {
+    #[default]
+    Off,
+    On,
+}
+
 /// Retained engine state: the node tree, handles and derived indexes.
 #[derive(Clone, Debug)]
 pub struct EngineState {
@@ -106,6 +114,9 @@ pub struct EngineState {
     /// Whether frames draw display typography as pixels, so layout reserves its shaped widths.
     /// Off, every text is laid out one column per character, as cells draw it.
     pub(crate) pixel_text: bool,
+    /// Whether `textScale` text is drawn by the terminal at twice the size, so layout reserves
+    /// two rows and doubled columns for it. Off, it is laid out at one cell like other text.
+    pub(crate) text_sizing: TextSizing,
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,

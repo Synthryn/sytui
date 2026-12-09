@@ -261,6 +261,7 @@ pub(super) fn effective_color_depth_clamps_context_and_profile_once() {
             color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
             no_color: false,
             osc8: false,
+            text_sizing: false,
         }),
         ..CommitContext::default()
     };
@@ -305,6 +306,7 @@ pub(super) fn headless_style_depth_stays_unknown_without_explicit_profile() {
             color_depth: None,
             no_color: false,
             osc8: false,
+            text_sizing: false,
         }),
         ..CommitContext::default()
     };
@@ -321,6 +323,7 @@ pub(super) fn headless_style_depth_stays_unknown_without_explicit_profile() {
             color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
             no_color: false,
             osc8: false,
+            text_sizing: false,
         }),
         ..CommitContext::default()
     };

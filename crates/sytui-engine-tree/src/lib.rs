@@ -29,7 +29,7 @@ use sytui_engine_frame::{
     RasterCanvas, RasterClipShape, RenderCache, RenderCacheKey, RenderCacheStats, Veil,
     VisualLayer, clip_mask, compact_color, compact_palette_style, compact_reverse_style,
     compact_rgb_style, compact_style_from_parts, compose, finish_frame, property_text,
-    shadow_effect_bounds, truecolor_rgba,
+    shadow_effect_bounds, truecolor_rgba, with_text_scale2, without_text_scale,
 };
 #[cfg(test)]
 use sytui_engine_graphics::*;

@@ -8,7 +8,7 @@ use super::super::{
     StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, patchable_batch, semantic_focusable_node,
+    capability_observed_value, patchable_batch, semantic_focusable_node, text_sizing_enabled,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
@@ -229,6 +229,7 @@ fn prepare_candidate(
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
     candidate.set_pixel_text(terminal.renders_kitty_graphics());
+    candidate.set_text_sizing(text_sizing_enabled(&pending.context));
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,
         reduced_motion: pending.context.reduced_motion,

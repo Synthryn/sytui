@@ -9,6 +9,7 @@ use super::{
     LayoutError, LayoutLimits, LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult,
     LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot,
     NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
+    TextSizing,
 };
 
 mod commit;
@@ -151,6 +152,33 @@ impl Engine {
         self.state.pixel_text = pixel_text;
         self.state.layout_cache.clear_snapshot();
         self.state.render_cache.clear();
+    }
+
+    /// Set whether the terminal draws `textScale` text at twice the size (Kitty text sizing).
+    ///
+    /// The host sets it from the terminal's capability and the application's opt-in. A changed
+    /// value drops the retained layout so the next solve maps every node again.
+    pub fn set_text_sizing(&mut self, text_sizing: bool) {
+        let value = if text_sizing { TextSizing::On } else { TextSizing::Off };
+        if self.state.text_sizing == value {
+            return;
+        }
+        self.state.text_sizing = value;
+        let ids: Vec<NodeId> = self.state.nodes.iter().map(|(id, _)| *id).collect();
+        for id in ids {
+            let scaled = text_sizing && self.state.scale_requested_above(id);
+            if let Some(node) = self.state.node_mut(id) {
+                node.resolved_text_scale = scaled;
+            }
+        }
+        self.state.layout_cache.clear_snapshot();
+        self.state.render_cache.clear();
+    }
+
+    /// Whether layout reserves doubled text; see [`Self::set_text_sizing`].
+    #[must_use]
+    pub fn text_sizing(&self) -> bool {
+        self.state.text_sizing == TextSizing::On
     }
 
     /// Whether layout reserves display typography as pixels; see [`Self::set_pixel_text`].

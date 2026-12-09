@@ -48,6 +48,11 @@ fn resolve_link(properties: &BTreeMap<String, PropertyValue>, parent: Option<u32
     }
 }
 
+/// Whether a node asks for its text at twice the size through the terminal's text sizing.
+pub(crate) fn wants_text_scale(properties: &BTreeMap<String, PropertyValue>) -> bool {
+    matches!(properties.get("textScale"), Some(PropertyValue::Integer(2)))
+}
+
 /// The emphasis of a node: its parent's words, then its own that the parent lacks.
 fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
     match (own, parent) {
@@ -121,6 +126,18 @@ fn compose_flow(
 }
 
 impl EngineState {
+    /// Whether the node or one of its ancestors asks for `textScale` 2.
+    pub(super) fn scale_requested_above(&self, id: NodeId) -> bool {
+        let mut next = Some(id);
+        while let Some(current) = next.and_then(|id| self.nodes.get(&id)) {
+            if wants_text_scale(&current.properties) {
+                return true;
+            }
+            next = current.parent;
+        }
+        false
+    }
+
     /// Recompute the resolved foreground, filter chain and emphasis of every node in `pending_dirty` and
     /// of the descendants a change reaches.
     pub(super) fn refresh_resolved_inheritance(
@@ -143,6 +160,9 @@ impl EngineState {
                 parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
             );
             let link = resolve_link(&node.properties, parent.map(|parent| parent.resolved_link));
+            let text_scale = self.text_sizing == super::TextSizing::On
+                && (wants_text_scale(&node.properties)
+                    || parent.is_some_and(|parent| parent.resolved_text_scale));
             // A style the layout mapping refuses is reported there; here it inherits nothing.
             let flow = compose_flow(
                 node.kind,
@@ -153,13 +173,14 @@ impl EngineState {
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
                 && node.resolved_link == link
+                && node.resolved_text_scale == text_scale
                 && node.resolved_flow == flow
             {
                 continue;
             }
             let key = (node.handle.node(), node.handle.generation());
             // A different flow policy re-wraps the text it reaches, so layout runs again too.
-            let flags = if node.resolved_flow == flow {
+            let flags = if node.resolved_flow == flow && node.resolved_text_scale == text_scale {
                 DirtyFlags::PAINT
             } else {
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT | DirtyFlags::TEXT
@@ -170,6 +191,7 @@ impl EngineState {
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;
                 node.resolved_link = link;
+                node.resolved_text_scale = text_scale;
                 node.resolved_flow = flow;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;

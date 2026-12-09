@@ -8,7 +8,7 @@ use crate::{CompactColor, compact_color, compact_style_from_parts, property_text
 
 /// Encode the bounded paint/emphasis values retained on one host node.
 pub(crate) fn compact_style_for_node(node: &RetainedNode) -> TextStyle {
-    compact_style_from_parts(
+    let style = compact_style_from_parts(
         node.resolved_emphasis.as_deref(),
         filter_compact(compact_foreground_for_node(node).unwrap_or(CompactColor::Default), node),
         filter_compact(
@@ -16,7 +16,8 @@ pub(crate) fn compact_style_for_node(node: &RetainedNode) -> TextStyle {
             node,
         ),
     )
-    .with_link(node.resolved_link)
+    .with_link(node.resolved_link);
+    if node.resolved_text_scale { crate::with_text_scale2(style) } else { style }
 }
 
 /// A compact colour after the node's `filter` chain (the terminal default has no RGB).

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
     CommitContext, CommittedFrameError, DEFAULT_OUTPUT_BYTES, commit_frame_for, solve_layout,
+    text_sizing_enabled,
 };
 use super::dispatch::WakeNotifier;
 use super::input::refresh_native_graphics_evidence;
@@ -163,6 +164,7 @@ fn follow_up_frame(
         return Step::Retry;
     };
     candidate.set_pixel_text(runtime.terminal.renders_kitty_graphics());
+    candidate.set_text_sizing(text_sizing_enabled(&deferred.context));
     let Ok(layout) = solve_layout(&mut candidate, deferred.viewport, &deferred.context) else {
         return Step::Retry;
     };

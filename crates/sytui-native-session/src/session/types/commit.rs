@@ -76,6 +76,7 @@ pub(crate) struct ParsedOutputProfile {
     pub(crate) color_depth: Option<AnsiColorDepth>,
     pub(crate) no_color: bool,
     pub(crate) osc8: bool,
+    pub(crate) text_sizing: bool,
 }
 
 #[derive(Debug, Clone)]

@@ -217,6 +217,7 @@ pub(crate) fn text_frame_for_node(
         ))
     })?;
     if let Some(proportional) = proportional
+        && !node.resolved_text_scale
         && let Some(request) = proportional_request(node)
     {
         let shape = ProportionalShape {
@@ -227,12 +228,41 @@ pub(crate) fn text_frame_for_node(
             .frame(node, text, (width, height), placement.text_lead, profile, None)
             .map(Some);
     }
+    let viewport = input_viewport(node)?;
+    if node.resolved_text_scale && viewport.is_none() {
+        // The terminal draws each grapheme as a 2x2 block, so the text is laid out in half
+        // the columns. Text that would wrap does not fit and is drawn at the normal size.
+        if let Some(frame) = lay_out_cells(node, text, width / 2, profile, None)?
+            && frame.rows() == 1
+        {
+            return Ok(Some(frame.scaled(2, width, |style| style)?));
+        }
+        let frame = lay_out_cells(node, text, width, profile, None)?;
+        return Ok(frame
+            .map(|frame| frame.scaled(1, width, crate::without_text_scale))
+            .transpose()?);
+    }
+    lay_out_cells(node, text, width, profile, viewport.map(|viewport| (height, viewport)))
+}
+
+/// One node's text in one cell per column, wrapped at `width`; `input` adds a scrolled input
+/// viewport of `height` rows.
+fn lay_out_cells(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    width: usize,
+    profile: UnicodeProfile,
+    input: Option<(usize, (usize, usize, sytui_engine_text::InputWrap))>,
+) -> Result<Option<TextFrame>, FramePipelineError> {
+    if width == 0 {
+        return Ok(None);
+    }
     let painted = painted_flow_text(node, text, (width, false), None)?;
     let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
-    let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
+    let frame = if let Some((height, (top_line, left_column, wrap))) = input {
         buffer.layout_with_input_viewport(
             width,
             height,

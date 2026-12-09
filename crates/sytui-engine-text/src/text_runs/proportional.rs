@@ -11,7 +11,7 @@ use std::sync::Arc;
 use sytui_engine_core::SaturatingFrom;
 
 use super::TextAlign;
-use super::model::{CellGrid, CellSpan, TextFrame};
+use super::model::{CellGrid, CellSpan, TextFrame, TextStyle};
 use super::validation::{TextRunError, validate_dimensions};
 
 /// Shapes one row's text and gives the position in cells of each byte offset; see
@@ -88,6 +88,45 @@ impl TextFrame {
             grid.write_span(span)?;
         }
         Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
+    }
+}
+
+impl TextFrame {
+    /// Stretch the frame to `factor` times the cells in each direction: every grapheme takes
+    /// `factor` times its width on the first of `factor` rows, wearing `restyle(style)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the stretched frame exceeds the cell bounds or the
+    /// frame carries a caret, which has no stretched position.
+    pub fn scaled(
+        &self,
+        factor: usize,
+        columns: usize,
+        restyle: impl Fn(TextStyle) -> TextStyle,
+    ) -> Result<Self, TextRunError> {
+        let rows = self.rows.saturating_mul(factor);
+        validate_dimensions(columns, rows)?;
+        let spans: Vec<CellSpan> = self
+            .spans
+            .iter()
+            .map(|span| {
+                let style = restyle(span.style);
+                CellSpan {
+                    row: span.row * factor,
+                    column: span.column * factor,
+                    width: span.width * factor,
+                    glyph: span.glyph.restyled(style),
+                    style,
+                    ..span.clone()
+                }
+            })
+            .collect();
+        let mut grid = CellGrid::new(columns, rows)?;
+        for span in &spans {
+            grid.write_span(span)?;
+        }
+        Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor: None })
     }
 }
 

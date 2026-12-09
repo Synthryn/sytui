@@ -293,6 +293,10 @@ pub fn diff_frames(
     }
 
     collect_style_replacements(previous.filter(|_| !resized), next, &mut operations)?;
+    let blocks = scaled_block_tails(next);
+    if !blocks.is_empty() {
+        operations = skip_scaled_blocks(operations, &blocks);
+    }
     let first_change = usize::from(resized);
     operations[first_change..].sort_by_key(|operation| {
         if shifted_wide_span {
@@ -417,6 +421,63 @@ fn changed_empty_style(
         .filter(|cell| cell.role() == CellRole::Empty)
         .map_or_else(TextStyle::default, crate::ScreenCell::style);
     (previous != next.style()).then_some(next.style())
+}
+
+/// The lower-row cells `(row, column, width)` each text-scaled glyph of `screen` covers: the
+/// terminal draws the glyph over them, and anything written there would displace it.
+fn scaled_block_tails(screen: &ScreenBuffer) -> Vec<(usize, usize, usize)> {
+    let mut blocks = Vec::new();
+    for row in 0..screen.rows().saturating_sub(1) {
+        for column in 0..screen.columns() {
+            let Some(cell) = screen.cell(row, column) else { continue };
+            if cell.role() != CellRole::Head || crate::text_scale(cell.style()) < 2 {
+                continue;
+            }
+            let mut width = 1;
+            while matches!(
+                screen.cell(row, column + width).map(crate::ScreenCell::role),
+                Some(CellRole::Continuation { head_column }) if head_column == column
+            ) {
+                width += 1;
+            }
+            blocks.push((row + 1, column, width));
+        }
+    }
+    blocks
+}
+
+/// Drop the operations that would write into a covered block tail, splitting style runs around it.
+fn skip_scaled_blocks(
+    operations: Vec<DiffOperation>,
+    blocks: &[(usize, usize, usize)],
+) -> Vec<DiffOperation> {
+    let covered = |row: usize, column: usize| {
+        blocks.iter().any(|&(r, c, w)| r == row && (c..c + w).contains(&column))
+    };
+    let mut kept = Vec::with_capacity(operations.len());
+    for operation in operations {
+        match operation {
+            DiffOperation::ReplaceSpan(ref replacement)
+                if covered(replacement.row, replacement.column) => {}
+            DiffOperation::ReplaceStyle(run) => {
+                let mut start = run.column;
+                for column in run.column..=run.column + run.width {
+                    if column == run.column + run.width || covered(run.row, column) {
+                        if column > start {
+                            kept.push(DiffOperation::ReplaceStyle(StyleSpanReplacement {
+                                column: start,
+                                width: column - start,
+                                ..run
+                            }));
+                        }
+                        start = column + 1;
+                    }
+                }
+            }
+            other => kept.push(other),
+        }
+    }
+    kept
 }
 
 fn collect_span_starts(screen: &ScreenBuffer, starts: &mut Vec<(usize, usize)>) {

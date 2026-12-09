@@ -37,6 +37,8 @@ pub struct NativeOutputProfile {
     pub no_color: Option<bool>,
     /// Whether OSC 8 hyperlinks are allowed.
     pub osc8: Option<bool>,
+    /// Whether `textScale` text may be drawn at twice the size with Kitty text sizing (OSC 66).
+    pub text_sizing: Option<bool>,
 }
 
 /// One composed-screen point used by renderer-wide text selection.

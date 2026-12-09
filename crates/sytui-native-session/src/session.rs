@@ -29,7 +29,7 @@ pub(super) use types::{
     AppliedCommit, AssembledInputRecord, ContextBase, DEFAULT_EVENT_LIMIT, DisposalGate,
     OutputProfileKind, ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState,
     WakeHandler, WakeHandlerInner, capability_observed_value, capability_value,
-    worker_shutdown_timeout,
+    text_sizing_enabled, worker_shutdown_timeout,
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,

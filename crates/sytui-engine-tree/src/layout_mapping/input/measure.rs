@@ -12,6 +12,15 @@ impl LayoutMapper {
         if self.display_fonts.is_some() { display_size(styles) } else { 1 }
     }
 
+    /// Cells a node's text spans in layout: 2 when the terminal draws it at twice the size.
+    pub(super) fn text_size(&self, node: &RetainedNode, authored: Option<u32>) -> u32 {
+        if node.resolved_text_scale {
+            2
+        } else {
+            authored.unwrap_or_else(|| self.layout_size(&node.styles))
+        }
+    }
+
     pub(super) fn measured_intrinsic(
         &self,
         id: NodeId,
@@ -97,6 +106,9 @@ impl LayoutMapper {
         &self,
         node: &RetainedNode,
     ) -> Option<(crate::retained_render::LineStyle, crate::retained_render::ProportionalText)> {
+        if node.resolved_text_scale {
+            return None;
+        }
         let (fonts, cell) = self.display_fonts.as_ref()?;
         let style = crate::retained_render::LineStyle::new(
             proportional_request(node)?,
@@ -180,7 +192,7 @@ impl LayoutMapper {
         let height = u32::try_from(height).map_err(|_| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
-        let size = self.layout_size(&node.styles);
+        let size = self.text_size(node, None);
         let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
         Ok(Some(MeasuredIntrinsic {
             size: LayoutSize { width, height: height.saturating_mul(size) },

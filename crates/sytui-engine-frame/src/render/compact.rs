@@ -62,6 +62,34 @@ pub fn compact_style_from_parts(
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
 }
 
+/// Text-sizing attribute bit: the grapheme is drawn as a 2x2 block (Kitty OSC 66, `s=2`). It is
+/// not an SGR attribute, so no terminal style carries it.
+const COMPACT_TEXT_SCALE2: u64 = 1 << 7;
+
+/// The same compact style marked as drawn at twice the scale.
+#[must_use]
+pub const fn with_text_scale2(style: TextStyle) -> TextStyle {
+    let id = if style.id() == 0 { COMPACT_STYLE_MARKER } else { style.id() };
+    if id & COMPACT_STYLE_MARKER == 0 { style } else { style.with_id(id | COMPACT_TEXT_SCALE2) }
+}
+
+/// The same style drawn at the normal size.
+#[must_use]
+pub const fn without_text_scale(style: TextStyle) -> TextStyle {
+    if style.id() & COMPACT_STYLE_MARKER == 0 {
+        style
+    } else {
+        style.with_id(style.id() & !COMPACT_TEXT_SCALE2)
+    }
+}
+
+/// Cells per side one grapheme of `style` spans: 2 for [`with_text_scale2`], otherwise 1.
+#[must_use]
+pub const fn text_scale(style: TextStyle) -> usize {
+    let id = style.id();
+    if id & COMPACT_STYLE_MARKER != 0 && id & COMPACT_TEXT_SCALE2 != 0 { 2 } else { 1 }
+}
+
 /// Underline attribute bit.
 const COMPACT_UNDERLINE: u64 = 1 << 3;
 

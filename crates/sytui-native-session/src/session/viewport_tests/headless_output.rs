@@ -108,6 +108,7 @@ fn headless_plain_profile_emits_text_without_terminal_controls() {
         color_depth: None,
         no_color: None,
         osc8: None,
+        text_sizing: None,
     });
     commit.modes = Some(NativeTerminalModes {
         alternate_screen: false,
@@ -138,6 +139,7 @@ fn headless_ansi_profile_defaults_to_a_conservative_color_depth() {
         color_depth: None,
         no_color: None,
         osc8: None,
+        text_sizing: None,
     });
     commit.modes = Some(NativeTerminalModes {
         alternate_screen: false,
@@ -161,6 +163,7 @@ fn plain_profile_rejects_ansi_options_before_admission() {
         color_depth: Some(String::from("ansi16")),
         no_color: None,
         osc8: None,
+        text_sizing: None,
     });
     let error = session
         .commit_with_context_handle(&root_batch(1), commit)
@@ -178,6 +181,7 @@ fn headless_context_uses_capability_snapshot_for_synchronized_output() {
         color_depth: Some(String::from("ansi16")),
         no_color: Some(false),
         osc8: Some(false),
+        text_sizing: None,
     });
     commit.capability_snapshot = Some(NativeCapabilitySnapshot {
         route: None,
@@ -391,6 +395,7 @@ fn depth_context(transaction: u64, depth: &str) -> NativeCommitContext {
         color_depth: None,
         no_color: None,
         osc8: None,
+        text_sizing: None,
     });
     commit.color_depth = Some(depth.to_owned());
     commit.modes = Some(NativeTerminalModes {

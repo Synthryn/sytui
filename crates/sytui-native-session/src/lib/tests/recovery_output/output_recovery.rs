@@ -165,6 +165,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
                     color_depth: None,
                     no_color: None,
                     osc8: None,
+                    text_sizing: None,
                 }),
                 capability_snapshot: None,
                 reduced_motion: None,

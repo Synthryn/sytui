@@ -214,8 +214,7 @@ mod tests {
         );
         assert_eq!(
             frame_bytes(FOOTER, 24, b"X\x1b[2;5H\x1b[?25h\x1b[?25l"),
-            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[2;5H\x1b[?25h\x1b[?25l\x1b[0m\x1b[?6l\x1b[r"
-                .to_vec()
+            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[2;5H\x1b[?25h\x1b[?25l\x1b[0m\x1b[?6l\x1b[r".to_vec()
         );
     }
 

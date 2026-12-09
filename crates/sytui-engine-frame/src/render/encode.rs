@@ -5,7 +5,7 @@ use super::{
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
     DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, style_sequence,
+    fmt, style_sequence, text_scale,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -283,7 +283,7 @@ fn encode_replacement(
                 context.output.output.push(' ');
             }
         }
-        if cursor_is_predictable(&patch.text, patch.width) {
+        if cursor_is_predictable(&patch.text, patch.width / text_scale(patch.style)) {
             // Leave the style active; the next patch continues it, or the frame trailer resets.
             carry.cursor = Some((row, column.saturating_add(patch.width.max(old_width))));
         }
@@ -511,7 +511,12 @@ fn close_link(output: &mut String, open: &mut u32) {
 // clusters are written whole. Text drawn as cells is laid out one letter per cell upstream, so
 // only a proportional layout reaches the truncation.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
-    if style.conceal {
+    if text_scale(patch.style) > 1 && !style.conceal {
+        // Kitty text sizing: the terminal draws the text in a block twice as wide and tall.
+        output.push_str("\x1b]66;s=2;");
+        output.push_str(&patch.text);
+        output.push_str("\x1b\\");
+    } else if style.conceal {
         output.extend(std::iter::repeat_n(' ', patch.width));
     } else if patch.text.len() != patch.width
         && patch.text.bytes().all(|byte| matches!(byte, 0x20..=0x7e))

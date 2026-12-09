@@ -67,6 +67,7 @@ fn context(
             color_depth: None,
             no_color: None,
             osc8: None,
+            text_sizing: None,
         }),
         capability_snapshot: None,
         reduced_motion: None,

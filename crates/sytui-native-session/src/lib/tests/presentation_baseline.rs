@@ -21,6 +21,7 @@ fn context(revision: u64) -> crate::NativeCommitContext {
             color_depth: None,
             no_color: None,
             osc8: None,
+            text_sizing: None,
         }),
         capability_snapshot: None,
         reduced_motion: None,

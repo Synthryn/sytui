@@ -75,7 +75,10 @@ pub(crate) fn parse_output_profile(
         ));
     }
     if kind == OutputProfileKind::Plain
-        && (profile.color_depth.is_some() || profile.no_color.is_some() || profile.osc8.is_some())
+        && (profile.color_depth.is_some()
+            || profile.no_color.is_some()
+            || profile.osc8.is_some()
+            || profile.text_sizing.is_some())
     {
         return Err(BindingError::invalid_input(
             "plain output profiles must not include ANSI options",
@@ -85,7 +88,15 @@ pub(crate) fn parse_output_profile(
     let no_color = profile.no_color.unwrap_or(false)
         || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
     let osc8 = profile.osc8.unwrap_or(false);
-    Ok(ParsedOutputProfile { kind, name: profile.name.clone(), color_depth, no_color, osc8 })
+    let text_sizing = profile.text_sizing.unwrap_or(false);
+    Ok(ParsedOutputProfile {
+        kind,
+        name: profile.name.clone(),
+        color_depth,
+        no_color,
+        osc8,
+        text_sizing,
+    })
 }
 
 pub(crate) fn parse_capability_snapshot(
@@ -259,6 +270,13 @@ pub(crate) fn capability_value(
     names: &[&str],
 ) -> Option<bool> {
     capability_evidence(snapshot, names).map(CapabilityEvidence::is_supported)
+}
+
+/// Whether the host opted into text sizing and the terminal is known to draw it.
+pub(crate) fn text_sizing_enabled(context: &super::CommitContext) -> bool {
+    context.profile.as_ref().is_some_and(|value| value.text_sizing)
+        && capability_value(context.capability_snapshot.as_ref(), &["text-sizing", "text_sizing"])
+            .unwrap_or(false)
 }
 
 pub(crate) fn capability_observed_value(

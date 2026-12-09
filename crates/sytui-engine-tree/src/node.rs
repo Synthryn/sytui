@@ -219,6 +219,9 @@ pub(crate) struct RetainedNode {
     /// zero when none, or when that `href` is not a safe address. Maintained with
     /// `resolved_foreground`.
     pub(crate) resolved_link: u32,
+    /// Whether the terminal draws this node's text at twice the size: its `textScale` is 2 and
+    /// the engine's text sizing is on. Maintained with `resolved_link`.
+    pub(crate) resolved_text_scale: bool,
     /// The text-flow policy this node's own text draws and measures with: `white-space`,
     /// `text-wrap`, `overflow-wrap`, `word-break` and `text-transform` inherited from the
     /// ancestors, `truncate` and `line-clamp` from the node itself (a bare text child takes its
@@ -247,6 +250,7 @@ impl RetainedNode {
             resolved_filter: None,
             resolved_emphasis: None,
             resolved_link: 0,
+            resolved_text_scale: false,
             resolved_flow: crate::LayoutTextPolicy::default(),
             dirty: DirtyState::default(),
         }

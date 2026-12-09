@@ -266,6 +266,7 @@ impl EngineState {
             layout_revision: 0,
             cell_pixel_metrics: None,
             pixel_text: true,
+            text_sizing: super::TextSizing::Off,
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,

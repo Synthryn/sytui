@@ -9,6 +9,7 @@ fn ansi_recovery_context(scene_revision: &str) -> crate::NativeCommitContext {
             color_depth: None,
             no_color: None,
             osc8: None,
+            text_sizing: None,
         }),
         modes: Some(crate::NativeTerminalModes {
             alternate_screen: false,
@@ -352,6 +353,7 @@ fn full_frame_recovery_repaints_an_empty_native_screen() {
                     color_depth: None,
                     no_color: None,
                     osc8: None,
+                    text_sizing: None,
                 }),
                 capability_snapshot: None,
                 reduced_motion: None,
