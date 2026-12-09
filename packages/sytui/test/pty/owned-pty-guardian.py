@@ -71,7 +71,7 @@ def leader_status(child):
         info = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
     except ChildProcessError:
         return None
-    if info is None or info.si_pid != child:
+    if not owner.is_termination(info, child):
         return None
     return ("exit" if info.si_code == os.CLD_EXITED else "signal", info.si_status)
 

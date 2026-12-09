@@ -190,7 +190,16 @@ def pump(master, screen, output, seconds=0.05):
 def child_exit_status(child):
     # WNOWAIT pins the child PID until cleanup has finished signaling its group.
     status = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-    return status.si_status if status is not None and status.si_pid == child else None
+    return status.si_status if is_termination(status, child) else None
+
+
+def is_termination(status, child):
+    # macOS waitid also reports a stopped child under WEXITED alone; a stop is not an exit.
+    return (
+        status is not None
+        and status.si_pid == child
+        and status.si_code in (os.CLD_EXITED, os.CLD_KILLED, os.CLD_DUMPED)
+    )
 
 
 def wait_until(master, child, screen, output, predicate, description, timeout=6):

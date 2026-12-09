@@ -16,7 +16,13 @@ export interface JobControlOptions {
 function createJobControlSignalSource(
   jobControlHooks: SytuiJobControlHooks | undefined,
   useDefaultProcess: boolean,
-): { readonly source: StdioJobControlSignalSource; readonly suspend: () => void } | undefined {
+):
+  | {
+      readonly source: StdioJobControlSignalSource;
+      readonly suspend: () => void;
+      readonly resume: () => void;
+    }
+  | undefined {
   const hooks: SytuiJobControlHooks | undefined =
     jobControlHooks ??
     (useDefaultProcess
@@ -26,20 +32,26 @@ function createJobControlSignalSource(
         }
       : undefined);
   if (hooks === undefined) return undefined;
-  const suspendListeners = new Set<() => void>();
+  const listeners: Record<JobControlSignal, Set<() => void>> = {
+    SIGCONT: new Set(),
+    SIGTSTP: new Set(),
+  };
   return Object.freeze({
     source: Object.freeze({
       on: (event: JobControlSignal, listener: () => void): unknown => {
-        if (event === "SIGTSTP") suspendListeners.add(listener);
+        listeners[event].add(listener);
         return hooks.on(event, listener);
       },
       removeListener: (event: JobControlSignal, listener: () => void): unknown => {
-        if (event === "SIGTSTP") suspendListeners.delete(listener);
+        listeners[event].delete(listener);
         return hooks.removeListener(event, listener);
       },
     }),
     suspend: (): void => {
-      for (const listener of suspendListeners) listener();
+      for (const listener of listeners.SIGTSTP) listener();
+    },
+    resume: (): void => {
+      for (const listener of listeners.SIGCONT) listener();
     },
   });
 }
@@ -86,7 +98,14 @@ export function resolveJobControlOptions(
   const stop =
     interrupts?.jobControlStop ??
     (runOwnedJobControl && !hasExplicitProcessBoundary && interrupts?.jobControlSource === undefined
-      ? defaultJobControlStop
+      ? (): void => {
+          defaultJobControlStop();
+          // SIGSTOP returns only once the process is continued. Resume now:
+          // Node dispatches SIGCONT later, after queued work such as the frame
+          // for the key that suspended, which would write to a released terminal.
+          // The SIGCONT that follows finds the session active and does nothing.
+          signals.resume();
+        }
       : undefined);
   return Object.freeze({
     enabled: true,
