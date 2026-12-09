@@ -71,6 +71,25 @@ describe("direct press", () => {
     expect(fixture.events.pointerHeld()).toBe(false);
   });
 
+  it("never reveals focus a press moved, but still reveals keyboard focus", async () => {
+    const fixture = createFixture();
+    fixture.render(
+      h(
+        "view",
+        null,
+        h("view", { id: "a", onPress: () => undefined }),
+        h("view", { id: "b", onPress: () => undefined }),
+      ),
+    );
+    await fixture.pointer("press", "b");
+    await fixture.pointer("release", "b");
+    expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("b"));
+    expect(fixture.events.pointerFocus()).toBe(fixture.node("b"));
+    await fixture.key("Tab");
+    expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("a"));
+    expect(fixture.events.pointerFocus()).toBeNull();
+  });
+
   it("ends the press without Press when the pointer is released elsewhere", async () => {
     const log: string[] = [];
     const fixture = createFixture();

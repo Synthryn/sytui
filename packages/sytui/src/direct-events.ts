@@ -82,6 +82,8 @@ export interface DirectInputHooks {
   scrollMoved(): boolean;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
   pointerHeld(): boolean;
+  /** The node a pointer press focused and focus has not left since: under the pointer already, so never scrolled into view. */
+  pointerFocus(): bigint | null;
 }
 
 export interface DirectEventsOptions {
@@ -372,6 +374,7 @@ class Events implements DirectInputHooks {
   readonly #returnTo: bigint[] = [];
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
+  #pointerFocus: bigint | null = null;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
@@ -494,6 +497,10 @@ class Events implements DirectInputHooks {
     return this.#lastAt.size > 0;
   }
 
+  pointerFocus(): bigint | null {
+    return this.#pointerFocus;
+  }
+
   preRouteEvent(event: SemanticEvent): boolean {
     if (event.kind === "pointer" && event.phase === "press") this.#setKeyboardFocus(false);
     return this.#preRoute(keyOf(event), true);
@@ -574,6 +581,7 @@ class Events implements DirectInputHooks {
 
   #moveFocus(now: bigint | null): void {
     if (now === this.#focused) return;
+    this.#pointerFocus = null;
     const before = this.#focused;
     this.#focused = now;
     if (before !== null) {
@@ -948,6 +956,7 @@ class Events implements DirectInputHooks {
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
     const swallowed = this.#observe(input);
     this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);

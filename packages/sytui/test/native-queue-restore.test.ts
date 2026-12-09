@@ -132,6 +132,7 @@ describe("a later empty commit of an already admitted direct frame", () => {
             takeScroll: () => undefined,
             scrollMoved: () => false,
             pointerHeld: () => false,
+            pointerFocus: () => null,
           },
           overlays: () => [],
           styleNodes: () => ({}),

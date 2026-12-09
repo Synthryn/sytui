@@ -226,9 +226,12 @@ function reconcileDirectFrame<State>(
       modes: options.modes,
       selection: options.selection?.(),
       unicodeProfile: options.unicodeProfile,
-      // A press focuses its target before the release: scrolling it then would slide it from under the
-      // pointer and lose the click. The reveal stays owed to the first commit after the release.
-      revealFocus: !host.events.pointerHeld() && takeFocusReveal(options.interaction, artifacts),
+      // A press focuses its target under the pointer, so a browser never scrolls it into view:
+      // doing so would slide it away and, for a tall expanded card, lose the feed's tail-follow.
+      // Other focus waits for the release, then reveals.
+      revealFocus:
+        !host.events.pointerHeld() &&
+        takeFocusReveal(options.interaction, artifacts, host.events.pointerFocus()),
       styleStates: cache.styleStates(
         targetBindings,
         artifacts,
@@ -285,10 +288,12 @@ function reconcileDirectFrame<State>(
 function takeFocusReveal(
   interaction: NativeFacadeReconcilerOptions<unknown>["interaction"],
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
+  pointerFocus: bigint | null,
 ): boolean {
   const focused = artifacts?.accessibility.focusedNodeId;
   const nodeId = typeof focused === "string" && /^\d+$/u.test(focused) ? BigInt(focused) : null;
-  return interaction?.takeFocusReveal(nodeId) ?? false;
+  const owed = interaction?.takeFocusReveal(nodeId) ?? false;
+  return owed && nodeId !== pointerFocus;
 }
 
 function nativeFacadePendingCommit(
