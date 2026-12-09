@@ -613,8 +613,8 @@ fn suspend_runs_the_terminal_restore_on_the_worker() {
     let session = NativeSession::with_event_limit(4);
     mark_test_terminal_physical(&session);
 
-    // The injected terminal was never acquired, so restore has nothing to undo and resume has no
-    // snapshot to take back: both reach the worker and report the terminal's own verdict.
+    // The injected terminal owns no modes: suspend records an empty snapshot, resume takes it
+    // back, and both reach the worker and report the terminal's own verdict.
     let released = session.suspend_terminal_handle(true).expect("suspend queued");
     released.wait_handle().expect("a terminal that owns no modes suspends cleanly");
     let resumed = session.suspend_terminal_handle(false).expect("resume queued");
@@ -622,4 +622,20 @@ fn suspend_runs_the_terminal_restore_on_the_worker() {
     let state = session.state.lock().expect("session state");
     assert_eq!(state.pending_work_bytes, 0);
     assert_eq!(state.in_flight, 0);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn suspend_wait_fails_closed_when_the_worker_is_stuck_behind_a_frame() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+    mark_test_terminal_physical(&session);
+
+    let completion = session.suspend_terminal_handle(true).expect("suspend queued");
+    let error = completion.wait_handle().expect_err("a stuck worker ends the bounded wait");
+    assert_eq!(error.message(), "native terminal command did not complete before the deadline");
+    hook.release.wait();
+    completion.wait_until_complete_handle().expect("the queued suspend still settles");
 }

@@ -373,7 +373,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
-  // Native ownership: the session holds the terminal modes, so job control releases them there.
+  // Only a natively owned terminal is suspended through the session; a headless one refuses it.
   const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
   try {
@@ -456,7 +456,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         nativeVectorGraphicsEvidence,
         onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
         onAcceptedMotionCommit: request.onAcceptedMotionCommit,
-        onSessionLease: leaseNativeSession(lease, request.onSessionLease),
+        onSessionLease: leaseNativeSession(lease, request),
       }),
     );
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
@@ -478,13 +478,13 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   }
 }
 
-function leaseNativeSession(
+function leaseNativeSession<State>(
   lease: { session: NativeSessionHandle | null },
-  next: ((session: NativeSessionHandle) => void) | undefined,
+  request: PublicAppAssemblyRequest<State>,
 ): (session: NativeSessionHandle) => void {
   return (session) => {
-    lease.session = session;
-    next?.(session);
+    if (request.jobControlOptions.terminalOwnership === "native") lease.session = session;
+    request.onSessionLease?.(session);
   };
 }
 

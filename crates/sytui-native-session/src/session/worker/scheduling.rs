@@ -319,9 +319,8 @@ fn fail_misrouted_terminal_control(
 #[cfg(test)]
 const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
-        NativeTerminalControl::MouseModeLease(_) | NativeTerminalControl::Suspend { .. } => {
-            WorkerOperationKind::MouseModeLease
-        }
+        NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
+        NativeTerminalControl::Suspend { .. } => WorkerOperationKind::Suspend,
         NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. } => {
             WorkerOperationKind::SequenceWrite
         }
@@ -374,7 +373,7 @@ fn execute_terminal_control(
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
                 NativeTerminalControl::Suspend { suspended: true, .. } => {
-                    runtime.terminal.suspend()
+                    runtime.terminal.suspend(cancel)
                 }
                 NativeTerminalControl::Suspend { suspended: false, .. } => {
                     runtime.terminal.resume()

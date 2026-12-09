@@ -9,6 +9,8 @@ const CHILD_MARKER: &str = "SYTUI_TEST_SUSPEND_PTY_CHILD";
 const CHILD_TEST: &str = "session::viewport_tests::suspend_pty::physical_suspend_child";
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const SUSPENDED_MARKER: &[u8] = b"SYTUI_TEST_SUSPENDED";
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const DONE_MARKER: &[u8] = b"SYTUI_TEST_DONE";
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Whether the PTY the child owns is in canonical mode (raw mode off).
@@ -68,6 +70,14 @@ fn run_physical_suspend_child() -> Result<(), String> {
     if stdin_is_canonical()? {
         return Err(String::from("resume did not take raw mode back"));
     }
+    // Closing the slave can discard bytes the master has not read, so wait to be released.
+    let mut stdout = std::io::stdout().lock();
+    stdout.write_all(DONE_MARKER).map_err(|error| error.to_string())?;
+    stdout.flush().map_err(|error| error.to_string())?;
+    drop(stdout);
+    while !matches!(rustix::io::read(rustix::stdio::stdin(), &mut [0_u8; 1]), Ok(1)) {
+        std::thread::yield_now();
+    }
     Ok(())
 }
 
@@ -99,8 +109,13 @@ fn suspend_leaves_the_alternate_screen_and_resume_returns_to_it()
     let (stderr_receiver, stderr_reader) = spawn_stderr_reader(child_stderr);
     let mut stderr_text = String::new();
     let mut output = Vec::new();
+    let mut released = false;
     let status = loop {
         output.extend(read_available_pty_output(&mut master_file)?);
+        if !released && output.windows(DONE_MARKER.len()).any(|window| window == DONE_MARKER) {
+            std::io::Write::write_all(&mut master_file, b"x")?;
+            released = true;
+        }
         if let Some(status) = child.try_wait()? {
             break status;
         }

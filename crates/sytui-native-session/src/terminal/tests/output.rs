@@ -19,6 +19,24 @@ fn injected_terminal_rejects_mouse_mode_lease_without_output() {
 }
 
 #[test]
+fn split_footer_suspend_leaves_the_footer_and_resume_repaints_in_full() {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+    terminal.enable_split_footer(3);
+    let _ = terminal.take_output(usize::MAX).expect("initial output");
+    let cancel = AtomicBool::new(false);
+
+    terminal.suspend(&cancel).expect("suspend");
+    let output = terminal.take_output(usize::MAX).expect("suspend output");
+    assert!(
+        output.starts_with(b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n"),
+        "the footer is left with the cursor on a fresh row below it: {output:?}",
+    );
+    assert!(!terminal.split_footer_needs_repaint());
+    terminal.resume().expect("resume");
+    assert!(terminal.split_footer_needs_repaint());
+}
+
+#[test]
 fn native_close_completes_session_restore_after_mouse_release_failure() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
     terminal.fail_next_mouse_mode_release();

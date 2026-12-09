@@ -113,10 +113,12 @@ export class FakeNativeSession implements NativeSessionHandle {
   readonly terminalControl: string[] = [];
 
   suspendTerminal(): void {
+    if (this.headless) throw new Error("native terminal suspend requires a physical terminal");
     this.terminalControl.push("suspend");
   }
 
   resumeTerminal(): void {
+    if (this.headless) throw new Error("native terminal suspend requires a physical terminal");
     this.terminalControl.push("resume");
   }
 

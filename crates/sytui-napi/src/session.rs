@@ -502,7 +502,7 @@ impl NativeSession {
     /// Fails when the terminal cannot be restored or the session cannot accept the command.
     #[napi]
     pub fn suspend_terminal(&self) -> napi::Result<()> {
-        self.inner.suspend_terminal_handle(true)?.wait_until_complete_handle().map_err(Into::into)
+        self.inner.suspend_terminal_handle(true)?.wait_handle().map_err(Into::into)
     }
 
     /// Takes the terminal modes back after job-control suspend and returns once they are held.
@@ -512,7 +512,7 @@ impl NativeSession {
     /// Fails when the terminal modes cannot be reacquired.
     #[napi]
     pub fn resume_terminal(&self) -> napi::Result<()> {
-        self.inner.suspend_terminal_handle(false)?.wait_until_complete_handle().map_err(Into::into)
+        self.inner.suspend_terminal_handle(false)?.wait_handle().map_err(Into::into)
     }
 
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.

@@ -135,7 +135,7 @@ impl NativeTerminalControlCompletion {
         match self.receiver.recv_timeout(COMPLETION_WAIT_TIMEOUT) {
             Ok(result) => result,
             Err(RecvTimeoutError::Timeout) => Err(BindingError::invalid_state(
-                "native mouse mode command did not complete before the deadline",
+                "native terminal command did not complete before the deadline",
             )),
             Err(RecvTimeoutError::Disconnected) => self.disconnected_error(),
         }

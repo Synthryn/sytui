@@ -112,7 +112,11 @@ impl NativeTerminal {
     }
 
     /// Restore every terminal mode this session owns, keeping what [`Self::resume`] needs.
-    pub(crate) fn suspend(&mut self) -> BindingResult<()> {
+    ///
+    /// A split footer is left on screen with the cursor below it, so the shell's stop notice and
+    /// prompt do not overwrite it.
+    pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        self.write_split_footer_exit(cancel)?;
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
@@ -123,6 +127,8 @@ impl NativeTerminal {
     }
 
     /// Take back the modes [`Self::suspend`] released.
+    ///
+    /// The footer rows were left behind by [`Self::suspend`], so the next frame must be complete.
     pub(crate) fn resume(&mut self) -> BindingResult<()> {
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.reacquire(),
@@ -130,7 +136,9 @@ impl NativeTerminal {
         };
         result.map_err(|error| {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
-        })
+        })?;
+        self.split_footer_repaint = self.split_footer.is_some();
+        Ok(())
     }
 
     #[cfg(test)]

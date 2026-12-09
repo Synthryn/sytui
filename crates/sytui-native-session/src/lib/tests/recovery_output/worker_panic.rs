@@ -73,7 +73,9 @@ fn submit_active_operation(
                 .bind_host_route_witness_handle(Some(witness))
                 .assert_value("active host route binding accepted");
         }
-        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::SequenceWrite => {
+        crate::WorkerOperationKind::MouseModeLease
+        | crate::WorkerOperationKind::SequenceWrite
+        | crate::WorkerOperationKind::Suspend => {
             return None;
         }
     }
@@ -142,7 +144,9 @@ fn queue_behind_active_operation(
             session.commit_handle(&batch(1)).assert_value("first queued commit accepted");
             session.commit_handle(&batch(2)).assert_value("second queued commit accepted");
         }
-        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::SequenceWrite => {
+        crate::WorkerOperationKind::MouseModeLease
+        | crate::WorkerOperationKind::SequenceWrite
+        | crate::WorkerOperationKind::Suspend => {
             unreachable!("submit_active_operation returns early for these operations")
         }
     }
@@ -187,7 +191,9 @@ fn assert_input_outcomes(
         crate::WorkerOperationKind::Input
         | crate::WorkerOperationKind::Resize
         | crate::WorkerOperationKind::HostRouteBinding => (3_usize, 3_u32),
-        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::SequenceWrite => {
+        crate::WorkerOperationKind::MouseModeLease
+        | crate::WorkerOperationKind::SequenceWrite
+        | crate::WorkerOperationKind::Suspend => {
             unreachable!("submit_active_operation returns early for these operations")
         }
     };

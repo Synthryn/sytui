@@ -259,8 +259,9 @@ describe("sytui public facade", () => {
     expect(order).toEqual(["stop after [suspend]"]);
     signals.emit("SIGCONT");
     expect(session.terminalControl).toEqual(["suspend", "resume"]);
+    const afterResume = session.commits.length;
     await app.whenIdle();
-    expect(session.commits.length).toBeGreaterThan(before);
+    expect(session.commits.length).toBeGreaterThan(Math.max(before, afterResume));
 
     await app.close();
     await running;

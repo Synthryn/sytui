@@ -182,6 +182,8 @@ pub(crate) enum WorkerOperationKind {
     MouseModeLease,
     #[cfg(test)]
     SequenceWrite,
+    #[cfg(test)]
+    Suspend,
 }
 
 #[cfg(test)]
