@@ -196,7 +196,7 @@ describe("pointer admitted under a superseded native commit", () => {
     expect(result).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
   });
 
-  it("routes a release whose press was captured under a remounted root to the current node", async () => {
+  it("cancels, without a target or command, a release whose press was captured under a remounted root", async () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence()).ok).toBe(true);
     const [press] = await bridge.dispatchInputRecordsBatchAsync(
@@ -237,7 +237,9 @@ describe("pointer admitted under a superseded native commit", () => {
       [nativeInputRecord(2, mouse("release"), hitAt12(2))],
       [admittedAt(2, "1")],
     );
-    if (release?.ok) expect(release.value?.targetId).not.toBe(2n);
+    const receipt = requireInputReceipt(release!);
+    expect(receipt.targetId).toBeNull();
+    expect(receipt.pointer).toMatchObject({ cancelled: true, activated: false, targetId: null });
     expect(commandsSeen).toEqual([]);
   });
 

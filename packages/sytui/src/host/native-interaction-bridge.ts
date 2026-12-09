@@ -18,6 +18,7 @@ import {
   type NativeInputRouteCancellation,
   nativeBatchRouteCancellation,
   nativeEventRouteCancellation,
+  markNativeRecordSuperseded,
 } from "./native-input-private.ts";
 import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
 import { NativeRecentCommits } from "./native-recent-commits.ts";
@@ -789,6 +790,7 @@ export class NativeInteractionRouteBridge {
     const route = this.prepareRoute(event, admission);
     if (!route.ok) return route;
     if (route.value.suppressed) return success(null);
+    if (route.value.superseded) markNativeRecordSuperseded(event);
     try {
       const input = nativeInputEvent(event, this.#routeGeneration);
       const target = route.value.target;
@@ -841,6 +843,7 @@ export class NativeInteractionRouteBridge {
         event.kind !== "pointer" ||
         admission === undefined ||
         (!route.value.superseded && this.#evidence === route.value.evidence);
+      if (!witnessCurrent) markNativeRecordSuperseded(event);
       return compareReceiptTarget(result.value, witnessCurrent ? route.value.target : null);
     } catch (cause: unknown) {
       return this.routeFailure(cause);

@@ -286,15 +286,40 @@ function keyOfRecord(event: InputEvent): NativeKey | null {
   };
 }
 
-function pointerOf(event: SemanticEvent): NativePointer | null {
+/** Target of a pointer the route may have hit-tested afresh; `undefined` drops it. */
+function pointerTarget(
+  superseded: boolean,
+  phase: string,
+  receipt: InputInteractionReceipt | null,
+  witness: bigint | null,
+): bigint | null | undefined {
+  // A superseded pointer's Rust witness names a frame that no longer exists, so only the host
+  // receipt may name the target. A failed press/move/wheel has none and is dropped; a release or
+  // cancel must still end the press, which resolves its receiver from the capture and press maps.
+  if (!superseded) return witness;
+  if (receipt === null && phase !== "release" && phase !== "cancel") return undefined;
+  return receipt?.pointer?.targetId ?? receipt?.targetId ?? null;
+}
+
+function pointerOf(
+  event: SemanticEvent,
+  receipt: InputInteractionReceipt | null,
+): NativePointer | null {
   if (event.kind !== "pointer") return null;
+  const target = pointerTarget(
+    nativeRecordSuperseded(event),
+    event.phase,
+    receipt,
+    event.target?.node ?? null,
+  );
+  if (target === undefined) return null;
   return {
     phase: event.phase,
     button: event.button,
     pointer: Number(event.pointer),
     column: event.column,
     row: event.row,
-    target: event.target?.node ?? null,
+    target,
     deltaRow: event.deltaRow,
   };
 }
@@ -305,21 +330,20 @@ function pointerOfRecord(
 ): NativePointer | null {
   const event = record.event;
   if (event.type !== "mouse") return null;
-  // A superseded press was hit-tested afresh: its Rust witness names a frame that no longer
-  // exists, so only the host receipt may name the target (none when the route did not run).
-  const superseded = nativeRecordSuperseded(record);
-  if (superseded && receipt === null) return null;
+  const target = pointerTarget(
+    nativeRecordSuperseded(record),
+    event.action,
+    receipt,
+    record.target === null ? null : BigInt(record.target.node),
+  );
+  if (target === undefined) return null;
   return {
     phase: event.action,
     button: event.button ?? "none",
     pointer: event.pointerId ?? 0,
     column: event.column,
     row: event.row,
-    target: superseded
-      ? (receipt?.pointer?.targetId ?? receipt?.targetId ?? null)
-      : record.target === null
-        ? null
-        : BigInt(record.target.node),
+    target,
     deltaRow: event.delta,
   };
 }
@@ -491,7 +515,7 @@ class Events implements DirectInputHooks {
   }
 
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void {
-    if (event.kind === "pointer") this.#postPointer(pointerOf(event), receipt);
+    if (event.kind === "pointer") this.#postPointer(pointerOf(event, receipt), receipt);
     else this.#postKey(keyOf(event), receipt);
   }
 
@@ -780,7 +804,12 @@ class Events implements DirectInputHooks {
 
   /** Hover owner and pressed node as the host lowering reads them from the pointer receipts. */
   #trackStyleNodes(input: NativePointer, receipt: InputInteractionReceipt | null): void {
-    if (receipt === null) return;
+    if (receipt === null) {
+      // A release whose route failed still ends the press.
+      if (input.phase === "release" || input.phase === "cancel")
+        this.#setStyleNodes(this.#styleHover, null);
+      return;
+    }
     let hover = this.#styleHover;
     if (!receipt.terminalFocused) hover = null;
     else if (receipt.pointer !== null) hover = receipt.pointer.targetId;
