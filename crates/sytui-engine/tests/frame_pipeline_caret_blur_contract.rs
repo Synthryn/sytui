@@ -80,3 +80,29 @@ fn a_complete_repaint_without_a_caret_hides_a_cursor_the_cut_short_write_left_sh
     );
     assert!(repaint.ansi().as_str().contains("\x1b[?25l"), "{:?}", repaint.ansi());
 }
+
+#[test]
+fn the_cursor_is_parked_after_a_wide_character_and_hidden_when_focus_leaves() {
+    let (root, input) = (handle(1), handle(2));
+    let mut engine = Engine::new();
+    apply(
+        &mut engine,
+        1,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: input, parent: root, text: text("界a") },
+            property(input, "value", PropertyValue::Text(text("界a"))),
+            property(input, "inputFocused", PropertyValue::Bool(true)),
+            property(input, "inputCursor", PropertyValue::Integer(3)),
+            style(input, "width", PropertyValue::Integer(8)),
+        ],
+    );
+    let focused = engine.commit_frame(20).expect("focused frame");
+    let ansi = focused.ansi().as_str();
+    assert!(ansi.ends_with("\x1b[1;3H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
+
+    apply(&mut engine, 2, vec![property(input, "inputFocused", PropertyValue::Bool(false))]);
+    let blurred = engine.commit_frame(20).expect("blurred frame");
+    let ansi = blurred.ansi().as_str();
+    assert!(ansi.contains("\x1b[?25l") && !ansi.contains("\x1b[?25h"), "{ansi:?}");
+}

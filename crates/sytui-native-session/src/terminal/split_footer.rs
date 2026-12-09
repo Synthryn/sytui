@@ -49,7 +49,29 @@ fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8>
         None => bytes.extend_from_slice(frame),
     }
     bytes.extend_from_slice(b"\x1b[0m\x1b[?6l\x1b[r");
+    // Leaving origin mode and the margins homes the cursor, so a shown caret is parked again at
+    // its absolute cell.
+    if let Some((row, column)) = parked_caret(frame) {
+        let row = usize::from(footer.offset(terminal_rows)) + row;
+        bytes.extend_from_slice(format!("\x1b[{row};{column}H").as_bytes());
+    }
     bytes
+}
+
+/// The footer-relative one-based cell where the frame leaves the cursor shown, if it does.
+fn parked_caret(frame: &[u8]) -> Option<(usize, usize)> {
+    const SHOW: &[u8] = b"\x1b[?25h";
+    const HIDE: &[u8] = b"\x1b[?25l";
+    let last = |needle: &[u8]| frame.windows(needle.len()).rposition(|window| window == needle);
+    let show = last(SHOW)?;
+    if last(HIDE).is_some_and(|hide| hide > show) {
+        return None;
+    }
+    let before = &frame[..show];
+    let open = before.windows(2).rposition(|window| window == b"\x1b[")?;
+    let position = std::str::from_utf8(before[open + 2..].strip_suffix(b"H")?).ok()?;
+    let (row, column) = position.split_once(';')?;
+    Some((row.parse().ok()?, column.parse().ok()?))
 }
 
 /// Row that closes the area above the footer; the whole screen when the footer fills it.
@@ -180,6 +202,20 @@ mod tests {
         assert_eq!(
             frame_bytes(FOOTER, 24, b"X"),
             b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[0m\x1b[?6l\x1b[r".to_vec()
+        );
+    }
+
+    #[test]
+    fn a_shown_caret_is_parked_again_at_its_absolute_cell_after_the_region_is_left() {
+        assert_eq!(
+            frame_bytes(FOOTER, 24, b"X\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l"),
+            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l\x1b[0m\x1b[?6l\x1b[r\x1b[23;5H"
+                .to_vec()
+        );
+        assert_eq!(
+            frame_bytes(FOOTER, 24, b"X\x1b[2;5H\x1b[?25h\x1b[?25l"),
+            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[2;5H\x1b[?25h\x1b[?25l\x1b[0m\x1b[?6l\x1b[r"
+                .to_vec()
         );
     }
 
