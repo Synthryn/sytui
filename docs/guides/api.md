@@ -925,5 +925,5 @@ not accepted as high-level terminal options.
 - `advanced.footerHeight`: a row count, or `"auto"` to follow the height of the content. `advanced.footerMaxHeight` caps an auto footer (default: the terminal height).
 - `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
 - `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
-- Resizing preserves the scrollback already written.
+- Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, a width change clears the screen and scrollback and writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
 - A clean exit leaves the footer on screen.

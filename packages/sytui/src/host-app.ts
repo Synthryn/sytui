@@ -10,7 +10,7 @@ import type {
   NativeSessionHandle,
   NodeTerminalApp,
 } from "./host/index.ts";
-import type { InlineBridge } from "./inline-bridge.ts";
+import { DEFAULT_RESIZE_SCROLLBACK_LIMIT, type InlineBridge } from "./inline-bridge.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import {
@@ -110,6 +110,14 @@ function directAcceptedCommit(
   };
 }
 
+function normalizeRetainLimit(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_RESIZE_SCROLLBACK_LIMIT;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new TypeError("resizeScrollbackLimit must be a positive integer");
+  }
+  return value;
+}
+
 /** Tells the inline bridge how the footer is sized and what paints the finished items. */
 function linkInline<State>(
   options: SourceAppOptions<State>,
@@ -121,6 +129,9 @@ function linkInline<State>(
     advanced?.screenMode === "split-footer",
     advanced?.footerHeight === "auto",
     assembled.screen.footerHeight,
+    advanced?.resizeScrollback === "rebuild"
+      ? normalizeRetainLimit(advanced.resizeScrollbackLimit)
+      : 0,
   );
   options.inline?.link({ screen: assembled.inline, session });
 }

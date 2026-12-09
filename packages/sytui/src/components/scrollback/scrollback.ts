@@ -16,7 +16,9 @@ export interface ScrollbackProps<T> {
   /**
    * The finished items. Append-only: an item that is already in the terminal's scrollback is never
    * repainted, so changing or removing an earlier item has no effect. Give the component a new
-   * `key` (after `useApp().clearScrollback()`) to start a new history.
+   * `key` (after `useApp().clearScrollback()`) to start a new history. With
+   * `advanced.resizeScrollback: "rebuild"` the most recent items stay mounted so a width change can
+   * lay them out again.
    */
   items: readonly T[];
   /** Renders one item; it sees the app's context. Called until the item has been written out. */
@@ -44,8 +46,11 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   const bridge = useInlineBridge();
   const split = bridge?.active === true;
   const [emitted, setEmitted] = useState(0);
+  const [floorState, setFloor] = useState(0);
+  const retain = bridge?.retain ?? 0;
   const handles = useRef(new Map<number, DirectHandle>());
   const claimed = useRef(0);
+  const floor = useRef(0);
   const count = useRef(items.length);
   count.current = items.length;
 
@@ -60,14 +65,30 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
       claim: (upTo) => {
         claimed.current = Math.max(claimed.current, upTo);
       },
+      retained: () => {
+        const from = Math.max(floor.current, claimed.current - retain);
+        return Array.from({ length: Math.max(0, claimed.current - from) }, (_, offset) => ({
+          index: from + offset,
+          target: targetOf(handles.current.get(from + offset)),
+        }));
+      },
+      reset: () => {
+        floor.current = claimed.current;
+        setFloor(claimed.current);
+      },
       emitted: (upTo) => {
-        for (const index of handles.current.keys()) if (index < upTo) handles.current.delete(index);
+        if (retain === 0) {
+          for (const index of handles.current.keys()) {
+            if (index < upTo) handles.current.delete(index);
+          }
+        }
         setEmitted((current) => Math.max(current, upTo));
       },
     };
     return bridge.register(source);
-  }, [bridge, split]);
+  }, [bridge, split, retain]);
 
+  const start = retain === 0 ? emitted : Math.max(emitted - retain, floorState);
   if (!split) {
     return createElement(
       Fragment,
@@ -78,8 +99,8 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   return createElement(
     Fragment,
     null,
-    ...items.slice(emitted).map((item, offset) => {
-      const index = emitted + offset;
+    ...items.slice(start).map((item, offset) => {
+      const index = start + offset;
       return createElement(
         "view",
         {

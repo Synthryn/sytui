@@ -393,6 +393,15 @@ export interface SytuiAdvancedAppOptions {
   readonly footerHeight?: number | "auto";
   /** Cap for `footerHeight: "auto"`, in rows. Default: the terminal height. */
   readonly footerMaxHeight?: number;
+  /**
+   * What a split footer does with the scrollback it already wrote when the terminal width changes.
+   * `"preserve"` (default) leaves the rows as the terminal reflowed them. `"rebuild"` clears the
+   * screen and scrollback and writes the most recent `<Scrollback>` items again at the new width;
+   * a height-only change never rebuilds.
+   */
+  readonly resizeScrollback?: "preserve" | "rebuild";
+  /** Items a `"rebuild"` keeps and replays; older ones stay cleared. Default: 500. */
+  readonly resizeScrollbackLimit?: number;
   /** Route configured output writes through split-footer capture. */
   readonly externalOutputMode?: ExternalOutputMode;
   /** Treat custom streams as remote unless explicitly disabled. */
