@@ -142,6 +142,23 @@ describe("frame accessibility observation", () => {
     expect(frames).toHaveLength(2);
   });
 
+  it("asks for the artifacts of the commit's own scene revision, not whatever the host holds", () => {
+    const { fixture } = setup();
+    const asked: string[] = [];
+    const hook = frameObservation(
+      () => undefined,
+      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+      (sceneRevision) => {
+        asked.push(sceneRevision);
+        return fixture.snapshots.at(-1);
+      },
+      () => undefined,
+    );
+    const commit = { ...commitFor(fixture, {}), sceneRevision: "42" } as NativeAppliedCommit;
+    defined(hook.onAcceptedAppliedCommit, "hook")(commit);
+    expect(asked).toEqual(["42"]);
+  });
+
   it("does no work without an observer, and ignores a null reset commit", () => {
     const accepted = vi.fn<(commit: NativeAppliedCommit | null) => void>();
     const artifacts = vi.fn<() => undefined>(() => undefined);

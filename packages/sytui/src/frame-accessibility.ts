@@ -58,14 +58,14 @@ function frameAccessibility(
 export function frameObservation(
   observer: SytuiAppOptions["onFrameAccessibility"],
   direct: Pick<DirectFrameHost, "styleNodes" | "testIdOf">,
-  artifacts: () => InputInteractionArtifactSnapshot | null | undefined,
+  artifacts: (sceneRevision: string) => InputInteractionArtifactSnapshot | null | undefined,
   accepted: (commit: NativeAppliedCommit | null) => void,
 ): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
   if (observer === undefined) return {};
   return {
     onAcceptedAppliedCommit: (commit) => {
       accepted(commit);
-      const current = artifacts();
+      const current = artifacts(commit?.sceneRevision ?? "");
       if (commit === null || current === null || current === undefined) return;
       try {
         observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));

@@ -397,4 +397,31 @@ describe("global pointer observer", () => {
     await mounted.user.pointer({ column: 1, row: 0 });
     expect(seen).toHaveLength(4);
   });
+
+  it("ignores a pointer report whose host target the app already unmounted", async () => {
+    const seen: string[] = [];
+    let hide: () => void = () => undefined;
+    function Button(): ReactElement | null {
+      const [shown, setShown] = useState(true);
+      hide = () => setShown(false);
+      return shown ? h("view", { id: "button" }, h("text", null, "button")) : null;
+    }
+    mounted = await render(h("view", { className: "flex-col" }, h(Button)), SIZE);
+    const host = latestFocusHost();
+    if (host === undefined) throw new Error("no host");
+    const stop = host.subscribePointer((event: DirectPointerObservation) => {
+      seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
+      // The press unmounts its own target before the host's next frame lands.
+      if (event.phase === "press") hide();
+    });
+    await mounted.user.pointer({ column: 1, row: 0, action: "move" });
+    // Both reports are read before the press commits the unmount, so the release is hit on the old frame.
+    await Promise.all([
+      mounted.user.pointer({ column: 1, row: 0, action: "down" }),
+      mounted.user.pointer({ column: 1, row: 0, action: "up" }),
+    ]);
+    stop();
+    expect(seen).toContain("press:text");
+    expect(seen).not.toContain("release:none");
+  });
 });

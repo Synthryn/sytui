@@ -4,6 +4,7 @@ import { FocusManager } from "./core/interaction-focus.ts";
 import { HitTester } from "./core/interaction-pointer.ts";
 import { TextSelectionController } from "./controllers/index.ts";
 import type {
+  InputInteractionArtifactSnapshot,
   InputInteractionHostOptions,
   createFacadeInteractionHost,
   NativeAppliedCommit,
@@ -28,7 +29,7 @@ import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-sour
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
-import { type SytuiApp, type SytuiInteractionOptions } from "./facade-types.ts";
+import { type SytuiApp, type SytuiInteractionOptions, type SytuiRenderRoot } from "./facade-types.ts";
 import { frameObservation } from "./frame-accessibility.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
@@ -242,9 +243,19 @@ export function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
+    /** The latest rendered frames' artifacts: a commit is accepted before the host adopts its publication. */
+    const rendered: InputInteractionArtifactSnapshot[] = [];
+    const renderRecorded: SytuiRenderRoot = (root, context) => {
+      const output = source.direct.renderRoot(root, context);
+      if (output.artifacts !== undefined) {
+        rendered.push(output.artifacts);
+        if (rendered.length > 4) rendered.shift();
+      }
+      return output;
+    };
     const trackedRoot = trackNativeRoot(
       createApplicationRenderRoot(
-        source.direct.renderRoot,
+        renderRecorded,
         explicitInputBindings,
         configuredKeymap,
         () => interactionState.current?.snapshot.focusedNodeId ?? null,
@@ -310,7 +321,9 @@ export function createSourceAppInternal<State>(
       ...frameObservation(
         options.onFrameAccessibility,
         source.direct,
-        () => interactionState.current?.artifacts,
+        (sceneRevision) =>
+          rendered.find((candidate) => candidate.sceneRevision === sceneRevision) ??
+          interactionState.current?.artifacts,
         acceptedCommit.onAcceptedAppliedCommit ??
           measured.acceptedCommitCallbacks.onAcceptedAppliedCommit,
       ),
