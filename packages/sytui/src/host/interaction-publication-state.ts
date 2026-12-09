@@ -73,7 +73,7 @@ export class InputInteractionPublicationState {
   /**
    * Whether the native commit that carries `focusedNodeId` should scroll it into
    * view: true once per focus move, whichever input (request, keyboard, pointer)
-   * moved focus. Scrolling the viewport afterwards is never undone, because the
+   * moved focus. Focus a publication re-seated after its node went away is no move. Scrolling the viewport afterwards is never undone, because the
    * same focused node is not revealed again.
    */
   takeFocusReveal(focusedNodeId: bigint | null): boolean {
@@ -258,6 +258,9 @@ export class InputInteractionPublicationState {
     // Focus the publication itself re-seated (a modal push, a rebuilt node) is not the user moving
     // it; focus a pending press or the default target chose is, so it makes the request stale.
     const reseated = focused !== focusedBefore && !outcome.chosen;
+    // Nor does it owe a reveal: a node that went away leaves focus nowhere in a browser, which
+    // never scrolls a feed the user did not touch to wherever focus lands next.
+    if (reseated) this.#revealedFocus = focused;
     this.#focusRequest = barred
       ? {
           nodeId: request.nodeId,

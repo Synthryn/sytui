@@ -820,6 +820,21 @@ describe("application focus intent", () => {
       expect(host.takeFocusReveal(2n)).toBe(false);
     });
 
+    it("is not owed for focus re-seated after the focused node went away", () => {
+      const { focus, host } = intentFixture(() => 3n);
+      expect(
+        host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 1n)),
+      ).toMatchObject({ ok: true });
+      expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+      expect(host.takeFocusReveal(2n)).toBe(true);
+      expect(
+        host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+      ).toMatchObject({ ok: true });
+      const seated = focus.state.focusedNodeId;
+      expect(seated).not.toBe(2n);
+      expect(host.takeFocusReveal(seated)).toBe(false);
+    });
+
     it("is owed again when focus returns to an earlier node", () => {
       const { focus, host } = intentFixture(() => 3n);
       expect(
