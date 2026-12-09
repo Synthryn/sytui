@@ -75,7 +75,11 @@ fn run_physical_suspend_child() -> Result<(), String> {
     stdout.write_all(DONE_MARKER).map_err(|error| error.to_string())?;
     stdout.flush().map_err(|error| error.to_string())?;
     drop(stdout);
-    while !matches!(rustix::io::read(rustix::stdio::stdin(), &mut [0_u8; 1]), Ok(1)) {
+    // A dropped master reads as an error (EIO); stop instead of spinning as an orphan.
+    while matches!(
+        rustix::io::read(rustix::stdio::stdin(), &mut [0_u8; 1]),
+        Ok(0) | Err(rustix::io::Errno::INTR | rustix::io::Errno::AGAIN)
+    ) {
         std::thread::yield_now();
     }
     Ok(())

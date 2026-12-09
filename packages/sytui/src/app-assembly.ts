@@ -456,7 +456,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         nativeVectorGraphicsEvidence,
         onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
         onAcceptedMotionCommit: request.onAcceptedMotionCommit,
-        onSessionLease: leaseNativeSession(lease, request),
+        onSessionLease: leaseNativeSession(lease, nativeSession, request),
       }),
     );
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
@@ -480,10 +480,11 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
 
 function leaseNativeSession<State>(
   lease: { session: NativeSessionHandle | null },
+  nativeSession: PublicNativeSessionConfiguration,
   request: PublicAppAssemblyRequest<State>,
 ): (session: NativeSessionHandle) => void {
   return (session) => {
-    if (request.jobControlOptions.terminalOwnership === "native") lease.session = session;
+    if (nativeSession.terminalOwnership === "native") lease.session = session;
     request.onSessionLease?.(session);
   };
 }
