@@ -293,12 +293,14 @@ function pointerTarget(
   receipt: InputInteractionReceipt | null,
   witness: bigint | null,
 ): bigint | null | undefined {
+  // A release or cancel the route failed must still end the press: its witness may be stale (the
+  // node unmounted while it queued), so it resolves its receiver from the capture and press maps.
+  if (receipt === null && (phase === "release" || phase === "cancel")) return null;
   // A superseded pointer's Rust witness names a frame that no longer exists, so only the host
-  // receipt may name the target. A failed press/move/wheel has none and is dropped; a release or
-  // cancel must still end the press, which resolves its receiver from the capture and press maps.
+  // receipt may name the target. A failed press/move/wheel has none and is dropped.
   if (!superseded) return witness;
-  if (receipt === null && phase !== "release" && phase !== "cancel") return undefined;
-  return receipt?.pointer?.targetId ?? receipt?.targetId ?? null;
+  if (receipt === null) return undefined;
+  return receipt.pointer?.targetId ?? receipt.targetId ?? null;
 }
 
 function pointerOf(

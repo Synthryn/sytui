@@ -77,12 +77,21 @@ function fixture() {
     onPressStart: () => seen.push(`${id}:pressstart`),
     onPress: () => seen.push(`${id}:press`),
   });
-  root.render(h("view", { id: "wrap" }, h("view", watch("under")), h("view", watch("modal"))));
+  root.render(
+    h(
+      "view",
+      { id: "wrap" },
+      h("view", { key: "under", ...watch("under") }),
+      h("view", { key: "modal", ...watch("modal") }),
+    ),
+  );
   const handles = defined(root.take() ?? undefined, "the first commit").handles;
   expect(defined(handles.get("under"), "under").node).toBe(UNDER);
   expect(defined(handles.get("modal"), "modal").node).toBe(MODAL);
+  const observer = { consume: false };
   graph.subscribePointer((event) => {
     if (event.phase === "press") observed.push(event.target?.id ?? "nothing");
+    if (observer.consume && event.phase === "press") event.consume();
   });
   const base = artifacts();
   expect(
@@ -185,6 +194,7 @@ function fixture() {
           }
         : undefined,
     );
+  let moves = 1;
   type Via = "records" | "semantic";
   /** Routes one pointer admitted under frame 1; `failRoute` cancels it while it queues. */
   const send = async (
@@ -209,18 +219,19 @@ function fixture() {
       const record = mouse(action, sequence, options.rustHit ?? true);
       attachNativeRecordRouteCancellation(record, cancellation);
       if (options.frame2 === "modal") openModalScope();
-      else if (options.frame2 === "moved") expect(bridge.publish(frame("2", false)).ok).toBe(true);
+      else if (options.frame2 === "moved")
+        expect(bridge.publish(frame(String(++moves), false)).ok).toBe(true);
       routing = routeNativeInputRecords(state, [record], [admission]);
     } else {
       const event = pointerEvent(UNDER, action, 12, BigInt(sequence));
-      attachNativeEventRouteCancellation(event, cancellation);
+      const routed = { ...event, target: identity(UNDER) };
+      attachNativeEventRouteCancellation(routed, cancellation);
       if (options.frame2 === "modal") openModalScope();
-      else if (options.frame2 === "moved") expect(bridge.publish(frame("2", false)).ok).toBe(true);
-      routing = routeNativeInput(
-        state,
-        { revision: { major: 0, minor: 1 }, events: [{ ...event, target: identity(UNDER) }] },
-        [admission],
-      );
+      else if (options.frame2 === "moved")
+        expect(bridge.publish(frame(String(++moves), false)).ok).toBe(true);
+      routing = routeNativeInput(state, { revision: { major: 0, minor: 1 }, events: [routed] }, [
+        admission,
+      ]);
     }
     if (blocker !== null) {
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -230,7 +241,11 @@ function fixture() {
     }
     await routing;
   };
-  return { seen, observed, send, events };
+  const unmountUnder = (): void => {
+    root.render(h("view", { id: "wrap" }, h("view", { key: "modal", ...watch("modal") })));
+    root.take();
+  };
+  return { seen, observed, send, events, observer, unmountUnder };
 }
 
 describe("a press admitted under a superseded commit through the direct hooks", () => {
@@ -284,6 +299,31 @@ describe("a press admitted under a superseded commit through the direct hooks", 
       await send(via, "press", 3);
       await send(via, "release", 4);
       expect(seen).toContain("modal:press");
+    },
+  );
+
+  it("ends a consumed press whose queued release was cancelled after its node unmounted", async () => {
+    const { seen, observer, send, unmountUnder } = fixture();
+    observer.consume = true;
+    await send("records", "press", 1);
+    observer.consume = false;
+    unmountUnder();
+    await send("records", "release", 2, { failRoute: true });
+    // The next tap is not swallowed as the release of the consumed press.
+    await send("records", "press", 3, { frame2: "moved" });
+    await send("records", "release", 4);
+    expect(seen).toContain("modal:pointerup");
+    expect(seen).toContain("modal:press");
+  });
+
+  it.each(["records", "semantic"] as const)(
+    "ends an unconsumed press whose current release was cancelled while queued (%s)",
+    async (via) => {
+      const { seen, send, events } = fixture();
+      await send(via, "press", 1);
+      await send(via, "release", 2, { failRoute: true });
+      expect(seen).toContain("under:pressend");
+      expect(events.styleNodes().active).toBeNull();
     },
   );
 });
