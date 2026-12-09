@@ -30,6 +30,19 @@ export function attachNativeHitTest(
   nativeHitTests.set(event, receipt);
 }
 
+/** Forgets the receipt: the host hit-tests the event against its current artifacts. */
+export function detachNativeHitTest(event: InputMouseEvent): void {
+  nativeHitTests.delete(event);
+}
+
+/** Makes `to` carry exactly the receipt `from` carries, or none. */
+export function copyNativeHitTest(from: InputMouseEvent, to: InputMouseEvent): void {
+  if (from === to) return;
+  const receipt = nativeHitTests.get(from);
+  if (receipt === undefined) nativeHitTests.delete(to);
+  else nativeHitTests.set(to, receipt);
+}
+
 export function nativeHitTestFor(
   event: InputMouseEvent,
 ): ValidatedNativeHitTest | null | undefined {

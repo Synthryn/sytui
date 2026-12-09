@@ -37,6 +37,12 @@ import {
   admitted,
 } from "./native-interaction-bridge-support.ts";
 
+const at12 = <T extends object>(receipt: T) => ({
+  ...receipt,
+  column: 12,
+  visibleRect: { column: 12, row: 2, width: 1, height: 1 },
+});
+
 describe("native interaction route bridge", () => {
   it.each([
     { kind: "records", change: "supersede" },
@@ -447,7 +453,7 @@ describe("native interaction route bridge", () => {
     await host.close();
   });
 
-  it("routes a click read under a superseded frame only while the clicked control is unchanged", async () => {
+  it("routes a click read under a superseded frame by the current layout", async () => {
     const host = new InputInteractionHost({
       commands: new CommandRegistry(),
       dispatcher: new EventDispatcher(),
@@ -460,7 +466,7 @@ describe("native interaction route bridge", () => {
       type: "mouse",
       action: "press",
       button: "primary",
-      column: 2,
+      column: 12,
       row: 2,
       delta: 0,
       modifiers: [],
@@ -471,12 +477,17 @@ describe("native interaction route bridge", () => {
     // The next frame publishes before the click read under frame 1 is routed.
     expect(bridge.publish(commit("2")).ok).toBe(true);
     const [routed] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(1, press, nativeHitTest(2n, 1))],
+      [nativeInputRecord(1, press, at12(nativeHitTest(2n, 1)))],
       [admitted(1, "1")],
+    );
+    await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(2, { ...press, action: "release" }, at12(nativeHitTest(2n, 2)))],
+      [admitted(2, "2")],
     );
     expect(routed).toMatchObject({ ok: true, value: { targetId: 2n } });
 
-    // The clicked control's actions change before the click under frame 2 routes.
+    // The clicked control's actions change before the click under frame 2 routes: like a
+    // browser, the click goes to whatever is under the pointer now.
     const rebound = artifacts();
     expect(
       host.replaceArtifacts({
@@ -489,11 +500,11 @@ describe("native interaction route bridge", () => {
       }),
     ).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("3")).ok).toBe(true);
-    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(2, press, { ...nativeHitTest(2n, 2), transaction: "2" })],
-      [admitted(2, "2")],
+    const [rerouted] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(3, press, at12({ ...nativeHitTest(2n, 3), transaction: "2" }))],
+      [admitted(3, "2")],
     );
-    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(rerouted).toMatchObject({ ok: true, value: { targetId: 2n } });
     await host.close();
   });
 

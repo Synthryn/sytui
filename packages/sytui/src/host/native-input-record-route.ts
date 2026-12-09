@@ -15,6 +15,8 @@ import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-inp
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
 import {
   attachNativeHitTest as attachValidatedHitTest,
+  copyNativeHitTest,
+  detachNativeHitTest,
   nativeHitTestFor,
   type ValidatedNativeHitTest,
 } from "./interaction-native-hit-test.ts";
@@ -76,7 +78,7 @@ function validateInputRecordAdmission(
   evidence: NativeIdentityIndex,
   record: NativeInputRecord,
   admitsEarlierCommit: (commit: NativeCommitKey) => boolean = () => false,
-): InteractionResult<boolean> {
+): InteractionResult</* admitted under an earlier commit than the evidence */ boolean> {
   try {
     const sequence = parsePositiveUint64(record.sequence, "native input sequence").toString(10);
     if (admission.sequence === undefined) {
@@ -100,19 +102,18 @@ function validateInputRecordAdmission(
       "input admission scene revision",
     );
     const rootEpoch = canonicalDecimal(admission.rootEpoch, "input admission root epoch");
-    if (
-      (transaction !== evidence.commit.transaction ||
-        sceneRevision !== evidence.commit.sceneRevision ||
-        rootEpoch !== evidence.commit.rootEpoch) &&
-      !admitsEarlierCommit({ transaction, sceneRevision, rootEpoch })
-    ) {
+    const earlier =
+      transaction !== evidence.commit.transaction ||
+      sceneRevision !== evidence.commit.sceneRevision ||
+      rootEpoch !== evidence.commit.rootEpoch;
+    if (earlier && !admitsEarlierCommit({ transaction, sceneRevision, rootEpoch })) {
       return staleError(
         "interaction.native.route",
         `input admitted for native commit ${evidence.commit.transaction}/${evidence.commit.sceneRevision}/${evidence.commit.rootEpoch}`,
         `${transaction}/${sceneRevision}/${rootEpoch}`,
       );
     }
-    return success(true);
+    return success(earlier);
   } catch (cause: unknown) {
     return staleError(
       "interaction.native.route",
@@ -120,6 +121,22 @@ function validateInputRecordAdmission(
       cause instanceof Error ? cause.message : "malformed input admission watermark",
     );
   }
+}
+
+/**
+ * Whether a canonical admission watermark is strictly older than the evidence and never ahead of
+ * it in any component. A pointer admitted under such a commit is hit-tested against the current
+ * one, as a browser does; an admission ahead of the evidence is never trusted.
+ */
+export function commitSupersededBy(
+  commit: NativeCommitKey,
+  evidence: NativeIdentityIndex,
+): boolean {
+  return (
+    BigInt(commit.transaction) < BigInt(evidence.commit.transaction) &&
+    BigInt(commit.sceneRevision) <= BigInt(evidence.commit.sceneRevision) &&
+    BigInt(commit.rootEpoch) <= BigInt(evidence.commit.rootEpoch)
+  );
 }
 
 export function canonicalDecimal(value: string, label: string): string {
@@ -376,6 +393,12 @@ function routesByFocus(record: NativeInputRecord): boolean {
   return record.target === null && (type === "key" || type === "text" || type === "paste");
 }
 
+// Wheel runs are coalesced and authorized member by member against the commit they were read
+// under, so they keep the exact-commit rule; every other pointer record is hit-tested at dispatch.
+function isNativePointerButtonRecord(record: NativeInputRecord): boolean {
+  return record.event.type === "mouse" && record.event.action !== "wheel";
+}
+
 function prepareNativeInputRecordAuthority(
   context: NativeInputRecordRouteContext,
   record: NativeInputRecord,
@@ -407,19 +430,31 @@ function prepareNativeInputRecordAuthority(
   }
   const nativeReceipt = nativeRecordHitTest(record);
   const targetAllowance = resolvedTargetAllowance(context, nativeReceipt, target);
+  const pointer = isNativePointerButtonRecord(record);
+  let supersededPointer = false;
   if (admission !== undefined) {
     const focusUnchangedSince = context.focusUnchangedSince;
     const admitted = validateInputRecordAdmission(
       admission,
       evidence,
       record,
-      routesByFocus(record)
-        ? (commit) =>
-            (focusUnchangedSince?.(commit, record.event.type !== "key") ?? false) ||
-            (context.followsRoutedInput?.(commit) ?? false)
-        : targetAllowance,
+      pointer
+        ? (commit) => commitSupersededBy(commit, evidence)
+        : routesByFocus(record)
+          ? (commit) =>
+              (focusUnchangedSince?.(commit, record.event.type !== "key") ?? false) ||
+              (context.followsRoutedInput?.(commit) ?? false)
+          : targetAllowance,
     );
     if (!admitted.ok) return admitted;
+    supersededPointer = pointer && admitted.value;
+  }
+  if (supersededPointer) {
+    // The Rust hit receipt and target witness describe an older frame: drop them so the host
+    // hit-tests the pointer against the current artifacts, like a browser at dispatch time.
+    const event = nativeInputRecordEvent(record, context.routeGeneration);
+    if (event.type === "mouse") detachNativeHitTest(event);
+    return success({ event, target: null });
   }
   if (target !== null) {
     const checked = validateNativeTarget(target, context.sessionGeneration, artifacts, evidence);
@@ -508,7 +543,12 @@ function nativeInputRecordGuard(
   context: NativeInputRecordRouteContext,
   record: NativeInputRecord,
   admission: NativeInputAdmission | undefined,
+  dispatched: InputEvent,
 ): () => InteractionResult<boolean> {
+  // A pointer is hit-tested when it dispatches, so a commit published while it queued does not
+  // invalidate it; once the host starts it, the evidence it started under is fenced like any other.
+  const pointer = isNativePointerButtonRecord(record);
+  let started: NativeIdentityIndex | undefined;
   return () => {
     const current = contextForRecord();
     if (nativeRecordRouteCancellation(record)?.cancelled === true)
@@ -517,9 +557,10 @@ function nativeInputRecordGuard(
         "an uncancelled input route",
         "route cancelled",
       );
+    const fenced = pointer ? started : context.evidence;
     if (
       current.routeGeneration !== context.routeGeneration ||
-      current.evidence !== context.evidence
+      (fenced !== undefined && current.evidence !== fenced)
     )
       return staleError(
         "interaction.native.route",
@@ -527,7 +568,11 @@ function nativeInputRecordGuard(
         "authority changed before dispatch",
       );
     const checked = prepareNativeInputRecordAuthority(current, record, admission);
-    return checked.ok ? success(true) : checked;
+    if (!checked.ok) return checked;
+    if (pointer) started ??= current.evidence ?? undefined;
+    if (pointer && dispatched.type === "mouse" && checked.value.event.type === "mouse")
+      copyNativeHitTest(checked.value.event, dispatched);
+    return success(true);
   };
 }
 
@@ -542,7 +587,7 @@ async function dispatchNativeInputRecordAsync(
   context.setLastEventSequence(route.value.sequence);
   attachNativeDispatchGuard(
     route.value.event,
-    nativeInputRecordGuard(contextForRecord, context, record, admission),
+    nativeInputRecordGuard(contextForRecord, context, record, admission, route.value.event),
   );
   try {
     const result = await context.interaction.dispatchAsync(route.value.event);
@@ -616,7 +661,7 @@ async function dispatchNativeWheelBurstAsync(
   if (first === undefined) return [];
   context.setLastEventSequence(first.sequence);
   const guards = routes.map((route) =>
-    nativeInputRecordGuard(contextForRecord, context, route.record, route.admission),
+    nativeInputRecordGuard(contextForRecord, context, route.record, route.admission, route.event),
   );
   // The dispatch stands for its first member until the host takes the run. A member that lost
   // its authority while the run was queued ends the run and fails alone; the caller routes the

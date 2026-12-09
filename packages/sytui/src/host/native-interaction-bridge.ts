@@ -32,6 +32,7 @@ import {
   type NativeInputRecordRouteContext,
   parsePositiveUint64,
   canonicalDecimal,
+  commitSupersededBy,
 } from "./native-input-record-route.ts";
 import { isRenderProjection, projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
@@ -93,11 +94,16 @@ function validateEventSequence(event: SemanticEvent, previous: bigint): Interact
   return success(sequence);
 }
 
+// Wheel runs keep the exact-commit rule; every other pointer event is hit-tested at dispatch.
+function isPointerButton(event: SemanticEvent): boolean {
+  return event.kind === "pointer" && event.phase !== "wheel";
+}
+
 function validateInputAdmission(
   admission: NativeInputAdmission,
   evidence: NativeIdentityIndex,
   event: SemanticEvent,
-): InteractionResult<boolean> {
+): InteractionResult</* admitted under an earlier commit than the evidence */ boolean> {
   try {
     if (admission.sequence === undefined) {
       return staleError(
@@ -120,10 +126,17 @@ function validateInputAdmission(
       "input admission scene revision",
     );
     const rootEpoch = canonicalDecimal(admission.rootEpoch, "input admission root epoch");
-    if (
+    const earlier =
       transaction !== evidence.commit.transaction ||
       sceneRevision !== evidence.commit.sceneRevision ||
-      rootEpoch !== evidence.commit.rootEpoch
+      rootEpoch !== evidence.commit.rootEpoch;
+    // A pointer admitted under an older commit is hit-tested against the current one.
+    if (
+      earlier &&
+      !(
+        isPointerButton(event) &&
+        commitSupersededBy({ transaction, sceneRevision, rootEpoch }, evidence)
+      )
     ) {
       return staleError(
         "interaction.native.route",
@@ -131,7 +144,7 @@ function validateInputAdmission(
         `${transaction}/${sceneRevision}/${rootEpoch}`,
       );
     }
-    return success(true);
+    return success(earlier);
   } catch (cause: unknown) {
     return staleError(
       "interaction.native.route",
@@ -692,6 +705,8 @@ export class NativeInteractionRouteBridge {
     readonly evidence: NativeIdentityIndex;
     readonly target: SemanticEventTarget | null;
     readonly suppressed: boolean;
+    /** A pointer admitted under an older commit, routed by the current layout instead. */
+    readonly superseded: boolean;
   }> {
     if (this.#closed)
       return targetError("interaction.native.route", "an open bridge", "bridge is closed");
@@ -711,17 +726,22 @@ export class NativeInteractionRouteBridge {
       );
     const sequence = validateEventSequence(event, this.#lastEventSequence);
     if (!sequence.ok) return sequence;
+    let superseded = false;
     if (admission !== undefined) {
       const admitted = validateInputAdmission(admission, evidence, event);
       if (!admitted.ok) return admitted;
+      superseded = isPointerButton(event) && admitted.value;
     }
-    const identity = validateEventIdentity(event, this.#sessionGeneration, artifacts, evidence);
+    // The target witness of a superseded pointer names the older frame; the host re-hit-tests.
+    const identity = superseded
+      ? success(null)
+      : validateEventIdentity(event, this.#sessionGeneration, artifacts, evidence);
     if (!identity.ok) return identity;
     const suppressed =
       event.kind === "resize" &&
       this.#suppressedResizeSequences.delete(event.sequence.toString(10));
     this.#lastEventSequence = sequence.value;
-    return success({ artifacts, evidence, target: identity.value, suppressed });
+    return success({ artifacts, evidence, target: identity.value, suppressed, superseded });
   }
 
   private routeFailure(cause: unknown): InteractionResult<NativeInteractionDispatchValue> {
@@ -734,6 +754,31 @@ export class NativeInteractionRouteBridge {
         "discard the native event and retry after publishing current evidence",
       ),
     );
+  }
+
+  // A pointer is hit-tested when it dispatches: a commit published while it queued still
+  // admits it, but once the host has started it the evidence it started under is fenced.
+  #revalidatePointer(
+    event: SemanticEvent,
+    admission: NativeInputAdmission,
+    started: NativeIdentityIndex | undefined,
+  ): InteractionResult<boolean> {
+    const artifacts = this.#interaction.artifacts;
+    const evidence = this.#evidence;
+    if (
+      this.#closed ||
+      (started !== undefined && evidence !== started) ||
+      artifacts === null ||
+      evidence === null ||
+      artifacts.sceneRevision !== evidence.sceneRevision
+    )
+      return targetError(
+        "interaction.native.route",
+        "the admitted native authority",
+        "authority changed before dispatch",
+      );
+    const admitted = validateInputAdmission(admission, evidence, event);
+    return admitted.ok ? success(true) : admitted;
   }
 
   async #dispatchAsync(
@@ -751,6 +796,7 @@ export class NativeInteractionRouteBridge {
         event.kind === "focus" && event.focused && target !== null
           ? (context: Pick<InputInteractionHost, "focusNode">) => context.focusNode(target.node)
           : undefined;
+      let started: NativeIdentityIndex | undefined;
       const validate = (): InteractionResult<boolean> => {
         if (
           cancellation?.cancelled === true ||
@@ -762,6 +808,11 @@ export class NativeInteractionRouteBridge {
             "route cancelled",
           );
         const artifacts = this.#interaction.artifacts;
+        if (isPointerButton(event) && admission !== undefined) {
+          const checked = this.#revalidatePointer(event, admission, started);
+          if (checked.ok) started ??= this.#evidence ?? undefined;
+          return checked;
+        }
         if (
           this.#closed ||
           this.#evidence !== route.value.evidence ||
@@ -784,7 +835,13 @@ export class NativeInteractionRouteBridge {
       attachNativeDispatchGuard(input, validate, prepare);
       const result = await this.#interaction.dispatchAsync(input);
       if (!result.ok) return result;
-      return compareReceiptTarget(result.value, route.value.target);
+      // The target witness names the frame the pointer was admitted under, not necessarily the
+      // one it was hit-tested against.
+      const witnessCurrent =
+        event.kind !== "pointer" ||
+        admission === undefined ||
+        (!route.value.superseded && this.#evidence === route.value.evidence);
+      return compareReceiptTarget(result.value, witnessCurrent ? route.value.target : null);
     } catch (cause: unknown) {
       return this.routeFailure(cause);
     }
