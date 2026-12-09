@@ -21,6 +21,7 @@ import {
 } from "./react/index.ts";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import type { CommandContext } from "./core/interaction-shared.ts";
+import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct-scroll.ts";
@@ -298,16 +299,27 @@ function pointerOf(event: SemanticEvent): NativePointer | null {
   };
 }
 
-function pointerOfRecord(record: NativeInputRecord): NativePointer | null {
+function pointerOfRecord(
+  record: NativeInputRecord,
+  receipt: InputInteractionReceipt | null,
+): NativePointer | null {
   const event = record.event;
   if (event.type !== "mouse") return null;
+  // A superseded press was hit-tested afresh: its Rust witness names a frame that no longer
+  // exists, so only the host receipt may name the target (none when the route did not run).
+  const superseded = nativeRecordSuperseded(record);
+  if (superseded && receipt === null) return null;
   return {
     phase: event.action,
     button: event.button ?? "none",
     pointer: event.pointerId ?? 0,
     column: event.column,
     row: event.row,
-    target: record.target === null ? null : BigInt(record.target.node),
+    target: superseded
+      ? (receipt?.pointer?.targetId ?? receipt?.targetId ?? null)
+      : record.target === null
+        ? null
+        : BigInt(record.target.node),
     deltaRow: event.delta,
   };
 }
@@ -489,7 +501,7 @@ class Events implements DirectInputHooks {
       this.#setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
     }
-    if (event.type === "mouse") this.#postPointer(pointerOfRecord(record), receipt);
+    if (event.type === "mouse") this.#postPointer(pointerOfRecord(record, receipt), receipt);
     else this.#postKey(keyOfRecord(event), receipt);
   }
 

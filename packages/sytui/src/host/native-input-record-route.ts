@@ -11,7 +11,12 @@ import {
   routeError,
   staleError,
 } from "./native-interaction-evidence.ts";
-import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-input-private.ts";
+import {
+  markNativeRecordSuperseded,
+  nativeRecordHitTest,
+  nativeRecordRouteCancellation,
+  nativeRecordSuperseded,
+} from "./native-input-private.ts";
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
 import {
   attachNativeHitTest as attachValidatedHitTest,
@@ -452,6 +457,7 @@ function prepareNativeInputRecordAuthority(
   if (supersededPointer) {
     // The Rust hit receipt and target witness describe an older frame: drop them so the host
     // hit-tests the pointer against the current artifacts, like a browser at dispatch time.
+    markNativeRecordSuperseded(record);
     const event = nativeInputRecordEvent(record, context.routeGeneration);
     if (event.type === "mouse") detachNativeHitTest(event);
     return success({ event, target: null });
@@ -557,7 +563,7 @@ function nativeInputRecordGuard(
         "an uncancelled input route",
         "route cancelled",
       );
-    const fenced = pointer ? started : context.evidence;
+    const fenced = pointer && admission !== undefined ? started : context.evidence;
     if (
       current.routeGeneration !== context.routeGeneration ||
       (fenced !== undefined && current.evidence !== fenced)
@@ -570,6 +576,8 @@ function nativeInputRecordGuard(
     const checked = prepareNativeInputRecordAuthority(current, record, admission);
     if (!checked.ok) return checked;
     if (pointer) started ??= current.evidence ?? undefined;
+    // The Rust target witness describes the frame the pointer was prepared under.
+    if (pointer && current.evidence !== context.evidence) markNativeRecordSuperseded(record);
     if (pointer && dispatched.type === "mouse" && checked.value.event.type === "mouse")
       copyNativeHitTest(checked.value.event, dispatched);
     return success(true);
@@ -593,7 +601,10 @@ async function dispatchNativeInputRecordAsync(
     const result = await context.interaction.dispatchAsync(route.value.event);
     if (!result.ok) return result;
     noteRoutedInput(context, record, admission);
-    return compareReceiptTarget(result.value, route.value.target);
+    return compareReceiptTarget(
+      result.value,
+      nativeRecordSuperseded(record) ? null : route.value.target,
+    );
   } catch (cause: unknown) {
     return nativeInputRecordRouteFailure(cause);
   }

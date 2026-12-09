@@ -1,4 +1,5 @@
 import {
+  artifacts,
   evidence,
   identity,
   nativeHitTest,
@@ -6,6 +7,7 @@ import {
   nativeInputRecord,
   pointerEvent,
 } from "./native-interaction-fixtures.ts";
+import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
 import { describe, expect, it } from "vitest";
 import type {
   InputEvent,
@@ -24,6 +26,32 @@ function laterFrame(transaction: string): NativeInteractionEvidence {
     hitRegions: (base.hitRegions ?? []).map((region) =>
       region.target.node === 2n ? { ...region, target: node2, owner: node2 } : region,
     ),
+  };
+}
+
+// A later frame where node 1 now covers the pointer and node 2 has moved away.
+function modalFrame(transaction: string): NativeInteractionEvidence {
+  const base = commit(transaction);
+  return {
+    ...base,
+    hitRegions: (base.hitRegions ?? []).map((region) => ({
+      ...region,
+      rect: { column: region.target.node === 1n ? 10 : 30, row: 1, width: 5, height: 3 },
+    })),
+  };
+}
+
+function wheel(): InputEvent {
+  return {
+    type: "mouse",
+    action: "wheel",
+    button: "none",
+    column: 12,
+    row: 2,
+    delta: 1,
+    modifiers: [],
+    pointerId: 1,
+    routeGeneration: "native-source",
   };
 }
 
@@ -124,5 +152,111 @@ describe("pointer admitted under a superseded native commit", () => {
       [admittedAt(2, "2")],
     );
     expect(semantic).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+  });
+
+  it("a queued press superseded onto a different node still routes to that node", async () => {
+    const { bridge, host } = bridgeFixture();
+    expect(bridge.publish(evidence()).ok).toBe(true);
+    const blocker = host.dispatchAsync({
+      type: "key",
+      key: "blocker",
+      modifiers: [],
+      routeGeneration: "other-interaction",
+    });
+    // Prepared while its admission is current, so it carries the Rust witness for node 2.
+    const queued = bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, mouse("press"), hitAt12(1))],
+      [admittedAt(1, "1")],
+    );
+    expect(bridge.publish(modalFrame("2")).ok).toBe(true);
+    await blocker;
+    const [result] = await queued;
+    expect(requireInputReceipt(result!).targetId).toBe(1n);
+  });
+
+  it("rejects a watermark that is older in transaction but newer in scene revision", async () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence()).ok).toBe(true);
+    expect(bridge.publish(laterFrame("2")).ok).toBe(true);
+    const [result] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, mouse("press"))],
+      [{ ...admittedAt(1, "1"), sceneRevision: "2" }],
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+  });
+
+  it("still rejects a wheel admitted under an earlier commit", async () => {
+    const { bridge } = bridgeFixture();
+    expect(bridge.publish(evidence()).ok).toBe(true);
+    expect(bridge.publish(laterFrame("2")).ok).toBe(true);
+    const [result] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, wheel(), hitAt12(1))],
+      [admittedAt(1, "1")],
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+  });
+
+  it("routes a release whose press was captured under a remounted root to the current node", async () => {
+    const { bridge, commandsSeen, host } = bridgeFixture();
+    expect(bridge.publish(evidence()).ok).toBe(true);
+    const [press] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, mouse("press"), hitAt12(1))],
+      [admittedAt(1, "1")],
+    );
+    expect(requireInputReceipt(press!).targetId).toBe(2n);
+    // The root remounts without node 2: its new artifacts and evidence no longer name it.
+    const base = artifacts();
+    const accessibility = createAccessibilitySnapshot({
+      focusedNodeId: null,
+      fullResync: true,
+      nodes: [],
+      revision: 2n,
+      sessionGeneration: 1n,
+    });
+    if (!accessibility.ok) throw new Error(accessibility.error.code);
+    const replaced = host.replaceArtifacts({
+      ...base,
+      accessibility: accessibility.value,
+      sceneRevision: "2",
+      targets: base.targets.filter((target) => target.nodeId !== 2n),
+      hitRegions: base.hitRegions.filter((region) => region.targetId !== 2n),
+      focusOrder: [1n],
+      focusScopes: [{ id: "root", nodeIds: [1n] }],
+      parents: [{ childId: 1n, parentId: null }],
+    });
+    expect(replaced.ok).toBe(true);
+    const later = commit("2", "2");
+    const remount = bridge.publish({
+      ...later,
+      commit: { ...later.commit, rootEpoch: "2" },
+      targets: [identity(1n)],
+      hitRegions: (later.hitRegions ?? []).filter((region) => region.target.node === 1n),
+    });
+    expect(remount.ok).toBe(true);
+    const [release] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(2, mouse("release"), hitAt12(2))],
+      [admittedAt(2, "1")],
+    );
+    if (release?.ok) expect(release.value?.targetId).not.toBe(2n);
+    expect(commandsSeen).toEqual([]);
+  });
+
+  it("fences a pointer record that has no admission to the evidence it queued under", async () => {
+    const { bridge, host } = bridgeFixture();
+    expect(bridge.publish(evidence()).ok).toBe(true);
+    const blocker = host.dispatchAsync({
+      type: "key",
+      key: "blocker",
+      modifiers: [],
+      routeGeneration: "other-interaction",
+    });
+    const queued = bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, mouse("press"))],
+      [],
+    );
+    expect(bridge.publish(laterFrame("2")).ok).toBe(true);
+    await blocker;
+    const [result] = await queued;
+    expect(result).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
   });
 });

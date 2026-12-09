@@ -117,3 +117,14 @@ export function nativeEventRouteCancellation(
 ): NativeInputRouteCancellation | undefined {
   return routeCancellations.get(event);
 }
+
+const supersededPointers = new WeakSet<NativeInputRecord>();
+
+/** The route dropped this pointer record's Rust target witness: the host hit-tested it afresh. */
+export function markNativeRecordSuperseded(record: NativeInputRecord): void {
+  supersededPointers.add(record);
+}
+
+export function nativeRecordSuperseded(record: NativeInputRecord): boolean {
+  return supersededPointers.has(record);
+}
