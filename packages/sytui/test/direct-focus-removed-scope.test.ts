@@ -106,3 +106,14 @@ describe("a key while nothing is focused", () => {
     expect(log).toEqual(["root:p"]);
   });
 });
+
+describe("a key while nothing is focused in an app wrapped in a theme scope", () => {
+  it("goes to the first element inside the scope", async () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    fixture.render(h("theme-scope", { scopeId: 7 }, page(true, log)));
+    fixture.host.focusNode(null);
+    await fixture.key("p");
+    expect(log).toEqual(["root:p"]);
+  });
+});

@@ -123,7 +123,20 @@ class Graph implements DirectInteractionGraph {
   }
 
   body(): DirectInstance | undefined {
-    return this.#top().find((instance) => this.#mounted.get(instance.handle.node) === instance);
+    const first = (instances: readonly DirectInstance[]): DirectInstance | undefined => {
+      for (const instance of instances) {
+        // A theme scope (an app wrapped in its ThemeProvider) has no native node: its members stand in its place.
+        const found =
+          instance.kind === "scope"
+            ? first(instance.children)
+            : this.#mounted.get(instance.handle.node) === instance
+              ? instance
+              : undefined;
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    };
+    return first(this.#top());
   }
 
   pendingFocusTarget(): bigint | null {
