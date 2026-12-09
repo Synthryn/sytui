@@ -47,6 +47,10 @@ pub(crate) const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
 const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 const PROPERTY_FOLLOW_END: &str = "followEnd";
+/// A node the host holds out of the live layout and paint; `paint_detached` still paints it.
+pub(crate) const PROPERTY_DETACHED: &str = "detached";
+/// A root that takes its height from its content, up to the viewport rows.
+const PROPERTY_FIT_HEIGHT: &str = "fitHeight";
 use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
@@ -90,6 +94,13 @@ impl LayoutMapper {
         let reuse = base.as_ref().map(|base| MappingReuse::new(state, base.dirty));
         let mut root = LayoutNode::new(SYNTHETIC_LAYOUT_ROOT_ID);
         root.direction = LayoutAxis::Row;
+        for id in &state.roots {
+            if let Some(value) =
+                state.nodes.get(id).and_then(|node| node.properties.get(PROPERTY_FIT_HEIGHT))
+            {
+                root.fit_height |= parse_bool(value, PROPERTY_FIT_HEIGHT)?;
+            }
+        }
         let mut node_count = 0;
         root.children = self.map_children(
             state,
@@ -305,10 +316,10 @@ impl LayoutMapper {
         )?;
         if context.depth == 0
             && !is_overlay
-            && retained
-                .children
-                .iter()
-                .any(|child| state.nodes.get(child).is_some_and(|node| node.kind == NodeKind::View))
+            && (retained.kind != NodeKind::Root
+                || retained.children.iter().any(|child| {
+                    state.nodes.get(child).is_some_and(|node| node.kind == NodeKind::View)
+                }))
             && matches!(node.width, LayoutLength::Auto)
         {
             // A retained root is a block-level box of the screen: an auto width (authored or
@@ -356,6 +367,15 @@ impl LayoutMapper {
             .map(|value| parse_bool(value, PROPERTY_FOLLOW_END))
             .transpose()?
             .unwrap_or(false);
+        if retained
+            .properties
+            .get(PROPERTY_DETACHED)
+            .map(|value| parse_bool(value, PROPERTY_DETACHED))
+            .transpose()?
+            .unwrap_or(false)
+        {
+            node.display = LayoutDisplay::None;
+        }
         node.scrollbar_width = self.property_dimension(
             &retained.properties,
             PROPERTY_SCROLLBAR_WIDTH,

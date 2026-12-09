@@ -538,12 +538,13 @@ impl LayoutAdapter {
         let visits = context.tree.compute(request.viewport, context.measurement_cache)?;
         context.measurement_visits = context.measurement_visits.saturating_add(visits);
         let root = context.tree.solved(request.root.id)?;
-        let viewport_clip = Some(LayoutRect {
-            x: 0,
-            y: 0,
-            width: request.viewport.columns,
-            height: request.viewport.rows,
-        });
+        let mut viewport = request.viewport;
+        if request.root.fit_height {
+            // The frame is the content's height, never more than the rows offered.
+            viewport.rows = u32::try_from(root.height).unwrap_or(0).clamp(1, viewport.rows.max(1));
+        }
+        let viewport_clip =
+            Some(LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows });
         context.place_or_reuse(
             &request.root,
             NodeBox { x: root.x, y: root.y, width: root.width, height: root.height },
@@ -556,11 +557,8 @@ impl LayoutAdapter {
             .filter(|condition| condition.matches(request.viewport))
             .map(|condition| condition.name.clone())
             .collect();
-        let result = LayoutResult {
-            viewport: request.viewport,
-            placements: context.placements.into(),
-            active_conditions,
-        };
+        let result =
+            LayoutResult { viewport, placements: context.placements.into(), active_conditions };
         scratch.dirty = context.subtree_dirty;
         scratch.seen = context.seen;
         Ok(SolveOutput {

@@ -449,6 +449,9 @@ pub struct LayoutNode {
     /// content grows. Defaults to `false`: an owner holds its authored offset
     /// unless it opts in.
     pub follow_end: bool,
+    /// Whether this root takes its height from its content, up to the viewport rows, instead
+    /// of filling them. The solved result then reports the used height as its viewport rows.
+    pub fit_height: bool,
     /// Optional measured intrinsic size.
     pub intrinsic: Option<LayoutSize>,
     /// Measured first-line baseline from the border-box cross-start edge.
@@ -535,6 +538,7 @@ impl LayoutNode {
             scrollbar_width: 0,
             scroll: LayoutScroll::default(),
             follow_end: false,
+            fit_height: false,
             intrinsic: None,
             baseline: None,
             children: Vec::new(),

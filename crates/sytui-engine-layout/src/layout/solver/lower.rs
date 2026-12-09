@@ -155,8 +155,15 @@ fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<La
         // never offsets itself by its own margin.
         style.size = Size {
             width: root_dimension(node.width, viewport.columns),
-            height: root_dimension(node.height, viewport.rows),
+            height: if node.fit_height {
+                Dimension::auto()
+            } else {
+                root_dimension(node.height, viewport.rows)
+            },
         };
+        if node.fit_height {
+            style.max_size.height = LengthPercentageAuto::length(float(viewport.rows));
+        }
         style.margin = Rect {
             left: LengthPercentageAuto::length(0.0),
             right: LengthPercentageAuto::length(0.0),

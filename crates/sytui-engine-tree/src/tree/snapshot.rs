@@ -12,6 +12,7 @@ use super::{
 };
 
 mod commit;
+mod detached;
 mod layout;
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].
