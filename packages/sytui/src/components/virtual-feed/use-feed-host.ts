@@ -148,22 +148,28 @@ function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
   return { ...view, offset: end };
 }
 
+interface Repin {
+  readonly key: string;
+  readonly offset: number;
+}
+
 /**
  * The feed was at its tail and the viewport shrank or content grew without the offset moving: the
  * frame applied an offset requested before that change. The user did not scroll, so it stays.
- * `repinned` holds the geometry last re-pinned for, so one geometry re-pins once.
+ * `repinned` holds the geometry last re-pinned for, so one geometry re-pins once, and the offset
+ * requested: the frame applying it late is the feed arriving at its tail, not the user leaving it.
  */
 function lostTail(
   state: ReportState,
   before: number,
   view: Geometry,
-  repinned: RefObject<string>,
+  repinned: RefObject<Repin>,
 ): boolean {
   const key = `${view.extent}:${view.viewport}`;
-  if (!state.atTail || view.offset !== before || view.offset >= view.extent - view.viewport)
-    return false;
-  if (repinned.current === key) return false;
-  repinned.current = key;
+  const moved = view.offset !== before && view.offset !== repinned.current.offset;
+  if (!state.atTail || moved || view.offset >= view.extent - view.viewport) return false;
+  if (repinned.current.key === key) return false;
+  repinned.current = { key, offset: view.extent - view.viewport };
   return true;
 }
 
@@ -307,7 +313,7 @@ export function useFeedHost<T>(
   const awaiting = useRef(false);
   const shifted = useRef("");
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
-  const repinned = useRef("");
+  const repinned = useRef<Repin>({ key: "", offset: -1 });
   const state = useRef<ReportState>(initialReport());
 
   const [handles, register] = useHandleRegistry();
@@ -419,7 +425,11 @@ export function useFeedHost<T>(
 
   const jump = useEvent((target: Pending): void => {
     pending.current = target;
-    state.current.following = followTail && target.kind === "tail"; // a jump is a choice
+    // A jump is a choice; aiming the last item's end is the tail, so a viewport that shrinks
+    // before the first pass has measured it must not leave the feed behind.
+    state.current.following =
+      followTail &&
+      (target.kind === "tail" || (target.align === "end" && target.index === items.length - 1));
     if (settle()) {
       pending.current = null;
       return;
