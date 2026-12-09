@@ -455,3 +455,34 @@ fn a_frame_that_drops_to_monochrome_keeps_the_colors_on_screen() {
     let dropped = output_after_depth_change("truecolor", "monochrome");
     assert!(!dropped.contains("\x1b[2J"), "{dropped:?}");
 }
+
+#[test]
+fn a_frame_after_the_terminal_resizes_and_back_repaints_every_cell() {
+    // A terminal resized away and back may have clipped or reflowed what it showed. When the
+    // frame at the other size is never drawn, the next frame at the old size must still repaint
+    // instead of diffing against a screen the terminal no longer shows.
+    let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
+    session
+        .commit_with_context_handle(&styled_root_batch(1), depth_context(1, "truecolor"))
+        .assert_value("first frame accepted");
+    drain_ready_events(&session, 1);
+    session.drain_output_handle(u32::MAX).assert_value("first frame output");
+    session.resize_handle(40, 10).assert_value("resize away admitted");
+    session.resize_handle(20, 4).assert_value("resize back admitted");
+    let unchanged = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit { transaction: TransactionId::new(2).assert_value("transaction") }],
+    )
+    .assert_value("unchanged batch")
+    .encode()
+    .assert_value("encoded unchanged batch");
+    let mut second = depth_context(2, "truecolor");
+    second.session_generation = String::from("3");
+    session.commit_with_context_handle(&unchanged, second).assert_value("second frame accepted");
+    drain_ready_events(&session, 1);
+    let output =
+        String::from_utf8(session.drain_output_handle(u32::MAX).assert_value("second output"))
+            .assert_value("ANSI output");
+    assert!(output.contains("\x1b[2J"), "{output:?}");
+    assert!(output.contains("styled"), "{output:?}");
+}
