@@ -157,6 +157,10 @@ export class StdioOutputIo {
     this.#capturedOutput.flush();
   }
 
+  whenRestored(): Promise<void> {
+    return this.#capturedOutput.restored;
+  }
+
   writeFrame(bytes: Uint8Array): boolean | Promise<void> {
     return this.#capturedOutput.writeFrame(bytes);
   }

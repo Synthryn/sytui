@@ -307,7 +307,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#framing.inputArrivalWatermark;
   }
 
-  close(plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
+  close(
+    plan: PlatformTeardownPlan,
+  ): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     return this.#lifecycle.close(plan);
   }
 

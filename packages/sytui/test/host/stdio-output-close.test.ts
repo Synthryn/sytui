@@ -126,7 +126,7 @@ describe("SyTUI stdio terminal boundary", () => {
       output.write("callback-tail", () => callbacks.push("tail"));
     });
     const frame = terminal.sink.write(textBytes("frame"), 0);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     expect(output.writes).toHaveLength(1);
     expect(input.rawCalls).toEqual([true]);
     await output.settle(); // opening mode
@@ -152,7 +152,7 @@ describe("SyTUI stdio terminal boundary", () => {
     await output.settle(); // cursor restoration
     expect(Object.hasOwn(output, "write")).toBe(false);
     expect(input.rawCalls).toEqual([true, false]);
-    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it.each([
@@ -184,7 +184,7 @@ describe("SyTUI stdio terminal boundary", () => {
       });
       expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
       const frame = terminal.sink.write(textBytes("frame"), 0);
-      expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+      const closing = terminal.handle.close(CLOSE_PLAN);
       await first(output);
       expect(output.writes).toHaveLength(1);
       expect(Object.hasOwn(output, "write")).toBe(true);
@@ -195,6 +195,7 @@ describe("SyTUI stdio terminal boundary", () => {
       expect(Object.hasOwn(output, "write")).toBe(true);
       await output.settle();
       expect(Object.hasOwn(output, "write")).toBe(false);
+      await expect(closing).resolves.toMatchObject({ outcome: "closed" });
     },
   );
 
@@ -228,7 +229,7 @@ describe("SyTUI stdio terminal boundary", () => {
     });
     const frame = terminal.sink.write(textBytes("never-dispatched"), 0);
     const rejected = Promise.resolve(frame).catch((error: unknown): unknown => error);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     const error = new Error("asynchronous write failed");
     trigger(output, error);
     expect(Object.hasOwn(output, "write")).toBe(true);
@@ -240,7 +241,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(Object.hasOwn(output, "write")).toBe(false);
     expect(output.writes).toHaveLength(1);
     expect(input.rawCalls).toEqual([true, false]);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    await expect(closing).resolves.toMatchObject({ outcome: "uncertain" });
   });
 
   it("keeps the error listener through a failed callback's subsequent error event", async () => {
@@ -254,7 +255,7 @@ describe("SyTUI stdio terminal boundary", () => {
     const write = Promise.resolve(terminal.sink.write(textBytes("frame"), 0)).catch(
       (cause: unknown): unknown => cause,
     );
-    terminal.handle.close(CLOSE_PLAN);
+    const closing = terminal.handle.close(CLOSE_PLAN);
     const error = new Error("delayed write error");
     const settlement = output.settle(error);
     expect(Object.hasOwn(output, "write")).toBe(true);
@@ -262,6 +263,7 @@ describe("SyTUI stdio terminal boundary", () => {
     await settlement;
     expect(await write).toBe(error);
     expect(Object.hasOwn(output, "write")).toBe(false);
+    await expect(closing).resolves.toMatchObject({ outcome: "uncertain" });
   });
 
   it("finalizes an incomplete control written by a callback during close", async () => {
@@ -278,12 +280,12 @@ describe("SyTUI stdio terminal boundary", () => {
         completed = true;
       });
     });
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     await Promise.resolve();
     await Promise.resolve();
     expect(completed).toBe(true);
     expect(Object.hasOwn(output, "write")).toBe(false);
-    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("binds queued erases and both regions to resized geometry even while closing", async () => {
@@ -298,7 +300,7 @@ describe("SyTUI stdio terminal boundary", () => {
     const first = terminal.sink.write(textBytes("first"), 0);
     output.write("\u001b[2Jcaptured");
     const second = terminal.sink.write(textBytes("\u001b[2Jsecond"), 0);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     output.rows = 2;
     output.emit("resize");
     await output.settle();
@@ -314,6 +316,7 @@ describe("SyTUI stdio terminal boundary", () => {
     await second;
     await output.settle();
     expect(Object.hasOwn(output, "write")).toBe(false);
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("resets SGR before full margins and on final restoration", async () => {

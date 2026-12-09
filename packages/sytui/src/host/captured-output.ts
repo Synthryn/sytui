@@ -94,6 +94,7 @@ export class CapturedOutput {
   #ownsOutput = false;
   #finishClose: (() => Error | undefined) | null = null;
   #releaseInput: (() => Error | undefined) | null = null;
+  readonly #restoration = Promise.withResolvers<void>();
 
   constructor(
     writeOutput: OutputWrite,
@@ -130,6 +131,11 @@ export class CapturedOutput {
       this.#scheduledCallbacks > 0 ||
       !this.#capturedParser.settled
     );
+  }
+
+  /** Settles once a deferred split-footer restoration has finished. */
+  get restored(): Promise<void> {
+    return this.#restoration.promise;
   }
 
   get restoreError(): unknown {
@@ -650,6 +656,7 @@ export class CapturedOutput {
       this.#restoreError = asOutputError(cause, "stdio output restoration failed");
     } finally {
       if (this.#ownsOutput) this.#detachOutputSettlement();
+      this.#restoration.resolve();
     }
   }
 

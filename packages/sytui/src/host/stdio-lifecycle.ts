@@ -72,6 +72,7 @@ export class StdioLifecycle {
   readonly #attachedSignals = new Set<StdioProcessSignal>();
   #activeModes: readonly StdioTerminalMode[] = [];
   #closeResult: NodeTerminalHandleCloseResult | null = null;
+  #closing: Promise<NodeTerminalHandleCloseResult> | null = null;
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
   #openRawMode = false;
@@ -255,8 +256,11 @@ export class StdioLifecycle {
     }
   }
 
-  close(_plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
+  close(
+    _plan: PlatformTeardownPlan,
+  ): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     if (this.#closeResult !== null) return this.#closeResult;
+    if (this.#closing !== null) return this.#closing;
     if (this.#state === "new") {
       this.#state = "closed";
       this.#closeResult = Object.freeze({ outcome: "closed" });
@@ -265,7 +269,7 @@ export class StdioLifecycle {
     return this.#closeInternal();
   }
 
-  #closeInternal(): NodeTerminalHandleCloseResult {
+  #closeInternal(): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     this.#state = "closing";
     const failures: CleanupFailure[] = [];
     this.#detachSignal(failures);
@@ -273,6 +277,16 @@ export class StdioLifecycle {
     recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     this.#restoreAfterOutput(failures);
+    // Split-footer restoration rides behind in-flight writes, including its own
+    // exit bytes; the close is confirmed once those writes settle.
+    if (this.#screenMode === "split-footer" && this.#outputIo.pending) {
+      this.#closing = this.#outputIo.whenRestored().then(() => this.#settleClose(failures));
+      return this.#closing;
+    }
+    return this.#settleClose(failures);
+  }
+
+  #settleClose(failures: CleanupFailure[]): NodeTerminalHandleCloseResult {
     if (this.#outputIo.restoreError !== null) {
       failures.push({ cause: this.#outputIo.restoreError, stage: "output" });
     }
@@ -310,7 +324,7 @@ export class StdioLifecycle {
   #failAndClose(reason: string): void {
     if (this.#state !== "open") return;
     this.#framing.fail(reason);
-    this.#closeInternal();
+    void this.#closeInternal();
   }
 
   #detachStreams(failures: CleanupFailure[], keepResize = false): void {

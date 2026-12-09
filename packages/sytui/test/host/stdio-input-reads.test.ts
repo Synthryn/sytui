@@ -778,7 +778,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(callbackCalls).toBe(0);
     const frameWrite = terminal.sink.write(textBytes("frame"), 0);
     expect(frameWrite).toBeInstanceOf(Promise);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     expect(callbackCalls).toBe(0);
     expect(Object.hasOwn(output, "write")).toBe(true);
 
@@ -788,7 +788,7 @@ describe("SyTUI stdio terminal boundary", () => {
     await Promise.resolve();
     expect(callbackCalls).toBe(1);
     expect(Object.hasOwn(output, "write")).toBe(false);
-    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("serializes late captured writes and callbacks through repeated backpressure", async () => {
@@ -804,7 +804,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     output.write("first", () => callbacks.push("first"));
     const frame = terminal.sink.write(textBytes("frame"), 0);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     expect(output.write("late", () => callbacks.push("late"))).toBe(false);
 
     output.emit("drain");
@@ -828,6 +828,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("")).toContain(
       "late",
     );
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("fails queued frames and callbacks when blocked output closes without drain", async () => {
@@ -845,13 +846,14 @@ describe("SyTUI stdio terminal boundary", () => {
       callbackError = error;
     });
     const frame = terminal.sink.write(textBytes("frame"), 0);
-    expect(terminal.handle.close(CLOSE_PLAN)).toMatchObject({ outcome: "uncertain" });
+    const closing = terminal.handle.close(CLOSE_PLAN);
     output.emit("close");
 
     await expect(frame).rejects.toThrow("closed before captured output drained");
     await Promise.resolve();
     expect(callbackError).toBeInstanceOf(Error);
     expect(Object.hasOwn(output, "write")).toBe(false);
+    await expect(closing).resolves.toMatchObject({ outcome: "uncertain" });
   });
 
   it("filters fragmented and C1 terminal ownership controls across flushes", () => {
