@@ -163,7 +163,10 @@ export interface SytuiOwnedProcessHooks extends SytuiProcessHooks {
 export interface SytuiInterruptOptions {
   /** Disable both raw Ctrl-C handling and process signal ownership. */
   readonly enabled?: boolean;
-  /** Reacquire terminal modes and repaint around POSIX job-control signals. */
+  /**
+   * Reacquire terminal modes and repaint around POSIX job-control signals.
+   * An explicit `true` works with `enabled: false` and enables `app.suspend()`.
+   */
   readonly jobControl?: boolean;
   /** Optional stop callback used by an embedding process boundary. */
   readonly jobControlStop?: () => void;
@@ -636,6 +639,12 @@ export interface SytuiApp<State> {
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */
   dispose(): Promise<SytuiCloseReport>;
+  /**
+   * Restore the terminal and stop the process as SIGTSTP would; a continue
+   * re-enters and repaints in full. Throws unless `interrupts.jobControl` is
+   * true, and always on Windows.
+   */
+  suspend(): void;
 }
 
 export type SytuiRenderRoot = (

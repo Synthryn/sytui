@@ -61,7 +61,11 @@ import {
 } from "./mouse-capture.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
-import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
+import {
+  requestSuspend,
+  resolveJobControlOptions,
+  type JobControlOptions,
+} from "./job-control-boundary.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
@@ -417,6 +421,11 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.interactionLifecycle,
       request.textSelection,
       nativeVectorGraphicsEvidence,
+      () =>
+        requestSuspend(
+          request.jobControlOptions,
+          request.advanced?.environment?.platform ?? process.platform,
+        ),
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);

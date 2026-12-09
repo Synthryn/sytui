@@ -9,31 +9,59 @@ export interface JobControlOptions {
   readonly terminalOwnership: NodeTerminalOutputOwnership;
   readonly source?: StdioJobControlSignalSource;
   readonly stop?: () => void;
+  /** Runs the SIGTSTP listeners attached to `source`, as the signal would. */
+  readonly suspend?: () => void;
 }
 
 function createJobControlSignalSource(
   jobControlHooks: SytuiJobControlHooks | undefined,
   useDefaultProcess: boolean,
-): StdioJobControlSignalSource | undefined {
-  if (jobControlHooks !== undefined) {
-    return Object.freeze({
-      on: (event: JobControlSignal, listener: () => void): unknown =>
-        jobControlHooks.on(event, listener),
-      removeListener: (event: JobControlSignal, listener: () => void): unknown =>
-        jobControlHooks.removeListener(event, listener),
-    });
-  }
-  if (!useDefaultProcess) return undefined;
+): { readonly source: StdioJobControlSignalSource; readonly suspend: () => void } | undefined {
+  const hooks: SytuiJobControlHooks | undefined =
+    jobControlHooks ??
+    (useDefaultProcess
+      ? {
+          on: (event, listener): unknown => process.on(event, listener),
+          removeListener: (event, listener): unknown => process.removeListener(event, listener),
+        }
+      : undefined);
+  if (hooks === undefined) return undefined;
+  const suspendListeners = new Set<() => void>();
   return Object.freeze({
-    on: (event: JobControlSignal, listener: () => void): unknown => process.on(event, listener),
-    removeListener: (event: JobControlSignal, listener: () => void): unknown =>
-      process.removeListener(event, listener),
+    source: Object.freeze({
+      on: (event: JobControlSignal, listener: () => void): unknown => {
+        if (event === "SIGTSTP") suspendListeners.add(listener);
+        return hooks.on(event, listener);
+      },
+      removeListener: (event: JobControlSignal, listener: () => void): unknown => {
+        if (event === "SIGTSTP") suspendListeners.delete(listener);
+        return hooks.removeListener(event, listener);
+      },
+    }),
+    suspend: (): void => {
+      for (const listener of suspendListeners) listener();
+    },
   });
 }
 
 function defaultJobControlStop(): void {
   if (process.platform === "win32") return;
   process.kill(process.pid, "SIGSTOP");
+}
+
+/** Behind `SytuiApp.suspend`: stop the process as SIGTSTP would, through the job-control boundary. */
+export function requestSuspend(options: JobControlOptions, platform: string): void {
+  if (platform === "win32" || options.suspend === undefined) {
+    throw new SytuiAppError({
+      code: "SYTUI_APP_INVALID_STATE",
+      message:
+        platform === "win32"
+          ? "suspend is not available on Windows"
+          : "suspend needs a job-control boundary",
+      remedy: "set interrupts.jobControl: true on a POSIX terminal",
+    });
+  }
+  options.suspend();
 }
 
 export function resolveJobControlOptions(
@@ -51,18 +79,18 @@ export function resolveJobControlOptions(
   }
   const hasExplicitProcessBoundary = processBoundaryExplicit ?? interrupts?.process !== undefined;
   const enabled =
-    interrupts?.enabled !== false &&
-    (interrupts?.jobControl === true ||
-      (interrupts?.jobControl === undefined &&
-        runOwnedJobControl &&
-        interrupts?.signalPolicy !== "caller" &&
-        terminalOwnership !== "native"));
+    interrupts?.jobControl === true ||
+    (interrupts?.jobControl === undefined &&
+      interrupts?.enabled !== false &&
+      runOwnedJobControl &&
+      interrupts?.signalPolicy !== "caller" &&
+      terminalOwnership !== "native");
   if (!enabled) return Object.freeze({ enabled: false, terminalOwnership });
-  const source = createJobControlSignalSource(
+  const signals = createJobControlSignalSource(
     interrupts?.jobControlSource,
     runOwnedJobControl && !hasExplicitProcessBoundary,
   );
-  if (source === undefined) return Object.freeze({ enabled: false, terminalOwnership });
+  if (signals === undefined) return Object.freeze({ enabled: false, terminalOwnership });
   const stop =
     interrupts?.jobControlStop ??
     (runOwnedJobControl && !hasExplicitProcessBoundary && interrupts?.jobControlSource === undefined
@@ -71,7 +99,8 @@ export function resolveJobControlOptions(
   return Object.freeze({
     enabled: true,
     terminalOwnership,
-    ...(source === undefined ? {} : { source }),
+    source: signals.source,
+    suspend: signals.suspend,
     ...(stop === undefined ? {} : { stop }),
   });
 }

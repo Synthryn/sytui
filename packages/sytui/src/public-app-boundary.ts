@@ -59,6 +59,14 @@ function adaptPublicResult<Value, Result>(
   });
 }
 
+function adaptPublicSync(operation: () => void): void {
+  try {
+    operation();
+  } catch (cause: unknown) {
+    throw adaptThrownFailure(cause);
+  }
+}
+
 function adaptThrownFailure(cause: unknown): SytuiAppError | AggregateError {
   const adapted = adaptPublicFailure(cause);
   return adapted ?? unknownPublicFailure();
@@ -194,6 +202,7 @@ export function adaptPublicApp<State>(
         () => app.invalidate(),
         (receipt) => (receipt === null ? null : adaptWriteReceipt(receipt)),
       ),
+    suspend: (): void => adaptPublicSync(() => app.suspend()),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> => adaptPublicCall(() => app.whenIdle()),
     dispose: (): ReturnType<SytuiApp<State>["dispose"]> =>
       requestInteractionClose(null, () =>

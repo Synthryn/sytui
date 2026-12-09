@@ -619,6 +619,7 @@ function appFixture(
       return Promise.resolve(closeReport);
     },
     invalidate: () => Promise.resolve(null),
+    suspend: () => undefined,
     whenIdle: () => Promise.resolve(),
     dispose: (): Promise<SytuiCloseReport> => {
       disposals += 1;

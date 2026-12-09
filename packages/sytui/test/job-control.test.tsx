@@ -221,4 +221,40 @@ describe("sytui job-control lifecycle", () => {
     expect(processHooks.listenerCount("SIGCONT")).toBe(0);
     expect(input.rawCalls).toEqual([true, false, true, false]);
   });
+
+  it("suspends on request with interrupts disabled and repaints on continue", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const processHooks = new TestProcessHooks();
+    const stop = vi.fn<() => void>();
+    const app = createSourceApp(
+      appOptions(input, output, {
+        enabled: false,
+        jobControl: true,
+        jobControlSource: processHooks,
+        jobControlStop: stop,
+        process: processHooks,
+      }),
+    );
+
+    await app.start();
+    app.suspend();
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(input.rawCalls).toEqual([true, false]);
+    const before = output.bytes.length;
+    processHooks.emit("SIGCONT");
+    await app.whenIdle();
+    expect(input.rawCalls).toEqual([true, false, true]);
+    expect(new TextDecoder().decode(Uint8Array.from(output.bytes.slice(before)))).toContain(
+      "\u001b[2J",
+    );
+    await app.close();
+  });
+
+  it("refuses suspend without a job-control boundary", async () => {
+    const app = createSourceApp(appOptions(new TestInput(), new TestOutput(), { enabled: false }));
+    await app.start();
+    expect(() => app.suspend()).toThrow(/job-control boundary/u);
+    await app.close();
+  });
 });

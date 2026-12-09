@@ -430,6 +430,7 @@ function exposeLifecycle<State>(
   runSignal: () => SytuiRunSignal | null,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
+  suspend: () => void,
   ownsTextSelection = false,
 ): SytuiApp<State> {
   const disposeOwnedTextSelection = (): void => {
@@ -474,6 +475,7 @@ function exposeLifecycle<State>(
     },
     invalidate: (): Promise<NodeHostWriteReceipt | null> => facade.invalidate(),
     whenIdle: (): Promise<void> => facade.whenIdle(),
+    suspend,
     dispose: async (): Promise<NodeHostCloseReport> => {
       try {
         const closing = facade.close();
@@ -528,6 +530,7 @@ export function bindAssembledPublicApp<State>(
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
+  suspend: () => void,
   ownsTextSelection = false,
 ): SytuiApp<State> {
   return bindInputBindingLifecycle(
@@ -550,6 +553,7 @@ export function bindAssembledPublicApp<State>(
       runSignal,
       interactionLifecycle,
       textSelection,
+      suspend,
       ownsTextSelection,
     ),
     interactionOptions,

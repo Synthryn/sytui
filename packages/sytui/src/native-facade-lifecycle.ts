@@ -56,6 +56,7 @@ export function attachNativeFacade<State>(
     get lastError() {
       return bridge.lastError ?? app.lastError;
     },
+    suspend: () => app.suspend(),
     start: async () => {
       try {
         bridge.prepare();

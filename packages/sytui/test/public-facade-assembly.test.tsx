@@ -102,6 +102,7 @@ describe("sytui public facade", () => {
       "start",
       "step",
       "styleEnvironment",
+      "suspend",
       "textSelection",
       "whenIdle",
     ]);
