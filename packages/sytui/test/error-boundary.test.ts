@@ -1,4 +1,5 @@
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
+import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
 import { at } from "../src/runtime/indexed.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
@@ -126,6 +127,7 @@ function createSourceApp(): SytuiApp<null> {
     },
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
+    terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
     clipboard: {
       ...UNAVAILABLE_CLIPBOARD,
       write: () =>

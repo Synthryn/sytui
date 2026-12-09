@@ -165,6 +165,7 @@ export function adaptPublicApp<State>(
     capabilities: app.capabilities,
     clipboard: app.clipboard,
     notify: app.notify,
+    terminalTitle: app.terminalTitle,
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;
     },

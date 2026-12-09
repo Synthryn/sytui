@@ -15,6 +15,8 @@ const MAX_CLIPBOARD_BYTES = 1_048_576;
 /** Longest notification title and body, in UTF-16 code units. */
 export const MAX_NOTIFICATION_TITLE = 256;
 export const MAX_NOTIFICATION_BODY = 4096;
+/** Longest terminal title, in UTF-16 code units after control characters are removed. */
+export const MAX_TERMINAL_TITLE = 256;
 /** GNU screen buffers one DCS string in 768 bytes; each chunk of a longer sequence gets its own envelope. */
 export const SCREEN_DCS_CHUNK_BYTES = 512;
 
@@ -126,4 +128,23 @@ export function wrapForMultiplexer(sequence: Uint8Array, wrap: PassthroughWrap |
     );
   }
   return Buffer.concat(parts);
+}
+
+/** Save the terminal's window title on its title stack (xterm `CSI 22 ; 2 t`). */
+export const PUSH_TERMINAL_TITLE = ENCODER.encode(`${ESC}[22;2t`);
+/** Restore the title saved by {@link PUSH_TERMINAL_TITLE} (xterm `CSI 23 ; 2 t`). */
+export const POP_TERMINAL_TITLE = ENCODER.encode(`${ESC}[23;2t`);
+
+/** C0, DEL and C1 controls; ESC and BEL among them would end or open a sequence. */
+// eslint-disable-next-line no-control-regex
+const TITLE_CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
+
+/** The title text with control characters removed. */
+export function sanitizeTerminalTitle(title: string): string {
+  return title.replace(TITLE_CONTROLS, "");
+}
+
+/** `ESC ] 2 ; <title> BEL`; the caller passes a sanitized title. A multiplexer reads this itself, so it is never wrapped. */
+export function encodeTerminalTitle(title: string): Uint8Array {
+  return ENCODER.encode(`${ESC}]2;${title}${BEL}`);
 }

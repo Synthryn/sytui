@@ -1,4 +1,5 @@
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
+import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -159,6 +160,7 @@ function createHarness(): Harness {
     keymap: null,
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
+    terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
     clipboard: {
       ...UNAVAILABLE_CLIPBOARD,
       write: () =>

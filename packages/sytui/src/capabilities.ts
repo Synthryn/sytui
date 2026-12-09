@@ -46,6 +46,8 @@ export type {
   SytuiPasteReceipt,
   SytuiReceivedFile,
   SytuiTerminalName,
+  SytuiTerminalTitle,
+  SytuiTerminalTitleReceipt,
 } from "./react/index.ts";
 export type { DetectEnvironmentOptions } from "./terminal-services/environment.ts";
 

@@ -2,6 +2,7 @@ import { NativeInputIdleError } from "./host/native-input-publication-private.ts
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { nativeNotify } from "./terminal-services/notify.ts";
+import { nativeTerminalTitle } from "./terminal-services/title.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
@@ -34,12 +35,12 @@ export function attachNativeFacade<State>(
     activeRuns += 1;
   };
   const completeRunStart = (): void => {
-    const resolve = resolveRunStart;
+    resolveRunStart?.();
     resolveRunStart = null;
-    resolve?.();
   };
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
-  bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns);
+  const title = nativeTerminalTitle(bridge);
+  bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
   return Object.freeze({
     get snapshot() {
       return app.snapshot;
@@ -49,6 +50,7 @@ export function attachNativeFacade<State>(
     capabilities: app.capabilities,
     clipboard: nativeClipboard(bridge, environment),
     notify: nativeNotify(bridge, environment),
+    terminalTitle: title.terminalTitle,
     keymap: app.keymap,
     get styleEnvironment() {
       return app.styleEnvironment;
@@ -133,9 +135,11 @@ function createNativeFacadeDisposer<State>(
   bridge: NativeFacadeBridge<State>,
   app: SytuiApp<State>,
   activeRuns: () => number,
+  restoreTitle: () => Promise<void>,
 ): () => Promise<void> {
   const disposeBridge = bridge.dispose.bind(bridge);
   return async (): Promise<void> => {
+    await restoreTitle();
     try {
       await disposeBridge();
     } catch (cause: unknown) {

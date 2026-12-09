@@ -29,6 +29,7 @@ import type { DirectInputHooks } from "./direct-events.ts";
 import { afterKey, consumedKeyResult } from "./direct-key-dispatch.ts";
 import { UNAVAILABLE_CLIPBOARD } from "./terminal-services/clipboard.ts";
 import { UNAVAILABLE_NOTIFY } from "./terminal-services/notify.ts";
+import { UNAVAILABLE_TERMINAL_TITLE } from "./terminal-services/title.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
@@ -444,6 +445,7 @@ function exposeLifecycle<State>(
     textSelection,
     clipboard: UNAVAILABLE_CLIPBOARD,
     notify: UNAVAILABLE_NOTIFY,
+    terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
     keymap,
     capabilities,
     get styleEnvironment(): Readonly<PublicTypes.StyleEnvironment> {

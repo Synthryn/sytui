@@ -1,0 +1,59 @@
+import type { SytuiTerminalTitle, SytuiTerminalTitleReceipt } from "../capabilities.ts";
+import {
+  encodeTerminalTitle,
+  MAX_TERMINAL_TITLE,
+  POP_TERMINAL_TITLE,
+  PUSH_TERMINAL_TITLE,
+  sanitizeTerminalTitle,
+} from "./sequences.ts";
+import { writeSequence, type SequenceSessionSource } from "./send.ts";
+
+type Refusal = Extract<SytuiTerminalTitleReceipt, { readonly set: false }>;
+
+function refused(reason: Refusal["reason"], message: string): Refusal {
+  return Object.freeze({ set: false, reason, message });
+}
+
+const SET: SytuiTerminalTitleReceipt = Object.freeze({ set: true });
+
+/** Terminal title for an app without a physical native terminal. */
+export const UNAVAILABLE_TERMINAL_TITLE: SytuiTerminalTitle = () =>
+  Promise.resolve(refused("unavailable", "a terminal title needs a native physical terminal"));
+
+/**
+ * The terminal title through the bridge's current native session. The first set pushes the
+ * person's title on the terminal's title stack; `null`, or `restore` when the app closes, pops it.
+ */
+export function nativeTerminalTitle(bridge: SequenceSessionSource): {
+  readonly terminalTitle: SytuiTerminalTitle;
+  readonly restore: () => Promise<void>;
+} {
+  let pushed = false;
+  const pop = async (): Promise<SytuiTerminalTitleReceipt> => {
+    if (!pushed) return SET;
+    pushed = false;
+    const outcome = await writeSequence(bridge, POP_TERMINAL_TITLE);
+    if (outcome.written) return SET;
+    return refused(outcome.available ? "failed" : "unavailable", outcome.message);
+  };
+  const terminalTitle: SytuiTerminalTitle = async (title) => {
+    if (title === null) return pop();
+    if (typeof title !== "string")
+      return refused("invalid", "a terminal title is a string or null");
+    const text = sanitizeTerminalTitle(title);
+    if (text.length > MAX_TERMINAL_TITLE) {
+      return refused("invalid", `a terminal title is at most ${MAX_TERMINAL_TITLE} characters`);
+    }
+    const push = !pushed;
+    pushed = true;
+    const body = encodeTerminalTitle(text);
+    const sequence = new Uint8Array(push ? PUSH_TERMINAL_TITLE.length + body.length : body.length);
+    if (push) sequence.set(PUSH_TERMINAL_TITLE);
+    sequence.set(body, push ? PUSH_TERMINAL_TITLE.length : 0);
+    const outcome = await writeSequence(bridge, sequence);
+    if (outcome.written) return SET;
+    if (push) pushed = false;
+    return refused(outcome.available ? "failed" : "unavailable", outcome.message);
+  };
+  return { terminalTitle, restore: async () => void (await pop()) };
+}

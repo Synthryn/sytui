@@ -67,6 +67,7 @@ export {
   useFocusRequest,
   useNotify,
   useRenderContext,
+  useTerminalTitle,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
 export type { DirectPointerEvent, DirectStateEvent } from "./direct-events.ts";

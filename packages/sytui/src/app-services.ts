@@ -25,6 +25,7 @@ export function createAppServices(request: {
     },
     notify: async (notification) =>
       started().notify({ route: request.notifications(), ...notification }),
+    terminalTitle: async (title) => started().terminalTitle(title),
     onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
     environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),

@@ -249,6 +249,26 @@ export type SytuiNotifyReceipt =
 /** Desktop notification through the terminal, serialized with rendered frames. */
 export type SytuiNotify = (options: SytuiNotifyOptions) => Promise<SytuiNotifyReceipt>;
 
+/**
+ * Outcome of one terminal-title write. `set` means the sequence was written, not that the
+ * terminal changed its title: the sequence has no reply.
+ */
+export type SytuiTerminalTitleReceipt =
+  | Readonly<{ readonly set: true }>
+  | Readonly<{
+      readonly set: false;
+      readonly reason: "failed" | "invalid" | "unavailable";
+      readonly message: string;
+    }>;
+
+/**
+ * Sets the terminal window or tab title (`OSC 2`). Control characters are removed; a title over
+ * 256 characters is refused as `invalid`. The first title saves the person's own on the terminal's
+ * title stack; `null` restores it, as does closing the app. Never wrapped for tmux or screen,
+ * which read `OSC 2` as the pane title.
+ */
+export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminalTitleReceipt>;
+
 /** Terminal environment detection that `useEnvironment` and `detectEnvironment` return. */
 
 /**

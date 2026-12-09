@@ -797,6 +797,16 @@ forces `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 The title is at most 256 characters and the body 4096; control characters become spaces so text
 cannot end the sequence early. Native OS delivery stays in the application.
 
+### `useTerminalTitle()`
+
+`terminalTitle(title)` sets the terminal window or tab title with `ESC ] 2 ; <title> BEL` and
+resolves to `{ set: true }` or `{ set: false, reason, message }` with `reason` one of `invalid`,
+`unavailable`, `failed`. `set` means the sequence reached the terminal, not that the title changed.
+Control characters are removed; a title over 256 characters is refused as `invalid`. The first
+title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t`);
+`terminalTitle(null)` restores it (`ESC [ 23 ; 2 t`), and so does closing the app. The sequence is
+never wrapped for tmux or screen, which read it as the pane title.
+
 ## Limits
 
 A frame is bounded, so one screen cannot grow without end. These are the bounds an app is most

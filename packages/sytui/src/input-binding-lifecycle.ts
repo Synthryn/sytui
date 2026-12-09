@@ -31,6 +31,7 @@ function withInputBindingCleanup<State>(
     capabilities: app.capabilities,
     clipboard: app.clipboard,
     notify: app.notify,
+    terminalTitle: app.terminalTitle,
     get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
       return app.styleEnvironment;
     },

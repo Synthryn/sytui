@@ -6,6 +6,7 @@ import type {
   SytuiClipboard,
   SytuiEnvironment,
   SytuiNotify,
+  SytuiTerminalTitle,
 } from "./app-controls.ts";
 import type { InlineBridge } from "../inline-bridge.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
@@ -136,6 +137,8 @@ export interface AppServices extends AppControls {
   readonly capabilities: SytuiCapabilityInspection;
   /** Desktop notification; reports unavailable until the application is running. */
   readonly notify: SytuiNotify;
+  /** Terminal window title; reports unavailable until the application is running. */
+  readonly terminalTitle: SytuiTerminalTitle;
   /** The detected terminal environment; the same object while nothing detected has changed. */
   readonly environment: () => SytuiEnvironment;
   /** The capability evidence, the same object while nothing recorded has changed. */
@@ -222,6 +225,11 @@ export function useOptionalClipboard(): SytuiClipboard | undefined {
 /** Desktop notifications through the terminal of the running application. */
 export function useNotify(): SytuiNotify {
   return useAppServices("useNotify").notify;
+}
+
+/** The terminal window title of the running application; `null` restores the person's own. */
+export function useTerminalTitle(): SytuiTerminalTitle {
+  return useAppServices("useTerminalTitle").terminalTitle;
 }
 
 /**
