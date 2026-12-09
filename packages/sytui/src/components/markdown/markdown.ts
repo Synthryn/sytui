@@ -57,6 +57,11 @@ export interface MarkdownProps {
   appLinkSchemes?: readonly string[];
   /** Replaces the classes of the named elements. */
   classes?: Partial<MarkdownClasses>;
+  /**
+   * Headings of this level and above (1 is `#` only, 2 adds `##`, ...) draw at `textScale` 2:
+   * twice as wide and tall where the app runs with `textSizing`, unchanged elsewhere. Default 0.
+   */
+  scaleHeadings?: number;
   /** Replaces the list markers. */
   markers?: Partial<MarkdownMarkers>;
   /** The text standing in for an image. Default `MARKDOWN_DEFAULTS.imageLabel`. */
@@ -219,6 +224,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     markers,
     imageLabel,
     alertTitle,
+    scaleHeadings: merged.scaleHeadings ?? 0,
     appLinkSchemes: normalizeAppLinkSchemes(merged.appLinkSchemes),
     codeBlock: { ...MARKDOWN_DEFAULTS.codeBlock, ...merged.codeBlock },
   });

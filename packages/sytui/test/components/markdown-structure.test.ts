@@ -117,6 +117,17 @@ describe("Markdown element structure", () => {
     expect(textOf(h2)).toBe("Two");
   });
 
+  it("scales headings up to the scaleHeadings level and leaves deeper ones and the default alone", () => {
+    const source = "# One\n\n## Two\n\n### Three";
+    const scaled = build(source, { scaleHeadings: 2 }).map((element) => propsOf(element).textScale);
+    expect(scaled).toEqual([2, 2, undefined]);
+    expect(build(source).map((element) => propsOf(element).textScale)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("nests emphasis, strong, strikethrough and code chips as inline elements of one paragraph", () => {
     const [paragraph] = build("a *b* **c** ~~d~~ `e` f");
     expect(paragraph?.type).toBe("p");

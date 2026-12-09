@@ -12,6 +12,7 @@ export interface MarkdownRenderOptions {
   readonly markers: MarkdownMarkers;
   readonly imageLabel: MarkdownDefaults["imageLabel"];
   readonly alertTitle: MarkdownDefaults["alertTitle"];
+  readonly scaleHeadings?: number;
   readonly appLinkSchemes?: readonly string[];
   readonly codeBlock: Partial<CodeBlockProps>;
 }
@@ -225,7 +226,12 @@ function block(
     case "heading":
       return createElement(
         `h${String(Math.min(6, Math.max(1, node.level)))}`,
-        { key, className: headingClass(classes, node.level), "data-markdown": "heading" },
+        {
+          key,
+          className: headingClass(classes, node.level),
+          "data-markdown": "heading",
+          ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
+        },
         ...inline(node.children, options),
       );
     case "blockQuote":

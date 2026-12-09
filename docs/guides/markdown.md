@@ -139,6 +139,7 @@ and highlights only the lines in it; `maxRows` caps the rows drawn without one.
 | Copy mode, key, focus        | `copyAs`, `copyKey`, `copyable`                                                       |
 | Streaming                    | `streaming`                                                                           |
 | Image and alert text         | `imageLabel`, `alertTitle`                                                            |
+| Double-size headings         | `scaleHeadings` (levels up to it draw at `textScale` 2 under `textSizing`), default 0 |
 | Code block options per fence | `codeBlock`                                                                           |
 | Token classes                | `CodeBlock` `classes.tokens`, default `CODE_BLOCK_CLASSES.tokens`                     |
 | Gutter, wrap, header         | `lineNumbers`, `wrap`, `showLanguage`, `copyButton` (Markdown fences turn both on)    |

@@ -123,6 +123,13 @@ const doc: ComponentDoc = {
         "Replaces the Tailwind classes of any element: root, paragraph, heading1 to heading6, strong, emphasis, strikethrough, inlineCode, link, image, blockQuote, the alert kinds, list, orderedList, item, itemMarker, itemBody, thematicBreak, the table parts, the cell alignments and codeBlock.",
     },
     {
+      name: "scaleHeadings",
+      type: "number",
+      default: "0",
+      description:
+        "Headings of this level and above (1 is # only) draw at textScale 2: twice as wide and tall where the app runs with textSizing (Kitty), unchanged elsewhere.",
+    },
+    {
       name: "markers",
       type: "Partial<MarkdownMarkers>",
       default: "MARKDOWN_DEFAULTS.markers",
