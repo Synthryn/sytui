@@ -276,5 +276,66 @@ describe("React application ownership", () => {
       expect(rawCalls).toEqual([true, false]);
       expect(input.listenerCount("data")).toBe(0);
     });
+
+    it("suspends through useApp().suspend() and re-enters raw mode on continue", async () => {
+      const rawCalls: boolean[] = [];
+      const input = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        isRaw: false,
+        pause: (): void => undefined,
+        resume: (): void => undefined,
+        setRawMode(enabled: boolean) {
+          rawCalls.push(enabled);
+          return input;
+        },
+      });
+      const output = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        write: (): boolean => true,
+      });
+      const signals = new EventEmitter();
+      const stop = vi.fn<() => void>();
+      const controls: { suspend?: () => void } = {};
+      function Screen(): ReactElement {
+        const app = useApp();
+        useEffect(() => {
+          controls.suspend = () => app.suspend();
+        }, [app]);
+        return createElement(Text, null, "ready");
+      }
+      const handle = run(createElement(Screen), {
+        advanced: {
+          input,
+          output,
+          environment: {
+            inputIsTTY: true,
+            outputIsTTY: true,
+            platform: "linux",
+            rawModeAvailable: true,
+            term: "xterm-256color",
+          },
+          interrupts: {
+            enabled: false,
+            jobControl: true,
+            jobControlSource: signals,
+            jobControlStop: stop,
+          },
+        },
+      });
+      await vi.waitFor(() => expect(controls.suspend).toBeDefined(), { timeout: 1000 });
+      await handle.whenIdle();
+      controls.suspend?.();
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(rawCalls).toEqual([true, false]);
+      signals.emit("SIGCONT");
+      await handle.whenIdle();
+      expect(rawCalls).toEqual([true, false, true]);
+      handle.exit();
+      await expect(handle.waitUntilExit()).resolves.toMatchObject({ outcome: "closed" });
+    });
   });
 });

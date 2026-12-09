@@ -315,7 +315,10 @@ The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI
 probes the host's candidate signals and fails closed if registration is not
 supported. `SIGTSTP` and `SIGCONT` use the separate typed
-`jobControlSource` hook and are never inferred from process hooks. Before an
+`jobControlSource` hook and are never inferred from process hooks. With
+`interrupts.jobControl: true`, `useApp().suspend()` restores the terminal and
+stops the process as Ctrl+Z does in a shell, for an app that binds its own
+suspend key; it throws without job control and on Windows. Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.

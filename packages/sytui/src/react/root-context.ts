@@ -120,6 +120,11 @@ export interface AppControls {
    * runs `screenMode: "split-footer"`.
    */
   clearScrollback(): Promise<void>;
+  /**
+   * Restore the terminal and stop the process as Ctrl+Z does in a shell; `fg` re-enters and
+   * repaints. Throws unless the app runs with `advanced.interrupts.jobControl: true`, and on Windows.
+   */
+  suspend(): void;
 }
 
 /** A reply the terminal sent to a query: the reply family, its command word and its payload. */

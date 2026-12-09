@@ -17,6 +17,9 @@ export function createAppServices(request: {
     exit,
     inline,
     clearScrollback: () => inline.clearScrollback(),
+    suspend: () => {
+      started().suspend();
+    },
     clipboard: {
       write: async (text, target) => started().clipboard.write(text, target),
       read: async (readOptions) => started().clipboard.read(readOptions),
