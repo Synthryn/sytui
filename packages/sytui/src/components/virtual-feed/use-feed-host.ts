@@ -174,6 +174,18 @@ function lostTail(
 }
 
 /** Where item `index` sits in the viewport, from the host's last accepted frame; null before it is placed. */
+/**
+ * Whether the frame laid out every item of the window. A frame that predates the window lacks some,
+ * and its rect for a jump target would aim the jump where the item no longer sits.
+ */
+function laidOut(
+  window: { start: number; end: number },
+  placed: (index: number) => boolean,
+): boolean {
+  for (let index = window.start; index < window.end; index += 1) if (!placed(index)) return false;
+  return true;
+}
+
 function placementOf<T>(
   items: readonly T[],
   getKey: (item: T, index: number) => Key,
@@ -330,7 +342,9 @@ export function useFeedHost<T>(
       last.current = scrollToTail(handle, last.current);
       return true;
     }
-    const placed = placement(wanted.index, root.current?.getRect()?.row ?? 0);
+    const containerRow = handle.getRect()?.row ?? 0;
+    if (!laidOut(current, (index) => placement(index, containerRow) !== null)) return false;
+    const placed = placement(wanted.index, containerRow);
     if (placed === null || wanted.index < current.start || wanted.index >= current.end)
       return false;
     const { viewport, offset } = last.current;

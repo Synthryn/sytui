@@ -1,5 +1,5 @@
 /** @jsxImportSource sytui */
-import { createRef, type ReactElement, type RefObject } from "react";
+import { createRef, useEffect, type ReactElement, type RefObject } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   VirtualFeed,
@@ -308,6 +308,30 @@ describe("VirtualFeed", () => {
     const large = await mountFeed(mixed(5000), { overscan: 12 });
     await tick();
     expect(large.rendered.size).toBeGreaterThan(few);
+  });
+
+  it("lands a jump issued before its first frame on the target, not at the tail", async () => {
+    const tall = Array.from({ length: 40 }, (_, id) => ({ id, lines: 25 }));
+    const handle = createRef<VirtualFeedHandle>();
+    // The jump lands while the host is still laying out the opening window: a later frame of that
+    // window must not aim it.
+    const Jumper = (): ReactElement => {
+      useEffect(() => queueMicrotask(() => handle.current?.scrollToIndex(19, "start")), []);
+      return (
+        <VirtualFeed
+          ref={handle}
+          items={tall}
+          getKey={(message) => message.id}
+          renderItem={body}
+          initialPosition="head"
+          followTail={false}
+          aria-label="feed"
+        />
+      );
+    };
+    mounted = await render(<Jumper />, { columns: 20, rows: 20 });
+    for (let pass = 0; pass < 20; pass += 1) await tick();
+    expect(lines(mounted)[0]).toBe("m19");
   });
 
   it("opens at the head with initialPosition head", async () => {
