@@ -338,6 +338,7 @@ export function createSourceAppInternal<State>(
         () => interactionState.current?.artifacts,
         acceptedCommit.onAcceptedAppliedCommit ??
           measured.acceptedCommitCallbacks.onAcceptedAppliedCommit,
+        interactionAssembly.publicInteraction,
       ),
 
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),

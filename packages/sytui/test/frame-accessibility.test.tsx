@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { NativeAppliedCommit } from "../src/host/index.ts";
 import type { SytuiFrameAccessibility } from "../src/facade-types.ts";
+import { registerRenderPublicationControl } from "../src/host/render-publication-control.ts";
+import type { RenderPublicationControl } from "../src/host/interaction-host.ts";
 import { frameObservation } from "../src/frame-accessibility.ts";
 import { createFixture, defined, h } from "./direct-events-helpers.ts";
 
@@ -203,5 +205,59 @@ describe("frame accessibility observation", () => {
         "hook",
       )(commitFor(fixture, { send: { column: 0, row: 0, width: 1, height: 1 } })),
     ).not.toThrow();
+  });
+
+  describe("a publication that moves focus without an applied commit", () => {
+    function observed() {
+      const { fixture } = setup();
+      const host = {};
+      const listeners = new Set<() => void>();
+      registerRenderPublicationControl(host, {
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      } as unknown as RenderPublicationControl);
+      const frames: SytuiFrameAccessibility[] = [];
+      let published = fixture.snapshots.at(-1);
+      const hook = frameObservation(
+        (frame) => frames.push(frame),
+        { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+        () => published,
+        () => undefined,
+        host,
+      );
+      const focusMoves = (focusedNodeId: string | null): void => {
+        const base = defined(published, "published");
+        published = { ...base, accessibility: { ...base.accessibility, focusedNodeId } };
+      };
+      const accept = async (): Promise<void> => {
+        for (const listener of listeners) listener();
+        await Promise.resolve();
+      };
+      return { fixture, frames, hook, focusMoves, accept };
+    }
+
+    it("republishes the last commit's geometry with the new focus, once", async () => {
+      const { fixture, frames, hook, focusMoves, accept } = observed();
+      defined(hook.onAcceptedAppliedCommit, "hook")(commitFor(fixture, {}));
+      await Promise.resolve();
+      expect(frames).toHaveLength(1);
+      await accept();
+      expect(frames).toHaveLength(1);
+      focusMoves(fixture.node("send").toString(10));
+      await accept();
+      expect(frames).toHaveLength(2);
+      expect(frames.at(-1)?.focusedNodeId).toBe(fixture.node("send").toString(10));
+      await accept();
+      expect(frames).toHaveLength(2);
+    });
+
+    it("delivers nothing before the first applied commit", async () => {
+      const { fixture, frames, focusMoves, accept } = observed();
+      focusMoves(fixture.node("send").toString(10));
+      await accept();
+      expect(frames).toHaveLength(0);
+    });
   });
 });

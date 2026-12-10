@@ -1,5 +1,6 @@
 import { hoverChain } from "./direct-style-states.ts";
 import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
+import { subscribeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import type { DirectFrameHost } from "./host-source.ts";
 import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
 
@@ -54,28 +55,48 @@ function frameAccessibility(
  * The accepted-commit hook that delivers each frame to `observer`, after `accepted` (the app's own
  * handling of the commit). Without an observer there is no hook, so an unobserved app does no work.
  * An observer's exception is dropped: it must not take the application down.
+ *
+ * A publication can move the committed focus without an applied commit (a press that focuses a
+ * control which paints no differently). `interaction` is watched for those: when an accepted
+ * render leaves a focus the observer has not seen, the last commit's geometry, still valid since
+ * nothing painted differently, is delivered again with the new focus.
  */
 export function frameObservation(
   observer: SytuiAppOptions["onFrameAccessibility"],
   direct: Pick<DirectFrameHost, "styleNodes" | "testIdOf">,
   artifacts: () => InputInteractionArtifactSnapshot | null | undefined,
   accepted: (commit: NativeAppliedCommit | null) => void,
+  interaction?: object,
 ): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
   if (observer === undefined) return {};
+  let last: NativeAppliedCommit | null = null;
+  let deliveredFocus: string | null | undefined;
+  const deliver = (commit: NativeAppliedCommit, onlyIfFocusMoved: boolean): void => {
+    const current = artifacts();
+    if (current === null || current === undefined) return;
+    if (onlyIfFocusMoved && current.accessibility.focusedNodeId === deliveredFocus) return;
+    deliveredFocus = current.accessibility.focusedNodeId;
+    try {
+      observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
+    } catch {
+      // See above.
+    }
+  };
+  if (interaction !== undefined) {
+    // Queued behind the applied commit's own delivery, so a publication it carried is not repeated.
+    subscribeAcceptedRenderPublication(interaction, () =>
+      queueMicrotask(() => {
+        if (last !== null) deliver(last, true);
+      }),
+    );
+  }
   return {
     onAcceptedAppliedCommit: (commit) => {
       accepted(commit);
       if (commit === null) return;
+      last = commit;
       // The host adopts this commit's publication only after the callback returns; read it then.
-      queueMicrotask(() => {
-        const current = artifacts();
-        if (current === null || current === undefined) return;
-        try {
-          observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
-        } catch {
-          // See above.
-        }
-      });
+      queueMicrotask(() => deliver(commit, false));
     },
   };
 }
