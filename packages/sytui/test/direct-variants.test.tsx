@@ -11,7 +11,8 @@ import {
 } from "./host/virtual-screen.ts";
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
-import { Input, TextField, ThemeProvider } from "../src/index.ts";
+import { Button, Input, TextField, ThemeProvider } from "../src/index.ts";
+import { fieldSurface } from "../src/components/shared/field-surface.ts";
 import type { DirectHandle } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
@@ -362,6 +363,36 @@ describe("direct variants on a real native cell session", () => {
     };
     expect([at("W"), at("F")]).toEqual([B, B]);
     expect(observed.cell("F").background).toEqual(B);
+  });
+
+  it("rings a field surface from the engine's focus state, without waiting for a component's data state", async () => {
+    // A dialog that opens with its field focused paints before the field group's own focus-within
+    // state commits; the surface must take its ring from the focus the frame carries.
+    const observed = observe(false, true);
+    const result = await mount(
+      column(
+        h(Button, null, "Go"),
+        h(
+          "view",
+          { className: `flex flex-row px-2 ${fieldSurface("focus-within")}` },
+          h(Input, { "aria-label": "Within", className: "w-[20ch]" }),
+        ),
+      ),
+    );
+    // The surface's left edge in the latest frame.
+    const edge = () =>
+      observed.frames.slice(-1).map((frame) => {
+        const row = frame.rows.findIndex((line) => line.startsWith("│"));
+        return frame.cells[row]?.[0]?.foreground;
+      })[0];
+    await result.user.press(result.getByText("Go"));
+    const idle = edge();
+    await result.user.keyboard("{Tab}");
+    const ringed = edge();
+    await result.user.press(result.getByText("Go"));
+    expect(idle).toBeDefined();
+    expect(ringed).not.toEqual(idle);
+    expect(edge()).toEqual(idle);
   });
 
   it("styles the first focusable control in the first frame, and no other node", async () => {

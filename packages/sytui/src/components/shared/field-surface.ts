@@ -26,14 +26,23 @@ const FIELD_STATE_CLASS_NAMES =
   "data-[readonly]:ring-border/50 data-[disabled]:ring-border/50 data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
 
 /**
+ * The ring variant per state. Focus and focus-within use the engine's own focus state, which styles
+ * the frame that moves the focus; a component's data state lands a commit later, so a dialog opened
+ * with a focused field would first paint it without its ring.
+ */
+const RING_VARIANT = {
+  focused: "focus",
+  "focus-within": "focus-within",
+  "focus-visible": "data-[focus-visible]",
+} as const;
+
+/**
  * The rounded box of a text-entry or picker control (theme tokens only); `ring` names the state that
  * shows the focus ring.
  */
-export function fieldSurface(
-  ring: "focused" | "focus-within" | "focus-visible",
-  size: FieldSize = "md",
-): string {
-  return `${CONTROL_RADIUS[size]} text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
+export function fieldSurface(ring: keyof typeof RING_VARIANT, size: FieldSize = "md"): string {
+  const variant = RING_VARIANT[ring];
+  return `${CONTROL_RADIUS[size]} text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} ${variant}:ring-2 ${variant}:ring-ring`;
 }
 
 /** Padding of a surface that holds its text itself: vertical padding comes in whole rows. */
