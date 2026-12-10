@@ -145,10 +145,11 @@ function spansOf(app: SytuiApp<null>): readonly Span[] {
 const MAX_PHRASE_GAP = 1;
 
 /**
- * The side line of a border or of a cell-route focus ring: it stands beside a label on the same
- * row and is never part of its phrase. Horizontal lines stay: components draw tracks with them.
+ * The side line of a border or of a cell-route focus ring, and the cell route's rounded edges (half
+ * blocks and powerline caps): they stand beside a label and are never part of its phrase. Box-drawing
+ * horizontals stay: components draw tracks with them.
  */
-const LINE_GLYPHS = /^[│┃┆┇┊┋║]+$/u;
+const LINE_GLYPHS = /^[│┃┆┇┊┋║▐▌▄▀\u{E0B4}\u{E0B6}]+$/u;
 
 /** The frame's graphemes joined into the phrases a user reads: one per run of near-adjacent cells. */
 function runsOf(app: SytuiApp<null>): readonly Span[] {

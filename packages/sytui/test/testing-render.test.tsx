@@ -53,6 +53,9 @@ function Broken(): ReactElement {
   throw new Error("boom");
 }
 
+/** A cell-route edge glyph in its own colour run, as a rounded fill draws it. */
+const edge = (glyph: string) => createElement("text", { className: "text-red-500" }, glyph);
+
 describe("sytui/testing render", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -198,5 +201,38 @@ describe("sytui/testing render", () => {
     // The frame draws the box; the phrase is the label alone.
     expect(frame()).toContain("│Save│");
     getByText("Save");
+  });
+  it("finds a label by its exact text between cell-route edges", async () => {
+    const { getByText, frame } = await mount(
+      createElement(
+        "view",
+        { className: "flex flex-col w-fit" },
+        createElement(
+          "view",
+          { className: "flex flex-row" },
+          edge("▐"),
+          createElement("text", null, "Save"),
+          edge("▌"),
+        ),
+        createElement(
+          "view",
+          { className: "flex flex-row" },
+          edge("\u{E0B6}"),
+          createElement("text", null, "Open"),
+          edge("\u{E0B4}"),
+        ),
+        createElement("view", { className: "flex flex-row" }, edge("▀▀▀▀▀▀")),
+        createElement(
+          "view",
+          { className: "flex flex-row" },
+          createElement("text", null, "Close"),
+          edge(" ▄▄▄▄"),
+        ),
+      ),
+    );
+    expect(frame()).toContain("▐Save▌");
+    getByText("Save");
+    getByText("Open");
+    getByText("Close");
   });
 });
