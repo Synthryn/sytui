@@ -540,7 +540,11 @@ class Events implements DirectInputHooks {
 
   styleNodes(): DirectStyleNodes {
     const focusWithin: bigint[] = [];
-    const focused = this.#graph.focusedNode();
+    // A move delivered ahead of its publication styles the frame that carries it, as `onFocus` did.
+    const focused =
+      this.#ahead !== null && this.#graph.pendingFocusTarget() === this.#ahead
+        ? this.#ahead
+        : this.#graph.focusedNode();
     let at = focused === null ? undefined : this.#graph.resolve(focused);
     for (; at !== undefined; at = at.parent ?? undefined) {
       // Scopes have no native node of their own.

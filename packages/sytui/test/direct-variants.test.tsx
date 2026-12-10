@@ -20,6 +20,8 @@ const create = host.createSourceApp;
 /** Wraps the real host: the native session still paints, its cells are read back from the terminal bytes. */
 function observe(reducedMotion = false, truecolor = false) {
   const batches: SliceMutation[][] = [];
+  /** The screen after each terminal write: one entry per painted frame. */
+  const frames: ReturnType<VirtualScreen["snapshot"]>[] = [];
   const apps: SytuiApp<unknown>[] = [];
   let screen: VirtualScreen | null = null;
   let size = "";
@@ -39,6 +41,7 @@ function observe(reducedMotion = false, truecolor = false) {
       } catch (cause) {
         throw new Error("virtual screen rejected terminal bytes", { cause });
       }
+      frames.push(screen.snapshot());
       for (const argument of rest) {
         if (typeof argument === "function") Reflect.apply(argument, undefined, []);
       }
@@ -78,6 +81,7 @@ function observe(reducedMotion = false, truecolor = false) {
   };
   return {
     batches,
+    frames,
     snapshot,
     app: (): SytuiApp<unknown> => {
       const app = apps.at(-1);
@@ -313,6 +317,50 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("W").background).toEqual(B);
     await result.user.press(result.getByText("O"));
     await result.user.keyboard("{Tab}");
+    expect(observed.cell("F").background).toEqual(B);
+  });
+
+  it("styles a node focused on mount (a dialog's field) in the frame that first paints it", async () => {
+    const observed = observe();
+    function Dialog(): ReactElement {
+      const [open, setOpen] = useState(false);
+      return column(
+        h(
+          "view",
+          { className: "bg-red-500 focus:bg-blue-500", onPress: () => setOpen(true) },
+          label("O", ""),
+        ),
+        ...(open
+          ? [
+              h(
+                "view",
+                { key: "dialog", className: "bg-red-500 focus-within:bg-blue-500" },
+                label("W", ""),
+                h(
+                  "view",
+                  {
+                    className: "bg-red-500 focus:bg-blue-500",
+                    onPress: noop,
+                    ref: (node: DirectHandle | null) => node?.focus(),
+                  },
+                  label("F", ""),
+                ),
+              ),
+            ]
+          : []),
+        ...swatches,
+      );
+    }
+    const result = await mount(h(Dialog));
+    const { B } = { B: observed.cell("B").background };
+    await result.user.press(result.getByText("O"));
+    const first = observed.frames.find((frame) => frame.rows.some((row) => row.includes("W")));
+    if (first === undefined) throw new Error("the dialog never painted");
+    const at = (text: string) => {
+      const row = first.rows.findIndex((line) => line.includes(text));
+      return first.cells[row]?.[first.rows[row]?.indexOf(text) ?? -1]?.background;
+    };
+    expect([at("W"), at("F")]).toEqual([B, B]);
     expect(observed.cell("F").background).toEqual(B);
   });
 
