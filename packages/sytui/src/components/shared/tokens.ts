@@ -15,6 +15,7 @@
  * | `ring` | the focus indicator colour (`text-ring`) |
  * | `destructive` / `destructive-foreground` | invalid state, error messages, and the text on them |
  * | `success` | added lines of a diff and other positive marks (`text-success`, tinted with `bg-success/6`) |
+ * | `scrim` | the layer that dims the page behind a modal; its alpha is the dimming (`bg-scrim`) |
  *
  * Focus is shown with `data-[focus-visible]:` text/background/underline utilities, not `ring-*` or
  * `outline-*`. Both paint on the cell route (a probe with `ring-1 ring-primary` tints the cells
@@ -42,6 +43,7 @@ export const COMPONENT_TOKENS = [
   "destructive",
   "destructive-foreground",
   "success",
+  "scrim",
 ] as const;
 
 export type ComponentToken = (typeof COMPONENT_TOKENS)[number];
@@ -65,6 +67,7 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-destructive": "#f87171",
     "--color-destructive-foreground": "#18181b",
     "--color-success": "#4ade80",
+    "--color-scrim": "#000000cc",
   });
 
 /** `@theme { ... }` CSS declaring every token, with `overrides` replacing default values. */

@@ -189,6 +189,22 @@ describe("Modal and Dialog", () => {
       await open(view);
       expect(view.cellAt(0, 1).background).not.toEqual(before);
     });
+
+    it("takes its colour and opacity from the scrim token", async () => {
+      const behind = async (scrim: string): Promise<unknown> => {
+        const theme = `@theme { --color-scrim: ${scrim}; }`;
+        const view = await mount(page(), { ...SIZE, painted: true, tailwind: { theme } });
+        await open(view);
+        const background = view.cellAt(0, 1).background;
+        await unmountAll();
+        return background;
+      };
+      const undimmed = await mount(page(), { ...SIZE, painted: true });
+      const page0 = undimmed.cellAt(0, 1).background;
+      await unmountAll();
+      expect(await behind("#00000000")).toEqual(page0);
+      expect(await behind("#ff0000")).toBe(9);
+    });
   });
 
   describe("semantics", () => {

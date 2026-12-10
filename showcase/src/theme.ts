@@ -62,6 +62,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#b91c1c",
       "--color-destructive-foreground": "#ffffff",
       "--color-success": "#166534",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
   nord: {
@@ -84,6 +85,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#ff9aa3",
       "--color-destructive-foreground": "#2e3440",
       "--color-success": "#a3be8c",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
   dracula: {
@@ -106,6 +108,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#ff7b7b",
       "--color-destructive-foreground": "#21222c",
       "--color-success": "#50fa7b",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
   gruvbox: {
@@ -128,6 +131,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#fb6a55",
       "--color-destructive-foreground": "#1d2021",
       "--color-success": "#b8bb26",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
   "solarized-light": {
@@ -150,6 +154,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#b3261e",
       "--color-destructive-foreground": "#fdf6e3",
       "--color-success": "#4d6100",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
   "high-contrast": {
@@ -172,6 +177,7 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive": "#ff7b7b",
       "--color-destructive-foreground": "#000000",
       "--color-success": "#00ff66",
+      "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
     },
   },
 };
@@ -187,6 +193,7 @@ export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
   "high-contrast": THEME_INFO["high-contrast"].tokens,
 };
 
-export const TOKEN_NAMES = Object.keys(DEFAULT_COMPONENT_THEME).filter((name): name is TokenName =>
-  Object.hasOwn(THEMES.light, name),
+/** The editable tokens: the editor picks opaque colours, so the translucent scrim keeps its default. */
+export const TOKEN_NAMES = Object.keys(DEFAULT_COMPONENT_THEME).filter(
+  (name): name is TokenName => Object.hasOwn(THEMES.light, name) && name !== "--color-scrim",
 );
