@@ -32,6 +32,11 @@ function commitFor(
   } as unknown as NativeAppliedCommit;
 }
 
+function testIdIn(fixture: ReturnType<typeof createFixture>, node: bigint): string | undefined {
+  const id = fixture.graph.resolve(node)?.props["data-testid"];
+  return typeof id === "string" ? id : undefined;
+}
+
 type Style = { readonly hovered: bigint | null; readonly active: bigint | null };
 
 function setup(): {
@@ -51,10 +56,7 @@ function setup(): {
   );
   const frames: SytuiFrameAccessibility[] = [];
   const styleNodes = vi.fn<() => Style>(() => ({ hovered: null, active: null }));
-  const testIdOf = (node: bigint): string | undefined => {
-    const id = fixture.graph.resolve(node)?.props["data-testid"];
-    return typeof id === "string" ? id : undefined;
-  };
+  const testIdOf = (node: bigint): string | undefined => testIdIn(fixture, node);
   const hook = frameObservation(
     (frame) => frames.push(frame),
     { styleNodes, testIdOf },
@@ -207,7 +209,7 @@ describe("frame accessibility observation", () => {
     ).not.toThrow();
   });
 
-  describe("a publication that moves focus without an applied commit", () => {
+  describe("a publication without an applied commit after it", () => {
     function observed() {
       const { fixture } = setup();
       const host = {};
@@ -222,7 +224,10 @@ describe("frame accessibility observation", () => {
       let published = fixture.snapshots.at(-1);
       const hook = frameObservation(
         (frame) => frames.push(frame),
-        { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+        {
+          styleNodes: () => ({ hovered: null, active: null }),
+          testIdOf: (node) => testIdIn(fixture, node),
+        },
         () => published,
         () => undefined,
         host,
@@ -235,7 +240,20 @@ describe("frame accessibility observation", () => {
         for (const listener of listeners) listener();
         await Promise.resolve();
       };
-      return { fixture, frames, hook, focusMoves, accept };
+      const stateChanges = (id: string, disabled: boolean): void => {
+        const base = defined(published, "published");
+        const node = fixture.node(id).toString(10);
+        published = {
+          ...base,
+          accessibility: {
+            ...base.accessibility,
+            nodes: base.accessibility.nodes.map((entry) =>
+              entry.id === node ? { ...entry, state: { ...entry.state, disabled } } : entry,
+            ),
+          },
+        };
+      };
+      return { fixture, frames, hook, focusMoves, stateChanges, accept };
     }
 
     it("republishes the last commit's geometry with the new focus, once", async () => {
@@ -249,6 +267,21 @@ describe("frame accessibility observation", () => {
       await accept();
       expect(frames).toHaveLength(2);
       expect(frames.at(-1)?.focusedNodeId).toBe(fixture.node("send").toString(10));
+      await accept();
+      expect(frames).toHaveLength(2);
+    });
+
+    it("republishes a control re-enabled by a publication adopted after its commit", async () => {
+      const { fixture, frames, hook, stateChanges, accept } = observed();
+      const send = { send: { column: 0, row: 0, width: 4, height: 1 } };
+      stateChanges("send", true);
+      defined(hook.onAcceptedAppliedCommit, "hook")(commitFor(fixture, send));
+      await Promise.resolve();
+      expect(frames.at(-1)?.nodes[0]?.state?.disabled).toBe(true);
+      stateChanges("send", false);
+      await accept();
+      expect(frames).toHaveLength(2);
+      expect(frames.at(-1)?.nodes[0]?.state?.disabled).toBe(false);
       await accept();
       expect(frames).toHaveLength(2);
     });

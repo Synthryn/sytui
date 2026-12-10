@@ -56,10 +56,11 @@ function frameAccessibility(
  * handling of the commit). Without an observer there is no hook, so an unobserved app does no work.
  * An observer's exception is dropped: it must not take the application down.
  *
- * A publication can move the committed focus without an applied commit (a press that focuses a
- * control which paints no differently). `interaction` is watched for those: when an accepted
- * render leaves a focus the observer has not seen, the last commit's geometry, still valid since
- * nothing painted differently, is delivered again with the new focus.
+ * A publication can change the accessibility snapshot without an applied commit after it: a press
+ * that focuses a control which paints no differently, or a publication adopted after the commit
+ * that painted it already delivered (a re-enabled button would stay disabled). `interaction` is
+ * watched for those: when an accepted render leaves a snapshot the observer has not seen, the last
+ * commit's geometry is delivered again with it.
  */
 export function frameObservation(
   observer: SytuiAppOptions["onFrameAccessibility"],
@@ -70,12 +71,12 @@ export function frameObservation(
 ): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
   if (observer === undefined) return {};
   let last: NativeAppliedCommit | null = null;
-  let deliveredFocus: string | null | undefined;
-  const deliver = (commit: NativeAppliedCommit, onlyIfFocusMoved: boolean): void => {
+  let delivered: InputInteractionArtifactSnapshot["accessibility"] | undefined;
+  const deliver = (commit: NativeAppliedCommit, onlyIfNew: boolean): void => {
     const current = artifacts();
     if (current === null || current === undefined) return;
-    if (onlyIfFocusMoved && current.accessibility.focusedNodeId === deliveredFocus) return;
-    deliveredFocus = current.accessibility.focusedNodeId;
+    if (onlyIfNew && current.accessibility === delivered) return;
+    delivered = current.accessibility;
     try {
       observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
     } catch {
