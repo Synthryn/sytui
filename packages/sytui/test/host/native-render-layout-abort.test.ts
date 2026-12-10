@@ -8,6 +8,7 @@ import { isNativeOutputAbortCancellation } from "../../src/host/native-output.ts
 import {
   abortNativeRenderLayout,
   beginNativeRenderLayout,
+  failNativeRenderLayout,
   registerNativeRootProjectionBridge,
 } from "../../src/host/render-publication-private.ts";
 import { artifacts as interactionArtifacts } from "./native-interaction-fixtures.ts";
@@ -55,5 +56,43 @@ describe("native render layout abort", () => {
     expect(isNativeOutputAbortCancellation(await replacementFailure)).toBe(true);
     await replacement?.finish(true);
     replacement?.retire();
+  });
+
+  it("fails only the render of the frame whose commit was refused", async () => {
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    registerNativeRootProjectionBridge({ closed: false, routeGeneration: "1" }, host);
+    const artifacts = interactionArtifacts();
+    const layout = beginNativeRenderLayout(
+      host,
+      {
+        attempt: {},
+        hostWriteTransactionId: "2",
+        targetFrameId: "2",
+        sessionGeneration: artifacts.sessionGeneration,
+        sceneRevision: artifacts.sceneRevision,
+        viewport: { columns: 150, rows: 44 },
+        sourceArtifacts: artifacts,
+      },
+      artifacts,
+    );
+    let settled = false;
+    const failure = layout?.projected.catch((cause: unknown) => {
+      settled = true;
+      return cause;
+    });
+    // A refusal of an older frame's commit, arriving late after a resize.
+    failNativeRenderLayout(host, new Error("stale commit refused"), "1");
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    failNativeRenderLayout(host, new Error("commit refused"), "2");
+    expect(await failure).toBeDefined();
+    expect(settled).toBe(true);
+    await layout?.finish(true);
+    layout?.retire();
   });
 });

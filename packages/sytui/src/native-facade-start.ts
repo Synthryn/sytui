@@ -557,8 +557,8 @@ function createNativeFacadeStartOrchestrator<State>(
       pendingCommits: context.pendingCommits,
     }),
     onCommitFailure: (transaction, recoveryRequired, error) => {
-      failNativeRenderLayout(context.interaction, error);
       const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
+      failNativeRenderLayout(context.interaction, error, failed?.context.frame);
       const rootEpoch = failed?.context.rootEpoch;
       try {
         return handleNativeFacadeCommitFailure({

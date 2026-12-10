@@ -489,12 +489,19 @@ export interface NativeRenderLayoutDecision {
   readonly complete: () => void;
 }
 
+/**
+ * Fail the render waiting on the host's layout. With `frame`, only the render of that frame: a
+ * refusal of an older commit says nothing about a newer render, and rebuilding that render for it
+ * leaves the refused root committed, so its repaint is refused again and every rebuild with it.
+ */
 export function failNativeRenderLayout(
   host: InputInteractionHost | undefined,
   cause: unknown,
+  frame?: string,
 ): void {
   const layout = host === undefined ? undefined : NATIVE_RENDER_LAYOUTS.get(host);
-  if (layout === undefined) return;
+  if (layout === undefined || (frame !== undefined && layout.attempt.targetFrameId !== frame))
+    return;
   layout.discard = true;
   // A commit a newer one overtook was never rendered: the render is rebuilt like one a resize aborted.
   layout.reject(
