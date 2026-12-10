@@ -143,6 +143,8 @@ export interface RenderPublicationControl {
   readonly preparing: () => RenderPublicationAttempt | null;
   readonly prepare: (attempt: RenderPublicationAttempt, operation: () => void) => void;
   readonly subscribe: (listener: RenderPublicationListener) => () => void;
+  /** Watches accepted publications without consuming them; the one consumer stays `subscribe`'s. */
+  readonly observe: (listener: RenderPublicationListener) => () => void;
   readonly notifyAccepted: (attempt: RenderPublicationAttempt) => void;
   readonly setFinalizing: (value: boolean) => void;
   readonly quarantine: () => Promise<void>;
@@ -167,6 +169,7 @@ function createRenderPublicationControl(
   let preparing: RenderPublicationAttempt | null = null;
   let accepted: RenderPublicationAttempt | null = null;
   let subscriber: RenderPublicationListener | null = null;
+  const observers = new Set<RenderPublicationListener>();
   let cancellation: Promise<void> | null = null;
   const dispatches = new Set<Promise<unknown>>();
   let queuedCancellation: Promise<void> | null = null;
@@ -228,9 +231,14 @@ function createRenderPublicationControl(
         if (subscriber === listener) subscriber = null;
       };
     },
+    observe: (listener) => {
+      observers.add(listener);
+      return () => void observers.delete(listener);
+    },
     notifyAccepted: (attempt) => {
       accepted = attempt;
       subscriber?.(attempt);
+      for (const observer of observers) observer(attempt);
     },
     setFinalizing: (value) => {
       if (value) {

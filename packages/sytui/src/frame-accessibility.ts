@@ -1,6 +1,6 @@
 import { hoverChain } from "./direct-style-states.ts";
 import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
-import { subscribeAcceptedRenderPublication } from "./host/render-publication-control.ts";
+import { observeAcceptedRenderPublication } from "./host/render-publication-control.ts";
 import type { DirectFrameHost } from "./host-source.ts";
 import type { SytuiAppOptions, SytuiFrameAccessibility, SytuiFrameNode } from "./facade-types.ts";
 
@@ -84,7 +84,7 @@ export function frameObservation(
   };
   if (interaction !== undefined) {
     // Queued behind the applied commit's own delivery, so a publication it carried is not repeated.
-    subscribeAcceptedRenderPublication(interaction, () =>
+    observeAcceptedRenderPublication(interaction, () =>
       queueMicrotask(() => {
         if (last !== null) deliver(last, true);
       }),

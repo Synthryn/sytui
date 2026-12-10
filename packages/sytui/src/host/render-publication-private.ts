@@ -35,6 +35,7 @@ import {
 } from "./interaction-host.ts";
 export {
   getPreparingRenderPublication,
+  observeAcceptedRenderPublication,
   subscribeAcceptedRenderPublication,
 } from "./render-publication-control.ts";
 export type { RenderPublicationAttempt } from "./interaction-host.ts";

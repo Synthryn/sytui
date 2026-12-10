@@ -7,6 +7,7 @@ import {
 } from "../../src/host/app-render-publication.ts";
 import {
   getPreparingRenderPublication,
+  observeAcceptedRenderPublication,
   subscribeAcceptedRenderPublication,
   quarantineAcceptedRenderPublication,
   type RenderPublicationAttempt,
@@ -607,11 +608,15 @@ describe("terminal publication ownership", () => {
     expect(() => subscribeAcceptedRenderPublication(state.host, () => undefined)).toThrow(
       /already registered/u,
     );
+    // Watching is not consuming: an observer sees every accepted publication beside the consumer.
+    const observed: RenderPublicationAttempt[] = [];
+    observeAcceptedRenderPublication(state.host, (attempt) => observed.push(attempt));
     expect(() => getPreparingRenderPublication({})).toThrow(/unrecognized/u);
     await executeTerminalRender(options);
     await executeTerminalRender(options);
     expect(getPreparingRenderPublication(state.host)).toBeNull();
     expect(accepted).toEqual(prepared);
+    expect(observed).toEqual(prepared);
     expect(accepted[0]?.attempt).not.toBe(accepted[1]?.attempt);
     expect(accepted.map((attempt) => attempt.hostWriteTransactionId)).toEqual(["1", "2"]);
     expect(accepted.every((attempt) => attempt.sourceArtifacts === snapshot)).toBe(true);

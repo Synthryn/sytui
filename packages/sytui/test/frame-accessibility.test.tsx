@@ -213,7 +213,7 @@ describe("frame accessibility observation", () => {
       const host = {};
       const listeners = new Set<() => void>();
       registerRenderPublicationControl(host, {
-        subscribe: (listener: () => void) => {
+        observe: (listener: () => void) => {
           listeners.add(listener);
           return () => listeners.delete(listener);
         },

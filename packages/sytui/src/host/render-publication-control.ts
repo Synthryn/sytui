@@ -25,3 +25,10 @@ export function subscribeAcceptedRenderPublication(
 ): () => void {
   return getRenderPublicationControl(host).subscribe(listener);
 }
+
+export function observeAcceptedRenderPublication(
+  host: object,
+  listener: (attempt: RenderPublicationAttempt) => void,
+): () => void {
+  return getRenderPublicationControl(host).observe(listener);
+}
