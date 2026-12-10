@@ -313,9 +313,13 @@ impl InputParser {
     }
 
     /// Abort a partial record at a resize, signal or composition. The terminal's byte stream is
-    /// not cut there: the rest of a control string is still discarded up to its terminator, and
-    /// the read after a lone ESC may still complete its sequence.
+    /// not cut there: the rest of a control string is still discarded up to its terminator. A
+    /// lone ESC stays pending: it may be the Escape key, so its own window decides, and the read
+    /// after it may still complete its sequence.
     pub(super) fn abort_pending_in_stream(&mut self, at_ms: u64) {
+        if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
+            return;
+        }
         let string_tail = match self.state {
             InputParserState::Osc
             | InputParserState::Dcs
@@ -326,13 +330,9 @@ impl InputParser {
             }
             _ => None,
         };
-        let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
         let (kind, started_at, bytes) =
             (self.sequence_kind, self.sequence_started_at, self.sequence_bytes);
         let provisional = self.provisional.take();
-        if lone_escape {
-            self.release_escape(at_ms);
-        }
         self.abort_pending_with_recovery(at_ms);
         if let Some(state) = string_tail {
             self.state = state;

@@ -176,6 +176,8 @@ export class NodeHostReader {
     const token = this.#nativeInputIngressToken;
     return this.trackNativeInputAdmission(() => ingress.resize(columns, rows)).then((result) => {
       if (!this.canContinueNativeInput(ingress, epoch, token)) return undefined;
+      // A pending ESC outlives the resize, whose admission starts a new deadline generation.
+      refreshNativeInputDeadline(this.#nativeDeadline, ingress, this.#readClock());
       return result;
     });
   }

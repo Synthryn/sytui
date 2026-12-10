@@ -243,6 +243,38 @@ fn a_resize_signal_or_composition_inside_a_reply_drops_the_rest_of_it() {
     assert_eq!(feed(&mut parser, &[&REPLY[1..], b"ok"].concat(), 3), [reply(), text("ok")]);
 }
 
+#[test]
+fn an_escape_key_read_just_before_a_resize_signal_or_composition_is_never_lost() {
+    let device_attributes = InputEvent::Reply {
+        kind: InputReplyKind::Csi,
+        command: String::from("c"),
+        payload: String::from("62;22"),
+    };
+    for operation in 0..3 {
+        let interrupt = |parser: &mut InputParser, at_ms| match operation {
+            0 => parser.resize(80, 24, at_ms).len(),
+            1 => parser.signal(TerminalSignal::WindowChange, at_ms).len(),
+            _ => parser.composition(CompositionPhase::Cancel, "", 0, at_ms).len(),
+        };
+        // Its window elapses with no further read.
+        let mut parser = InputParser::new();
+        assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+        assert_eq!(interrupt(&mut parser, 1), 1);
+        assert_eq!(parser.pending_deadline_at_ms(), Some(50), "operation {operation}");
+        assert_eq!(advance(&mut parser, 50), [escape()], "operation {operation}");
+
+        // The next read is a reply of its own.
+        let mut parser = InputParser::new();
+        assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+        assert_eq!(interrupt(&mut parser, 1), 1);
+        assert_eq!(
+            feed(&mut parser, b"\x1b[?62;22c", 2),
+            [escape(), device_attributes.clone()],
+            "operation {operation}"
+        );
+    }
+}
+
 fn control_c() -> InputEvent {
     InputEvent::Key(KeyEvent::plain(Key::Control('c')))
 }

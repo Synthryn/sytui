@@ -412,6 +412,73 @@ describe("native PTY input deadline", () => {
     await session.close();
   });
 
+  it("flushes a lone Escape that is still pending after a resize starts a new generation", async () => {
+    const deadline = deferred<void>();
+    const followup = deferred<NodeTerminalHandleReadResult>();
+    let now = 1;
+    const session = new TerminalSession({
+      parser: new TerminalInputDecoder({ routeGeneration: "1" }),
+      routeGeneration: "1",
+      writer: new SerializedWriter(sink()),
+    });
+    const reads: (NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>)[] = [
+      { outcome: "input", input: Uint8Array.of(0x1b) },
+      { outcome: "resize", columns: 150, rows: 44 },
+    ];
+    const host = new NodeHostReader({
+      handle: {
+        open: () => ({ outcome: "opened" }),
+        read: () => reads.shift() ?? followup.promise,
+        close: () => ({ outcome: "closed" }),
+      },
+      onLateIssue: () => undefined,
+      readCancellation: NEVER,
+      readClock: () => now,
+      scheduler: { schedule: () => ({ expired: deadline.promise, cancel: () => undefined }) },
+      session,
+      state: () => "active",
+      teardownTimeoutMs: 100,
+    });
+    let deadlineState = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
+    const advanced: string[] = [];
+    host.attachNativeInputIngress({
+      feedInput: () => {
+        deadlineState = { pending: true, generation: "1", origin: "1", timeoutMs: 10 };
+      },
+      pendingDeadline: () => deadlineState,
+      advanceInput: (generation) => {
+        advanced.push(generation);
+        if (generation !== deadlineState.generation) return undefined;
+        deadlineState = { pending: false, generation: "3", origin: "1", timeoutMs: 10 };
+        return Promise.resolve({
+          events: [{ type: "key", key: "escape", modifiers: [], routeGeneration: "1" }],
+          receipts: [],
+        });
+      },
+      // The native parser keeps the ESC pending; admitting the resize advances its generation.
+      resize: () => {
+        deadlineState = { ...deadlineState, generation: "2" };
+      },
+    });
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    await host.read();
+    const read = host.read();
+    for (let index = 0; index < 16; index += 1) await Promise.resolve();
+    now = 11;
+    deadline.resolve(undefined);
+    await expect(read).resolves.toMatchObject({
+      events: [{ type: "key", key: "escape" }],
+      nativeRouted: true,
+    });
+    expect(advanced).toEqual(["2"]);
+
+    host.beginClose();
+    followup.resolve({ outcome: "eof" });
+    await session.close();
+  });
+
   it("does not advance a pending Escape when deadline setup fails", async () => {
     const { advances, continuation, host, session } = deadlineReader({
       schedule() {

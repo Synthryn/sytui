@@ -48,3 +48,14 @@ fn native_deadline_reports_rust_selected_escape_and_sequence_windows() {
     };
     session.dispose_handle().expect("dispose");
 }
+
+#[test]
+fn an_escape_read_before_a_resize_is_delivered_when_its_window_ends() {
+    let session = NativeSession::new_headless_handle();
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("escape"), 0);
+    session.resize_handle(150, 44).expect("resize");
+    let deadline = session.pending_input_deadline_handle().expect("deadline");
+    assert!(deadline.pending, "the resize must not drop the pending Escape");
+    let flushed = session.advance_input_handle(&deadline.generation.to_string()).expect("advance");
+    assert_eq!(flushed.count, 1, "the Escape key is delivered");
+}
