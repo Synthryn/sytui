@@ -205,11 +205,12 @@ export function useListBehavior<Item>(
   });
   useLayoutEffect(() => {
     pendingReveal.current = focusedKey !== null;
-  }, [focusedKey, state.collection]);
+  }, [focusedKey]);
   useLayoutEffect(() => {
     if (shownCollection.current !== state.collection) {
       shownCollection.current = state.collection;
       unplaced.current = true;
+      pendingReveal.current = focusedKey !== null;
     }
     // Changed items (a filter) are still where the last accepted frame placed them, maybe for a
     // few commits: the focused row's layout change once it is placed reveals it instead.
