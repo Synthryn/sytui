@@ -55,6 +55,8 @@ export interface InputArrivalRange {
   readonly start: number;
   readonly end: number;
   readonly sequenceStartArrival: bigint;
+  /** Host clock time the bytes reached the terminal handle, when the handle stamps it. */
+  readonly arrivedAtMs?: number;
 }
 
 export interface NodeTerminalHandle {

@@ -1,3 +1,4 @@
+import type { NodeHostClock } from "./host-node-contracts.ts";
 import type {
   NodeTerminalHandle,
   NodeTerminalHandleCloseResult,
@@ -130,6 +131,8 @@ export interface StdioTerminalOptions {
   readonly signalSource?: StdioSignalSource;
   /** Explicit owner for job-control signal restoration and resume. */
   readonly jobControlSource?: StdioJobControlSignalSource;
+  /** Stamps when input arrives; pass the host clock so arrival and read times compare. */
+  readonly clock?: NodeHostClock;
 }
 
 export type StdioJobControlCapability = "disabled" | "restore-only" | "stop-and-restore";
@@ -179,7 +182,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#resizeSource = configuration.resizeSource;
     this.#dimensions = configuration.dimensions;
     this.#geometry = configuration.geometry;
-    this.#framing = new StdioInputFraming();
+    this.#framing = new StdioInputFraming(configuration.clock);
     this.#outputIo = new StdioOutputIo({
       getGeometry: () => this.#geometry,
       input: this.#input,

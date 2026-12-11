@@ -1,4 +1,8 @@
-import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
+import type {
+  InputArrivalRange,
+  NodeHostClock,
+  NodeTerminalHandleReadResult,
+} from "./host-node-contracts.ts";
 import {
   admittedInput,
   mergeAdmittedInputs,
@@ -35,6 +39,11 @@ export class StdioInputFraming {
   #queuedInputBytes = 0;
   #resizeGeneration = 0;
   #nextSequenceStartArrival = 1n;
+  readonly #clock: NodeHostClock | undefined;
+
+  constructor(clock?: NodeHostClock) {
+    this.#clock = clock;
+  }
 
   get eof(): boolean {
     return this.#eof;
@@ -118,7 +127,12 @@ export class StdioInputFraming {
     if (this.#eof && result.outcome !== "eof") return;
     if (result.outcome === "eof") this.#eof = true;
     if (result.outcome === "input") {
-      this.#enqueueInput(toInputRemainder(result.input), state, this.#takeSequenceStartArrival());
+      this.#enqueueInput(
+        toInputRemainder(result.input),
+        state,
+        this.#takeSequenceStartArrival(),
+        this.#arrivalTime(),
+      );
       return;
     }
     if (result.outcome === "resize") {
@@ -144,12 +158,13 @@ export class StdioInputFraming {
 
   acceptChunk(value: unknown, state: StdioHandleState): void {
     const sequenceStartArrival = this.#takeSequenceStartArrival();
+    const arrivedAtMs = this.#arrivalTime();
     const input = toInputRemainderValue(value);
     if (input === null) {
       this.enqueue({ outcome: "unavailable", reason: "stdio input was not bytes or text" }, state);
       return;
     }
-    this.#enqueueInput(input, state, sequenceStartArrival);
+    this.#enqueueInput(input, state, sequenceStartArrival, arrivedAtMs);
   }
 
   noteResize(): void {
@@ -205,6 +220,7 @@ export class StdioInputFraming {
     input: InputRemainder,
     state: StdioHandleState,
     sequenceStartArrival: bigint,
+    arrivedAtMs: number | undefined,
   ): void {
     if (this.#queueFailure !== null || state === "closing" || state === "closed" || this.#eof) {
       return;
@@ -217,6 +233,7 @@ export class StdioInputFraming {
     const arrivalRanges: readonly InputArrivalRange[] = inputArrivalRange(
       retainedBytes,
       sequenceStartArrival,
+      arrivedAtMs,
     );
     const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;
@@ -234,6 +251,21 @@ export class StdioInputFraming {
       return;
     }
     this.#enqueueQueuedInput(admitted);
+  }
+
+  /**
+   * Bytes that queue while the app is busy are read together later; the Escape window still runs
+   * from when each chunk arrived. A failing clock leaves the read time to stand in, and the host
+   * reports the clock on its own read.
+   */
+  #arrivalTime(): number | undefined {
+    if (this.#clock === undefined) return undefined;
+    try {
+      const now = this.#clock.now();
+      return Number.isFinite(now) ? now : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   #takeSequenceStartArrival(): bigint {

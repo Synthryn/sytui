@@ -4,6 +4,7 @@ import {
   readStreamDimensions,
   type TerminalDimensions,
 } from "./platform-adapter.ts";
+import type { NodeHostClock } from "./host-node-contracts.ts";
 import { enabledModes, providedBoolean, streamIsTTY } from "./stdio-utils.ts";
 import {
   resolveScreenOptions,
@@ -24,6 +25,7 @@ import type { StdioTerminalMode } from "./stdio-mode.ts";
 
 /** Values derived once from the caller-owned stdio boundary. */
 export interface StdioTerminalConfiguration {
+  readonly clock: NodeHostClock | undefined;
   readonly dimensions: TerminalDimensions;
   readonly geometry: TerminalScreenGeometry;
   readonly input: StdioInputStream;
@@ -63,6 +65,7 @@ export function resolveStdioTerminalConfiguration(
     DEFAULT_TERMINAL_DIMENSIONS;
 
   return Object.freeze({
+    clock: options.clock,
     dimensions,
     geometry: screenGeometry(screen, dimensions),
     input,

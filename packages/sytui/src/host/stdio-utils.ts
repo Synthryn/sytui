@@ -92,9 +92,13 @@ export function inputArrivalRanges(input: Uint8Array): readonly InputArrivalRang
 export function inputArrivalRange(
   byteLength: number,
   sequenceStartArrival: bigint,
+  arrivedAtMs?: number,
 ): readonly InputArrivalRange[] {
   if (byteLength === 0) return EMPTY_INPUT_ARRIVAL_RANGES;
-  return Object.freeze([Object.freeze({ start: 0, end: byteLength, sequenceStartArrival })]);
+  const range = { start: 0, end: byteLength, sequenceStartArrival };
+  return Object.freeze([
+    Object.freeze(arrivedAtMs === undefined ? range : { ...range, arrivedAtMs }),
+  ]);
 }
 
 /** One input holding `inputs` in order, each keeping the arrival ranges it was admitted with. */

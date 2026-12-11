@@ -27,18 +27,13 @@ import type { TerminalSession } from "./session.ts";
 import { observeOperation, teardownIssue, type ObservedOperation } from "./host-node-teardown.ts";
 import {
   clearNativeInputDeadline,
-  nativeInputDeadlineExpired,
   settledInput,
   refreshNativeInputDeadline,
   type InputDeadlineTimer,
   type NativeInputDeadlineState,
 } from "./native-input-deadline.ts";
-import {
-  eventsReceipt,
-  mergeNativeInputResults,
-  nativeEventsReceipt,
-} from "./host-node-read-receipts.ts";
-import { feedNativeInputInParts } from "./native-input-parts.ts";
+import { eventsReceipt, nativeEventsReceipt } from "./host-node-read-receipts.ts";
+import { feedEscapeWindowSegments } from "./native-input-parts.ts";
 import { inputArrivalRanges } from "./stdio-utils.ts";
 
 type ReadRace =
@@ -486,30 +481,15 @@ export class NodeHostReader {
           result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
-          // Bytes that may be the rest of a pending ESC's sequence are fed, not timed out first.
-          const expired = nativeInputDeadlineExpired(
-            this.#nativeDeadline,
-            nativeInputIngress,
-            timestamp,
+          const merged = await feedEscapeWindowSegments(prepared.input, arrivalRanges, timestamp, {
+            admit: (feed) => this.trackNativeInputAdmission(feed),
+            advance: (atMs) =>
+              this.advanceNativeInput(nativeInputIngress, ingressEpoch, ingressToken, atMs),
             canContinue,
-            prepared.input,
-          );
-          const timeoutResult = expired
-            ? await this.advanceNativeInput(
-                nativeInputIngress,
-                ingressEpoch,
-                ingressToken,
-                timestamp,
-              )
-            : undefined;
-          if (!canContinue()) return this.inactiveInputReceipt();
-          const nativeResult = await this.trackNativeInputAdmission(() =>
-            feedNativeInputInParts(nativeInputIngress, prepared.input, arrivalRanges, canContinue),
-          );
-          if (!canContinue()) return this.inactiveInputReceipt();
-          refreshNativeInputDeadline(this.#nativeDeadline, nativeInputIngress, timestamp);
-          if (!canContinue()) return this.inactiveInputReceipt();
-          const merged = mergeNativeInputResults(timeoutResult, nativeResult);
+            deadline: this.#nativeDeadline,
+            ingress: nativeInputIngress,
+          });
+          if (merged === false) return this.inactiveInputReceipt();
           return merged === null ? eventsReceipt([]) : nativeEventsReceipt(merged);
         } catch (cause: unknown) {
           if (!canContinue()) return this.inactiveInputReceipt();

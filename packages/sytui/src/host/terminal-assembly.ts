@@ -496,6 +496,7 @@ function createStandardTerminalBoundary<State, Root>(
   const sessionRef = { current: null as TerminalSession | null };
   const stdio = createStdioTerminal(
     omitUndefined({
+      clock: options.clock,
       dimensions,
       input,
       ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
