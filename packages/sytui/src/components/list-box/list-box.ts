@@ -111,6 +111,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   onAction: ((key: Key) => void) | undefined;
   focusOnHover: boolean;
   itemRef: Ref<DirectHandle>;
+  onFocusedLayout: () => void;
   dnd: CollectionDnd;
   /** Rows of a windowed item; null in a list that renders every item. */
   height: number | null;
@@ -125,6 +126,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
     onAction: props.onAction,
     focusOnHover: props.focusOnHover,
     ref: props.itemRef,
+    onFocusedLayout: props.onFocusedLayout,
     defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
     dnd: dnd.enabled
       ? {
@@ -262,6 +264,7 @@ function ListBoxBody<T>(
       onAction: merged.onAction === undefined ? undefined : onAction,
       focusOnHover: merged.shouldFocusOnHover === true,
       itemRef: behavior.itemRef(node.key),
+      onFocusedLayout: behavior.onFocusedLayout,
       height,
       dnd,
     });

@@ -83,6 +83,7 @@ function GridListRow(props: {
   tabStopKey: Key | null;
   onAction: ((key: Key) => void) | undefined;
   itemRef: Ref<DirectHandle>;
+  onFocusedLayout: () => void;
   dnd: CollectionDnd;
 }): ReactElement {
   const { node, state, dnd } = props;
@@ -98,6 +99,7 @@ function GridListRow(props: {
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref,
+    onFocusedLayout: props.onFocusedLayout,
     // Focus already inside the row (a button or the checkbox) stays where it is.
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
@@ -227,6 +229,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       tabStopKey: behavior.tabStopKey,
       onAction: merged.onAction,
       itemRef: behavior.itemRef(node.key),
+      onFocusedLayout: behavior.onFocusedLayout,
       dnd,
     });
     rows.push(

@@ -138,6 +138,7 @@ const TreeRow = memo(function TreeRow(props: {
   onAction: ((key: Key) => void) | undefined;
   toggle: (key: Key) => void;
   itemRef: Ref<DirectHandle>;
+  onFocusedLayout: () => void;
   /** Rows of a windowed row; null in a tree that renders every row. */
   height: number | null;
   dnd: CollectionDnd;
@@ -159,6 +160,7 @@ const TreeRow = memo(function TreeRow(props: {
     isTabStop: props.isTabStop,
     onAction: props.onAction,
     ref,
+    onFocusedLayout: props.onFocusedLayout,
     // Focus already inside the row (the chevron or a button) stays where it is.
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
@@ -386,6 +388,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       onAction: merged.onAction === undefined ? undefined : onAction,
       toggle,
       itemRef: behavior.itemRef(node.key),
+      onFocusedLayout: behavior.onFocusedLayout,
       height,
       dnd,
     });

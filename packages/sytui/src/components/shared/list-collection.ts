@@ -129,6 +129,8 @@ export interface ListBehavior {
   /** The handles of the mounted items by key: attach `itemRef(key)` to each item element. */
   items: ReadonlyMap<Key, DirectHandle>;
   itemRef(key: Key): Ref<DirectHandle>;
+  /** `onLayoutChange` of the focused item: it reveals the row once the frame that placed it is accepted. */
+  onFocusedLayout: () => void;
 }
 
 /** Keyboard navigation, focus and item geometry of a list-like collection over its `state`. */
@@ -186,10 +188,9 @@ export function useListBehavior<Item>(
   // Arrow keys (also with virtual focus, where nothing scrolls natively) keep the focused row inside the scrolled box.
   const { focusedKey } = state.selectionManager;
   const pendingReveal = useRef(false);
-  useLayoutEffect(() => {
-    pendingReveal.current = focusedKey !== null;
-  }, [focusedKey]);
-  useLayoutEffect(() => {
+  const unplaced = useRef(false);
+  const shownCollection = useRef(state.collection);
+  const reveal = useEvent((): void => {
     const box = root.current?.getRect();
     const row = focusedKey === null ? undefined : handles.get(focusedKey)?.getRect();
     const scrolled = root.current?.getScroll();
@@ -201,6 +202,22 @@ export function useListBehavior<Item>(
     const offset = scrolled.offset.row;
     if (top < offset || row.height > box.height) root.current?.scrollTo(top);
     else if (bottom > offset + box.height) root.current?.scrollTo(bottom - box.height);
+  });
+  useLayoutEffect(() => {
+    pendingReveal.current = focusedKey !== null;
+  }, [focusedKey, state.collection]);
+  useLayoutEffect(() => {
+    if (shownCollection.current !== state.collection) {
+      shownCollection.current = state.collection;
+      unplaced.current = true;
+    }
+    // Changed items (a filter) are still where the last accepted frame placed them, maybe for a
+    // few commits: the focused row's layout change once it is placed reveals it instead.
+    if (!unplaced.current) reveal();
+  });
+  const onFocusedLayout = useEvent((): void => {
+    unplaced.current = false;
+    reveal();
   });
   const itemRef = (key: Key): Ref<DirectHandle> => {
     const known = callbacks.get(key);
@@ -216,7 +233,15 @@ export function useListBehavior<Item>(
     callbacks.set(key, callback);
     return callback;
   };
-  return { collectionProps, tabStopKey, rootRef, root, items: handles, itemRef };
+  return {
+    collectionProps,
+    tabStopKey,
+    rootRef,
+    root,
+    items: handles,
+    itemRef,
+    onFocusedLayout,
+  };
 }
 
 /** What a list item's `className`, `style` and `children` functions receive. */
@@ -261,6 +286,8 @@ export interface ListItemInput {
   /** Hovering the item moves the collection's focus to it, as the arrow keys do. */
   focusOnHover?: boolean | undefined;
   ref?: Ref<DirectHandle> | undefined;
+  /** {@link ListBehavior.onFocusedLayout}, attached while the item is focused. */
+  onFocusedLayout?: (() => void) | undefined;
   /** Moves native focus to the item; rows with focusable content override it. */
   focus?: (() => void) | undefined;
   /** Drag and drop of the item: the host props that start a drag, and whether it is dragged or the drop would land on it. */
@@ -335,7 +362,12 @@ export function useListItem(input: ListItemInput): ListItem {
     defaultClassName: input.defaultClassName,
   });
   return {
-    hostProps: { ...selectable.itemProps, ...hoverProps, ...input.dnd?.hostProps },
+    hostProps: {
+      ...selectable.itemProps,
+      ...hoverProps,
+      ...input.dnd?.hostProps,
+      onLayoutChange: selectable.isFocused ? input.onFocusedLayout : undefined,
+    },
     ref: selectable.ref,
     values,
     resolved,

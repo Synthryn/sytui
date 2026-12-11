@@ -87,6 +87,7 @@ interface OptionProps {
   onAction: ((key: Key) => void) | undefined;
   onClose: (() => void) | undefined;
   itemRef: Ref<DirectHandle> | undefined;
+  onFocusedLayout: () => void;
 }
 
 interface SubmenuLink {
@@ -161,7 +162,11 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     values,
     defaultClassName: MENU_ITEM_CLASS_NAME,
   });
-  const host: Record<string, unknown> = { ...selectable.itemProps, ...hoverProps };
+  const host: Record<string, unknown> = {
+    ...selectable.itemProps,
+    ...hoverProps,
+    onLayoutChange: selectable.isFocused ? props.onFocusedLayout : undefined,
+  };
   if (!selectable.isDisabled) {
     if (submenu !== undefined) {
       const openKey = direction === "rtl" ? "arrowleft" : "arrowright";
@@ -352,6 +357,7 @@ function OwnedMenu<T>(props: {
       onAction: merged.onAction,
       onClose: merged.onClose,
       itemRef: behavior.itemRef(node.key),
+      onFocusedLayout: behavior.onFocusedLayout,
     });
   const nodes: ReactElement[] = [];
   for (const node of state.collection) {

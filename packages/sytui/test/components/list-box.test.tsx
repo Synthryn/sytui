@@ -33,6 +33,26 @@ import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.
 import { mount, unmountAll, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
+// Typing reorders the rows: the newly focused first row was far down a frame ago.
+const ROWS = Array.from({ length: 40 }, (_, index) => `Row ${String(index)}`);
+const FILTERED: Readonly<Record<string, string[]>> = {
+  "": ROWS,
+  z: ["Row 35", ...ROWS.filter((name) => name !== "Row 35")],
+};
+function ReorderingPicker(): ReactElement {
+  const [query, setQuery] = useState("");
+  return h(
+    Autocomplete,
+    { filter: null, inputValue: query, onInputChange: setQuery, autoFocusFirst: true },
+    h(SearchField, { "aria-label": "Rows", autoFocus: true }, h(Input)),
+    h(
+      ListBox,
+      { "aria-label": "Rows", className: "h-[80px] overflow-y-auto flex-col" },
+      ...(FILTERED[query] ?? []).map((name) => h(ListBoxItem, { id: name, key: name }, name)),
+    ),
+  );
+}
+
 const items = (): ReactElement[] =>
   FRUIT.map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
@@ -501,6 +521,12 @@ describe("ListBox hover and scrolling focus", () => {
     for (let i = 0; i < 20; i += 1) await view.user.keyboard("{ArrowDown}");
     expect(view.frame()).toContain("Row 19");
     expect(view.frame()).not.toContain("Row 0 ");
+  });
+
+  it("a filter that moves the focused row to the top shows it, not where it was", async () => {
+    const view = await mount(h(ReorderingPicker), { rows: 12 });
+    await view.user.keyboard("z");
+    expect(view.frame()).toMatch(/Row 35\s+Row 0\s+Row 1\b/u);
   });
 });
 

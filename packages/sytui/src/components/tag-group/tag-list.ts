@@ -70,6 +70,7 @@ function TagRow(props: {
   state: ListState<unknown>;
   tabStopKey: Key | null;
   itemRef: Ref<DirectHandle>;
+  onFocusedLayout: () => void;
   remove: ((key: Key) => void) | undefined;
 }): ReactElement {
   const { node, state } = props;
@@ -83,6 +84,7 @@ function TagRow(props: {
     props: tagProps,
     isTabStop: props.tabStopKey === node.key,
     ref,
+    onFocusedLayout: props.onFocusedLayout,
     // Focus already on the remove button stays there.
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
@@ -202,6 +204,7 @@ function TagListView<T>(props: {
         state,
         tabStopKey: behavior.tabStopKey,
         itemRef: behavior.itemRef(node.key),
+        onFocusedLayout: behavior.onFocusedLayout,
         remove,
       }),
     );

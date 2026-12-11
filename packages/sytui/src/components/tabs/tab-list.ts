@@ -67,6 +67,7 @@ function TabRow(props: {
   isDisabled: boolean;
   tabStopKey: Key | null;
   itemRef: Ref<DirectHandle>;
+  onFocusedLayout: () => void;
 }): ReactElement {
   const { node, state, tabs } = props;
   const tabProps = propsOf<TabProps>(node);
@@ -80,6 +81,7 @@ function TabRow(props: {
     props: tabProps,
     isTabStop: props.tabStopKey === node.key,
     ref: props.itemRef,
+    onFocusedLayout: props.onFocusedLayout,
     defaultClassName: TAB_CLASS_NAME,
   });
   const { children, ...resolved } = item.resolved;
@@ -152,6 +154,7 @@ function TabListView<T extends object>(props: {
         isDisabled: settings.isDisabled === true,
         tabStopKey: behavior.tabStopKey,
         itemRef: behavior.itemRef(node.key),
+        onFocusedLayout: behavior.onFocusedLayout,
       }),
     );
   }
