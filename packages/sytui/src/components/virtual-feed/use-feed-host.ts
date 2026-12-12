@@ -20,6 +20,8 @@ interface Pending {
   readonly kind: "tail" | "index";
   readonly index: number;
   readonly align: VirtualFeedAlign;
+  /** How far into the item, as a share of its height, the target lies past its aligned edge. */
+  readonly into?: number;
 }
 
 /** Passes after a jump in which it is re-aimed while the window grows to hold its target. */
@@ -61,6 +63,19 @@ function targetOffset(
   return top + height > viewport ? offset + top + height - viewport : offset;
 }
 
+const aim = (target: Pending, offset: number, viewport: number, placed: Placed): number =>
+  Math.max(
+    0,
+    targetOffset(target.align, offset, viewport, placed) +
+      Math.round((target.into ?? 0) * placed.height),
+  );
+
+/** The share of a placed item above the viewport, for an item taller than the viewport only. */
+function shareAbove(placed: Placed | null, viewport: number): number {
+  if (placed === null || placed.height <= viewport) return 0;
+  return Math.min(Math.max(0, -placed.top), placed.height - 1) / placed.height;
+}
+
 interface ReportState {
   atTail: boolean;
   /**
@@ -74,6 +89,11 @@ interface ReportState {
   viewport: number;
   reachedStart: boolean;
   first: number;
+  /**
+   * The share of the first visible item above the viewport when that item is taller than it: a
+   * rewrap keeps reading there. A shorter item fits, so a rewrap shows it whole from its top.
+   */
+  into: number;
   last: number;
 }
 
@@ -88,10 +108,11 @@ function report<T>(
     readonly extent: number;
     readonly margin: number;
     readonly first: number;
+    readonly into: number;
     readonly lastVisible: number;
   },
 ): void {
-  const { viewport, offset, extent, margin, first, lastVisible } = view;
+  const { viewport, offset, extent, margin, first, into, lastVisible } = view;
   const atTail = win.end >= props.items.length && offset + viewport >= extent;
   if (atTail !== state.atTail) {
     state.atTail = atTail;
@@ -101,6 +122,7 @@ function report<T>(
   const reachedStart = win.start === 0 && offset < margin;
   if (reachedStart && !state.reachedStart) props.onStartReached?.();
   state.reachedStart = reachedStart;
+  if (first >= 0) state.into = into;
   if (first >= 0 && (first !== state.first || lastVisible !== state.last)) {
     state.first = first;
     state.last = lastVisible;
@@ -128,6 +150,7 @@ const initialReport = (): ReportState => ({
   viewport: 0,
   reachedStart: false,
   first: -1,
+  into: 0,
   last: -1,
 });
 
@@ -285,10 +308,10 @@ function useLayoutEvents(
       const rewrapped = width.current !== 0 && columns !== width.current;
       width.current = columns;
       lastRef.current = { ...lastRef.current, viewport: height };
-      const { first, atTail, following } = stateRef.current;
+      const { first, into, atTail, following } = stateRef.current;
       if (rewrapped && first >= 0 && (atTail || following)) pendingRef.current = TAIL;
       else if (rewrapped && first >= 0)
-        pendingRef.current = { kind: "index", index: first, align: "start" };
+        pendingRef.current = { kind: "index", index: first, align: "start", into };
       request();
     },
     [lastRef, pendingRef, stateRef, request],
@@ -348,7 +371,7 @@ export function useFeedHost<T>(
     if (placed === null || wanted.index < current.start || wanted.index >= current.end)
       return false;
     const { viewport, offset } = last.current;
-    handle.scrollTo(Math.max(0, targetOffset(wanted.align, offset, viewport, placed)));
+    handle.scrollTo(aim(wanted, offset, viewport, placed));
     verifying.current = { target: wanted, passes: JUMP_VERIFY_PASSES };
     return true;
   };
@@ -361,13 +384,13 @@ export function useFeedHost<T>(
     const check = verifying.current;
     const handle = root.current;
     if (check === null || handle === null) return;
-    const { index, align } = check.target;
+    const { index } = check.target;
     const placed = placement(index, handle.getRect()?.row ?? 0);
     if (placed === null || index < current.start || index >= current.end || --check.passes < 0) {
       verifying.current = null;
       return;
     }
-    const wanted = Math.max(0, targetOffset(align, offset, viewport, placed));
+    const wanted = aim(check.target, offset, viewport, placed);
     if (wanted === offset) verifying.current = null;
     else handle.scrollTo(wanted);
   };
@@ -398,6 +421,7 @@ export function useFeedHost<T>(
         lastVisible = index;
       }
     }
+    const into = first < 0 ? 0 : shareAbove(placement(first, containerRow), viewport);
     // A jump this pass issued moves the offset: plan the window from the frame that shows it.
     if (pending.current !== null && settle()) {
       pending.current = null;
@@ -424,7 +448,7 @@ export function useFeedHost<T>(
       awaiting.current = true;
       setWin(windowOf(items, getKey, next.start, next.end));
     }
-    report(props, state.current, current, { ...last.current, margin, first, lastVisible });
+    report(props, state.current, current, { ...last.current, margin, first, into, lastVisible });
     keepFollowing(state.current, followTail, extent, viewport);
   });
 

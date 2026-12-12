@@ -106,6 +106,17 @@ const replyList = (words: number): Message[] => [
   ...Array.from({ length: 40 }, (_, id) => ({ id, lines: 200 })),
   { id: 40, lines: words },
 ];
+/** Tokens of item 250 in `tallAt250`, numbered so a line shows how far into the item it is. */
+const tokens = 300;
+const tallAt250 = (message: Message): ReactElement =>
+  message.id === 250 ? (
+    <div>{`m250 ${Array.from({ length: tokens }, (_, at) => `t${String(at).padStart(3, "0")}`).join(" ")}`}</div>
+  ) : (
+    wrapped(message)
+  );
+/** The number of the first token on the first line. */
+const token = (result: RenderResult): number =>
+  Number(/t(\d{3})/u.exec(lines(result)[0] ?? "")?.[1] ?? Number.NaN);
 const firstId = (result: RenderResult): number =>
   Number(/m(\d+)/u.exec(lines(result)[0] ?? "")?.[1] ?? Number.NaN);
 
@@ -250,6 +261,45 @@ describe("VirtualFeed", () => {
       await result.user.resize(columns, 10);
       await tick();
       expect(firstId(result)).toBe(250);
+    }
+  });
+
+  it("keeps an item shorter than the viewport whole from its top across a rewrap", async () => {
+    const { result, handle, probe } = await mountFeed(
+      mixed(500),
+      { renderItem: wrapped },
+      { columns: 24, rows: 10 },
+    );
+    handle.current?.scrollToIndex(250, "start");
+    await tick();
+    handle.current?.scrollBy(1);
+    await tick();
+    expect(probe.range?.first).toBe(250);
+    expect(lines(result)[0]).not.toMatch(/^m250 /u);
+    await result.user.resize(40, 10);
+    await tick();
+    expect(lines(result)[0]).toMatch(/^m250 /u);
+  });
+
+  it("keeps the scroll position inside a tall item across a rewrap", async () => {
+    const rows = 10;
+    const { result, handle } = await mountFeed(
+      mixed(500),
+      { renderItem: tallAt250 },
+      { columns: 40, rows },
+    );
+    handle.current?.scrollToIndex(250, "start");
+    await tick();
+    handle.current?.scrollBy(25);
+    await tick();
+    const read = token(result);
+    expect(read).toBeGreaterThan(150);
+    for (const columns of [24, 60]) {
+      await result.user.resize(columns, rows);
+      await tick();
+      expect(lines(result)[0]).not.toMatch(/^m250 /u);
+      // A viewport of rows holds this many tokens of five columns each.
+      expect(Math.abs(token(result) - read)).toBeLessThanOrEqual(rows * Math.floor(columns / 5));
     }
   });
 
