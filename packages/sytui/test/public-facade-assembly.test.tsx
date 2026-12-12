@@ -102,11 +102,13 @@ describe("sytui public facade", () => {
       "lastError",
       "notify",
       "run",
+      "setKeymap",
       "snapshot",
       "start",
       "step",
       "styleEnvironment",
       "suspend",
+      "terminalTitle",
       "textSelection",
       "whenIdle",
     ]);
@@ -188,9 +190,10 @@ describe("sytui public facade", () => {
 
     expect(publicError).toMatchObject({
       code: "SYTUI_APP_WRITE_FAILURE",
-      message: "physical terminal cursor capability is unavailable",
+      message:
+        "physical terminal cursor capability is unavailable for TERM=xterm-256color: it has no terminfo entry with cursor addressing and did not answer the cursor position report; install its terminfo (tic -x, or set TERMINFO) or set TERM=xterm-256color",
       remedy:
-        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+        "install the terminfo entry for TERM, or run from a terminal that answers the cursor position report (CSI 6n)",
     });
     expect(JSON.stringify(publicError)).not.toContain(marker);
     expect(session.commits).toEqual([]);
