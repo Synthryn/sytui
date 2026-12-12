@@ -206,6 +206,7 @@ function target(
   focusable: boolean,
   disabled: boolean,
   pointerEvents: "auto" | "none",
+  pointerFocus: boolean,
 ): InteractionTarget {
   return Object.freeze({
     nodeId,
@@ -214,6 +215,7 @@ function target(
     visible: true,
     pointerEvents,
     focusable,
+    ...(pointerFocus ? {} : { pointerFocus: false }),
     disabled,
   });
 }
@@ -229,6 +231,7 @@ export function instanceTarget(
     isFocusable(instance),
     isDisabled(instance),
     "auto",
+    instance.props.pointerFocus !== false,
   );
 }
 
@@ -428,6 +431,7 @@ class SnapshotBuilder {
     const node = instance.handle.node;
     const disabled = isDisabled(instance);
     const pointerEvents = instance.props.pointerEvents === "none" ? "none" : "auto";
+    const pointerFocus = instance.props.pointerFocus !== false;
     const knownTarget = this.#previous?.targets[known];
     this.targets.push(
       knownTarget !== undefined &&
@@ -437,9 +441,10 @@ class SnapshotBuilder {
         knownTarget.visible &&
         knownTarget.pointerEvents === pointerEvents &&
         knownTarget.focusable === focusable &&
-        knownTarget.disabled === disabled
+        knownTarget.disabled === disabled &&
+        (knownTarget.pointerFocus !== false) === pointerFocus
         ? knownTarget
-        : target(node, parentId, layer, focusable, disabled, pointerEvents),
+        : target(node, parentId, layer, focusable, disabled, pointerEvents, pointerFocus),
     );
     const knownParent = this.#previous?.parents[known];
     this.parents.push(

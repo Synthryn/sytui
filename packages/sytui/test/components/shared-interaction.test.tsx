@@ -350,6 +350,31 @@ describe("useFocusable", () => {
     expect(queryByText("a-focused-visible")).toBeNull();
   });
 
+  it("leaves focus in place after a pointer press on a pointerFocus={false} element", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("lead"),
+        h(
+          "view",
+          { id: "tool", focusable: true, pointerFocus: false, onPress: () => log.push("tool") },
+          h("text", null, "tool"),
+        ),
+        stop("other"),
+      ),
+    );
+    expect(getFocused()?.id).toBe("lead");
+    await user.press(getByText("tool"));
+    expect(log).toEqual(["tool"]);
+    expect(getFocused()?.id).toBe("lead");
+    await user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("tool");
+    await user.press(getByText("other"));
+    expect(getFocused()?.id).toBe("other");
+  });
+
   it("focuses on mount with autoFocus", async () => {
     const { getByText } = await mount(
       h(
