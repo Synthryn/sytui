@@ -20,6 +20,25 @@ export function startTimer(
   return { cancel: () => clearTimeout(handle) };
 }
 
+// Captured at load: a test that fakes the global timers after importing SyTUI must not move the
+// engine's own frame scheduling onto a clock nobody advances, or a settle waits forever.
+const engineSetTimeout = setTimeout;
+const engineClearTimeout = clearTimeout;
+
+/**
+ * Engine follow-up work (frame slices, pending-frame checks) on the real clock. Component timers
+ * keep `startTimer` so tests can drive them with fake timers.
+ */
+export function startEngineTimer(
+  callback: () => void,
+  delayMs: number,
+  options: TimerOptions = {},
+): Timer {
+  const handle = engineSetTimeout(callback, delayMs);
+  if (options.unref === true) handle.unref();
+  return { cancel: () => engineClearTimeout(handle) };
+}
+
 export function startInterval(
   callback: () => void,
   intervalMs: number,
