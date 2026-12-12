@@ -106,15 +106,38 @@ export class ChildSession {
   resize(columns: number, rows: number): void {
     const child = this.#child;
     if (child === undefined || this.#snapshot.state !== "running") return;
-    child.resize(columns, rows);
+    if (
+      !this.#reach(() => {
+        child.resize(columns, rows);
+      })
+    )
+      return;
     this.#publish({ state: "running", screen: child.screen(), error: undefined });
   }
 
-  /** Writes bytes to a running child; false when there is none. */
+  /** Writes bytes to a running child; false when there is none or it has already ended. */
   write(bytes: Uint8Array): boolean {
-    if (this.#child === undefined || this.#snapshot.state !== "running") return false;
-    this.#child.write(bytes);
-    return true;
+    const child = this.#child;
+    if (child === undefined || this.#snapshot.state !== "running") return false;
+    return this.#reach(() => {
+      child.write(bytes);
+    });
+  }
+
+  /**
+   * Runs a call against the child; false when the child turned out to have ended. The snapshot
+   * learns of an exit only on the next poll, so a call can reach a child that has just ended: a
+   * fresh poll decides, and any failure of a child still running is rethrown.
+   */
+  #reach(call: () => void): boolean {
+    try {
+      call();
+      return true;
+    } catch (error: unknown) {
+      this.#poll();
+      if (this.#snapshot.state === "running") throw error;
+      return false;
+    }
   }
 
   dispose(): void {
