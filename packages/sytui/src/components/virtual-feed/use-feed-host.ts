@@ -318,6 +318,52 @@ function useLayoutEvents(
   );
 }
 
+/** The mounted items' heights (null for one not laid out yet) and which of them the viewport shows. */
+function scanWindow(
+  window: FeedWindow,
+  viewport: number,
+  placement: (index: number) => Placed | null,
+): { heights: (number | null)[]; first: number; into: number; lastVisible: number } {
+  const heights: (number | null)[] = [];
+  let first = -1;
+  let lastVisible = -1;
+  for (let index = window.start; index < window.end; index += 1) {
+    const placed = placement(index);
+    heights.push(placed === null ? null : placed.height);
+    if (placed !== null && placed.top + placed.height > 0 && placed.top < viewport) {
+      if (first < 0) first = index;
+      lastVisible = index;
+    }
+  }
+  const into = first < 0 ? 0 : shareAbove(placement(first), viewport);
+  return { heights, first, into, lastVisible };
+}
+
+/**
+ * The host clamps a jump to the mounted content, so a target near the window's edge lands short
+ * until the window grows. Re-aims at the target from its placement while the window settles.
+ */
+function reaim(
+  verifying: RefObject<{ readonly target: Pending; passes: number } | null>,
+  handle: DirectHandle | null,
+  window: FeedWindow,
+  offset: number,
+  viewport: number,
+  placement: (index: number, containerRow: number) => Placed | null,
+): void {
+  const check = verifying.current;
+  if (check === null || handle === null) return;
+  const { index } = check.target;
+  const placed = placement(index, handle.getRect()?.row ?? 0);
+  if (placed === null || index < window.start || index >= window.end || --check.passes < 0) {
+    verifying.current = null;
+    return;
+  }
+  const wanted = aim(check.target, offset, viewport, placed);
+  if (wanted === offset) verifying.current = null;
+  else handle.scrollTo(wanted);
+}
+
 interface FeedTuning {
   readonly overscan: number;
   readonly estimatedItemHeight: number;
@@ -376,25 +422,6 @@ export function useFeedHost<T>(
     return true;
   };
 
-  /**
-   * The host clamps a jump to the mounted content, so a target near the window's edge lands short
-   * until the window grows. Re-aims at the target from its placement while the window settles.
-   */
-  const reaim = (offset: number, viewport: number): void => {
-    const check = verifying.current;
-    const handle = root.current;
-    if (check === null || handle === null) return;
-    const { index } = check.target;
-    const placed = placement(index, handle.getRect()?.row ?? 0);
-    if (placed === null || index < current.start || index >= current.end || --check.passes < 0) {
-      verifying.current = null;
-      return;
-    }
-    const wanted = aim(check.target, offset, viewport, placed);
-    if (wanted === offset) verifying.current = null;
-    else handle.scrollTo(wanted);
-  };
-
   /** Re-reads the host's geometry of the viewport and the mounted items and acts on it. */
   const process = useEvent((): void => {
     scheduled.current = false;
@@ -409,19 +436,9 @@ export function useFeedHost<T>(
       last.current = scrollToTail(root.current, last.current);
       return;
     }
-    const heights: (number | null)[] = [];
-    let first = -1;
-    let lastVisible = -1;
     const containerRow = root.current?.getRect()?.row ?? 0;
-    for (let index = current.start; index < current.end; index += 1) {
-      const placed = placement(index, containerRow);
-      heights.push(placed === null ? null : placed.height);
-      if (placed !== null && placed.top + placed.height > 0 && placed.top < viewport) {
-        if (first < 0) first = index;
-        lastVisible = index;
-      }
-    }
-    const into = first < 0 ? 0 : shareAbove(placement(first, containerRow), viewport);
+    const seen = scanWindow(current, viewport, (index) => placement(index, containerRow));
+    const { heights, first, into, lastVisible } = seen;
     // A jump this pass issued moves the offset: plan the window from the frame that shows it.
     if (pending.current !== null && settle()) {
       pending.current = null;
@@ -433,7 +450,7 @@ export function useFeedHost<T>(
       trimmed.current = false;
       if (!followTail) root.current?.scrollTo(offset);
     }
-    reaim(offset, viewport);
+    reaim(verifying, root.current, current, offset, viewport, placement);
     if (heights.includes(null)) return;
     const margin = Math.ceil(overscan * viewport);
     const next = planWindow(
