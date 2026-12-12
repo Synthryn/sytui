@@ -96,6 +96,11 @@ export interface DirectEventsOptions {
   readonly setInputValue?: (instance: DirectInstance, value: string) => void;
   /** Publishes the caret of an edited input; `root.setInputCaret`. Without it no caret shows. */
   readonly setInputCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
+  /**
+   * Announces each React commit (`root.subscribe`). A controlled value the app replaced then moves
+   * the caret to the end inside that commit, so text and caret land in the same frame.
+   */
+  readonly subscribeCommits?: (listener: () => void) => () => void;
   /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
   readonly onStyleNodes?: () => void;
   /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
@@ -407,6 +412,7 @@ class Events implements DirectInputHooks {
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
+    options.subscribeCommits?.(() => this.#input.sync());
     options.graph.bindScroll(
       (node) => this.#scroll.scrollInfo(node),
       (instance, row, smooth) => {

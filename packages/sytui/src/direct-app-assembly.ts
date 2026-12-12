@@ -261,6 +261,7 @@ function assemblyEvents(
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
+    subscribeCommits: (listener) => root.subscribe(listener),
     onStyleNodes: requestFrame,
     scrollTo: (instance, row) => {
       root.scrollTo(instance, row);

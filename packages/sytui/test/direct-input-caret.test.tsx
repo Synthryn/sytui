@@ -121,14 +121,13 @@ describe("direct input caret", () => {
     await fixture.key("Home");
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(0n);
     fixture.root.flushSync(() => setter.current("see @alpha.txt "));
-    fixture.events.acceptCommit(null);
+    // The commit that carries the new text carries the caret too: no later frame moves it.
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(15n);
     // The next keystroke goes at the new caret, and an ordinary edit is not mistaken for a replacement.
     await fixture.key("!");
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(16n);
     await fixture.key("Home");
     await fixture.key("x");
-    fixture.events.acceptCommit(null);
     expect(caretProps(fixture, "in").get("inputCursor")).toBe(1n);
   });
 

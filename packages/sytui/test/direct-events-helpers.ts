@@ -102,6 +102,7 @@ export function createFixture(
     batch: (run) => root.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
+    subscribeCommits: (listener) => root.subscribe(listener),
   });
   const bridge = createNativeInteractionRouteBridge({
     interaction: host,
