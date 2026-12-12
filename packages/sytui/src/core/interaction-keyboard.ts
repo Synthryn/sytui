@@ -537,17 +537,23 @@ export class KeyboardRouter {
     if (this.#composite === null) return success(true);
     const revision = this.#commands.revision;
     if (revision === this.#compositeRevision) return success(true);
+    // Only chords need the composite router. Eligibility already ranks an exact
+    // single key above any chord it starts, so a single-key contract never
+    // changes a route; it would only spend the bounded budget (each pressable
+    // owns Enter and Space).
     const contracts: CompositeKeyContract[] = [];
     for (const definition of this.#commands.list()) {
       let routeIndex = 0;
       for (const route of definition.keyboardRoutes ?? []) {
         const sequence = route.sequence ?? route.keys ?? [];
         if (sequence.length === 0) continue;
-        contracts.push({
-          id: `${definition.id}:sequence:${routeIndex}`,
-          commandId: definition.id,
-          sequence,
-        });
+        if (sequence.length > 1) {
+          contracts.push({
+            id: `${definition.id}:sequence:${routeIndex}`,
+            commandId: definition.id,
+            sequence,
+          });
+        }
         routeIndex += 1;
       }
     }
