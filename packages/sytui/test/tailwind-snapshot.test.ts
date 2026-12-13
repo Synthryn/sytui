@@ -1,11 +1,15 @@
+import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTailwindCompiler } from "../src/tailwind/compiler.js";
 import { compileTailwindSnapshot, tailwindSnapshotKey } from "../src/tailwind/snapshot-compile.js";
 import { parseTailwindSnapshot } from "../src/tailwind/snapshot.js";
 import { withComponentTheme } from "../src/tailwind/default-compiler.js";
+import { lazyWorkerOfficial } from "../src/tailwind/official.js";
 
 const theme = "@theme { --color-brand: #09f; }";
 const options = { theme };
@@ -48,7 +52,94 @@ function shaped(compiler: Awaited<ReturnType<typeof createTailwindCompiler>>, so
   return compiler.compileClasses(source).records.map((record) => ({ ...record, programId: 0 }));
 }
 
+/** A compiler module as a quoted path, for a script run in a child process. */
+const module = (name: string) =>
+  JSON.stringify(fileURLToPath(new URL(`../src/tailwind/${name}.ts`, import.meta.url)));
+
+/** Counts the worker threads started while `run` is pending, after a few idle turns of the loop. */
+async function workersDuring<T>(run: () => Promise<T>): Promise<{ result: T; workers: number }> {
+  let workers = 0;
+  const count = () => void (workers += 1);
+  subscribe("worker_threads", count);
+  try {
+    const result = await run();
+    for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { result, workers };
+  } finally {
+    unsubscribe("worker_threads", count);
+  }
+}
+
 describe("precompiled Tailwind snapshot", () => {
+  it("lets a process with nothing left to do exit after the worker built a missed class", () => {
+    const script = `
+      const { createTailwindCompiler } = await import(${module("compiler")});
+      const { compileTailwindSnapshot } = await import(${module("snapshot-compile")});
+      const { withComponentTheme } = await import(${module("default-compiler")});
+      const snapshot = await compileTailwindSnapshot({}, ["p-2"]);
+      const compiler = await createTailwindCompiler({ ...withComponentTheme(), snapshot });
+      const waiting = setInterval(() => {}, 1000);
+      await new Promise((resolve) => {
+        compiler.onChange(resolve);
+        compiler.compileClasses("mt-3");
+      });
+      clearInterval(waiting);
+      process.stdout.write(String(compiler.compileClasses("mt-3").records.length > 0));
+    `;
+    const child = spawnSync(
+      process.execPath,
+      ["--no-warnings", "--input-type=module", "-e", script],
+      {
+        encoding: "utf8",
+        timeout: 15_000,
+      },
+    );
+    expect(child.error).toBeUndefined();
+    expect({ status: child.status, stdout: child.stdout }).toEqual({ status: 0, stdout: "true" });
+  }, 20_000);
+
+  it("starts no worker thread while the snapshot covers every class", async () => {
+    const snapshot = await compileTailwindSnapshot(options, covered);
+    const { workers } = await workersDuring(async () => {
+      const warm = await createTailwindCompiler({ ...withComponentTheme(options), snapshot });
+      for (const source of covered) warm.compileClasses(source);
+      return warm;
+    });
+    expect(workers).toBe(0);
+  });
+
+  it("starts the worker thread on the first class the snapshot lacks and styles it", async () => {
+    const { warm, live } = await pair();
+    const [first = ""] = covered;
+    const idle = await workersDuring(() => Promise.resolve(shaped(warm, first)));
+    expect(idle.workers).toBe(0);
+    const miss = await workersDuring(() => resolved(warm, outside));
+    expect(miss.workers).toBe(1);
+    expect(miss.result.records).toEqual(shaped(live, outside));
+  });
+
+  it("settles a first build that a close interrupts, without starting a worker thread", async () => {
+    const official = lazyWorkerOfficial('@import "tailwindcss";');
+    const { result, workers } = await workersDuring(async () => {
+      const build = official.buildAsync(["mt-3"]);
+      official.close();
+      return Promise.race([
+        build.then(
+          () => "built",
+          (error: unknown) => String(error),
+        ),
+        new Promise<string>((resolve) => {
+          setTimeout(() => resolve("still waiting"), 2_000);
+        }),
+      ]);
+    });
+    expect({ result, workers }).toEqual({
+      result: "Error: the Tailwind compiler was closed",
+      workers: 0,
+    });
+  });
+
   it("serves covered classes with the live records and no official build", async () => {
     const { warm, live } = await pair();
     for (const source of covered) {

@@ -4,7 +4,6 @@
  * precompiled snapshot never pays for it on the main thread.
  */
 import { MessageChannel, Worker, type MessagePort } from "node:worker_threads";
-import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord } from "../runtime/guards.ts";
 import { startImmediate, type Timer } from "../runtime/timers.ts";
 
@@ -111,15 +110,18 @@ class WorkerOfficial implements AsyncOfficial {
     this.worker = new Worker(WORKER_SOURCE, {
       eval: true,
       execArgv: [],
-      workerData: { port: port2, tailwind: import.meta.resolve("tailwindcss"),
+      workerData: {
+        port: port2,
+        tailwind: import.meta.resolve("tailwindcss"),
         postcss: import.meta.resolve("postcss"),
         source,
       },
       transferList: [port2],
     });
-    this.worker.unref();
-    this.port.unref();
     this.port.on("message", (message: unknown) => this.onReply(message));
+    // After the listener: adding it refs the port again, which would keep the process alive.
+    this.port.unref();
+    this.worker.unref();
     this.worker.on("error", (error) => this.fail(error));
     this.worker.on("exit", () => this.fail(new Error("the Tailwind worker exited")));
   }
@@ -161,34 +163,40 @@ export function workerOfficial(source: string): AsyncOfficial {
 }
 
 /**
- * A worker compiler that starts on the next turn of the event loop: creating the thread costs a
- * few milliseconds, which neither a start that never builds (a snapshot covers its classes) nor the
- * frame that asks for the first build should spend. Builds requested sooner wait for the thread.
+ * A worker compiler that starts with the first build: a run whose snapshot covers every class never
+ * pays for the thread, which holds its own V8 heap and the official compiler (~20 MB). The thread is
+ * created on the next turn of the event loop, so the frame that asks for the first build does not
+ * spend the few milliseconds it costs; that build waits for it.
  */
-export function deferredWorkerOfficial(source: string): AsyncOfficial {
+export function lazyWorkerOfficial(source: string): AsyncOfficial {
   let worker: AsyncOfficial | undefined;
+  let started: Promise<AsyncOfficial> | undefined;
   let closed = false;
   let starting: Timer | undefined;
-  const started = new Promise<AsyncOfficial>((resolve, reject) => {
-    starting = startImmediate(() => {
-      if (closed) return;
-      try {
-        worker = workerOfficial(source);
-        resolve(worker);
-      } catch (error: unknown) {
-        reject(error instanceof Error ? error : new Error(String(error)));
+  let abandon: ((error: Error) => void) | undefined;
+  const start = () =>
+    new Promise<AsyncOfficial>((resolve, reject) => {
+      if (closed) {
+        reject(new Error("the Tailwind compiler was closed"));
+        return;
       }
+      abandon = reject;
+      starting = startImmediate(() => {
+        abandon = undefined;
+        try {
+          worker = workerOfficial(source);
+          resolve(worker);
+        } catch (error: unknown) {
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
     });
-  });
-  // Without a build to carry the failure, it is only logged.
-  started.catch((error: unknown) =>
-    logSuppressedFailure("sytui.tailwind.worker-start-failed", error),
-  );
   return {
-    buildAsync: (candidates) => started.then((ready) => ready.buildAsync(candidates)),
+    buildAsync: (candidates) => (started ??= start()).then((ready) => ready.buildAsync(candidates)),
     close() {
       closed = true;
       starting?.cancel();
+      abandon?.(new Error("the Tailwind compiler was closed"));
       worker?.close();
     },
   };

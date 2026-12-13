@@ -17,10 +17,10 @@ import {
 } from "./contract.ts";
 import { isProduction } from "../env/env.ts";
 import {
-  deferredWorkerOfficial,
   isAsync,
   type BuiltSheet,
   officialCompiler,
+  lazyWorkerOfficial,
   workerOfficial,
   type Official,
 } from "./official.ts";
@@ -58,8 +58,8 @@ export interface TailwindCompilerOptions {
   /**
    * A precompiled stylesheet from `compileTailwindSnapshot`. It is used only when its `key`
    * matches this configuration; any other snapshot is ignored and the sheet is compiled live.
-   * With a snapshot the official compiler loads on a worker thread in the background, and a class
-   * the snapshot does not cover never blocks a frame: it renders unstyled, is compiled on the
+   * With a snapshot the official compiler starts on a worker thread only when a class first misses
+   * the snapshot, and such a class never blocks a frame: it renders unstyled, is compiled on the
    * worker, and the sheet repaints when the worker answers (`onChange`). Each such class is logged
    * once as a warning (`sytui.tailwind.uncompiled-class`) so the app can precompile it.
    */
@@ -846,7 +846,7 @@ function snapshotSession(
   store: SnapshotStore | undefined,
 ): Session | undefined {
   if (!isTailwindSnapshot(snapshot) || snapshot.key !== key) return undefined;
-  const official = deferredWorkerOfficial(source);
+  const official = lazyWorkerOfficial(source);
   try {
     return new Session(
       official,
