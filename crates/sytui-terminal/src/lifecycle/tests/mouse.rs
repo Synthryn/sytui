@@ -281,3 +281,34 @@ fn stalled_mouse_lease_write_fails_only_after_the_deadline() {
     );
     assert_eq!(session.io().output(), b"");
 }
+
+#[test]
+fn focus_reporting_and_enhanced_keyboard_suspend_reacquire_and_restore_cleanly() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+
+    session.acquire_focus_reporting().expect("acquire focus reporting");
+    session.acquire_enhanced_keyboard().expect("acquire enhanced keyboard");
+    assert!(session.focus_reporting);
+    assert!(session.enhanced_keyboard);
+    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u");
+
+    session.suspend().expect("suspend restores focus and pops keyboard stack");
+    assert!(!session.focus_reporting);
+    assert!(!session.enhanced_keyboard);
+    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l");
+
+    session.reacquire().expect("reacquire restores focus and keyboard enhancement");
+    assert!(session.focus_reporting);
+    assert!(session.enhanced_keyboard);
+    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l\x1b[?1004h\x1b[>7u");
+
+    session.restore().expect("restore pops keyboard stack and disables focus reporting");
+    assert!(!session.focus_reporting);
+    assert!(!session.enhanced_keyboard);
+    assert_eq!(
+        session.io().output(),
+        b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l"
+    );
+}

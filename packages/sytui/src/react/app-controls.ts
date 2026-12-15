@@ -299,6 +299,7 @@ export type SytuiTerminalName =
   | "iterm"
   | "kitty"
   | "konsole"
+  | "rex"
   | "unknown"
   | "vscode"
   | "vte"

@@ -184,10 +184,17 @@ pub struct RestoreIntent {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SuspendedInputModes {
+    pub(super) focus_reporting: bool,
+    pub(super) enhanced_keyboard: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SuspendSnapshot {
     pub(super) intent: RestoreIntent,
     pub(super) mouse_tracking: bool,
     pub(super) sgr_mouse: bool,
+    pub(super) input_modes: SuspendedInputModes,
     pub(super) output_fenced: bool,
 }
 
@@ -245,6 +252,8 @@ pub(super) const RETRY_CURSOR: u8 = 1 << 1;
 pub(super) const RETRY_OUTPUT: u8 = 1 << 2;
 pub(super) const RETRY_MOUSE_TRACKING: u8 = 1 << 3;
 pub(super) const RETRY_SGR_MOUSE: u8 = 1 << 4;
+pub(super) const RETRY_FOCUS_REPORTING: u8 = 1 << 5;
+pub(super) const RETRY_ENHANCED_KEYBOARD: u8 = 1 << 6;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -436,6 +445,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) physical_mode_session: bool,
     pub(super) mouse_tracking: bool,
     pub(super) sgr_mouse: bool,
+    pub(super) focus_reporting: bool,
+    pub(super) enhanced_keyboard: bool,
     pub(super) control_retry: u8,
     pub(super) control_retry_deadline_ms: u64,
     pub(super) cleanup_patient: bool,

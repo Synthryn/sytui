@@ -524,3 +524,35 @@ fn kitty_disambiguated_enter_tab_and_backspace_keep_their_modifiers() {
         ]
     );
 }
+
+#[test]
+fn kitty_csi_u_masks_caps_lock_and_num_lock_bits_without_dropping_keys() {
+    let mut parser = InputParser::new();
+    // 65 = 1 + 64 (Caps Lock), 129 = 1 + 128 (Num Lock),
+    // 198 = 1 + 64 + 128 + 1 (Shift) + 4 (Ctrl), 73 = 1 + 64 + 8 (Super) with release (:3).
+    let result = parser.feed(b"\x1b[97;65u\x1b[97;129u\x1b[97;198u\x1b[97;73:3u", 1);
+    let reports: Vec<_> = result
+        .events
+        .iter()
+        .map(|record| match &record.event {
+            InputEvent::Key(KeyEvent {
+                key,
+                modifiers,
+                phase,
+                protocol: KeyboardProtocol::Kitty,
+                ..
+            }) => (key.clone(), modifiers.bits(), *phase),
+            other => panic!("expected a Kitty key, got {other:?}"),
+        })
+        .collect();
+
+    assert_eq!(
+        reports,
+        [
+            (Key::Character('a'), 0, KeyPhase::Press),
+            (Key::Character('a'), 0, KeyPhase::Press),
+            (Key::Character('a'), Modifiers::SHIFT | Modifiers::CONTROL, KeyPhase::Press),
+            (Key::Character('a'), Modifiers::SUPER, KeyPhase::Release),
+        ]
+    );
+}

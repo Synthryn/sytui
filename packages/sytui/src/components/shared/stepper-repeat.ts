@@ -49,7 +49,7 @@ export function useStepperRepeat(props: UseStepperRepeatProps): StepperRepeat {
   return {
     onPressStart: (event) => {
       step();
-      if (event.pointerType === "mouse") repeat(REPEAT_DELAY_MS);
+      if (event.pointerType !== "keyboard") repeat(REPEAT_DELAY_MS);
     },
     onPressEnd: stop,
   };

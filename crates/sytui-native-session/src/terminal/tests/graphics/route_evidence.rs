@@ -33,13 +33,49 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             false,
         ),
         (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_BLOCK", false),
+            TransferRoute::Multiplexer,
+            false,
+        ),
+        (
             NativeGraphicsRoute::from_environment(|name| name == "REX_SESSION", false),
             TransferRoute::Multiplexer,
             false,
         ),
         (
-            NativeGraphicsRoute::from_environment(|name| name == "REX_SERVER", true),
+            NativeGraphicsRoute::from_environment(|name| name == "REX_SERVER", false),
             TransferRoute::Multiplexer,
+            false,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_BLOCK", true),
+            TransferRoute::Local,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_SESSION", true),
+            TransferRoute::Local,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "REX_SERVER", true),
+            TransferRoute::Local,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(
+                |name| name == "REX_SESSION" || name == "SSH_CONNECTION",
+                true,
+            ),
+            TransferRoute::Ssh,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(
+                |name| name == "REX_BLOCK" || name == "MOSH_CONNECTION",
+                true,
+            ),
+            TransferRoute::Unsupported,
             false,
         ),
         (NativeGraphicsRoute::CellOverride, TransferRoute::Unsupported, false),

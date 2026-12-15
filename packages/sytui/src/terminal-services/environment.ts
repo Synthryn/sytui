@@ -43,13 +43,14 @@ const MULTIPLEXER_MARKERS: readonly (readonly [SytuiMultiplexer, readonly string
   ["zellij", ["ZELLIJ", "ZELLIJ_SESSION_NAME"]],
   ["herdr", ["HERDR_PANE_ID", "HERDR_WORKSPACE_ID"]],
   ["cmux", ["CMUX_SURFACE_ID", "CMUX_WORKSPACE_ID"]],
-  ["rex", ["REX_SESSION", "REX_SERVER"]],
+  ["rex", ["REX_BLOCK", "REX_SESSION", "REX_SERVER"]],
 ];
 
 const TERM_PROGRAMS: Readonly<Record<string, SytuiTerminalName>> = {
   apple_terminal: "apple",
   ghostty: "ghostty",
   "iterm.app": "iterm",
+  rex: "rex",
   vscode: "vscode",
   wezterm: "wezterm",
 };
@@ -63,6 +64,7 @@ const TERMINAL_MARKERS: readonly (readonly [SytuiTerminalName, readonly string[]
   ["windows-terminal", ["WT_SESSION"]],
   ["konsole", ["KONSOLE_VERSION"]],
   ["vte", ["VTE_VERSION"]],
+  ["rex", ["REX_BLOCK", "REX_SESSION", "REX_SERVER"]],
 ];
 
 function terminalFromTerm(term: string): SytuiTerminalName | undefined {
@@ -111,7 +113,7 @@ function detectTerminal(
   return undetermined("unknown", "no terminal marker");
 }
 
-const KITTY_GRAPHICS: readonly SytuiTerminalName[] = ["kitty", "ghostty", "wezterm"];
+const KITTY_GRAPHICS: readonly SytuiTerminalName[] = ["kitty", "ghostty", "rex", "wezterm"];
 // WezTerm speaks the protocol but ships it off.
 const KITTY_KEYBOARD: readonly SytuiTerminalName[] = [
   "alacritty",
@@ -119,6 +121,7 @@ const KITTY_KEYBOARD: readonly SytuiTerminalName[] = [
   "ghostty",
   "iterm",
   "kitty",
+  "rex",
 ];
 const LEGACY_KEYBOARD: readonly SytuiTerminalName[] = [
   "apple",
@@ -133,6 +136,7 @@ const OSC52: readonly SytuiTerminalName[] = [
   "ghostty",
   "kitty",
   "konsole",
+  "rex",
   "wezterm",
   "windows-terminal",
 ];
@@ -156,6 +160,10 @@ function detectGraphics(
     route = declared("mosh", "MOSH_*");
   } else if (multiplexer === "tmux" && kittyOptIn) {
     route = declared("tmux-kitty", "TMUX with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
+  } else if (multiplexer === "rex" && kittyOptIn) {
+    route = ssh
+      ? declared("ssh", "REX_* with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty over SSH")
+      : declared("direct", "REX_* with SYTUI_GRAPHICS or SYTUI_RENDERER=kitty");
   } else if (
     multiplexer === "tmux" ||
     multiplexer === "screen" ||
@@ -240,6 +248,7 @@ const NOTIFICATION_ROUTES: Readonly<
   ghostty: ["osc9", "ghostty reads OSC 9"],
   wezterm: ["osc9", "wezterm reads OSC 9"],
   iterm: ["osc9", "iterm reads OSC 9"],
+  rex: ["osc9", "rex reads OSC 9"],
   foot: ["osc777", "foot reads OSC 777"],
   apple: ["none", "apple has no notification sequence"],
   vscode: ["none", "vscode has no notification sequence"],

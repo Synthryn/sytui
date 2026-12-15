@@ -97,6 +97,8 @@ export interface StdioTerminalOptions {
     readonly alternateScreen?: boolean;
     readonly bracketedPaste?: boolean;
     readonly cursor?: boolean;
+    readonly focus?: boolean;
+    readonly kittyKeyboard?: boolean;
     readonly mouse?: boolean;
   }>;
   readonly output?: StdioOutputStream;

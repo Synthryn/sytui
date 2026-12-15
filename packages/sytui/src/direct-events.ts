@@ -138,7 +138,7 @@ export interface DirectPasteEvent {
 /** The event `onPress`, `onPressStart` and `onPressEnd` receive. */
 export interface DirectPressEvent {
   readonly type: "press" | "pressstart" | "pressend";
-  readonly pointerType: "keyboard" | "mouse";
+  readonly pointerType: "keyboard" | "mouse" | "touch";
   readonly target: DirectHandle;
 }
 
@@ -167,7 +167,7 @@ export interface DirectPointerEvent {
   /** The cell relative to the receiving element's border box (the window cell until that element has a placement). Negative or past the size outside it. */
   readonly localColumn: number;
   readonly localRow: number;
-  readonly pointerType: "keyboard" | "mouse";
+  readonly pointerType: "keyboard" | "mouse" | "touch";
   readonly button: string;
   /** The element receiving the event: the capturing one while captured. */
   readonly target: DirectHandle;

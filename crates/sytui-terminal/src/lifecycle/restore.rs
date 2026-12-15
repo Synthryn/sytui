@@ -1,9 +1,10 @@
 //! Mouse mode acquisition, release and terminal restoration.
 
 use super::model::{
-    ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_OUTPUT,
-    RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError,
-    SuspendSnapshot, TerminalSession, retry_deadline, wait_for_write_retry,
+    ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
+    RETRY_FOCUS_REPORTING, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
+    RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
+    SuspendedInputModes, TerminalSession, retry_deadline, wait_for_write_retry,
 };
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
@@ -18,6 +19,13 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 /// flag stack, and terminals without the protocol ignore the sequence.
 const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
 const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+/// DEC focus reporting (`?1004h` / `?1004l`).
+const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
+const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
+/// Kitty keyboard progressive enhancement push: disambiguate (1) + event types (2) +
+/// alternate keys (4), restored by popping the pushed stack frame (`CSI < u`).
+const ENHANCED_KEYBOARD_PUSH: &[u8] = b"\x1b[>7u";
+const ENHANCED_KEYBOARD_POP: &[u8] = b"\x1b[<u";
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where
@@ -46,6 +54,98 @@ where
     /// when a control write fails.
     pub fn release_mouse_mode_lease(&mut self) -> Result<(), SessionError> {
         self.set_mouse_modes(false, false)
+    }
+
+    /// Acquires DEC focus reporting (`CSI ? 1004 h`) for a physical session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn acquire_focus_reporting(&mut self) -> Result<(), SessionError> {
+        self.set_focus_reporting(true)
+    }
+
+    /// Releases DEC focus reporting (`CSI ? 1004 l`) for a physical session.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn release_focus_reporting(&mut self) -> Result<(), SessionError> {
+        self.set_focus_reporting(false)
+    }
+
+    /// Pushes Kitty CSI u progressive keyboard enhancement flags (disambiguate,
+    /// event types, and alternate keys) onto the terminal's flag stack.
+    /// Release, suspend, and restore are guaranteed to pop the stack (`CSI < u`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn acquire_enhanced_keyboard(&mut self) -> Result<(), SessionError> {
+        self.set_enhanced_keyboard(true)
+    }
+
+    /// Pops the Kitty keyboard enhancement frame pushed by [`Self::acquire_enhanced_keyboard`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn release_enhanced_keyboard(&mut self) -> Result<(), SessionError> {
+        self.set_enhanced_keyboard(false)
+    }
+
+    fn set_focus_reporting(&mut self, enabled: bool) -> Result<(), SessionError> {
+        if !self.physical_mode_session {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_FOCUS_REPORTING)?;
+        if self.focus_reporting == enabled && self.control_retry & RETRY_FOCUS_REPORTING == 0 {
+            return Ok(());
+        }
+        let bytes = if enabled { FOCUS_REPORTING_ENABLE } else { FOCUS_REPORTING_DISABLE };
+        match self.write_control_for(bytes, enabled) {
+            Ok(()) => {
+                self.focus_reporting = enabled;
+                self.control_retry &= !RETRY_FOCUS_REPORTING;
+                Ok(())
+            }
+            Err(error) => {
+                if error.accepted > 0 {
+                    self.focus_reporting = self.focus_reporting || enabled;
+                }
+                self.control_retry |= RETRY_FOCUS_REPORTING;
+                Err(SessionError::Io(error.error))
+            }
+        }
+    }
+
+    fn set_enhanced_keyboard(&mut self, enabled: bool) -> Result<(), SessionError> {
+        if !self.physical_mode_session {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_ENHANCED_KEYBOARD)?;
+        if self.enhanced_keyboard == enabled && self.control_retry & RETRY_ENHANCED_KEYBOARD == 0 {
+            return Ok(());
+        }
+        let bytes = if enabled { ENHANCED_KEYBOARD_PUSH } else { ENHANCED_KEYBOARD_POP };
+        match self.write_control_for(bytes, enabled) {
+            Ok(()) => {
+                self.enhanced_keyboard = enabled;
+                self.control_retry &= !RETRY_ENHANCED_KEYBOARD;
+                Ok(())
+            }
+            Err(error) => {
+                if error.accepted > 0 {
+                    self.enhanced_keyboard = self.enhanced_keyboard || enabled;
+                }
+                self.control_retry |= RETRY_ENHANCED_KEYBOARD;
+                Err(SessionError::Io(error.error))
+            }
+        }
     }
 
     pub(super) fn set_mouse_modes(
@@ -214,10 +314,12 @@ where
     pub fn suspend(&mut self) -> Result<RestoreOutcome, RestoreError> {
         if self.suspend_snapshot.is_none() && self.state != LifecycleState::Restored {
             let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
+            let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();
             self.suspend_snapshot = Some(SuspendSnapshot {
                 intent: self.pending_restore_intent(),
                 mouse_tracking,
                 sgr_mouse,
+                input_modes: SuspendedInputModes { focus_reporting, enhanced_keyboard },
                 output_fenced: self.output_fenced,
             });
         }
@@ -262,9 +364,12 @@ where
 
         let remaining = self.pending_restore_intent();
         let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
+        let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();
         if remaining.is_empty()
             && !mouse_tracking
             && !sgr_mouse
+            && !focus_reporting
+            && !enhanced_keyboard
             && !self.output.needs_cleanup()
             && self.control_retry == 0
         {
@@ -316,6 +421,30 @@ where
 
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
+        if self.enhanced_keyboard || self.control_retry & RETRY_ENHANCED_KEYBOARD != 0 {
+            match self.write_control(ENHANCED_KEYBOARD_POP) {
+                Ok(()) => {
+                    self.enhanced_keyboard = false;
+                    self.control_retry &= !RETRY_ENHANCED_KEYBOARD;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_ENHANCED_KEYBOARD;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.focus_reporting || self.control_retry & RETRY_FOCUS_REPORTING != 0 {
+            match self.write_control(FOCUS_REPORTING_DISABLE) {
+                Ok(()) => {
+                    self.focus_reporting = false;
+                    self.control_retry &= !RETRY_FOCUS_REPORTING;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_FOCUS_REPORTING;
+                    return Err(error.error);
+                }
+            }
+        }
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
             match self.write_control(SGR_MOUSE_AND_PASTE_DISABLE) {
                 Ok(()) => {

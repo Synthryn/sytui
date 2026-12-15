@@ -20,6 +20,8 @@ const MODE_SEQUENCES: Readonly<
   alternateScreen: Object.freeze({ disable: "\u001b[?1049l", enable: "\u001b[?1049h" }),
   bracketedPaste: Object.freeze({ disable: "\u001b[?2004l", enable: "\u001b[?2004h" }),
   cursor: Object.freeze({ disable: "\u001b[?25h", enable: "\u001b[?25l" }),
+  focus: Object.freeze({ disable: "\u001b[?1004l", enable: "\u001b[?1004h" }),
+  kittyKeyboard: Object.freeze({ disable: "\u001b[<u", enable: "\u001b[>7u" }),
   mouse: Object.freeze({
     disable: "\u001b[?1006l\u001b[?1003l",
     enable: "\u001b[?1003h\u001b[?1006h",

@@ -139,18 +139,17 @@ impl NativeGraphicsRoute {
         Self::from_environment(config::is_present, kitty_opt_in)
     }
 
-    /// `kitty_opt_in` is the user's declaration that the terminal behind tmux shows Kitty graphics.
+    /// `kitty_opt_in` declares that the terminal behind tmux or Rex shows Kitty graphics.
     pub(super) fn from_environment(
         mut present: impl FnMut(&str) -> bool,
         kitty_opt_in: bool,
     ) -> Self {
+        let rex = ["REX_BLOCK", "REX_SESSION", "REX_SERVER"].into_iter().any(&mut present);
         if ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) {
             Self::Mosh
         } else if present("TMUX") && kitty_opt_in {
             Self::TmuxKitty
-        } else if ["TMUX", "ZELLIJ", "STY", "REX_SESSION", "REX_SERVER"]
-            .into_iter()
-            .any(&mut present)
+        } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) || (rex && !kitty_opt_in)
         {
             Self::Multiplexer
         } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {

@@ -487,6 +487,26 @@ describe("SyTUI stdio terminal boundary", () => {
     );
   });
 
+  it("enables focus reporting and Kitty CSI u keyboard modes and pops them on close", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const handle = createStdioTerminalHandle({
+      input,
+      output,
+      modes: { bracketedPaste: true, focus: true, kittyKeyboard: true, mouse: true },
+    });
+
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    expect(output.writes).toEqual([
+      textBytes("\u001b[?1003h\u001b[?1006h\u001b[?2004h\u001b[?1004h\u001b[>7u"),
+    ]);
+
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(concatTestBytes(output.writes.slice(1))).toEqual(
+      textBytes("\u001b[<u\u001b[?1004l\u001b[?2004l\u001b[?1006l\u001b[?1003l"),
+    );
+  });
+
   it("suspends and resumes physical stdio modes through the shared lease manager", async () => {
     const input = new FakeInput();
     const output = new FakeOutput();

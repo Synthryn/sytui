@@ -59,13 +59,10 @@ pub(super) fn kitty_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase
     if !(1..=256).contains(&code) || !(1..=3).contains(&event_code) {
         return None;
     }
-    let kitty_bits = code.saturating_sub(1);
-    // Bits 6 and 7 are caps-lock and num-lock, which are not represented by
-    // the public modifier set yet. Reject them instead of silently dropping
-    // lock-state information. Super, hyper, and meta are bits 3, 4, and 5.
-    if kitty_bits & (64 | 128) != 0 {
-        return None;
-    }
+    // Mask out Kitty lock bits (64 = Caps Lock, 128 = Num Lock) so active lock
+    // states never drop keystrokes; map Shift/Alt/Ctrl (bits 0..=2) and
+    // Super/Hyper/Meta (bits 3..=5) into `Modifiers`.
+    let kitty_bits = code.saturating_sub(1) & !(64 | 128);
     let mut bits = u16::try_from(kitty_bits & 0b111).ok()?;
     if kitty_bits & 0b1000 != 0 {
         bits |= Modifiers::SUPER;

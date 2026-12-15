@@ -3,6 +3,7 @@ export type TerminalMode =
   | "bracketed-paste"
   | "cursor"
   | "focus"
+  | "kitty-keyboard"
   | "mouse"
   | "raw";
 

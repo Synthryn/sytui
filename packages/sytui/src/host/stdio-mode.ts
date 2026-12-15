@@ -1,7 +1,13 @@
 import { unreachable } from "../runtime/unreachable.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 
-export type StdioTerminalMode = "alternateScreen" | "bracketedPaste" | "cursor" | "mouse";
+export type StdioTerminalMode =
+  | "alternateScreen"
+  | "bracketedPaste"
+  | "cursor"
+  | "focus"
+  | "kittyKeyboard"
+  | "mouse";
 
 export function toTerminalMode(mode: StdioTerminalMode): TerminalMode {
   switch (mode) {
@@ -11,6 +17,10 @@ export function toTerminalMode(mode: StdioTerminalMode): TerminalMode {
       return "bracketed-paste";
     case "cursor":
       return "cursor";
+    case "focus":
+      return "focus";
+    case "kittyKeyboard":
+      return "kitty-keyboard";
     case "mouse":
       return "mouse";
     default:
@@ -26,10 +36,13 @@ export function fromTerminalMode(mode: TerminalMode): StdioTerminalMode | null {
       return "bracketedPaste";
     case "cursor":
       return "cursor";
+    case "focus":
+      return "focus";
+    case "kitty-keyboard":
+      return "kittyKeyboard";
     case "mouse":
       return "mouse";
     case "raw":
-    case "focus":
       return null;
     default:
       return unreachable(mode);

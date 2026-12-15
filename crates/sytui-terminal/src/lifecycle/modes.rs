@@ -160,6 +160,8 @@ where
             physical_mode_session: true,
             mouse_tracking: false,
             sgr_mouse: false,
+            focus_reporting: false,
+            enhanced_keyboard: false,
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
             cleanup_patient: false,
@@ -285,6 +287,8 @@ where
             physical_mode_session: false,
             mouse_tracking: false,
             sgr_mouse: false,
+            focus_reporting: false,
+            enhanced_keyboard: false,
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
             cleanup_patient: false,
@@ -686,31 +690,7 @@ where
         // Reapply the fence only after the synchronized-output and cursor
         // controls have been successfully restored.
         self.output_fenced = false;
-        if snapshot.intent.synchronized_output
-            && let Err(error) = self.set_synchronized_output(true)
-        {
-            return self.rollback_reacquire(
-                error,
-                raw_attempted,
-                raw_acquired,
-                alternate_attempted,
-            );
-        }
-        // The snapshot only records a hidden cursor that was hidden with capability evidence or by
-        // an owner of the whole screen, so reacquiring needs no fresh capability check.
-        if snapshot.intent.cursor_hidden
-            && let Err(error) = self.write_cursor_visibility(false)
-        {
-            return self.rollback_reacquire(
-                error,
-                raw_attempted,
-                raw_acquired,
-                alternate_attempted,
-            );
-        }
-        if (snapshot.mouse_tracking || snapshot.sgr_mouse)
-            && let Err(error) = self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse)
-        {
+        if let Err(error) = self.reacquire_controls(&snapshot) {
             return self.rollback_reacquire(
                 error,
                 raw_attempted,
@@ -721,6 +701,30 @@ where
         self.output_fenced = snapshot.output_fenced;
         if !retain_snapshot {
             self.suspend_snapshot = None;
+        }
+        Ok(())
+    }
+
+    fn reacquire_controls(
+        &mut self,
+        snapshot: &super::model::SuspendSnapshot,
+    ) -> Result<(), SessionError> {
+        if snapshot.intent.synchronized_output {
+            self.set_synchronized_output(true)?;
+        }
+        // The snapshot only records a hidden cursor that was hidden with capability evidence or by
+        // an owner of the whole screen, so reacquiring needs no fresh capability check.
+        if snapshot.intent.cursor_hidden {
+            self.write_cursor_visibility(false)?;
+        }
+        if snapshot.mouse_tracking || snapshot.sgr_mouse {
+            self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse)?;
+        }
+        if snapshot.input_modes.focus_reporting {
+            self.acquire_focus_reporting()?;
+        }
+        if snapshot.input_modes.enhanced_keyboard {
+            self.acquire_enhanced_keyboard()?;
         }
         Ok(())
     }

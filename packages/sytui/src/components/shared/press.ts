@@ -35,10 +35,10 @@ export function usePress(props: UsePressProps): PressResult {
   const [pressed, setPressed] = useState(false);
   const held = useRef<PressEvent | null>(null);
   const onPressStart = useEvent((event: PressEvent): void => {
-    held.current = event.pointerType === "mouse" ? event : null;
+    held.current = event.pointerType !== "keyboard" ? event : null;
     props.onPressStart?.(event);
     props.onPressChange?.(true);
-    if (event.pointerType === "mouse") setPressed(true);
+    if (event.pointerType !== "keyboard") setPressed(true);
   });
   const onPressEnd = useEvent((event: PressEvent): void => {
     held.current = null;

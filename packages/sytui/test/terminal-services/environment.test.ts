@@ -56,6 +56,7 @@ describe("multiplexer", () => {
     [{ HERDR_WORKSPACE_ID: "w1" }, "herdr", "declared"],
     [{ CMUX_SURFACE_ID: "s1" }, "cmux", "declared"],
     [{ CMUX_WORKSPACE_ID: "w1" }, "cmux", "declared"],
+    [{ REX_BLOCK: "block:1" }, "rex", "declared"],
     [{ REX_SESSION: "session:1" }, "rex", "declared"],
     [{ REX_SERVER: "unix:///tmp/rex.sock" }, "rex", "declared"],
     [{ TERM_PROGRAM: "tmux" }, "tmux", "inferred"],
@@ -97,6 +98,10 @@ describe("terminal", () => {
     [{ TERM: "xterm-ghostty" }, "ghostty"],
     [{ TERM: "foot-extra" }, "foot"],
     [{ TERM: "alacritty" }, "alacritty"],
+    [{ TERM_PROGRAM: "rex" }, "rex"],
+    [{ REX_BLOCK: "block:1" }, "rex"],
+    [{ REX_SESSION: "session:1" }, "rex"],
+    [{ REX_SERVER: "unix:///tmp/rex.sock" }, "rex"],
     [{ TERM: "wezterm" }, "wezterm"],
   ])("identifies %j as %s", (environment, value) => {
     expect(detect(environment).terminal.value).toBe(value);
@@ -132,7 +137,11 @@ describe("graphics", () => {
     [{ TMUX: "x" }, "multiplexer"],
     [{ STY: "x" }, "multiplexer"],
     [{ ZELLIJ: "0" }, "multiplexer"],
+    [{ REX_BLOCK: "b" }, "multiplexer"],
     [{ REX_SESSION: "s" }, "multiplexer"],
+    [{ REX_BLOCK: "b", SYTUI_GRAPHICS: "kitty" }, "direct"],
+    [{ REX_SESSION: "s", SYTUI_RENDERER: "kitty" }, "direct"],
+    [{ REX_SERVER: "unix://x", SSH_TTY: "x", SYTUI_GRAPHICS: "kitty" }, "ssh"],
     [{ SSH_TTY: "x" }, "ssh"],
     [{}, "direct"],
   ])("routes %j as %s", (environment, route) => {
@@ -155,12 +164,21 @@ describe("graphics", () => {
     expect(detect({ TERM: "xterm-256color" }).graphics.renderer.value).toBe("unknown");
   });
 
-  it("keeps a Rex session on cells even though its server answers graphics queries", () => {
+  it("keeps a Rex session on cells by default and probes Kitty when opted in", () => {
     const rex = detectEnvironment({
       environment: { REX_SESSION: "s", REX_SERVER: "unix://x", TERM: "xterm-256color" },
       capabilities: { get: () => record("unknown") },
     });
+    expect(rex.terminal).toMatchObject({ value: "rex", confidence: "declared" });
     expect(rex.graphics.renderer).toMatchObject({ value: "cell", confidence: "inferred" });
+    expect(rex.keyboardProtocol.value).toBe("kitty");
+
+    const optedIn = detectEnvironment({
+      environment: { REX_BLOCK: "b1", SYTUI_GRAPHICS: "kitty" },
+      capabilities: { get: () => record("unknown") },
+    });
+    expect(optedIn.graphics.route).toMatchObject({ value: "direct", confidence: "declared" });
+    expect(optedIn.graphics.renderer).toMatchObject({ value: "kitty", confidence: "inferred" });
   });
 
   it("takes probe evidence over every table", () => {
@@ -197,6 +215,7 @@ describe("keyboard protocol and Super", () => {
     ["screen", { STY: "x", KITTY_WINDOW_ID: "1" }, "legacy", "unavailable"],
     ["mosh", { MOSH_IP: "x", KITTY_WINDOW_ID: "1" }, "legacy", "unavailable"],
     ["zellij", { ZELLIJ: "0", KITTY_WINDOW_ID: "1" }, "kitty", "unbound-only"],
+    ["rex", { REX_BLOCK: "b1" }, "kitty", "unbound-only"],
     ["unidentified", {}, "unknown", "unknown"],
   ])("%s", (_name, environment, protocol, superKey) => {
     const detected = detect(environment);
