@@ -114,6 +114,8 @@ type NativeGraphicsEvidenceSession = Pick<
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
   readonly syncRoute: () => boolean;
+  /** Notify subscribers when the native output owner's image proof changed since the last read. */
+  readonly refresh: () => void;
   /** Call `listener` when the bound session changes, which changes the image proof. */
   readonly subscribe: (listener: () => void) => () => void;
   readonly record: (
@@ -189,10 +191,20 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
     }
   };
 
+  let lastProven = false;
+  const refresh = (): void => {
+    const proven = currentRecord(ledger.snapshot, true).state === "observed";
+    if (proven === lastProven) return;
+    lastProven = proven;
+    for (const listener of listeners) listener();
+  };
+
   return Object.freeze({
+    refresh,
     bindSession: (next: NativeGraphicsEvidenceSession | null): void => {
       session = next;
       boundWitness = null;
+      lastProven = false;
       if (session !== null) syncRoute();
       for (const listener of listeners) listener();
     },

@@ -717,6 +717,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         pendingFrameChecked = true;
         backendWatch.afterFirstFrame();
       }
+      options.nativeVectorGraphicsEvidence.refresh();
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,

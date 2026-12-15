@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CapabilityLedger } from "../src/host/index.ts";
 import {
   createCapabilityInspection,
@@ -207,6 +207,30 @@ describe("public terminal capability inspection", () => {
     });
     expect(witness).toEqual({ route: "next", routeGeneration: "3", epoch: "5" });
     expect(calls).toEqual(["bind:direct:2:4", "bind:next:3:5", "read", "read"]);
+  });
+
+  it("notifies subscribers once when the native proof flips without a ledger change", () => {
+    const capabilities = ledger();
+    let proof: ReturnType<typeof vectorGraphicsEvidenceFor> | null = null;
+    let witness: { route: string; routeGeneration: string; epoch: string } | null = null;
+    const evidence = createNativeVectorGraphicsEvidenceSource(capabilities);
+    evidence.bindSession({
+      bindHostRouteWitness: (next: typeof witness) => {
+        witness = next;
+        return true;
+      },
+      nativeVectorGraphicsEvidence: () => proof,
+    });
+    const heard = vi.fn();
+    evidence.subscribe(heard);
+
+    evidence.refresh();
+    expect(heard).not.toHaveBeenCalled();
+
+    proof = vectorGraphicsEvidenceFor(witness);
+    evidence.refresh();
+    evidence.refresh();
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 
   it("quarantines stale route generations and exposes the current identity", () => {
