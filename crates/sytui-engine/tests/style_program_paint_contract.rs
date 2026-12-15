@@ -187,6 +187,24 @@ fn the_ascii_profile_tells_line_styles_apart_with_ascii_only() {
 }
 
 #[test]
+fn a_glyph_profile_program_on_an_ancestor_makes_descendant_borders_ascii() {
+    let border = record(
+        101,
+        "border-2",
+        &[("border-style", "solid"), ("border-width", "1px"), ("border-color", "#fb2c36")],
+    );
+    let ascii = record(102, "[glyph-profile:ascii]", &[("glyph-profile", "ascii")]);
+    let mut engine =
+        engine_for(vec![border, ascii], boxed(8, 4), &[(2, &[101, 102])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    let screen = frame.screen();
+    assert_eq!(screen.text_at(0, 0), Some("+"));
+    assert_eq!(screen.text_at(0, 3), Some("-"));
+    assert_eq!(screen.text_at(2, 0), Some("|"));
+    assert_eq!(screen.text_at(3, 0), Some("+"));
+}
+
+#[test]
 fn a_linear_gradient_program_is_sampled_per_cell() {
     let mut scene = boxed(5, 1);
     scene.push(style(2, "background", word("default")));

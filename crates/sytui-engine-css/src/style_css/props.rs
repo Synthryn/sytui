@@ -317,6 +317,9 @@ fn lower_box(property: &str, tokens: &[Tok]) -> Res<Fields> {
 fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
     match property {
         "pointer-events" => kw("pointer-events", tokens, &[("auto", "auto"), ("none", "none")]),
+        "glyph-profile" => {
+            kw("glyph-profile", tokens, &[("unicode", "unicode"), ("ascii", "ascii")])
+        }
         "visibility" => kw("visibility", tokens, &[("visible", "visible"), ("hidden", "hidden")]),
         "text-overflow" => {
             kw("text-overflow", tokens, &[("clip", "clip"), ("ellipsis", "ellipsis")])
