@@ -164,3 +164,31 @@ fn a_detached_node_takes_no_part_in_the_live_frame() {
     assert!(!frame.ansi().as_str().contains("red one"));
     assert!(again.ansi().as_str().is_empty(), "painting disturbed the live baseline");
 }
+
+#[test]
+fn a_detached_row_keeps_text_wider_than_its_proportional_measure() {
+    let message = "x {\"a\":1} y";
+    let mut mutations = lines(1, 2, 1);
+    mutations.extend([
+        Mutation::CreateView { handle: handle(10), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(10) },
+        property(handle(10), "detached", PropertyValue::Bool(true)),
+        Mutation::CreateView { handle: handle(12), parent: handle(10) },
+        Mutation::Append { parent: handle(10), child: handle(12) },
+        style(handle(12), "flexDirection", PropertyValue::Text(text("row"))),
+        Mutation::CreateView { handle: handle(13), parent: handle(12) },
+        Mutation::Append { parent: handle(12), child: handle(13) },
+        style(handle(13), "minWidth", PropertyValue::Integer(0)),
+        Mutation::CreateText { handle: handle(11), parent: handle(13), text: text(message) },
+        Mutation::Append { parent: handle(13), child: handle(11) },
+        style(handle(11), "fontFamily", PropertyValue::Text(text("sans"))),
+        style(handle(11), "foreground", PropertyValue::Text(text("truecolor:ececf0"))),
+    ]);
+    let mut engine = engine(mutations);
+    engine
+        .set_cell_pixel_metrics(Some(sytui_engine::PixelDimensions::try_new(14, 28).expect("px")));
+    let mut options = styled_options();
+    options.columns = 40;
+    let rows = engine.paint_detached(handle(10), &options).expect("paint");
+    assert!(rows.concat().contains(message), "{rows:?}");
+}

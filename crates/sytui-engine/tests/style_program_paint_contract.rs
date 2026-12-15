@@ -196,8 +196,7 @@ fn a_glyph_profile_program_on_an_ancestor_makes_descendant_borders_ascii() {
         &[("border-style", "solid"), ("border-width", "1px"), ("border-color", "#fb2c36")],
     );
     let ascii = record(102, "[glyph-profile:ascii]", &[("glyph-profile", "ascii")]);
-    let mut engine =
-        engine_for(vec![border, ascii], boxed(8, 4), &[(2, &[101, 102])], 20, 8);
+    let mut engine = engine_for(vec![border, ascii], boxed(8, 4), &[(2, &[101, 102])], 20, 8);
     let frame = commit(&mut engine, 20);
     let screen = frame.screen();
     assert_eq!(screen.text_at(0, 0), Some("."));

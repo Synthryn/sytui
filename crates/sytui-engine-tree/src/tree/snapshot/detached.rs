@@ -48,6 +48,9 @@ impl Engine {
         copy.state.detached.extend(held_out.into_iter().filter(|root| *root != id));
         copy.state.detached.remove(&id);
         copy.state.roots = vec![id];
+        // The rows are cell text: proportional pixel metrics would size boxes narrower than the
+        // cells that fill them and clip what they hold.
+        copy.set_pixel_text(false);
         copy.clear_all_dirty();
         copy.clear_layout_cache();
         copy.clear_intrinsic_measurements();
