@@ -1,7 +1,16 @@
-import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
+import type {
+  SliceHandle,
+  SliceMutation,
+  SlicePropertyValue,
+} from "../../jsx/index.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
-import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
+import {
+  MAX_CHILDREN,
+  MAX_DEPTH,
+  ReactHostError,
+  validateText,
+} from "../host-props.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit } from "./commit.ts";
 import type {
@@ -45,6 +54,8 @@ export interface DirectSinkOptions {
   readonly interactionGraph: InteractionGraph | undefined;
   /** Sets the native root's `fitHeight`: layout treats the viewport rows as a cap and fits the content. */
   readonly fitHeight?: boolean | undefined;
+  /** Read when the root is created: an ASCII style environment sets `glyphProfile: ascii` on it, so every engine glyph below draws ASCII. */
+  readonly ascii?: (() => boolean) | undefined;
 }
 
 const ACCESSIBLE_PROPS = [
@@ -59,9 +70,14 @@ const ACCESSIBLE_PROPS = [
 
 /** Whether the text of `instance` can reach an accessibility name or value: an ancestor (or the input itself) is named from its text. */
 function namesAccessibility(instance: DirectInstance): boolean {
-  for (let node: DirectInstance | null = instance; node !== null; node = node.parent) {
+  for (
+    let node: DirectInstance | null = instance;
+    node !== null;
+    node = node.parent
+  ) {
     if (node.kind === "input") return true;
-    if (ACCESSIBLE_PROPS.some((key) => node.props[key] !== undefined)) return true;
+    if (ACCESSIBLE_PROPS.some((key) => node.props[key] !== undefined))
+      return true;
   }
   return false;
 }
@@ -100,14 +116,23 @@ export class DirectSink {
   readonly #typed = new WeakMap<DirectInstance, string>();
   /** The caret the host last reported per input, and the `input*` properties sent for it. */
   readonly #carets = new WeakMap<DirectInstance, DirectInputCaret>();
-  readonly #sentCarets = new WeakMap<DirectInstance, Map<string, SlicePropertyValue>>();
+  readonly #sentCarets = new WeakMap<
+    DirectInstance,
+    Map<string, SlicePropertyValue>
+  >();
   /** Class strings of instances created since the last prime: the compiler builds them in one pass. */
   readonly #unprimed = new Set<string>();
   #disposed = false;
 
   constructor(options: DirectSinkOptions) {
     this.#options = options;
-    this.root = createInstance(options.nodeAllocator, "#root", "view", {}, null);
+    this.root = createInstance(
+      options.nodeAllocator,
+      "#root",
+      "view",
+      {},
+      null,
+    );
   }
 
   /** Something to send: native operations, or an interaction change that needs publishing. */
@@ -144,12 +169,25 @@ export class DirectSink {
     else if (kind === "input") text = inputText(props);
     const className = classNameOf(props);
     if (className !== "") this.#unprimed.add(className);
-    return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner);
+    return createInstance(
+      this.#options.nodeAllocator,
+      type,
+      kind,
+      props,
+      text,
+      owner,
+    );
   }
 
   createText(text: string): DirectInstance {
     validateText(text);
-    return createInstance(this.#options.nodeAllocator, "#text", "text", {}, text);
+    return createInstance(
+      this.#options.nodeAllocator,
+      "#text",
+      "text",
+      {},
+      text,
+    );
   }
 
   /** Whether React makes no child fibers for these props. */
@@ -158,11 +196,18 @@ export class DirectSink {
   }
 
   /** Links `child` under `parent` before `before` (or last), moving it if linked, and emits what that implies. */
-  attach(parent: DirectInstance, child: DirectInstance, before: DirectInstance | null): void {
+  attach(
+    parent: DirectInstance,
+    child: DirectInstance,
+    before: DirectInstance | null,
+  ): void {
     if (parent.kind === "text" || parent.kind === "input") {
-      throw new ReactHostError(`${parent.type} elements cannot contain elements`);
+      throw new ReactHostError(
+        `${parent.type} elements cannot contain elements`,
+      );
     }
-    if (child.parent === parent) parent.children.splice(parent.children.indexOf(child), 1);
+    if (child.parent === parent)
+      parent.children.splice(parent.children.indexOf(child), 1);
     else {
       if (parent.children.length >= MAX_CHILDREN) {
         throw new ReactHostError("element child count exceeds the limit");
@@ -197,7 +242,9 @@ export class DirectSink {
   /** Links a child into a parent React is still building; no native work. */
   appendInitial(parent: DirectInstance, child: DirectInstance): void {
     if (parent.kind === "text" || parent.kind === "input") {
-      throw new ReactHostError(`${parent.type} elements cannot contain elements`);
+      throw new ReactHostError(
+        `${parent.type} elements cannot contain elements`,
+      );
     }
     if (parent.children.length >= MAX_CHILDREN) {
       throw new ReactHostError("element child count exceeds the limit");
@@ -224,7 +271,9 @@ export class DirectSink {
 
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
-        throw new ReactHostError("a theme scope keeps its identity for its whole life");
+        throw new ReactHostError(
+          "a theme scope keeps its identity for its whole life",
+        );
       }
       return;
     }
@@ -232,7 +281,10 @@ export class DirectSink {
     if (instance.kind === "text")
       instance.text = this.#syncText(instance, textOfChildren(next.children));
     else if (instance.kind === "input") {
-      instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
+      instance.text = this.#syncText(
+        instance,
+        inputText(next, this.#typed.get(instance)),
+      );
       this.#emitCaret(instance);
     }
     if (!instance.emitted) return;
@@ -292,13 +344,18 @@ export class DirectSink {
       // A single-line input scrolls horizontally to keep its caret in view; a multiline one wraps.
       next.set("inputViewportTopLine", integer(caret.viewport.topLine));
       next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn));
-      next.set("inputWrap", { kind: "bool", value: instance.props.multiline === true });
+      next.set("inputWrap", {
+        kind: "bool",
+        value: instance.props.multiline === true,
+      });
       next.set("inputWordWrap", {
         kind: "bool",
-        value: instance.props.multiline === true && instance.props.wordWrap === true,
+        value:
+          instance.props.multiline === true && instance.props.wordWrap === true,
       });
     }
-    const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
+    const sent =
+      this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
     this.#sentCarets.set(instance, sent);
     for (const [name, property] of next) {
       const before = sent.get(name);
@@ -313,7 +370,11 @@ export class DirectSink {
       }
     }
     // A blurred input keeps its viewport (its text stays windowed) but loses caret and selection.
-    for (const name of ["inputCursor", "inputSelectionStart", "inputSelectionEnd"]) {
+    for (const name of [
+      "inputCursor",
+      "inputSelectionStart",
+      "inputSelectionEnd",
+    ]) {
       if (next.has(name) || !sent.delete(name)) continue;
       this.#operations.push({
         kind: "remove-property",
@@ -325,7 +386,13 @@ export class DirectSink {
 
   /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
   scrollTo(instance: DirectInstance, row: number): void {
-    if (!instance.emitted || instance.hidden || !Number.isSafeInteger(row) || row < 0) return;
+    if (
+      !instance.emitted ||
+      instance.hidden ||
+      !Number.isSafeInteger(row) ||
+      row < 0
+    )
+      return;
     this.scrollRequests += 1;
     this.#operations.push({
       kind: "set-property",
@@ -349,7 +416,8 @@ export class DirectSink {
     }
     this.#touch(instance);
     instance.placed = this.#stamp;
-    const owner = instance.parent === null ? null : this.#owner(instance.parent);
+    const owner =
+      instance.parent === null ? null : this.#owner(instance.parent);
     if (!instance.emitted || owner === null) return;
     this.#operations.push({
       kind: "remove",
@@ -368,7 +436,11 @@ export class DirectSink {
     }
     this.#touch(instance);
     instance.placed = this.#stamp;
-    if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null)
+    if (
+      !instance.emitted ||
+      instance.parent === null ||
+      this.#owner(instance.parent) === null
+    )
       return;
     this.#place(instance);
     this.#moved += 1;
@@ -391,7 +463,8 @@ export class DirectSink {
   #touch(instance: DirectInstance): void {
     this.#stamp += 1;
     const stamp = this.#stamp;
-    for (let at: DirectInstance | null = instance; at !== null; at = at.parent) at.changed = stamp;
+    for (let at: DirectInstance | null = instance; at !== null; at = at.parent)
+      at.changed = stamp;
   }
 
   /** Stamps the nodes standing for `instance` (a scope's members) as placed anew: they left their native parent. */
@@ -450,6 +523,14 @@ export class DirectSink {
         value: { kind: "bool", value: true },
       });
     }
+    if (this.#options.ascii?.() === true) {
+      this.#operations.push({
+        kind: "set-style",
+        handle: this.root.handle,
+        name: "glyphProfile",
+        value: { kind: "text", value: "ascii" },
+      });
+    }
   }
 
   #depth(instance: DirectInstance): number {
@@ -461,7 +542,9 @@ export class DirectSink {
   /** The first native node at or inside `instance` that is shown. */
   #firstNative(instance: DirectInstance): SliceHandle | null {
     if (instance.kind !== "scope") {
-      return instance.native === null || instance.hidden ? null : instance.native;
+      return instance.native === null || instance.hidden
+        ? null
+        : instance.native;
     }
     for (const member of instance.children) {
       const native = this.#firstNative(member);
@@ -474,9 +557,14 @@ export class DirectSink {
   #nextShown(child: DirectInstance): SliceHandle | null {
     for (let at = child; at.parent !== null; at = at.parent) {
       const siblings = at.parent.children;
-      for (let index = siblings.indexOf(at) + 1; index < siblings.length; index += 1) {
+      for (
+        let index = siblings.indexOf(at) + 1;
+        index < siblings.length;
+        index += 1
+      ) {
         const sibling = siblings[index];
-        const native = sibling === undefined ? null : this.#firstNative(sibling);
+        const native =
+          sibling === undefined ? null : this.#firstNative(sibling);
         if (native !== null) return native;
       }
       if (at.parent.kind !== "scope") return null;
@@ -505,7 +593,8 @@ export class DirectSink {
       // Last first, so each member lands before the one already in place.
       for (let index = child.children.length - 1; index >= 0; index -= 1) {
         const member = child.children[index];
-        if (member !== undefined && member.emitted && !member.hidden) this.#place(member);
+        if (member !== undefined && member.emitted && !member.hidden)
+          this.#place(member);
       }
       return;
     }
@@ -544,11 +633,13 @@ export class DirectSink {
 
   /** Creates the native nodes of a detached subtree, parents before children. */
   #emit(instance: DirectInstance, parent: DirectInstance, depth: number): void {
-    if (depth > MAX_DEPTH) throw new ReactHostError("element tree depth exceeds the limit");
+    if (depth > MAX_DEPTH)
+      throw new ReactHostError("element tree depth exceeds the limit");
     if (instance.kind === "scope") {
       // A theme scope has no node: its members go straight under the native parent.
       instance.emitted = true;
-      for (const child of instance.children) this.#emit(child, instance, depth + 1);
+      for (const child of instance.children)
+        this.#emit(child, instance, depth + 1);
       return;
     }
     const owner = this.#owner(parent);
@@ -566,7 +657,8 @@ export class DirectSink {
         parent: owner.handle,
         text: instance.text ?? "",
       });
-    } else operations.push({ kind: "create-view", handle, parent: owner.handle });
+    } else
+      operations.push({ kind: "create-view", handle, parent: owner.handle });
     instance.emitted = true;
     if (kind === "overlay") this.overlays.add(instance);
     const before = this.#nextShown(instance);
@@ -587,7 +679,8 @@ export class DirectSink {
     }
     this.#mounted += 1;
     this.#options.interactionGraph?.mount(instance);
-    for (const child of instance.children) this.#emit(child, instance, depth + 1);
+    for (const child of instance.children)
+      this.#emit(child, instance, depth + 1);
   }
 
   /** Marks a removed subtree as gone, children first. */
@@ -607,8 +700,10 @@ export class DirectSink {
     this.#unmounted += 1;
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);
-    if (instance.classes !== "") this.#options.classPolicy.release(instance.classes);
-    if (instance.inline !== "") this.#options.classPolicy.releaseInline(instance.inline);
+    if (instance.classes !== "")
+      this.#options.classPolicy.release(instance.classes);
+    if (instance.inline !== "")
+      this.#options.classPolicy.releaseInline(instance.inline);
     instance.classes = "";
     instance.inline = "";
     instance.programs = [];
@@ -654,7 +749,10 @@ export class DirectSink {
     }
     const context = contextOf(instance);
     const classes = source === "" ? NO_PROGRAMS : policy.admit(source, context);
-    const programs = inline === "" ? classes : [...classes, ...policy.admitInline(inline, context)];
+    const programs =
+      inline === ""
+        ? classes
+        : [...classes, ...policy.admitInline(inline, context)];
     if (instance.classes !== "") policy.release(instance.classes);
     if (instance.inline !== "") policy.releaseInline(instance.inline);
     instance.classes = source;
@@ -662,9 +760,14 @@ export class DirectSink {
     this.#attachPrograms(instance, programs, scopeId);
   }
 
-  #attachPrograms(instance: DirectInstance, programs: readonly number[], scopeId: number): void {
+  #attachPrograms(
+    instance: DirectInstance,
+    programs: readonly number[],
+    scopeId: number,
+  ): void {
     const previous = instance.programs;
-    const unchanged = sameIds(programs, previous) && scopeId === instance.scopeId;
+    const unchanged =
+      sameIds(programs, previous) && scopeId === instance.scopeId;
     instance.programs = programs;
     instance.scopeId = scopeId;
     if (unchanged || (programs.length === 0 && previous.length === 0)) return;
@@ -682,7 +785,8 @@ export class DirectSink {
    */
   #resync(from: DirectInstance, sources: ReadonlySet<string> | null): void {
     if (from.kind !== "scope" && from.emitted && from !== this.root) {
-      if (sources === null || sources.has(from.classes)) this.#syncClasses(from, true);
+      if (sources === null || sources.has(from.classes))
+        this.#syncClasses(from, true);
     }
     for (const child of from.children) this.#resync(child, sources);
   }
@@ -713,7 +817,8 @@ export class DirectSink {
 
   #unregisterId(instance: DirectInstance, id: unknown): void {
     const key = idKey(id);
-    if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
+    if (key !== null && this.handles.get(key) === instance.handle)
+      this.handles.delete(key);
   }
 }
 

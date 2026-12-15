@@ -6,7 +6,10 @@ import type { SliceHandle } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";
 import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";
-import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
+import type {
+  ReactHostFrameGate,
+  ReactPrimitiveHandle,
+} from "../host-types.ts";
 
 import type {
   ClassContext,
@@ -18,8 +21,14 @@ import type {
   NodeAllocator,
   TransactionAllocator,
 } from "./contract.ts";
-import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
-import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
+import {
+  createDirectHostMethods,
+  type DirectHostContext,
+} from "./host-config.ts";
+import {
+  collectComponentTimings,
+  type ComponentTiming,
+} from "./fiber-timings.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
 
@@ -27,10 +36,13 @@ assertReactCompatibility();
 
 // An ESM `import` of these CommonJS builds runs Node's export lexer over the whole bundle (~25 ms at startup); `require` does not.
 const requireCommonJs = createRequire(import.meta.url);
-const createReconciler = requireCommonJs("react-reconciler") as typeof ReactReconciler;
-const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } = requireCommonJs(
-  "react-reconciler/constants.js",
-) as typeof ReconcilerConstants;
+const createReconciler = requireCommonJs(
+  "react-reconciler",
+) as typeof ReactReconciler;
+const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } =
+  requireCommonJs(
+    "react-reconciler/constants.js",
+  ) as typeof ReconcilerConstants;
 /**
  * Every `createReconciler` call chains its own transition hook onto this shared slot and never
  * unlinks it, so each reconciler (and the root its host config closes over) would live as long as
@@ -83,7 +95,9 @@ type DirectHostConfig = ReactReconciler.HostConfig<
   readonly hasInstanceAffectedParent: () => false;
   readonly startViewTransition: (...args: readonly unknown[]) => null;
   readonly stopViewTransition: () => void;
-  readonly addViewTransitionFinishedListener: (...args: readonly unknown[]) => void;
+  readonly addViewTransitionFinishedListener: (
+    ...args: readonly unknown[]
+  ) => void;
   readonly createViewTransitionInstance: (name: unknown) => {
     readonly name: string;
     readonly paired: false;
@@ -109,6 +123,8 @@ export interface DirectRootOptions {
   readonly interactionGraph?: InteractionGraph;
   /** Makes the native root fit its content height, with the viewport rows as a cap (inline footer). */
   readonly fitHeight?: boolean;
+  /** True when the style environment is ASCII; read once, at root creation. */
+  readonly ascii?: () => boolean;
   /**
    * Holds React's scheduled work until the host renders a frame; the host
    * config's `requestFrame` must make the host call `take`. Defaults to
@@ -323,6 +339,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     classPolicy,
     interactionGraph: options.interactionGraph,
     fitHeight: options.fitHeight,
+    ascii: options.ascii,
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
@@ -347,7 +364,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     noop,
     null,
   );
-  if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");
+  if (!isOpaqueRoot(candidate))
+    throw new ReactHostError("react host root is unavailable");
   const root = candidate;
 
   /**
@@ -375,12 +393,14 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {
       for (const { handle, candidate: token, ...rest } of problems) {
-        const context = sink.classContexts.get(BigInt(handle)) ?? UNKNOWN_CONTEXT;
+        const context =
+          sink.classContexts.get(BigInt(handle)) ?? UNKNOWN_CONTEXT;
         classPolicy.report({ token, ...rest }, context);
       }
     },
 
-    renderTimings: (): readonly ComponentTiming[] => collectComponentTimings(root.current),
+    renderTimings: (): readonly ComponentTiming[] =>
+      collectComponentTimings(root.current),
     setThemeScope: (
       scopeId: number,
       parentScopeId: number,

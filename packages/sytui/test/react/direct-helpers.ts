@@ -27,6 +27,7 @@ export function createHarness(
     classPolicy?: ClassPolicy;
     interactionGraph?: InteractionGraph;
     fitHeight?: boolean;
+    ascii?: () => boolean;
   } = {},
 ): DirectHarness {
   let node = 1n;
