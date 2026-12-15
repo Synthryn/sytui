@@ -47,14 +47,30 @@ fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
         .filter(|entry| entry.kind.is_image() && entry.text_layer == PlacementTextLayer::BelowText)
         .count();
     let mut below_text_rank = 0;
+    let mut above_text_prev: Option<i32> = None;
     for entry in ordered.iter_mut() {
-        if !entry.kind.is_image() || entry.text_layer != PlacementTextLayer::BelowText {
+        if !entry.kind.is_image() {
             continue;
         }
-        let slot = below_text_count.saturating_sub(below_text_rank);
-        let slot = i32::try_from(slot).unwrap_or(i32::MAX);
-        *entry = entry.with_effective_z_index(slot.saturating_neg());
-        below_text_rank = below_text_rank.saturating_add(1);
+        match entry.text_layer {
+            PlacementTextLayer::BelowText => {
+                let slot = below_text_count.saturating_sub(below_text_rank);
+                let slot = i32::try_from(slot).unwrap_or(i32::MAX);
+                *entry = entry.with_effective_z_index(slot.saturating_neg());
+                below_text_rank = below_text_rank.saturating_add(1);
+            }
+            PlacementTextLayer::AboveText => {
+                let base = entry.z_index.max(0);
+                let effective = match above_text_prev {
+                    Some(previous) => base.max(previous.saturating_add(1)),
+                    None => base,
+                };
+                if effective != entry.z_index {
+                    *entry = entry.with_effective_z_index(effective);
+                }
+                above_text_prev = Some(effective);
+            }
+        }
     }
 }
 

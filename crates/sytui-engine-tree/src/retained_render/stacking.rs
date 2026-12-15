@@ -56,6 +56,9 @@ enum Member {
 }
 
 struct Item {
+    /// Positive-layer overlays (`popover`, `modal`, `system`) paint strictly above every
+    /// non-overlay stacking context regardless of its CSS `z-index`.
+    overlay: bool,
     level: i32,
     order: u64,
     member: Member,
@@ -130,7 +133,7 @@ impl Stacking<'_> {
             let level = paint_level(z_index.unwrap_or(0), true);
             let context = self.contexts.len();
             let floor = if outer.context == 0 { level } else { self.floor(outer.context) };
-            self.push(outer.context, level, order, Member::Context(context));
+            self.push(outer.context, false, level, order, Member::Context(context));
             self.contexts.push(Context { floor, items: Vec::new() });
             Scope { context, positioned: false, root: true }
         } else {
@@ -144,9 +147,9 @@ impl Stacking<'_> {
         self.contexts.get(context).map_or(0, |context| context.floor)
     }
 
-    fn push(&mut self, context: usize, level: i32, order: u64, member: Member) {
+    fn push(&mut self, context: usize, overlay: bool, level: i32, order: u64, member: Member) {
         if let Some(context) = self.contexts.get_mut(context) {
-            context.items.push(Item { level, order, member });
+            context.items.push(Item { overlay, level, order, member });
         }
     }
 
@@ -159,19 +162,33 @@ impl Stacking<'_> {
         let Some(entry) = self.contexts.get_mut(context) else { return };
         let context_floor = entry.floor;
         let mut items = core::mem::take(&mut entry.items);
-        items.sort_by_key(|item| (item.level, item.order));
+        items.sort_by_key(|item| (item.overlay, item.level, item.order));
+        let mut overlay_base = 0_i32;
         for item in items {
             if let Member::Context(inner) = item.member {
                 self.assign(inner, store, last);
+                if context == 0
+                    && !item.overlay
+                    && let Some((level, _)) = *last
+                {
+                    overlay_base = overlay_base.max(level);
+                }
                 continue;
             }
-            let floor = if context == 0 { item.level } else { context_floor };
+            let floor = if context == 0 {
+                if item.overlay { overlay_base.saturating_add(item.level) } else { item.level }
+            } else {
+                context_floor
+            };
             // Levels never fall along the paint order and rise wherever source order falls,
             // so the flat `(level, source order)` sort is this order.
             let level = last.map_or(floor, |(level, order)| {
                 floor.max(if item.order < order { level.saturating_add(1) } else { level })
             });
             *last = Some((level, item.order));
+            if context == 0 && !item.overlay {
+                overlay_base = overlay_base.max(level);
+            }
             store(item.member, level);
         }
     }
@@ -192,19 +209,19 @@ fn stack<'a, 'p>(
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         let scope = stacking.scope(node_id, order);
         if placement.is_overlay {
-            // An overlay's layer level (modal above popover) outranks the CSS z-index below it.
-            let level = match placement.z_index {
-                0 if scope.context == 0 => paint_level(0, scope.positioned),
-                0 => stacking.floor(scope.context),
-                layer => paint_level(layer, false),
+            // An overlay's layer level (modal above popover) outranks every CSS z-index below it.
+            let (overlay, level) = match placement.z_index {
+                0 if scope.context == 0 => (false, paint_level(0, scope.positioned)),
+                0 => (false, stacking.floor(scope.context)),
+                layer => (layer > 0, paint_level(layer, false)),
             };
-            stacking.push(0, level, order, Member::Whole(index));
+            stacking.push(0, overlay, level, order, Member::Whole(index));
         } else if scope.root {
-            stacking.push(scope.context, i32::MIN, order, Member::Own(index));
-            stacking.push(scope.context, 0, order, Member::Content(index));
+            stacking.push(scope.context, false, i32::MIN, order, Member::Own(index));
+            stacking.push(scope.context, false, 0, order, Member::Content(index));
         } else {
             let level = paint_level(0, scope.positioned);
-            stacking.push(scope.context, level, order, Member::Whole(index));
+            stacking.push(scope.context, false, level, order, Member::Whole(index));
         }
     }
     stacking

@@ -139,6 +139,37 @@ fn image_only_below_text_remap_normalizes_cell_threshold_and_minimum_z()
 }
 
 #[test]
+fn image_only_mixed_layers_emit_strictly_ordered_below_and_above_text_z_planes()
+-> Result<(), KittyStackingError> {
+    let plan = lower_kitty_image_only_stacking([
+        entry(1, 0, 0).below_text(),
+        entry(2, 1, 1).below_text(),
+        entry(3, -2, 2).above_text(),
+        entry(4, 0, 3).above_text(),
+        entry(5, 0, 4).above_text(),
+    ])?;
+    let z_by_id: Vec<(u64, i32)> =
+        plan.images().map(|image| (image.identity, image.effective_z_index())).collect();
+    assert_eq!(z_by_id, [(3, 0), (1, -2), (4, 1), (5, 2), (2, -1)]);
+    // Every BelowText image is strictly ordered negative; every AboveText image is strictly
+    // ordered non-negative above all BelowText planes.
+    let below: Vec<i32> = plan
+        .images()
+        .filter(|entry| entry.text_layer == PlacementTextLayer::BelowText)
+        .map(|entry| entry.effective_z_index())
+        .collect();
+    let above: Vec<i32> = plan
+        .images()
+        .filter(|entry| entry.text_layer == PlacementTextLayer::AboveText)
+        .map(|entry| entry.effective_z_index())
+        .collect();
+    assert_eq!(below, [-2, -1]);
+    assert_eq!(above, [0, 1, 2]);
+    assert!(plan.is_representable());
+    Ok(())
+}
+
+#[test]
 fn matching_text_layer_survives_overlapping_two_sided_order() -> Result<(), KittyStackingError> {
     let text = KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT);
     let below = entry(1, -1, 0).below_text();
