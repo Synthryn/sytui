@@ -135,12 +135,7 @@ pub(crate) fn build_cell_sidecar(
             );
         }
         let frame = if placement.is_overlay {
-            let layer = match placement.z_index {
-                ..=0 => VisualLayer::Chrome,
-                1 => VisualLayer::Popover,
-                2 => VisualLayer::Modal,
-                3.. => VisualLayer::System,
-            };
+            let layer = overlay_visual_layer(placement.z_index);
             sidecar.overlay_layers.insert(order, layer);
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
@@ -785,4 +780,29 @@ fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError>
 
 fn invalid_source_map_error() -> FramePipelineError {
     FramePipelineError::Text(TextRunError::InvalidSourceMap)
+}
+
+/// The visual plane an overlay at `z_index` paints in. Overlays at or below the popover
+/// plane (`0` is what an overlay without an explicit layer carries) always painted as
+/// popovers; modal and system planes order above them.
+const fn overlay_visual_layer(z_index: i32) -> VisualLayer {
+    match z_index {
+        ..=1 => VisualLayer::Popover,
+        2 => VisualLayer::Modal,
+        3.. => VisualLayer::System,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlays_without_a_raised_plane_stay_popovers_and_raised_ones_order_above() {
+        assert_eq!(overlay_visual_layer(i32::MIN), VisualLayer::Popover);
+        assert_eq!(overlay_visual_layer(0), VisualLayer::Popover);
+        assert_eq!(overlay_visual_layer(1), VisualLayer::Popover);
+        assert_eq!(overlay_visual_layer(2), VisualLayer::Modal);
+        assert_eq!(overlay_visual_layer(3), VisualLayer::System);
+    }
 }

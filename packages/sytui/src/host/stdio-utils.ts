@@ -64,8 +64,6 @@ export function enabledModes(
   if (modes?.cursor === true) enabled.push("cursor");
   if (modes?.mouse === true) enabled.push("mouse");
   if (modes?.bracketedPaste === true) enabled.push("bracketedPaste");
-  if (modes?.focus === true) enabled.push("focus");
-  if (modes?.kittyKeyboard === true) enabled.push("kittyKeyboard");
   return Object.freeze(enabled);
 }
 

@@ -186,7 +186,8 @@ pub(super) fn outline_nodes(
 
 /// The outline of a node in device pixels: a stroked ring `outline-width` wide starting
 /// `outline-offset` outside the border box. Returns `None` when the outline has no visible
-/// style, width, geometry, or explicit RGBA color (leaving terminal-default outlines to cells).
+/// style, width, geometry, or a fully transparent color. Without an `outline-color` the ring
+/// uses the node's foreground, as the cell outline does.
 pub(super) fn pixel_outline_node(
     node: &crate::node::RetainedNode,
     style: &StyleIR,

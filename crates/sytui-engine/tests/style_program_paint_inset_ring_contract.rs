@@ -466,13 +466,45 @@ fn pixel_route_lowers_outline_focus_ring_without_double_cell_outline() {
             .commit_frame_with_pixel_geometry(sytui_engine::FramePipelineOptions::new(20), geometry)
             .expect("pixel frame");
 
-        // The pixel route rasterizes the focus ring in BLUE_500 outside the box bounds (16..64, 32..80).
-        let has_blue_outline_pixel = frame.graphics().resources().iter().any(|resource| {
-            resource.rgba().chunks_exact(4).any(|px| {
-                px[0] == BLUE_500.0 && px[1] == BLUE_500.1 && px[2] == BLUE_500.2 && px[3] > 0
-            })
-        });
-        assert!(has_blue_outline_pixel, "rounded={rounded}: focus ring must rasterize to pixels");
+        // The ring is rasterized in BLUE_500 strictly outside the box (device px 16..64 x 32..80),
+        // on all four sides, and no placement clips it.
+        let (mut left, mut right, mut top, mut bottom) = (i64::MAX, i64::MIN, i64::MAX, i64::MIN);
+        for placement in frame.graphics().placements() {
+            assert_eq!(
+                placement.visible_destination(),
+                Some(placement.destination()),
+                "rounded={rounded}: the ring placement must not be clipped"
+            );
+            let resource = frame
+                .graphics()
+                .resources()
+                .iter()
+                .find(|resource| resource.resource() == placement.resource())
+                .expect("placement resource");
+            let origin = placement.destination();
+            let width = resource.width() as usize;
+            for (index, px) in resource.rgba().chunks_exact(4).enumerate() {
+                if (px[0], px[1], px[2]) != BLUE_500 || px[3] == 0 {
+                    continue;
+                }
+                let x = i64::from(origin.x) + (index % width) as i64;
+                let y = i64::from(origin.y) + (index / width) as i64;
+                assert!(
+                    !((16..64).contains(&x) && (32..80).contains(&y)),
+                    "rounded={rounded}: ring pixel ({x},{y}) lies inside the box"
+                );
+                left = left.min(x);
+                right = right.max(x);
+                top = top.min(y);
+                bottom = bottom.max(y);
+            }
+        }
+        assert!(
+            left < 16 && right >= 64 && top < 32 && bottom >= 80,
+            "rounded={rounded}: ring must surround the box on all sides, got x {left}..={right} y {top}..={bottom}"
+        );
+        assert_eq!(16 - left, right - 63, "rounded={rounded}: ring is symmetric horizontally");
+        assert_eq!(32 - top, bottom - 79, "rounded={rounded}: ring is symmetric vertically");
         // No redundant cell box-drawing outline is drawn when pixels own the outline.
         assert_eq!(frame.screen().text_at(0, 0), None, "rounded={rounded}");
         assert_eq!(frame.screen().text_at(1, 1), None, "rounded={rounded}");

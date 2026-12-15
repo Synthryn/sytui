@@ -11,7 +11,7 @@ import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts
 
 /** What selects an item: a press, with the modifiers held (a pointer press carries none until the host reports them). */
 export interface SelectGesture {
-  pointerType: "keyboard" | "mouse" | "touch";
+  pointerType: "keyboard" | "mouse";
   modifiers?: readonly string[] | undefined;
 }
 

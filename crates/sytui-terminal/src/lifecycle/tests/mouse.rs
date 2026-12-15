@@ -312,3 +312,22 @@ fn focus_reporting_and_enhanced_keyboard_suspend_reacquire_and_restore_cleanly()
         b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l"
     );
 }
+
+#[test]
+fn a_rejected_keyboard_push_is_never_popped_on_restore() {
+    let mut io = FakeTerminalIo::default();
+    for _ in 0..5_000 {
+        io.queue_write_result(Err(TerminalIoError::WouldBlock));
+    }
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+
+    assert_eq!(
+        session.acquire_enhanced_keyboard(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert!(!session.enhanced_keyboard);
+    session.restore().expect("restore");
+
+    assert_eq!(session.io().output(), b"");
+}

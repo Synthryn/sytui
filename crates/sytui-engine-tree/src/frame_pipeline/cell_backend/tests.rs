@@ -188,35 +188,51 @@ fn a_group_the_graphics_layer_fades_leaves_its_fills_out_of_the_cells() {
 }
 
 #[test]
-fn ascii_rounded_borders_keep_square_plus_corners() {
+fn rounded_borders_draw_real_edges_in_unicode_and_ascii_cells() {
     let bounds = PaintRect::new(1, 1, 6, 4);
-    let edge = |edge, rect| {
-        PaintNode::Rect(Rect::new(rect, BORDER).with_border_edge(edge).with_ascii_lines())
+    let edge = |edge, rect, ascii: bool| {
+        let rect = Rect::new(rect, BORDER).with_border_edge(edge);
+        PaintNode::Rect(if ascii { rect.with_ascii_lines() } else { rect })
             .with_stacking(stacking())
     };
-    let ascii_box = vec![
-        PaintNode::rect(bounds, FILL).with_stacking(stacking()),
-        edge(BorderEdge::Top, PaintRect::new(1, 1, 6, 1)),
-        edge(BorderEdge::Bottom, PaintRect::new(1, 4, 6, 1)),
-        edge(BorderEdge::Left, PaintRect::new(1, 1, 1, 4)),
-        edge(BorderEdge::Right, PaintRect::new(6, 1, 1, 4)),
-    ];
-    let frame = lower(rounded(1, ascii_box));
-    assert_eq!(row(&frame, 1), " +----+   ");
-    assert_eq!(row(&frame, 2), " |    |   ");
-    assert_eq!(row(&frame, 4), " +----+   ");
+    let boxed = |ascii| {
+        vec![
+            PaintNode::rect(bounds, FILL).with_stacking(stacking()),
+            edge(BorderEdge::Top, PaintRect::new(1, 1, 6, 1), ascii),
+            edge(BorderEdge::Bottom, PaintRect::new(1, 4, 6, 1), ascii),
+            edge(BorderEdge::Left, PaintRect::new(1, 1, 1, 4), ascii),
+            edge(BorderEdge::Right, PaintRect::new(6, 1, 1, 4), ascii),
+        ]
+    };
+    for (ascii, top, side, bottom) in [
+        (false, " ╭────╮   ", " │    │   ", " ╰────╯   "),
+        (true, " .----.   ", " |    |   ", " '----'   "),
+    ] {
+        let frame = lower(rounded(1, boxed(ascii)));
+        assert_eq!(row(&frame, 1), top);
+        assert_eq!(row(&frame, 2), side);
+        assert_eq!(row(&frame, 4), bottom);
+        let ring = PaintNode::RoundedRect({
+            let ring = RoundedRect::new(bounds, 0, BORDER)
+                .with_radii(crate::CornerRadii::uniform(1))
+                .with_stroke(1);
+            if ascii { ring.with_ascii_lines() } else { ring }
+        })
+        .with_stacking(stacking());
+        let ring_frame = lower(vec![ring]);
+        assert_eq!(row(&ring_frame, 1), top);
+        assert_eq!(row(&ring_frame, 4), bottom);
+    }
 
-    let ring = PaintNode::RoundedRect(
+    let square = PaintNode::RoundedRect(
         RoundedRect::new(bounds, 0, BORDER)
-            .with_radii(crate::CornerRadii::uniform(1))
-            .with_stroke(1)
-            .with_ascii_lines(),
+            .with_radii(crate::CornerRadii::uniform(0))
+            .with_stroke(1),
     )
     .with_stacking(stacking());
-    let ring_frame = lower(vec![ring]);
-    assert_eq!(row(&ring_frame, 1), " +----+   ");
-    assert_eq!(row(&ring_frame, 2), " |    |   ");
-    assert_eq!(row(&ring_frame, 4), " +----+   ");
+    let frame = lower(vec![square]);
+    assert_eq!(row(&frame, 1), " ┌────┐   ");
+    assert_eq!(row(&frame, 4), " └────┘   ");
 }
 
 #[test]

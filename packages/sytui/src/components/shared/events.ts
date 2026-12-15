@@ -8,7 +8,7 @@ import type {
 
 export type { DirectHandle };
 
-/** `onPress`, `onPressStart`, `onPressEnd`: `pointerType` is `"keyboard"` for Enter/Space, `"mouse"` for a click, or `"touch"` for a touch press. */
+/** `onPress`, `onPressStart`, `onPressEnd`: `pointerType` is `"keyboard"` for Enter/Space and `"mouse"` for a click. */
 export type PressEvent = DirectPressEvent;
 
 /** `onHoverStart`/`onHoverEnd`/`onFocus`/`onBlur`. `focusVisible` is set on focus events only. */

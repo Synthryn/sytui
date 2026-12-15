@@ -142,7 +142,11 @@ where
                 if error.accepted > 0 {
                     self.enhanced_keyboard = self.enhanced_keyboard || enabled;
                 }
-                self.control_retry |= RETRY_ENHANCED_KEYBOARD;
+                // A push the terminal never saw must not be popped later: that would pop
+                // a frame some other program pushed.
+                if !enabled || error.accepted > 0 {
+                    self.control_retry |= RETRY_ENHANCED_KEYBOARD;
+                }
                 Err(SessionError::Io(error.error))
             }
         }

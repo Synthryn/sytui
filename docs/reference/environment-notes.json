@@ -23,7 +23,7 @@
     "SYTUI_GRAPHICS": {
       "values": "`kitty`",
       "default": "unset",
-      "effect": "Declares that the terminal behind tmux shows Kitty graphics."
+      "effect": "Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it."
     },
     "SYTUI_IMAGE_COLOR_SPACE": {
       "values": "`srgb`, `display-p3`",
@@ -58,7 +58,7 @@
     "TERM_PROGRAM": {
       "values": "terminal program name",
       "default": "unset",
-      "effect": "Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal."
+      "effect": "Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex."
     },
     "LC_ALL": {
       "values": "locale such as `de_DE.UTF-8`",
@@ -164,6 +164,11 @@
       "values": "non-empty",
       "default": "unset",
       "effect": "Marks a cmux workspace, as `CMUX_SURFACE_ID` does."
+    },
+    "REX_BLOCK": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Rex block; `useEnvironment()` reports Rex as terminal and multiplexer."
     },
     "REX_SESSION": {
       "values": "non-empty",

@@ -214,7 +214,7 @@ fn a_radial_gradient_is_darkest_at_the_corners_it_reaches() {
 #[test]
 fn border_rounding_follows_radius_and_the_ascii_profile() {
     for (profile, top, bottom, side) in
-        [(None, "╭────╮", "╰────╯", "│"), (Some("ascii"), "+----+", "+----+", "|")]
+        [(None, "╭────╮", "╰────╯", "│"), (Some("ascii"), ".----.", "'----'", "|")]
     {
         for radius in [0_i64, 2] {
             let mut mutations = vec![
