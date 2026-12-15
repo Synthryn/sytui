@@ -268,6 +268,7 @@ export interface AuthorStyle {
   readonly layout?: StyleLayoutPatch;
   readonly paint?: StylePaintPatch;
   readonly interaction?: StyleInteractionPatch;
+  /** `ascii` draws borders, corners and the truncation marker with ASCII; inherited by descendants. */
   readonly glyphProfile?: StyleGlyphProfile;
 }
 
@@ -327,6 +328,7 @@ export interface StyleEnvironment {
   readonly mouse?: boolean;
   readonly reducedMotion?: boolean;
   readonly noColor?: boolean;
+  /** Draw every engine glyph (borders, corners, truncation marker) with ASCII only. */
   readonly ascii?: boolean;
   readonly direction?: "ltr" | "rtl";
   readonly viewportWidth?: number;

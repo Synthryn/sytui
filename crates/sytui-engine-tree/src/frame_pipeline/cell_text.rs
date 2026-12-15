@@ -377,10 +377,7 @@ fn painted_flow_text(
         FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
     })?;
     policy.keep_edge_spaces = keep_edge_spaces;
-    let ascii = matches!(
-        node.styles.get("glyphProfile"),
-        Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
-    );
+    let ascii = node.resolved_ascii;
     // Element text draws as written while every line fits; proportional text always comes from
     // the flow, which breaks lines like a page.
     let fits = flows

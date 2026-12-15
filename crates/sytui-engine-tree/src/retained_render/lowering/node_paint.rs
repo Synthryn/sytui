@@ -187,10 +187,7 @@ impl NodePaint<'_> {
         let node = self.node;
         let bounds = record.bounds;
         let stacking = self.stacking;
-        let ascii_lines = matches!(
-            node.styles.get("glyphProfile"),
-            Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
-        );
+        let ascii_lines = node.resolved_ascii;
         if let (Some(color), Ok(last), Ok(bottom)) = (
             cell_ring,
             i32::try_from(bounds.width.saturating_sub(1)),
@@ -245,10 +242,7 @@ impl NodePaint<'_> {
         if record.hidden {
             return Vec::new();
         }
-        let ascii_lines = matches!(
-            self.node.styles.get("glyphProfile"),
-            Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
-        );
+        let ascii_lines = self.node.resolved_ascii;
         if record.pixel {
             pixel_outline_node(
                 self.node,

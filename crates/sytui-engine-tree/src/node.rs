@@ -227,6 +227,9 @@ pub(crate) struct RetainedNode {
     /// ancestors, `truncate` and `line-clamp` from the node itself (a bare text child takes its
     /// parent's). Maintained with `resolved_foreground`.
     pub(crate) resolved_flow: crate::LayoutTextPolicy,
+    /// Whether the node draws with the `ascii` glyph profile: its own `glyphProfile`, else its
+    /// parent's. Maintained with `resolved_foreground`.
+    pub(crate) resolved_ascii: bool,
     pub(crate) dirty: DirtyState,
 }
 
@@ -252,6 +255,7 @@ impl RetainedNode {
             resolved_link: 0,
             resolved_text_scale: false,
             resolved_flow: crate::LayoutTextPolicy::default(),
+            resolved_ascii: false,
             dirty: DirtyState::default(),
         }
     }

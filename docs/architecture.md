@@ -117,6 +117,15 @@ empty commit for that time. Reduced motion (`styleEnvironment.reducedMotion`)
 disables playback. In tests the clock only moves through
 `user.advanceTime(ms)` from `sytui/testing`, which makes motion deterministic.
 
+## ASCII glyph profile
+
+`styleEnvironment.ascii` (or `glyphProfile: "ascii"` / `[glyph-profile:ascii]` on any
+element) puts the cell route on ASCII only. The profile is inherited, so one value on the
+root reaches every descendant, and a descendant can set `unicode` to draw Unicode again.
+Borders draw `-` `|` with `+` square and `.` `'` rounded corners (dashed, dotted and
+double styles keep distinct ASCII runs), and `truncate` / `line-clamp` end in `...`.
+Pixel routes are unaffected.
+
 ## Accessibility contract
 
 `sytui-protocol` is the authority for the closed `accessibility` contract

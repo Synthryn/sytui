@@ -1,4 +1,4 @@
-//! Inherited and subtree-wide retained styles: `color`, `filter` and text emphasis.
+//! Inherited and subtree-wide retained styles: `color`, `filter`, text emphasis and the glyph profile.
 //!
 //! Every node keeps its resolved foreground (`RetainedNode::resolved_foreground`): its own
 //! `foreground` unless that is absent or `inherit`, then its parent's. It also keeps the `filter`
@@ -26,6 +26,14 @@ fn own_foreground(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
 fn own_filter(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     match styles.get("filter") {
         Some(PropertyValue::Text(value)) if !value.as_str().is_empty() => Some(value.as_str()),
+        _ => None,
+    }
+}
+
+/// The node's own `glyphProfile`: `Some(true)` for `ascii`, `Some(false)` for `unicode`.
+fn own_ascii(styles: &BTreeMap<String, PropertyValue>) -> Option<bool> {
+    match styles.get("glyphProfile") {
+        Some(PropertyValue::Text(value)) => Some(value.as_str() == "ascii"),
         _ => None,
     }
 }
@@ -159,6 +167,8 @@ impl EngineState {
                 own_emphasis(&node.styles),
                 parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
             );
+            let ascii = own_ascii(&node.styles)
+                .unwrap_or_else(|| parent.is_some_and(|parent| parent.resolved_ascii));
             let link = resolve_link(&node.properties, parent.map(|parent| parent.resolved_link));
             let text_scale = self.text_sizing == super::TextSizing::On
                 && (wants_text_scale(&node.properties)
@@ -175,6 +185,7 @@ impl EngineState {
                 && node.resolved_link == link
                 && node.resolved_text_scale == text_scale
                 && node.resolved_flow == flow
+                && node.resolved_ascii == ascii
             {
                 continue;
             }
@@ -193,6 +204,7 @@ impl EngineState {
                 node.resolved_link = link;
                 node.resolved_text_scale = text_scale;
                 node.resolved_flow = flow;
+                node.resolved_ascii = ascii;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;
             stack.extend(children);
