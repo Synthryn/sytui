@@ -41,9 +41,10 @@ const DOUBLE: Glyphs = Glyphs {
     vertical: '║',
 };
 
-/// ASCII has no curved corners; the usual drawing is `.` above and `'` below.
+/// ASCII has no box corners: `.` above and `'` below draw every corner, square or rounded,
+/// so a border reads as edges rather than `+` joints.
 const ASCII: Glyphs = Glyphs {
-    square: ['+', '+', '+', '+'],
+    square: ['.', '.', '\'', '\''],
     rounded: ['.', '.', '\'', '\''],
     horizontal: '-',
     vertical: '|',

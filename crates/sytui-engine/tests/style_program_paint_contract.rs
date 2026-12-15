@@ -174,15 +174,17 @@ fn dotted_and_double_borders_use_their_glyphs_and_each_side_keeps_its_own_style(
 
 #[test]
 fn the_ascii_profile_tells_line_styles_apart_with_ascii_only() {
-    for (style, horizontal, vertical, corner) in
-        [("dashed", "-", "!", "+"), ("dotted", ".", ":", "+"), ("double", "=", "I", "#")]
-    {
+    for (style, horizontal, vertical, top, bottom) in [
+        ("dashed", "-", "!", ".", "'"),
+        ("dotted", ".", ":", ".", "'"),
+        ("double", "=", "I", "#", "#"),
+    ] {
         let frame = styled_border(&[("border-style", style)], true);
         let screen = frame.screen();
         assert_eq!(screen.text_at(0, 3), Some(horizontal), "{style} horizontal");
         assert_eq!(screen.text_at(2, 0), Some(vertical), "{style} vertical");
-        assert_eq!(screen.text_at(0, 0), Some(corner), "{style} corner");
-        assert_eq!(screen.text_at(3, 7), Some(corner), "{style} corner");
+        assert_eq!(screen.text_at(0, 0), Some(top), "{style} top corner");
+        assert_eq!(screen.text_at(3, 7), Some(bottom), "{style} bottom corner");
     }
 }
 
@@ -198,10 +200,10 @@ fn a_glyph_profile_program_on_an_ancestor_makes_descendant_borders_ascii() {
         engine_for(vec![border, ascii], boxed(8, 4), &[(2, &[101, 102])], 20, 8);
     let frame = commit(&mut engine, 20);
     let screen = frame.screen();
-    assert_eq!(screen.text_at(0, 0), Some("+"));
+    assert_eq!(screen.text_at(0, 0), Some("."));
     assert_eq!(screen.text_at(0, 3), Some("-"));
     assert_eq!(screen.text_at(2, 0), Some("|"));
-    assert_eq!(screen.text_at(3, 0), Some("+"));
+    assert_eq!(screen.text_at(3, 0), Some("'"));
 }
 
 #[test]

@@ -37,7 +37,7 @@ fn bordered(parent: HostHandle, node: HostHandle, radius: i64) -> Vec<Mutation> 
 
 #[test]
 fn an_ancestor_profile_makes_descendant_borders_ascii() {
-    for (radius, top, bottom) in [(0, "+----+", "+----+"), (2, ".----.", "'----'")] {
+    for (radius, top, bottom) in [(0, ".----.", "'----'"), (2, ".----.", "'----'")] {
         let mut mutations = vec![
             Mutation::CreateRoot { handle: handle(1) },
             style(handle(1), "glyphProfile", word("ascii")),

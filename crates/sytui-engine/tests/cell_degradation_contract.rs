@@ -237,9 +237,9 @@ fn border_rounding_follows_radius_and_the_ascii_profile() {
                     (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
                 };
                 let (want_top, want_bottom) = if radius == 0 {
-                    // Square corners are `┌┐└┘` in Unicode and `+` in ASCII.
+                    // Square corners are `┌┐└┘` in Unicode and `.`/`'` in ASCII, never `+`.
                     if profile.is_some() {
-                        ("+----+".to_owned(), "+----+".to_owned())
+                        (".----.".to_owned(), "'----'".to_owned())
                     } else {
                         ("┌────┐".to_owned(), "└────┘".to_owned())
                     }
