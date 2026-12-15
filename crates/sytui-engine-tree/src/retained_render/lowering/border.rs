@@ -184,6 +184,77 @@ pub(super) fn outline_nodes(
     .collect()
 }
 
+/// The outline of a node in device pixels: a stroked ring `outline-width` wide starting
+/// `outline-offset` outside the border box. Returns `None` when the outline has no visible
+/// style, width, geometry, or explicit RGBA color (leaving terminal-default outlines to cells).
+pub(super) fn pixel_outline_node(
+    node: &crate::node::RetainedNode,
+    style: &StyleIR,
+    bounds: PaintRect,
+    radii: crate::CornerRadii,
+    stacking: StackingMetadata,
+    scale: super::super::model::LengthScale,
+) -> Option<PaintNode> {
+    let line = match node.styles.get("outline-style") {
+        Some(PropertyValue::Text(word))
+            if matches!(word.as_str(), "solid" | "dashed" | "dotted" | "double") =>
+        {
+            line_style_of(word.as_str())
+        }
+        _ => return None,
+    };
+    let px = |key| match node.styles.get(key) {
+        Some(PropertyValue::Integer(value)) => *value,
+        _ => 0,
+    };
+    let width = u32::try_from(px("outline-width")).ok()?;
+    let stroke = scale.px(width);
+    if stroke == 0 {
+        return None;
+    }
+    let color = if node.styles.contains_key("outline-color") {
+        super::super::validation::outline_color(node)
+    } else {
+        style.paint().foreground()
+    };
+    if color.alpha == 0 {
+        return None;
+    }
+    let offset = i32::try_from(px("outline-offset")).unwrap_or(if px("outline-offset") < 0 {
+        i32::MIN
+    } else {
+        i32::MAX
+    });
+    let grow = i64::from(scale.signed_px(offset)) + i64::from(stroke);
+    let x = i32::try_from(i64::from(bounds.x) - grow).ok()?;
+    let y = i32::try_from(i64::from(bounds.y) - grow).ok()?;
+    let outer_width = u32::try_from(i64::from(bounds.width) + 2 * grow).ok()?;
+    let outer_height = u32::try_from(i64::from(bounds.height) + 2 * grow).ok()?;
+    if outer_width == 0 || outer_height == 0 {
+        return None;
+    }
+    let grow_radius = |radius: u32| {
+        if radius == 0 {
+            0
+        } else {
+            u32::try_from((i64::from(radius) + grow).max(0)).unwrap_or(u32::MAX)
+        }
+    };
+    let outer_radii = crate::CornerRadii {
+        top_left: grow_radius(radii.top_left),
+        top_right: grow_radius(radii.top_right),
+        bottom_right: grow_radius(radii.bottom_right),
+        bottom_left: grow_radius(radii.bottom_left),
+    }
+    .fitted(outer_width, outer_height);
+    let ring = crate::RoundedRect::new(PaintRect::new(x, y, outer_width, outer_height), 0, color)
+        .with_radii(outer_radii)
+        .with_stroke(stroke)
+        .with_line_style(line)
+        .as_outline();
+    Some(PaintNode::RoundedRect(ring).with_stacking(stacking))
+}
+
 /// Border edges in device pixels; one reserved border cell draws one logical
 /// pixel at the outer edge.
 pub(in super::super) fn border_rects(

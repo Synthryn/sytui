@@ -20,6 +20,7 @@ use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, TextAlign, TextFrame,
     TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
+    VisualLayer,
 };
 
 mod input;
@@ -40,7 +41,7 @@ const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 #[derive(Debug, Default)]
 pub(crate) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
-    overlays: BTreeSet<u64>,
+    overlay_layers: BTreeMap<u64, VisualLayer>,
     overflowing: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
     pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>)>,
@@ -80,9 +81,9 @@ impl CellSidecar {
         self.overflowing.contains(&order)
     }
 
-    /// Whether the placement paints in the popover layer above content.
-    pub(super) fn is_overlay(&self, order: u64) -> bool {
-        self.overlays.contains(&order)
+    /// The visual layer of an overlay placement, or `None` for regular content.
+    pub(super) fn overlay_layer(&self, order: u64) -> Option<VisualLayer> {
+        self.overlay_layers.get(&order).copied()
     }
 }
 
@@ -134,7 +135,13 @@ pub(crate) fn build_cell_sidecar(
             );
         }
         let frame = if placement.is_overlay {
-            sidecar.overlays.insert(order);
+            let layer = match placement.z_index {
+                ..=0 => VisualLayer::Chrome,
+                1 => VisualLayer::Popover,
+                2 => VisualLayer::Modal,
+                3.. => VisualLayer::System,
+            };
+            sidecar.overlay_layers.insert(order, layer);
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
                     !text.is_empty()

@@ -416,3 +416,73 @@ fn text_inverse_and_text_intensity_programs_reverse_and_dim_the_cells_and_inheri
         assert!(style.reverse && style.dim, "column {column}: {style:?}");
     }
 }
+
+#[test]
+fn pixel_route_lowers_outline_focus_ring_without_double_cell_outline() {
+    for rounded in [false, true] {
+        let mut packets = vec![
+            record(
+                120,
+                "outline-2",
+                &[
+                    ("outline-style", "solid"),
+                    ("outline-width", "2px"),
+                    ("outline-color", "#2b7fff"),
+                ],
+            ),
+            record(121, "outline-offset-2", &[("outline-offset", "2px")]),
+        ];
+        let mut ids = vec![120, 121];
+        if rounded {
+            packets.push(record(122, "rounded-md", &[("border-radius", "6px")]));
+            ids.push(122);
+        }
+        let mut scene = boxed(6, 3);
+        scene.push(style(1, "padding", PropertyValue::Integer(2)));
+        scene.push(style(2, "background", word("truecolor:ffffff")));
+        let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+        let layout =
+            engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 8 }).expect("layout");
+        let generation =
+            sytui_engine::PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+        let observed = |width, height| {
+            sytui_engine::PixelGeometryEvidence::observed(
+                sytui_engine::PixelDimensions::try_new(width, height).expect("dimensions"),
+                generation.clone(),
+            )
+        };
+        let witness = sytui_engine::PixelGeometryWitness::try_new(
+            layout.viewport,
+            generation.clone(),
+            observed(8, 16),
+            observed(20 * 8, 8 * 16),
+        )
+        .expect("witness");
+        let geometry =
+            sytui_engine::PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+                .expect("geometry")
+                .expect("observed geometry");
+        let frame = engine
+            .commit_frame_with_pixel_geometry(sytui_engine::FramePipelineOptions::new(20), geometry)
+            .expect("pixel frame");
+
+        // The pixel route rasterizes the focus ring in BLUE_500 outside the box bounds (16..64, 32..80).
+        let has_blue_outline_pixel = frame.graphics().resources().iter().any(|resource| {
+            resource.rgba().chunks_exact(4).any(|px| {
+                px[0] == BLUE_500.0 && px[1] == BLUE_500.1 && px[2] == BLUE_500.2 && px[3] > 0
+            })
+        });
+        assert!(has_blue_outline_pixel, "rounded={rounded}: focus ring must rasterize to pixels");
+        // No redundant cell box-drawing outline is drawn when pixels own the outline.
+        assert_eq!(frame.screen().text_at(0, 0), None, "rounded={rounded}");
+        assert_eq!(frame.screen().text_at(1, 1), None, "rounded={rounded}");
+        // The box fill itself is preserved on the cell layer for a square box.
+        if !rounded {
+            assert_eq!(
+                background(&frame, 2, 2),
+                AnsiColor::TrueColor { red: 255, green: 255, blue: 255 },
+                "square box fill stays in cells while outline is pixels"
+            );
+        }
+    }
+}

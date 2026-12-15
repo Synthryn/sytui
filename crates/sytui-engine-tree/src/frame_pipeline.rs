@@ -90,10 +90,11 @@ pub(crate) fn build_composite(
         CellLayer::Complete => &empty_interiors,
         CellLayer::UnderGraphics { graphics, .. } => graphics.cell_interiors(),
     };
-    let (raster_orders, raster_text, raster_node_ids) = match layer {
-        CellLayer::Complete => (BTreeSet::new(), BTreeSet::new(), BTreeSet::new()),
+    let (raster_orders, raster_outlines, raster_text, raster_node_ids) = match layer {
+        CellLayer::Complete => (BTreeSet::new(), BTreeSet::new(), BTreeSet::new(), BTreeSet::new()),
         CellLayer::UnderGraphics { pixel_paint, graphics, deferred } => (
             cell_backend::raster_owned_orders(pixel_paint, graphics, deferred),
+            cell_backend::raster_owned_outlines(pixel_paint, graphics, deferred),
             cell_backend::raster_drawn_text(pixel_paint, graphics, deferred),
             layout
                 .placements
@@ -125,7 +126,12 @@ pub(crate) fn build_composite(
     let frame = cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
-        &cell_backend::RasterOwnership { orders: &raster_orders, text: &raster_text, interiors },
+        &cell_backend::RasterOwnership {
+            orders: &raster_orders,
+            outlines: &raster_outlines,
+            text: &raster_text,
+            interiors,
+        },
         cell_backend::Target {
             columns: usize::from(options.columns),
             rows,

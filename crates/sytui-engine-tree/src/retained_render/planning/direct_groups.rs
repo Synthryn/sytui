@@ -80,7 +80,7 @@ pub(super) fn direct_raster_groups<'a>(
         // In a surface shared with its neighbours it would return to cells whenever the
         // terminal defers that surface, and cells draw it where layout put it.
         let moved = match entry.node {
-            PaintNode::RoundedRect(rect) if rect.radii.is_zero() && !whole => {
+            PaintNode::RoundedRect(rect) if rect.radii.is_zero() && !rect.outline && !whole => {
                 Some(rect.stacking.order)
             }
             _ => None,

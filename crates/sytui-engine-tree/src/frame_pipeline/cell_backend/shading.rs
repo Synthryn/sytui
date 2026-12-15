@@ -49,22 +49,19 @@ impl Lowering<'_> {
                     |behind| rgb_background(behind, self.depth),
                 );
                 self.push_background(order, z_index, cell, style);
-                if let Some(behind) = behind {
-                    self.backdrop.paint(cell, behind);
+                match behind {
+                    Some(behind) => self.backdrop.paint(cell, behind),
+                    None => self.backdrop.clear(cell),
                 }
             }
             return;
         }
         if self.raster_orders.contains(&order) {
             // Graphics sit below ANSI glyphs, so opaque fills must erase the
-            // underlay. The cells keep the color behind the box, which shows
+            // underlay. Each cell keeps the color already behind it, which shows
             // wherever its image is transparent (outside a rounded corner).
             if scope.opaque_groups && color.alpha == u8::MAX {
-                let style = self.backdrop.at(rect).map_or_else(
-                    || TextStyle::new(crate::COMPACT_STYLE_MARKER),
-                    |behind| rgb_background(behind, self.depth),
-                );
-                self.push_background(order, z_index, rect, style);
+                self.keep_behind(order, z_index, rect);
             } else if scope.opaque_groups && color.alpha != 0 {
                 self.push_veil(order, z_index, rect, color, false);
             }
@@ -143,12 +140,7 @@ impl Lowering<'_> {
                 && !gradient.stops.is_empty()
                 && gradient.stops.iter().all(|stop| stop.color.alpha == u8::MAX)
             {
-                self.push_background(
-                    order,
-                    z_index,
-                    rect,
-                    TextStyle::new(crate::COMPACT_STYLE_MARKER),
-                );
+                self.keep_behind(order, z_index, rect);
             }
             return;
         }

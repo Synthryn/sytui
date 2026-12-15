@@ -18,7 +18,12 @@ fn lower_owned(nodes: Vec<PaintNode>, orders: &BTreeSet<u64>) -> CompositeFrame 
     lower_to_composite(
         &paint,
         &CellSidecar::default(),
-        &RasterOwnership { orders, text: &BTreeSet::new(), interiors: &BTreeMap::new() },
+        &RasterOwnership {
+            orders,
+            outlines: &BTreeSet::new(),
+            text: &BTreeSet::new(),
+            interiors: &BTreeMap::new(),
+        },
         Target {
             columns: 10,
             rows: 6,
@@ -180,4 +185,101 @@ fn a_group_the_graphics_layer_fades_leaves_its_fills_out_of_the_cells() {
     // Without graphics the cells fade the fill themselves.
     let cells = faded_box(false);
     assert_eq!(style_of(&cells, 2, 3).background, true_color(mix((200, 100, 50), behind, alpha)));
+}
+
+#[test]
+fn ascii_rounded_borders_keep_square_plus_corners() {
+    let bounds = PaintRect::new(1, 1, 6, 4);
+    let edge = |edge, rect| {
+        PaintNode::Rect(Rect::new(rect, BORDER).with_border_edge(edge).with_ascii_lines())
+            .with_stacking(stacking())
+    };
+    let ascii_box = vec![
+        PaintNode::rect(bounds, FILL).with_stacking(stacking()),
+        edge(BorderEdge::Top, PaintRect::new(1, 1, 6, 1)),
+        edge(BorderEdge::Bottom, PaintRect::new(1, 4, 6, 1)),
+        edge(BorderEdge::Left, PaintRect::new(1, 1, 1, 4)),
+        edge(BorderEdge::Right, PaintRect::new(6, 1, 1, 4)),
+    ];
+    let frame = lower(rounded(1, ascii_box));
+    assert_eq!(row(&frame, 1), " +----+   ");
+    assert_eq!(row(&frame, 2), " |    |   ");
+    assert_eq!(row(&frame, 4), " +----+   ");
+
+    let ring = PaintNode::RoundedRect(
+        RoundedRect::new(bounds, 0, BORDER)
+            .with_radii(crate::CornerRadii::uniform(1))
+            .with_stroke(1)
+            .with_ascii_lines(),
+    )
+    .with_stacking(stacking());
+    let ring_frame = lower(vec![ring]);
+    assert_eq!(row(&ring_frame, 1), " +----+   ");
+    assert_eq!(row(&ring_frame, 2), " |    |   ");
+    assert_eq!(row(&ring_frame, 4), " +----+   ");
+}
+
+#[test]
+fn rounded_raster_overlay_preserves_multi_tone_backdrop_behind_corners_and_clears_text() {
+    let at = |order| StackingMetadata::new(0, order, false);
+    let left_bg = (30, 60, 120);
+    let right_bg = (140, 50, 70);
+    let overlay_fill = PaintColor::rgb(240, 240, 245);
+    let left_pane = PaintNode::rect(
+        PaintRect::new(0, 0, 5, 6),
+        PaintColor::rgb(left_bg.0, left_bg.1, left_bg.2),
+    )
+    .with_stacking(at(1));
+    let right_pane = PaintNode::rect(
+        PaintRect::new(5, 0, 5, 6),
+        PaintColor::rgb(right_bg.0, right_bg.1, right_bg.2),
+    )
+    .with_stacking(at(2));
+    // Straddles the boundary x=5: left corners over `left_bg`, right corners over `right_bg`.
+    let overlay_bounds = PaintRect::new(2, 1, 6, 4);
+    let rounded_overlay = PaintNode::RoundedRect(
+        RoundedRect::new(overlay_bounds, 0, overlay_fill)
+            .with_radii(crate::CornerRadii::uniform(2)),
+    )
+    .with_stacking(at(3));
+
+    let frame = lower_owned(
+        vec![left_pane.clone(), right_pane.clone(), rounded_overlay],
+        &BTreeSet::from([3]),
+    );
+    // Left half of the overlay (including top-left & bottom-left corners) preserves `left_bg`.
+    for row_index in 1..=4 {
+        for column in 2..=4 {
+            assert_eq!(
+                style_of(&frame, row_index, column).background,
+                true_color(left_bg),
+                "left corner/cell ({row_index},{column}) must keep left backdrop"
+            );
+        }
+        // Right half (including top-right & bottom-right corners) preserves `right_bg`.
+        for column in 5..=7 {
+            assert_eq!(
+                style_of(&frame, row_index, column).background,
+                true_color(right_bg),
+                "right corner/cell ({row_index},{column}) must keep right backdrop"
+            );
+        }
+    }
+
+    // Same guarantee for an opaque raster-owned gradient straddling both backdrops.
+    let gradient = PaintNode::Gradient(crate::Gradient::new(
+        overlay_bounds,
+        crate::PaintPoint::new(2, 1),
+        crate::PaintPoint::new(8, 5),
+        vec![
+            GradientStop::new(0, PaintColor::rgb(10, 20, 30)),
+            GradientStop::new(10_000, PaintColor::rgb(60, 80, 100)),
+        ],
+    ))
+    .with_stacking(at(3));
+    let gradient_frame = lower_owned(vec![left_pane, right_pane, gradient], &BTreeSet::from([3]));
+    assert_eq!(style_of(&gradient_frame, 1, 2).background, true_color(left_bg));
+    assert_eq!(style_of(&gradient_frame, 4, 2).background, true_color(left_bg));
+    assert_eq!(style_of(&gradient_frame, 1, 7).background, true_color(right_bg));
+    assert_eq!(style_of(&gradient_frame, 4, 7).background, true_color(right_bg));
 }

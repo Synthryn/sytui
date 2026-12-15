@@ -16,7 +16,7 @@ pub(super) fn mul255(left: u8, right: u8) -> u8 {
 }
 
 pub(super) fn layer_of(sidecar: &CellSidecar, order: u64) -> VisualLayer {
-    if sidecar.is_overlay(order) { VisualLayer::Popover } else { VisualLayer::Content }
+    sidecar.overlay_layer(order).unwrap_or(VisualLayer::Content)
 }
 
 /// A terminal cell is about twice as tall as wide; conic angles are measured in square pixels.

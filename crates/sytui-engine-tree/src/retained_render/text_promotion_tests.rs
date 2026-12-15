@@ -153,3 +153,64 @@ fn a_heading_in_a_translucent_card_stays_in_the_one_group_surface() {
         assert!(frame.graphics().has_text_raster_coverage(order));
     }
 }
+
+#[test]
+fn font_mono_stays_native_at_base_size_and_rasterizes_when_explicitly_sized() {
+    let size = |id| {
+        [
+            style(id, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+            style(id, "height", PropertyValue::Integer(i64::from(ROWS))),
+            word(id, "flex-direction", "column"),
+        ]
+    };
+    let mut mutations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    mutations.extend(size(1));
+    mutations.push(Mutation::CreateView { handle: handle(2), parent: handle(1) });
+    mutations.push(Mutation::Append { parent: handle(1), child: handle(2) });
+    mutations.extend(size(2));
+    mutations.push(word(2, "background", "truecolor:101018"));
+    // Base `font-mono` stays native cell text.
+    mutations.extend(line(3, 2, "base mono"));
+    mutations.push(word(3, "fontFamily", "mono"));
+    // Explicitly sized `font-mono` (`fontPx: 14`, like `text-sm`) rasterizes via JetBrains Mono
+    // while preserving its characters in screen cells for selection.
+    mutations.extend(line(4, 2, "sized mono"));
+    mutations.push(word(4, "fontFamily", "mono"));
+    mutations.push(style(4, "fontPx", PropertyValue::Integer(14)));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+    let layout =
+        engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: ROWS }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(CELL.0, CELL.1),
+        observed(CARD.width, CARD.height),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("geometry")
+        .expect("observed geometry");
+    let frame = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
+        .expect("graphics frame");
+
+    let anchors = anchors(&frame);
+    let [base_mono, sized_mono] = anchors[..] else { panic!("two mono texts: {anchors:?}") };
+    assert!(!frame.graphics().has_text_raster_coverage(base_mono.1));
+    assert!(frame.graphics().has_text_raster_coverage(sized_mono.1));
+    // Both texts remain readable in screen cells for selection/copy.
+    assert_eq!(frame.screen().text_at(0, 0), Some("b"));
+    assert_eq!(frame.screen().text_at(1, 0), Some("s"));
+}

@@ -59,10 +59,10 @@ pub(super) fn raster_owned_orders(
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
             PaintNode::Path(path) => path.is_drawable(),
-            PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
+            PaintNode::RoundedRect(rect) => !rect.outline,
+            PaintNode::Gradient(_) => true,
             // A flat translucent fill (a modal scrim) or border edge is an image over the
             // cells it covers; cells would draw their line glyphs under the translucent stroke.
-            // The graphics layer draws no outline, so cells keep those.
             PaintNode::Rect(rect) => {
                 !rect.outline
                     && rect.fill.alpha != 0
@@ -120,11 +120,37 @@ pub(super) struct Target {
     pub(super) depth: AnsiColorDepth,
 }
 
+/// Placement source orders whose outline ring the graphics layer paints, so
+/// the cell layer does not draw a second box-drawing outline around them.
+pub(super) fn raster_owned_outlines(
+    pixel_paint: &PaintIR,
+    graphics: &GraphicsFramePlan,
+    deferred: &BTreeSet<usize>,
+) -> BTreeSet<u64> {
+    pixel_paint
+        .iter()
+        .filter_map(|node| match node {
+            PaintNode::RoundedRect(rect)
+                if rect.outline && graphics.has_raster_coverage(rect.stacking.order) =>
+            {
+                Some(rect.stacking.order)
+            }
+            _ => None,
+        })
+        .filter(|order| {
+            !graphics.raster_coverage_deferred(*order, deferred)
+                && !graphics.opacity_raster_coverage_deferred(*order, deferred)
+        })
+        .collect()
+}
+
 /// What the graphics layer draws, so the cells beneath leave it alone.
 #[derive(Clone, Copy)]
 pub(super) struct RasterOwnership<'a> {
     /// Placement orders whose surfaces are pixels.
     pub(super) orders: &'a BTreeSet<u64>,
+    /// Placement orders whose outline rings are pixels.
+    pub(super) outlines: &'a BTreeSet<u64>,
     /// Text anchors (by placement order) drawn as pixels.
     pub(super) text: &'a BTreeSet<u64>,
     /// Rounded boxes (by placement order) that are pixels only at their corners.
@@ -147,6 +173,7 @@ pub(super) fn lower_to_composite(
     let mut lowering = Lowering {
         sidecar,
         raster_orders: raster.orders,
+        raster_outlines: raster.outlines,
         raster_text: raster.text,
         interiors: raster.interiors,
         profile,
@@ -232,12 +259,20 @@ impl Backdrop {
     }
 
     fn paint(&mut self, rect: PaintRect, color: Rgb) {
+        self.set(rect, Some(color));
+    }
+
+    fn clear(&mut self, rect: PaintRect) {
+        self.set(rect, None);
+    }
+
+    fn set(&mut self, rect: PaintRect, color: Option<Rgb>) {
         for row in 0..rect.height {
             let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
             for column in 0..rect.width {
                 let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
                 if let Some(index) = self.index(x, y) {
-                    self.cells[index] = Some(color);
+                    self.cells[index] = color;
                 }
             }
         }
@@ -314,6 +349,7 @@ struct PlacementState {
 struct Lowering<'a> {
     sidecar: &'a CellSidecar,
     raster_orders: &'a BTreeSet<u64>,
+    raster_outlines: &'a BTreeSet<u64>,
     /// Text anchors (by placement order) the graphics layer draws as pixels.
     raster_text: &'a BTreeSet<u64>,
     interiors: &'a BTreeMap<u64, CellInterior>,
@@ -525,8 +561,9 @@ impl Lowering<'_> {
         color: PaintColor,
         ascii: bool,
     ) -> Option<&mut BorderBox> {
-        // The graphics layer draws no outline, so cells always do; it does draw the borders it owns.
-        if !outline && self.raster_orders.contains(&order) {
+        if (!outline && self.raster_orders.contains(&order))
+            || (outline && self.raster_outlines.contains(&order))
+        {
             return None;
         }
         let radii = self.placements.get(&order).map(|state| state.radii);

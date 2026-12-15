@@ -285,6 +285,8 @@ pub struct RoundedRect {
     pub ascii_lines: bool,
     /// The line style a cell renderer draws the ring with.
     pub line_style: BorderLineStyle,
+    /// Whether this ring belongs to the node's outline rather than its border.
+    pub outline: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -300,6 +302,7 @@ impl RoundedRect {
             stroke: 0,
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
+            outline: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -329,6 +332,13 @@ impl RoundedRect {
     #[must_use]
     pub const fn with_line_style(mut self, style: BorderLineStyle) -> Self {
         self.line_style = style;
+        self
+    }
+
+    /// Mark this ring as the node's outline.
+    #[must_use]
+    pub const fn as_outline(mut self) -> Self {
+        self.outline = true;
         self
     }
 

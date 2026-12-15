@@ -6,7 +6,8 @@ use super::super::model::{PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
-    border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes, text_for_node,
+    border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes,
+    pixel_outline_node, text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -235,14 +236,40 @@ impl NodePaint<'_> {
                 body.push(border, rich_budget)?;
             }
         }
-        if !record.hidden && !record.pixel {
-            for outline in
-                outline_nodes(node, &record.style, bounds, stacking, ascii_lines, self.cell)
-            {
-                body.push(outline, rich_budget)?;
-            }
-        }
         Ok(())
+    }
+
+    /// Outline nodes painted outside the box's rounded clip, in cells or device pixels.
+    pub(super) fn outline_layer(&self) -> Vec<PaintNode> {
+        let record = self.record;
+        if record.hidden {
+            return Vec::new();
+        }
+        let ascii_lines = matches!(
+            self.node.styles.get("glyphProfile"),
+            Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
+        );
+        if record.pixel {
+            pixel_outline_node(
+                self.node,
+                &record.style,
+                record.bounds,
+                self.radii,
+                self.stacking,
+                record.scale,
+            )
+            .into_iter()
+            .collect()
+        } else {
+            outline_nodes(
+                self.node,
+                &record.style,
+                record.bounds,
+                self.stacking,
+                ascii_lines,
+                self.cell,
+            )
+        }
     }
 
     /// Images, custom paint, canvases and icons.
@@ -345,11 +372,12 @@ impl NodePaint<'_> {
         body.push(anchor, rich_budget)
     }
 
-    /// Wraps the finished body in its rounded clip, outer shadows, opacity group and clip.
+    /// Wraps the finished body in its rounded clip, outer shadows, outlines, opacity group and clip.
     pub(super) fn compose(
         &self,
         body: RichPaintNodes,
         outer: Vec<PaintNode>,
+        outlines: Vec<PaintNode>,
         rich_budget: RichBudget<'_, '_>,
     ) -> Result<RichPaintNodes, FramePipelineError> {
         let record = self.record;
@@ -377,7 +405,7 @@ impl NodePaint<'_> {
                 rich_budget,
             )?
         };
-        let body = if outer.is_empty() {
+        let mut body = if outer.is_empty() {
             body
         } else {
             let mut with_shadows = RichPaintNodes::new();
@@ -387,6 +415,9 @@ impl NodePaint<'_> {
             with_shadows.extend(body, rich_budget)?;
             with_shadows
         };
+        for outline in outlines {
+            body.push(outline, rich_budget)?;
+        }
         let body = if style.paint().opacity().value() == u8::MAX {
             body
         } else {

@@ -75,10 +75,11 @@ pub(super) fn build_paint_nodes(
             arcs.pop();
         }
     }
-    if body.nodes.is_empty() && outer.is_empty() {
+    let outlines = paint.outline_layer();
+    if body.nodes.is_empty() && outer.is_empty() && outlines.is_empty() {
         return Ok(RichPaintNodes::new());
     }
-    paint.compose(body, outer, rich_budget)
+    paint.compose(body, outer, outlines, rich_budget)
 }
 
 pub(super) fn raster_graphics_group(
