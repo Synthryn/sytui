@@ -331,3 +331,18 @@ fn a_rejected_keyboard_push_is_never_popped_on_restore() {
 
     assert_eq!(session.io().output(), b"");
 }
+
+#[test]
+fn a_partially_written_keyboard_push_is_never_popped_on_restore() {
+    let mut io = FakeTerminalIo::default();
+    io.queue_write_result(Ok(2));
+    io.queue_write_result(Err(TerminalIoError::Failed));
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+
+    assert_eq!(session.acquire_enhanced_keyboard(), Err(SessionError::Io(TerminalIoError::Failed)));
+    assert!(!session.enhanced_keyboard);
+    session.restore().expect("restore");
+
+    assert!(!session.io().output().windows(4).any(|window| window == b"\x1b[<u".as_slice()));
+}

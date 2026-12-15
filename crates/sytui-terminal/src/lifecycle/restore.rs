@@ -139,12 +139,13 @@ where
                 Ok(())
             }
             Err(error) => {
-                if error.accepted > 0 {
+                // A push the terminal never fully saw must not be popped later: that would pop
+                // a frame some other program pushed. A pop is retried once any of it was sent.
+                let sent = if enabled { error.accepted == bytes.len() } else { error.accepted > 0 };
+                if sent {
                     self.enhanced_keyboard = self.enhanced_keyboard || enabled;
                 }
-                // A push the terminal never saw must not be popped later: that would pop
-                // a frame some other program pushed.
-                if !enabled || error.accepted > 0 {
+                if !enabled || sent {
                     self.control_retry |= RETRY_ENHANCED_KEYBOARD;
                 }
                 Err(SessionError::Io(error.error))
