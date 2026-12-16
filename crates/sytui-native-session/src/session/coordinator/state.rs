@@ -20,7 +20,7 @@ impl NativeSession {
     pub fn new_handle() -> Self {
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
         )
     }
 
@@ -34,9 +34,16 @@ impl NativeSession {
             DEFAULT_EVENT_LIMIT,
             settings
                 .split_footer_rows
-                .map_or(NativeTerminalMode::Physical(settings.renderer), |rows| {
-                    NativeTerminalMode::PhysicalSplitFooter(settings.renderer, rows)
-                }),
+                .map_or(
+                    NativeTerminalMode::Physical(settings.renderer, settings.terminal_text),
+                    |rows| {
+                        NativeTerminalMode::PhysicalSplitFooter(
+                            settings.renderer,
+                            rows,
+                            settings.terminal_text,
+                        )
+                    },
+                ),
         )
     }
 
@@ -62,7 +69,7 @@ impl NativeSession {
     pub(crate) fn with_event_limit_and_physical_terminal(event_limit: usize) -> Self {
         Self::with_event_limit_and_mode(
             event_limit,
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
         )
     }
 
@@ -353,7 +360,7 @@ impl NativeSession {
         restoration_hook: Arc<crate::terminal::RestorationHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto, false),
             event_limit,
             None,
             None,

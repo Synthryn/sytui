@@ -139,6 +139,7 @@ function nativeSettings(config: SytuiResolvedConfig): NativeSettings {
   const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
   return {
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
+    ...(config.text === "terminal" ? { terminalText: true } : {}),
     ...(log === "" ? {} : { log }),
   };
 }

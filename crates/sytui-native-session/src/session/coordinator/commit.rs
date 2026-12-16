@@ -228,7 +228,7 @@ fn prepare_candidate(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
-    candidate.set_pixel_text(terminal.renders_kitty_graphics());
+    candidate.set_pixel_text(terminal.draws_pixel_text());
     candidate.set_text_sizing(text_sizing_enabled(&pending.context));
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,

@@ -91,6 +91,13 @@ describe("config", () => {
       expect(resolved.renderer).toBe("kitty");
       expect(resolved.logging.file).toBe("/tmp/file.log");
     });
+    it("text: argument beats file; pixel is the default", () => {
+      expect(resolveConfig({ argument: { text: "terminal" }, file: { text: "pixel" } }).text).toBe(
+        "terminal",
+      );
+      expect(resolveConfig({ file: { text: "terminal" } }).text).toBe("terminal");
+      expect(resolveConfig({}).text).toBe("pixel");
+    });
     it("file beats defaults", () => {
       const resolved = resolveConfig({ file });
       expect(resolved.logging).toEqual({
@@ -105,6 +112,7 @@ describe("config", () => {
         profile: { enabled: false, budgetMs: 16, overlayKey: "f12" },
         strictUtilities: false,
         renderer: "auto",
+        text: "pixel",
         frameBudgetMs: 16,
         mouse: "auto",
         locale: "en-US",
@@ -187,6 +195,7 @@ describe("config", () => {
       [{ logging: { level: "loud" } }, /^config\.logging\.level: expected one of/u],
       [{ logging: { file: "" } }, /^config\.logging\.file: expected a non-empty string/u],
       [{ renderer: "gpu" }, /^config\.renderer: expected one of "auto", "kitty", "cell"/u],
+      [{ text: "sans" }, /^config\.text: expected one of "pixel", "terminal"/u],
       [{ colorDepth: "16m" }, /^config\.colorDepth: expected one of/u],
       [{ frameBudgetMs: 0 }, /^config\.frameBudgetMs: expected a positive number/u],
       [{ mouse: true }, /^config\.mouse: expected one of/u],

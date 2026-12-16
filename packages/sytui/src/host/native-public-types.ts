@@ -33,6 +33,8 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly log?: string;
   /** Footer rows when the session owns a split-footer terminal on the main screen. */
   readonly splitFooterRows?: number;
+  /** Draw all text with the terminal's font, also over Kitty graphics surfaces. */
+  readonly terminalText?: boolean;
   /**
    * File where verified digests of the native package files are remembered between starts. A file
    * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified

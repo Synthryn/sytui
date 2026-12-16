@@ -44,6 +44,9 @@ pub struct SessionSettings {
     pub log: Option<String>,
     /// Footer rows when the terminal is a split footer on the main screen.
     pub split_footer_rows: Option<u16>,
+    /// Draw every glyph with the terminal's own font, also where Kitty graphics show pixel
+    /// surfaces: boxes, borders and images stay pixels, all text stays cells.
+    pub terminal_text: bool,
 }
 
 /// A variable is set to a non-empty value.

@@ -389,7 +389,9 @@ impl<'a> TextRaster<'a> {
             .promotion
             .as_ref()
             .is_some_and(|reasons| reasons.contains(RasterPromotionReason::Transform));
-        anchor.policy.allows_raster()
+        // A route that shows no pixel text draws every glyph as terminal cells.
+        self.state.pixel_text
+            && anchor.policy.allows_raster()
             && anchor.source.is_some()
             && self
                 .resolve(anchor)

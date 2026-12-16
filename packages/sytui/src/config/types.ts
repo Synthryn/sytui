@@ -31,6 +31,9 @@ export type SytuiRendererPreference = "auto" | "kitty" | "cell";
  * `run()` argument, then the `SYTUI_*` environment, then the file, then defaults.
  * Terminal standards (`NO_COLOR`, `TERM`, `COLORTERM`) are always respected.
  */
+/** The font that draws text over Kitty graphics: SyTUI's own or the terminal's. */
+export type SytuiTextFont = "pixel" | "terminal";
+
 export interface SytuiConfig {
   readonly theme?: SytuiTheme;
   readonly logging?: SytuiLoggingConfig;
@@ -40,6 +43,13 @@ export interface SytuiConfig {
   readonly strictUtilities?: boolean;
   /** `SYTUI_RENDERER` overrides it for one run. `kitty` also opts in to Kitty graphics behind tmux. Default `auto`. */
   readonly renderer?: SytuiRendererPreference;
+  /**
+   * Which font draws text where Kitty graphics show pixel surfaces. `pixel` (default) may draw
+   * display typography and proportional text with SyTUI's own fonts; `terminal` draws every glyph
+   * with the terminal's font as cell text: bold and italic become cell attributes, font sizes are
+   * ignored, and boxes, borders, rounded corners, images and blur stay pixels.
+   */
+  readonly text?: SytuiTextFont;
   /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */
   readonly colorDepth?: SytuiColorDepth;
   /** Target milliseconds per frame. Default 16. */
@@ -81,6 +91,7 @@ export interface SytuiResolvedConfig {
   };
   readonly strictUtilities: boolean;
   readonly renderer: SytuiRendererPreference;
+  readonly text: SytuiTextFont;
   readonly colorDepth?: SytuiColorDepth;
   readonly frameBudgetMs: number;
   readonly mouse: SytuiMouseCapturePolicy;

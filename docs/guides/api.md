@@ -554,6 +554,7 @@ export default defineConfig({
   profile: { enabled: false, budgetMs: 16, overlayKey: "f12" },
   strictUtilities: true,
   renderer: "auto", // auto | kitty | cell
+  text: "pixel", // pixel | terminal (terminal: all text uses the terminal's font, also over Kitty graphics)
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough

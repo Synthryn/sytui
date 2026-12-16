@@ -144,6 +144,8 @@ impl Engine {
     ///
     /// The host sets it from the route a frame is committed on: only a graphics route with
     /// placement proven can show pixel text, and every other route lays all text out as cells.
+    /// A host that wants the terminal's own font everywhere turns it off on the graphics route
+    /// too: boxes, borders and images stay pixels, and all text stays cells at the cell size.
     /// A changed value drops the retained layout so the next solve maps every node again.
     pub fn set_pixel_text(&mut self, pixel_text: bool) {
         if self.state.pixel_text == pixel_text {
@@ -181,7 +183,7 @@ impl Engine {
         self.state.text_sizing == TextSizing::On
     }
 
-    /// Whether layout reserves display typography as pixels; see [`Self::set_pixel_text`].
+    /// Whether text is laid out and drawn as pixels where it needs them; see [`Self::set_pixel_text`].
     #[must_use]
     pub fn pixel_text(&self) -> bool {
         self.state.pixel_text

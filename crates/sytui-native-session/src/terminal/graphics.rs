@@ -113,6 +113,12 @@ impl NativeTerminal {
             && profile.supports(KittyStaticFeature::TextCoexistence, &graphics.generation)
     }
 
+    /// Whether glyphs may be drawn as pixels: the route renders Kitty graphics and the host has
+    /// not asked for the terminal's own font everywhere.
+    pub(crate) fn draws_pixel_text(&self) -> bool {
+        !self.terminal_text && self.renders_kitty_graphics()
+    }
+
     pub(crate) fn graphics_reupload_generation(&self) -> u64 {
         self.graphics_reupload_generation
     }

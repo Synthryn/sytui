@@ -261,6 +261,7 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
                 split_footer_rows: options
                     .split_footer_rows
                     .map(|rows| u16::try_from(rows).unwrap_or(u16::MAX)),
+                terminal_text: options.terminal_text == Some(true),
             },
         ),
         None => (false, None, core::config::SessionSettings::default()),

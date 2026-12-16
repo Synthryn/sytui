@@ -62,6 +62,7 @@ impl NativeTerminal {
         maximum_output: usize,
         renderer: Renderer,
         split_footer_rows: Option<u16>,
+        terminal_text: bool,
         cancel: &Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
@@ -76,6 +77,7 @@ impl NativeTerminal {
                     Arc::clone(cancel),
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
+                terminal.terminal_text = terminal_text;
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
                     .with_image_color_space(super::process_image_color_space());
                 Ok(terminal)
@@ -160,6 +162,7 @@ impl NativeTerminal {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             graphics_route,
             behind_tmux: false,
+            terminal_text: false,
             vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,
@@ -233,6 +236,7 @@ impl NativeTerminal {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             graphics_route: NativeGraphicsRoute::Unknown,
             behind_tmux: false,
+            terminal_text: false,
             vt_controls_allowed: false,
             host_route_witness: None,
             restoration_owner,

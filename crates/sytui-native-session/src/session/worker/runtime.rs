@@ -76,20 +76,22 @@ impl WorkerRuntime {
             return Err(error);
         }
         let terminal = match terminal_mode {
-            NativeTerminalMode::Physical(renderer) => NativeTerminal::new(
+            NativeTerminalMode::Physical(renderer, terminal_text) => NativeTerminal::new(
                 DEFAULT_COLUMNS,
                 DEFAULT_ROWS,
                 DEFAULT_OUTPUT_BYTES,
                 renderer,
                 None,
+                terminal_text,
                 cancel,
             )?,
-            NativeTerminalMode::PhysicalSplitFooter(renderer, rows) => NativeTerminal::new(
+            NativeTerminalMode::PhysicalSplitFooter(renderer, rows, terminal_text) => NativeTerminal::new(
                 DEFAULT_COLUMNS,
                 DEFAULT_ROWS,
                 DEFAULT_OUTPUT_BYTES,
                 renderer,
                 Some(rows),
+                terminal_text,
                 cancel,
             )?,
             NativeTerminalMode::Headless => {

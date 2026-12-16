@@ -127,6 +127,7 @@ export function resolveConfig(layers: {
     },
     strictUtilities: pick((layer) => layer.strictUtilities) ?? false,
     renderer: pick((layer) => layer.renderer) ?? "auto",
+    text: pick((layer) => layer.text) ?? "pixel",
     ...(colorDepth === undefined ? {} : { colorDepth }),
     frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,
     mouse: pick((layer) => layer.mouse) ?? "auto",

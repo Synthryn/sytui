@@ -6,6 +6,7 @@ import { isRecord } from "../runtime/guards.ts";
 
 export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as const;
 const RENDERERS = ["auto", "kitty", "cell"] as const;
+const TEXT_FONTS = ["pixel", "terminal"] as const;
 const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
 const AUTO = ["auto"] as const;
@@ -19,6 +20,7 @@ const CONFIG_KEYS = [
   "profile",
   "strictUtilities",
   "renderer",
+  "text",
   "colorDepth",
   "frameBudgetMs",
   "mouse",
@@ -135,6 +137,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
     out.strictUtilities = boolean(input.strictUtilities, `${root}.strictUtilities`);
   if (input.renderer !== undefined)
     out.renderer = oneOf(input.renderer, `${root}.renderer`, RENDERERS);
+  if (input.text !== undefined) out.text = oneOf(input.text, `${root}.text`, TEXT_FONTS);
   if (input.colorDepth !== undefined)
     out.colorDepth = oneOf(input.colorDepth, `${root}.colorDepth`, COLOR_DEPTHS);
   if (input.frameBudgetMs !== undefined)

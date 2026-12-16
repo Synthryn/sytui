@@ -337,18 +337,23 @@ impl NodePaint<'_> {
             PaintNode::native_text_with_source(resource, reach, source.as_ref().clone())
                 .with_native_text_policy(record.style.text())
                 .with_stacking(content);
+        // A route that shows no pixel text keeps every glyph on the terminal's cells, whatever the
+        // typography, arcs or transforms around it; the pixel surfaces under them stay.
+        let cells_only = record.pixel && !state.pixel_text;
+        let pixel_text = record.pixel && !cells_only;
         // Every sans text is drawn as pixels on the pixel route.
-        let display = super::super::text::has_display_typography(node)
-            || (record.pixel && crate::layout_mapping::proportional_request(node).is_some());
+        let display = !cells_only
+            && (super::super::text::has_display_typography(node)
+                || (record.pixel && crate::layout_mapping::proportional_request(node).is_some()));
         // An arc of this box or of a rounded ancestor cuts the text box.
-        let cut = record.pixel
+        let cut = pixel_text
             && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))
                 || arcs
                     .iter()
                     .any(|(clip, radii)| !crate::arcs_clear_of(*clip, *radii, content_bounds)));
         // Cells sit on the layout box: the text of a box a transform moved is pixels,
         // drawn where the box is.
-        let moved = record.pixel && record.transformed;
+        let moved = pixel_text && record.transformed;
         if display || cut || moved {
             // Cells cannot draw the authored weight, family or size, nor
             // clip a glyph along an arc. The text is its own stacking

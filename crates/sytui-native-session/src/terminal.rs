@@ -54,9 +54,10 @@ const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
-    Physical(Renderer),
+    /// A physical terminal; the flag keeps all text on the terminal's font over graphics too.
+    Physical(Renderer, bool),
     /// A physical terminal whose frames render in a footer of this many rows on the main screen.
-    PhysicalSplitFooter(Renderer, u16),
+    PhysicalSplitFooter(Renderer, u16, bool),
     Headless,
 }
 
@@ -261,6 +262,8 @@ pub(super) struct NativeTerminal {
     graphics_route: NativeGraphicsRoute,
     /// Kitty placements are wrapped for tmux (see [`behind_tmux`]).
     behind_tmux: bool,
+    /// All text is drawn with the terminal's font, whatever graphics the route shows.
+    terminal_text: bool,
     vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,

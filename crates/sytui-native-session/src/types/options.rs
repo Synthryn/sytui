@@ -21,6 +21,8 @@ pub struct NativeSessionOptions {
     pub log: Option<String>,
     /// Footer rows when the session owns a split-footer terminal on the main screen.
     pub split_footer_rows: Option<u32>,
+    /// Draw all text with the terminal's own font, also over Kitty graphics surfaces.
+    pub terminal_text: Option<bool>,
 }
 
 /// Bounded output profile selected by the owning host for one native frame.
