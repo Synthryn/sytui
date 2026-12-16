@@ -117,3 +117,31 @@ fn with_pixel_text_off_text_under_group_opacity_stays_cell_text() {
     assert_eq!(shown, "Hello");
     assert!(!concealed && !frame.graphics().resources().iter().any(has_ink));
 }
+
+/// Sans labels whose proportional advances differ from the cell width must still land one
+/// glyph per consecutive cell, in order, with none dropped.
+#[test]
+fn with_pixel_text_off_sans_labels_fill_consecutive_cells() {
+    for label in ["Sessions", "Default", "Settings", "Notifications"] {
+        let mut engine = labelled_card(
+            label,
+            &[
+                ("width", PropertyValue::Integer(16)),
+                ("foreground", text("truecolor:ffffff")),
+                ("fontFamily", text("sans")),
+            ],
+        );
+        engine.set_pixel_text(false);
+        let frame = frame(&mut engine);
+        let (shown, _, _, concealed) = cell_label(&frame);
+        assert_eq!(shown, label);
+        assert!(!concealed);
+        for (column, expected) in label.chars().enumerate() {
+            assert_eq!(
+                frame.screen().text_at(0, column),
+                Some(expected.to_string().as_str()),
+                "{label} column {column}"
+            );
+        }
+    }
+}
