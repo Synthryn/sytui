@@ -276,4 +276,23 @@ mod tests {
         assert_eq!(reds, [255, 255, 0, 0, 255, 255]);
         assert_eq!(region_pixels(&image, 16, region(15, 3, 2, 1)), None);
     }
+
+    #[test]
+    fn applying_the_regions_to_the_old_image_leaves_no_stale_pixels() {
+        let mut old = vec![0_u8; WIDTH * 4 * 40];
+        let mut new = old.clone();
+        paint(&mut old, 3, 1, 9);
+        paint(&mut old, 30, 2, 14);
+        paint(&mut new, 5, 4, 12);
+        paint(&mut new, 30, 0, 3);
+        let mut edited = old.clone();
+        for region in changed_regions(&old, &new, 16).expect("a small edit") {
+            let packed = region_pixels(&new, 16, region).expect("inside");
+            for (row, line) in packed.chunks_exact(region.width as usize * 4).enumerate() {
+                let start = ((region.y as usize + row) * WIDTH + region.x as usize) * 4;
+                edited[start..start + line.len()].copy_from_slice(line);
+            }
+        }
+        assert_eq!(edited, new);
+    }
 }
