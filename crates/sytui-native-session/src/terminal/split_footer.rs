@@ -33,7 +33,12 @@ const CLEAR_BELOW: &[u8] = b"\x1b[J";
 /// A frame confined to the footer region: origin mode puts the frame's row 0 at the region top.
 /// A complete frame opens by clearing the screen; at the footer that clear stops at the region
 /// top, so the rows above keep what was written there.
-fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8> {
+fn frame_bytes(
+    footer: SplitFooter,
+    terminal_rows: u16,
+    frame: &[u8],
+    background: &[u8],
+) -> Vec<u8> {
     let mut bytes =
         format!("\x1b[{};{terminal_rows}r\x1b[?6h\x1b[H", footer.offset(terminal_rows) + 1)
             .into_bytes();
@@ -43,6 +48,7 @@ fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8>
         Some(rest) => {
             bytes.extend_from_slice(&frame[..synchronized]);
             bytes.extend_from_slice(b"\x1b[H");
+            bytes.extend_from_slice(background);
             bytes.extend_from_slice(CLEAR_BELOW);
             bytes.extend_from_slice(rest);
         }
@@ -56,6 +62,67 @@ fn frame_bytes(footer: SplitFooter, terminal_rows: u16, frame: &[u8]) -> Vec<u8>
         bytes.extend_from_slice(format!("\x1b[{row};{column}H").as_bytes());
     }
     bytes
+}
+
+/// The background SGR a complete frame paints its first cell with, or empty for the terminal
+/// default. Rows scrolled in or freed beside the footer take this background, so they match the
+/// painted canvas instead of showing the terminal's own colour.
+fn leading_background(frame: &[u8]) -> Vec<u8> {
+    let mut background: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < frame.len() {
+        match frame[index] {
+            0x1b if frame.get(index + 1) == Some(&b'[') => {
+                let start = index + 2;
+                let Some(length) =
+                    frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
+                else {
+                    break;
+                };
+                if frame[start + length] == b'm' {
+                    apply_sgr(&frame[start..start + length], &mut background);
+                }
+                index = start + length + 1;
+            }
+            0x1b if frame.get(index + 1) == Some(&b']') => {
+                let rest = &frame[index + 2..];
+                let end = rest.iter().position(|&byte| byte == 0x07 || byte == 0x1b);
+                index += 2 + end.map_or(rest.len(), |end| end + usize::from(rest[end] == 0x07) + 1);
+            }
+            0x1b => index += 2,
+            byte if byte < 0x20 => index += 1,
+            _ => break,
+        }
+    }
+    if background.is_empty() {
+        Vec::new()
+    } else {
+        format!("\x1b[{}m", background.join(";")).into_bytes()
+    }
+}
+
+/// Fold one SGR parameter list into the active background parameters.
+fn apply_sgr(parameters: &[u8], background: &mut Vec<String>) {
+    let text = String::from_utf8_lossy(parameters);
+    let mut tokens = text.split(';');
+    while let Some(token) = tokens.next() {
+        match token.parse::<u16>().unwrap_or(0) {
+            0 | 49 => background.clear(),
+            code @ (40..=47 | 100..=107) => *background = vec![code.to_string()],
+            48 => {
+                let kind = tokens.next().unwrap_or_default();
+                let count = if kind == "2" { 3 } else { 1 };
+                let mut next = vec!["48".to_owned(), kind.to_owned()];
+                next.extend(tokens.by_ref().take(count).map(str::to_owned));
+                *background = next;
+            }
+            38 => {
+                let count = if tokens.next() == Some("2") { 3 } else { 1 };
+                tokens.by_ref().take(count).for_each(drop);
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The footer-relative one-based cell where the frame leaves the cursor shown, if it does.
@@ -82,26 +149,35 @@ fn bottom_above(footer: SplitFooter, terminal_rows: u16) -> u16 {
     }
 }
 
-fn resize_bytes(before: u16, after: u16, terminal_rows: u16) -> Vec<u8> {
+fn resize_bytes(before: u16, after: u16, terminal_rows: u16, background: &[u8]) -> Vec<u8> {
     let mut bytes = b"\x1b[?2026h\x1b[0m".to_vec();
+    // Scrolled-in and erased rows take the active background, so it is the canvas one.
+    bytes.extend_from_slice(background);
     if after > before {
         let above = terminal_rows - before;
         bytes.extend_from_slice(format!("\x1b[1;{above}r\x1b[{above};1H").as_bytes());
         bytes.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
-        bytes.extend_from_slice(b"\x1b[r");
+        bytes.extend_from_slice(b"\x1b[0m\x1b[r");
     } else {
         for row in (terminal_rows - before + 1)..=(terminal_rows - after) {
             bytes.extend_from_slice(format!("\x1b[{row};1H\x1b[2K").as_bytes());
         }
     }
-    bytes.extend_from_slice(b"\x1b[?2026l");
+    bytes.extend_from_slice(b"\x1b[0m\x1b[?2026l");
     bytes
 }
 
-fn write_above_bytes(footer: SplitFooter, terminal_rows: u16, rows: &[String]) -> Vec<u8> {
+fn write_above_bytes(
+    footer: SplitFooter,
+    terminal_rows: u16,
+    rows: &[String],
+    background: &[u8],
+) -> Vec<u8> {
     let bottom = bottom_above(footer, terminal_rows);
     let mut bytes = format!("\x1b[?2026h\x1b[0m\x1b[1;{bottom}r\x1b[{bottom};1H").into_bytes();
     for row in rows {
+        // A row may end in a reset, so the canvas background is set again before each scroll.
+        bytes.extend_from_slice(background);
         bytes.extend_from_slice(b"\r\n");
         bytes.extend_from_slice(row.as_bytes());
     }
@@ -109,7 +185,12 @@ fn write_above_bytes(footer: SplitFooter, terminal_rows: u16, rows: &[String]) -
     bytes
 }
 
-const CLEAR_SCROLLBACK: &[u8] = b"\x1b[?2026h\x1b[0m\x1b[r\x1b[2J\x1b[3J\x1b[H\x1b[?2026l";
+fn clear_scrollback_bytes(background: &[u8]) -> Vec<u8> {
+    let mut bytes = b"\x1b[?2026h\x1b[0m\x1b[r".to_vec();
+    bytes.extend_from_slice(background);
+    bytes.extend_from_slice(b"\x1b[2J\x1b[3J\x1b[H\x1b[0m\x1b[?2026l");
+    bytes
+}
 
 impl NativeTerminal {
     pub(crate) fn enable_split_footer(&mut self, rows: u16) {
@@ -127,7 +208,13 @@ impl NativeTerminal {
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         let footer = self.split_footer?;
         self.split_footer_repaint = false;
-        Some(frame_bytes(footer, self.terminal_rows(), frame))
+        let synchronized =
+            usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
+        let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
+        if let Some(rest) = complete {
+            self.split_footer_background = leading_background(rest);
+        }
+        Some(frame_bytes(footer, self.terminal_rows(), frame, &self.split_footer_background))
     }
 
     /// The footer rows no longer hold the last frame, so a sparse diff would patch the wrong
@@ -154,7 +241,10 @@ impl NativeTerminal {
         let before = footer.effective(terminal_rows);
         let after = SplitFooter { rows }.effective(terminal_rows);
         if after != before {
-            self.write_split_bytes(resize_bytes(before, after, terminal_rows), cancel)?;
+            self.write_split_bytes(
+                resize_bytes(before, after, terminal_rows, &self.split_footer_background),
+                cancel,
+            )?;
             self.split_footer_repaint = true;
         }
         self.split_footer = Some(SplitFooter { rows });
@@ -167,13 +257,15 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let footer = self.split_footer_state()?;
-        let bytes = write_above_bytes(footer, self.terminal_rows(), rows);
+        let bytes =
+            write_above_bytes(footer, self.terminal_rows(), rows, &self.split_footer_background);
         self.write_split_bytes(bytes, cancel)
     }
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.split_footer_state()?;
-        self.write_split_bytes(CLEAR_SCROLLBACK.to_vec(), cancel)?;
+        let bytes = clear_scrollback_bytes(&self.split_footer_background);
+        self.write_split_bytes(bytes, cancel)?;
         self.split_footer_repaint = true;
         Ok(())
     }
@@ -200,7 +292,7 @@ mod tests {
     #[test]
     fn frame_is_confined_to_the_footer_region() {
         assert_eq!(
-            frame_bytes(FOOTER, 24, b"X"),
+            frame_bytes(FOOTER, 24, b"X", b""),
             b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[0m\x1b[?6l\x1b[r".to_vec()
         );
     }
@@ -208,12 +300,12 @@ mod tests {
     #[test]
     fn a_shown_caret_is_parked_again_at_its_absolute_cell_after_the_region_is_left() {
         assert_eq!(
-            frame_bytes(FOOTER, 24, b"X\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l"),
+            frame_bytes(FOOTER, 24, b"X\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l", b""),
             b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l\x1b[0m\x1b[?6l\x1b[r\x1b[23;5H"
                 .to_vec()
         );
         assert_eq!(
-            frame_bytes(FOOTER, 24, b"X\x1b[2;5H\x1b[?25h\x1b[?25l"),
+            frame_bytes(FOOTER, 24, b"X\x1b[2;5H\x1b[?25h\x1b[?25l", b""),
             b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[2;5H\x1b[?25h\x1b[?25l\x1b[0m\x1b[?6l\x1b[r".to_vec()
         );
     }
@@ -221,7 +313,7 @@ mod tests {
     #[test]
     fn complete_frame_clears_only_the_footer_region() {
         assert_eq!(
-            frame_bytes(FOOTER, 24, b"\x1b[?2026h\x1b[2J\x1b[HX"),
+            frame_bytes(FOOTER, 24, b"\x1b[?2026h\x1b[2J\x1b[HX", b""),
             b"\x1b[22;24r\x1b[?6h\x1b[H\x1b[?2026h\x1b[H\x1b[J\x1b[HX\x1b[0m\x1b[?6l\x1b[r"
                 .to_vec()
         );
@@ -237,24 +329,74 @@ mod tests {
     #[test]
     fn growing_scrolls_rows_above_into_scrollback() {
         assert_eq!(
-            resize_bytes(3, 5, 24),
-            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\n\n\x1b[r\x1b[?2026l".to_vec()
+            resize_bytes(3, 5, 24, b""),
+            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\n\n\x1b[0m\x1b[r\x1b[0m\x1b[?2026l".to_vec()
         );
     }
 
     #[test]
     fn shrinking_clears_the_freed_rows() {
         assert_eq!(
-            resize_bytes(5, 3, 24),
-            b"\x1b[?2026h\x1b[0m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[?2026l".to_vec()
+            resize_bytes(5, 3, 24, b""),
+            b"\x1b[?2026h\x1b[0m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[0m\x1b[?2026l".to_vec()
         );
     }
 
     #[test]
     fn write_above_appends_rows_at_the_bottom_of_the_area_above() {
         assert_eq!(
-            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()]),
+            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()], b""),
             b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\r\na\r\nb\x1b[0m\x1b[r\x1b[?2026l".to_vec()
+        );
+    }
+
+    const CANVAS: &[u8] = b"\x1b[48;2;19;19;22m";
+
+    #[test]
+    fn rows_scrolled_in_or_freed_take_the_canvas_background() {
+        assert_eq!(
+            resize_bytes(3, 5, 24, CANVAS),
+            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[1;21r\x1b[21;1H\n\n\x1b[0m\x1b[r\x1b[0m\x1b[?2026l"
+                .to_vec()
+        );
+        assert_eq!(
+            resize_bytes(5, 3, 24, CANVAS),
+            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[0m\x1b[?2026l"
+                .to_vec()
+        );
+        assert_eq!(
+            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()], CANVAS),
+            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\x1b[48;2;19;19;22m\r\na\x1b[48;2;19;19;22m\r\nb\x1b[0m\x1b[r\x1b[?2026l"
+                .to_vec()
+        );
+        assert!(
+            clear_scrollback_bytes(CANVAS)
+                .windows(CANVAS.len() + 4)
+                .any(|window| window == [CANVAS, b"\x1b[2J"].concat())
+        );
+    }
+
+    #[test]
+    fn the_canvas_is_the_background_a_complete_frame_paints_first() {
+        let first = |frame: &[u8]| leading_background(frame);
+        assert_eq!(first(b"\x1b[H\x1b[0;38;2;1;2;3;48;2;19;19;22mX\x1b[48;5;9mY"), CANVAS);
+        assert_eq!(first(b"\x1b[1;1H\x1b[44m\x1b[1mX"), b"\x1b[44m");
+        assert_eq!(first(b"\x1b[48;5;7m\x1b[0mX"), b"");
+        assert_eq!(first(b"X\x1b[48;5;7m"), b"");
+    }
+
+    #[test]
+    fn a_complete_frame_teaches_the_terminal_its_canvas() {
+        let cancel = AtomicBool::new(false);
+        let mut terminal = injected(24);
+        terminal.split_footer_frame(b"\x1b[2J\x1b[H\x1b[48;2;19;19;22mX").expect("framed");
+        terminal.set_footer_rows(5, &cancel).expect("grow");
+        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24, CANVAS));
+        terminal.split_footer_frame(b"\x1b[48;2;1;1;1mX").expect("sparse");
+        terminal.write_above(&["r".to_owned()], &cancel).expect("above");
+        assert_eq!(
+            drain(&terminal),
+            write_above_bytes(SplitFooter { rows: 5 }, 24, &["r".to_owned()], CANVAS)
         );
     }
 
@@ -274,14 +416,14 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let mut terminal = injected(24);
         terminal.set_footer_rows(5, &cancel).expect("grow");
-        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24));
+        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24, b""));
         terminal.write_above(&["row".to_owned()], &cancel).expect("above");
         assert_eq!(
             drain(&terminal),
-            write_above_bytes(SplitFooter { rows: 5 }, 24, &["row".to_owned()])
+            write_above_bytes(SplitFooter { rows: 5 }, 24, &["row".to_owned()], b"")
         );
         terminal.clear_scrollback(&cancel).expect("clear");
-        assert_eq!(drain(&terminal), CLEAR_SCROLLBACK);
+        assert_eq!(drain(&terminal), clear_scrollback_bytes(b""));
         terminal.write_split_footer_exit(&cancel).expect("exit");
         assert_eq!(drain(&terminal), b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n".to_vec());
     }

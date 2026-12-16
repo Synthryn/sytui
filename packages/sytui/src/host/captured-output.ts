@@ -1,3 +1,4 @@
+import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
   screenGeometry,
@@ -88,6 +89,8 @@ export class CapturedOutput {
   #waitingForDrain = false;
   #bufferedWrites = 0;
   #pumping = false;
+  /** Background SGR of the last complete frame's first cell; "" for the terminal default. */
+  #canvas = "";
   #finalizing = false;
   #restorationStarted = false;
   #closed = false;
@@ -189,6 +192,7 @@ export class CapturedOutput {
     if (this.#closed || this.#restoreAfterSettle !== null)
       throw new Error("stdio output is closing");
     this.#assertCapacity(bytes.byteLength);
+    this.#canvas = completeFrameBackground(bytes) ?? this.#canvas;
     const safe = this.#frameParser.transform(
       bytes,
       null,
@@ -210,6 +214,7 @@ export class CapturedOutput {
    */
   resizeFooter(previous: number): Promise<void> {
     return this.#queueComposed("footer", (geometry) => {
+      const canvas = this.#canvas;
       const height = geometry.terminalHeight;
       const before = Math.min(previous, height);
       const after = geometry.effectiveFooterHeight;
@@ -217,14 +222,14 @@ export class CapturedOutput {
         const above = height - before;
         // Line feeds at the region's bottom margin scroll through the terminal's own scrollback path.
         return encode(
-          `\u001b[0m\u001b[1;${above}r\u001b[${above};1H${"\n".repeat(after - before)}\u001b[r`,
+          `\u001b[0m${canvas}\u001b[1;${above}r\u001b[${above};1H${"\n".repeat(after - before)}\u001b[0m\u001b[r`,
         );
       }
-      let erase = "\u001b[0m";
+      let erase = `\u001b[0m${canvas}`;
       for (let row = height - before + 1; row <= height - after; row += 1) {
         erase += `\u001b[${row};1H\u001b[2K`;
       }
-      return encode(erase);
+      return encode(`${erase}\u001b[0m`);
     });
   }
 
@@ -236,7 +241,8 @@ export class CapturedOutput {
   /** Append `rows` at the bottom of the area above the footer, scrolling older rows into scrollback. */
   writeAbove(rows: readonly string[]): Promise<void> {
     if (rows.length === 0) return Promise.resolve();
-    const text = encode(rows.map((row) => `\r\n${row}`).join(""));
+    // A row may end in a reset, so the canvas background is set again before each scroll.
+    const text = encode(rows.map((row) => `${this.#canvas}\r\n${row}`).join(""));
     return this.#queueComposed(
       "above",
       (geometry) => {
@@ -255,7 +261,7 @@ export class CapturedOutput {
   /** Clear the screen and the terminal's scrollback. */
   clearScrollback(): Promise<void> {
     return this.#queueComposed("clear", () =>
-      encode("\u001b[0m\u001b[r\u001b[2J\u001b[3J\u001b[H"),
+      encode(`\u001b[0m\u001b[r${this.#canvas}\u001b[2J\u001b[3J\u001b[H\u001b[0m`),
     );
   }
 

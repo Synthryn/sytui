@@ -310,6 +310,8 @@ pub(super) struct NativeTerminal {
     split_footer: Option<split_footer::SplitFooter>,
     /// The footer moved or the screen was cleared under it: the next frame repaints it whole.
     split_footer_repaint: bool,
+    /// Background SGR of the last complete footer frame's first cell; empty for the default.
+    split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
