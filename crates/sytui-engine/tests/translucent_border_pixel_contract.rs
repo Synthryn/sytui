@@ -281,3 +281,27 @@ fn a_border_two_primary_half_rounded_md_program_stays_inside_the_box() {
     near(scene.pixel(20, 40), BACKDROP, "interior");
     assert_eq!(scene.glyph_cells, 0, "border line glyphs must not show through the stroke");
 }
+
+/// The card carrying `border-t border-primary/50` as class programs.
+fn top_only() -> Scene {
+    let packets = vec![
+        record(101, "border-t", &[("border-style", "solid"), ("border-top-width", "1px")]),
+        record(
+            102,
+            "border-primary/50",
+            &[("border-color", "color-mix(in srgb, #ff0000 50%, transparent)")],
+        ),
+    ];
+    compose(engine_for(packets, card_scene(), &[(2, &[101, 102])]))
+}
+
+#[test]
+fn a_top_only_border_paints_only_the_top_edge() {
+    let scene = top_only();
+    near(scene.pixel(20, 16), half_red(), "top band");
+    near(scene.pixel(8, 40), BACKDROP, "left edge");
+    near(scene.pixel(39, 40), BACKDROP, "right edge");
+    near(scene.pixel(20, 79), BACKDROP, "bottom edge");
+    near(scene.pixel(20, 40), BACKDROP, "interior");
+    assert_eq!(scene.glyph_cells, 0, "border line glyphs must not show through the stroke");
+}

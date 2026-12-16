@@ -436,8 +436,23 @@ pub(crate) fn style_border_widths(
     lengths: &PaintLengths,
     implicit: LayoutInsets,
 ) -> Result<LayoutInsets, FramePipelineError> {
-    let edge = |class_key, native_key, implicit, axis| {
-        style_border_edge(node, lengths, class_key, native_key, implicit, axis)
+    // A bare border color gives every side the implicit width, but once a class utility
+    // authors one side's width the others are `0`: `border-t` draws the top edge only.
+    // A native `borderTopWidth` beside a bare color keeps the other sides at the implicit width.
+    let sided = [
+        STYLE_BORDER_TOP_WIDTH_CLASS,
+        STYLE_BORDER_RIGHT_WIDTH_CLASS,
+        STYLE_BORDER_BOTTOM_WIDTH_CLASS,
+        STYLE_BORDER_LEFT_WIDTH_CLASS,
+    ]
+    .iter()
+    .any(|key| {
+        node.inline_styles.contains_key(*key)
+            || node.class_styles.contains_key(*key)
+            || node.styles.contains_key(*key)
+    });
+    let edge = |class_key, native_key, implicit: u32, axis| {
+        style_border_edge(node, lengths, class_key, native_key, implicit * u32::from(!sided), axis)
     };
     Ok(LayoutInsets {
         top: edge(
@@ -467,17 +482,13 @@ pub(crate) fn style_border_widths(
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn style_border_edge(
-    node: &crate::node::RetainedNode,
-    lengths: &PaintLengths,
+/// The authored width of one side, falling back to the all-sides width.
+fn border_width_value<'node>(
+    node: &'node crate::node::RetainedNode,
     class_key: &str,
     native_key: &str,
-    implicit_width: u32,
-    axis: StyleUnitAxis,
-) -> Result<u32, FramePipelineError> {
-    let value = node
-        .inline_styles
+) -> Option<&'node PropertyValue> {
+    node.inline_styles
         .get(native_key)
         .or_else(|| node.inline_styles.get(class_key))
         .or_else(|| node.inline_styles.get(STYLE_BORDER_WIDTH))
@@ -489,8 +500,19 @@ fn style_border_edge(
         .or_else(|| node.styles.get(native_key))
         .or_else(|| node.styles.get(class_key))
         .or_else(|| node.styles.get(STYLE_BORDER_WIDTH))
-        .or_else(|| node.styles.get(STYLE_BORDER_WIDTH_CLASS));
-    match value {
+        .or_else(|| node.styles.get(STYLE_BORDER_WIDTH_CLASS))
+}
+
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn style_border_edge(
+    node: &crate::node::RetainedNode,
+    lengths: &PaintLengths,
+    class_key: &str,
+    native_key: &str,
+    implicit_width: u32,
+    axis: StyleUnitAxis,
+) -> Result<u32, FramePipelineError> {
+    match border_width_value(node, class_key, native_key) {
         None if node.styles.contains_key("border") => Ok(implicit_width),
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {
