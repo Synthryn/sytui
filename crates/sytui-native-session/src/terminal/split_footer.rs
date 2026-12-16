@@ -159,9 +159,12 @@ fn resize_bytes(before: u16, after: u16, terminal_rows: u16, background: &[u8]) 
         bytes.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
         bytes.extend_from_slice(b"\x1b[0m\x1b[r");
     } else {
-        for row in (terminal_rows - before + 1)..=(terminal_rows - after) {
-            bytes.extend_from_slice(format!("\x1b[{row};1H\x1b[2K").as_bytes());
-        }
+        // Scroll the area down so its content stays against the footer; the rows pushed off
+        // the bottom are the freed ones, and the rows that appear at the top take the canvas.
+        let above = terminal_rows - after;
+        bytes.extend_from_slice(
+            format!("\x1b[1;{above}r\x1b[1;1H\x1b[{}T\x1b[r", before - after).as_bytes(),
+        );
     }
     bytes.extend_from_slice(b"\x1b[0m\x1b[?2026l");
     bytes
@@ -335,11 +338,71 @@ mod tests {
     }
 
     #[test]
-    fn shrinking_clears_the_freed_rows() {
+    fn shrinking_scrolls_the_area_down_over_the_freed_rows() {
         assert_eq!(
             resize_bytes(5, 3, 24, b""),
-            b"\x1b[?2026h\x1b[0m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[0m\x1b[?2026l".to_vec()
+            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[1;1H\x1b[2T\x1b[r\x1b[0m\x1b[?2026l".to_vec()
         );
+    }
+
+    /// Just enough of a terminal to replay scroll regions, scrolling and text.
+    fn replay(rows: usize, grid: &mut Vec<String>, bytes: &[u8]) {
+        let (mut row, mut top, mut bottom) = (0usize, 0usize, rows - 1);
+        let text = String::from_utf8_lossy(bytes);
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\x1b' => {
+                    chars.next();
+                    let mut params = String::new();
+                    while let Some(p) = chars.next_if(|p| !p.is_ascii_alphabetic()) {
+                        params.push(p);
+                    }
+                    let end = chars.next().expect("final byte");
+                    let n: Vec<usize> =
+                        params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
+                    let one = |i: usize| n.get(i).copied().filter(|&v| v > 0).unwrap_or(1);
+                    match end {
+                        'r' if params.is_empty() => (top, bottom) = (0, rows - 1),
+                        'r' => (top, bottom) = (one(0) - 1, one(1) - 1),
+                        'H' => row = one(0) - 1,
+                        'T' => {
+                            for _ in 0..one(0) {
+                                grid.remove(bottom);
+                                grid.insert(top, String::new());
+                            }
+                        }
+                        'K' => grid[row].clear(),
+                        _ => {}
+                    }
+                }
+                '\n' if row == bottom => {
+                    grid.remove(top);
+                    grid.insert(bottom, String::new());
+                }
+                '\n' => row += 1,
+                '\r' => {}
+                c => grid[row].push(c),
+            }
+        }
+    }
+
+    #[test]
+    fn rows_written_above_after_a_shrink_sit_against_the_footer() {
+        let mut grid = vec![String::new(); 24];
+        for (i, text) in ["old1", "old2", "old3"].into_iter().enumerate() {
+            grid[16 + i] = text.to_owned();
+        }
+        grid[19] = "dialog".to_owned();
+        grid[20] = "dialog".to_owned();
+        for row in &mut grid[21..] {
+            *row = "footer".to_owned();
+        }
+        replay(24, &mut grid, &resize_bytes(5, 3, 24, b""));
+        let rows = ["new".to_owned()];
+        replay(24, &mut grid, &write_above_bytes(SplitFooter { rows: 3 }, 24, &rows, b""));
+        assert_eq!(grid[17..21], ["old1", "old2", "old3", "new"]);
+        assert_eq!(grid[21..], ["footer"; 3]);
     }
 
     #[test]
@@ -361,7 +424,7 @@ mod tests {
         );
         assert_eq!(
             resize_bytes(5, 3, 24, CANVAS),
-            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[20;1H\x1b[2K\x1b[21;1H\x1b[2K\x1b[0m\x1b[?2026l"
+            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[1;21r\x1b[1;1H\x1b[2T\x1b[r\x1b[0m\x1b[?2026l"
                 .to_vec()
         );
         assert_eq!(
