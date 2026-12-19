@@ -107,6 +107,22 @@ fn a_ring_whose_top_falls_on_text_is_drawn_inside_the_box_as_a_whole_frame() {
 }
 
 #[test]
+fn a_two_row_ring_whose_top_and_bottom_hit_text_is_not_left_as_two_bars() {
+    let mut mutations = scene(2, None, ring(false, 0));
+    mutations.extend([
+        Mutation::CreateView { handle: handle(7), parent: handle(1) },
+        Mutation::CreateText { handle: handle(8), parent: handle(7), text: bounded("Below") },
+        Mutation::Append { parent: handle(7), child: handle(8) },
+        Mutation::Append { parent: handle(1), child: handle(7) },
+    ]);
+    let rows = grid(mutations, 7);
+    assert_eq!(rows[1], " Label      ", "{rows:?}");
+    assert_eq!(rows[2], "            ", "no lone bars: {rows:?}");
+    assert_eq!(rows[3], "            ", "no lone bars: {rows:?}");
+    assert_eq!(rows[4], " Below      ", "{rows:?}");
+}
+
+#[test]
 fn a_ring_around_a_bordered_box_merges_into_the_border_as_one_frame() {
     let mut extra = ring(false, 0);
     extra

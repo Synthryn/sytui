@@ -262,6 +262,10 @@ impl BorderBox {
         {
             return inside.append(surfaces, order, layer, profile, depth, blocked);
         }
+        // With both its top and bottom lost to content, only two bars would remain.
+        if self.yields && !drawn[0] && !drawn[1] {
+            return Ok(());
+        }
         let line = if self.terminal_default {
             TextStyle::default()
         } else {
