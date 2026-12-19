@@ -373,7 +373,10 @@ impl Engine {
                 layer,
                 cell_paint.paint(),
                 sidecar,
-                ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
+                (
+                    (under_graphics && self.state.pixel_text).then_some(&proportional),
+                    &self.text_frames,
+                ),
             )?;
             if cached {
                 self.state.render_cache.insert(key, composite.clone());

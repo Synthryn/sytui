@@ -95,6 +95,8 @@ pub(super) struct BorderBox {
     styles: [BorderLineStyle; 4],
     clip: PaintRect,
     z_index: i32,
+    /// A ring or outline: decoration that never covers content text.
+    yields: bool,
 }
 
 impl BorderBox {
@@ -114,7 +116,16 @@ impl BorderBox {
             styles: [BorderLineStyle::Solid; 4],
             clip,
             z_index,
+            yields: false,
         }
+    }
+
+    pub(super) const fn yield_to_content(&mut self) {
+        self.yields = true;
+    }
+
+    pub(super) const fn yields_to_content(&self) -> bool {
+        self.yields
     }
 
     pub(super) const fn terminal_default(clip: PaintRect, z_index: i32) -> Self {
@@ -162,7 +173,8 @@ impl BorderBox {
         !self.radii.is_zero()
     }
 
-    /// Append the surfaces drawing this border.
+    /// Append the surfaces drawing this border; a side `blocked` returns true for is left out.
+    #[expect(clippy::too_many_lines, reason = "one border is cut into sides, corners and fills")]
     pub(super) fn append(
         &self,
         surfaces: &mut Vec<PaintSurface>,
@@ -170,6 +182,7 @@ impl BorderBox {
         layer: VisualLayer,
         profile: UnicodeProfile,
         depth: crate::AnsiColorDepth,
+        blocked: &dyn Fn(LayoutRect) -> bool,
     ) -> Result<(), FramePipelineError> {
         let Some(bounds) = self.bounds() else { return Ok(()) };
         let thickness = |index: usize, vertical: bool| {
@@ -206,7 +219,12 @@ impl BorderBox {
             width: self.clip.width,
             height: self.clip.height,
         };
-        let drawn = [top == 1, bottom == 1, left == 1, right == 1];
+        // A side that would cover content is left out whole, so what remains is not a broken line.
+        let drawn = [top, bottom, left, right]
+            .into_iter()
+            .zip(edges)
+            .map(|(thickness, edge)| thickness == 1 && !blocked(edge))
+            .collect::<Vec<_>>();
         let line = if self.terminal_default {
             TextStyle::default()
         } else {
@@ -247,7 +265,7 @@ impl BorderBox {
             vertical(left_set),
             vertical(right_set),
         ];
-        for ((edge, text), drawn) in edges.into_iter().zip(texts).zip(drawn) {
+        for ((edge, text), &drawn) in edges.into_iter().zip(texts).zip(&drawn) {
             if drawn && edge.width > 0 && edge.height > 0 {
                 surfaces.push(self.line_surface(&text, line, edge, clip, order, layer, profile)?);
             }
@@ -258,8 +276,8 @@ impl BorderBox {
             palette_style(self.palette, self.color, true, depth)
         };
         let frame = empty_surface_frame(profile)?;
-        for (edge, drawn) in edges.into_iter().zip(drawn) {
-            if edge.width == 0 || edge.height == 0 || drawn {
+        for (edge, &drawn) in edges.into_iter().zip(&drawn) {
+            if edge.width == 0 || edge.height == 0 || drawn || blocked(edge) {
                 continue;
             }
             surfaces.push(

@@ -79,16 +79,21 @@ impl Lowering<'_> {
                 || TextStyle::new(crate::COMPACT_STYLE_MARKER),
                 |behind| rgb_background(behind, self.depth),
             );
-            self.push_background(order, z_index, cell, style);
+            let layer = super::layer_of(self.sidecar, order);
             let run = TextRun::new(glyph.to_string(), ink)?;
             let frame = TextRunBuffer::new(&[run], self.profile)?
                 .layout(1, TextLayoutOptions::default())?;
-            self.surfaces.push(
-                crate::PaintSurface::new(frame, super::layer_of(self.sidecar, order), order)
-                    .with_z_index(z_index)
-                    .with_origin(cell.x, cell.y)
-                    .with_clip(composite_clip(cell)),
-            );
+            let clip = composite_clip(cell);
+            self.caps_drawn.push((
+                cell,
+                vec![
+                    self.background_surface(order, z_index, cell, style),
+                    crate::PaintSurface::new(frame, layer, order)
+                        .with_z_index(z_index)
+                        .with_origin(cell.x, cell.y)
+                        .with_clip(clip),
+                ],
+            ));
         }
         Ok(())
     }

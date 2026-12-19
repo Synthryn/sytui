@@ -180,6 +180,7 @@ pub(super) fn lower_to_composite(
         profile,
         depth,
         surfaces: Vec::new(),
+        caps_drawn: Vec::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
         borders: BTreeMap::new(),
@@ -188,9 +189,48 @@ pub(super) fn lower_to_composite(
         warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, depth, warnings, .. } = lowering;
+    let Lowering { mut surfaces, borders, caps_drawn, depth, warnings, .. } = lowering;
+    let (outlines, borders): (Vec<_>, Vec<_>) =
+        borders.into_iter().partition(|(_, border)| border.yields_to_content());
     for ((order, _), border) in borders {
-        border.append(&mut surfaces, order, layer_of(sidecar, order), profile, depth)?;
+        border
+            .append(&mut surfaces, order, layer_of(sidecar, order), profile, depth, &|_| false)?;
+    }
+    if outlines.is_empty() && caps_drawn.is_empty() {
+        return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
+    }
+    // Rings, outlines and caps are decoration: CSS never draws them over content text. The
+    // content is composed first, and a decoration yields the cells (a ring side, a cap) that hold
+    // a glyph.
+    let content = compose(columns, rows, &surfaces)?;
+    let holds_glyph = |x: i32, y: i32| {
+        let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else { return false };
+        content.screen().text_at(row, column).is_some_and(|text| !text.trim().is_empty())
+    };
+    let side_blocked = |edge: crate::LayoutRect| {
+        (0..edge.height).any(|dy| {
+            (0..edge.width).any(|dx| {
+                let at = |origin: i32, step: u32| {
+                    origin.saturating_add(i32::try_from(step).unwrap_or(i32::MAX))
+                };
+                holds_glyph(at(edge.x, dx), at(edge.y, dy))
+            })
+        })
+    };
+    for ((order, _), border) in outlines {
+        border.append(
+            &mut surfaces,
+            order,
+            layer_of(sidecar, order),
+            profile,
+            depth,
+            &side_blocked,
+        )?;
+    }
+    for (cell, cap) in caps_drawn {
+        if !holds_glyph(cell.x, cell.y) {
+            surfaces.extend(cap);
+        }
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
 }
@@ -357,6 +397,8 @@ struct Lowering<'a> {
     profile: UnicodeProfile,
     depth: AnsiColorDepth,
     surfaces: Vec<PaintSurface>,
+    /// The surfaces of each cap cell, composed only where no glyph sits.
+    caps_drawn: Vec<(PaintRect, Vec<PaintSurface>)>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
     raster_boxes: Vec<PaintRect>,
@@ -594,6 +636,9 @@ impl Lowering<'_> {
             }
         };
         border.set_ascii(ascii);
+        if outline {
+            border.yield_to_content();
+        }
         if let Some(radii) = radii
             && !border.has_radii()
         {
@@ -667,15 +712,24 @@ impl Lowering<'_> {
     }
 
     fn push_background(&mut self, order: u64, z_index: i32, rect: PaintRect, style: TextStyle) {
+        let surface = self.background_surface(order, z_index, rect, style);
+        self.surfaces.push(surface);
+    }
+
+    fn background_surface(
+        &self,
+        order: u64,
+        z_index: i32,
+        rect: PaintRect,
+        style: TextStyle,
+    ) -> PaintSurface {
         let clip = composite_clip(rect);
-        self.surfaces.push(
-            PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)
-                .with_z_index(z_index)
-                .with_origin(rect.x, rect.y)
-                .with_clip(clip)
-                .with_background(layout_rect(rect), style)
-                .with_background_clip(clip),
-        );
+        PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)
+            .with_z_index(z_index)
+            .with_origin(rect.x, rect.y)
+            .with_clip(clip)
+            .with_background(layout_rect(rect), style)
+            .with_background_clip(clip)
     }
 
     fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) {

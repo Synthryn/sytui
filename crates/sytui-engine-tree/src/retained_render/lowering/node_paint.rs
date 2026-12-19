@@ -231,7 +231,7 @@ impl NodePaint<'_> {
                 ]);
             }
             for (side, rect) in edges {
-                let mut edge = crate::Rect::new(rect, color).with_border_edge(side);
+                let mut edge = crate::Rect::new(rect, color).with_border_edge(side).as_outline();
                 if ascii_lines {
                     edge = edge.with_ascii_lines();
                 }
