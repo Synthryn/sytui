@@ -107,6 +107,15 @@ fn a_cap_never_replaces_a_glyph() {
 }
 
 #[test]
+fn a_cap_beats_a_blank_glyph_in_its_cell() {
+    // An unchecked checkbox: the box's own text is a blank, which must not square its ends.
+    let mut mutations = scene(1, Some("        "), vec![style(handle(3), "radius", int(8))]);
+    mutations.extend(spacer());
+    let rows = grid(mutations, 6);
+    assert_eq!(rows[3], " \u{2590}      \u{258c}   ", "{rows:?}");
+}
+
+#[test]
 fn a_nested_cap_does_not_stack_on_its_parent_s() {
     let mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },

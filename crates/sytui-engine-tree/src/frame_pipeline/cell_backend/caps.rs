@@ -92,16 +92,17 @@ impl Lowering<'_> {
             let frame = TextRunBuffer::new(&[run], self.profile)?
                 .layout(1, TextLayoutOptions::default())?;
             let clip = composite_clip(cell);
-            self.caps_drawn.push((
-                cell,
+            // The raised copy outranks a blank the box's own text leaves in the cell.
+            let [at_box, raised] = [order, u64::MAX].map(|paint_order| {
                 vec![
-                    self.background_surface(order, z_index, cell, style),
-                    crate::PaintSurface::new(frame, layer, order)
+                    self.background_surface(paint_order, z_index, cell, style),
+                    crate::PaintSurface::new(frame.clone(), layer, paint_order)
                         .with_z_index(z_index)
                         .with_origin(cell.x, cell.y)
                         .with_clip(clip),
-                ],
-            ));
+                ]
+            });
+            self.caps_drawn.push((cell, at_box, raised));
         }
         Ok(())
     }

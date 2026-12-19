@@ -214,10 +214,12 @@ pub(super) fn lower_to_composite(
     // content is composed first, and a decoration yields the cells (a ring side, a cap) that hold
     // a glyph.
     let content = compose(columns, rows, &surfaces)?;
-    let holds_glyph = |x: i32, y: i32| {
-        let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else { return false };
-        content.screen().text_at(row, column).is_some_and(|text| !text.trim().is_empty())
+    let content_text = |x: i32, y: i32| {
+        let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else { return None };
+        content.screen().text_at(row, column)
     };
+    let holds_glyph =
+        |x: i32, y: i32| content_text(x, y).is_some_and(|text| !text.trim().is_empty());
     let side_blocked = |edge: crate::LayoutRect| {
         (0..edge.height).any(|dy| {
             (0..edge.width).any(|dx| {
@@ -238,9 +240,11 @@ pub(super) fn lower_to_composite(
             &side_blocked,
         )?;
     }
-    for (cell, cap) in caps_drawn {
-        if !holds_glyph(cell.x, cell.y) {
-            surfaces.extend(cap);
+    for (cell, at_box, raised) in caps_drawn {
+        match content_text(cell.x, cell.y) {
+            None => surfaces.extend(at_box),
+            Some(text) if text.trim().is_empty() => surfaces.extend(raised),
+            Some(_) => {}
         }
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
@@ -408,8 +412,9 @@ struct Lowering<'a> {
     profile: UnicodeProfile,
     depth: AnsiColorDepth,
     surfaces: Vec<PaintSurface>,
-    /// The surfaces of each cap cell, composed only where no glyph sits.
-    caps_drawn: Vec<(PaintRect, Vec<PaintSurface>)>,
+    /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
+    /// and raised above a blank of the box's own text.
+    caps_drawn: Vec<(PaintRect, Vec<PaintSurface>, Vec<PaintSurface>)>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
     raster_boxes: Vec<PaintRect>,
