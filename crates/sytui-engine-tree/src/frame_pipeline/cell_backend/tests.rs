@@ -314,8 +314,54 @@ fn a_translucent_rounded_fill_gets_caps_composited_over_the_backdrop() {
     )
     .with_stacking(at(2));
     let frame = lower(vec![backdrop, pill]);
-    assert_eq!(frame.screen().text_at(1, 1), Some("\u{2597}"));
-    assert_eq!(frame.screen().text_at(2, 6), Some("\u{2598}"));
+    assert_eq!(frame.screen().text_at(1, 1), Some("\u{259f}"));
+    assert_eq!(frame.screen().text_at(2, 6), Some("\u{259b}"));
     assert_eq!(style_of(&frame, 1, 1).foreground, true_color(mix((200, 100, 50), behind, 64)));
     assert_eq!(style_of(&frame, 1, 1).background, true_color(behind));
+}
+
+#[test]
+fn a_thumb_ending_flush_in_a_rounded_track_ends_on_the_outside_not_the_track() {
+    let at = |order| StackingMetadata::new(0, order, false);
+    let outside = (16, 32, 48);
+    let (track, thumb) = ((90, 90, 240), (250, 250, 250));
+    let ends = |bounds, color: Rgb, order| {
+        PaintNode::RoundedRect(
+            RoundedRect::new(bounds, 0, PaintColor::rgb(color.0, color.1, color.2))
+                .with_cell_caps(crate::CornerRadii::uniform(1)),
+        )
+        .with_stacking(at(order))
+    };
+    let backdrop = PaintNode::rect(PaintRect::new(0, 0, 10, 3), PaintColor::rgb(16, 32, 48))
+        .with_stacking(at(1));
+    let frame = lower(vec![
+        backdrop,
+        ends(PaintRect::new(1, 1, 4, 1), track, 2),
+        ends(PaintRect::new(3, 1, 2, 1), thumb, 3),
+    ]);
+    assert_eq!(frame.screen().text_at(1, 4), Some("\u{258c}"));
+    assert_eq!(style_of(&frame, 1, 4).foreground, true_color(thumb));
+    assert_eq!(style_of(&frame, 1, 4).background, true_color(outside));
+    // The track's own left end is unaffected.
+    assert_eq!(style_of(&frame, 1, 1).foreground, true_color(track));
+}
+
+#[test]
+fn a_one_row_pill_ends_in_half_blocks_and_a_card_loses_one_quarter_per_corner() {
+    let at = |order| StackingMetadata::new(0, order, false);
+    let rounded = |bounds| {
+        PaintNode::RoundedRect(
+            RoundedRect::new(bounds, 0, PaintColor::rgb(9, 9, 9))
+                .with_cell_caps(crate::CornerRadii::uniform(1)),
+        )
+        .with_stacking(at(2))
+    };
+    let backdrop =
+        PaintNode::rect(PaintRect::new(0, 0, 10, 6), PaintColor::rgb(1, 2, 3)).with_stacking(at(1));
+    let frame = lower(vec![backdrop.clone(), rounded(PaintRect::new(1, 1, 6, 1))]);
+    assert_eq!(row(&frame, 1), " \u{2590}    \u{258c}   ");
+    let frame = lower(vec![backdrop, rounded(PaintRect::new(1, 1, 6, 3))]);
+    assert_eq!(row(&frame, 1), " \u{259f}    \u{2599}   ");
+    assert_eq!(row(&frame, 2), "          ");
+    assert_eq!(row(&frame, 3), " \u{259c}    \u{259b}   ");
 }

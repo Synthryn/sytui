@@ -1,6 +1,8 @@
-//! Rounded ends for a filled box on cells: the corner cells of the box become half and
-//! quarter blocks in the box colour over the colour behind the box, so `rounded-*` rounds
-//! a background as the graphics route does. Half blocks meet the fill with no seam; a
+//! Rounded ends for a filled box on cells: a one-row box ends in half blocks, a taller box
+//! loses one quarter of each corner cell, both in the box colour over the colour behind the
+//! box, so `rounded-*` rounds a background as the graphics route does. A corner takes a
+//! quarter, never more: a smaller glyph would bite a whole cell out of the silhouette and a
+//! stack of such boxes would read as a staircase. Block glyphs meet the fill with no seam; a
 //! nerd-font cap would leave one wherever the font draws it smaller than the cell.
 
 use super::{
@@ -52,17 +54,28 @@ impl Lowering<'_> {
             ]
         } else {
             vec![
-                (at(0, 0), '\u{2597}', radii.top_left > 0),
-                (at(last_x, 0), '\u{2596}', radii.top_right > 0),
-                (at(0, last_y), '\u{259d}', radii.bottom_left > 0),
-                (at(last_x, last_y), '\u{2598}', radii.bottom_right > 0),
+                (at(0, 0), '\u{259f}', radii.top_left > 0),
+                (at(last_x, 0), '\u{2599}', radii.top_right > 0),
+                (at(0, last_y), '\u{259c}', radii.bottom_left > 0),
+                (at(last_x, last_y), '\u{259b}', radii.bottom_right > 0),
             ]
         };
         cells
             .into_iter()
             .filter(|(cell, _, round)| *round && intersect(scope.clip, *cell) == Some(*cell))
-            .map(|(cell, glyph, _)| Cap { cell, glyph, behind: self.backdrop.at(cell) })
+            .map(|(cell, glyph, _)| Cap { cell, glyph, behind: self.outside(cell, glyph) })
             .collect()
+    }
+
+    /// The colour beyond the rounded end `glyph` at `cell`. A box nested flush in a rounded one
+    /// (a switch thumb in its track) ends on the same glyph and shares the outer box's outside,
+    /// not the outer fill: otherwise the track's end shows through the thumb's.
+    fn outside(&self, cell: PaintRect, glyph: char) -> Option<Rgb> {
+        let shown = self.backdrop.at(cell);
+        match self.cap_cells.get(&(cell.x, cell.y)) {
+            Some(&(outer, fill, outside)) if outer == glyph && Some(fill) == shown => outside,
+            _ => shown,
+        }
     }
 
     /// Draw `caps` over the fill just painted in `color`.
@@ -87,6 +100,9 @@ impl Lowering<'_> {
                 || TextStyle::new(crate::COMPACT_STYLE_MARKER),
                 |behind| rgb_background(behind, self.depth),
             );
+            if let Some(fill) = self.backdrop.at(cell) {
+                self.cap_cells.insert((cell.x, cell.y), (glyph, fill, behind));
+            }
             let layer = super::layer_of(self.sidecar, order);
             let run = TextRun::new(glyph.to_string(), ink)?;
             let frame = TextRunBuffer::new(&[run], self.profile)?

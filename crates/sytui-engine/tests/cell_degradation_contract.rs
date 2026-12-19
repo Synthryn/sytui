@@ -363,9 +363,9 @@ fn a_ring_is_one_cell_outside_or_on_the_edge_cells_and_takes_the_radius() {
 #[test]
 fn a_rounded_filled_box_wears_block_caps_and_a_bordered_one_keeps_its_arcs() {
     let three = decorated(3, vec![style(handle(2), "radius", int(8))]);
-    assert_eq!(three[2], "  ▗    ▖    ");
+    assert_eq!(three[2], "  ▟    ▙    ");
     assert_eq!(three[3], "            ");
-    assert_eq!(three[4], "  ▝    ▘    ");
+    assert_eq!(three[4], "  ▜    ▛    ");
     let one = decorated(1, vec![style(handle(2), "radius", int(8))]);
     assert_eq!(one[2], "  ▐    ▌    ");
     let square = decorated(3, vec![style(handle(2), "radius", int(0))]);

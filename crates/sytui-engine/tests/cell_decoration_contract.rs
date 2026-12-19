@@ -133,8 +133,8 @@ fn a_nested_cap_does_not_stack_on_its_parent_s() {
     all.extend(size(handle(2), 8, 3));
     all.extend(size(handle(3), 8, 3));
     let rows = grid(all, 3);
-    assert_eq!(rows[0], "▗      ▖    ");
-    assert_eq!(rows[2], "▝      ▘    ");
+    assert_eq!(rows[0], "▟      ▙    ");
+    assert_eq!(rows[2], "▜      ▛    ");
 }
 
 #[test]
@@ -161,4 +161,19 @@ fn a_ringed_card_with_a_top_ruled_one_row_body_keeps_the_body() {
     let rows = grid(m, 7);
     assert!(rows.iter().any(|r| r.contains("Body")), "{rows:#?}");
     assert!(rows.iter().any(|r| r.contains("Header")), "{rows:#?}");
+}
+
+#[test]
+fn a_ring_only_box_has_no_half_blocks_on_or_around_its_rows() {
+    for rows_high in [1_u32, 3] {
+        let mut mutations = scene(i64::from(rows_high), None, ring(false, 8));
+        mutations.push(style(handle(3), "background", word("transparent")));
+        mutations.extend(spacer());
+        for line in grid(mutations, rows_high + 5) {
+            assert!(
+                !line.chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c)),
+                "{rows_high} rows: {line:?}"
+            );
+        }
+    }
 }

@@ -192,6 +192,7 @@ pub(super) fn lower_to_composite(
         depth,
         surfaces: Vec::new(),
         caps_drawn: Vec::new(),
+        cap_cells: BTreeMap::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
         borders: BTreeMap::new(),
@@ -415,6 +416,8 @@ struct Lowering<'a> {
     /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
     /// and raised above a blank of the box's own text.
     caps_drawn: Vec<(PaintRect, Vec<PaintSurface>, Vec<PaintSurface>)>,
+    /// The rounded end drawn at a cap cell: its glyph, the fill it shows, and what lies beyond it.
+    cap_cells: BTreeMap<(i32, i32), (char, Rgb, Option<Rgb>)>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
     raster_boxes: Vec<PaintRect>,
