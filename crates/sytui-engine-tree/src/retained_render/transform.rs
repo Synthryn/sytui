@@ -10,6 +10,9 @@
 //!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
 //!   moves with its box in the colours `text::assumed_defaults` picks for the colour scheme;
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
+//! - a box whose children the cell grid left a part of a row off their CSS place (`paint_lift`,
+//!   a centred line on an odd number of free rows) moves its own decorations that part of a row
+//!   while its text stays on cells; hit testing keeps the layout box;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
 //!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
@@ -21,7 +24,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;
 
-use super::model::{LengthScale, PlacementPaint, contains_rect};
+use super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
 use crate::PaintRect;
 
 const TRANSLATE_NUMBERS: usize = 6;
@@ -132,6 +135,18 @@ pub(super) struct Inherited {
     moved: bool,
 }
 
+/// The placement's `paint_lift` in device rows of pixels; zero on the cell route.
+fn lift_pixels(record: &PlacementPaint) -> i32 {
+    if !record.pixel || record.placement.paint_lift == 0 {
+        return 0;
+    }
+    device(record.scale.device(f64::from(record.placement.paint_lift) / 4.0))
+}
+
+fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
+    PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
+}
+
 /// Apply every transform in the subtree at `index` to the placement records.
 pub(super) fn apply(
     state: &crate::EngineState,
@@ -156,6 +171,10 @@ pub(super) fn apply(
     let moved = inherited.is_some_and(|inherited| inherited.moved)
         || bounds != original
         || content_bounds != record.content_bounds;
+    // The box alone follows a cell-grid remainder; its content stays on its cells. A box a
+    // transform already moved keeps the transform: lifting it too would double-count.
+    let lift = if moved { 0 } else { lift_pixels(record) };
+    let bounds = if lift == 0 { bounds } else { shifted(bounds, lift) };
     let next = (total != Affine::IDENTITY).then(|| Inherited {
         affine: total,
         owner: if transformed {
@@ -166,8 +185,10 @@ pub(super) fn apply(
         moved,
     });
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
-    if moved && let Some(record) = records.get_mut(index) {
-        record.transformed = true;
+    if (moved || lift != 0)
+        && let Some(record) = records.get_mut(index)
+    {
+        record.moved = if moved { Moved::Transform } else { Moved::Lift };
         record.bounds = bounds;
         record.content_bounds = content_bounds;
         // An inherited clip inside the transformed ancestor's box is that ancestor's own

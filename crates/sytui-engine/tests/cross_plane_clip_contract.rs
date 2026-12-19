@@ -36,6 +36,7 @@ fn placement() -> LayoutPlacement {
         is_overlay: false,
         cell_fallback: false,
         text_lead: None,
+        paint_lift: 0,
         z_index: 0,
         source_order: 0,
     }

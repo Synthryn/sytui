@@ -2,7 +2,7 @@
 
 use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
 
-use super::super::model::{PlacementPaint, contains_rect};
+use super::super::model::{Moved, PlacementPaint, contains_rect};
 use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
@@ -163,7 +163,7 @@ impl NodePaint<'_> {
             // still clear what lies beneath it with the terminal's background.
             // Cells cannot sit off the layout box, so a transformed flat box is a surface:
             // a rounded rect without arcs.
-            let background = if self.radii.is_zero() && !record.transformed {
+            let background = if self.radii.is_zero() && !record.moved.is_surface() {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
                 PaintNode::RoundedRect(
@@ -227,7 +227,7 @@ impl NodePaint<'_> {
             record.scale,
             ascii_lines,
             line_styles,
-            record.transformed,
+            record.moved.is_surface(),
         ) {
             if !record.hidden {
                 body.push(border, rich_budget)?;
@@ -353,7 +353,7 @@ impl NodePaint<'_> {
                     .any(|(clip, radii)| !crate::arcs_clear_of(*clip, *radii, content_bounds)));
         // Cells sit on the layout box: the text of a box a transform moved is pixels,
         // drawn where the box is.
-        let moved = pixel_text && record.transformed;
+        let moved = pixel_text && record.moved == Moved::Transform;
         if display || cut || moved {
             // Cells cannot draw the authored weight, family or size, nor
             // clip a glyph along an arc. The text is its own stacking

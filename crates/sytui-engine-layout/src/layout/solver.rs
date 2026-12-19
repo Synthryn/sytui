@@ -130,6 +130,8 @@ pub(crate) struct SolvedBox {
     pub(crate) y: i64,
     pub(crate) width: i64,
     pub(crate) height: i64,
+    /// Rows the cell grid put the box below (positive) or above its exact offset in its parent.
+    pub(crate) row_error: f32,
     pub(crate) margin: [i64; 4],
 }
 

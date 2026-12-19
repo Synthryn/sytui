@@ -5,6 +5,23 @@ use sytui_protocol::NodeId;
 use crate::PaintRect;
 use crate::StyleIR;
 
+/// What moved a box's pixels off its layout cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Moved {
+    No,
+    /// Only the placement's `paint_lift`: decorations sit off the grid, the text stays on cells.
+    Lift,
+    /// A `translate` or `scale`: the box, its media and its text move or resize.
+    Transform,
+}
+
+impl Moved {
+    /// The box's own paint is surfaces rather than cells.
+    pub(super) fn is_surface(self) -> bool {
+        self != Self::No
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct PlacementPaint {
     pub(super) placement: crate::LayoutPlacement,
@@ -17,8 +34,8 @@ pub(super) struct PlacementPaint {
     pub(super) pixel: bool,
     /// CSS `visibility: hidden` resolved through inheritance: layout stays, paint is skipped.
     pub(super) hidden: bool,
-    /// A `translate` or `scale` moves or resizes this box's device pixels (pixel route only).
-    pub(super) transformed: bool,
+    /// How far this box's device pixels left the cell grid (pixel route only).
+    pub(super) moved: Moved,
     /// Resolved once every record exists.
     pub(super) levels: super::stacking::StackLevels,
 }

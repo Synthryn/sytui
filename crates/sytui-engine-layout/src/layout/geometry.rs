@@ -101,6 +101,7 @@ impl SolveContext<'_, '_> {
             is_overlay: false,
             cell_fallback: node.cell_fallback,
             text_lead,
+            paint_lift: 0,
             z_index: 0,
             source_order,
         });
@@ -125,13 +126,14 @@ impl SolveContext<'_, '_> {
         if is_port {
             self.scrollports.pop();
         }
-        let scroll_geometry = placed?;
+        let (scroll_geometry, paint_lift) = placed?;
         let placement = self
             .placements
             .get_mut(placement_index)
             .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
         placement.scroll_extent = scroll_geometry.projected_extent(geometry.content_rect)?;
         placement.scroll_offset = scroll_geometry.offset;
+        placement.paint_lift = paint_lift;
         Ok(())
     }
 }

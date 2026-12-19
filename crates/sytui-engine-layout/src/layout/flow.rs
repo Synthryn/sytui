@@ -25,6 +25,36 @@ struct ChildPlans {
     boxes: Vec<Option<NodeBox>>,
     bounds: ScrollBounds,
     stacked: Option<StackedChildren>,
+    /// What the cell grid moved the in-flow children by, when they all moved alike.
+    row_error: RowError,
+}
+
+#[derive(Clone, Copy)]
+enum RowError {
+    None,
+    Alike(f32),
+    Mixed,
+}
+
+impl RowError {
+    fn note(&mut self, error: f32) {
+        *self = match *self {
+            Self::None => Self::Alike(error),
+            Self::Alike(first) if (first - error).abs() < 1.0 / 128.0 => Self::Alike(first),
+            _ => Self::Mixed,
+        };
+    }
+
+    /// The decoration offset in 64ths of a row that keeps the box where CSS has it around its
+    /// content: the content sits `error` rows from its exact place, so the box moves as far.
+    /// More than half a row is not a rounding remainder; nothing moves then.
+    #[expect(clippy::cast_possible_truncation, reason = "bounded to half a row of 64ths")]
+    fn paint_lift(self) -> i32 {
+        match self {
+            Self::Alike(error) if error.abs() <= 0.5 => (error * 64.0).round() as i32,
+            _ => 0,
+        }
+    }
 }
 
 /// What a stacked column tells its placement.
@@ -54,6 +84,11 @@ impl ChildPlans {
         };
         let relative =
             NodeBox { x: child_box.x - content.x, y: child_box.y - content.y, ..child_box };
+        if !matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
+            && solved.height > 0
+        {
+            self.row_error.note(solved.row_error);
+        }
         if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
             self.bounds.include_absolute(relative);
         } else {
@@ -69,6 +104,7 @@ impl SolveContext<'_, '_> {
     ///
     /// `node_box` is the node's absolute border box; runtime child locations are
     /// relative to it. Scroll offsets then shift all children together.
+    /// Also returns the box's `paint_lift`.
     pub(crate) fn place_children(
         &mut self,
         node: &LayoutNode,
@@ -76,13 +112,13 @@ impl SolveContext<'_, '_> {
         geometry: &NodeGeometry,
         child_clip: Option<LayoutRect>,
         absolute_containing_block: NodeBox,
-    ) -> Result<ScrollGeometry, LayoutError> {
+    ) -> Result<(ScrollGeometry, i32), LayoutError> {
         let content = geometry.content;
         let axes = scroll_axes(node);
         if node.children.is_empty() {
-            return ScrollGeometry::new(content.width, content.height, node.scroll, axes);
+            return Ok((ScrollGeometry::new(content.width, content.height, node.scroll, axes)?, 0));
         }
-        let ChildPlans { boxes: plans, bounds, stacked } =
+        let ChildPlans { boxes: plans, bounds, stacked, row_error } =
             self.plan_children(node, node_box, content)?;
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
@@ -167,7 +203,7 @@ impl SolveContext<'_, '_> {
         if let Some(stacked) = stacked {
             self.tree.note_origin(node.id, stacked.origin_now_whole);
         }
-        Ok(scroll_geometry)
+        Ok((scroll_geometry, row_error.paint_lift()))
     }
 
     /// Where each child of `node` sits before scrolling, from the mirrored runtime layout, and
@@ -182,6 +218,7 @@ impl SolveContext<'_, '_> {
             boxes: vec![None; node.children.len()],
             bounds: ScrollBounds::new(content.width, content.height),
             stacked: None,
+            row_error: RowError::None,
         };
         let origin = self.tree.origin(node.id)?;
         if let Some(view) =

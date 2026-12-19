@@ -663,6 +663,9 @@ pub struct LayoutPlacement {
     /// For a run of a line laid out as one, where its text starts from its box's left edge, in
     /// 64ths of a cell (negative: before it); `None` for any other text.
     pub text_lead: Option<i32>,
+    /// How far the cell grid left this box from where its content sits in CSS, in 64ths of a row
+    /// (negative: up). Only the pixel route paints it, as a shift of the box's own decorations.
+    pub paint_lift: i32,
     /// Overlay paint ordering value, or zero for retained nodes.
     pub z_index: i32,
     /// Stable traversal order in the result.

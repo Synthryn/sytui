@@ -12,6 +12,13 @@ pub(super) fn nearest(value: f32) -> f32 {
     (value + 0.5).floor()
 }
 
+/// Rounding of a row: halves go down. A box whose free height is odd centres its content on a
+/// half row; the content then keeps the upper of the two rows, where a reader expects the first
+/// line, and [`SolvedBox::row_error`] tells the pixel route how far that moved it.
+pub(super) fn nearest_row(value: f32) -> f32 {
+    (value - 0.5).ceil()
+}
+
 impl LayoutTree {
     /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
     /// no layout there, and takes the one its column holds.
@@ -87,7 +94,7 @@ impl LayoutTree {
         let own = self.layout_of(node).location;
         Ok(Point {
             x: nearest(parent.x + own.x) - nearest(parent.x),
-            y: nearest(parent.y + own.y) - nearest(parent.y),
+            y: nearest_row(parent.y + own.y) - nearest_row(parent.y),
         })
     }
 
@@ -153,11 +160,13 @@ impl LayoutTree {
     /// runtime would have rounded it.
     pub(crate) fn box_of(layout: &Layout, parent: Point<f32>) -> SolvedBox {
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
+        let row = nearest_row(y) - nearest_row(parent.y);
         SolvedBox {
             x: cells(nearest(x) - nearest(parent.x)),
-            y: cells(nearest(y) - nearest(parent.y)),
+            y: cells(row),
             width: cells(nearest(x + layout.size.width) - nearest(x)),
-            height: cells(nearest(y + layout.size.height) - nearest(y)),
+            height: cells(nearest_row(y + layout.size.height) - nearest_row(y)),
+            row_error: row - layout.location.y,
             margin: [
                 cells(layout.margin.top),
                 cells(layout.margin.right),

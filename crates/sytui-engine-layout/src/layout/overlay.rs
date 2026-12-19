@@ -115,6 +115,7 @@ impl SolveContext<'_, '_> {
                         is_overlay: true,
                         cell_fallback: false,
                         text_lead: None,
+                        paint_lift: 0,
                         z_index: overlay.z_index,
                         source_order: self.placements.len(),
                     }

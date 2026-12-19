@@ -254,7 +254,7 @@ fn placement_record(
         PlacementPaint {
             pixel: geometry.is_some(),
             hidden: is_hidden(&state.nodes, node),
-            transformed: false,
+            moved: super::model::Moved::No,
             placement: *placement,
             node_id,
             style,
