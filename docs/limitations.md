@@ -164,6 +164,12 @@ Behaviour the components and engine guarantee, or do not.
   trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
   row in about a tenth of a second, and any other scroll ends the glide where
   it stands.
+- `ref.scrollIntoView({ block, scrollMargin, scrollPadding })` is `Element.scrollIntoView` for rows: it moves
+  the nearest scrollable ancestor (`block` is `"start"` by default, or `"nearest"`, `"center"`, `"end"`;
+  `scrollMargin` and `scrollPadding` are rows, like `scroll-margin-block` and `scroll-padding-block`). It works
+  from the last accepted commit, so call it from a layout effect: an element that commit did not place yet is
+  revealed after the commit that places it. Render every row of an `overflow-y-auto` list; rows outside the box
+  are clipped, not painted.
 - `onWheel` on an element claims a wheel report; `event.scroll(handle)` forwards
   it to a scroller.
 - `onScroll` on a scrolling `div` fires from each accepted commit in which

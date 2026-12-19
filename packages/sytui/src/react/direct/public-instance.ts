@@ -59,6 +59,19 @@ export interface DirectScrollToOptions {
   readonly smooth?: boolean;
 }
 
+/** Rows kept clear above (`top`) and below (`bottom`) the revealed element; a number sets both. */
+export type DirectScrollInsets = number | { readonly top?: number; readonly bottom?: number };
+
+/** How `DirectHandle.scrollIntoView` aligns the element: `Element.scrollIntoView` for rows. */
+export interface DirectScrollIntoViewOptions extends DirectScrollToOptions {
+  /** Where the element lands in the scroll container; default `"start"`, as on the web. */
+  readonly block?: "start" | "center" | "end" | "nearest";
+  /** Like `scroll-margin-block`: rows around the element that must show with it. */
+  readonly scrollMargin?: DirectScrollInsets;
+  /** Like the container's `scroll-padding-block`: rows at the container's edges nothing is aligned into. */
+  readonly scrollPadding?: DirectScrollInsets;
+}
+
 /** What `ref.current` holds for a direct host element. */
 export interface DirectHandle extends ReactPrimitiveHandle {
   /** Asks the host to move native focus to this element. */
@@ -79,6 +92,13 @@ export interface DirectHandle extends ReactPrimitiveHandle {
    * for reduced motion; any other scroll of the element ends the glide where it stands.
    */
   scrollTo(row: number, options?: DirectScrollToOptions): void;
+  /**
+   * Scrolls the nearest scrollable ancestor (`overflow-y-auto`, `scroll-area`) so this element shows,
+   * as `Element.scrollIntoView` does, from the geometry of the last accepted commit. An element the
+   * last commit did not place yet is revealed after the commit that places it. Only that one container
+   * moves; its own ancestors are left where they are.
+   */
+  scrollIntoView(options?: DirectScrollIntoViewOptions): void;
 }
 
 /** One pointer report as global observers see it, before any element receives it. */
@@ -127,6 +147,7 @@ export interface DirectFocusTarget {
   rect(): DirectRect | null;
   scroll(): DirectScrollInfo | null;
   scrollTo(row: number, smooth: boolean): void;
+  scrollIntoView(options: DirectScrollIntoViewOptions): void;
   readonly host: DirectFocusHost;
 }
 
@@ -190,6 +211,8 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
     getScroll: (): DirectScrollInfo | null => focusTargets.get(instance)?.scroll() ?? null,
     scrollTo: (row: number, options?: DirectScrollToOptions): void =>
       focusTargets.get(instance)?.scrollTo(row, options?.smooth === true),
+    scrollIntoView: (options?: DirectScrollIntoViewOptions): void =>
+      focusTargets.get(instance)?.scrollIntoView(options ?? {}),
   });
   handles.set(instance, handle);
   instances.set(handle, instance);

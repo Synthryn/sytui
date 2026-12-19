@@ -16,6 +16,7 @@ import {
   type DirectInstance,
   type DirectRect,
   type DirectScrollInfo,
+  type DirectScrollIntoViewOptions,
   type DirectWheelEvent,
   type TerminalReplyRecord,
 } from "./react/index.ts";
@@ -389,6 +390,9 @@ class Events implements DirectInputHooks {
   /** The last routed wheel report, while a command claimed it. */
   #claimedWheel: NativePointer | null = null;
   #keyboardFocus = false;
+  readonly #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void;
+  /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
+  readonly #unplaced = new Map<bigint, DirectScrollIntoViewOptions>();
 
   constructor(options: DirectEventsOptions) {
     this.#graph = options.graph;
@@ -413,18 +417,42 @@ class Events implements DirectInputHooks {
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.subscribeCommits?.(() => this.#input.sync());
+    const scrollTo = (instance: DirectInstance, row: number, smooth: boolean): void => {
+      if (smooth && this.#scroll.scrollContainer(instance.handle.node, row, true)) return;
+      this.#scroll.cancel(instance.handle.node);
+      options.scrollTo?.(instance, row);
+    };
+    this.#scrollTo = scrollTo;
     options.graph.bindScroll(
       (node) => this.#scroll.scrollInfo(node),
-      (instance, row, smooth) => {
-        if (smooth && this.#scroll.scrollContainer(instance.handle.node, row, true)) return;
-        this.#scroll.cancel(instance.handle.node);
-        options.scrollTo?.(instance, row);
+      scrollTo,
+      (instance, reveal) => {
+        this.#unplaced.delete(instance.handle.node);
+        if (!this.#reveal(instance, reveal)) this.#unplaced.set(instance.handle.node, reveal);
       },
     );
   }
 
+  /** Moves the container `instance` is in; false while the last accepted commit has not placed it. */
+  #reveal(instance: DirectInstance, options: DirectScrollIntoViewOptions): boolean {
+    const found = this.#scroll.reveal(instance.handle.node, options);
+    if (found === "unplaced") return false;
+    const scroller = found === null ? undefined : this.#graph.resolve(found.scroller);
+    if (found !== null && scroller !== undefined) {
+      this.#scrollTo(scroller, found.row, options.smooth === true);
+    }
+    return true;
+  }
+
   acceptCommit(commit: NativeAppliedCommit | null): void {
     this.#scroll.accept(commit);
+    // One retry: the commit after the call is the one that places a freshly mounted element.
+    const waiting = [...this.#unplaced];
+    this.#unplaced.clear();
+    for (const [node, options] of waiting) {
+      const instance = this.#graph.resolve(node);
+      if (instance !== undefined) this.#reveal(instance, options);
+    }
     this.#graph.flushFocus();
     if (this.#input.sync()) this.#requestFrame?.();
     this.#fireLayoutChanges();

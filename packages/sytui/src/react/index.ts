@@ -41,6 +41,8 @@ export type {
   DirectScrollEvent,
   DirectWheelEvent,
   DirectScrollInfo,
+  DirectScrollInsets,
+  DirectScrollIntoViewOptions,
 } from "./direct/public-instance.ts";
 export { createClassPolicy } from "./direct/classes.ts";
 export type { ProgramCompiler } from "./direct/classes.ts";

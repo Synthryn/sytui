@@ -10,6 +10,7 @@ import {
   type DirectInstance,
   type DirectRect,
   type DirectScrollInfo,
+  type DirectScrollIntoViewOptions,
   type InteractionGraph,
   unbindInstanceFocus,
 } from "./react/index.ts";
@@ -55,6 +56,7 @@ export interface DirectInteractionGraph
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
     scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
+    scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
   ): void;
   /** Hands one key stroke to the global observers, in subscription order. */
   observeKey(event: DirectKeyObservation): void;
@@ -114,6 +116,8 @@ class Graph implements DirectInteractionGraph {
   #rectOf: (node: bigint) => DirectRect | null = () => null;
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void = () => {};
+  #scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void =
+    () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
   /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
   readonly #modals = new Set<DirectInstance>();
@@ -193,9 +197,11 @@ class Graph implements DirectInteractionGraph {
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
     scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
+    scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
   ): void {
     this.#scrollOf = scrollOf;
     this.#scrollTo = scrollTo;
+    this.#scrollIntoView = scrollIntoView;
   }
 
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance> {
@@ -277,6 +283,7 @@ class Graph implements DirectInteractionGraph {
       rect: (): DirectRect | null => this.#rectOf(node),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
       scrollTo: (row: number, smooth: boolean): void => this.#scrollTo(instance, row, smooth),
+      scrollIntoView: (options): void => this.#scrollIntoView(instance, options),
       host: this,
     });
     this.#syncListeners(instance);

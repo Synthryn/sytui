@@ -77,6 +77,8 @@ export type {
   DirectRect,
   DirectScrollEvent,
   DirectWheelEvent,
+  DirectScrollInsets,
+  DirectScrollIntoViewOptions,
   DirectScrollToOptions,
 } from "./react/direct/public-instance.ts";
 export { compileTailwindSnapshot, tailwindSnapshotKey } from "./tailwind/snapshot-compile.ts";
