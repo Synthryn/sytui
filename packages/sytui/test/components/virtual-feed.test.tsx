@@ -248,6 +248,33 @@ describe("VirtualFeed", () => {
     expect(firstId(result)).toBeGreaterThanOrEqual(900);
   });
 
+  it("keeps the first visible item on its row when a page is prepended at offset 0", async () => {
+    const { result, handle, update } = await mountFeed(mixed(100, 1000));
+    handle.current?.scrollToIndex(0, "start");
+    await tick();
+    const before = lines(result);
+    await update([...mixed(100, 900), ...mixed(100, 1000)]);
+    await tick();
+    await update([...mixed(100, 800), ...mixed(100, 900), ...mixed(100, 1000)]);
+    await tick();
+    expect(lines(result)).toEqual(before);
+  });
+
+  it("lands on the last of 40 items when a second jump comes before the first one's frame", async () => {
+    const items = Array.from({ length: 40 }, (_, id) => ({ id, lines: 3 }));
+    const { result, handle } = await mountFeed(items, {}, { columns: 20, rows: 12 });
+    await tick();
+    await result.user.scroll(result.getByText("m39"), -60);
+    await result.user.advanceTime(50);
+    expect(result.frame()).not.toContain("m39");
+    handle.current?.jumpToTail();
+    await new Promise((resolve) => setImmediate(resolve));
+    handle.current?.jumpToTail();
+    await result.user.advanceTime(100);
+    expect(handle.current?.isAtTail()).toBe(true);
+    expect(result.frame()).toContain("m39");
+  });
+
   it("keeps the first visible item when a resize rewraps the items", async () => {
     const { result, handle } = await mountFeed(
       mixed(500),

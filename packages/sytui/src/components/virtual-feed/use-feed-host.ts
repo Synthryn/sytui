@@ -171,6 +171,46 @@ function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
   return { ...view, offset: end };
 }
 
+/** The first visible item as the last settled pass saw it: where it sat at which scroll offset. */
+interface Held {
+  readonly key: Key;
+  readonly top: number;
+  readonly offset: number;
+}
+
+/**
+ * Content inserted above the first visible item pushes it down. The layout's scroll anchoring does
+ * not act at the scroll origin (as CSS specifies), so the offset is moved by hand, at every offset.
+ * Returns the rows to scroll by, and remembers the first visible item for the next pass.
+ */
+function useFirstKept<T>(
+  items: readonly T[],
+  getKey: (item: T, index: number) => Key,
+  handles: ReadonlyMap<Key, DirectHandle>,
+  placement: (index: number, containerRow: number) => Placed | null,
+  root: { readonly current: DirectHandle | null },
+): (containerRow: number, offset: number, first: number, enabled: boolean) => boolean {
+  const held = useRef<Held | null>(null);
+  return (containerRow, offset, first, enabled) => {
+    const kept = held.current;
+    const row = kept === null ? undefined : handles.get(kept.key)?.getRect()?.row;
+    if (kept !== null && row !== undefined && offset === kept.offset) {
+      const shift = row - containerRow - kept.top;
+      if (shift !== 0) {
+        if (!enabled) return false;
+        held.current = { ...kept, top: kept.top + shift };
+        root.current?.scrollTo(offset + shift);
+        return true;
+      }
+    }
+    const item = items[first];
+    const top = placement(first, containerRow)?.top;
+    held.current =
+      item === undefined || top === undefined ? null : { key: getKey(item, first), top, offset };
+    return false;
+  };
+}
+
 interface Repin {
   readonly key: string;
   readonly offset: number;
@@ -396,10 +436,10 @@ export function useFeedHost<T>(
   const last = useRef({ viewport: 0, offset: 0, extent: 0 });
   const repinned = useRef<Repin>({ key: "", offset: -1 });
   const state = useRef<ReportState>(initialReport());
-
   const [handles, register] = useHandleRegistry();
   const placement = (index: number, containerRow: number): Placed | null =>
     placementOf(items, getKey, handles, containerRow, index);
+  const keepFirst = useFirstKept(items, getKey, handles, placement, root);
 
   /** Scrolls when the target is laid out; returns whether the pending jump is done. */
   const settle = (): boolean => {
@@ -407,7 +447,7 @@ export function useFeedHost<T>(
     const handle = root.current;
     if (wanted === null || handle === null) return true;
     if (wanted.kind === "tail") {
-      if (current.end < items.length) return false;
+      if (current.end < items.length || awaiting.current) return false;
       last.current = scrollToTail(handle, last.current);
       return true;
     }
@@ -452,6 +492,7 @@ export function useFeedHost<T>(
     }
     reaim(verifying, root.current, current, offset, viewport, placement);
     if (heights.includes(null)) return;
+    if (keepFirst(containerRow, offset, first, verifying.current === null)) return;
     const margin = Math.ceil(overscan * viewport);
     const next = planWindow(
       current,
