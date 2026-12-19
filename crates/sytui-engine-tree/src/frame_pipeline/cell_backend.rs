@@ -136,6 +136,17 @@ pub(super) fn raster_owned_outlines(
             {
                 Some(rect.stacking.order)
             }
+            // A ring is a spread-only shadow: the pixels are its frame, so the cell line
+            // frame it falls back to must not be drawn as well.
+            PaintNode::Shadow(shadow)
+                if shadow.spread > 0
+                    && shadow.blur_radius == 0
+                    && shadow.offset.x == 0
+                    && shadow.offset.y == 0
+                    && graphics.has_raster_coverage(shadow.stacking.order) =>
+            {
+                Some(shadow.stacking.order)
+            }
             _ => None,
         })
         .filter(|order| {

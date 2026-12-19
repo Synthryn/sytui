@@ -299,3 +299,23 @@ fn rounded_raster_overlay_preserves_multi_tone_backdrop_behind_corners_and_clear
     assert_eq!(style_of(&gradient_frame, 1, 7).background, true_color(right_bg));
     assert_eq!(style_of(&gradient_frame, 4, 7).background, true_color(right_bg));
 }
+
+#[test]
+fn a_translucent_rounded_fill_gets_caps_composited_over_the_backdrop() {
+    let at = |order| StackingMetadata::new(0, order, false);
+    let behind = (16, 32, 48);
+    let backdrop = PaintNode::rect(PaintRect::new(0, 0, 10, 6), PaintColor::rgb(16, 32, 48))
+        .with_stacking(at(1));
+    let fill = PaintColor::rgba(200, 100, 50, 64);
+    let pill = PaintNode::RoundedRect(
+        RoundedRect::new(PaintRect::new(1, 1, 6, 2), 0, fill)
+            .with_radii(crate::CornerRadii::uniform(1))
+            .with_cell_caps(crate::CornerRadii::uniform(1)),
+    )
+    .with_stacking(at(2));
+    let frame = lower(vec![backdrop, pill]);
+    assert_eq!(frame.screen().text_at(1, 1), Some("\u{2597}"));
+    assert_eq!(frame.screen().text_at(2, 6), Some("\u{2598}"));
+    assert_eq!(style_of(&frame, 1, 1).foreground, true_color(mix((200, 100, 50), behind, 64)));
+    assert_eq!(style_of(&frame, 1, 1).background, true_color(behind));
+}

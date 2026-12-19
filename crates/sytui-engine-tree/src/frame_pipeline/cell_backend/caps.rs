@@ -5,8 +5,8 @@
 
 use super::{
     CornerRadii, FramePipelineError, Lowering, PaintColor, PaintRect, Rgb, Scope,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, composite_clip, intersect, palette_style,
-    rgb_background,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, composite_clip, intersect, mix,
+    palette_style, rgb_background,
 };
 
 /// One cap cell, with the colour behind the box captured before the fill covers it.
@@ -17,7 +17,7 @@ pub(super) struct Cap {
 }
 
 impl Lowering<'_> {
-    /// The cells of `bounds` a rounded, opaque fill turns into caps, with what lies behind them.
+    /// The cells of `bounds` a rounded fill turns into caps, with what lies behind them.
     pub(super) fn caps(
         &self,
         order: u64,
@@ -27,7 +27,7 @@ impl Lowering<'_> {
         radii: CornerRadii,
     ) -> Vec<Cap> {
         let drawn = !radii.is_zero()
-            && color.alpha == u8::MAX
+            && color.alpha > 0
             && bounds.width >= 2
             && !scope.pixels
             && !self.raster_orders.contains(&order)
@@ -73,8 +73,16 @@ impl Lowering<'_> {
         color: PaintColor,
         caps: Vec<Cap>,
     ) -> Result<(), FramePipelineError> {
-        let ink = palette_style(color.palette, color, false, self.depth);
         for Cap { cell, glyph, behind } in caps {
+            // A translucent fill shows as itself over what is behind the cap.
+            let ink = match behind {
+                Some(behind) if color.alpha < u8::MAX => {
+                    let (red, green, blue) =
+                        mix((color.red, color.green, color.blue), behind, color.alpha);
+                    palette_style(None, PaintColor::rgb(red, green, blue), false, self.depth)
+                }
+                _ => palette_style(color.palette, color, false, self.depth),
+            };
             let style = behind.map_or_else(
                 || TextStyle::new(crate::COMPACT_STYLE_MARKER),
                 |behind| rgb_background(behind, self.depth),
