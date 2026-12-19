@@ -270,9 +270,35 @@ pub(crate) fn scrollbar_gutters(node: &LayoutNode) -> (u32, u32) {
     )
 }
 
+/// The CSS clip rectangle of an `overflow` container: its padding box. `content` is the node's
+/// content rectangle; padding is added back on each side, except the far side of an axis that
+/// reserves a scrollbar gutter, where the gutter takes the padding's place.
+pub(crate) fn padding_clip_rect(content: LayoutRect, node: &LayoutNode) -> LayoutRect {
+    let (gutter_columns, gutter_rows) = scrollbar_gutters(node);
+    let padding = node.padding;
+    let far = |gutter: u32, pad: u32| if gutter == 0 { i64::from(pad) } else { 0 };
+    let left = i64::from(content.x) - i64::from(padding.left);
+    let top = i64::from(content.y) - i64::from(padding.top);
+    let right =
+        i64::from(content.x) + i64::from(content.width) + far(gutter_columns, padding.right);
+    let bottom =
+        i64::from(content.y) + i64::from(content.height) + far(gutter_rows, padding.bottom);
+    let clamp =
+        |value: i64| i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX });
+    let (left, top) = (clamp(left), clamp(top));
+    LayoutRect {
+        x: left,
+        y: top,
+        width: u32::try_from((i64::from(clamp(right)) - i64::from(left)).max(0))
+            .unwrap_or(u32::MAX),
+        height: u32::try_from((i64::from(clamp(bottom)) - i64::from(top)).max(0))
+            .unwrap_or(u32::MAX),
+    }
+}
+
 pub(crate) fn clip_for_axes(
     inherited: Option<LayoutRect>,
-    content: LayoutRect,
+    padding_box: LayoutRect,
     (horizontal, vertical): (LayoutOverflow, LayoutOverflow),
     reserve_gutter: bool,
 ) -> Option<LayoutRect> {
@@ -283,9 +309,9 @@ pub(crate) fn clip_for_axes(
         intersect(
             Some(inherited),
             LayoutRect {
-                x: content.x,
+                x: padding_box.x,
                 y: inherited.y,
-                width: content.width,
+                width: padding_box.width,
                 height: inherited.height,
             },
         )?
@@ -297,9 +323,9 @@ pub(crate) fn clip_for_axes(
             Some(horizontal),
             LayoutRect {
                 x: horizontal.x,
-                y: content.y,
+                y: padding_box.y,
                 width: horizontal.width,
-                height: content.height,
+                height: padding_box.height,
             },
         )
     }

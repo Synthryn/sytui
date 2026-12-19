@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::context::SolveContext;
-use super::helpers::{clip_for_axes, intersect, is_visible, overflow_axes, scrollbar_gutters};
+use super::helpers::{
+    clip_for_axes, intersect, is_visible, overflow_axes, padding_clip_rect, scrollbar_gutters,
+};
 use super::limits::LayoutError;
 use super::model::{
     LayoutNode, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutScrollAxes,
@@ -164,7 +166,7 @@ fn project_retained(
         })?;
         clip = clip_for_axes(
             clip,
-            translated(ancestor.content_rect, dx, dy)?,
+            padding_clip_rect(translated(ancestor.content_rect, dx, dy)?, parent.node),
             overflow_axes(parent.node),
             scrollbar_gutters(parent.node) != (0, 0),
         );

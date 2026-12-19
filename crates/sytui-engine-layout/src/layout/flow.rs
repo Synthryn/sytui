@@ -306,8 +306,12 @@ impl SolveContext<'_, '_> {
         node: &LayoutNode,
         plans: &[Option<NodeBox>],
         content: NodeBox,
-        bounds: ScrollBounds,
+        mut bounds: ScrollBounds,
     ) -> Result<ScrollGeometry, LayoutError> {
+        // The scrollport is the padding box: overflow before the content origin stays put while it
+        // sits inside the leading padding, and only the part beyond it becomes scrollable.
+        bounds.min_x = (bounds.min_x + i64::from(node.padding.left)).min(0);
+        bounds.min_y = (bounds.min_y + i64::from(node.padding.top)).min(0);
         let mut geometry =
             bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
         if self.scroll_intents.contains(&(node.id, node.generation)) {

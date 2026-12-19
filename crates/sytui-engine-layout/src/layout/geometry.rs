@@ -2,7 +2,8 @@
 
 use super::context::{InlineLine, SolveContext};
 use super::helpers::{
-    clip_for_axes, intersect, is_visible, overflow_axes, scroll_axes, scrollbar_gutters,
+    clip_for_axes, intersect, is_visible, overflow_axes, padding_clip_rect, scroll_axes,
+    scrollbar_gutters,
 };
 use super::limits::LayoutError;
 use super::model::{
@@ -107,7 +108,7 @@ impl SolveContext<'_, '_> {
         });
         let child_clip = clip_for_axes(
             inherited_clip,
-            geometry.content_rect,
+            padding_clip_rect(geometry.content_rect, node),
             overflow_axes(node),
             scrollbar_gutters(node) != (0, 0),
         );

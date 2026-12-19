@@ -171,7 +171,8 @@ fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
     assert_eq!(placement_for(&applied, 2).rect, LayoutRect { x: -6, y: 1, width: 16, height: 1 });
     assert_eq!(
         placement_for(&applied, 2).clipped_rect,
-        Some(LayoutRect { x: 2, y: 1, width: 8, height: 1 })
+        // Clipped at the padding box (CSS), so the target also paints into the left padding column.
+        Some(LayoutRect { x: 1, y: 1, width: 9, height: 1 })
     );
 }
 

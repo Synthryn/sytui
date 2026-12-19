@@ -117,6 +117,77 @@ fn hidden_overflow_clips_without_reserving_or_exposing_content() {
     assert_eq!(placement(&result, 1).scroll_extent, LayoutSize { width: 6, height: 4 });
 }
 
+fn padded_port(id_child: LayoutNode, axis: LayoutAxis) -> LayoutNode {
+    let mut port = LayoutNode::new(1);
+    port.direction = axis;
+    port.width = LayoutLength::fixed(20);
+    port.height = LayoutLength::fixed(8);
+    port.padding = LayoutInsets { top: 2, right: 6, bottom: 2, left: 6 };
+    port.set_children(vec![id_child]);
+    port
+}
+
+fn solve_port(port: LayoutNode) -> sytui_engine::LayoutResult {
+    LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 20 }, port))
+        .expect("padded overflow port should solve")
+}
+
+#[test]
+fn overflow_clips_at_the_padding_box_so_negative_margins_bleed_into_padding() {
+    for overflow in [LayoutOverflow::Hidden, LayoutOverflow::Clip, LayoutOverflow::Scroll] {
+        // `-mx-[4ch] px-[4ch]` row inside `px-[6ch] overflow-*`: starts at col 2, not col 6.
+        let mut highlight = LayoutNode::new(2);
+        highlight.margin.left = -4;
+        highlight.margin.right = -4;
+        highlight.padding = LayoutInsets { left: 4, right: 4, ..LayoutInsets::default() };
+        highlight.height = LayoutLength::fixed(1);
+        let mut port = padded_port(highlight, LayoutAxis::Column);
+        port.overflow_x = Some(overflow);
+        let result = solve_port(port);
+        assert_eq!(placement(&result, 1).content_rect.x, 6);
+        assert_eq!(
+            placement(&result, 2).clipped_rect,
+            Some(LayoutRect { x: 2, y: 2, width: 16, height: 1 }),
+            "{overflow:?}"
+        );
+
+        // Same on the vertical axis: `-my-[2rem] py-[2rem]` under `py-[2rem] overflow-y-*`.
+        let mut bar = LayoutNode::new(2);
+        bar.margin.top = -2;
+        bar.margin.bottom = -2;
+        bar.padding = LayoutInsets { top: 2, bottom: 2, ..LayoutInsets::default() };
+        bar.width = LayoutLength::fixed(3);
+        bar.height = LayoutLength::fixed(8);
+        let mut port = padded_port(bar, LayoutAxis::Column);
+        port.overflow_y = Some(overflow);
+        let result = solve_port(port);
+        assert_eq!(
+            placement(&result, 2).clipped_rect,
+            Some(LayoutRect { x: 6, y: 0, width: 3, height: 8 }),
+            "{overflow:?}"
+        );
+    }
+}
+
+#[test]
+fn padding_box_clip_still_hides_content_beyond_it_and_other_axis_stays_open() {
+    let mut wide = LayoutNode::new(2);
+    wide.margin.left = -4;
+    wide.width = LayoutLength::fixed(40);
+    wide.height = LayoutLength::fixed(12);
+    let mut port = padded_port(wide, LayoutAxis::Column);
+    port.overflow_x = Some(LayoutOverflow::Hidden);
+    let result = solve_port(port);
+    // Right edge at the padding box (col 20), not beyond; vertical axis unclipped.
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(LayoutRect { x: 2, y: 2, width: 18, height: 12 })
+    );
+    // Scroll extent is still measured from the content box.
+    assert_eq!(placement(&result, 1).content_rect, LayoutRect { x: 6, y: 2, width: 8, height: 4 });
+}
+
 #[test]
 fn axis_overflow_clips_only_the_selected_axis() {
     let mut child = LayoutNode::new(2);
@@ -229,8 +300,11 @@ fn nested_content_clips_intersect_without_exposing_a_hidden_surface() {
     ));
 
     let result = LayoutAdapter::new().solve(&request).expect("nested clips should solve");
-    assert_eq!(placement(&result, 3).clipped_rect, None);
-    assert_eq!(placement(&result, 9).clipped_rect, None);
+    // The owner's padding box (0..4) is its clip, so the child that spills past the zero-width
+    // content box into the right padding stays visible there, and the root's clip still bounds it.
+    let spill = Some(LayoutRect { x: 3, y: 0, width: 1, height: 1 });
+    assert_eq!(placement(&result, 3).clipped_rect, spill);
+    assert_eq!(placement(&result, 9).clipped_rect, spill);
 }
 
 #[test]
