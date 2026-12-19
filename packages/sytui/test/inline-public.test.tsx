@@ -1,5 +1,5 @@
 import { createElement, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Scrollback, useApp } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
@@ -14,6 +14,26 @@ function Log({ lines }: { lines: readonly string[] }): ReactElement {
     createElement(Scrollback<string>, {
       items: lines,
       children: (line: string) => createElement("text", null, line),
+    }),
+    createElement("text", null, "live footer"),
+  );
+}
+
+function Wide({ lines }: { lines: readonly string[] }): ReactElement {
+  return createElement(
+    "view",
+    null,
+    createElement(Scrollback<string>, {
+      items: lines,
+      children: (line: string) =>
+        createElement(
+          "view",
+          null,
+          createElement("text", null, line),
+          ...Array.from({ length: 29 }, (_, index) =>
+            createElement("view", { key: index, className: "h-0" }),
+          ),
+        ),
     }),
     createElement("text", null, "live footer"),
   );
@@ -43,6 +63,17 @@ describe("inline public surface", () => {
     expect(view.frame()).toBe("live footer");
     expect(view.footerRows()).toBe(1);
   });
+
+  it("writes a backlog larger than the interaction target limit without mounting it at once", async () => {
+    // 2 400 items of 30 elements: mounted together they pass the 65 536 target limit of one tree.
+    const lines = Array.from({ length: 2_400 }, (_, index) => `line ${index}`);
+    const view = await render(createElement(Wide, { lines }), inline);
+    mounted.push(view);
+    await vi.waitFor(() => expect(view.scrollback()).toHaveLength(lines.length), { timeout: 20_000 });
+    expect(view.scrollback()[0]).toBe("line 0");
+    expect(view.scrollback().at(-1)).toBe("line 2399");
+    expect(view.frame()).toBe("live footer");
+  }, 30_000);
 
   it("follows content height in both directions", async () => {
     const view = await render(createElement(Tall, { rows: 3 }), inline);

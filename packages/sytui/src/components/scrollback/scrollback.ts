@@ -25,6 +25,12 @@ export interface ScrollbackProps<T> {
   children: (item: T, index: number) => ReactNode;
 }
 
+/**
+ * Items mounted past the written ones at any moment. A long backlog is written in batches, so it
+ * never holds the whole history in one element tree (which has a fixed element limit).
+ */
+const BATCH_ITEMS = 64;
+
 function targetOf(handle: DirectHandle | undefined): NativeInputTarget | null {
   const native = handle === undefined ? undefined : instanceOfHandle(handle)?.handle;
   if (native === undefined) return null;
@@ -52,7 +58,8 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   const claimed = useRef(0);
   const floor = useRef(0);
   const count = useRef(items.length);
-  count.current = items.length;
+  const end = Math.min(items.length, emitted + BATCH_ITEMS);
+  count.current = split ? end : items.length;
 
   useEffect(() => {
     if (bridge === null || !split) return undefined;
@@ -99,7 +106,7 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   return createElement(
     Fragment,
     null,
-    ...items.slice(start).map((item, offset) => {
+    ...items.slice(start, end).map((item, offset) => {
       const index = start + offset;
       return createElement(
         "view",

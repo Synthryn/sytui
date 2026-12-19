@@ -192,6 +192,7 @@ function createBridge(
     readonly outputReadyFailure?: Error;
     readonly interaction?: InputInteractionHost;
     readonly arrivalWatermark?: () => bigint | null;
+    readonly listener?: { current: (() => void) | null };
   }> = {},
 ): Readonly<{
   readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
@@ -201,7 +202,7 @@ function createBridge(
   const events: string[] = [];
   const ingress = { current: null as NodeTerminalNativeInputIngress | null };
   const bridge = createNativeFacadeBridge({
-    ...directSource({ current: null }),
+    ...directSource(options.listener ?? { current: null }),
     viewport: { columns: 80, rows: 24 },
     interaction: options.interaction ?? interactionHost(),
     routeGeneration: "route-3",
@@ -490,6 +491,27 @@ describe("native facade mouse mode lease", () => {
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
     expect(fixture.ingress.current).toBeNull();
     expect(session.isDisposed()).toBe(true);
+  });
+
+  it("reports the failure that tore the bridge down, not a bare disposal", async () => {
+    const acquired = Promise.withResolvers<void>();
+    const listener: { current: (() => void) | null } = { current: null };
+    const session = nativeSession(() => acquired.promise);
+    const fixture = createBridge(session, { listener });
+    const starting = fixture.bridge.start();
+    const outcome = starting.then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.waitFor(() => expect(listener.current).not.toBeNull());
+    session.throwOnCommit = true;
+    listener.current?.();
+    await Promise.resolve();
+    acquired.resolve();
+
+    const error = await outcome;
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain("disposed during startup");
   });
 
   it("asks for the lease again when a resize made the queued acquire stale", async () => {

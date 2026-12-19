@@ -43,6 +43,8 @@ export interface DirectInteractionGraphOptions {
   readonly onFocusRequest?: () => void;
   /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
   readonly releaseFocus?: () => void;
+  /** Elements the tree may hold; defaults to the engine's retained-node limit. */
+  readonly maxTargets?: number;
 }
 
 export interface DirectInteractionGraph
@@ -99,7 +101,7 @@ const FOCUS_FLUSH_ATTEMPTS = 8;
 class Graph implements DirectInteractionGraph {
   readonly #options: DirectInteractionGraphOptions;
   /** Propagation engine over the instance tree; its listeners read props at call time. */
-  readonly #dispatcher = new EventDispatcher();
+  readonly #dispatcher: EventDispatcher;
   readonly #mounted = new Map<bigint, DirectInstance>();
   /** Key-handler listener removers per instance that has handlers. */
   readonly #listening = new Map<DirectInstance, (() => void)[]>();
@@ -126,6 +128,9 @@ class Graph implements DirectInteractionGraph {
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
+    this.#dispatcher = new EventDispatcher(
+      options.maxTargets === undefined ? {} : { maxTargets: options.maxTargets },
+    );
   }
 
   body(): DirectInstance | undefined {
@@ -254,9 +259,15 @@ class Graph implements DirectInteractionGraph {
   mount(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (this.#mounted.has(node)) return;
-    must(
-      this.#dispatcher.registerTarget(instanceTarget(instance, this.#registeredParent(instance))),
+    const registered = this.#dispatcher.registerTarget(
+      instanceTarget(instance, this.#registeredParent(instance)),
     );
+    if (!registered.ok && registered.error.code === "interaction-limit-exceeded") {
+      throw new RangeError(
+        `the element tree exceeds ${this.#dispatcher.limits.maxTargets} elements; window long lists so only the visible rows mount`,
+      );
+    }
+    must(registered);
     this.#mounted.set(node, instance);
     const { requestFocus, releaseFocus, onFocusRequest } = this.#options;
     bindInstanceFocus(instance, {

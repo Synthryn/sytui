@@ -305,9 +305,7 @@ export async function startNativeFacade<State>(
     if (mouseModeLease.kind === "required") {
       context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
       await mouseModeLease.acquire();
-      if (context.isDisposed() || context.disposeRequested()) {
-        throw new Error("native facade bridge was disposed during startup");
-      }
+      if (context.isDisposed() || context.disposeRequested()) throw disposedDuringStartup(context);
       arrivalGate?.acknowledge(context.inputIngressHost?.inputArrivalWatermark?.() ?? null);
       if (arrivalGate !== undefined) {
         context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
@@ -337,8 +335,16 @@ function assertNativeFacadeStarting<State>(
   hasMouseModeLease: boolean,
 ): void {
   if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
-    throw new Error("native facade bridge was disposed during startup");
+    throw disposedDuringStartup(context);
   }
+}
+
+/** A failure that tore the bridge down is the reason startup ended; only a bare disposal says so itself. */
+function disposedDuringStartup<State>(context: NativeFacadeStartContext<State>): Error {
+  const failure = context.getFailure();
+  return failure === null
+    ? new Error("native facade bridge was disposed during startup")
+    : nativeFailure(failure);
 }
 
 function createNativeMouseModeLease<State>(
