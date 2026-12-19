@@ -134,6 +134,11 @@ const BASE_UTILITIES: &[StyleUtilityContract] = &[
         values: &["space-evenly"],
     },
     StyleUtilityContract {
+        utility: "justify-stretch",
+        properties: &["justify-content"],
+        values: &["stretch"],
+    },
+    StyleUtilityContract {
         utility: "items-start",
         properties: &["align-items"],
         values: &["start"],

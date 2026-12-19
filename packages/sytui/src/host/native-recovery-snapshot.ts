@@ -773,13 +773,18 @@ function isValidStyleStateCollection(value: unknown): boolean {
       !isValidKeyValueStates(optionalDataProperty(state, "aria")) ||
       !isValidMarkerNames(optionalDataProperty(state, "groups")) ||
       !isValidMarkerNames(optionalDataProperty(state, "peers")) ||
-      !isValidContainer(optionalDataProperty(state, "container"))
+      !isValidContainer(optionalDataProperty(state, "container")) ||
+      !isValidDirection(optionalDataProperty(state, "dir"))
     ) {
       return false;
     }
   }
   if (FROZEN_SNAPSHOT_ROOTS.has(value)) VALID_STYLE_STATE_COLLECTIONS.add(value);
   return true;
+}
+
+function isValidDirection(value: unknown): boolean {
+  return value === undefined || value === "ltr" || value === "rtl";
 }
 
 function isValidKeyValueStates(value: unknown): boolean {

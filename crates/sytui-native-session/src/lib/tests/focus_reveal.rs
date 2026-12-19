@@ -107,6 +107,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
             groups: None,
             peers: None,
             container: None,
+            dir: None,
         }]
     });
     crate::NativeCommitContext {

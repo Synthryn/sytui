@@ -35,7 +35,12 @@ async function timeline(
       return `${mounted.frame()}|${paint}`;
     };
     const samples = [sample()];
-    if (options.hover) await mounted.user.pointer({ column: 1, row: 1, action: "move" });
+    if (options.hover) {
+      await mounted.user.pointer({ column: 1, row: 1, action: "move" });
+      // The transition takes its start time from the first frame after the hover, which the first tick draws.
+      await mounted.user.advanceTime(1);
+      sample();
+    }
     for (const step of steps) {
       await mounted.user.advanceTime(step);
       samples.push(sample());

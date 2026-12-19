@@ -464,6 +464,7 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
             groups: None,
             peers: None,
             container: None,
+            dir: None,
             data_states: Some(vec![crate::NativeStyleDataState {
                 key: String::from("k"),
                 value: String::from("v"),

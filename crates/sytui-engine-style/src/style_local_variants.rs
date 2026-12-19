@@ -145,6 +145,7 @@ pub struct StyleLocalVariantContext {
     groups: BTreeSet<String>,
     peers: BTreeSet<String>,
     container: Option<String>,
+    rtl: Option<bool>,
 }
 
 impl StyleLocalVariantContext {
@@ -167,6 +168,7 @@ impl StyleLocalVariantContext {
             groups: BTreeSet::new(),
             peers: BTreeSet::new(),
             container: None,
+            rtl: None,
         }
     }
 
@@ -394,6 +396,17 @@ impl StyleLocalVariantContext {
         }
         self.container = name;
         Ok(())
+    }
+
+    /// Publish the node's own `dir` attribute: `true` for `rtl`, `false` for `ltr`.
+    pub fn set_rtl(&mut self, rtl: Option<bool>) {
+        self.rtl = rtl;
+    }
+
+    /// The node's own `dir` attribute (`true` is `rtl`), when it carries one.
+    #[must_use]
+    pub const fn rtl(&self) -> Option<bool> {
+        self.rtl
     }
 
     /// The query-container marker name, when the node is a container.

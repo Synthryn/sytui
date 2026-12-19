@@ -871,7 +871,7 @@
     "code": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": "the mouse pointer shape is not set by the engine",
+    "message": "the terminal has no pointer shape, so cursor-* is accepted and changes nothing",
     "remedy": ""
   },
   {

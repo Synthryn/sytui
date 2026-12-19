@@ -216,6 +216,7 @@ pub struct ConditionNodeEvidence {
     groups: BTreeSet<String>,
     peers: BTreeSet<String>,
     containers: Option<BTreeSet<String>>,
+    rtl: Option<bool>,
 }
 
 fn check_name(name: &str) -> Result<(), ConditionError> {
@@ -317,6 +318,11 @@ impl ConditionNodeEvidence {
         insert_marker(names, name)
     }
 
+    /// Publish the node's own `dir` attribute: `true` for `rtl`, `false` for `ltr`.
+    pub fn set_rtl(&mut self, rtl: Option<bool>) {
+        self.rtl = rtl;
+    }
+
     /// Return whether a state flag is set.
     #[must_use]
     pub fn state(&self, state: ConditionState) -> bool {
@@ -353,6 +359,8 @@ pub(super) enum ConditionDependency {
     ContainerColumns(NodeId),
     /// Viewport columns.
     Columns,
+    /// A constant of the terminal user agent; nothing invalidates it.
+    Environment,
     /// Reduced-motion preference.
     ReducedMotion,
     /// Dark color scheme.

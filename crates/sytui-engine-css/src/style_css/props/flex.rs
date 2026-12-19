@@ -70,7 +70,7 @@ pub(super) const DISPLAY: &[(&str, &str)] = &[
 
 pub(super) fn justify_content(word: &str) -> Res<&'static str> {
     Ok(match word {
-        "normal" => "stretch",
+        "normal" | "stretch" => "stretch",
         "flex-start" | "start" | "left" => "start",
         "flex-end" | "end" | "right" => "end",
         "center" => "center",
@@ -79,7 +79,7 @@ pub(super) fn justify_content(word: &str) -> Res<&'static str> {
         "space-evenly" => "space-evenly",
         other => {
             return unsupported(format!(
-                "justify-content `{other}` has no terminal meaning (start, end, center, space-between, space-around, space-evenly)"
+                "justify-content `{other}` has no terminal meaning (start, end, center, stretch, space-between, space-around, space-evenly)"
             ));
         }
     })

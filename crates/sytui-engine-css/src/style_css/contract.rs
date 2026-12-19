@@ -279,7 +279,7 @@ impl<'a> Reader<'a> {
                 "even",
             ])?),
             4 => Condition::Attr {
-                namespace: self.choice(&["aria", "data"])?,
+                namespace: self.choice(&["aria", "data", "html"])?,
                 name: self.text()?,
                 op: self.choice(&["present", "equal", "includes"])?,
                 value: self.text()?,
@@ -303,6 +303,7 @@ impl<'a> Reader<'a> {
                     "forced-colors",
                     "prefers-contrast-more",
                     "prefers-contrast-less",
+                    "print",
                 ])?,
                 value: self.u32()?,
             },

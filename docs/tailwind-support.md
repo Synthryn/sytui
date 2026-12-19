@@ -36,10 +36,17 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 148 works, 8 approximate, 1 partial, 28 no effect, 22 rejected, 2 n/a.
-- Kitty route: 163 works, 4 approximate, 2 partial, 12 no effect, 26 rejected, 2 n/a.
+- Cell route: 147 works, 8 approximate, 1 partial, 30 no effect, 21 rejected, 2 n/a.
+- Kitty route: 162 works, 4 approximate, 2 partial, 14 no effect, 25 rejected, 2 n/a.
 
 ## Spacing
+
+A cell is half a rem wide and one rem tall, and one step of the default `--spacing: 0.25rem`
+is a quarter row, so the vertical steps 1 to 4 collapse into one row (a non-zero value never rounds below one
+cell): measured on a bordered box, `py-1` to `py-4` all add one row above and one below. Horizontally a step is
+half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { --spacing: 0.5rem }` makes
+`px-N` and `gap-N` exactly N columns and `py-N` exactly N/2 rows (`py-4` adds two rows above and two below,
+`px-4` four columns). It also works on a subtree: `style={{ "--spacing": "0.5rem" }}`.
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
@@ -260,6 +267,17 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 
 ## State variants
 
+Variants are evaluated by the Tailwind lowering and the engine's condition evaluator, not by the
+variant catalogue in `style_catalog/variants/unsupported.rs`. That list is only read by the style-cache
+and inspection routes, so its `supported: false` rows (`dark`, `data`, `aria`, `max`, `min`, ...) do not
+stop a class that works here. Measured by mounting a view and comparing the indent of its text with the
+variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate; `sm:`,
+`md:`, `min-[40rem]:` and `max-[40rem]:` switch at 40 and 60 columns.
+`print:` and `pointer-coarse:` never activate (a terminal is not printed and has no touch pointer);
+`min-[60ch]:` switches at 60 columns; `portrait:` and `landscape:` follow the viewport; `ltr:` and `rtl:`
+follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`
+tracks its descendants. See `docs/limitations.md`, "Media and environment variants".
+
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `hover:bg-blue-500` | works | works |  |  |
@@ -303,7 +321,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `contrast-more:border` | works | works |  |  |
 | `forced-colors:border` | works | works |  |  |
 | `portrait:hidden` | works | works |  |  |
-| `pointer-coarse:p-4` | works | works |  |  |
+| `pointer-coarse:p-4` | no effect | no effect | HARD `SYTUI_LIMIT_NO_TERMINAL_FEATURE` |  |
 
 ## Arbitrary
 
@@ -342,7 +360,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `supports-[display:grid]:flex` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` |  |
 | `sr-only` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `table-fixed` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
-| `cursor-pointer` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_POINTER_SHAPE` |  |
+| `cursor-pointer` | no effect | no effect | ENGINE `SYTUI_LIMIT_ENGINE_POINTER_SHAPE` |  |
 | `resize` | no effect | no effect | DESIGN `SYTUI_LIMIT_DESIGN_WEB_HINT` |  |
 | `appearance-none` | no effect | no effect | DESIGN `SYTUI_LIMIT_DESIGN_WEB_HINT` |  |
 | `placeholder:text-red-500` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS` |  |

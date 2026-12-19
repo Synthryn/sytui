@@ -31,13 +31,38 @@ describe("terminal media features", () => {
     await disabled.unmount();
   });
 
-  it("a negotiated terminal mouse is a coarse pointer, never a fine one", async () => {
-    const coarse = await render(probe("pointer-coarse"), { columns: 40, rows: 6 });
-    expect(indented(coarse)).toBe(true);
-    await coarse.unmount();
-    const fine = await render(probe("pointer-fine"), { columns: 40, rows: 6 });
-    expect(indented(fine)).toBe(false);
-    await fine.unmount();
+  it("pointer variants follow mouse reporting; a terminal has no coarse pointer", async () => {
+    for (const [variant, mouse, active] of [
+      ["pointer-fine", true, true],
+      ["any-pointer-fine", true, true],
+      ["pointer-none", true, false],
+      ["pointer-coarse", true, false],
+      ["any-pointer-coarse", true, false],
+    ] as const) {
+      const mounted = await render(probe(variant), {
+        columns: 40,
+        rows: 6,
+        styleEnvironment: { mouse },
+      });
+      expect(indented(mounted), `${variant} mouse=${String(mouse)}`).toBe(active);
+      await mounted.unmount();
+    }
+  });
+
+  it("motion-safe is the default; print never applies", async () => {
+    const safe = await render(probe("motion-safe"), { columns: 40, rows: 6 });
+    expect(indented(safe)).toBe(true);
+    await safe.unmount();
+    const reduced = await render(probe("motion-safe"), {
+      columns: 40,
+      rows: 6,
+      styleEnvironment: { reducedMotion: true },
+    });
+    expect(indented(reduced)).toBe(false);
+    await reduced.unmount();
+    const printed = await render(probe("print"), { columns: 40, rows: 6 });
+    expect(indented(printed)).toBe(false);
+    await printed.unmount();
   });
 
   it("orientation compares viewport pixels with the default 1:2 cell", async () => {

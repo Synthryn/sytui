@@ -109,6 +109,8 @@ pub struct NativeStyleStateEvidence {
     pub peers: Option<Vec<String>>,
     /// Query-container marker, when this node is a container.
     pub container: Option<NativeStyleContainer>,
+    /// The node's own `dir` attribute: `ltr` or `rtl`.
+    pub dir: Option<String>,
 }
 
 /// A query-container marker; an empty name is the unnamed container.

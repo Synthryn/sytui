@@ -127,11 +127,11 @@ const NO_TERMINAL_FEATURE: Limit = dropped(limit(
     "HARD",
     "SVG masks and print stylesheets have no counterpart in a terminal",
 ));
-const CURSOR: Limit = dropped(limit(
+const CURSOR: Limit = limit(
     "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
     "ENGINE",
-    "the mouse pointer shape is not set by the engine",
-));
+    "the terminal has no pointer shape, so cursor-* is accepted and changes nothing",
+);
 const DECORATION: Limit = dropped(limit(
     "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
     "ENGINE",

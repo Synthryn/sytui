@@ -104,7 +104,7 @@ fn add_flex_rows(builder: &mut CatalogBuilder) {
         "justify-content",
         StylePropertyFamily::Flow,
         StyleInvalidation::Layout,
-        &["center", "end", "space-around", "space-between", "space-evenly", "start"],
+        &["center", "end", "space-around", "space-between", "space-evenly", "start", "stretch"],
         "start",
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,

@@ -526,6 +526,7 @@ fn relationship_context(transaction: u64, hover: bool, state: &str) -> crate::Na
             groups: None,
             peers: None,
             container: None,
+            dir: None,
             data_states: Some(vec![NativeStyleDataState {
                 key: String::from("state"),
                 value: String::from(state),

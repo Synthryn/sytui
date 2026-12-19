@@ -110,6 +110,7 @@ fn context(opened: Option<u64>) -> crate::NativeCommitContext {
             groups: None,
             peers: None,
             container: None,
+            dir: None,
         }]
     });
     crate::NativeCommitContext {

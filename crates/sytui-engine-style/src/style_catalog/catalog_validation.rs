@@ -86,7 +86,15 @@ pub(super) fn validate_catalog_context(
 
 pub(super) fn validate_variant_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistryError> {
     for variant in STYLE_VARIANT_INVENTORY {
-        if variant.is_supported() {
+        if variant.is_supported() && variant.property().is_empty() {
+            // Environment variants (colour scheme, direction, supported properties) read
+            // the host environment directly and have no catalogue property to target.
+            if variant.support_reason().is_some() {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "supported style variant cannot carry an unsupported reason",
+                ));
+            }
+        } else if variant.is_supported() {
             let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, variant.property()) else {
                 return Err(StyleRegistryError::new_for_catalog(
                     "supported style variant must name a catalog property",

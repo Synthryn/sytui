@@ -102,6 +102,16 @@ function hasConditions(args: Complex[], owner: string): Condition {
   return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
 }
 
+/** `:dir(ltr)` / `:dir(rtl)` as the whole argument: the nearest `dir` attribute, `ltr` when none. */
+function directionOf(arg: Complex): Condition | undefined {
+  const only = arg.parts.length === 1 ? arg.parts[0] : undefined;
+  const pseudo = only?.length === 1 ? only[0] : undefined;
+  if (pseudo?.t !== "pseudo" || pseudo.name !== "dir") return undefined;
+  const value = pseudo.raw.trim().toLowerCase();
+  if (value !== "ltr" && value !== "rtl") return unsupported(`:dir(${value})`);
+  return { kind: "attr", namespace: "html", name: "dir", op: "equal", value };
+}
+
 function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   const namespace = s.name.startsWith("aria-") ? "aria" : s.name.startsWith("data-") ? "data" : "";
   if (s.name === "open" && s.op === "") return [{ kind: "state", name: "expanded" }];
@@ -136,6 +146,9 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
         return unsupported(`:nth-child(${arg})`);
       }
       if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
+        // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
+        const dir = s.args.map(directionOf).find((found) => found !== undefined);
+        if (dir !== undefined) return [dir];
         return [argConditions(s.args, owner)];
       }
       if (s.name === "has" && s.args !== undefined) return [hasConditions(s.args, owner)];
@@ -265,7 +278,7 @@ export function mapSelector(selector: string, candidate: string): MappedSelector
   return { conditions, subject, filter, specificity: complexSpecificity(original) };
 }
 
-const LENGTH = /^([0-9]*\.?[0-9]+)(rem|em|px)$/u;
+const LENGTH = /^([0-9]*\.?[0-9]+)(rem|em|px|ch)$/u;
 
 function columns(text: string): number {
   const m = LENGTH.exec(text.trim());
@@ -341,6 +354,11 @@ function media(params: string): Condition[] {
   const range: Range = { min: 0, max: NO_UPPER_BOUND };
   for (const feature of features(query.replace(/^only\s+/u, ""))) {
     if (feature === "screen" || feature === "all") continue;
+    // A terminal user agent is never printed.
+    if (feature === "print") {
+      out.push({ kind: "media", feature: "print", value: 1 });
+      continue;
+    }
     if (width(feature, range)) continue;
     const m = /^\(\s*([a-z-]+)\s*:\s*([a-z-]+)\s*\)$/u.exec(feature);
     const known = BOOLEAN_FEATURES.find(

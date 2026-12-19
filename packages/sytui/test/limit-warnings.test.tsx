@@ -103,7 +103,6 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "rotate-x-12": "SYTUI_LIMIT_ENGINE_TRANSFORM",
   "bg-[url(/x.png)]": "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
   "[mask-type:luminance]": "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
-  "print:hidden": "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
 };
 
 /**

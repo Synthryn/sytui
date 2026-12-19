@@ -233,7 +233,8 @@ fn prepare_candidate(
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,
         reduced_motion: pending.context.reduced_motion,
-        hover_capable: pending.context.hover_capable,
+        // Mouse reporting on is a pointing device; the host's own flag wins when it gave one.
+        hover_capable: pending.context.hover_capable.or(pending.context.modes.map(|modes| modes.mouse)),
         high_contrast: Some(pending.context.no_color),
     });
     candidate

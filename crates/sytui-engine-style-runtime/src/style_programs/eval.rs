@@ -424,6 +424,7 @@ pub fn condition_evidence(
     if let Some(name) = context.container() {
         evidence.add_container(name)?;
     }
+    evidence.set_rtl(context.rtl());
     Ok(evidence)
 }
 

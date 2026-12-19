@@ -1,0 +1,16 @@
+import { it, vi } from "vitest";
+import { render } from "../src/testing.ts";
+import { TestOutputStream } from "../src/testing-streams.ts";
+import { motionScene, WIGGLE_THEME } from "./fixtures/tailwind-probe/motion-scene.ts";
+it("dbg", async () => {
+  let buf = "";
+  vi.spyOn(TestOutputStream.prototype, "write").mockImplementation((...a: unknown[]) => { buf += typeof a[0]==="string"?a[0]:new TextDecoder().decode(a[0] as Uint8Array); return true; });
+  for (const steps of [[75,200],[1,75,200],[16,60,200]]) {
+  const out: string[] = [];
+  const m = await render(motionScene("bg-red-500 hover:bg-blue-500 transition-colors"), { columns: 80, rows: 24, tailwind: { theme: WIGGLE_THEME } });
+  buf="";
+  await m.user.pointer({ column: 1, row: 1, action: "move" });
+  for (const t of steps) { await m.user.advanceTime(t); out.push((/38;5;247;48;5;(\d+)m/.exec(buf)?.[1]??"-")); buf = ""; }
+  await m.unmount();
+  process.stdout.write("R " + out.join(" ") + "\n");}
+});

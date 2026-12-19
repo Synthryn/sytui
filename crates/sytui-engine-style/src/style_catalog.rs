@@ -60,8 +60,8 @@ use catalog_validation::{
     validate_paint_degradation, validate_utility_inventory, validate_variant_inventory,
 };
 use push_helpers::{
-    push_bool, push_color, push_enum, push_fixed_point, push_integer, push_length,
-    push_position_length, push_semantic_color, push_text, unsupported_enum, unsupported_fraction,
+    push_bool, push_color, push_enum, push_fixed_point, push_fraction, push_integer, push_length,
+    push_position_length, push_semantic_color, push_text, unsupported_enum,
     unsupported_integer, unsupported_text,
 };
 use value_validation::{

@@ -328,12 +328,11 @@ pub(super) fn unsupported_text(
     unsupported_entry(builder, name, family, value_type, StyleValue::text(initial), reason);
 }
 
-pub(super) fn unsupported_fraction(
+pub(super) fn push_fraction(
     builder: &mut CatalogBuilder,
     name: &str,
     family: StylePropertyFamily,
     initial: StyleValue,
-    reason: &str,
 ) {
     let value_type = match StyleValueType::fraction(
         u64::from(crate::style_ir::MAX_STYLE_FLEX_WEIGHT),
@@ -346,7 +345,17 @@ pub(super) fn unsupported_fraction(
             return;
         }
     };
-    unsupported_entry(builder, name, family, value_type, initial, reason);
+    push_entry(
+        builder,
+        name,
+        family,
+        StyleInvalidation::Layout,
+        value_type,
+        initial,
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+        StyleSupport::Accepted,
+    );
 }
 
 pub(super) fn json_string(value: &str) -> String {

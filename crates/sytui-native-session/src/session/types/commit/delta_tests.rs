@@ -72,6 +72,7 @@ fn style(node: u64, spec: &StyleSpec) -> NativeStyleStateEvidence {
         groups: None,
         peers: None,
         container: None,
+        dir: None,
     }
 }
 

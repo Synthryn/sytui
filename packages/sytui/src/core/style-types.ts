@@ -79,6 +79,7 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "justify-between"
   | "justify-around"
   | "justify-evenly"
+  | "justify-stretch"
   | "items-start"
   | "items-center"
   | "items-end"

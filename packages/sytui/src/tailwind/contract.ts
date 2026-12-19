@@ -24,6 +24,7 @@ const MEDIA_FEATURES = [
   "forced-colors",
   "prefers-contrast-more",
   "prefers-contrast-less",
+  "print",
 ] as const;
 export type MediaFeature = (typeof MEDIA_FEATURES)[number];
 export const STATES = [
@@ -60,7 +61,7 @@ export type Condition =
   | { kind: "state"; name: (typeof STATES)[number] }
   | {
       kind: "attr";
-      namespace: "aria" | "data";
+      namespace: "aria" | "data" | "html";
       name: string;
       op: "present" | "equal" | "includes";
       value: string;
@@ -178,7 +179,7 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
       keys(v, ["kind", "namespace", "name", "op", "value"]);
       return {
         kind: "attr",
-        namespace: choice(v.namespace, ["aria", "data"]),
+        namespace: choice(v.namespace, ["aria", "data", "html"]),
         name: text(v.name),
         op: choice(v.op, ["present", "equal", "includes"]),
         value: text(v.value),

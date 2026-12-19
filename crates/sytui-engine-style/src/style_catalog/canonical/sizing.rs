@@ -1,7 +1,7 @@
 use super::super::{
     CatalogBuilder, LayoutLength, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
     StylePropertyFamily, StyleValue, push_enum, push_length, unsupported_enum,
-    unsupported_fraction,
+    push_fraction,
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
@@ -122,13 +122,7 @@ fn add_trailing_rows(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
-    unsupported_fraction(
-        builder,
-        "aspect-ratio",
-        StylePropertyFamily::Sizing,
-        StyleValue::fraction(1, 1),
-        "aspect-ratio is optional/auto until a canonical unset value is available",
-    );
+    push_fraction(builder, "aspect-ratio", StylePropertyFamily::Sizing, StyleValue::fraction(1, 1));
     push_enum(
         builder,
         "box-sizing",

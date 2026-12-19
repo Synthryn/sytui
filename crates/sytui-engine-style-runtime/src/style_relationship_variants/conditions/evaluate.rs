@@ -160,6 +160,9 @@ impl<'e> Walk<'e> {
         op: &str,
         value: &str,
     ) -> Tri {
+        if namespace == "html" && name == "dir" && op == "equal" {
+            return self.direction(subject, value);
+        }
         let namespace = match namespace {
             "aria" => ConditionAttributeNamespace::Aria,
             "data" => ConditionAttributeNamespace::Data,
@@ -197,12 +200,13 @@ impl<'e> Walk<'e> {
                 self.deps.insert(Dep::Columns);
                 return env.columns.map_or(Tri::Unknown, |columns| Tri::of(columns < value));
             }
-            "prefers-reduced-motion" => (Dep::ReducedMotion, env.reduced_motion),
+            // No host signal is the CSS default: no preference.
+            "prefers-reduced-motion" => (Dep::ReducedMotion, env.reduced_motion.or(Some(false))),
             "dark" => (Dep::Dark, env.dark),
-            "hover" | "pointer-coarse" => (Dep::HoverCapable, env.hover_capable),
-            // A terminal mouse reports cell positions: a coarse pointer when present, never a
-            // pixel-accurate fine one, and no pointer at all otherwise.
-            "pointer-fine" => (Dep::HoverCapable, env.hover_capable.map(|_| false)),
+            // A terminal user agent is never printed and never has a coarse (touch) pointer.
+            "print" | "pointer-coarse" => (Dep::Environment, Some(false)),
+            // Mouse reporting on is a fine, hovering pointer; off is no pointer at all.
+            "hover" | "pointer-fine" => (Dep::HoverCapable, env.hover_capable),
             "pointer-none" => (Dep::HoverCapable, env.hover_capable.map(|capable| !capable)),
             "orientation-portrait" => (Dep::Orientation, env.portrait),
             "forced-colors" | "prefers-contrast-more" => (Dep::HighContrast, env.high_contrast),
@@ -218,6 +222,26 @@ impl<'e> Walk<'e> {
         }
         self.deps.insert(dep);
         known.map_or(Tri::Unknown, |actual| Tri::of(actual == (value == 1)))
+    }
+
+    /// `:dir(value)`: the nearest `dir` attribute at or above the subject, `ltr` when none.
+    fn direction(&mut self, subject: NodeId, value: &str) -> Tri {
+        let mut rtl = false;
+        let mut current = Some(subject);
+        self.deps.insert(Dep::Ancestry(subject));
+        while let Some(id) = current {
+            if !self.visit() {
+                return Tri::Unknown;
+            }
+            self.deps.insert(Dep::Evidence(id));
+            self.deps.insert(Dep::Marker(id));
+            if let Some(own) = self.engine.evidence(id).and_then(|evidence| evidence.rtl) {
+                rtl = own;
+                break;
+            }
+            current = self.engine.parent_of(id);
+        }
+        Tri::of(rtl == (value == "rtl"))
     }
 
     fn relation(

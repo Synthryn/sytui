@@ -78,7 +78,7 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 | `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`        | Virtualized lists (`Virtualizer`)                                                                                          | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`); `VirtualFeed` has no such ceiling, because its scroll container holds only the mounted window. The input parser takes about 250 wheel reports per read.                          |
 | `SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT`      | `text-[5vw]`, `text-[50%]`, `text-[2vh]`                                                                                   | A font size in `%`, `vw`, `vh` or `ch` (alone or inside `min()`, `max()`, `clamp()`) needs the parent size, the viewport or the cell size when the style is read; it is dropped with a warning. Use `px`, `rem` or a named size.                                                                                |
 | `SYTUI_LIMIT_ENGINE_WEB_LAYOUT`          | `columns-*`, `float-*`, `object-*`, `list-*`, `table-*`, `snap-*`, `sr-only`, `hyphens-*`, `overscroll-*`, `scroll-smooth` | Browser layout and scroll features the engine does not build. Dropped with a warning.                                                                                                                                                                                                                           |
-| `SYTUI_LIMIT_ENGINE_POINTER_SHAPE`       | `cursor-*`                                                                                                                 | The engine does not set the mouse pointer shape.                                                                                                                                                                                                                                                                |
+| `SYTUI_LIMIT_ENGINE_POINTER_SHAPE`       | `cursor-*`                                                                                                                 | The terminal has no pointer shape: `cursor-*` is accepted and changes nothing, so a `cursor-pointer` on every clickable is harmless.                                                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_ENGINE_TEXT_DECORATION`     | `decoration-<colour>`, `decoration-<width>`, `underline-offset-*`                                                          | Underlines follow the text colour at one weight.                                                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS`     | `placeholder:`, `selection:`, `marker:`, `file:`                                                                           | Pseudo-elements have no node to style; rejected with a warning.                                                                                                                                                                                                                                                 |
 | `SYTUI_LIMIT_ENGINE_NTH_CHILD`           | `nth-*:`                                                                                                                   | Only `first:`, `last:`, `odd:`, `even:` match by position; `:nth-child(n)` is rejected with a warning.                                                                                                                                                                                                          |
@@ -164,6 +164,26 @@ Behaviour the components and engine guarantee, or do not.
   `justify-start` (or any other `justify-content`) packs the column at its content width.
 - The root view's percentages (`w-[50%]`, `w-[calc(100%-4ch)]`, `h-[50%]`) resolve against the
   viewport, the CSS initial containing block, even when the root's height comes from its content.
+
+### Media and environment variants
+
+The terminal is the user agent, and the engine evaluates these against it.
+
+- `print:` never applies. `portrait:` and `landscape:` compare the viewport in pixels (default
+  cell 1:2), so they follow a resize. `min-[60ch]:` and `max-[60ch]:` switch at 60 columns.
+- `pointer-fine:` and `any-pointer-fine:` hold while the terminal reports the mouse; `pointer-none:`
+  holds when it does not. `pointer-coarse:` and `any-pointer-coarse:` never apply: a terminal has no
+  touch pointer.
+- `motion-reduce:` follows the host's reduced-motion setting (`motion-safe:` otherwise).
+  `contrast-more:` and `forced-colors:` hold under `NO_COLOR`; `contrast-less:` never applies.
+- `supports-[prop:value]` holds when the property and value are in the supported-property
+  catalogue, so `supports-[display:grid]` holds and `supports-[display:nope]` does not.
+- `ltr:` and `rtl:` follow the nearest `dir` attribute on the element or an ancestor, `ltr` when
+  there is none. They only select styles; text is not mirrored.
+- `has-[...]:` holds while a descendant matches the selector and re-evaluates when that
+  descendant's state changes. Only selectors made of state, `aria-*` and `data-*` conditions
+  are evaluated; others are rejected with a diagnostic.
+- `aspect-ratio` (`aspect-square`, `aspect-video`, `aspect-[w/h]`) is a supported property.
 
 ### Scrolling
 

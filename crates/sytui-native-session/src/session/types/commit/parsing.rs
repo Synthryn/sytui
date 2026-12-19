@@ -237,6 +237,16 @@ pub(crate) fn parse_style_states(
                     ))
                 },
             )?;
+            context.set_rtl(match state.dir.as_deref() {
+                None => None,
+                Some("ltr") => Some(false),
+                Some("rtl") => Some(true),
+                Some(_) => {
+                    return Err(BindingError::invalid_input(
+                        "commit context style dir evidence must be ltr or rtl",
+                    ));
+                }
+            });
             let data_states = state.data_states.unwrap_or_default();
             if data_states.len() > MAX_STYLE_DATA_STATE_ENTRIES {
                 return Err(BindingError::invalid_input(

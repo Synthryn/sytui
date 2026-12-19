@@ -31,6 +31,8 @@ export interface NativeStyleStateEvidence {
   readonly peers?: readonly string[];
   /** Container marker (`@container`, `@container/name`) the node establishes; "" names the unnamed one. */
   readonly container?: Readonly<{ name: string }> | null;
+  /** The node's own `dir` attribute (`ltr:` / `rtl:` resolve the nearest one). */
+  readonly dir?: "ltr" | "rtl";
 }
 
 export interface NativeStyleDataState {

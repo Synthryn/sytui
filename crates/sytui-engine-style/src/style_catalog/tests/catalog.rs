@@ -119,8 +119,7 @@
         assert!(grid.validate_value(&StyleValue::text("12.345% 1fr")).is_err());
 
         let ratio = catalog.get_by_name(STYLE_CORE_NAMESPACE, "aspect-ratio").expect("ratio");
-        assert!(ratio.is_unsupported());
-        assert!(ratio.unsupported_reason().is_some());
+        assert!(!ratio.is_unsupported());
         assert!(ratio.validate_value(&StyleValue::fraction(0, 1)).is_err());
         ratio.validate_value(&StyleValue::fraction(16, 9)).unwrap();
 
@@ -150,7 +149,7 @@
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "justify-content").expect("justify-content");
         assert_eq!(
             justify.value_type().enum_values().expect("justify values"),
-            ["center", "end", "space-around", "space-between", "space-evenly", "start",]
+            ["center", "end", "space-around", "space-between", "space-evenly", "start", "stretch"]
         );
     }
 

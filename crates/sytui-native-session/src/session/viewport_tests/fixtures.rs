@@ -382,6 +382,7 @@ pub(super) fn style_state(
         groups: None,
         peers: None,
         container: None,
+        dir: None,
     }
 }
 

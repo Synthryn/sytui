@@ -10,6 +10,8 @@ export interface DirectStyleEvidence {
   readonly peers: readonly string[];
   /** `@container` / `@container/name`; null when the node is no container. */
   readonly container: { readonly name: string } | null;
+  /** The node's own `dir` prop; `ltr:` / `rtl:` resolve the nearest one. */
+  readonly dir?: "ltr" | "rtl";
   readonly checked?: boolean;
   readonly expanded?: boolean;
   /** `disabled` / `isDisabled` / `aria-disabled` / `semantics.state.disabled`. `invalid` rides in `aria`. */
@@ -90,6 +92,10 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   ) {
     aria.push({ key: "invalid", value: "true" });
   }
+  const dir =
+    typeof props.dir === "string" && /^(?:ltr|rtl)$/iu.test(props.dir)
+      ? (props.dir.toLowerCase() as "ltr" | "rtl")
+      : undefined;
   const groups: string[] = [];
   const peers: string[] = [];
   let container: { name: string } | null = null;
@@ -107,6 +113,7 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   if (
     aria.length + data.length + groups.length + peers.length === 0 &&
     container === null &&
+    dir === undefined &&
     checked === undefined &&
     expanded === undefined &&
     disabled === undefined
@@ -119,6 +126,7 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
     groups,
     peers,
     container,
+    ...(dir === undefined ? {} : { dir }),
     ...(checked === undefined ? {} : { checked: checked === true || checked === "true" }),
     ...(expanded === undefined ? {} : { expanded: expanded === true || expanded === "true" }),
     ...(disabled === undefined ? {} : { disabled }),

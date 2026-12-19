@@ -82,6 +82,7 @@ function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidenc
     ...(evidence.data.length === 0 ? {} : { dataStates: evidence.data }),
     ...(evidence.groups.length === 0 ? {} : { groups: evidence.groups }),
     ...(evidence.peers.length === 0 ? {} : { peers: evidence.peers }),
+    ...(evidence.dir === undefined ? {} : { dir: evidence.dir }),
     ...(evidence.checked === undefined ? {} : { checked: evidence.checked }),
     ...(evidence.expanded === undefined ? {} : { expanded: evidence.expanded }),
     ...(evidence.disabled === true ? { disabled: true } : {}),

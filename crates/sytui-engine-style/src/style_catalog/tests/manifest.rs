@@ -81,7 +81,7 @@ fn assert_manifest_header(root: &BTreeMap<String, JsonValue>) {
         "catalog manifest",
     );
     assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-    assert_eq!(manifest_string(root, "revision"), "0.21");
+    assert_eq!(manifest_string(root, "revision"), "0.22");
     assert_eq!(manifest_string(root, "registryRevision"), "0.5");
     assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
     assert_eq!(
@@ -316,7 +316,7 @@ fn assert_manifest_vector(
         "catalog golden vector",
     );
     assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-    assert_eq!(manifest_string(vector, "catalogRevision"), "0.21");
+    assert_eq!(manifest_string(vector, "catalogRevision"), "0.22");
     assert_eq!(manifest_string(vector, "registryRevision"), "0.5");
     assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
     let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
@@ -388,6 +388,10 @@ fn insert_catalog_sections(document: &mut JsonValue, catalog: &StyleCatalog) {
                 ),
             ])
         })),
+    );
+    root.insert(
+        "variantInventory".to_owned(),
+        manifest_array(STYLE_VARIANT_INVENTORY.iter().copied().map(variant_json)),
     );
     root.insert(
         "acceptedPropertyInventory".to_owned(),

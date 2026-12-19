@@ -9,11 +9,13 @@ use super::{
 };
 
 mod container;
+mod environment;
 mod relationship;
 mod state_capability;
 mod unsupported;
 
 use container::CONTAINER_VARIANTS;
+use environment::ENVIRONMENT_VARIANTS;
 use relationship::RELATIONSHIP_VARIANTS;
 use state_capability::STATE_CAPABILITY_VARIANTS;
 use unsupported::UNSUPPORTED_VARIANTS;
@@ -21,6 +23,7 @@ use unsupported::UNSUPPORTED_VARIANTS;
 const VARIANT_COUNT: usize = STATE_CAPABILITY_VARIANTS.len()
     + RELATIONSHIP_VARIANTS.len()
     + CONTAINER_VARIANTS.len()
+    + ENVIRONMENT_VARIANTS.len()
     + UNSUPPORTED_VARIANTS.len();
 
 const fn inventory() -> [StyleVariantContract; VARIANT_COUNT] {
@@ -41,6 +44,12 @@ const fn inventory() -> [StyleVariantContract; VARIANT_COUNT] {
     source = 0;
     while source < CONTAINER_VARIANTS.len() {
         output[index] = CONTAINER_VARIANTS[source];
+        index += 1;
+        source += 1;
+    }
+    source = 0;
+    while source < ENVIRONMENT_VARIANTS.len() {
+        output[index] = ENVIRONMENT_VARIANTS[source];
         index += 1;
         source += 1;
     }
