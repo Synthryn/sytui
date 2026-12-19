@@ -305,13 +305,19 @@ fn decorated(rows: i64, extra: Vec<Mutation>) -> Vec<String> {
     mutations.extend(extra);
     mutations.extend(size(handle(1), 12, rows + 4));
     mutations.extend(size(handle(2), 6, rows));
-    let (_, frame) =
-        render(engine_for(mutations, 12, u32::try_from(rows + 4).expect("rows")), 12, AnsiColorDepth::TrueColor);
+    let (_, frame) = render(
+        engine_for(mutations, 12, u32::try_from(rows + 4).expect("rows")),
+        12,
+        AnsiColorDepth::TrueColor,
+    );
     (0..rows + 4)
         .map(|row| {
             (0..12)
                 .map(|column| {
-                    frame.screen().text_at(usize::try_from(row).expect("row"), column).unwrap_or(" ")
+                    frame
+                        .screen()
+                        .text_at(usize::try_from(row).expect("row"), column)
+                        .unwrap_or(" ")
                 })
                 .collect()
         })
@@ -322,7 +328,8 @@ fn ring(spread: u32, inset: bool, radius: i64) -> Vec<Mutation> {
     let shadow = PropertyValue::Shadow(Some(
         StyleShadowValue::new(0, 0, 0, spread, rgba(255, 0, 0)).expect("shadow"),
     ));
-    let mut extra = vec![style(handle(2), "shadow", shadow), style(handle(2), "radius", int(radius))];
+    let mut extra =
+        vec![style(handle(2), "shadow", shadow), style(handle(2), "radius", int(radius))];
     if inset {
         extra.push(style(handle(2), "shadowInset", PropertyValue::Bool(true)));
     }
@@ -365,7 +372,11 @@ fn a_rounded_filled_box_wears_block_caps_and_a_bordered_one_keeps_its_arcs() {
     assert_eq!(square[2], "            ");
     let bordered = decorated(
         3,
-        vec![style(handle(2), "radius", int(8)), style(handle(2), "border", word("red")), style(handle(2), "borderWidth", int(1))],
+        vec![
+            style(handle(2), "radius", int(8)),
+            style(handle(2), "border", word("red")),
+            style(handle(2), "borderWidth", int(1)),
+        ],
     );
     assert_eq!(bordered[2], "  ╭────╮    ");
     assert_eq!(bordered[4], "  ╰────╯    ");

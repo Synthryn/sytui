@@ -4,8 +4,9 @@
 //! nerd-font cap would leave one wherever the font draws it smaller than the cell.
 
 use super::{
-    CornerRadii, FramePipelineError, Lowering, PaintColor, PaintRect, Rgb, Scope, TextLayoutOptions,
-    TextRun, TextRunBuffer, TextStyle, composite_clip, intersect, palette_style, rgb_background,
+    CornerRadii, FramePipelineError, Lowering, PaintColor, PaintRect, Rgb, Scope,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, composite_clip, intersect, palette_style,
+    rgb_background,
 };
 
 /// One cap cell, with the colour behind the box captured before the fill covers it.
@@ -80,8 +81,8 @@ impl Lowering<'_> {
             );
             self.push_background(order, z_index, cell, style);
             let run = TextRun::new(glyph.to_string(), ink)?;
-            let frame =
-                TextRunBuffer::new(&[run], self.profile)?.layout(1, TextLayoutOptions::default())?;
+            let frame = TextRunBuffer::new(&[run], self.profile)?
+                .layout(1, TextLayoutOptions::default())?;
             self.surfaces.push(
                 crate::PaintSurface::new(frame, super::layer_of(self.sidecar, order), order)
                     .with_z_index(z_index)

@@ -340,8 +340,12 @@ pub(super) fn paint_degradation_for(
             | "gradient-to-color",
             _,
         ) => StylePaintCellOutcome::Approximation,
-        ("box-shadow" | "box-shadow-inset", StyleFallbackCategory::EnhancedCell | StyleFallbackCategory::Cell
-            | StyleFallbackCategory::CompositedMedia) => StylePaintCellOutcome::Approximation,
+        (
+            "box-shadow" | "box-shadow-inset",
+            StyleFallbackCategory::EnhancedCell
+            | StyleFallbackCategory::Cell
+            | StyleFallbackCategory::CompositedMedia,
+        ) => StylePaintCellOutcome::Approximation,
         (
             _,
             StyleFallbackCategory::Media
