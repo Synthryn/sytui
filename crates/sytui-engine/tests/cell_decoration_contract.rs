@@ -127,3 +127,29 @@ fn a_nested_cap_does_not_stack_on_its_parent_s() {
     assert_eq!(rows[0], "▗      ▖    ");
     assert_eq!(rows[2], "▝      ▘    ");
 }
+
+#[test]
+fn a_ringed_card_with_a_top_ruled_one_row_body_keeps_the_body() {
+    // card(ring, rounded) > header + [border-t, rounded-b] > body, as the tool cards are.
+    let mut m = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(3), parent: handle(1) },
+        Mutation::CreateText { handle: handle(4), parent: handle(3), text: bounded("Header") },
+        Mutation::CreateView { handle: handle(6), parent: handle(3) },
+        Mutation::CreateText { handle: handle(5), parent: handle(6), text: bounded("Body") },
+        Mutation::Append { parent: handle(3), child: handle(4) },
+        Mutation::Append { parent: handle(6), child: handle(5) },
+        Mutation::Append { parent: handle(3), child: handle(6) },
+        Mutation::Append { parent: handle(1), child: handle(3) },
+        style(handle(3), "background", word("blue")),
+        style(handle(1), "padding", int(1)),
+        style(handle(6), "borderTopWidth", int(1)),
+        style(handle(6), "border", word("red")),
+    ];
+    m.extend(ring(false, 8));
+    m.extend(size(handle(1), COLUMNS.into(), 7));
+    m.extend(size(handle(3), 8, 3));
+    let rows = grid(m, 7);
+    assert!(rows.iter().any(|r| r.contains("Body")), "{rows:#?}");
+    assert!(rows.iter().any(|r| r.contains("Header")), "{rows:#?}");
+}
