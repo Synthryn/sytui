@@ -349,15 +349,28 @@ fn a_ring_is_one_cell_outside_or_on_the_edge_cells_and_takes_the_radius() {
     let rounded = decorated(3, ring(1, false, 8));
     assert_eq!(rounded[1], " ╭──────╮   ");
     assert_eq!(rounded[5], " ╰──────╯   ");
-    // Inset: the box's own edge cells; a 1-row box only has its two ends.
+    // Inset: the box's own edge cells; a box under three rows has no frame to show.
     let inset = decorated(3, ring(1, true, 0));
     assert_eq!(inset[2], "  ┌────┐    ");
     assert_eq!(inset[4], "  └────┘    ");
     assert_eq!(inset[1], "            ");
-    assert_eq!(decorated(1, ring(2, true, 0))[2], "  │    │    ");
-    let outside_one_row = decorated(1, ring(1, false, 0));
-    assert_eq!(outside_one_row[1], " ┌──────┐   ");
-    assert_eq!(outside_one_row[3], " └──────┘   ");
+    let two_rows = decorated(2, ring(1, false, 0));
+    assert_eq!(two_rows[1], " ┌──────┐   ");
+    assert_eq!(two_rows[4], " └──────┘   ");
+}
+
+#[test]
+fn a_ring_on_a_one_row_box_paints_nothing_over_its_neighbours() {
+    for inset in [false, true] {
+        let rows = decorated(1, ring(1, inset, 8));
+        // Only the fill's own caps remain on the box row; no frame glyph anywhere.
+        assert_eq!(rows[1], "            ", "inset={inset} row above");
+        assert_eq!(rows[3], "            ", "inset={inset} row below");
+        assert!(
+            !rows.concat().chars().any(|c| "│─┌┐└┘╭╮╰╯".contains(c)),
+            "inset={inset}: {rows:?}"
+        );
+    }
 }
 
 #[test]

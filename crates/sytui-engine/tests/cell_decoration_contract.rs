@@ -76,10 +76,19 @@ fn spacer() -> [Mutation; 3] {
 
 #[test]
 fn an_outside_ring_leaves_the_row_of_text_above_it_alone() {
+    // A two-row box: the frame's top would land on the label's row, so only the free
+    // parts of the frame are drawn.
+    let rows = grid(scene(2, None, ring(false, 0)), 7);
+    assert_eq!(rows[1], " Label      ", "the label keeps its row");
+    assert_eq!(rows[4], "└────────┘  ", "the free side is drawn");
+}
+
+#[test]
+fn a_ring_on_a_one_row_box_is_not_drawn_at_all() {
     let rows = grid(scene(1, None, ring(false, 0)), 6);
     assert_eq!(rows[1], " Label      ", "the label keeps its row");
-    assert_eq!(rows[2], "│        │  ", "the sides stay: they hold no glyph");
-    assert_eq!(rows[3], "└────────┘  ", "the free side is drawn");
+    assert_eq!(rows[2], "            ", "no lone side bars");
+    assert_eq!(rows[3], "            ", "nothing below either");
 }
 
 #[test]

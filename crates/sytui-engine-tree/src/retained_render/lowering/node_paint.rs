@@ -212,8 +212,10 @@ impl NodePaint<'_> {
             i32::try_from(bounds.width.saturating_sub(1)),
             i32::try_from(bounds.height.saturating_sub(1)),
         ) && bounds.width >= 2
+            && bounds.height >= 3
         {
-            // A one-row box has no row to spare: the text would be the line.
+            // A box under three rows has no interior row to carry a frame: its two side
+            // cells would show as lone bars, so the ring is dropped and the fill is the shape.
             let mut edges = vec![
                 (crate::BorderEdge::Left, PaintRect::new(bounds.x, bounds.y, 1, bounds.height)),
                 (
@@ -221,15 +223,13 @@ impl NodePaint<'_> {
                     PaintRect::new(bounds.x.saturating_add(last), bounds.y, 1, bounds.height),
                 ),
             ];
-            if bounds.height >= 3 {
-                edges.extend([
-                    (crate::BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
-                    (
-                        crate::BorderEdge::Bottom,
-                        PaintRect::new(bounds.x, bounds.y.saturating_add(bottom), bounds.width, 1),
-                    ),
-                ]);
-            }
+            edges.extend([
+                (crate::BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
+                (
+                    crate::BorderEdge::Bottom,
+                    PaintRect::new(bounds.x, bounds.y.saturating_add(bottom), bounds.width, 1),
+                ),
+            ]);
             for (side, rect) in edges {
                 let mut edge = crate::Rect::new(rect, color).with_border_edge(side).as_outline();
                 if ascii_lines {
@@ -283,7 +283,10 @@ impl NodePaint<'_> {
                 self.cell,
             );
             // An outline draws over a ring on the same cells, as in CSS.
-            match cell_ring.filter(|ring| !ring.inset) {
+            // A one-row box cannot host an outer frame without painting the rows above and
+            // below it, which belong to its neighbours: CSS's ring takes no space, so the
+            // cell route draws none there.
+            match cell_ring.filter(|ring| !ring.inset && record.bounds.height >= 2) {
                 Some(ring) if outline.is_empty() => {
                     ring_nodes(record.bounds, ring.color, self.stacking, ascii_lines)
                 }
