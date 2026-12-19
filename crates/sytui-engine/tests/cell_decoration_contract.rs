@@ -115,6 +115,28 @@ fn a_cap_beats_a_blank_glyph_in_its_cell() {
     assert_eq!(rows[3], " \u{2590}      \u{258c}   ", "{rows:?}");
 }
 
+/// `scene` plus text laid over the last row of the box, after it: blanks sit on both end cells.
+fn over_box(rows: i64) -> Vec<Mutation> {
+    let mut mutations = scene(rows, None, vec![style(handle(3), "radius", int(8))]);
+    mutations.extend(spacer());
+    mutations.extend([
+        Mutation::CreateText { handle: handle(7), parent: handle(1), text: bounded("a bcdefg h") },
+        Mutation::Append { parent: handle(1), child: handle(7) },
+        style(handle(7), "margin", int(-1)),
+    ]);
+    mutations.extend(size(handle(7), 10, 1));
+    mutations
+}
+
+#[test]
+fn a_cap_never_replaces_a_blank_of_text_painted_above_its_box() {
+    let rows = grid(over_box(1), 6);
+    assert_eq!(rows[3], "a bcdefg h  ", "{rows:?}");
+    let rows = grid(over_box(3), 8);
+    assert_eq!(rows[3], " \u{259f}      \u{2599}   ", "the free corners stay: {rows:?}");
+    assert_eq!(rows[5], "a bcdefg h  ", "{rows:?}");
+}
+
 #[test]
 fn a_nested_cap_does_not_stack_on_its_parent_s() {
     let mutations = vec![

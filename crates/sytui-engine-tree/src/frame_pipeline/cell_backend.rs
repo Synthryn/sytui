@@ -192,6 +192,7 @@ pub(super) fn lower_to_composite(
         depth,
         surfaces: Vec::new(),
         caps_drawn: Vec::new(),
+        text_extents: Vec::new(),
         cap_cells: BTreeMap::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
@@ -201,7 +202,8 @@ pub(super) fn lower_to_composite(
         warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, caps_drawn, depth, warnings, .. } = lowering;
+    let Lowering { mut surfaces, borders, caps_drawn, text_extents, depth, warnings, .. } =
+        lowering;
     let (outlines, borders): (Vec<_>, Vec<_>) =
         borders.into_iter().partition(|(_, border)| border.yields_to_content());
     for ((order, _), border) in borders {
@@ -241,14 +243,44 @@ pub(super) fn lower_to_composite(
             &side_blocked,
         )?;
     }
-    for (cell, at_box, raised) in caps_drawn {
+    for DrawnCap { cell, bounds, order, z_index, at_box, raised } in caps_drawn {
         match content_text(cell.x, cell.y) {
             None => surfaces.extend(at_box),
-            Some(text) if text.trim().is_empty() => surfaces.extend(raised),
+            // A blank of text painted above the box is that text's: no cap shows through it.
+            // shortcut: text laid out inside the box counts as the box's own, whatever its source.
+            Some(text) if text.trim().is_empty() => {
+                let above = text_extents.iter().any(|text| {
+                    (text.z_index, text.order) > (z_index, order)
+                        && intersect(text.cells, cell) == Some(cell)
+                        && !within(text.cells, bounds)
+                });
+                if !above {
+                    surfaces.extend(raised);
+                }
+            }
             Some(_) => {}
         }
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
+}
+
+/// The surfaces of a cap cell and the box that owns it.
+struct DrawnCap {
+    cell: PaintRect,
+    bounds: PaintRect,
+    order: u64,
+    z_index: i32,
+    /// Composed only where no glyph sits: at the box's paint order.
+    at_box: Vec<PaintSurface>,
+    /// Raised above a blank of the box's own text.
+    raised: Vec<PaintSurface>,
+}
+
+/// The cells a text placement paints, with its stacking.
+struct TextExtent {
+    cells: PaintRect,
+    order: u64,
+    z_index: i32,
 }
 
 /// What the walk has established about the nodes beneath a paint node.
@@ -415,7 +447,10 @@ struct Lowering<'a> {
     surfaces: Vec<PaintSurface>,
     /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
     /// and raised above a blank of the box's own text.
-    caps_drawn: Vec<(PaintRect, Vec<PaintSurface>, Vec<PaintSurface>)>,
+    caps_drawn: Vec<DrawnCap>,
+    /// The cells each text placement covers, to tell a blank of the box's own text from one
+    /// painted above the box.
+    text_extents: Vec<TextExtent>,
     /// The rounded end drawn at a cap cell: its glyph, the fill it shows, and what lies beyond it.
     cap_cells: BTreeMap<(i32, i32), (char, Rgb, Option<Rgb>)>,
     placements: BTreeMap<u64, PlacementState>,
@@ -544,7 +579,7 @@ impl Lowering<'_> {
                     self.note_box(order, rect.bounds);
                     let caps = self.caps(order, scope, rect.bounds, rect.fill, rect.cell_caps);
                     self.fill(order, z_index, scope, rect.bounds, rect.fill);
-                    self.draw_caps(order, z_index, rect.fill, caps)?;
+                    self.draw_caps(order, z_index, rect.bounds, rect.fill, caps)?;
                 } else if let Some(ring) = self.border(
                     order,
                     false,
@@ -775,6 +810,15 @@ impl Lowering<'_> {
     ) {
         // Text never paints outside the anchor's box, however the frame wrapped.
         let Some(clip) = intersect(scope.clip, bounds) else { return };
+        let laid = PaintRect::new(
+            bounds.x,
+            bounds.y,
+            u32::try_from(frame.columns()).unwrap_or(u32::MAX),
+            u32::try_from(frame.rows()).unwrap_or(u32::MAX),
+        );
+        if let Some(cells) = intersect(clip, laid) {
+            self.text_extents.push(TextExtent { cells, order, z_index });
+        }
         let mut surface = PaintSurface::new(frame, layer_of(self.sidecar, order), order)
             .with_z_index(z_index)
             .with_origin(bounds.x, bounds.y)

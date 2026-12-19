@@ -78,11 +78,12 @@ impl Lowering<'_> {
         }
     }
 
-    /// Draw `caps` over the fill just painted in `color`.
+    /// Draw `caps` of the box at `bounds` over the fill just painted in `color`.
     pub(super) fn draw_caps(
         &mut self,
         order: u64,
         z_index: i32,
+        bounds: PaintRect,
         color: PaintColor,
         caps: Vec<Cap>,
     ) -> Result<(), FramePipelineError> {
@@ -118,7 +119,7 @@ impl Lowering<'_> {
                         .with_clip(clip),
                 ]
             });
-            self.caps_drawn.push((cell, at_box, raised));
+            self.caps_drawn.push(super::DrawnCap { cell, bounds, order, z_index, at_box, raised });
         }
         Ok(())
     }
