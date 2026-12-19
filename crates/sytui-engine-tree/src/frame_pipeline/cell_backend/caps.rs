@@ -1,9 +1,8 @@
-//! Rounded ends for a filled box on cells: a one-row box ends in half blocks, a taller box
-//! loses one quarter of each corner cell, both in the box colour over the colour behind the
-//! box, so `rounded-*` rounds a background as the graphics route does. A corner takes a
-//! quarter, never more: a smaller glyph would bite a whole cell out of the silhouette and a
-//! stack of such boxes would read as a staircase. Block glyphs meet the fill with no seam; a
-//! nerd-font cap would leave one wherever the font draws it smaller than the cell.
+//! Rounded ends for a filled box on cells: a one-row box ends in half blocks, in the box colour
+//! over the colour behind the box, so `rounded-*` rounds a pill as the graphics route does. A
+//! taller box stays square: the smallest glyph that rounds a corner is a quarter cell, and it
+//! would bite a visible notch out of the silhouette. Block glyphs meet the fill with no seam;
+//! a nerd-font cap would leave one wherever the font draws it smaller than the cell.
 
 use super::{
     CornerRadii, FramePipelineError, Lowering, PaintColor, PaintRect, Rgb, Scope,
@@ -37,7 +36,7 @@ impl Lowering<'_> {
         if !drawn {
             return Vec::new();
         }
-        let (last_x, last_y) = (bounds.width - 1, bounds.height.saturating_sub(1));
+        let last_x = bounds.width - 1;
         let at = |dx: u32, dy: u32| {
             PaintRect::new(
                 bounds.x.saturating_add(i32::try_from(dx).unwrap_or(i32::MAX)),
@@ -46,19 +45,15 @@ impl Lowering<'_> {
                 1,
             )
         };
-        // One row has no corners, only a left and a right end; taller boxes round each corner.
+        // Only a one-row box is rounded, by a half block at each end. A taller box stays
+        // square: a cell cannot draw a smaller arc than a quarter, which bites a visible notch.
         let cells = if bounds.height == 1 {
             vec![
                 (at(0, 0), '\u{2590}', radii.top_left > 0 || radii.bottom_left > 0),
                 (at(last_x, 0), '\u{258c}', radii.top_right > 0 || radii.bottom_right > 0),
             ]
         } else {
-            vec![
-                (at(0, 0), '\u{259f}', radii.top_left > 0),
-                (at(last_x, 0), '\u{2599}', radii.top_right > 0),
-                (at(0, last_y), '\u{259c}', radii.bottom_left > 0),
-                (at(last_x, last_y), '\u{259b}', radii.bottom_right > 0),
-            ]
+            Vec::new()
         };
         cells
             .into_iter()

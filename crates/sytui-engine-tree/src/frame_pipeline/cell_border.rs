@@ -173,6 +173,35 @@ impl BorderBox {
         !self.radii.is_zero()
     }
 
+    /// Whether all four sides are painted.
+    pub(super) fn is_frame(&self) -> bool {
+        self.edges.iter().all(Option::is_some)
+    }
+
+    /// Takes the colour of `ring`, a ring or outline around the same box: a border and a ring
+    /// read as one line, so the cells show a single frame in the ring's colour.
+    pub(super) const fn absorb(&mut self, ring: &Self) {
+        self.color = ring.color;
+        self.palette = ring.palette;
+        self.terminal_default = ring.terminal_default;
+    }
+
+    /// This ring or outline drawn one cell further in, on the cells of the box it surrounds.
+    /// Only a box of three rows or more has a middle row to carry the sides of an inner frame.
+    fn drawn_inside(&self) -> Option<Self> {
+        let bounds = self.bounds()?;
+        let inner = PaintRect::new(
+            bounds.x.checked_add(1)?,
+            bounds.y.checked_add(1)?,
+            bounds.width.checked_sub(2).filter(|width| *width >= 2)?,
+            bounds.height.checked_sub(2).filter(|height| *height >= 3)?,
+        );
+        let mut inside = *self;
+        inside.yields = false;
+        inside.set_ring(inner, 1, self.radii, self.styles[0]);
+        Some(inside)
+    }
+
     /// Append the surfaces drawing this border; a side `blocked` returns true for is left out.
     #[expect(clippy::too_many_lines, reason = "one border is cut into sides, corners and fills")]
     pub(super) fn append(
@@ -225,6 +254,14 @@ impl BorderBox {
             .zip(edges)
             .map(|(thickness, edge)| thickness == 1 && !blocked(edge))
             .collect::<Vec<_>>();
+        // A ring that would lose a side to content outside the box is drawn on the box's own
+        // edge cells instead, so it stays a whole frame.
+        if self.yields
+            && drawn.iter().any(|drawn| !drawn)
+            && let Some(inside) = self.drawn_inside()
+        {
+            return inside.append(surfaces, order, layer, profile, depth, blocked);
+        }
         let line = if self.terminal_default {
             TextStyle::default()
         } else {

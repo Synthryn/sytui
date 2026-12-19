@@ -204,8 +204,16 @@ pub(super) fn lower_to_composite(
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
     let Lowering { mut surfaces, borders, caps_drawn, text_extents, depth, warnings, .. } =
         lowering;
-    let (outlines, borders): (Vec<_>, Vec<_>) =
+    let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
         borders.into_iter().partition(|(_, border)| border.yields_to_content());
+    // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
+    outlines.retain(|((order, _), ring)| {
+        let framed = borders.iter_mut().find(|((at, _), border)| at == order && border.is_frame());
+        framed.is_none_or(|(_, border)| {
+            border.absorb(ring);
+            false
+        })
+    });
     for ((order, _), border) in borders {
         border
             .append(&mut surfaces, order, layer_of(sidecar, order), profile, depth, &|_| false)?;

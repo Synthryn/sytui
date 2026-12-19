@@ -308,14 +308,13 @@ fn a_translucent_rounded_fill_gets_caps_composited_over_the_backdrop() {
         .with_stacking(at(1));
     let fill = PaintColor::rgba(200, 100, 50, 64);
     let pill = PaintNode::RoundedRect(
-        RoundedRect::new(PaintRect::new(1, 1, 6, 2), 0, fill)
-            .with_radii(crate::CornerRadii::uniform(1))
+        RoundedRect::new(PaintRect::new(1, 1, 6, 1), 0, fill)
             .with_cell_caps(crate::CornerRadii::uniform(1)),
     )
     .with_stacking(at(2));
     let frame = lower(vec![backdrop, pill]);
-    assert_eq!(frame.screen().text_at(1, 1), Some("\u{259f}"));
-    assert_eq!(frame.screen().text_at(2, 6), Some("\u{259b}"));
+    assert_eq!(frame.screen().text_at(1, 1), Some("\u{2590}"));
+    assert_eq!(frame.screen().text_at(1, 6), Some("\u{258c}"));
     assert_eq!(style_of(&frame, 1, 1).foreground, true_color(mix((200, 100, 50), behind, 64)));
     assert_eq!(style_of(&frame, 1, 1).background, true_color(behind));
 }
@@ -347,7 +346,7 @@ fn a_thumb_ending_flush_in_a_rounded_track_ends_on_the_outside_not_the_track() {
 }
 
 #[test]
-fn a_one_row_pill_ends_in_half_blocks_and_a_card_loses_one_quarter_per_corner() {
+fn a_one_row_pill_ends_in_half_blocks_and_a_taller_box_stays_square() {
     let at = |order| StackingMetadata::new(0, order, false);
     let rounded = |bounds| {
         PaintNode::RoundedRect(
@@ -361,7 +360,7 @@ fn a_one_row_pill_ends_in_half_blocks_and_a_card_loses_one_quarter_per_corner() 
     let frame = lower(vec![backdrop.clone(), rounded(PaintRect::new(1, 1, 6, 1))]);
     assert_eq!(row(&frame, 1), " \u{2590}    \u{258c}   ");
     let frame = lower(vec![backdrop, rounded(PaintRect::new(1, 1, 6, 3))]);
-    assert_eq!(row(&frame, 1), " \u{259f}    \u{2599}   ");
-    assert_eq!(row(&frame, 2), "          ");
-    assert_eq!(row(&frame, 3), " \u{259c}    \u{259b}   ");
+    for index in 1..=3 {
+        assert!(!row(&frame, index).chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c)));
+    }
 }

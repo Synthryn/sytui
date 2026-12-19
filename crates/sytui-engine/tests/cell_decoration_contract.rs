@@ -92,6 +92,37 @@ fn a_ring_on_a_one_row_box_is_not_drawn_at_all() {
 }
 
 #[test]
+fn a_ring_whose_top_falls_on_text_is_drawn_inside_the_box_as_a_whole_frame() {
+    let rows = grid(scene(3, None, ring(false, 0)), 7);
+    assert_eq!(rows[1], " Label      ", "the label keeps its row");
+    assert_eq!(
+        rows[2], " \u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}   ",
+        "{rows:?}"
+    );
+    assert_eq!(rows[3], " \u{2502}      \u{2502}   ", "{rows:?}");
+    assert_eq!(
+        rows[4], " \u{2514}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2518}   ",
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn a_ring_around_a_bordered_box_merges_into_the_border_as_one_frame() {
+    let mut extra = ring(false, 0);
+    extra
+        .extend([style(handle(3), "border", word("red")), style(handle(3), "borderWidth", int(1))]);
+    let mut mutations = scene(3, None, extra);
+    mutations.extend(spacer());
+    let rows = grid(mutations, 9);
+    assert_eq!(rows[2], "            ", "no second frame outside: {rows:?}");
+    assert_eq!(
+        rows[3], " \u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}   ",
+        "{rows:?}"
+    );
+    assert_eq!(rows[6], "            ", "{rows:?}");
+}
+
+#[test]
 fn a_ring_without_content_in_its_way_is_a_whole_rounded_box() {
     let mut mutations = scene(3, None, ring(false, 8));
     mutations.extend(spacer());
@@ -142,7 +173,7 @@ fn a_cap_never_replaces_a_blank_of_text_painted_above_its_box() {
     let rows = grid(over_box(1), 6);
     assert_eq!(rows[3], "a bcdefg h  ", "{rows:?}");
     let rows = grid(over_box(3), 8);
-    assert_eq!(rows[3], " \u{259f}      \u{2599}   ", "the free corners stay: {rows:?}");
+    assert_eq!(rows[3], "            ", "a tall box is square, with no caps: {rows:?}");
     assert_eq!(rows[5], "a bcdefg h  ", "{rows:?}");
 }
 
@@ -160,12 +191,11 @@ fn a_nested_cap_does_not_stack_on_its_parent_s() {
         Mutation::Append { parent: handle(1), child: handle(2) },
     ];
     let mut all = mutations;
-    all.extend(size(handle(1), COLUMNS.into(), 3));
-    all.extend(size(handle(2), 8, 3));
-    all.extend(size(handle(3), 8, 3));
-    let rows = grid(all, 3);
-    assert_eq!(rows[0], "▟      ▙    ");
-    assert_eq!(rows[2], "▜      ▛    ");
+    all.extend(size(handle(1), COLUMNS.into(), 1));
+    all.extend(size(handle(2), 8, 1));
+    all.extend(size(handle(3), 8, 1));
+    let rows = grid(all, 1);
+    assert_eq!(rows[0], "▐      ▌    ");
 }
 
 #[test]

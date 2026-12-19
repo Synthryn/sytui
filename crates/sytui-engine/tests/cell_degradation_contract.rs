@@ -376,9 +376,10 @@ fn a_ring_on_a_one_row_box_paints_nothing_over_its_neighbours() {
 #[test]
 fn a_rounded_filled_box_wears_block_caps_and_a_bordered_one_keeps_its_arcs() {
     let three = decorated(3, vec![style(handle(2), "radius", int(8))]);
-    assert_eq!(three[2], "  ▟    ▙    ");
+    // A multi-row box stays square: a quarter-cell corner would read as a notch.
+    assert_eq!(three[2], "            ");
     assert_eq!(three[3], "            ");
-    assert_eq!(three[4], "  ▜    ▛    ");
+    assert_eq!(three[4], "            ");
     let one = decorated(1, vec![style(handle(2), "radius", int(8))]);
     assert_eq!(one[2], "  ▐    ▌    ");
     let square = decorated(3, vec![style(handle(2), "radius", int(0))]);
