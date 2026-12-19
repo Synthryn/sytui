@@ -359,8 +359,7 @@ mod tests {
                         params.push(p);
                     }
                     let end = chars.next().expect("final byte");
-                    let n: Vec<usize> =
-                        params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
+                    let n: Vec<usize> = params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
                     let one = |i: usize| n.get(i).copied().filter(|&v| v > 0).unwrap_or(1);
                     match end {
                         'r' if params.is_empty() => (top, bottom) = (0, rows - 1),

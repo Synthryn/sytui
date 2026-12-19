@@ -1,7 +1,6 @@
 use super::super::{
     CatalogBuilder, LayoutLength, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
-    StylePropertyFamily, StyleValue, push_enum, push_length, unsupported_enum,
-    push_fraction,
+    StylePropertyFamily, StyleValue, push_enum, push_fraction, push_length, unsupported_enum,
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {

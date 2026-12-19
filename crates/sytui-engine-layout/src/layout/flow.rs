@@ -368,6 +368,11 @@ impl SolveContext<'_, '_> {
         if node.follow_end && previous_owner.scroll_offset.rows >= old_end {
             return Some(ScrollAnchor::End);
         }
+        // CSS scroll anchoring is suppressed at the scroll origin: content that grows above the
+        // first visible child leaves a container at its start instead of pushing it down.
+        if previous_owner.scroll_offset.rows == 0 {
+            return None;
+        }
 
         previous
             .visible_scroll_anchors

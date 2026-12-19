@@ -437,6 +437,19 @@ fn appended_scroll_engine(follow_end: Option<bool>) -> (Engine, HostHandle, Layo
 }
 
 #[test]
+fn scroll_owner_at_its_origin_stays_there_when_content_grows_above_the_first_child() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let fitting = measured_scroll_request(20, 0, &[2, 2]);
+    adapter.solve_incremental(&fitting, &mut cache, &[]).expect("fitting layout");
+    // A new first child (a heading mounting above the rows) pushes the old rows down.
+    let mut grown = measured_scroll_request(20, 0, &[2, 2, 2]);
+    grown.root.children.rotate_right(1);
+    let grown = adapter.solve_incremental(&grown, &mut cache, &[]).expect("grown layout");
+    assert_eq!(grown.placements[0].scroll_offset.rows, 0);
+}
+
+#[test]
 fn overlay_change_reuses_tree_but_matches_full_overlay_geometry() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();

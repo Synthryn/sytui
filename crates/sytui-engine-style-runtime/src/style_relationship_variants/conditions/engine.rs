@@ -337,7 +337,11 @@ impl StyleConditionEngine {
                 }
             }
         }
-        if old.groups != new.groups || old.peers != new.peers || old.containers != new.containers || old.rtl != new.rtl {
+        if old.groups != new.groups
+            || old.peers != new.peers
+            || old.containers != new.containers
+            || old.rtl != new.rtl
+        {
             deps.push(Dep::Marker(id));
         }
         Ok(self.finish(deps))

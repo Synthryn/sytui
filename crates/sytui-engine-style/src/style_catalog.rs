@@ -61,8 +61,8 @@ use catalog_validation::{
 };
 use push_helpers::{
     push_bool, push_color, push_enum, push_fixed_point, push_fraction, push_integer, push_length,
-    push_position_length, push_semantic_color, push_text, unsupported_enum,
-    unsupported_integer, unsupported_text,
+    push_position_length, push_semantic_color, push_text, unsupported_enum, unsupported_integer,
+    unsupported_text,
 };
 use value_validation::{
     invalidation_flag, validate_animation_name, validate_grid_track_list, validate_paint_text,
