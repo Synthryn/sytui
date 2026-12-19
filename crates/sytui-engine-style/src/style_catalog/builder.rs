@@ -339,13 +339,12 @@ pub(super) fn paint_degradation_for(
             | "gradient-via-color"
             | "gradient-to-color",
             _,
-        ) => StylePaintCellOutcome::Approximation,
-        (
+        )
+        | (
             "box-shadow" | "box-shadow-inset",
-            StyleFallbackCategory::EnhancedCell
-            | StyleFallbackCategory::Cell
-            | StyleFallbackCategory::CompositedMedia,
-        ) => StylePaintCellOutcome::Approximation,
+            StyleFallbackCategory::Cell | StyleFallbackCategory::CompositedMedia,
+        )
+        | (_, StyleFallbackCategory::EnhancedCell) => StylePaintCellOutcome::Approximation,
         (
             _,
             StyleFallbackCategory::Media
@@ -353,7 +352,6 @@ pub(super) fn paint_degradation_for(
             | StyleFallbackCategory::Unsupported,
         ) => StylePaintCellOutcome::Unsupported,
         (_, StyleFallbackCategory::Cell) => StylePaintCellOutcome::Direct,
-        (_, StyleFallbackCategory::EnhancedCell) => StylePaintCellOutcome::Approximation,
     };
     StylePaintDegradation::new(rich, cell, capability, supported_reason_code(name, fallback))
 }

@@ -92,7 +92,7 @@ fn pixels_move_the_box_half_a_row_up_around_the_line() {
             rect.height,
             glyph_row,
             surfaces(&frame),
-            (top as u32 + first)..(top as u32 + last),
+            (top.cast_unsigned() + first)..(top.cast_unsigned() + last),
         )
     };
     // Rows 2..4, the line on row 2: the box spans pixels 24..56, centred on the line's 24..40.

@@ -130,7 +130,7 @@ fn padded_port(id_child: LayoutNode, axis: LayoutAxis) -> LayoutNode {
 fn solve_port(port: LayoutNode) -> sytui_engine::LayoutResult {
     LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 20 }, port))
-        .expect("padded overflow port should solve")
+        .unwrap_or_else(|_| unreachable!("padded overflow port should solve"))
 }
 
 #[test]

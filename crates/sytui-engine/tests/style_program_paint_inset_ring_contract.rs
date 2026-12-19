@@ -476,12 +476,12 @@ fn pixel_route_lowers_outline_focus_ring_without_double_cell_outline() {
                 .expect("placement resource");
             let origin = placement.destination();
             let width = resource.width() as usize;
-            for (index, px) in resource.rgba().chunks_exact(4).enumerate() {
+            for (index, px) in resource.rgba().as_chunks::<4>().0.iter().enumerate() {
                 if (px[0], px[1], px[2]) != BLUE_500 || px[3] == 0 {
                     continue;
                 }
-                let x = i64::from(origin.x) + (index % width) as i64;
-                let y = i64::from(origin.y) + (index / width) as i64;
+                let x = i64::from(origin.x) + i64::try_from(index % width).expect("column");
+                let y = i64::from(origin.y) + i64::try_from(index / width).expect("row");
                 assert!(
                     !((16..64).contains(&x) && (32..80).contains(&y)),
                     "rounded={rounded}: ring pixel ({x},{y}) lies inside the box"
