@@ -75,6 +75,67 @@ const fn glyphs(style: BorderLineStyle, ascii: bool) -> &'static Glyphs {
     }
 }
 
+/// The line glyph each cell holds from the rings drawn so far, so a later ring joins it.
+pub(super) type Joins = std::collections::BTreeMap<(i32, i32), char>;
+
+/// Arms of a light line glyph as bits: up 1, right 2, down 4, left 8.
+const fn arms(glyph: char) -> Option<u8> {
+    Some(match glyph {
+        '─' | '┄' | '┈' => 10,
+        '│' | '┆' | '┊' => 5,
+        '╭' | '┌' => 6,
+        '╮' | '┐' => 12,
+        '╰' | '└' => 3,
+        '╯' | '┘' => 9,
+        '├' => 7,
+        '┤' => 13,
+        '┬' => 14,
+        '┴' => 11,
+        '┼' => 15,
+        _ => return None,
+    })
+}
+
+/// The glyph a ring draws where `held` is already drawn: both glyphs' arms as one light
+/// junction. ASCII has no junctions: any vertical arm reads `|`, else `-`. Glyphs of other
+/// styles (double) are not joined; the later one stays.
+fn joined(held: char, glyph: char, ascii: bool) -> char {
+    if held == glyph {
+        return glyph;
+    }
+    if ascii {
+        let vertical = |c| match c {
+            '-' => Some(false),
+            '|' | '.' | '\'' | '!' | ':' => Some(true),
+            _ => None,
+        };
+        return match (vertical(held), vertical(glyph)) {
+            (Some(a), Some(b)) => {
+                if a || b {
+                    '|'
+                } else {
+                    '-'
+                }
+            }
+            _ => glyph,
+        };
+    }
+    let (Some(a), Some(b)) = (arms(held), arms(glyph)) else { return glyph };
+    match a | b {
+        10 => '─',
+        5 => '│',
+        6 => '╭',
+        12 => '╮',
+        3 => '╰',
+        9 => '╯',
+        7 => '├',
+        13 => '┤',
+        14 => '┬',
+        11 => '┴',
+        _ => '┼',
+    }
+}
+
 /// The border of one placement, gathered from its paint nodes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct BorderBox {
@@ -204,6 +265,7 @@ impl BorderBox {
 
     /// Append the surfaces drawing this border; a side `blocked` returns true for is left out.
     #[expect(clippy::too_many_lines, reason = "one border is cut into sides, corners and fills")]
+    #[expect(clippy::too_many_arguments, reason = "one border needs its whole paint context")]
     pub(super) fn append(
         &self,
         surfaces: &mut Vec<PaintSurface>,
@@ -212,6 +274,7 @@ impl BorderBox {
         profile: UnicodeProfile,
         depth: crate::AnsiColorDepth,
         blocked: &dyn Fn(LayoutRect) -> bool,
+        joins: &mut Joins,
     ) -> Result<(), FramePipelineError> {
         let Some(bounds) = self.bounds() else { return Ok(()) };
         let thickness = |index: usize, vertical: bool| {
@@ -252,7 +315,10 @@ impl BorderBox {
         let drawn = [top, bottom, left, right]
             .into_iter()
             .zip(edges)
-            .map(|(thickness, edge)| thickness == 1 && !blocked(edge))
+            .map(|(thickness, edge)| {
+                // A side wholly outside the clip is lost like one over content.
+                thickness == 1 && !blocked(edge) && (!self.yields || visible(edge, clip))
+            })
             .collect::<Vec<_>>();
         // A ring that would lose a side to content outside the box is drawn on the box's own
         // edge cells instead, so it stays a whole frame.
@@ -260,7 +326,7 @@ impl BorderBox {
             && drawn.iter().any(|drawn| !drawn)
             && let Some(inside) = self.drawn_inside()
         {
-            return inside.append(surfaces, order, layer, profile, depth, blocked);
+            return inside.append(surfaces, order, layer, profile, depth, blocked, joins);
         }
         // With both its top and bottom lost to content, only two bars would remain.
         if self.yields && !drawn[0] && !drawn[1] {
@@ -306,8 +372,30 @@ impl BorderBox {
             vertical(left_set),
             vertical(right_set),
         ];
-        for ((edge, text), &drawn) in edges.into_iter().zip(texts).zip(&drawn) {
+        for (index, ((edge, mut text), &drawn)) in
+            edges.into_iter().zip(texts).zip(&drawn).enumerate()
+        {
             if drawn && edge.width > 0 && edge.height > 0 {
+                if self.yields {
+                    let across = index < 2;
+                    let mut joined_text = String::new();
+                    for (step, glyph) in text.chars().filter(|glyph| *glyph != '\n').enumerate() {
+                        let step = u32::try_from(step).unwrap_or(u32::MAX);
+                        let cell = if across {
+                            (offset(edge.x, step)?, edge.y)
+                        } else {
+                            (edge.x, offset(edge.y, step)?)
+                        };
+                        let glyph =
+                            joins.get(&cell).map_or(glyph, |held| joined(*held, glyph, self.ascii));
+                        joins.insert(cell, glyph);
+                        if !across && !joined_text.is_empty() {
+                            joined_text.push('\n');
+                        }
+                        joined_text.push(glyph);
+                    }
+                    text = joined_text;
+                }
                 surfaces.push(self.line_surface(&text, line, edge, clip, order, layer, profile)?);
             }
         }
@@ -378,6 +466,17 @@ impl BorderBox {
             u32::try_from(bottom - top).ok()?,
         ))
     }
+}
+
+/// Whether any cell of `edge` lies inside `clip`.
+fn visible(edge: LayoutRect, clip: LayoutRect) -> bool {
+    let span =
+        |origin: i32, length: u32| (i64::from(origin), i64::from(origin) + i64::from(length));
+    let overlaps = |(low, high): (i64, i64), (clip_low, clip_high): (i64, i64)| {
+        high > clip_low && low < clip_high
+    };
+    overlaps(span(edge.x, edge.width), span(clip.x, clip.width))
+        && overlaps(span(edge.y, edge.height), span(clip.y, clip.height))
 }
 
 const fn edge_index(edge: BorderEdge) -> usize {

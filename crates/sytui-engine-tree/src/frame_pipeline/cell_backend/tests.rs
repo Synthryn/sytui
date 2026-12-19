@@ -364,3 +364,85 @@ fn a_one_row_pill_ends_in_half_blocks_and_a_taller_box_stays_square() {
         assert!(!row(&frame, index).chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c)));
     }
 }
+
+/// A one-cell outline ring (what `ring-1` paints) around `bounds`, rounded, at paint `order`.
+fn outline_ring(bounds: PaintRect, order: u64, ascii: bool) -> Vec<PaintNode> {
+    let stacking = StackingMetadata::new(0, order, false);
+    let (x, y, width, height) = (bounds.x, bounds.y, bounds.width, bounds.height);
+    let last = |origin: i32, length: u32| origin + i32::saturating_from(length) - 1;
+    let edge = |side, rect| {
+        let rect = Rect::new(rect, BORDER).with_border_edge(side).as_outline();
+        PaintNode::Rect(if ascii { rect.with_ascii_lines() } else { rect }).with_stacking(stacking)
+    };
+    vec![
+        // Transparent: it only tells the placement its corners are rounded.
+        PaintNode::RoundedRect(
+            RoundedRect::new(bounds, 0, PaintColor::rgba(0, 0, 0, 0))
+                .with_radii(crate::CornerRadii::uniform(1)),
+        )
+        .with_stacking(stacking),
+        edge(BorderEdge::Top, PaintRect::new(x, y, width, 1)),
+        edge(BorderEdge::Bottom, PaintRect::new(x, last(y, height), width, 1)),
+        edge(BorderEdge::Left, PaintRect::new(x, y, 1, height)),
+        edge(BorderEdge::Right, PaintRect::new(last(x, width), y, 1, height)),
+    ]
+}
+
+fn rows(frame: &CompositeFrame) -> Vec<String> {
+    (0..6).map(|index| row(frame, index)).collect()
+}
+
+#[test]
+fn rings_sharing_a_row_join_into_one_frame_column() {
+    // Two outset rings with a one-row gap: the first's bottom and the second's top are one row.
+    let frame = lower(
+        [
+            outline_ring(PaintRect::new(1, 0, 6, 4), 1, false),
+            outline_ring(PaintRect::new(1, 3, 6, 3), 2, false),
+        ]
+        .concat(),
+    );
+    assert_eq!(
+        rows(&frame),
+        [" ╭────╮   ", " │    │   ", " │    │   ", " ├────┤   ", " │    │   ", " ╰────╯   "]
+    );
+}
+
+#[test]
+fn a_ring_meeting_a_wider_ring_joins_tees_on_its_run() {
+    let frame = lower(
+        [
+            outline_ring(PaintRect::new(0, 0, 8, 3), 1, false),
+            outline_ring(PaintRect::new(2, 2, 4, 4), 2, false),
+        ]
+        .concat(),
+    );
+    assert_eq!(row(&frame, 2), "╰─┬──┬─╯  ");
+    assert_eq!(row(&frame, 3), "  │  │    ");
+    assert_eq!(row(&frame, 5), "  ╰──╯    ");
+}
+
+#[test]
+fn ascii_rings_sharing_a_row_join_without_plus() {
+    let frame = lower(
+        [
+            outline_ring(PaintRect::new(1, 0, 6, 4), 1, true),
+            outline_ring(PaintRect::new(1, 3, 6, 3), 2, true),
+        ]
+        .concat(),
+    );
+    assert_eq!(
+        rows(&frame),
+        [" .----.   ", " |    |   ", " |    |   ", " |----|   ", " |    |   ", " '----'   "]
+    );
+}
+
+#[test]
+fn a_ring_whose_side_is_off_screen_is_drawn_on_the_box_edge_cells() {
+    // The box is columns 0-5; its outset ring's left side would be column -1.
+    let frame = lower(outline_ring(PaintRect::new(-1, 0, 8, 5), 1, false));
+    assert_eq!(
+        rows(&frame),
+        ["          ", "╭────╮    ", "│    │    ", "╰────╯    ", "          ", "          "]
+    );
+}
