@@ -16,7 +16,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 207;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "3137358ed42668dc51ceb195893defe6b6091f2686e531ab7221a4d2ca82d486";
+    "4a3eb39987d598eef6a8a5913fac5ae04f8ee2acd43bdc8fcb67664766ba1d68";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[

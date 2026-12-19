@@ -292,3 +292,81 @@ fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
         assert_eq!(background(row, column), AnsiColor::Default, "outside {row},{column}");
     }
 }
+
+/// A 3-column-padded scene: a 6x`rows` box at (2,2) in a 12x(rows+4) root, with `extra` styles.
+fn decorated(rows: i64, extra: Vec<Mutation>) -> Vec<String> {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "background", word("blue")),
+        style(handle(1), "padding", int(2)),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(extra);
+    mutations.extend(size(handle(1), 12, rows + 4));
+    mutations.extend(size(handle(2), 6, rows));
+    let (_, frame) =
+        render(engine_for(mutations, 12, u32::try_from(rows + 4).expect("rows")), 12, AnsiColorDepth::TrueColor);
+    (0..rows + 4)
+        .map(|row| {
+            (0..12)
+                .map(|column| {
+                    frame.screen().text_at(usize::try_from(row).expect("row"), column).unwrap_or(" ")
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn ring(spread: u32, inset: bool, radius: i64) -> Vec<Mutation> {
+    let shadow = PropertyValue::Shadow(Some(
+        StyleShadowValue::new(0, 0, 0, spread, rgba(255, 0, 0)).expect("shadow"),
+    ));
+    let mut extra = vec![style(handle(2), "shadow", shadow), style(handle(2), "radius", int(radius))];
+    if inset {
+        extra.push(style(handle(2), "shadowInset", PropertyValue::Bool(true)));
+    }
+    extra
+}
+
+#[test]
+fn a_ring_is_one_cell_outside_or_on_the_edge_cells_and_takes_the_radius() {
+    // Outside ring of a 3-row box at columns 2..=7, rows 2..=4: the frame at 1..=8 x 1..=5.
+    for spread in [1, 2] {
+        let rows = decorated(3, ring(spread, false, 0));
+        assert_eq!(rows[1], " ┌──────┐   ", "ring-{spread} outside top");
+        assert_eq!(rows[3].chars().nth(1), Some('│'), "ring-{spread} outside side");
+        assert_eq!(rows[5], " └──────┘   ", "ring-{spread} outside bottom");
+        assert_eq!(rows[2].chars().nth(2), Some(' '), "zero layout: the box keeps its cells");
+    }
+    let rounded = decorated(3, ring(1, false, 8));
+    assert_eq!(rounded[1], " ╭──────╮   ");
+    assert_eq!(rounded[5], " ╰──────╯   ");
+    // Inset: the box's own edge cells; a 1-row box only has its two ends.
+    let inset = decorated(3, ring(1, true, 0));
+    assert_eq!(inset[2], "  ┌────┐    ");
+    assert_eq!(inset[4], "  └────┘    ");
+    assert_eq!(inset[1], "            ");
+    assert_eq!(decorated(1, ring(2, true, 0))[2], "  │    │    ");
+    let outside_one_row = decorated(1, ring(1, false, 0));
+    assert_eq!(outside_one_row[1], " ┌──────┐   ");
+    assert_eq!(outside_one_row[3], " └──────┘   ");
+}
+
+#[test]
+fn a_rounded_filled_box_wears_block_caps_and_a_bordered_one_keeps_its_arcs() {
+    let three = decorated(3, vec![style(handle(2), "radius", int(8))]);
+    assert_eq!(three[2], "  ▗    ▖    ");
+    assert_eq!(three[3], "            ");
+    assert_eq!(three[4], "  ▝    ▘    ");
+    let one = decorated(1, vec![style(handle(2), "radius", int(8))]);
+    assert_eq!(one[2], "  ▐    ▌    ");
+    let square = decorated(3, vec![style(handle(2), "radius", int(0))]);
+    assert_eq!(square[2], "            ");
+    let bordered = decorated(
+        3,
+        vec![style(handle(2), "radius", int(8)), style(handle(2), "border", word("red")), style(handle(2), "borderWidth", int(1))],
+    );
+    assert_eq!(bordered[2], "  ╭────╮    ");
+    assert_eq!(bordered[4], "  ╰────╯    ");
+}

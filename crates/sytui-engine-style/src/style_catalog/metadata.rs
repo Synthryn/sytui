@@ -444,8 +444,9 @@ pub enum StylePaintReasonCode {
     UnsupportedProperty,
     /// Cell output keeps the owning solid background instead of gradient samples.
     GradientCellBackground,
-    /// Cell output omits the shadow; rich output retains its bounded effect.
-    ShadowCellOmitted,
+    /// Cell output draws a spread-only shadow (a ring) as a one-cell line frame and an offset
+    /// shadow as a hard shadow; the blur has no cell form and is dropped.
+    ShadowCellApproximation,
 }
 
 impl StylePaintReasonCode {
@@ -463,7 +464,7 @@ impl StylePaintReasonCode {
         Self::AnimationUnavailable,
         Self::UnsupportedProperty,
         Self::GradientCellBackground,
-        Self::ShadowCellOmitted,
+        Self::ShadowCellApproximation,
     ];
 
     /// Return the stable machine-readable code.
@@ -482,7 +483,7 @@ impl StylePaintReasonCode {
             Self::AnimationUnavailable => "animation-unavailable",
             Self::UnsupportedProperty => "unsupported-property",
             Self::GradientCellBackground => "gradient-cell-background",
-            Self::ShadowCellOmitted => "shadow-cell-omitted",
+            Self::ShadowCellApproximation => "shadow-cell-approximation",
         }
     }
 
@@ -493,8 +494,8 @@ impl StylePaintReasonCode {
             Self::GradientCellBackground => {
                 "cell output uses the owning solid background instead of gradient samples"
             }
-            Self::ShadowCellOmitted => {
-                "cell output omits the shadow; rich output retains its bounded effect"
+            Self::ShadowCellApproximation => {
+                "cell output draws a ring as a one-cell line frame and an offset shadow as a hard shadow; blur is dropped"
             }
             Self::DirectCell => "represented directly by terminal cells",
             Self::RoundedCellApproximation => {

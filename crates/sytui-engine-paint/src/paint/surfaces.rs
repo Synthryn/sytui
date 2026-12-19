@@ -287,6 +287,9 @@ pub struct RoundedRect {
     pub line_style: BorderLineStyle,
     /// Whether this ring belongs to the node's outline rather than its border.
     pub outline: bool,
+    /// The corners (nonzero) a cell renderer rounds on a filled box with block caps. The
+    /// radii may fit to nothing on a one-row box, so the caps follow the authored corners.
+    pub cell_caps: CornerRadii,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -303,8 +306,16 @@ impl RoundedRect {
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
             outline: false,
+            cell_caps: CornerRadii { top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0 },
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Round a filled box's `corners` on cells with block caps.
+    #[must_use]
+    pub const fn with_cell_caps(mut self, corners: CornerRadii) -> Self {
+        self.cell_caps = corners;
+        self
     }
 
     /// Use independent corner radii.

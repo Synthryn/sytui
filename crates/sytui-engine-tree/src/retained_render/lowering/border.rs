@@ -184,6 +184,37 @@ pub(super) fn outline_nodes(
     .collect()
 }
 
+/// A box-shadow ring in cells: a solid one-cell line frame in the ring of cells around
+/// `bounds`, drawn as an outline so it sits above siblings and takes the box's corner radii.
+pub(super) fn ring_nodes(
+    bounds: PaintRect,
+    color: crate::PaintColor,
+    stacking: StackingMetadata,
+    ascii_lines: bool,
+) -> Vec<PaintNode> {
+    let (Some(x), Some(y), Some(width), Some(height)) = (
+        bounds.x.checked_sub(1),
+        bounds.y.checked_sub(1),
+        bounds.width.checked_add(2),
+        bounds.height.checked_add(2),
+    ) else {
+        return Vec::new();
+    };
+    edge_rects(
+        PaintRect::new(x, y, width, height),
+        crate::LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 },
+    )
+    .into_iter()
+    .map(|(side, edge)| {
+        let mut rect = crate::Rect::new(edge, color).with_border_edge(side).as_outline();
+        if ascii_lines {
+            rect = rect.with_ascii_lines();
+        }
+        PaintNode::Rect(rect).with_stacking(stacking)
+    })
+    .collect()
+}
+
 /// The outline of a node in device pixels: a stroked ring `outline-width` wide starting
 /// `outline-offset` outside the border box. Returns `None` when the outline has no visible
 /// style, width, geometry, or a fully transparent color. Without an `outline-color` the ring

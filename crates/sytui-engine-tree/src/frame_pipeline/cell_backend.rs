@@ -25,6 +25,7 @@ use crate::{
     compose,
 };
 
+mod caps;
 mod sample;
 mod shading;
 use sample::{
@@ -480,7 +481,9 @@ impl Lowering<'_> {
                 self.placements.entry(order).or_default().radii = rect.radii;
                 if rect.stroke == 0 {
                     self.note_box(order, rect.bounds);
+                    let caps = self.caps(order, scope, rect.bounds, rect.fill, rect.cell_caps);
                     self.fill(order, z_index, scope, rect.bounds, rect.fill);
+                    self.draw_caps(order, z_index, rect.fill, caps)?;
                 } else if let Some(ring) = self.border(
                     order,
                     false,

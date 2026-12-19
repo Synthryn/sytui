@@ -75,7 +75,7 @@ pub(super) fn build_paint_nodes(
             arcs.pop();
         }
     }
-    let outlines = paint.outline_layer();
+    let outlines = paint.outline_layer(cell_ring);
     if body.nodes.is_empty() && outer.is_empty() && outlines.is_empty() {
         return Ok(RichPaintNodes::new());
     }

@@ -340,8 +340,9 @@ pub(super) fn paint_degradation_for(
             | "gradient-to-color",
             _,
         ) => StylePaintCellOutcome::Approximation,
-        ("box-shadow" | "box-shadow-inset", _)
-        | (
+        ("box-shadow" | "box-shadow-inset", StyleFallbackCategory::EnhancedCell | StyleFallbackCategory::Cell
+            | StyleFallbackCategory::CompositedMedia) => StylePaintCellOutcome::Approximation,
+        (
             _,
             StyleFallbackCategory::Media
             | StyleFallbackCategory::CompositedMedia
@@ -367,7 +368,7 @@ pub(super) fn supported_reason_code(
             | "gradient-to-color",
             _,
         ) => StylePaintReasonCode::GradientCellBackground,
-        ("box-shadow" | "box-shadow-inset", _) => StylePaintReasonCode::ShadowCellOmitted,
+        ("box-shadow" | "box-shadow-inset", _) => StylePaintReasonCode::ShadowCellApproximation,
         (
             "border-radius"
             | "border-top-left-radius"
@@ -424,7 +425,9 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
         | "gradient-via-color"
         | "gradient-to-color" => Some("samples or quantizes the gradient to cell colors"),
         "box-shadow" | "box-shadow-inset" if fallback != StyleFallbackCategory::Unsupported => {
-            Some("omits shadows in cell output; rich paint retains the bounded geometry and color")
+            Some(
+                "draws a ring (spread only) as a one-cell line frame, an offset shadow as a hard shadow, and drops blur in cell output; rich paint keeps the exact shadow",
+            )
         }
         "box-shadow" | "box-shadow-inset" => {
             Some("uses a hard or stepped shadow and omits unsupported blur")

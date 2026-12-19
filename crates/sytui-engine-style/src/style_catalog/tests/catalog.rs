@@ -298,8 +298,8 @@
         let shadow = catalog.get_by_name(STYLE_CORE_NAMESPACE, "box-shadow").expect("shadow");
         assert_eq!(shadow.rich_outcome(), StylePaintRichOutcome::CompositedMedia);
         assert_eq!(shadow.capability(), StyleCapabilityRequirement::CompositedMedia);
-        assert_eq!(shadow.cell_outcome(), StylePaintCellOutcome::Unsupported);
-        assert_eq!(shadow.degradation_code(), "shadow-cell-omitted");
+        assert_eq!(shadow.cell_outcome(), StylePaintCellOutcome::Approximation);
+        assert_eq!(shadow.degradation_code(), "shadow-cell-approximation");
         for (name, code) in [
             ("transform", "transform-unavailable"),
             ("animation-name", "animation-unavailable"),

@@ -7,7 +7,7 @@ use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
     border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes,
-    pixel_outline_node, text_for_node,
+    pixel_outline_node, ring_nodes, text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -16,6 +16,14 @@ use crate::{
 };
 
 type RichBudget<'a, 'b> = &'a mut Option<&'b mut dyn crate::RichStyleBudget>;
+
+/// A box-shadow ring on the cell route: spread only, no blur or offset.
+#[derive(Clone, Copy)]
+pub(super) struct CellRing {
+    color: PaintColor,
+    /// On the box's own edge cells rather than the cells around it.
+    inset: bool,
+}
 
 /// The values every step of one placement shares.
 pub(super) struct NodePaint<'a> {
@@ -31,9 +39,10 @@ pub(super) struct NodePaint<'a> {
 impl NodePaint<'_> {
     /// Splits the box shadows into outer and inner layers, bottom layer first: each later
     /// node paints over the one before it. Cells cannot draw a ring (a spread with no blur
-    /// or offset, outer or inset) without covering its neighbours or the box's interior, so
-    /// the box wears it on its own edges and the ring colour is returned instead.
-    pub(super) fn shadow_layers(&self) -> (Vec<PaintNode>, Vec<PaintNode>, Option<PaintColor>) {
+    /// or offset) as a shaded rectangle without covering the box's interior, so a ring comes
+    /// back as its colour and side instead: one cell wide whatever its spread, an inset ring
+    /// on the box's own edge cells and an outer one in the ring of cells around the box.
+    pub(super) fn shadow_layers(&self) -> (Vec<PaintNode>, Vec<PaintNode>, Option<CellRing>) {
         let style = &self.record.style;
         let (mut outer, mut inner) = (Vec::new(), Vec::new());
         let mut cell_ring = None;
@@ -42,7 +51,7 @@ impl NodePaint<'_> {
             for (shadow, inset) in
                 first.into_iter().chain(super::super::validation::extra_shadows(self.node)).rev()
             {
-                let ring = shadow.spread() != 0
+                let ring = shadow.spread() > 0
                     && shadow.blur_radius() == 0
                     && shadow.offset_x() == 0
                     && shadow.offset_y() == 0;
@@ -51,7 +60,8 @@ impl NodePaint<'_> {
                         StylePaintColor::TerminalDefault => Some(style.paint().foreground()),
                         color => Some(resolved_paint_color(color)),
                     }
-                    .filter(|color| color.alpha != 0);
+                    .filter(|color| color.alpha != 0)
+                    .map(|color| CellRing { color, inset });
                     continue;
                 }
                 if let Some(node) = self.shadow_layer(shadow, inset) {
@@ -163,13 +173,22 @@ impl NodePaint<'_> {
             // still clear what lies beneath it with the terminal's background.
             // Cells cannot sit off the layout box, so a transformed flat box is a surface:
             // a rounded rect without arcs.
-            let background = if self.radii.is_zero() && !record.moved.is_surface() {
+            // A cell box has no sub-cell arc, so its rounded corners become block caps
+            // on the authored corners, which the radii may fit to nothing on a short box.
+            let authored = style.paint().radii();
+            let caps = crate::CornerRadii {
+                top_left: u32::from(authored.top_left > 0),
+                top_right: u32::from(authored.top_right > 0),
+                bottom_right: u32::from(authored.bottom_right > 0),
+                bottom_left: u32::from(authored.bottom_left > 0),
+            };
+            let capped = !record.pixel && !self.node.resolved_ascii && !caps.is_zero();
+            let background = if self.radii.is_zero() && !record.moved.is_surface() && !capped {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
-                PaintNode::RoundedRect(
-                    crate::RoundedRect::new(bounds, 0, style.paint().background())
-                        .with_radii(self.radii),
-                )
+                let rounded = crate::RoundedRect::new(bounds, 0, style.paint().background())
+                    .with_radii(self.radii);
+                PaintNode::RoundedRect(if capped { rounded.with_cell_caps(caps) } else { rounded })
             };
             body.push(background.with_stacking(stacking), rich_budget)?;
         }
@@ -179,7 +198,7 @@ impl NodePaint<'_> {
     /// The cell ring, borders and outlines.
     pub(super) fn push_decorations(
         &self,
-        cell_ring: Option<PaintColor>,
+        cell_ring: Option<CellRing>,
         body: &mut RichPaintNodes,
         rich_budget: RichBudget<'_, '_>,
     ) -> Result<(), FramePipelineError> {
@@ -189,7 +208,7 @@ impl NodePaint<'_> {
         let stacking = self.stacking;
         let ascii_lines = node.resolved_ascii;
         if let (Some(color), Ok(last), Ok(bottom)) = (
-            cell_ring,
+            cell_ring.filter(|ring| ring.inset).map(|ring| ring.color),
             i32::try_from(bounds.width.saturating_sub(1)),
             i32::try_from(bounds.height.saturating_sub(1)),
         ) && bounds.width >= 2
@@ -237,7 +256,7 @@ impl NodePaint<'_> {
     }
 
     /// Outline nodes painted outside the box's rounded clip, in cells or device pixels.
-    pub(super) fn outline_layer(&self) -> Vec<PaintNode> {
+    pub(super) fn outline_layer(&self, cell_ring: Option<CellRing>) -> Vec<PaintNode> {
         let record = self.record;
         if record.hidden {
             return Vec::new();
@@ -255,14 +274,21 @@ impl NodePaint<'_> {
             .into_iter()
             .collect()
         } else {
-            outline_nodes(
+            let outline = outline_nodes(
                 self.node,
                 &record.style,
                 record.bounds,
                 self.stacking,
                 ascii_lines,
                 self.cell,
-            )
+            );
+            // An outline draws over a ring on the same cells, as in CSS.
+            match cell_ring.filter(|ring| !ring.inset) {
+                Some(ring) if outline.is_empty() => {
+                    ring_nodes(record.bounds, ring.color, self.stacking, ascii_lines)
+                }
+                _ => outline,
+            }
         }
     }
 
