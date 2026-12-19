@@ -3,12 +3,13 @@
 use taffy::geometry::Point;
 use taffy::prelude::{
     AlignItems, BoxSizing, Dimension, Display, FlexDirection, FlexWrap, GridAutoFlow,
-    LengthPercentageAuto, Position, Rect, Size, Style,
+    JustifyContent, LengthPercentageAuto, Position, Rect, Size, Style,
 };
 use taffy::{GridTemplateComponent, Line};
 
 use super::super::model::{
-    LayoutAlign, LayoutAxis, LayoutLength, LayoutNode, LayoutPosition, LayoutViewport,
+    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition,
+    LayoutViewport,
 };
 use super::super::style::LayoutDisplay;
 use super::convert::{
@@ -77,7 +78,11 @@ pub(super) fn lower_style(
         (true, false) => FlexWrap::Wrap,
         (true, true) => FlexWrap::WrapReverse,
     };
-    style.justify_content = justification(node.justify);
+    // `normal` packs a flex line at main-start (reversed rows included); only a grid stretches.
+    style.justify_content = match node.justify {
+        LayoutJustify::Stretch if node.display == LayoutDisplay::Flex => JustifyContent::FLEX_START,
+        justify => justification(justify),
+    };
     style.align_items = item_alignment(node.align);
     style.align_content = content_alignment(node.align_content);
     style.align_self = node.align_self.map(item_alignment);

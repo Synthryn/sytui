@@ -147,7 +147,7 @@ pub(super) fn parent_fits(node: &LayoutNode, parent: ParentContext) -> bool {
         && node.direction == LayoutAxis::Column
         && !node.reverse
         && !node.wrap
-        && node.justify == LayoutJustify::Start
+        && matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
         && node.align != LayoutAlign::Baseline
         && node.align_self.unwrap_or(parent.align) != LayoutAlign::Baseline
         && matches!(node.position, LayoutPosition::Static | LayoutPosition::Relative)

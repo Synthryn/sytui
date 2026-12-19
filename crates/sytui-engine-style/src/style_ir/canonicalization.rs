@@ -144,6 +144,7 @@ fn write_layout(writer: &mut CanonicalWriter, value: StyleLayout) {
         LayoutJustify::SpaceBetween => 3,
         LayoutJustify::SpaceAround => 4,
         LayoutJustify::SpaceEvenly => 5,
+        LayoutJustify::Stretch => 6,
     });
     writer.u8(match value.align {
         LayoutAlign::Start => 0,

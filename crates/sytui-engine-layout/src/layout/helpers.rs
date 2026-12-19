@@ -186,6 +186,7 @@ pub(crate) fn fingerprint_layout_justify(hash: &mut u64, justify: LayoutJustify)
             LayoutJustify::SpaceBetween => 3,
             LayoutJustify::SpaceAround => 4,
             LayoutJustify::SpaceEvenly => 5,
+            LayoutJustify::Stretch => 6,
         },
     );
 }

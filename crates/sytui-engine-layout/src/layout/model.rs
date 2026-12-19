@@ -45,8 +45,11 @@ pub enum LayoutAxis {
 /// Main-axis distribution for a layout container.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutJustify {
-    /// Pack children at the leading edge.
+    /// CSS `normal`: pack children at the leading edge, and stretch the `auto` tracks of a grid
+    /// across the container.
     #[default]
+    Stretch,
+    /// Pack children at the leading edge.
     Start,
     /// Center the children in the available main-axis space.
     Center,

@@ -634,6 +634,7 @@ pub(super) fn parse_overflow(value: &PropertyValue) -> Result<LayoutOverflow, La
 pub(super) fn parse_justify(value: &PropertyValue) -> Result<LayoutJustify, LayoutMappingError> {
     match value {
         PropertyValue::Text(value) => match value.as_str() {
+            "stretch" => Ok(LayoutJustify::Stretch),
             "start" => Ok(LayoutJustify::Start),
             "center" => Ok(LayoutJustify::Center),
             "end" => Ok(LayoutJustify::End),
@@ -641,7 +642,7 @@ pub(super) fn parse_justify(value: &PropertyValue) -> Result<LayoutJustify, Layo
             "space-around" => Ok(LayoutJustify::SpaceAround),
             "space-evenly" => Ok(LayoutJustify::SpaceEvenly),
             _ => Err(LayoutMappingError::invalid(
-                "justify must be start, center, end, space-between, space-around, or space-evenly",
+                "justify must be stretch, start, center, end, space-between, space-around, or space-evenly",
             )),
         },
         _ => Err(LayoutMappingError::invalid("justify must be text")),

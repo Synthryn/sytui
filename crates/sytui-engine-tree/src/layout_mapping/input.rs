@@ -228,7 +228,12 @@ impl LayoutMapper {
         } else {
             self.lower_node(state, retained, id, measurements, context, containing, is_overlay)?
         };
-        let child_containing = node_containing_size(&node, containing)?;
+        // The initial containing block is the viewport: an auto-height root still gives its
+        // children a definite basis, so `w-[50%]` and `h-[50%]` resolve against the screen.
+        let child_containing = match node_containing_size(&node, containing)? {
+            None if context.depth == 0 && retained.kind == NodeKind::Root => containing,
+            known => known,
+        };
         let child_container = declared_content_size(&node, containing)?.or(context.container);
         // Children keep their mappings while the context this node hands them is unchanged.
         let children_same_context = match (&previous, unchanged) {

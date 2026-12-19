@@ -127,6 +127,7 @@ pub(super) fn justification(value: LayoutJustify) -> JustifyContent {
         LayoutJustify::SpaceBetween => JustifyContent::SPACE_BETWEEN,
         LayoutJustify::SpaceAround => JustifyContent::SPACE_AROUND,
         LayoutJustify::SpaceEvenly => JustifyContent::SPACE_EVENLY,
+        LayoutJustify::Stretch => JustifyContent::STRETCH,
     }
 }
 

@@ -70,7 +70,8 @@ pub(super) const DISPLAY: &[(&str, &str)] = &[
 
 pub(super) fn justify_content(word: &str) -> Res<&'static str> {
     Ok(match word {
-        "flex-start" | "start" | "left" | "normal" => "start",
+        "normal" => "stretch",
+        "flex-start" | "start" | "left" => "start",
         "flex-end" | "end" | "right" => "end",
         "center" => "center",
         "space-between" => "space-between",

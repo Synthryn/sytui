@@ -558,3 +558,14 @@ fn cascade_metadata_is_carried_through_shorthand_expansion() {
     let orders: Vec<_> = set.declarations.iter().map(|d| d.order).collect();
     assert_eq!(orders, [0, 1, 2, 3]);
 }
+
+#[test]
+fn line_height_units_lower_to_one_row_each() -> TestResult {
+    for (css, rows) in [("2lh", "2ch"), ("1rlh", "1ch"), ("calc(100% - 3lh)", "calc(100% - 3ch)")] {
+        let set = lower(&[("height", css)]);
+        assert!(set.diagnostics.is_empty(), "{css}: {:?}", set.diagnostics);
+        assert_eq!(value(&set, "height")?, value(&lower(&[("height", rows)]), "height")?, "{css}");
+    }
+    assert_eq!(value(&lower(&[("justify-content", "normal")]), "justify-content")?, &kw("stretch"));
+    Ok(())
+}

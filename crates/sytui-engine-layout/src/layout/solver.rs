@@ -193,7 +193,10 @@ pub(super) fn baseline_evidence(node: &LayoutNode) -> bool {
     let simple = |align: LayoutAlign| {
         matches!(align, LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline)
     };
-    if node.reverse || node.justify != LayoutJustify::Start || (is_row && !simple(node.align)) {
+    if node.reverse
+        || !matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
+        || (is_row && !simple(node.align))
+    {
         return false;
     }
     let mut flow = node.children.iter().filter(|child| child.is_in_flow());

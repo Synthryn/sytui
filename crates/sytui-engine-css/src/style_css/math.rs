@@ -23,7 +23,8 @@ pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthSum> {
         "px" => sum.px = value,
         "rem" => sum.px = value * PX_PER_REM,
         "em" => sum.em = value,
-        "ch" => sum.ch = value,
+        // A terminal line is one cell high and a character is one cell wide.
+        "ch" | "lh" | "rlh" => sum.ch = value,
         "vw" | "svw" | "lvw" | "dvw" => sum.vw = value,
         "vh" | "svh" | "lvh" | "dvh" => sum.vh = value,
         "in" => sum.px = value * 96.0,

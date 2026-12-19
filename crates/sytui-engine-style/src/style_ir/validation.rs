@@ -445,6 +445,7 @@ pub(super) fn parse_justify_value(
     name: &str,
 ) -> Result<LayoutJustify, StyleError> {
     match enum_value(value, name)? {
+        "stretch" => Ok(LayoutJustify::Stretch),
         "start" => Ok(LayoutJustify::Start),
         "center" => Ok(LayoutJustify::Center),
         "end" => Ok(LayoutJustify::End),
@@ -486,6 +487,7 @@ pub(super) fn justify_text(value: LayoutJustify) -> &'static str {
         LayoutJustify::SpaceBetween => "space-between",
         LayoutJustify::SpaceAround => "space-around",
         LayoutJustify::SpaceEvenly => "space-evenly",
+        LayoutJustify::Stretch => "stretch",
     }
 }
 

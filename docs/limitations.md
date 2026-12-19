@@ -154,6 +154,17 @@ Hyper is still refused before command matching: handle the raw key event instead
 
 Behaviour the components and engine guarantee, or do not.
 
+### Units, grid items and the root
+
+- A terminal has one line height and one character width, both one cell: `1lh` and `1rlh` are
+  one row, so `h-lh`, `h-[2lh]` and `min-h-lh` are 1, 2 and 1 rows. `ch` stays one column.
+- A grid without `grid-cols-*` has one implicit `auto` column. Like CSS `justify-content: normal`,
+  it stretches across the container, so `justify-items-center|end`, `place-items-center` and
+  `justify-self-center|end` place the item in the container, not at column 0. An authored
+  `justify-start` (or any other `justify-content`) packs the column at its content width.
+- The root view's percentages (`w-[50%]`, `w-[calc(100%-4ch)]`, `h-[50%]`) resolve against the
+  viewport, the CSS initial containing block, even when the root's height comes from its content.
+
 ### Scrolling
 
 - The engine owns scrolling. Rust picks the container and the rows of a wheel

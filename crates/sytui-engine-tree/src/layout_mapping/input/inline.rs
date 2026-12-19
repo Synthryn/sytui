@@ -54,7 +54,7 @@ fn is_row(node: &LayoutNode) -> bool {
         && node.direction == LayoutAxis::Row
         && !node.reverse
         && !node.wrap_reverse
-        && node.justify == LayoutJustify::Start
+        && matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
         && node.gap == 0
         && node.column_gap == 0
         && node.children.iter().all(|child| child.order == 0)
