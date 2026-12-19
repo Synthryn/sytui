@@ -72,6 +72,23 @@ impl SolveContext<'_, '_> {
         i32::try_from(exact - (left - line.left) * 64).ok()
     }
 
+    /// A box whose only child fills its content box's rows surrounds what that child centres, so it
+    /// follows the child's `paint_lift`: a `self-stretch` wrapper holds the centred line while
+    /// the box with the background around it has no free row of its own.
+    fn filling_child_lift(&self, id: u64, index: usize) -> i32 {
+        let Some((placement, rest)) = self.placements.split_at(index + 1).1.split_first() else {
+            return 0;
+        };
+        let parent = &self.placements[index];
+        let sole = placement.owner_id == Some(id) && rest.iter().all(|p| p.owner_id != Some(id));
+        let (child, content) = (placement.rect, parent.content_rect);
+        if sole && (child.y, child.height) == (content.y, content.height) {
+            placement.paint_lift
+        } else {
+            0
+        }
+    }
+
     pub(crate) fn place_node(
         &mut self,
         node: &LayoutNode,
@@ -127,7 +144,10 @@ impl SolveContext<'_, '_> {
         if is_port {
             self.scrollports.pop();
         }
-        let (scroll_geometry, paint_lift) = placed?;
+        let (scroll_geometry, mut paint_lift) = placed?;
+        if paint_lift == 0 {
+            paint_lift = self.filling_child_lift(node.id, placement_index);
+        }
         let placement = self
             .placements
             .get_mut(placement_index)

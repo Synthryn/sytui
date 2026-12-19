@@ -105,3 +105,42 @@ fn pixels_move_the_box_half_a_row_up_around_the_line() {
         assert_eq!((lift, surfaces), (0, vec![]));
     }
 }
+
+/// A background box around a `self-stretch` wrapper that centres the line: the wrapper has the
+/// free row, the box around it has none, and still its background is centred on the line.
+#[test]
+fn pixels_centre_a_box_around_a_stretched_wrapper() {
+    let mut engine = flat_scene(&[]);
+    let (root, spacer, card, wrap, label) = (handle(1), handle(2), handle(3), handle(5), handle(4));
+    amend(
+        &mut engine,
+        vec![
+            style(root, "direction", text("column")),
+            style(spacer, "height", PropertyValue::Integer(2)),
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "direction", text("row")),
+            style(card, "align-items", text("center")),
+            Mutation::CreateView { handle: wrap, parent: card },
+            style(wrap, "align-self", text("stretch")),
+            style(wrap, "direction", text("row")),
+            style(wrap, "align-items", text("center")),
+            Mutation::Append { parent: card, child: wrap },
+            Mutation::CreateText {
+                handle: label,
+                parent: wrap,
+                text: BoundedText::try_from_str("M", MAX_TEXT_BYTES).expect("text"),
+            },
+            style(label, "fontFamily", text("mono")),
+            Mutation::Append { parent: wrap, child: label },
+        ],
+    );
+    let layout = engine.layout(viewport()).expect("layout");
+    let lift = |id| layout.placements.iter().find(|p| p.id == id).expect("placement").paint_lift;
+    assert_eq!((lift(3), lift(5)), (-32, -32));
+    // The cell route paints the same cells with or without the lift: the line is on row 2.
+    let cells = engine.commit_frame(COLUMNS).expect("cell frame");
+    assert_eq!(cells.screen().text_at(2, 0), Some("M"));
+    let frame = kitty_frame(&mut engine);
+    // Rows 2..4 with the line on row 2: the box spans pixels 24..56 around the line's 24..40.
+    assert_eq!(surfaces(&frame), vec![(0, 16, 64, 48)]);
+}
