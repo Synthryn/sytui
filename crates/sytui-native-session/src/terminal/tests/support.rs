@@ -57,14 +57,23 @@ pub(super) fn committed_graphics_fixture_at(
     destination: sytui_engine::PaintRect,
     visible_destination: Option<sytui_engine::PaintRect>,
 ) -> sytui_engine::GraphicsFramePlan {
+    committed_graphics_fixture_rows(source_order, 5, destination, visible_destination)
+}
+
+pub(super) fn committed_graphics_fixture_rows(
+    source_order: usize,
+    rows: u32,
+    destination: sytui_engine::PaintRect,
+    visible_destination: Option<sytui_engine::PaintRect>,
+) -> sytui_engine::GraphicsFramePlan {
     let layout = sytui_engine::LayoutResult {
-        viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
+        viewport: sytui_engine::LayoutViewport { columns: 10, rows },
         placements: sytui_engine::LayoutPlacements::default(),
         active_conditions: Vec::new(),
     };
     let generation = sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
     let cell = sytui_engine::PixelDimensions::try_new(8, 16).expect("cell");
-    let window = sytui_engine::PixelDimensions::try_new(80, 80).expect("window");
+    let window = sytui_engine::PixelDimensions::try_new(80, 16 * rows).expect("window");
     let witness = sytui_engine::PixelGeometryWitness::try_new(
         layout.viewport,
         generation,

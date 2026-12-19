@@ -55,17 +55,19 @@ impl NativeTerminal {
         let pixel_geometry = graphics.pixel_geometry()?;
         let generation = self.probe_generation();
         let size = self.session_size();
+        let region = self.layout_graphics_geometry()?;
+        let row_offset = self.footer_region().map_or(0, |(_, offset)| offset);
         let cell = evidence.geometry.observed.cell_dimensions?;
         let window = evidence.geometry.observed.window_pixels?;
         if identity.generation().session() != generation.session()
             || identity.generation().route() != generation.route()
             || identity.generation().resize() != evidence.resize_generation
-            || identity.viewport().columns != u32::from(size.columns)
-            || identity.viewport().rows != u32::from(size.rows)
+            || identity.viewport().columns != u32::from(region.columns)
+            || identity.viewport().rows != u32::from(region.rows)
             || identity.cell_dimensions().width() != cell.width
             || identity.cell_dimensions().height() != cell.height
-            || identity.window_pixels().width() != window.width
-            || identity.window_pixels().height() != window.height
+            || identity.window_pixels().width() != region.window_width
+            || identity.window_pixels().height() != region.window_height
             || pixel_geometry.identity() != identity.clone()
         {
             return None;
@@ -82,8 +84,8 @@ impl NativeTerminal {
                 session_generation: generation.session(),
                 route_generation: generation.route().to_owned(),
                 resize_generation: identity.generation().resize(),
-                columns: u16::try_from(identity.viewport().columns).ok()?,
-                rows: u16::try_from(identity.viewport().rows).ok()?,
+                columns: size.columns,
+                rows: size.rows,
                 cell_width: cell.width,
                 cell_height: cell.height,
                 window_width: window.width,
@@ -92,6 +94,9 @@ impl NativeTerminal {
             resources: Vec::new(),
             placements: Vec::with_capacity(graphics.placements().len()),
         };
+        // A footer's placements are laid out from its own top; the terminal places them below
+        // the rows it scrolls into history.
+        let lift = i32::try_from(u32::from(row_offset) * cell.height).ok()?;
         for placement in graphics.placements() {
             let destination = placement.destination();
             let visible_destination =
@@ -106,18 +111,19 @@ impl NativeTerminal {
                 resource_generation: placement.resource().generation(),
                 destination: sytui_protocol::ClipRect::new(
                     destination.x,
-                    destination.y,
+                    destination.y.checked_add(lift)?,
                     destination.width,
                     destination.height,
                 ),
-                visible_destination: visible_destination.map(|visible| {
-                    sytui_protocol::ClipRect::new(
+                visible_destination: match visible_destination {
+                    Some(visible) => Some(sytui_protocol::ClipRect::new(
                         visible.x,
-                        visible.y,
+                        visible.y.checked_add(lift)?,
                         visible.width,
                         visible.height,
-                    )
-                }),
+                    )),
+                    None => None,
+                },
                 crop: placement.crop().map(|crop| {
                     sytui_terminal::CropRect::new(crop.x, crop.y, crop.width, crop.height)
                 }),
@@ -242,6 +248,9 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
+        // The footer's cells go out confined to its region; its images are placed absolutely.
+        let footer_cells = self.split_footer_frame(cell_bytes);
+        let cell_bytes = footer_cells.as_deref().unwrap_or(cell_bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         let maximum_encoded_bytes = graphics
@@ -352,7 +361,7 @@ impl NativeTerminal {
     }
 
     /// Write the frame's cells and retire every Kitty placement.
-    fn write_graphics_cleanup_frame(
+    pub(super) fn write_graphics_cleanup_frame(
         &mut self,
         cell_bytes: &[u8],
         maximum_output: usize,

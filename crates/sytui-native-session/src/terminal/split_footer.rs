@@ -207,6 +207,28 @@ impl NativeTerminal {
         }
     }
 
+    /// Rows and zero-based first row of the footer region, or `None` outside split-footer mode.
+    pub(crate) fn footer_region(&self) -> Option<(u16, u16)> {
+        let footer = self.split_footer?;
+        let rows = self.terminal_rows();
+        Some((footer.effective(rows), footer.offset(rows)))
+    }
+
+    /// Retire the footer's Kitty placements before an operation that scrolls or clears the
+    /// screen under them, so none reaches scrollback or lingers at a stale row.
+    fn retire_footer_graphics(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        if !self.has_graphics_state() {
+            return Ok(());
+        }
+        let maximum_output = self.maximum_output()?;
+        self.write_graphics_cleanup_frame(&[], maximum_output, maximum_output.max(1), cancel)
+            .map(|_| ())
+            .map_err(|error| match error {
+                super::CommittedFrameError::Output(error)
+                | super::CommittedFrameError::Preparation(error) => error,
+            })
+    }
+
     /// The frame wrapped for the footer region, or `None` outside split-footer mode.
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         let footer = self.split_footer?;
@@ -244,6 +266,7 @@ impl NativeTerminal {
         let before = footer.effective(terminal_rows);
         let after = SplitFooter { rows }.effective(terminal_rows);
         if after != before {
+            self.retire_footer_graphics(cancel)?;
             self.write_split_bytes(
                 resize_bytes(before, after, terminal_rows, &self.split_footer_background),
                 cancel,
@@ -260,6 +283,10 @@ impl NativeTerminal {
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         let footer = self.split_footer_state()?;
+        // With no area above the footer the rows scroll the whole screen, footer images included.
+        if footer.offset(self.terminal_rows()) == 0 {
+            self.retire_footer_graphics(cancel)?;
+        }
         let bytes =
             write_above_bytes(footer, self.terminal_rows(), rows, &self.split_footer_background);
         self.write_split_bytes(bytes, cancel)
@@ -267,6 +294,7 @@ impl NativeTerminal {
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.split_footer_state()?;
+        self.retire_footer_graphics(cancel)?;
         let bytes = clear_scrollback_bytes(&self.split_footer_background);
         self.write_split_bytes(bytes, cancel)?;
         self.split_footer_repaint = true;

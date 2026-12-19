@@ -488,7 +488,7 @@ pub(in crate::session) fn commit_frame_for(
     // cells beside it would hold concealed text no surface draws.
     let pixel_geometry = terminal
         .renders_kitty_graphics()
-        .then(|| terminal.trusted_graphics_geometry())
+        .then(|| terminal.layout_graphics_geometry())
         .flatten()
         .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());
     // The cell route keeps the terminal's own cursor colour; only the graphics route sets one.

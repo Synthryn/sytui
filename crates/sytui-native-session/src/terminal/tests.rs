@@ -7,5 +7,6 @@ mod output;
 mod placeholder_tint;
 mod prepared_uploads;
 mod probes;
+mod split_footer_graphics;
 mod static_probe_retry;
 mod support;

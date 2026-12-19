@@ -206,6 +206,16 @@ impl NativeTerminal {
         })
     }
 
+    /// Geometry of the layout viewport: the terminal, or the split footer's region of it.
+    pub(crate) fn layout_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
+        let mut geometry = self.trusted_graphics_geometry()?;
+        if let Some((rows, _)) = self.footer_region() {
+            geometry.rows = rows;
+            geometry.window_height = u32::from(rows).checked_mul(geometry.cell_height)?;
+        }
+        Some(geometry)
+    }
+
     pub(crate) fn vector_graphics_evidence(&self) -> Option<NativeVectorGraphicsEvidence> {
         if self.graphics_evidence_closed {
             return None;
