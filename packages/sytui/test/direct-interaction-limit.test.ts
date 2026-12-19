@@ -23,7 +23,7 @@ describe("an element tree larger than the interaction target limit", () => {
       createElement(
         "view",
         { key: index },
-        Array.from({ length: 99 }, (_, child) => createElement("view", { key: child })),
+        Array.from({ length: 99 }, (_unused, child) => createElement("view", { key: child })),
       ),
     );
     try {
@@ -33,7 +33,8 @@ describe("an element tree larger than the interaction target limit", () => {
       errors.push(error);
     }
     expect(errors).toHaveLength(1);
-    const message = String((errors[0] as Error).message);
+    expect(errors[0]).toBeInstanceOf(Error);
+    const message = String(errors[0]);
     expect(message).toContain("exceeds 65536 elements");
     expect(message).toMatch(/only the visible rows|window/u);
     expect(message).not.toContain("inactive target");

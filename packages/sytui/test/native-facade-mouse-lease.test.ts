@@ -511,7 +511,7 @@ describe("native facade mouse mode lease", () => {
 
     const error = await outcome;
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).not.toContain("disposed during startup");
+    expect(error).toHaveProperty("message", expect.not.stringContaining("disposed during startup"));
   });
 
   it("asks for the lease again when a resize made the queued acquire stale", async () => {

@@ -19,22 +19,22 @@ function Log({ lines }: { lines: readonly string[] }): ReactElement {
   );
 }
 
+function wideItem(line: string): ReactElement {
+  return createElement(
+    "view",
+    null,
+    createElement("text", null, line),
+    ...Array.from({ length: 29 }, (_, index) =>
+      createElement("view", { key: index, className: "h-0" }),
+    ),
+  );
+}
+
 function Wide({ lines }: { lines: readonly string[] }): ReactElement {
   return createElement(
     "view",
     null,
-    createElement(Scrollback<string>, {
-      items: lines,
-      children: (line: string) =>
-        createElement(
-          "view",
-          null,
-          createElement("text", null, line),
-          ...Array.from({ length: 29 }, (_, index) =>
-            createElement("view", { key: index, className: "h-0" }),
-          ),
-        ),
-    }),
+    createElement(Scrollback<string>, { items: lines, children: wideItem }),
     createElement("text", null, "live footer"),
   );
 }
@@ -69,7 +69,9 @@ describe("inline public surface", () => {
     const lines = Array.from({ length: 2_400 }, (_, index) => `line ${index}`);
     const view = await render(createElement(Wide, { lines }), inline);
     mounted.push(view);
-    await vi.waitFor(() => expect(view.scrollback()).toHaveLength(lines.length), { timeout: 20_000 });
+    await vi.waitFor(() => expect(view.scrollback()).toHaveLength(lines.length), {
+      timeout: 20_000,
+    });
     expect(view.scrollback()[0]).toBe("line 0");
     expect(view.scrollback().at(-1)).toBe("line 2399");
     expect(view.frame()).toBe("live footer");
