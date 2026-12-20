@@ -1,0 +1,379 @@
+#![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
+use sytui_engine::{
+    Engine, FramePipelineOptions, LayoutViewport, PaintColor, PaintNode, PaintRect, Path,
+    PathCommand as C, PathFill, PathFillRule, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
+};
+use sytui_protocol::{
+    BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
+    MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+fn handle(id: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(id).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+fn text(s: &str) -> BoundedText {
+    BoundedText::try_from_str(s, MAX_TEXT_BYTES).expect("text")
+}
+fn property(name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetProperty { handle: handle(2), name: text(name), value }
+}
+fn scene(properties: Vec<Mutation>, fallback: bool) -> Engine {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+    ];
+    for (id, width, height) in [(1, 20, 8), (2, 2, 1)] {
+        for (name, value) in [("width", width), ("height", height)] {
+            mutations.push(Mutation::SetStyle {
+                handle: handle(id),
+                name: text(name),
+                value: PropertyValue::Integer(value),
+            });
+        }
+    }
+    mutations.extend(properties);
+    if fallback {
+        mutations.extend([
+            Mutation::CreateView { handle: handle(3), parent: handle(2) },
+            Mutation::SetProperty {
+                handle: handle(3),
+                name: text("cellFallback"),
+                value: PropertyValue::Bool(true),
+            },
+            Mutation::CreateText { handle: handle(4), parent: handle(3), text: text("AUTHOR") },
+        ]);
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("scene");
+    engine
+}
+fn canvas(bytes: &[u8]) -> Vec<Mutation> {
+    vec![
+        property(
+            "canvas.paths",
+            PropertyValue::Bytes(
+                BoundedBytes::try_from_slice(bytes, MAX_TEXT_BYTES).expect("bytes"),
+            ),
+        ),
+        property("canvas.alt", PropertyValue::Text(text("SUMMARY"))),
+    ]
+}
+fn icon(name: &str, nerd: bool, glyph: &str) -> Vec<Mutation> {
+    vec![
+        property("icon.name", PropertyValue::Text(text(name))),
+        property("icon.nerdFont", PropertyValue::Bool(nerd)),
+        property("icon.glyph", PropertyValue::Text(text(glyph))),
+        property("icon.label", PropertyValue::Text(text("LABEL"))),
+    ]
+}
+fn plain(frame: &sytui_engine::CommittedFrame) -> String {
+    let output = String::from_utf8_lossy(frame.ansi().bytes());
+    let mut chars = output.chars();
+    let mut result = String::new();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.next() == Some('[') {
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+        } else {
+            result.push(ch);
+        }
+    }
+    result
+}
+fn cells(engine: &mut Engine) -> String {
+    engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
+    plain(&engine.commit_frame_with_options(FramePipelineOptions::new(20)).expect("frame"))
+}
+fn pixel_geometry(engine: &mut Engine) -> PixelGeometry {
+    pixel_geometry_at(engine, 16, 32)
+}
+fn pixel_geometry_at(engine: &mut Engine, cell_width: u32, cell_height: u32) -> PixelGeometry {
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |w, h| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(w, h).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(cell_width, cell_height),
+        observed(20 * cell_width, 8 * cell_height),
+    )
+    .expect("witness");
+    PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("geometry")
+        .expect("proved")
+}
+fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
+    pixels_at(engine, 16, 32)
+}
+fn pixels_at(
+    engine: &mut Engine,
+    cell_width: u32,
+    cell_height: u32,
+) -> sytui_engine::CommittedFrame {
+    let geometry = pixel_geometry_at(engine, cell_width, cell_height);
+    engine
+        .commit_frame_with_pixel_geometry_profile(
+            FramePipelineOptions::new(20),
+            geometry,
+            RasterPromotionProfile::conservative(),
+        )
+        .expect("pixels")
+}
+struct Budget {
+    used: usize,
+}
+impl sytui_engine::RichStyleBudget for Budget {
+    fn reserve(&mut self, additional: usize) -> sytui_engine::EngineResult<()> {
+        self.used += additional;
+        Ok(())
+    }
+    fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        self.used = self.used.checked_sub(bytes).expect("reserved storage");
+        Ok(())
+    }
+}
+/// The session commits every frame under the shared rich budget; path storage
+/// that a frame retains must be charged to it on both routes.
+#[test]
+fn canvas_and_icon_frames_commit_under_the_rich_budget_on_both_routes() {
+    let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), vec![C::MoveTo(0, 0), C::LineTo(256, 0)]);
+    shape.fill = Some(PathFill { color: PaintColor::rgb(0, 255, 0), rule: PathFillRule::NonZero });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    for properties in [canvas(&bytes), icon("check", false, "")] {
+        let mut engine = scene(properties, false);
+        let geometry = pixel_geometry(&mut engine);
+        for pixel in [false, true] {
+            let mut budget = Budget { used: 0 };
+            let frame = engine
+                .commit_frame_with_rich_budget(
+                    FramePipelineOptions::new(20),
+                    pixel.then_some(&geometry),
+                    &mut budget,
+                    &sytui_engine::NoGraphicsDeferral,
+                )
+                .expect("budgeted frame");
+            assert!(frame.paint_snapshot().paint().iter().any(|n| matches!(n, PaintNode::Path(_))));
+            drop(frame);
+        }
+    }
+}
+#[test]
+fn invalid_canvas_is_summary_only_with_diagnostic_and_author_fallback_wins() {
+    let mut engine = scene(canvas(&[255]), false);
+    assert!(cells(&mut engine).contains("SUMMARY"));
+    assert_eq!(engine.rich_media_diagnostics()[0].code, "SYTUI_CANVAS_PATHS_INVALID");
+    let mut engine = scene(canvas(&[255]), true);
+    let output = cells(&mut engine);
+    assert!(output.contains("AUTHOR"));
+    assert!(!output.contains("SUMMARY"));
+}
+#[test]
+fn icon_glyph_label_unknown_and_author_precedence_preserve_layout() {
+    for (name, nerd, glyph, fallback, expected) in [
+        ("check", true, "\u{f00c}", false, "\u{f00c}"),
+        ("check", false, "\u{f00c}", false, "LABEL"),
+        ("check", true, "TOO LONG GLYPH", false, "LABEL"),
+        ("unknown", false, "", false, "LABEL"),
+        ("check", true, "\u{f00c}", true, "AUTHOR"),
+    ] {
+        let mut engine = scene(icon(name, nerd, glyph), fallback);
+        let output = cells(&mut engine);
+        assert!(output.contains(expected), "{output:?} missing {expected}");
+        if fallback {
+            assert!(!output.contains("LABEL"));
+            assert!(!output.contains('\u{f00c}'));
+        }
+        let rect = engine
+            .layout(LayoutViewport { columns: 20, rows: 8 })
+            .expect("layout")
+            .placements
+            .into_iter()
+            .find(|p| p.id == 2)
+            .expect("icon")
+            .rect;
+        assert_eq!((rect.width, rect.height), (8, 2));
+        assert_eq!(engine.rich_media_diagnostics().is_empty(), name != "unknown");
+    }
+}
+#[test]
+fn canvas_scales_fixed_point_coordinates_and_stroke_without_scaling_miter_ratio() {
+    let mut shape = Path::new(
+        PaintRect::new(0, 0, 1, 1),
+        vec![
+            C::MoveTo(0, 0),
+            C::LineTo(6144, 0),
+            C::LineTo(6144, 6144),
+            C::LineTo(0, 6144),
+            C::Close,
+        ],
+    );
+    shape.fill = Some(PathFill { color: PaintColor::rgb(255, 0, 0), rule: PathFillRule::NonZero });
+    shape.stroke = Some(sytui_engine::PathStroke {
+        color: PaintColor::rgb(255, 0, 0),
+        width: 256,
+        cap: sytui_engine::PathCap::Butt,
+        join: sytui_engine::PathJoin::Miter,
+        miter_limit: 1024,
+    });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    let mut engine = scene(canvas(&bytes), false);
+    let frame = pixels(&mut engine);
+    let path = frame
+        .graphics()
+        .paint()
+        .expect("paint")
+        .iter()
+        .find_map(|n| if let PaintNode::Path(p) = n { Some(p) } else { None })
+        .expect("path");
+    assert_eq!(path.bounds, PaintRect::new(0, 0, 128, 64));
+    assert_eq!(path.commands[2], C::LineTo(12288, 12288)); // 24 logical px become 48 device px.
+    assert_eq!(path.stroke.expect("stroke").width, 512);
+    assert_eq!(path.stroke.expect("stroke").miter_limit, 1024);
+    assert!(!plain(&frame).contains("SUMMARY"));
+}
+#[test]
+fn icon_fits_a_centered_square_and_scales_stroke_with_it() {
+    let mut engine = scene(icon("check", false, ""), false);
+    let frame = pixels(&mut engine);
+    let path = frame
+        .graphics()
+        .paint()
+        .expect("paint")
+        .iter()
+        .find_map(|n| if let PaintNode::Path(p) = n { Some(p) } else { None })
+        .expect("icon path");
+    // An 8x2-cell box at 16x32 px per cell is 128x64 px; the 24-unit grid fits its 64 px square.
+    assert_eq!(path.bounds, PaintRect::new(32, 0, 64, 64));
+    // Grid units scale by 64/24 with round-half-up: 1024 -> 2731, 3072 -> 8192, 512 -> 1365.
+    assert_eq!(path.commands[0], C::MoveTo(2731, 8192));
+    assert_eq!(path.stroke.expect("stroke").width, 1365);
+}
+#[test]
+fn canvas_spans_its_cell_box_on_cells_that_are_not_one_by_two() {
+    // The whole 8x2-cell canvas: 64x32 logical pixels, 8 per cell across and 16 per cell down.
+    let authored = vec![
+        C::MoveTo(0, 0),
+        C::LineTo(64 * 256, 0),
+        C::LineTo(64 * 256, 32 * 256),
+        C::LineTo(0, 32 * 256),
+        C::Close,
+    ];
+    let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), authored.clone());
+    shape.fill = Some(PathFill { color: PaintColor::rgb(255, 0, 0), rule: PathFillRule::NonZero });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    let drawn = |cell_width, cell_height| {
+        let mut engine = scene(canvas(&bytes), false);
+        let frame = pixels_at(&mut engine, cell_width, cell_height);
+        frame
+            .graphics()
+            .paint()
+            .expect("paint")
+            .iter()
+            .find_map(|n| if let PaintNode::Path(p) = n { Some(p.clone()) } else { None })
+            .expect("path")
+    };
+    let path = drawn(10, 22);
+    assert_eq!(path.bounds, PaintRect::new(0, 0, 80, 44));
+    // The right edge of the drawing is the right edge of the box, not 88 px (64 * 22 / 16).
+    assert_eq!(path.commands[2], C::LineTo(80 * 256, 44 * 256));
+    // A cell of 8x16 px is one device pixel per logical pixel.
+    assert_eq!(drawn(8, 16).commands, authored);
+}
+#[test]
+fn pinned_cross_language_canvas_bytes_are_encoded_and_decoded() {
+    // M(-1,.5), unstyled: the identical literal lives in canvas-codec.test.ts.
+    let hex = "0101000001000000ffffff80000000";
+    let bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+        .collect();
+    let shape = Path::new(PaintRect::new(0, 0, 8, 8), vec![C::MoveTo(-256, 128)]);
+    assert_eq!(
+        sytui_engine::canvas_path::encode(std::slice::from_ref(&shape)).expect("encode"),
+        bytes
+    );
+    assert_eq!(
+        sytui_engine::canvas_path::decode(&bytes, shape.bounds).expect("decode"),
+        vec![shape]
+    );
+}
+fn foreground(color: &str) -> Mutation {
+    Mutation::SetStyle {
+        handle: handle(2),
+        name: text("foreground"),
+        value: PropertyValue::Text(text(color)),
+    }
+}
+#[test]
+fn dump() {
+    let k = 16.0 / 24.0;
+    let t = |v: f64| (v * k * 256.0).round() as i32;
+    let spec: [(char, [f64; 6]); 8] = [
+        ('M', [21., 21., 0., 0., 0., 0.]), ('L', [16.7, 16.7, 0., 0., 0., 0.]),
+        ('M', [11., 19., 0., 0., 0., 0.]),
+        ('C', [15.418, 19., 19., 15.418, 19., 11.]), ('C', [19., 6.582, 15.418, 3., 11., 3.]),
+        ('C', [6.582, 3., 3., 6.582, 3., 11.]), ('C', [3., 15.418, 6.582, 19., 11., 19.]),
+        ('Z', [0.; 6]),
+    ];
+    let mut cmds = vec![];
+    for (op, v) in spec { cmds.push(match op {
+        'M' => C::MoveTo(t(v[0]), t(v[1])), 'L' => C::LineTo(t(v[0]), t(v[1])),
+        'C' => C::CubicTo(t(v[0]), t(v[1]), t(v[2]), t(v[3]), t(v[4]), t(v[5])), _ => C::Close }); }
+    let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), cmds);
+    shape.stroke = Some(sytui_engine::PathStroke { color: PaintColor::rgb(255, 255, 255),
+        width: (1.75 * k * 256.0_f64).round() as i32, cap: sytui_engine::PathCap::Round, join: sytui_engine::PathJoin::Round, miter_limit: 1024 });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    for cw in 6u32..40 { for ch in (2*cw-6)..(2*cw+7) {
+        let mut engine = scene(canvas(&bytes), false);
+        let frame = pixels_at(&mut engine, cw, ch);
+        let res = frame.graphics().resources();
+        if res.len() != 1 { println!("{cw}x{ch} resources={}", res.len()); }
+        for r in res.iter() {
+            let px = r.rgba().as_chunks::<4>().0;
+            let w = (2 * cw) as usize;
+            let h = px.len() / w;
+            let (sx, sy) = (w as f64 / 24.0, h as f64 / 24.0);
+            let mut bad = vec![];
+            for y in 0..h { for x in 0..w {
+                let (ux, uy) = ((x as f64 + 0.5) / sx, (y as f64 + 0.5) / sy);
+                let ring = ((ux - 11.0).hypot(uy - 11.0) - 8.0).abs();
+                let (dx, dy) = (ux - 21.0, uy - 21.0);
+                let tt = ((dx * -4.3 + dy * -4.3) / (2.0 * 4.3 * 4.3)).clamp(0., 1.);
+                let d = ring.min((dx + 4.3 * tt).hypot(dy + 4.3 * tt));
+                if px[y * w + x][3] > 10 && d > 0.875 + 0.6 / sx.min(sy) { bad.push((x, y, px[y*w+x][3])); }
+            }}
+            if !bad.is_empty() { println!("{cw}x{ch} {w}x{h} bad={bad:?}"); }
+        }
+    }}
+}
+#[test]
+fn fallback_under_image() {
+    let k = 16.0 / 24.0;
+    let t = |v: f64| (v * k * 256.0).round() as i32;
+    let mut b = vec![1u8, 1, 0, 2];
+    b.extend([255, 255, 255, 255]);
+    b.extend(299i32.to_le_bytes());
+    b.extend([1, 1]);
+    b.extend(1024i32.to_le_bytes());
+    b.extend(2u16.to_le_bytes());
+    b.push(0); b.extend(t(3.0).to_le_bytes()); b.extend(t(3.0).to_le_bytes());
+    b.push(1); b.extend(t(20.0).to_le_bytes()); b.extend(t(20.0).to_le_bytes());
+    let mut engine = scene(canvas(&b), true);
+    let frame = pixels(&mut engine);
+    println!("placements {} plain {:?}", frame.graphics().placements().len(), plain(&frame));
+}

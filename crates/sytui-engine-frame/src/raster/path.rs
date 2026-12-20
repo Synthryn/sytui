@@ -3,6 +3,26 @@ use super::{
     multiply, raster_error, sk_color,
 };
 use crate::{Path as VectorPath, PathCap, PathCommand, PathFillRule, PathJoin};
+use tiny_skia::Point;
+
+/// Short cubics keep tiny-skia's stroker accurate: its offset-curve approximation of a long
+/// thin arc bulges past the ring (a spurious stub on a closed circle icon), so cut each cubic.
+const CUBIC_PIECES: u8 = 16;
+
+fn cubic_pieces(builder: &mut PathBuilder, mut rest: [Point; 4]) {
+    let mix =
+        |a: Point, b: Point, t: f32| Point::from_xy(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+    for piece in (1..=CUBIC_PIECES).rev() {
+        // Split `rest` at 1/piece: the head is emitted, the tail carries on.
+        let t = 1.0 / f32::from(piece);
+        let [p0, p1, p2, p3] = rest;
+        let (ab, bc, cd) = (mix(p0, p1, t), mix(p1, p2, t), mix(p2, p3, t));
+        let (abc, bcd) = (mix(ab, bc, t), mix(bc, cd, t));
+        let mid = mix(abc, bcd, t);
+        builder.cubic_to(ab.x, ab.y, abc.x, abc.y, mid.x, mid.y);
+        rest = [mid, bcd, cd, p3];
+    }
+}
 
 impl RasterCanvas {
     pub(super) fn draw_path(
@@ -21,14 +41,14 @@ impl RasterCanvas {
                     builder.quad_to(unit(a), unit(b), unit(c), unit(d));
                 }
                 PathCommand::CubicTo(control1_x, control1_y, control2_x, control2_y, x, y) => {
-                    builder.cubic_to(
-                        unit(control1_x),
-                        unit(control1_y),
-                        unit(control2_x),
-                        unit(control2_y),
-                        unit(x),
-                        unit(y),
-                    );
+                    let start = builder.last_point().unwrap_or(Point::zero());
+                    let points = [
+                        start,
+                        Point::from_xy(unit(control1_x), unit(control1_y)),
+                        Point::from_xy(unit(control2_x), unit(control2_y)),
+                        Point::from_xy(unit(x), unit(y)),
+                    ];
+                    cubic_pieces(&mut builder, points);
                 }
                 PathCommand::Close => builder.close(),
             }
