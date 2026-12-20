@@ -106,7 +106,8 @@ pub(crate) fn build_composite(
                         || (graphics.has_opacity_raster_coverage(order)
                             && !graphics.opacity_raster_coverage_deferred(order, deferred))
                 })
-                .map(|placement| placement.id)
+                // An overlay placement has a synthetic id; its owner is the retained node.
+                .filter_map(|placement| placement.paint_source_id())
                 .collect(),
         ),
     };
