@@ -93,10 +93,10 @@ fn one_cell_borders_become_square_box_drawing_lines_in_the_border_color() {
         style_of(&frame, 1, 1).foreground,
         AnsiColor::TrueColor { red: 10, green: 20, blue: 30 }
     );
-    // The fill shows between the lines and under them.
+    // The fill shows between the lines; under them lies what was behind the box.
     let fill = AnsiColor::TrueColor { red: 200, green: 100, blue: 50 };
     assert_eq!(style_of(&frame, 2, 3).background, fill);
-    assert_eq!(style_of(&frame, 1, 3).background, fill);
+    assert_eq!(style_of(&frame, 1, 3).background, AnsiColor::Default);
     assert_eq!(style_of(&frame, 5, 3).background, AnsiColor::Default);
 }
 

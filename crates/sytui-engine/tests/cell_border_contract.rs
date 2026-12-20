@@ -222,3 +222,73 @@ fn a_corner_radius_overrides_the_shared_radius_for_its_own_glyph() {
         }
     }
 }
+
+/// A 10x3 bordered box at the top left of a parent, with the given backgrounds.
+fn box_in_parent(
+    parent: Option<&str>,
+    fill: Option<&str>,
+    radius: Option<i64>,
+) -> sytui_engine::CommittedFrame {
+    let (root, card) = (handle(1), handle(2));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: card, parent: root },
+    ];
+    let mut styles = vec![
+        (root, "width", PropertyValue::Integer(14)),
+        (root, "height", PropertyValue::Integer(5)),
+        (card, "width", PropertyValue::Integer(10)),
+        (card, "height", PropertyValue::Integer(3)),
+        (card, "borderWidth", PropertyValue::Integer(1)),
+        (card, "border", PropertyValue::Text(text("white"))),
+    ];
+    for (target, name, color) in [(root, "background", parent), (card, "background", fill)] {
+        if let Some(color) = color {
+            styles.push((target, name, PropertyValue::Text(text(color))));
+        }
+    }
+    if let Some(radius) = radius {
+        styles.push((card, "radius", PropertyValue::Integer(radius)));
+    }
+    for (handle, name, value) in styles {
+        mutations.push(Mutation::SetStyle { handle, name: text(name), value });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("apply");
+    engine.layout(LayoutViewport { columns: 14, rows: 5 }).expect("layout");
+    engine.commit_frame(14).expect("frame")
+}
+
+#[test]
+fn line_glyph_cells_show_what_lay_behind_the_box_not_its_fill() {
+    // A reference box without a fill has the same lines over the parent alone: its border cells
+    // are exactly what the filled box's border cells must be.
+    for (parent, radius) in
+        [(Some("#aa2020"), None), (Some("#aa2020"), Some(1)), (None, None), (None, Some(1))]
+    {
+        let filled = box_in_parent(parent, Some("#2020aa"), radius);
+        let bare = box_in_parent(parent, None, radius);
+        let (screen, reference) = (filled.screen(), bare.screen());
+        let border = (0..3).flat_map(|row| (0..10).map(move |column| (row, column)));
+        for (row, column) in
+            border.filter(|(row, column)| *row == 0 || *row == 2 || *column == 0 || *column == 9)
+        {
+            assert_eq!(
+                screen.text_at(row, column),
+                reference.text_at(row, column),
+                "glyph at {row},{column} ({parent:?}, {radius:?})"
+            );
+            assert_eq!(
+                screen.cell(row, column).expect("border").style(),
+                reference.cell(row, column).expect("border").style(),
+                "border cell {row},{column} keeps the parent background ({parent:?}, {radius:?})"
+            );
+        }
+        let inner = screen.cell(1, 4).expect("inner").style();
+        assert_ne!(inner, reference.cell(1, 4).expect("inner").style(), "interior keeps its fill");
+        assert_ne!(inner, screen.cell(0, 4).expect("top").style());
+    }
+}
