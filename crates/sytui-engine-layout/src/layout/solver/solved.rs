@@ -19,11 +19,24 @@ pub(super) fn nearest_row(value: f32) -> f32 {
     (value - 0.5).ceil()
 }
 
-/// Row of a box `own` below a parent whose unrounded top is `parent`, relative to the parent's
-/// rounded top: cumulative rounding keeps siblings exact, except that an offset centred on a
-/// half row keeps the upper row even when the parent's own fraction would break the tie.
-pub(super) fn row_below(parent: f32, own: f32) -> f32 {
-    if (own - own.floor() - 0.5).abs() < 1e-3 {
+/// Whether `layout` is centred on a half row of `frame`'s content box: as much free space above
+/// it as below, and that space a whole number of rows and a half.
+fn centred_on_half_row(frame: &Layout, layout: &Layout) -> bool {
+    let above = layout.location.y - frame.border.top - frame.padding.top;
+    let below = frame.size.height
+        - frame.border.bottom
+        - frame.padding.bottom
+        - layout.location.y
+        - layout.size.height;
+    (above - below).abs() < 1e-3 && (above - above.floor() - 0.5).abs() < 1e-3
+}
+
+/// Row of `layout` below a parent whose unrounded top is `parent`, relative to the parent's
+/// rounded top. Cumulative rounding keeps siblings exact; a box centred on a half row of its
+/// `frame` keeps the upper row even when the parent's own fraction would break the tie.
+fn row_below(parent: f32, layout: &Layout, frame: Option<&Layout>) -> f32 {
+    let own = layout.location.y;
+    if frame.is_some_and(|frame| centred_on_half_row(frame, layout)) {
         nearest_row(own)
     } else {
         nearest_row(parent + own) - nearest_row(parent)
@@ -102,10 +115,11 @@ impl LayoutTree {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
             _ => Point::ZERO,
         };
-        let own = self.layout_of(node).location;
+        let layout = self.layout_of(node);
+        let own = layout.location;
         Ok(Point {
             x: nearest(parent.x + own.x) - nearest(parent.x),
-            y: row_below(parent.y, own.y),
+            y: row_below(parent.y, layout, self.frame_of(node)?),
         })
     }
 
@@ -134,7 +148,20 @@ impl LayoutTree {
     ) -> Result<SolvedBox, LayoutError> {
         let node = self.entry(id)?.node;
         let parent = if node == self.solved_root { Point::ZERO } else { origin };
-        Ok(Self::box_of(self.layout_of(node), parent))
+        Ok(Self::box_of(self.layout_of(node), parent, self.frame_of(node)?))
+    }
+
+    /// The layout of the box `node` is placed in, unless `node` is the solved root.
+    fn frame_of(&self, node: NodeId) -> Result<Option<&Layout>, LayoutError> {
+        if node == self.solved_root {
+            return Ok(None);
+        }
+        Ok(self.location_parent(node)?.map(|parent| self.layout_of(parent)))
+    }
+
+    /// The unrounded layout of a mirrored node.
+    pub(crate) fn layout_by_id(&self, id: u64) -> Result<&Layout, LayoutError> {
+        Ok(self.layout_of(self.entry(id)?.node))
     }
 
     pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
@@ -149,7 +176,7 @@ impl LayoutTree {
         maybe_absolute: bool,
     ) -> Result<SolvedBox, LayoutError> {
         let layout = self.layout_of(node);
-        let mut solved = Self::box_of(layout, parent);
+        let mut solved = Self::box_of(layout, parent, self.frame_of(node)?);
         // The runtime places an absolute node against its containing block's border box, which
         // is the parent's only when the parent is positioned.
         if maybe_absolute && Self::runtime(self.tree.style(node))?.position == Position::Absolute {
@@ -167,11 +194,11 @@ impl LayoutTree {
         Ok(solved)
     }
 
-    /// The box of `layout` below a parent whose border box sits at `parent`, rounded as the
-    /// runtime would have rounded it.
-    pub(crate) fn box_of(layout: &Layout, parent: Point<f32>) -> SolvedBox {
+    /// The box of `layout` below a parent whose border box sits at `parent` with layout `frame`,
+    /// rounded as the runtime would have rounded it.
+    pub(crate) fn box_of(layout: &Layout, parent: Point<f32>, frame: Option<&Layout>) -> SolvedBox {
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
-        let row = row_below(parent.y, layout.location.y);
+        let row = row_below(parent.y, layout, frame);
         let top = nearest_row(y);
         SolvedBox {
             x: cells(nearest(x) - nearest(parent.x)),

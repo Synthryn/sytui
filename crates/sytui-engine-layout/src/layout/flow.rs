@@ -224,8 +224,10 @@ impl SolveContext<'_, '_> {
         if let Some(view) =
             self.tree.stack_view(node.id).filter(|view| view.layouts.len() == node.children.len())
         {
+            let frame = self.tree.layout_by_id(node.id)?;
             for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
-                plans.plan(index, child, LayoutTree::box_of(layout, origin), node_box, content);
+                let solved = LayoutTree::box_of(layout, origin, Some(frame));
+                plans.plan(index, child, solved, node_box, content);
             }
             let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
             plans.stacked = Some(StackedChildren {

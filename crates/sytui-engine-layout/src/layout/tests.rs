@@ -597,3 +597,35 @@ fn a_centred_label_keeps_its_boxs_top_row_below_a_fractional_ancestor() {
         assert_eq!(rect_of(&result, 20).height, 1);
     }
 }
+
+#[test]
+fn a_sibling_after_a_half_row_box_stays_below_it_at_a_fractional_ancestor() {
+    // The section starts at 21.45; its first child is 3.5 rows tall, so the second starts at
+    // offset 3.5, a half row that is not centring and must follow cumulative rounding.
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(10);
+    root.height = LayoutLength::fixed(39);
+    let mut gap = LayoutNode::new(2);
+    gap.height = LayoutLength::percent(5500);
+    gap.flex_shrink = 0;
+    root.push_child(gap);
+    let mut section = LayoutNode::new(3);
+    section.height = LayoutLength::fixed(7);
+    section.flex_shrink = 0;
+    let mut tall = LayoutNode::new(4);
+    tall.height = LayoutLength::percent(5000);
+    tall.flex_shrink = 0;
+    section.push_child(tall);
+    let mut next = LayoutNode::new(5);
+    next.height = LayoutLength::fixed(1);
+    next.flex_shrink = 0;
+    section.push_child(next);
+    root.push_child(section);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 39 }, root))
+        .unwrap_or_else(|_| unreachable!("layout"));
+    let (tall, next) = (rect_of(&result, 4), rect_of(&result, 5));
+    // 21.45..24.95 covers rows 21..=24; the sibling at 24.95 takes row 25.
+    assert_eq!((tall.y, tall.height), (21, 4));
+    assert_eq!(next.y, 25);
+}
