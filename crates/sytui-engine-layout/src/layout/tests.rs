@@ -543,3 +543,57 @@ fn wrapped_text_box_holds_every_row_its_width_wraps_to() {
         }
     }
 }
+
+/// A 39-row column: a spacer, then a section of a heading and two centred two-row items
+/// (ids 10..), each holding a one-row label (ids 20..).
+fn centred_items(spacer: LayoutLength) -> LayoutResult {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(10);
+    root.height = LayoutLength::fixed(39);
+    let mut gap = LayoutNode::new(2);
+    gap.height = spacer;
+    gap.flex_shrink = 0;
+    root.push_child(gap);
+    let mut section = LayoutNode::new(3);
+    section.height = LayoutLength::fixed(5);
+    section.flex_shrink = 0;
+    let mut heading = LayoutNode::new(4);
+    heading.height = LayoutLength::fixed(1);
+    section.push_child(heading);
+    for id in [10, 11] {
+        let mut item = LayoutNode::new(id);
+        item.direction = LayoutAxis::Row;
+        item.align = LayoutAlign::Center;
+        item.min_height = Some(2);
+        let mut label = LayoutNode::new(id + 10);
+        label.width = LayoutLength::fixed(4);
+        label.height = LayoutLength::fixed(1);
+        item.push_child(label);
+        section.push_child(item);
+    }
+    root.push_child(section);
+    LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 39 }, root))
+        .expect("layout")
+}
+
+fn rect_of(result: &LayoutResult, id: u64) -> LayoutRect {
+    result.placements.iter().find(|placement| placement.id == id).expect("node").rect
+}
+
+#[test]
+fn a_centred_label_keeps_its_boxs_top_row_below_a_fractional_ancestor() {
+    // 55% of 39 rows is 21.45: the section starts mid-row, the items at 22.45 and 24.45 and
+    // their labels, centred at +0.5, on the tie that must stay on the upper row.
+    for spacer in [LayoutLength::fixed(21), LayoutLength::percent(5500)] {
+        let result = centred_items(spacer);
+        let heading = rect_of(&result, 4);
+        let (first, second) = (rect_of(&result, 10), rect_of(&result, 11));
+        assert_eq!(heading.y, 21);
+        assert_eq!((first.y, first.height), (22, 2));
+        assert_eq!((second.y, second.height), (24, 2));
+        assert_eq!(rect_of(&result, 20).y, first.y);
+        assert_eq!(rect_of(&result, 21).y, second.y);
+        assert_eq!(rect_of(&result, 20).height, 1);
+    }
+}

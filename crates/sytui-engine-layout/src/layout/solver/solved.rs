@@ -19,6 +19,17 @@ pub(super) fn nearest_row(value: f32) -> f32 {
     (value - 0.5).ceil()
 }
 
+/// Row of a box `own` below a parent whose unrounded top is `parent`, relative to the parent's
+/// rounded top: cumulative rounding keeps siblings exact, except that an offset centred on a
+/// half row keeps the upper row even when the parent's own fraction would break the tie.
+pub(super) fn row_below(parent: f32, own: f32) -> f32 {
+    if (own - own.floor() - 0.5).abs() < 1e-3 {
+        nearest_row(own)
+    } else {
+        nearest_row(parent + own) - nearest_row(parent)
+    }
+}
+
 impl LayoutTree {
     /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
     /// no layout there, and takes the one its column holds.
@@ -94,7 +105,7 @@ impl LayoutTree {
         let own = self.layout_of(node).location;
         Ok(Point {
             x: nearest(parent.x + own.x) - nearest(parent.x),
-            y: nearest_row(parent.y + own.y) - nearest_row(parent.y),
+            y: row_below(parent.y, own.y),
         })
     }
 
@@ -160,12 +171,13 @@ impl LayoutTree {
     /// runtime would have rounded it.
     pub(crate) fn box_of(layout: &Layout, parent: Point<f32>) -> SolvedBox {
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
-        let row = nearest_row(y) - nearest_row(parent.y);
+        let row = row_below(parent.y, layout.location.y);
+        let top = nearest_row(y);
         SolvedBox {
             x: cells(nearest(x) - nearest(parent.x)),
             y: cells(row),
             width: cells(nearest(x + layout.size.width) - nearest(x)),
-            height: cells(nearest_row(y + layout.size.height) - nearest_row(y)),
+            height: cells(nearest_row(y + layout.size.height) - top),
             row_error: row - layout.location.y,
             margin: [
                 cells(layout.margin.top),
