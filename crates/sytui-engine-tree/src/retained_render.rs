@@ -31,6 +31,8 @@ mod tests;
 mod icon_tests;
 
 #[cfg(test)]
+mod side_border_tests;
+#[cfg(test)]
 mod stacking_tests;
 
 #[cfg(test)]

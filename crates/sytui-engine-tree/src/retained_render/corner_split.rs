@@ -71,6 +71,17 @@ pub(super) fn cell_filled_boxes<'a>(
     let mut filled: Vec<PaintRect> = Vec::new();
     // The cell-filled boxes with their context, until a window over them draws them in pixels.
     let mut cell_boxes: Vec<(PaintContextId, PaintRect)> = Vec::new();
+    // A translucent border edge is an image that claims its box's whole placement from the
+    // cells, so the box's own opaque fill must be pixels in the same image.
+    let edged: BTreeSet<u64> = order
+        .entries()
+        .iter()
+        .filter(|entry| direct(entry))
+        .filter_map(|entry| match entry.node {
+            PaintNode::Rect(rect) if rect.border_edge.is_some() => Some(rect.stacking.order),
+            _ => None,
+        })
+        .collect();
     let mut base = 0;
     for entry in order.entries() {
         base = base.max(entry.source_order + 1);
@@ -87,7 +98,9 @@ pub(super) fn cell_filled_boxes<'a>(
             let hidden = |image: &PaintRect| {
                 shown.is_some_and(|shown| intersect_rect(*image, shown).is_some())
             };
-            if rect.border_edge.is_none() && rect.fill.alpha == u8::MAX && filled.iter().any(hidden)
+            if rect.border_edge.is_none()
+                && rect.fill.alpha == u8::MAX
+                && (edged.contains(&rect.stacking.order) || filled.iter().any(hidden))
             {
                 raised.insert(entry.source_order);
                 beneath.push(align_to_cells(rect.bounds, cell)?);
