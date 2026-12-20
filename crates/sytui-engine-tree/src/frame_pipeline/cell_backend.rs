@@ -14,7 +14,7 @@ use crate::CellInterior;
 
 use super::{
     FramePipelineError, FrameWarning,
-    cell_border::{Behind, BorderBox, Joins, palette_style},
+    cell_border::{BorderBox, Joins, palette_style},
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
@@ -169,7 +169,6 @@ pub(super) struct RasterOwnership<'a> {
     pub(super) interiors: &'a BTreeMap<u64, CellInterior>,
 }
 
-#[expect(clippy::too_many_lines, reason = "one lowering pass: walk, borders, rings, caps")]
 pub(super) fn lower_to_composite(
     paint: &PaintIR,
     sidecar: &CellSidecar,
@@ -198,15 +197,13 @@ pub(super) fn lower_to_composite(
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
         borders: BTreeMap::new(),
-        pre_fill: BTreeMap::new(),
         backdrop: Backdrop::new(columns, rows),
         empty: empty_surface_frame(profile)?,
         warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering {
-        mut surfaces, borders, pre_fill, caps_drawn, text_extents, depth, warnings, ..
-    } = lowering;
+    let Lowering { mut surfaces, borders, caps_drawn, text_extents, depth, warnings, .. } =
+        lowering;
     let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
         borders.into_iter().partition(|(_, border)| border.yields_to_content());
     // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
@@ -226,7 +223,6 @@ pub(super) fn lower_to_composite(
             depth,
             &|_| false,
             &mut Joins::new(),
-            pre_fill.get(&order),
         )?;
     }
     if outlines.is_empty() && caps_drawn.is_empty() {
@@ -262,7 +258,6 @@ pub(super) fn lower_to_composite(
             depth,
             &side_blocked,
             &mut joins,
-            None,
         )?;
     }
     for DrawnCap { cell, bounds, order, z_index, at_box, raised } in caps_drawn {
@@ -480,9 +475,6 @@ struct Lowering<'a> {
     raster_boxes: Vec<PaintRect>,
     /// Borders and outlines by placement order; an outline is its own box.
     borders: BTreeMap<(u64, bool), BorderBox>,
-    /// The perimeter colours behind each filled box, taken just before its first fill: what its
-    /// drawn border lines sit on.
-    pre_fill: BTreeMap<u64, Behind>,
     backdrop: Backdrop,
     empty: TextFrame,
     warnings: Vec<FrameWarning>,
@@ -594,9 +586,6 @@ impl Lowering<'_> {
                         rect.ascii_lines,
                     ) {
                         border.set_edge(edge, rect.bounds, rect.line_style);
-                        if !rect.outline {
-                            self.restore_behind(order, rect.bounds, scope.clip);
-                        }
                     }
                 }
                 None => self.fill(order, z_index, scope, rect.bounds, rect.fill),
@@ -618,9 +607,6 @@ impl Lowering<'_> {
                     rect.ascii_lines,
                 ) {
                     ring.set_ring(rect.bounds, rect.stroke, rect.radii, rect.line_style);
-                    if rect.stroke == 1 {
-                        self.restore_ring_behind(order, rect.bounds, scope.clip);
-                    }
                 }
             }
             PaintNode::Gradient(gradient) => {

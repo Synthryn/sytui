@@ -122,24 +122,13 @@ fn a_one_sided_translucent_border_keeps_the_fill_in_the_graphics_image() {
 #[test]
 fn a_one_sided_opaque_border_keeps_the_fill_in_its_cells() {
     for side in ["right", "left", "top", "bottom"] {
-        // A side drawn as a line glyph shows what lay behind the box (here the terminal
-        // default), not the fill; row 1 holds a line cell only for the left and right sides.
-        let line_column = match side {
-            "left" => Some(0),
-            "right" => Some(usize::from(COLUMNS) - 1),
-            _ => None,
-        };
         let frame = pixels(&mut engine(side, "#00ff00"));
         for column in 0..usize::from(COLUMNS) {
             let cell = frame.screen().cell(1, column).expect("cell");
             let background = crate::AnsiStyleTable::new().get(cell.style()).background;
             assert_eq!(
                 background,
-                if line_column == Some(column) {
-                    crate::AnsiColor::Default
-                } else {
-                    crate::AnsiColor::TrueColor { red: 255, green: 0, blue: 0 }
-                },
+                crate::AnsiColor::TrueColor { red: 255, green: 0, blue: 0 },
                 "{side} column {column}"
             );
         }

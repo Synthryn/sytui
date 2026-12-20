@@ -7,64 +7,6 @@ use super::{
 };
 
 impl Lowering<'_> {
-    /// Remember the colours behind the perimeter cells of the first fill of `order`.
-    fn note_behind(&mut self, order: u64, rect: PaintRect) {
-        if self.pre_fill.contains_key(&order) {
-            return;
-        }
-        let mut behind = super::Behind::new();
-        let last_x = rect.x.saturating_add(i32::try_from(rect.width).unwrap_or(i32::MAX) - 1);
-        let last_y = rect.y.saturating_add(i32::try_from(rect.height).unwrap_or(i32::MAX) - 1);
-        for row in 0..rect.height {
-            let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
-            for column in 0..rect.width {
-                let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
-                if x == rect.x || x == last_x || y == rect.y || y == last_y {
-                    behind.insert((x, y), self.backdrop.at(PaintRect::new(x, y, 1, 1)));
-                }
-            }
-        }
-        self.pre_fill.insert(order, behind);
-    }
-
-    /// The four one-cell sides of a ring drawn on the edge of `bounds`.
-    pub(super) fn restore_ring_behind(&mut self, order: u64, bounds: PaintRect, clip: PaintRect) {
-        let (width, height) = (bounds.width, bounds.height);
-        let right = bounds.x.saturating_add(i32::try_from(width).unwrap_or(i32::MAX) - 1);
-        let bottom = bounds.y.saturating_add(i32::try_from(height).unwrap_or(i32::MAX) - 1);
-        for side in [
-            PaintRect::new(bounds.x, bounds.y, width, 1),
-            PaintRect::new(bounds.x, bottom, width, 1),
-            PaintRect::new(bounds.x, bounds.y, 1, height),
-            PaintRect::new(right, bounds.y, 1, height),
-        ] {
-            self.restore_behind(order, side, clip);
-        }
-    }
-
-    /// A one-cell border edge is drawn as a line: its cells show the colour behind the box, so
-    /// later translucent paint over them composites against that.
-    pub(super) fn restore_behind(&mut self, order: u64, edge: PaintRect, clip: PaintRect) {
-        let Some(edge) = intersect(clip, edge) else { return };
-        if edge.width.min(edge.height) != 1 {
-            return;
-        }
-        let Some(behind) = self.pre_fill.get(&order) else { return };
-        for row in 0..edge.height {
-            let y = edge.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
-            for column in 0..edge.width {
-                let x = edge.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
-                if let Some(color) = behind.get(&(x, y)) {
-                    let cell = PaintRect::new(x, y, 1, 1);
-                    match color {
-                        Some(color) => self.backdrop.paint(cell, *color),
-                        None => self.backdrop.clear(cell),
-                    }
-                }
-            }
-        }
-    }
-
     pub(super) fn fill(
         &mut self,
         order: u64,
@@ -74,9 +16,6 @@ impl Lowering<'_> {
         color: PaintColor,
     ) {
         let Some(rect) = intersect(scope.clip, bounds) else { return };
-        if color.alpha != 0 {
-            self.note_behind(order, rect);
-        }
         // Cells fill a box whose pixels are only its corners. A corner cell
         // keeps the color behind the box: its image sits above cell backgrounds
         // and is transparent outside the arc. A box the pixel route moved is

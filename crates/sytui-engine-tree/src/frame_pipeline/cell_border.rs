@@ -136,12 +136,6 @@ fn joined(held: char, glyph: char, ascii: bool) -> char {
     }
 }
 
-/// The colour that lay behind a box, by cell, before its fill (`None`: the terminal default).
-pub(super) type Behind = std::collections::BTreeMap<(i32, i32), Option<(u8, u8, u8)>>;
-
-/// A run of line cells over one colour: first step, length, colour behind.
-type Run = (u32, u32, Option<(u8, u8, u8)>);
-
 /// The border of one placement, gathered from its paint nodes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct BorderBox {
@@ -281,7 +275,6 @@ impl BorderBox {
         depth: crate::AnsiColorDepth,
         blocked: &dyn Fn(LayoutRect) -> bool,
         joins: &mut Joins,
-        behind: Option<&Behind>,
     ) -> Result<(), FramePipelineError> {
         let Some(bounds) = self.bounds() else { return Ok(()) };
         let thickness = |index: usize, vertical: bool| {
@@ -333,7 +326,7 @@ impl BorderBox {
             && drawn.iter().any(|drawn| !drawn)
             && let Some(inside) = self.drawn_inside()
         {
-            return inside.append(surfaces, order, layer, profile, depth, blocked, joins, behind);
+            return inside.append(surfaces, order, layer, profile, depth, blocked, joins);
         }
         // With both its top and bottom lost to content, only two bars would remain.
         if self.yields && !drawn[0] && !drawn[1] {
@@ -379,11 +372,6 @@ impl BorderBox {
             vertical(left_set),
             vertical(right_set),
         ];
-        if let Some(behind) = behind.filter(|_| !self.yields) {
-            for (edge, _) in edges.into_iter().zip(&drawn).filter(|(_, drawn)| **drawn) {
-                self.push_behind_runs(surfaces, edge, order, layer, profile, depth, behind)?;
-            }
-        }
         for (index, ((edge, mut text), &drawn)) in
             edges.into_iter().zip(texts).zip(&drawn).enumerate()
         {
@@ -430,74 +418,6 @@ impl BorderBox {
             );
         }
         Ok(())
-    }
-
-    /// The cells of a drawn line edge take the colour that lay behind the box: a line sits in
-    /// the middle of its cell, so the box fill must not show beyond it.
-    #[expect(clippy::too_many_arguments, reason = "one border edge needs its whole paint context")]
-    fn push_behind_runs(
-        &self,
-        surfaces: &mut Vec<PaintSurface>,
-        edge: LayoutRect,
-        order: u64,
-        layer: VisualLayer,
-        profile: UnicodeProfile,
-        depth: crate::AnsiColorDepth,
-        behind: &Behind,
-    ) -> Result<(), FramePipelineError> {
-        let frame = empty_surface_frame(profile)?;
-        let clip = LayoutRect {
-            x: self.clip.x,
-            y: self.clip.y,
-            width: self.clip.width,
-            height: self.clip.height,
-        };
-        let across = edge.width >= edge.height;
-        let length = if across { edge.width } else { edge.height };
-        let mut run: Option<Run> = None;
-        let flush = |surfaces: &mut Vec<PaintSurface>,
-                     run: Option<Run>|
-         -> Result<(), FramePipelineError> {
-            let Some((start, count, color)) = run else { return Ok(()) };
-            let style = color.map_or_else(
-                || TextStyle::new(crate::COMPACT_STYLE_MARKER),
-                |(red, green, blue)| {
-                    palette_style(None, PaintColor::rgb(red, green, blue), true, depth)
-                },
-            );
-            let rect = if across {
-                LayoutRect { x: offset(edge.x, start)?, y: edge.y, width: count, height: 1 }
-            } else {
-                LayoutRect { x: edge.x, y: offset(edge.y, start)?, width: 1, height: count }
-            };
-            surfaces.push(
-                PaintSurface::new(frame.clone(), layer, order)
-                    .with_z_index(self.z_index)
-                    .with_origin(rect.x, rect.y)
-                    .with_background(rect, style)
-                    .with_background_clip(clip.into()),
-            );
-            Ok(())
-        };
-        for step in 0..length {
-            let cell = if across {
-                (offset(edge.x, step)?, edge.y)
-            } else {
-                (edge.x, offset(edge.y, step)?)
-            };
-            let Some(color) = behind.get(&cell).copied() else {
-                flush(surfaces, run.take())?;
-                continue;
-            };
-            run = match run {
-                Some((start, count, held)) if held == color => Some((start, count + 1, held)),
-                previous => {
-                    flush(surfaces, previous)?;
-                    Some((step, 1, color))
-                }
-            };
-        }
-        flush(surfaces, run)
     }
 
     #[expect(clippy::too_many_arguments, reason = "one border line needs its whole paint context")]
