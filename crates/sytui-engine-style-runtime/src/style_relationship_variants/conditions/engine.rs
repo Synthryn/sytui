@@ -241,6 +241,12 @@ impl StyleConditionEngine {
         );
     }
 
+    /// The node and its descendants as the condition topology holds them.
+    #[must_use]
+    pub fn subtree_ids(&self, root: NodeId) -> Vec<NodeId> {
+        self.nodes.get(&root).map_or_else(Vec::new, |record| self.subtree(record.handle))
+    }
+
     fn subtree(&self, root: RelationshipNode) -> Vec<NodeId> {
         let mut ids = Vec::new();
         let mut stack = vec![root];

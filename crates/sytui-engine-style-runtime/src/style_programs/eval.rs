@@ -8,7 +8,7 @@ use super::limits::Limit;
 use crate::{
     ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
     ConditionNodeEvidence, ConditionState, ConditionTarget, StyleConditionEngine,
-    StyleLocalStateKey, StyleLocalVariantContext, ThemeScopeId,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleRelationshipMutation, ThemeScopeId,
     style_css::{Diagnostic, LoweredDeclaration, Reason},
 };
 
@@ -102,6 +102,11 @@ impl ConditionOutcomes {
         removed
     }
 
+    /// Forget every outcome recorded for `node`.
+    pub fn remove_node(&mut self, node: NodeId) {
+        self.0.remove(&node);
+    }
+
     /// Forget every outcome.
     pub fn clear(&mut self) {
         self.0.clear();
@@ -145,8 +150,11 @@ fn native_conditions() -> StyleConditionEngine {
 pub struct ProgramEval {
     /// Condition engine holding node evidence.
     pub conditions: StyleConditionEngine,
-    /// Whether the relationship topology changed since evidence was fed.
+    /// Whether the condition topology must be rebuilt from the retained tree.
     pub topology_stale: bool,
+    /// Structural changes applied to the retained tree since the condition topology last
+    /// matched it, in order; replaying them keeps the topology current without a rebuild.
+    pub topology_log: Vec<StyleRelationshipMutation>,
     /// Whether node evidence matches the retained tree.
     pub evidence_synced: bool,
     /// Evidence last fed for each node.
@@ -188,6 +196,7 @@ impl Default for ProgramEval {
         Self {
             conditions: native_conditions(),
             topology_stale: true,
+            topology_log: Vec::new(),
             evidence_synced: false,
             fed: sytui_engine_core::ChunkedMap::default(),
             environment: ProgramEnvironment::default(),
@@ -214,6 +223,7 @@ impl ProgramEval {
     pub fn reset_topology(&mut self) {
         self.conditions = native_conditions();
         self.topology_stale = false;
+        self.topology_log.clear();
         self.evidence_synced = false;
         self.fed.clear();
         self.environment_fed = None;
@@ -222,6 +232,16 @@ impl ProgramEval {
         self.evaluated.clear();
         self.targeting.clear();
         self.inherited.clear();
+    }
+
+    /// Forget what was derived for a deleted node, so a node later created under the same id
+    /// is fed and evaluated from scratch.
+    pub fn forget_node(&mut self, node: NodeId) {
+        self.fed.remove(&node);
+        self.evaluated.remove(&node);
+        self.outcomes.remove_node(node);
+        self.container_fed.remove(&node);
+        self.container_columns.remove(&node);
     }
 
     /// Queue a diagnostic unless this `(program, code)` was already reported.

@@ -144,6 +144,9 @@ impl EngineState {
         new_frame: bool,
     ) -> EngineResult<()> {
         if !self.programs.any_attached() && self.program_eval.projected.is_empty() {
+            // Nothing consumes the topology yet: rebuild it when programs first attach.
+            self.program_eval.topology_stale |= !self.program_eval.topology_log.is_empty();
+            self.program_eval.topology_log.clear();
             self.program_eval.evidence_synced &= !self.style_state_changed;
             self.programs.take_restyle();
             return Ok(());
@@ -151,9 +154,17 @@ impl EngineState {
         self.prune_style_state_evidence();
         let mut forced = self.programs.take_restyle();
         let mut dirty = BTreeSet::new();
-        let rebuilt = self.program_eval.topology_stale;
+        let mut rebuilt = self.program_eval.topology_stale;
+        if !rebuilt && !self.program_eval.topology_log.is_empty() {
+            match self.replay_condition_topology(&mut dirty, &mut forced) {
+                Ok(()) => self.program_eval.evidence_synced = false,
+                // The incremental topology is unusable: start over from the retained tree.
+                Err(_) => rebuilt = true,
+            }
+        }
         if rebuilt {
             self.rebuild_condition_topology()?;
+            dirty.clear();
             forced.extend(self.program_eval.projected.iter().copied());
             forced.extend(self.programs.attached_nodes());
         }

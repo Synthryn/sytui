@@ -18,7 +18,7 @@ const ARIA_SELECTED_FLEX: u32 = 21;
 const MD_FLEX: u32 = 23;
 const DARK_BG_RED: u32 = 26;
 
-fn style(engine: &Engine, id: u64, key: &str) -> Option<String> {
+pub(super) fn style(engine: &Engine, id: u64, key: &str) -> Option<String> {
     match engine.node(handle(id)).expect("node").styles().get(key)? {
         PropertyValue::Text(text) => Some(text.as_str().to_owned()),
         PropertyValue::Integer(value) => Some(value.to_string()),
@@ -32,7 +32,7 @@ fn viewport(engine: &mut Engine, columns: u32) {
     );
 }
 
-fn evidence(engine: &mut Engine, nodes: &[(u64, StyleLocalVariantContext)]) {
+pub(super) fn evidence(engine: &mut Engine, nodes: &[(u64, StyleLocalVariantContext)]) {
     let list: Vec<_> = nodes
         .iter()
         .map(|(id, context)| (StyleCacheNodeIdentity::new(*id, 1), context.clone()))
@@ -44,7 +44,7 @@ fn commit(engine: &mut Engine) {
     run(engine, vec![]).expect("commit");
 }
 
-fn hover_environment(engine: &mut Engine, dark: Option<bool>) {
+pub(super) fn hover_environment(engine: &mut Engine, dark: Option<bool>) {
     engine.set_program_environment(ProgramEnvironment {
         dark,
         reduced_motion: None,
@@ -54,7 +54,7 @@ fn hover_environment(engine: &mut Engine, dark: Option<bool>) {
 }
 
 /// Root 1, group parent 2 with children 3 and 4, and a sibling 5.
-fn group_scene() -> Engine {
+pub(super) fn group_scene() -> Engine {
     let mut engine = Engine::new();
     run(
         &mut engine,

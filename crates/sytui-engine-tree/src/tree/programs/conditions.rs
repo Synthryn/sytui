@@ -2,8 +2,9 @@
 
 use super::{
     BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineResult,
-    EngineState, HostHandle, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE, RelationshipNode,
-    StyleRelationshipMutation, Subject, ThemeScopeId, condition_error, condition_evidence,
+    EngineState, HostHandle, Mutation, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE,
+    RelationshipNode, StyleRelationshipMutation, Subject, ThemeScopeId, condition_error,
+    condition_evidence,
 };
 
 impl EngineState {
@@ -46,6 +47,96 @@ impl EngineState {
                         .map_err(condition_error)?;
                     stack.push(child);
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// Record a structural change for the condition topology. Changes pile up only while the
+    /// topology is current; past a bound a rebuild is cheaper than replaying them.
+    pub(in super::super) fn log_topology(&mut self, operation: &Mutation) {
+        const REPLAY_LIMIT: usize = 4096;
+        let eval = &mut self.program_eval;
+        if eval.topology_stale {
+            return;
+        }
+        let relation =
+            |handle: &HostHandle| RelationshipNode::new(handle.node(), handle.generation());
+        let step = match operation {
+            Mutation::CreateRoot { handle } => {
+                StyleRelationshipMutation::CreateRoot { node: relation(handle) }
+            }
+            Mutation::CreateView { handle, parent }
+            | Mutation::CreateText { handle, parent, .. } => {
+                StyleRelationshipMutation::CreateChild {
+                    node: relation(handle),
+                    parent: relation(parent),
+                }
+            }
+            Mutation::Append { parent, child } => StyleRelationshipMutation::Append {
+                parent: relation(parent),
+                child: relation(child),
+            },
+            Mutation::InsertBefore { parent, child, before } => {
+                StyleRelationshipMutation::InsertBefore {
+                    parent: relation(parent),
+                    child: relation(child),
+                    before: relation(before),
+                }
+            }
+            Mutation::Remove { parent, child } => StyleRelationshipMutation::Remove {
+                parent: relation(parent),
+                child: relation(child),
+            },
+            Mutation::Delete { handle } => {
+                StyleRelationshipMutation::Delete { node: relation(handle) }
+            }
+            _ => return,
+        };
+        eval.topology_log.push(step);
+        if eval.topology_log.len() > REPLAY_LIMIT {
+            eval.topology_stale = true;
+            eval.topology_log.clear();
+        }
+    }
+
+    /// Bring the condition topology up to date by replaying the logged structural changes.
+    /// Dependents of what moved are dirtied; created and moved subtrees restyle in full, and
+    /// everything derived for deleted nodes is forgotten.
+    pub(super) fn replay_condition_topology(
+        &mut self,
+        dirty: &mut BTreeSet<ConditionTarget>,
+        forced: &mut BTreeSet<NodeId>,
+    ) -> EngineResult<()> {
+        let log = std::mem::take(&mut self.program_eval.topology_log);
+        for step in log {
+            match &step {
+                StyleRelationshipMutation::CreateRoot { node }
+                | StyleRelationshipMutation::CreateChild { node, .. } => {
+                    forced.insert(node.id());
+                }
+                StyleRelationshipMutation::Append { child, .. }
+                | StyleRelationshipMutation::InsertBefore { child, .. }
+                | StyleRelationshipMutation::Remove { child, .. } => {
+                    let mut subtree = Vec::new();
+                    if self.collect_subtree(child.id(), &mut subtree).is_ok() {
+                        forced.extend(subtree);
+                    }
+                }
+                _ => {}
+            }
+            let deleted = match &step {
+                StyleRelationshipMutation::Delete { node } => Some(node.id()),
+                _ => None,
+            };
+            let deleted_subtree =
+                deleted.map_or_default(|id| self.program_eval.conditions.subtree_ids(id));
+            let invalidation =
+                self.program_eval.conditions.apply_topology(step).map_err(condition_error)?;
+            dirty.extend(invalidation.dirty);
+            for id in deleted_subtree {
+                self.program_eval.forget_node(id);
+                forced.remove(&id);
             }
         }
         Ok(())

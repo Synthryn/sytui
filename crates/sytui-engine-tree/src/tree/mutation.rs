@@ -203,7 +203,6 @@ impl EngineState {
             );
             invariants_untouched &= leaves_invariants_untouched(operation);
             self.style_context_changed |= structural;
-            self.program_eval.topology_stale |= structural;
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
             self.forget_deleted_programs(operation);
@@ -218,6 +217,9 @@ impl EngineState {
             let changed = self.apply_operation(operation, budget)?;
             if changed {
                 self.note_changed_operation(operation);
+                if structural {
+                    self.log_topology(operation);
+                }
             }
             if let Some(intent) = scroll_intent {
                 self.pending_scroll_intents.insert(intent);
