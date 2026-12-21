@@ -533,7 +533,10 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.equal(jsxRuntime.jsxs, reactRuntime.jsxs);
   assert.equal(jsxRuntime.Fragment, reactRuntime.Fragment);
   assert.equal(jsxDevRuntime.jsxDEV, reactDevRuntime.jsxDEV);
-  for (const specifier of ["sytui/legacy-native", "sytui/legacy-native/jsx-runtime"]) {
+  for (const specifier of [
+    "@synthryn/sytui/legacy-native",
+    "@synthryn/sytui/legacy-native/jsx-runtime",
+  ]) {
     await assert.rejects(import(specifier), isPrivateSubpathResolutionError, specifier);
   }
 });
@@ -545,15 +548,15 @@ test("compiled testing subpath exposes render", async () => {
 
 test("compiled facade rejects guessed controller, action, theme, and test subpaths", async () => {
   const forbiddenSubpaths = [
-    "sytui/controllers",
-    "sytui/actions",
-    "sytui/themes",
-    "sytui/core",
-    "sytui/host-node",
-    "sytui/src/index.js",
-    "sytui/dist/index.js",
-    "sytui/ui",
-    "sytui/ui/src/index.js",
+    "@synthryn/sytui/controllers",
+    "@synthryn/sytui/actions",
+    "@synthryn/sytui/themes",
+    "@synthryn/sytui/core",
+    "@synthryn/sytui/host-node",
+    "@synthryn/sytui/src/index.js",
+    "@synthryn/sytui/dist/index.js",
+    "@synthryn/sytui/ui",
+    "@synthryn/sytui/ui/src/index.js",
   ];
   for (const specifier of forbiddenSubpaths) {
     await assert.rejects(

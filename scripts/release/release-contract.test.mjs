@@ -136,7 +136,7 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-    message: "release sytui script test:pty is not the canonical validator",
+    message: "release @synthryn/sytui script test:pty is not the canonical validator",
   });
 });
 
@@ -151,7 +151,7 @@ void test("keeps the PTY harness suites in the canonical package test chain", ()
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-    message: "release sytui script test:pty is not the canonical validator",
+    message: "release @synthryn/sytui script test:pty is not the canonical validator",
   });
 });
 
@@ -167,7 +167,7 @@ void test("keeps the native import-cycle test in the canonical release script", 
   facade.manifest.scripts["test:unit"] = withoutCycle;
   try {
     assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-      message: "release sytui script test:unit is not the canonical validator",
+      message: "release @synthryn/sytui script test:unit is not the canonical validator",
     });
   } finally {
     facade.manifest.scripts["test:unit"] = original;
@@ -521,7 +521,7 @@ void test("rejects repointed workspace links and extra internal lock edges", () 
   const cases = [
     {
       mutate: (lockfile) => {
-        lockfile.importers.showcase.dependencies.sytui.version = "link:../showcase";
+        lockfile.importers.showcase.dependencies["@synthryn/sytui"].version = "link:../showcase";
       },
       expected: /internal link target is stale/u,
     },
@@ -637,7 +637,7 @@ void test("binds the private package set to its channel and lockfile", () => {
           lockfile.importers["packages/sytui"].dependencies.postcss.specifier = "^8.0.0";
         });
       },
-      expected: /package lockfile sytui dependencies are stale/u,
+      expected: /package lockfile @synthryn\/sytui dependencies are stale/u,
     },
   ];
   for (const testCase of cases) {

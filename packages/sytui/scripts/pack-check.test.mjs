@@ -317,7 +317,7 @@ test("rejects altered packed source notices", () => {
     const tarball = packFixture(temporaryDirectory);
     assert.throws(
       () => assertPackedArchive("@synthryn/sytui", packedSourceManifest(), tarball, process.env),
-      /packed sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
+      /packed @synthryn\/sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });

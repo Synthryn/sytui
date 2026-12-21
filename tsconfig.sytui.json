@@ -8,7 +8,9 @@
     "moduleResolution": "NodeNext",
     "paths": {
       "@synthryn/sytui": ["./packages/sytui/src/index.ts"],
-      "sytui/_internal/host": ["./packages/sytui/src/host-internal.ts"],
+      "@synthryn/sytui/_internal/host": ["./packages/sytui/src/host-internal.ts"],
+      "@synthryn/sytui/testing": ["./packages/sytui/src/testing.ts"],
+      "@synthryn/sytui/starter": ["./packages/sytui/src/starter.ts"],
       "@synthryn/sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
       "@sytui-test/native-jsx/jsx-runtime": [
         "./packages/sytui/test/support/native-jsx/jsx-runtime.ts"

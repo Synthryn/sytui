@@ -26,6 +26,7 @@ const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "../..");
 const localRuntimePackages = Object.freeze(["@synthryn/sytui"]);
+const directoryName = (name) => name.replace("@synthryn/", "");
 const toolPackages = Object.freeze(["typescript", "@types/node", "@types/react"]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -209,7 +210,7 @@ test("generated README pack commands execute from each package directory", async
       name: "runbook-app",
     });
     for (const packageDirectory of localRuntimePackages) {
-      const directory = join(checkout, "packages", packageDirectory);
+      const directory = join(checkout, "packages", directoryName(packageDirectory));
       await mkdir(directory, { recursive: true });
       await writeFile(
         join(directory, "package.json"),
@@ -276,7 +277,7 @@ if (args.includes("pack")) {
       .filter(Boolean)
       .map((line) => JSON.parse(line));
     const packageDirectories = localRuntimePackages.map((packageDirectory) =>
-      join(checkout, "packages", packageDirectory),
+      join(checkout, "packages", directoryName(packageDirectory)),
     );
     const realPackageDirectories = await Promise.all(
       packageDirectories.map((directory) => realpath(directory)),
@@ -319,7 +320,9 @@ if (args.includes("pack")) {
     assert.deepEqual(
       install.args.slice(noSaveIndex + 1),
       localRuntimePackages
-        .map((packageDirectory) => join(root, "packs", `${packageDirectory}-0.0.0.tgz`))
+        .map((packageDirectory) =>
+          join(root, "packs", `synthryn-${directoryName(packageDirectory)}-0.0.0.tgz`),
+        )
         .toSorted((left, right) => left.localeCompare(right)),
     );
     const check = records.find((record) => record.args.includes("check"));
@@ -700,7 +703,13 @@ async function buildLocalRuntimePackages(context) {
     await runPackedPhase(context, `package build ${packageDirectory}`, () =>
       execFileAsync(
         pnpmCommand,
-        ["--silent", "--dir", join(repositoryRoot, "packages", packageDirectory), "run", "build"],
+        [
+          "--silent",
+          "--dir",
+          join(repositoryRoot, "packages", directoryName(packageDirectory)),
+          "run",
+          "build",
+        ],
         {
           cwd: repositoryRoot,
           maxBuffer: 1_000_000,
@@ -741,7 +750,7 @@ async function getPackedArtifacts(context) {
 
 async function packLocalPackages(destination, cacheDirectory, context) {
   const directories = [
-    ...localRuntimePackages.map((name) => join(repositoryRoot, "packages", name)),
+    ...localRuntimePackages.map((name) => join(repositoryRoot, "packages", directoryName(name))),
     ...externalPackageDirectories([...localRuntimePackages, ...toolPackages]).values(),
   ];
   const archives = [];
@@ -784,9 +793,10 @@ async function packLocalPackages(destination, cacheDirectory, context) {
 async function linkLocalRuntimePackages(destination) {
   const nodeModules = join(destination, "node_modules");
   await mkdir(nodeModules, { recursive: true });
+  await mkdir(join(nodeModules, "@synthryn"), { recursive: true });
   for (const packageDirectory of localRuntimePackages) {
     await symlink(
-      resolve(repositoryRoot, "packages", packageDirectory),
+      resolve(repositoryRoot, "packages", directoryName(packageDirectory)),
       join(nodeModules, packageDirectory),
       "dir",
     );

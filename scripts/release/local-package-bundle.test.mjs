@@ -458,7 +458,8 @@ exit "$status"
           smoke: () => {},
           validateClosure(staging, optionsValue) {
             const archiveEntry = optionsValue.expectedInventory.entries.find(
-              (entry) => entry.kind === "file" && entry.path === "packages/sytui-0.0.0.tgz",
+              (entry) =>
+                entry.kind === "file" && entry.path === "packages/synthryn-sytui-0.0.0.tgz",
             );
             assert.ok(archiveEntry);
             const archive = join(staging, archiveEntry.path);
@@ -541,7 +542,8 @@ exit "$status"
           smoke: () => {},
           validateClosure(staging, optionsValue) {
             const archive = optionsValue.expectedInventory.entries.find(
-              (entry) => entry.kind === "file" && entry.path === "packages/sytui-0.0.0.tgz",
+              (entry) =>
+                entry.kind === "file" && entry.path === "packages/synthryn-sytui-0.0.0.tgz",
             );
             assert.ok(archive);
             const targetPath = target === "archive" ? archive.path : target;

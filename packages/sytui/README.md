@@ -1,4 +1,4 @@
-# sytui
+# @synthryn/sytui
 
 SyTUI builds web-style terminal applications from React 19 components styled
 with Tailwind v4 classes. A Rust engine renders them, preferring Kitty graphics
@@ -7,14 +7,14 @@ and falling back to terminal cells with the same layout.
 ## Install
 
 ```sh
-npm i react sytui
-pnpm add react sytui
-yarn add react sytui
-bun add react sytui
+npm i @synthryn/sytui react
+pnpm add @synthryn/sytui react
+yarn add @synthryn/sytui react
+bun add @synthryn/sytui react
 ```
 
-Alpha builds come from the private Forgejo registry (`.npmrc` setup and supported
-platforms are on the getting-started page). In `tsconfig.json`, set
+Prebuilt binaries: macOS (arm64, x64) and glibc Linux (x64, arm64). In
+`tsconfig.json`, set
 `"jsx": "react-jsx"` and `"jsxImportSource": "@synthryn/sytui"`.
 
 ## Example

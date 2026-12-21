@@ -93,7 +93,7 @@ void test("area scan sees static, re-export, dynamic and type imports and the fa
 void test("npm aliases to first-party packages remain visible in the graph", () => {
   assert.deepEqual(
     npmDependencyGraph([
-      { name: "consumer", dependencies: { "local-ui": "npm:sytui@0.0.0" } },
+      { name: "consumer", dependencies: { "local-ui": "npm:@synthryn/sytui@0.0.0" } },
       { name: "@synthryn/sytui", dependencies: {} },
     ]),
     { consumer: ["@synthryn/sytui"], "@synthryn/sytui": [] },
@@ -121,7 +121,7 @@ void test("npm aliases cannot hide a disallowed edge behind an allowed package k
   });
   assert.throws(
     () => assertDependencyEdges("npm", graph, allowed),
-    /disallowed edge: sytui -> @example\/other/u,
+    /disallowed edge: @synthryn\/sytui -> @example\/other/u,
   );
 });
 
@@ -283,7 +283,7 @@ void test(
 
       assert.throws(
         runPrivateDryRun,
-        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: sytui -> sytui-showcase/u,
+        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: @synthryn\/sytui -> sytui-showcase/u,
       );
       assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
     } finally {

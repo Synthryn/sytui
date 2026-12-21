@@ -9,7 +9,7 @@ SyTUI renders React components styled with Tailwind v4 classes in the terminal. 
 
 ## Install
 
-Every package is a private `0.0.0` alpha: nothing is on the public npm registry. Alpha builds live on the private Forgejo npm registry of the `Synthryn` organisation, so the project needs an `.npmrc` with an access token (`read:package`); the install steps are in `docs/getting-started.md`. Do not run `npm i sytui` and expect it to work, and never commit the token. Node must be `>=22.22.1 <23`.
+The package is `@synthryn/sytui`, an alpha: `npm i @synthryn/sytui react`, with prebuilt binaries for macOS (arm64, x64) and glibc Linux (x64, arm64). Node must be `>=22.22.1 <23`.
 
 ## Set up and write an app
 

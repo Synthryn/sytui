@@ -425,7 +425,7 @@ function readPackageDirectories() {
   );
   return Object.fromEntries(
     metadata.packageSet.packageNames.map((name) => {
-      const directoryName = name;
+      const directoryName = name.replace("@synthryn/", "");
       return [
         name,
         {

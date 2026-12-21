@@ -26,10 +26,10 @@ const SOURCE = (file: string): string =>
 
 export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: string }> {
   return [
-    { find: /^sytui$/u, replacement: SOURCE("index.ts") },
-    { find: /^sytui\/_internal\/host$/u, replacement: SOURCE("host-internal.ts") },
-    { find: /^sytui\/jsx-runtime$/u, replacement: SOURCE("jsx-runtime.ts") },
-    { find: /^sytui\/jsx-dev-runtime$/u, replacement: SOURCE("jsx-dev-runtime.ts") },
+    { find: /^@synthryn\/sytui$/u, replacement: SOURCE("index.ts") },
+    { find: /^@synthryn\/sytui\/_internal\/host$/u, replacement: SOURCE("host-internal.ts") },
+    { find: /^@synthryn\/sytui\/jsx-runtime$/u, replacement: SOURCE("jsx-runtime.ts") },
+    { find: /^@synthryn\/sytui\/jsx-dev-runtime$/u, replacement: SOURCE("jsx-dev-runtime.ts") },
   ];
 }
 

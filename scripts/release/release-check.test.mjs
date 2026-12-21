@@ -66,7 +66,7 @@ void test("rejects a package that is no longer private", () => {
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /release sytui is publishable/u,
+        /release @synthryn\/sytui is publishable/u,
       );
     });
   } finally {
@@ -245,7 +245,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
       writeFileSync(
         memberPath,
         memberSource.replace(
-          'sytui-native-session = { path = "../sytui-native-session", version = "0.0.0", features = ["napi"] }',
+          /sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "[^"]+", features = \["napi"\] \}/u,
           "$&\nsytui-implicit = { workspace = true }",
         ),
       );
@@ -303,7 +303,7 @@ void test("rejects an unlicensed workspace-excluded local path dependency", () =
     writeFileSync(
       memberPath,
       memberSource.replace(
-        'sytui-native-session = { path = "../sytui-native-session", version = "0.0.0", features = ["napi"] }',
+        /sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "[^"]+", features = \["napi"\] \}/u,
         '$&\nsytui-excluded = { path = "../sytui-excluded" }',
       ),
     );

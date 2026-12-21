@@ -101,7 +101,7 @@ describe("project JSX configuration", () => {
     expect(aliasTarget("@synthryn/sytui/jsx-dev-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-dev-runtime.ts"),
     );
-    expect(aliasTarget("sytui/_internal/host")).toBe(
+    expect(aliasTarget("@synthryn/sytui/_internal/host")).toBe(
       join(projectRoot, "packages/sytui/src/host-internal.ts"),
     );
     expect(aliasTarget("@sytui/jsx")).toBeUndefined();

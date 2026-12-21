@@ -14,10 +14,13 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^sytui\/testing$/u,
+        find: /^@synthryn\/sytui\/testing$/u,
         replacement: builtOutput("../packages/sytui/dist/testing.bundle.js"),
       },
-      { find: /^sytui$/u, replacement: builtOutput("../packages/sytui/dist/index.bundle.js") },
+      {
+        find: /^@synthryn\/sytui$/u,
+        replacement: builtOutput("../packages/sytui/dist/index.bundle.js"),
+      },
     ],
   },
   test: {

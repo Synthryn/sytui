@@ -560,7 +560,7 @@ test("rejects a missing release package from the packed inventory", () => {
   });
   assert.throws(
     () => assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries),
-    /missing extraction package manifest for sytui/u,
+    /missing extraction package manifest for @synthryn\/sytui/u,
   );
 });
 
@@ -590,7 +590,7 @@ test("rejects an unexpected package before deriving the release subset", () => {
   const directory = mkdtempSync(join(tmpdir(), "sytui-package-discovery-"));
   try {
     for (const name of EXPECTED_WORKSPACE_PACKAGE_NAMES) {
-      const packageDirectory = join(directory, name.replace("@sytui/", "sytui-"));
+      const packageDirectory = join(directory, name.replace("@synthryn/", ""));
       mkdirSync(packageDirectory);
       writeFileSync(
         join(packageDirectory, "package.json"),
@@ -646,7 +646,7 @@ test("preserves release metadata in the packed manifest without publishing it", 
     const packedFiles = listTar(tarball);
 
     assert.equal(packedManifest.private, true);
-    assert.equal(packedManifest.version, "0.0.0");
+    assert.equal(packedManifest.version, sourceManifest.version);
     assert.deepEqual(packedManifest.engines, sourceManifest.engines);
     assert.equal(
       packedFiles.includes("package/release-metadata.json"),
