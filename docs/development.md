@@ -5,7 +5,8 @@ SyTUI changes should be focused, type-safe, and covered by deterministic tests.
 ## Set up a checkout
 
 Use Node.js `>=22.22.1 <23` (Node 22) and pnpm 12 from the active `PATH`. The root
-`package.json` pins pnpm in `packageManager`, so `corepack enable` is enough:
+`package.json` pins pnpm in `packageManager`, so `corepack enable` is enough. Building the
+native addon also needs the Rust toolchain pinned in `rust-toolchain.toml`:
 
 ```sh
 command -v node
@@ -18,6 +19,12 @@ pnpm run check
 
 During iteration, run the narrowest package or showcase check that exercises
 the change, then run `pnpm run check` before opening a change for review.
+
+## README media
+
+`pnpm run build && pnpm --filter=sytui-showcase run build && pnpm media` regenerates
+`docs/public/media` from `docs/media-src`. It needs `vhs`, `ffmpeg` and the virtual-kitty-shot
+headless Kitty renderer (`VKSHOT=<directory>`).
 
 ## Find the right root command
 

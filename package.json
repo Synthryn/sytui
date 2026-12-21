@@ -8,6 +8,7 @@
     "build": "node scripts/build/build-packages.mjs",
     "showcase": "pnpm --filter=sytui-showcase run build && node showcase/dist/main.js",
     "showcase:fresh": "pnpm run build && pnpm run showcase",
+    "media": "node docs/media-src/render.mjs",
     "build:typescript": "node scripts/build/build-typescript-packages.mjs",
     "test": "pnpm run test:release && pnpm --filter=sytui --filter=sytui-showcase run --if-present test",
     "test:ci-unit": "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:unit",
