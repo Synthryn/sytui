@@ -80,7 +80,7 @@ describe("replacing the application keymap of a running app", () => {
       );
       expect(() =>
         app.setKeymap([{ id: "page.Catalogue", title: "x", source: "application", keys: "" }]),
-      ).toThrow(expect.objectContaining({ code: "SYTUI_KEYMAP_COMPILE_FAILED" }));
+      ).toThrow(expect.objectContaining({ code: "interaction-command-invalid" }));
 
       await app.interaction.dispatchAsync(press("F2"));
       expect(calls).toEqual(["Catalogue"]);
