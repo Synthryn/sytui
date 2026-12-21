@@ -160,7 +160,18 @@ export function hostElementOf(type: string, props: Props): HostElement {
   }
   const entry = TABLE.get(type);
   if (entry === undefined) return { type, props };
+  // React never mutates a props object, and the host config asks about the same one several times
+  // per update (text ownership, create or update, the previous props of the next update).
+  const known = LOWERED.get(props);
+  if (known !== undefined && known.source === type) return known.element;
+  const element = lower(type, props, entry);
+  LOWERED.set(props, { source: type, element });
+  return element;
+}
 
+const LOWERED = new WeakMap<Props, { readonly source: string; readonly element: HostElement }>();
+
+function lower(type: string, props: Props, entry: Entry): HostElement {
   const out: Record<string, unknown> = { ...entry.props };
   const bar = type === "progress" || type === "meter";
   for (const [name, value] of Object.entries(props)) {
