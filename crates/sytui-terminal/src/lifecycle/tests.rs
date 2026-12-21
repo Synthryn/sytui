@@ -14,6 +14,8 @@ mod restore_patience;
 mod session;
 #[cfg(unix)]
 mod stalled_reader;
+#[cfg(unix)]
+mod starved_writer;
 mod suspend;
 mod writer;
 

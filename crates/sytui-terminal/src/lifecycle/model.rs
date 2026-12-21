@@ -139,7 +139,7 @@ mod virtual_clock {
 #[cfg(test)]
 pub(super) use virtual_clock::now;
 #[cfg(test)]
-use virtual_clock::pause;
+pub(super) use virtual_clock::pause;
 
 pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
     (retry_deadline_ms > 0)
@@ -160,9 +160,13 @@ pub(super) fn wait_for_write_retry<IO: TerminalIo>(io: &mut IO, deadline: Option
     };
     // Let the terminal reader drain before spending another bounded write attempt. A readiness
     // wait returns as soon as it has; an adapter that cannot observe that yields a fixed slice.
-    if !io.wait_writable(remaining.min(WRITE_READY_WAIT)) {
-        pause(remaining.min(Duration::from_millis(1)));
+    if io.wait_writable(remaining.min(WRITE_READY_WAIT)) {
+        // The window bounds time the terminal refused bytes, not time this thread was
+        // descheduled: a loaded host can sleep past it inside the wait while the terminal has
+        // long since drained. One more attempt tells them apart; the next stall ends the wait.
+        return true;
     }
+    pause(remaining.min(Duration::from_millis(1)));
     deadline.is_some_and(|deadline| now() < deadline)
 }
 
