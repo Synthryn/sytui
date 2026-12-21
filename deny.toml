@@ -35,9 +35,6 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
-  # syn 3 is the current line (serde_derive, thiserror-impl, ...); napi-derive and tracing-attributes
-  # still build against syn 2. Proc-macro only; drop when both move to syn 3.
-  { crate = "syn@2", reason = "napi-derive and tracing-attributes still use syn 2" },
   # png 0.18 (test-only image decoding) pins miniz_oxide 0.8 while flate2 moved to 0.9.
   { crate = "miniz_oxide@0.8", reason = "png 0.18 still pins miniz_oxide 0.8" },
 ]

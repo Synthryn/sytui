@@ -1,10 +1,10 @@
 {
   "schemaVersion": "0.1",
   "sources": {
-    "napi-build@2.2.4": {
+    "napi-build@2.7.0": {
       "source": {
-        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/0db7ceb47d0401faa84f9a80163437ff313ecc7c/LICENSE",
-        "revision": "0db7ceb47d0401faa84f9a80163437ff313ecc7c",
+        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/7c3a64925749715400e29d51c36395a9d4ed3783/LICENSE",
+        "revision": "7c3a64925749715400e29d51c36395a9d4ed3783",
         "path": "LICENSE"
       },
       "files": [
@@ -14,10 +14,10 @@
         }
       ]
     },
-    "napi-derive-backend@3.0.0": {
+    "napi-derive-backend@9.0.0": {
       "source": {
-        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/0db7ceb47d0401faa84f9a80163437ff313ecc7c/LICENSE",
-        "revision": "0db7ceb47d0401faa84f9a80163437ff313ecc7c",
+        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b/LICENSE",
+        "revision": "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
         "path": "LICENSE"
       },
       "files": [
@@ -27,10 +27,10 @@
         }
       ]
     },
-    "napi-derive@3.3.0": {
+    "napi-derive@3.8.0": {
       "source": {
-        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/0db7ceb47d0401faa84f9a80163437ff313ecc7c/LICENSE",
-        "revision": "0db7ceb47d0401faa84f9a80163437ff313ecc7c",
+        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b/LICENSE",
+        "revision": "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
         "path": "LICENSE"
       },
       "files": [
@@ -40,10 +40,10 @@
         }
       ]
     },
-    "napi-sys@3.0.1": {
+    "napi-sys@3.4.1": {
       "source": {
-        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/0db7ceb47d0401faa84f9a80163437ff313ecc7c/LICENSE",
-        "revision": "0db7ceb47d0401faa84f9a80163437ff313ecc7c",
+        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/d9cb526c15e63ba30e06b4d169068c9854180595/LICENSE",
+        "revision": "d9cb526c15e63ba30e06b4d169068c9854180595",
         "path": "LICENSE"
       },
       "files": [
@@ -53,10 +53,10 @@
         }
       ]
     },
-    "napi@3.4.0": {
+    "napi@3.17.0": {
       "source": {
-        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/0db7ceb47d0401faa84f9a80163437ff313ecc7c/LICENSE",
-        "revision": "0db7ceb47d0401faa84f9a80163437ff313ecc7c",
+        "url": "https://raw.githubusercontent.com/napi-rs/napi-rs/3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b/LICENSE",
+        "revision": "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
         "path": "LICENSE"
       },
       "files": [
@@ -66,10 +66,10 @@
         }
       ]
     },
-    "taffy@0.15.1": {
+    "taffy@0.17.0": {
       "source": {
-        "url": "https://raw.githubusercontent.com/DioxusLabs/taffy/0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a/LICENSE",
-        "revision": "0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a",
+        "url": "https://raw.githubusercontent.com/DioxusLabs/taffy/c74da34971bf2dceb597dedb937e7dbbf83a96dc/LICENSE",
+        "revision": "c74da34971bf2dceb597dedb937e7dbbf83a96dc",
         "path": "LICENSE"
       },
       "files": [

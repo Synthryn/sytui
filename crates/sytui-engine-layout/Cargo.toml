@@ -14,7 +14,7 @@ default = []
 sytui-engine-core = { workspace = true }
 sytui-engine-text = { workspace = true }
 sytui-protocol = { workspace = true }
-taffy = { version = "0.15.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
+taffy = { version = "0.17.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
 
 [lints]
 workspace = true

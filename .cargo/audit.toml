@@ -1,4 +1,9 @@
 # Advisories accepted for now. Each entry states why it does not apply and when it was recorded;
 # remove the entry as soon as the upgrade is possible.
 [advisories]
-ignore = []
+ignore = [
+  # 2026-12-21: bincode 1.3.3 is unmaintained, and syntect 5.3.0 (through two-face and
+  # sytui-engine-markup) is its only user. It only reads syntect's bundled syntax dumps, which ship
+  # with the crates and are never untrusted input. No syntect release has dropped it yet.
+  "RUSTSEC-2025-0141",
+]
