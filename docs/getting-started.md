@@ -10,7 +10,7 @@ between releases.
 
 ## Requirements
 
-- Node.js `>=22.22.1 <23` and npm (Node 22 reaches end of life in 2027; the supported line will move)
+- Node.js 22.22.1+, 24.15+ or 26, and npm
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 

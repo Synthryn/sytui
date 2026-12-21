@@ -63,10 +63,10 @@ only genuine cell-surface admission failures expose a `CellSurface` category.
 The package manifests and the native artifact contract are the authority for
 runtime selection:
 
-| Runtime | Declared range                   | Validated release cell                        | Remedy outside the cell                                                              |
-| ------- | -------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Node.js | `>=22.22.1 <23`                  | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
-| Bun     | `>=1.3 <2` for `@synthryn/sytui` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
+| Runtime | Declared range                                       | Validated release cell                        | Remedy outside the cell                                                      |
+| ------- | ---------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------- |
+| Node.js | `>=22.22.1 <23 \|\| >=24.15.0 <25 \|\| >=26.0.0 <27` | Node `22.22.1` minimum; `22.23.2` also tested | Use Node.js 22.22.1+, 24.15+ or 26, then rebuild and rerun the packed smoke. |
+| Bun     | `>=1.3 <2` for `@synthryn/sytui`                     | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                          |
 
 Node is the required validation baseline for the TypeScript packages. Bun uses
 the same Node-API native boundary; it has no alternate loader, polling loop,

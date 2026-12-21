@@ -24,11 +24,11 @@ Alpha releases are not semver-stable: pin an exact version.
 
 ## Runtime baseline
 
-- **Node:** `>=22.22.1 <23` is the supported range. Node `22.22.1` is the
+- **Node:** Node.js 22.22.1+, 24.15+ or 26 is supported. Node `22.22.1` is the
   minimum because its `Intl.Segmenter` carries Unicode 17 data required by the
-  shared grapheme contract; CI also tests Node `22.23.2`.
+  shared grapheme contract.
 - **Package policy:** the package manifest enforces `engines.node` as
-  `>=22.22.1 <23`.
+  `>=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27`.
 - **Runtime shape:** the TypeScript package targets Node; `@synthryn/sytui` also
   supports Bun `>=1.3 <2` through the same packaged Rust Node-API artifact.
   Rendering requires that matching native artifact. npm carries the addon for macOS (arm64, x64)

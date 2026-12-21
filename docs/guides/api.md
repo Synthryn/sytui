@@ -6,7 +6,7 @@ Implementation subpaths are not a consumer integration contract.
 
 Install with `npm i @synthryn/sytui react`. SyTUI is pre-release (`0.1.0-alpha`): the
 [support matrix](../reference/stability.md) is not a stable-release promise. The supported path is
-Node `>=22.22.1 <23` and TypeScript at the public boundary, with the Rust renderer behind the
+Node.js 22.22.1+, 24.15+ or 26 and TypeScript at the public boundary, with the Rust renderer behind the
 facade. There is no JavaScript renderer fallback.
 
 ## Entry points
