@@ -90,8 +90,11 @@ function pack(directory, out, options, { exclude } = {}) {
       manifestPath,
       `${JSON.stringify(stagedManifest(readJson(manifestPath), options), null, 2)}\n`,
     );
-    const [{ filename }] = JSON.parse(
-      npm(["pack", "--ignore-scripts", "--json", "--pack-destination", out], { cwd: work }),
+    // npm 10 reports an array, npm 12 an object keyed by package name.
+    const [{ filename }] = Object.values(
+      JSON.parse(
+        npm(["pack", "--ignore-scripts", "--json", "--pack-destination", out], { cwd: work }),
+      ),
     );
     console.log(`packed ${filename}`);
   } finally {

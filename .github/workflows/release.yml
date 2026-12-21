@@ -1,0 +1,72 @@
+name: Release
+
+# A v* tag publishes @synthryn/sytui and its platform packages to npm (docs/release.md).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  native:
+    name: Native package (${{ matrix.cell }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cell: darwin-arm64, runner: macos-14 }
+          - { cell: darwin-x64, runner: macos-15-intel }
+          - { cell: linux-x64-gnu, runner: ubuntu-24.04 }
+          - { cell: linux-arm64-gnu, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: node scripts/version.mjs check "$GITHUB_REF_NAME"
+      - uses: ./.github/actions/setup
+      - name: Build
+        env:
+          SOURCE_DATE_EPOCH: "0"
+          SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
+        run: bash scripts/ci/hermetic.sh pnpm run build
+      - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-${{ matrix.cell }}
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: "false"
+          gnu-closure: "false"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: npm-*
+          path: dist/npm
+          merge-multiple: true
+      - run: pnpm run build:typescript
+      - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="$GITHUB_SHA"
+      - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
+      - run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=latest --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

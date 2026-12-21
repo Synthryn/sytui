@@ -1,0 +1,116 @@
+name: Nightly
+
+# Publishes `version.mjs next` of `staging` to the npm `next` tag every night, changed or not: SyPi
+# pins the SyTUI version of the same date. No git tag.
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: staging
+          fetch-depth: 0 # release tags decide the version
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.22.1"
+      - id: plan
+        run: |
+          set -euo pipefail
+          version="$(node scripts/version.mjs next)"
+          # The main package is published last, so it marks a complete publication.
+          publish=true
+          if published="$(npm view "@synthryn/sytui@$version" version 2> npm-view.log)"; then
+            if [[ -n "$published" ]]; then publish=false; fi
+          elif ! grep -q E404 npm-view.log; then
+            cat npm-view.log >&2
+            exit 1
+          fi
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$version"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  native:
+    name: Native package (${{ matrix.cell }})
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cell: darwin-arm64, runner: macos-14 }
+          - { cell: darwin-x64, runner: macos-15-intel }
+          - { cell: linux-x64-gnu, runner: ubuntu-24.04 }
+          - { cell: linux-arm64-gnu, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      # The native producer refuses uncommitted inputs; this commit is never pushed.
+      - name: Set the nightly version
+        run: |
+          node scripts/version.mjs set "${{ needs.plan.outputs.version }}"
+          git -c user.name=nightly -c user.email=nightly@users.noreply.github.com commit -qam "build: nightly"
+      - uses: ./.github/actions/setup
+      - name: Build
+        env:
+          SOURCE_DATE_EPOCH: "0"
+        run: bash scripts/ci/hermetic.sh pnpm run build
+      - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="${{ needs.plan.outputs.sha }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-${{ matrix.cell }}
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: [plan, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - run: node scripts/version.mjs set "${{ needs.plan.outputs.version }}"
+      - uses: ./.github/actions/setup
+        with:
+          rust: "false"
+          gnu-closure: "false"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: npm-*
+          path: dist/npm
+          merge-multiple: true
+      - run: pnpm run build:typescript
+      - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="${{ needs.plan.outputs.sha }}"
+      - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
+      - run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=next --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

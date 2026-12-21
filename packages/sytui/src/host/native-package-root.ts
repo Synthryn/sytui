@@ -29,7 +29,11 @@ export function nativeTrustRoot(
       code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
       code === "ENOENT"
     ) {
-      return hostRoot;
+      if (existsSync(join(hostRoot, "dist/native"))) return hostRoot;
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_MISSING",
+        `no SyTUI native binary for ${cell}: install ${name}, the optional dependency that carries it (do not omit optional dependencies). Prebuilt: darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu`,
+      );
     }
     throw error;
   }

@@ -32,11 +32,19 @@ describe("native trust root", () => {
     expect(nativeTrustRoot("/host", "test-cell", undefined, from)).toBe(root);
   });
 
-  it("falls back to the host package when the platform package is absent or unstaged", () => {
+  it("falls back to a built host package when the platform package is absent or unstaged", () => {
     const empty = install("@sytui/other", { "package.json": "{}" });
-    expect(nativeTrustRoot("/host", "test-cell", undefined, empty.from)).toBe("/host");
+    mkdirSync(join(empty.root, "dist/native"), { recursive: true });
+    expect(nativeTrustRoot(empty.root, "test-cell", undefined, empty.from)).toBe(empty.root);
     const unstaged = install(name, { "package.json": staged["package.json"] });
     expect(nativeTrustRoot("/host", "test-cell", undefined, unstaged.from)).toBe("/host");
+  });
+
+  it("names the missing platform package when neither carries a binary", () => {
+    const empty = install("@sytui/other", { "package.json": "{}" });
+    expect(() => nativeTrustRoot(empty.root, "test-cell", undefined, empty.from)).toThrow(
+      /install @synthryn\/sytui-test-cell/u,
+    );
   });
 
   it("addresses the host package for an explicit artifact path", () => {

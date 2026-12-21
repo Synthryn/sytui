@@ -1,73 +1,79 @@
 # Releasing
 
-`staging` is the release branch. SyTUI is pre-alpha and private: packages publish
-to the Forgejo npm registry at one lockstep version. There is no signing plan,
-custodian or approval document; a release is a tag or an approved dispatch.
+SyTUI, SyPi and the SyPi plugins share one version. SyTUI publishes a version first; SyPi then
+pins `@synthryn/sytui` at exactly that version.
+
+## Channels
+
+| Channel | Branch    | Version                       | npm tag  | Workflow                        |
+| ------- | --------- | ----------------------------- | -------- | ------------------------------- |
+| prod    | `master`  | `0.1.0-alpha.N`, tag `vX.Y.Z` | `latest` | `.github/workflows/release.yml` |
+| nightly | `staging` | `version.mjs next`, no tag    | `next`   | `.github/workflows/nightly.yml` |
+
+`dev` runs CI and publishes nothing.
+
+## Packages
+
+- `@synthryn/sytui`: the TypeScript package. It carries no binary and lists the platform packages
+  as exact-version `optionalDependencies`.
+- `@synthryn/sytui-darwin-arm64`, `-darwin-x64`, `-linux-x64-gnu`, `-linux-arm64-gnu`: one native
+  addon each, with its checksum and provenance record. npm installs the one matching `os`, `cpu`
+  and `libc`.
+
+Source manifests stay `private`. `scripts/release/npm-stage.mjs` removes that and adds the
+optional dependencies in a throwaway copy, so nothing can be published from the source tree.
+
+## Version
+
+```sh
+pnpm run version:check                     # every manifest carries the same version
+node scripts/version.mjs set 0.1.0-alpha.2 # write it everywhere
+node scripts/version.mjs next              # today's nightly version
+```
+
+`set` also updates `Cargo.lock`, the dependency inventory and `THIRD-PARTY-NOTICES`. After a
+dependency change, regenerate the inventory with
+`node packages/sytui/scripts/native-provenance.mjs --write`.
+
+## Cut a release
+
+1. `node scripts/version.mjs set <version>`
+2. `pnpm run changelog` (git-cliff, from the Conventional Commits since the last `v*` tag)
+3. Commit, merge to `master`, and tag that commit `v<version>`.
+
+`release.yml` checks that the tag matches the manifests, builds the four native packages, verifies
+them in a clean consumer and publishes the platform packages before the main one, with npm
+provenance. It needs the repository secret `NPM_TOKEN`. A rerun skips what is already published.
+
+The nightly job publishes every night, even without changes, because SyPi pins the version of the
+same date. It does nothing only when that version is already on npm.
+
+## Dry run
+
+`pnpm run release:dry-run` builds the current platform, packs its package set into
+`dist/release-dry-run`, installs it into an empty project and draws a frame. Nothing is published.
+
+The native build is reproducible and refuses anything that could change the binary: uncommitted
+build inputs, `NODE_OPTIONS`, any Cargo configuration file (including `~/.cargo/config.toml`), and
+a pinned toolchain with extra components installed.
 
 ## What is attested
 
-Every native addon is built from a source commit and carries proof of that:
+Every native addon is built from a source commit and carries a SHA-256 checksum, a provenance
+record (source revision, pinned Rust toolchain, producer) and the dependency inventory. Release
+builds set `SYTUI_NATIVE_VERIFY_REPRODUCIBLE=1`, which builds twice and compares. The toolchain is
+pinned in `rust-toolchain.toml` and `release-toolchain.json`; Linux addons link against the pinned
+manylinux 2.28 closure named in `packages/sytui/native-provenance-schema.json`.
 
-- a SHA-256 checksum and a per-addon provenance record (source revision, pinned
-  Rust toolchain, producer, dependency inventory);
-- a reproducible-build check (`SYTUI_NATIVE_VERIFY_REPRODUCIBLE=1` builds twice
-  and compares);
-- the generated dependency inventory `packages/sytui/native-dependency-inventory.json`
-  and `THIRD-PARTY-NOTICES`, regenerated with
-  `node packages/sytui/scripts/native-provenance.mjs --write` whenever
-  `Cargo.lock` changes.
+## Private Forgejo registry
 
-The toolchain is pinned in `rust-toolchain.toml` and `release-toolchain.json`.
+Until the repository moves to GitHub, `.forgejo/workflows/alpha-publish.yml` publishes the
+`linux-x64-gnu` set to the private Forgejo registry: a real publish for a `v*` tag or an approved
+dispatch from `staging`, a dry run otherwise. Its token is `SYTUI_FORGEJO_NPM_TOKEN`.
 
-## Build and verify a native binary
+## Release candidate checks
 
-```sh
-pnpm run build
-node packages/sytui/scripts/native-provenance.mjs --verify-cell linux-x64-gnu
-```
-
-Only `linux-x64-gnu` is produced by CI. Other platforms build from a checkout
-(see `docs/getting-started.md`).
-
-## A multi-platform package from macOS
-
-The Linux producer is a pinned GNU closure that runs only on Linux, so the Linux addon is built
-on a Linux host and merged with the host's own cell. From a clean, committed checkout:
-
-```sh
-scripts/release/remote-linux-cell.sh <ssh-host> packages/sytui/.native-cells
-node scripts/build/native-packages.mjs notices
-SYTUI_NATIVE_CELL=darwin-arm64 SOURCE_DATE_EPOCH=0 SYTUI_NATIVE_VERIFY_REPRODUCIBLE=1 node packages/sytui/scripts/build-native.mjs --cargo-jobs 4
-mkdir -p packages/sytui/.native-cells/sytui-native-darwin-arm64
-cp -R packages/sytui/dist/native/. packages/sytui/.native-cells/sytui-native-darwin-arm64/
-rm -rf packages/sytui/dist/native
-SOURCE_DATE_EPOCH=0 SYTUI_NATIVE_CELL=linux-x64-gnu node packages/sytui/scripts/build-native.mjs --aggregate packages/sytui/.native-cells
-node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
-pnpm run build:typescript && pnpm run bundle:local <directory>
-```
-
-The archive then carries both addons and the loader picks the one for the running platform.
-
-## Publish
-
-`.forgejo/workflows/alpha-publish.yml` builds the addon, packs the lockstep
-tarballs, verifies them in a clean consumer, then runs `npm publish`. A real
-publish happens for a `v*` tag, or a manual dispatch from `staging` with
-`SYTUI_PUBLISH_APPROVED=true`. Every other run is `npm publish --dry-run`.
-The registry token is the repository secret `SYTUI_FORGEJO_NPM_TOKEN`.
-
-The repository tooling uses pnpm, but release packing and publishing stay on `npm pack` and
-`npm publish`: npm ships with Node, the tarballs are what consumers install with any manager, and
-the attested tarball hashes are produced and verified by one tool.
-
-Locally, `pnpm run publish:dry-run` runs the release checks plus a dry-run publish
-against a built aggregate native candidate. `pnpm run release:check` is the same
-without the dry run. Both refuse a git config with credential helpers. They validate the
+`pnpm run publish:dry-run` and `pnpm run release:check` validate a built aggregate native
 candidate (clean source, release contract, spec hashes, dependency policy, aggregate provenance
-and the packed closure); lint, typecheck, tests and the Rust gate run in their own CI jobs on the same commit.
-
-To prove the packed `sytui` works outside the repository, `pnpm run check:clean-consumer` packs the
-checkout, installs it into an empty project, runs the quickstart Counter app under a PTY and runs
-its `sytui/testing` tests; `pnpm run check:clean-consumer:linux` does the same in a Linux
-container on a non-Linux host. It is a human-run check: `alpha-publish.yml` verifies its staged
-tarballs with `forgejo-npm-stage.mjs --verify` instead.
+and the packed closure). `pnpm run check:clean-consumer` installs the packed checkout into an empty
+project and runs the quickstart app under a PTY.
