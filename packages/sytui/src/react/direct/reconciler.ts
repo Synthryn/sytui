@@ -1,7 +1,7 @@
 import { createContext, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { createRequire } from "node:module";
-import { VERSION } from "../../version.ts";
+import { VERSION } from "../../runtime/version.ts";
 import type ReactReconciler from "react-reconciler";
 import type { SliceHandle } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";

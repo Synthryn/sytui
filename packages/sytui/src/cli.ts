@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
-import { VERSION } from "./version.ts";
+import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +

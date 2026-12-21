@@ -7,7 +7,7 @@ import {
   starterTestSource,
 } from "./starter-sources.ts";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { VERSION } from "./version.ts";
+import { VERSION } from "./runtime/version.ts";
 
 export type SytuiStarterErrorCode =
   | "starter-invalid-directory"

@@ -55,7 +55,7 @@ function versionSites(root) {
   sites.push(
     ["packages/sytui/release-metadata.json", /("version": ")([^"]+)/gu],
     ["showcase/sytui.manifest.json", /("artifactVersion": ")([^"]+)/gu],
-    ["packages/sytui/src/version.ts", /(VERSION = ")([^"]+)/gu],
+    ["packages/sytui/src/runtime/version.ts", /(VERSION = ")([^"]+)/gu],
   );
   return sites.filter(([path]) => existsSync(join(root, path)));
 }

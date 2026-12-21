@@ -270,11 +270,13 @@ void test(
 
       const manifestPath = join(root, "packages/sytui/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.dependencies["sytui-showcase"] = "0.1.0";
+      // Lockstep pins are exact, so the forbidden edge must be the only fault.
+      const { version } = JSON.parse(readFileSync(join(root, "showcase/package.json"), "utf8"));
+      manifest.dependencies["sytui-showcase"] = version;
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       editFixtureLockfile(root, (lockfile) => {
         lockfile.importers["packages/sytui"].dependencies["sytui-showcase"] = {
-          specifier: "0.1.0",
+          specifier: version,
           version: "link:../../showcase",
         };
       });

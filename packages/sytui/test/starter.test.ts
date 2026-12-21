@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
 import { generateSytuiStarter, type SytuiStarterOptions } from "../src/starter.ts";
-import { VERSION } from "../src/version.ts";
+import { VERSION } from "../src/runtime/version.ts";
 
 const {
   clearRenameHook,
