@@ -11,7 +11,7 @@ import {
 import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
 
 const sessions: NativeSessionHandle[] = [];
-const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);
+const NATIVE_RUNTIME_SUPPORTED = /^2[246]\./u.test(process.versions.node);
 
 function required<Value>(value: Value | undefined | null, label: string): Value {
   if (value === undefined || value === null) throw new Error(`${label} is missing`);

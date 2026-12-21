@@ -23,8 +23,10 @@ function fixture() {
 
 void test("matches the canonical Node engine boundary", () => {
   assert.equal(supportsCanonicalNodeVersion("22.22.1"), true);
-  assert.equal(supportsCanonicalNodeVersion("22.23.2"), true);
-  for (const version of ["22.0.0", "22.21.1", "22.22.0", "23.0.0", "24.0.0"]) {
+  for (const version of ["22.23.2", "24.15.0", "26.0.0"]) {
+    assert.equal(supportsCanonicalNodeVersion(version), true, version);
+  }
+  for (const version of ["22.0.0", "22.22.0", "23.0.0", "24.14.1", "25.0.0", "27.0.0"]) {
     assert.equal(supportsCanonicalNodeVersion(version), false, version);
   }
 });
@@ -78,7 +80,7 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
 });
 
 void test("rejects unsupported Node versions before touching the checkout", () => {
-  for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.0.0", "26.0.0"]) {
+  for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.14.1", "27.0.0"]) {
     assert.throws(
       () => runCheckoutBootstrap({ nodeVersion, execute: () => assert.fail() }),
       /checkout bootstrap requires Node\.js >=22.22.1 <23/u,

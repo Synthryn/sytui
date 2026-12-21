@@ -59,7 +59,7 @@ function packedSourceManifest() {
     dependencies: {},
     peerDependencies: {},
     files: ["LICENSE", "THIRD-PARTY-NOTICES"],
-    engines: { node: ">=22.22.1 <23" },
+    engines: { node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27" },
   };
 }
 

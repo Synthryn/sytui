@@ -375,7 +375,7 @@ function packageManifest(packageName: string): string {
         "@types/node": "^22.0.0",
         typescript: "^5.9.0",
       },
-      engines: { node: ">=22.22.1 <23", bun: ">=1.3 <2" },
+      engines: { node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27", bun: ">=1.3 <2" },
     },
     null,
     2,

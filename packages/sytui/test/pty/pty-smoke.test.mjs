@@ -173,7 +173,7 @@ const skipReason = supportedRuntime
   ? primitive === null
     ? unsupportedReason()
     : undefined
-  : `skipped: Node ${process.versions.node} is outside the supported range (>=22.22.1 <23)`;
+  : `skipped: Node ${process.versions.node} is outside the supported range (>=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27)`;
 const physicalPtyGuardSkipReason =
   supportedRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
 const fallbackPtyRunners = [

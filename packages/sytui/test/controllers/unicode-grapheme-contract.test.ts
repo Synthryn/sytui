@@ -75,9 +75,9 @@ const widthVectors = vectors.map((vector, vectorIndex) => {
 });
 
 describe("Unicode 17 grapheme contract", () => {
-  it("runs on a supported Node 22 runtime with Unicode 17 data", () => {
+  it("runs on a supported Node runtime with Unicode 17 data", () => {
     expect(process.versions.node).toMatch(
-      /^22\.(?:22\.(?:[1-9]\d*)|(?:2[3-9]|[3-9]\d|\d{3,})\.\d+)$/u,
+      /^(?:22\.(?:22\.[1-9]\d*|(?:2[3-9]|[3-9]\d)\.\d+)|24\.(?:1[5-9]|[2-9]\d)\.\d+|26\.\d+\.\d+)$/u,
     );
     expect(process.versions.unicode).toBe("17.0");
   });

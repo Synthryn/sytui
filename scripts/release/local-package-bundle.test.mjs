@@ -321,11 +321,11 @@ void test("fails closed with a stable native-artifact remedy", () => {
   }
 });
 
-void test("requires the canonical Node 22 Unicode runtime", () => {
+void test("requires a canonical Unicode 17 Node runtime", () => {
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
   try {
-    for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.0.0"]) {
+    for (const nodeVersion of ["22.0.0", "22.22.0", "23.0.0", "24.14.1"]) {
       assert.throws(
         () => runLocalPackageBundle(options(value, output, { nodeVersion })),
         /local package bundle requires Node\.js >=22.22.1 <23/u,

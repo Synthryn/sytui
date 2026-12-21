@@ -25,7 +25,7 @@ function assertSupportedNode(version) {
   if (supportsCanonicalNodeVersion(version)) return;
   throw new Error(
     `checkout bootstrap requires Node.js ${CANONICAL_NODE_ENGINE}; found ${String(version)}. ` +
-      "Use Node.js 22.22.1 or a later Node.js 22 release and run the command again.",
+      "Use Node.js 22.22.1+, 24.15.0+ or 26 and run the command again.",
   );
 }
 

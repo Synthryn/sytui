@@ -118,7 +118,10 @@ describe("sytui starter", () => {
         "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
         check: "npm test",
       });
-      expect(manifest.engines).toEqual({ node: ">=22.22.1 <23", bun: ">=1.3 <2" });
+      expect(manifest.engines).toEqual({
+        node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27",
+        bun: ">=1.3 <2",
+      });
       const tsconfig = readRecord(join(first, "tsconfig.json"));
       expect(tsconfig.compilerOptions).toMatchObject({
         strict: true,

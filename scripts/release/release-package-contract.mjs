@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 import { parseAllDocuments } from "yaml";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 
-const CANONICAL_NODE_ENGINE = ">=22.22.1 <23";
+const CANONICAL_NODE_ENGINE = ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27";
 const CANONICAL_BUN_ENGINE = ">=1.3 <2";
 
 export function supportsCanonicalNodeVersion(version) {
@@ -13,7 +13,9 @@ export function supportsCanonicalNodeVersion(version) {
   const major = Number(majorText);
   const minor = Number(minorText);
   const patch = Number(patchText);
-  return major === 22 && (minor > 22 || (minor === 22 && patch >= 1));
+  if (major === 22) return minor > 22 || (minor === 22 && patch >= 1);
+  if (major === 24) return minor >= 15;
+  return major === 26;
 }
 const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:dependencies":

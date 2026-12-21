@@ -18,7 +18,7 @@ import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import type { NativeRootCommit } from "../src/native-root.ts";
 
 const viewport = { columns: 20, rows: 4 };
-const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);
+const NATIVE_RUNTIME_SUPPORTED = /^2[246]\./u.test(process.versions.node);
 
 /** One cell is 8 x 16 px in the direct path's length units. */
 const FIXED_INPUT = "w-[64px] h-[48px]";

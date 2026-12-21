@@ -138,7 +138,7 @@ describe("host native loader", () => {
         packageManifestPath,
         JSON.stringify({
           name: "@synthryn/sytui",
-          engines: { node: ">=22.22.1 <23", bun: ">=1.3 <2" },
+          engines: { node: ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27", bun: ">=1.3 <2" },
         }),
       );
       expect(() =>
@@ -426,6 +426,11 @@ describe("host native loader", () => {
         runtimeVersion: "21.0.0",
       }),
     ).toThrowError(/SYTUI_NATIVE_API_UNSUPPORTED/u);
+    for (const runtimeVersion of ["23.0.0", "24.14.1", "25.0.0", "27.0.0"]) {
+      expect(() =>
+        resolveNativeArtifactPath(undefined, { runtime: "node", runtimeVersion }),
+      ).toThrowError(/SYTUI_NATIVE_API_UNSUPPORTED/u);
+    }
     expect(() =>
       resolveNativeArtifactPath(undefined, {
         platform: "linux",

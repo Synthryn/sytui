@@ -34,7 +34,7 @@ const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
-const NODE_ENGINE = ">=22.22.1 <23";
+const NODE_ENGINE = ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27";
 const BUN_ENGINE = ">=1.3 <2";
 const EXPECTED_PACKAGE_NAMES = Object.freeze(["@synthryn/sytui"]);
 const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;

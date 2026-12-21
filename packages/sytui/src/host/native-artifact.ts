@@ -117,7 +117,15 @@ function compareVersions(
   return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
+function isRuntimeRange(range: string): boolean {
+  return range.split("||").every((alternative) => RANGE_PATTERN.test(alternative));
+}
+
 function satisfiesRuntimeRange(version: string, range: string): boolean {
+  return range.split("||").some((alternative) => satisfiesBounds(version, alternative));
+}
+
+function satisfiesBounds(version: string, range: string): boolean {
   const versionValue = versionParts(version);
   const rangeMatch = RANGE_PATTERN.exec(range);
   if (versionValue === null || rangeMatch === null) return false;
@@ -334,8 +342,8 @@ function readNativeArtifactSources(
     runtimeAbi === null ||
     nodeRange === null ||
     bunRange === null ||
-    !RANGE_PATTERN.test(nodeRange) ||
-    !RANGE_PATTERN.test(bunRange) ||
+    !isRuntimeRange(nodeRange) ||
+    !isRuntimeRange(bunRange) ||
     !Array.isArray(cells)
   ) {
     throw fail(
