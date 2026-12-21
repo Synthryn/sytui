@@ -28,10 +28,10 @@ function once<Value>(make: () => Value): () => Value {
   return () => (value ??= make());
 }
 
-/** Hooks the package exports only through its index; every other hook has its own `react-stately/<hook>` entry. */
+/** Hooks without an entry of their own, and the sibling entry that also exports them; every other hook has its own `react-stately/<hook>` entry. */
 const PRIVATE_ENTRY: Partial<Record<keyof typeof StatelyModule, string>> = {
-  useColorChannelFieldState: "private/color/useColorChannelFieldState",
-  useSubmenuTriggerState: "private/menu/useSubmenuTriggerState",
+  useColorChannelFieldState: "useColorFieldState",
+  useSubmenuTriggerState: "useMenuTriggerState",
 };
 const hookModules = new Map<string, unknown>();
 
