@@ -15,7 +15,6 @@ import type * as FormValidationModule from "react-stately/private/form/useFormVa
  */
 interface Modules {
   "@internationalized/date": typeof DateLibraryModule;
-  "react-stately": typeof StatelyModule;
   "react-stately/Color": typeof StatelyColorModule;
   "react-stately/private/form/useFormValidationState": typeof FormValidationModule;
 }
@@ -29,7 +28,27 @@ function once<Value>(make: () => Value): () => Value {
   return () => (value ??= make());
 }
 
-const stately = once(() => load("react-stately"));
+/** Hooks the package exports only through its index; every other hook has its own `react-stately/<hook>` entry. */
+const PRIVATE_ENTRY: Partial<Record<keyof typeof StatelyModule, string>> = {
+  useColorChannelFieldState: "private/color/useColorChannelFieldState",
+  useSubmenuTriggerState: "private/menu/useSubmenuTriggerState",
+};
+const hookModules = new Map<string, unknown>();
+
+/**
+ * The module of one hook. The package index requires every hook module (calendar, colour, date
+ * pickers and their date library), which costs far more than the one hook an app needs.
+ */
+function stately<Name extends keyof typeof StatelyModule>(
+  name: Name,
+): Pick<typeof StatelyModule, Name> {
+  let module = hookModules.get(name);
+  if (module === undefined) {
+    module = createRequire(import.meta.url)(`react-stately/${PRIVATE_ENTRY[name] ?? name}`);
+    hookModules.set(name, module);
+  }
+  return module as Pick<typeof StatelyModule, Name>;
+}
 const statelyColor = once(() => load("react-stately/Color"));
 const dateLibrary = once(() => load("@internationalized/date"));
 const formValidation = once(() => load("react-stately/private/form/useFormValidationState"));
@@ -55,70 +74,67 @@ export type { TimeFieldState, TimePickerProps, TimeValue } from "react-stately/u
 export type { ToggleGroupState } from "react-stately/useToggleGroupState";
 export type { Color, ColorChannel, ColorSpace } from "react-stately/Color";
 
-export const useCalendarState: Modules["react-stately"]["useCalendarState"] = (...args) =>
-  stately().useCalendarState(...args);
-export const useCheckboxGroupState: Modules["react-stately"]["useCheckboxGroupState"] = (...args) =>
-  stately().useCheckboxGroupState(...args);
-export const useColorAreaState: Modules["react-stately"]["useColorAreaState"] = (...args) =>
-  stately().useColorAreaState(...args);
-export const useColorChannelFieldState: Modules["react-stately"]["useColorChannelFieldState"] = (
+export const useCalendarState: (typeof StatelyModule)["useCalendarState"] = (...args) =>
+  stately("useCalendarState").useCalendarState(...args);
+export const useCheckboxGroupState: (typeof StatelyModule)["useCheckboxGroupState"] = (...args) =>
+  stately("useCheckboxGroupState").useCheckboxGroupState(...args);
+export const useColorAreaState: (typeof StatelyModule)["useColorAreaState"] = (...args) =>
+  stately("useColorAreaState").useColorAreaState(...args);
+export const useColorChannelFieldState: (typeof StatelyModule)["useColorChannelFieldState"] = (
   ...args
-) => stately().useColorChannelFieldState(...args);
-export const useColorFieldState: Modules["react-stately"]["useColorFieldState"] = (...args) =>
-  stately().useColorFieldState(...args);
-export const useColorPickerState: Modules["react-stately"]["useColorPickerState"] = (...args) =>
-  stately().useColorPickerState(...args);
-export const useColorSliderState: Modules["react-stately"]["useColorSliderState"] = (...args) =>
-  stately().useColorSliderState(...args);
-export const useComboBoxState: Modules["react-stately"]["useComboBoxState"] = (...args) =>
-  stately().useComboBoxState(...args);
-export const useDateFieldState: Modules["react-stately"]["useDateFieldState"] = (...args) =>
-  stately().useDateFieldState(...args);
-export const useDatePickerState: Modules["react-stately"]["useDatePickerState"] = (...args) =>
-  stately().useDatePickerState(...args);
-export const useDateRangePickerState: Modules["react-stately"]["useDateRangePickerState"] = (
+) => stately("useColorChannelFieldState").useColorChannelFieldState(...args);
+export const useColorFieldState: (typeof StatelyModule)["useColorFieldState"] = (...args) =>
+  stately("useColorFieldState").useColorFieldState(...args);
+export const useColorPickerState: (typeof StatelyModule)["useColorPickerState"] = (...args) =>
+  stately("useColorPickerState").useColorPickerState(...args);
+export const useColorSliderState: (typeof StatelyModule)["useColorSliderState"] = (...args) =>
+  stately("useColorSliderState").useColorSliderState(...args);
+export const useComboBoxState: (typeof StatelyModule)["useComboBoxState"] = (...args) =>
+  stately("useComboBoxState").useComboBoxState(...args);
+export const useDateFieldState: (typeof StatelyModule)["useDateFieldState"] = (...args) =>
+  stately("useDateFieldState").useDateFieldState(...args);
+export const useDatePickerState: (typeof StatelyModule)["useDatePickerState"] = (...args) =>
+  stately("useDatePickerState").useDatePickerState(...args);
+export const useDateRangePickerState: (typeof StatelyModule)["useDateRangePickerState"] = (
   ...args
-) => stately().useDateRangePickerState(...args);
-export const useDisclosureGroupState: Modules["react-stately"]["useDisclosureGroupState"] = (
+) => stately("useDateRangePickerState").useDateRangePickerState(...args);
+export const useDisclosureGroupState: (typeof StatelyModule)["useDisclosureGroupState"] = (
   ...args
-) => stately().useDisclosureGroupState(...args);
-export const useDisclosureState: Modules["react-stately"]["useDisclosureState"] = (...args) =>
-  stately().useDisclosureState(...args);
-export const useListState: Modules["react-stately"]["useListState"] = (...args) =>
-  stately().useListState(...args);
-export const useMenuTriggerState: Modules["react-stately"]["useMenuTriggerState"] = (...args) =>
-  stately().useMenuTriggerState(...args);
-export const useNumberFieldState: Modules["react-stately"]["useNumberFieldState"] = (...args) =>
-  stately().useNumberFieldState(...args);
-export const useOverlayTriggerState: Modules["react-stately"]["useOverlayTriggerState"] = (
-  ...args
-) => stately().useOverlayTriggerState(...args);
-export const useRadioGroupState: Modules["react-stately"]["useRadioGroupState"] = (...args) =>
-  stately().useRadioGroupState(...args);
-export const useRangeCalendarState: Modules["react-stately"]["useRangeCalendarState"] = (...args) =>
-  stately().useRangeCalendarState(...args);
-export const useSelectState: Modules["react-stately"]["useSelectState"] = (...args) =>
-  stately().useSelectState(...args);
-export const useSliderState: Modules["react-stately"]["useSliderState"] = (...args) =>
-  stately().useSliderState(...args);
-export const useSubmenuTriggerState: Modules["react-stately"]["useSubmenuTriggerState"] = (
-  ...args
-) => stately().useSubmenuTriggerState(...args);
-export const useTabListState: Modules["react-stately"]["useTabListState"] = (...args) =>
-  stately().useTabListState(...args);
-export const useTableState: Modules["react-stately"]["useTableState"] = (...args) =>
-  stately().useTableState(...args);
-export const useTimeFieldState: Modules["react-stately"]["useTimeFieldState"] = (...args) =>
-  stately().useTimeFieldState(...args);
-export const useToggleGroupState: Modules["react-stately"]["useToggleGroupState"] = (...args) =>
-  stately().useToggleGroupState(...args);
-export const useToggleState: Modules["react-stately"]["useToggleState"] = (...args) =>
-  stately().useToggleState(...args);
-export const useTooltipTriggerState: Modules["react-stately"]["useTooltipTriggerState"] = (
-  ...args
-) => stately().useTooltipTriggerState(...args);
-export const useTreeState: Modules["react-stately"]["useTreeState"] = (...args) =>
-  stately().useTreeState(...args);
+) => stately("useDisclosureGroupState").useDisclosureGroupState(...args);
+export const useDisclosureState: (typeof StatelyModule)["useDisclosureState"] = (...args) =>
+  stately("useDisclosureState").useDisclosureState(...args);
+export const useListState: (typeof StatelyModule)["useListState"] = (...args) =>
+  stately("useListState").useListState(...args);
+export const useMenuTriggerState: (typeof StatelyModule)["useMenuTriggerState"] = (...args) =>
+  stately("useMenuTriggerState").useMenuTriggerState(...args);
+export const useNumberFieldState: (typeof StatelyModule)["useNumberFieldState"] = (...args) =>
+  stately("useNumberFieldState").useNumberFieldState(...args);
+export const useOverlayTriggerState: (typeof StatelyModule)["useOverlayTriggerState"] = (...args) =>
+  stately("useOverlayTriggerState").useOverlayTriggerState(...args);
+export const useRadioGroupState: (typeof StatelyModule)["useRadioGroupState"] = (...args) =>
+  stately("useRadioGroupState").useRadioGroupState(...args);
+export const useRangeCalendarState: (typeof StatelyModule)["useRangeCalendarState"] = (...args) =>
+  stately("useRangeCalendarState").useRangeCalendarState(...args);
+export const useSelectState: (typeof StatelyModule)["useSelectState"] = (...args) =>
+  stately("useSelectState").useSelectState(...args);
+export const useSliderState: (typeof StatelyModule)["useSliderState"] = (...args) =>
+  stately("useSliderState").useSliderState(...args);
+export const useSubmenuTriggerState: (typeof StatelyModule)["useSubmenuTriggerState"] = (...args) =>
+  stately("useSubmenuTriggerState").useSubmenuTriggerState(...args);
+export const useTabListState: (typeof StatelyModule)["useTabListState"] = (...args) =>
+  stately("useTabListState").useTabListState(...args);
+export const useTableState: (typeof StatelyModule)["useTableState"] = (...args) =>
+  stately("useTableState").useTableState(...args);
+export const useTimeFieldState: (typeof StatelyModule)["useTimeFieldState"] = (...args) =>
+  stately("useTimeFieldState").useTimeFieldState(...args);
+export const useToggleGroupState: (typeof StatelyModule)["useToggleGroupState"] = (...args) =>
+  stately("useToggleGroupState").useToggleGroupState(...args);
+export const useToggleState: (typeof StatelyModule)["useToggleState"] = (...args) =>
+  stately("useToggleState").useToggleState(...args);
+export const useTooltipTriggerState: (typeof StatelyModule)["useTooltipTriggerState"] = (...args) =>
+  stately("useTooltipTriggerState").useTooltipTriggerState(...args);
+export const useTreeState: (typeof StatelyModule)["useTreeState"] = (...args) =>
+  stately("useTreeState").useTreeState(...args);
 export const parseColor: Modules["react-stately/Color"]["parseColor"] = (...args) =>
   statelyColor().parseColor(...args);
 
