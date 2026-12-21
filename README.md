@@ -18,7 +18,7 @@ _The [showcase](showcase) app on the Kitty graphics route._
 npm i @synthryn/sytui react
 ```
 
-SyTUI is in alpha: APIs can change between releases. It needs Node.js `>=22.22.1 <23` and React 19.
+SyTUI is in alpha: APIs can change between releases. It needs Node.js 22.22.1+, 24.15+ or 26, and React 19.
 Native addons are prebuilt for macOS (arm64, x64) and Linux with glibc (arm64, x64), so no Rust
 toolchain is needed.
 
