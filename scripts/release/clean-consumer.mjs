@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// C9 clean-consumer check. Installs the packed `sytui` (plus the platform native package) into an
+// C9 clean-consumer check. Installs the packed `@synthryn/sytui` (plus the platform native package) into an
 // empty temp project, writes the quickstart Counter app, runs it under a PTY (presses Enter,
-// asserts the count changes and the terminal is restored) and runs its `sytui/testing` tests.
+// asserts the count changes and the terminal is restored) and runs its `@synthryn/sytui/testing` tests.
 // The doc samples are extracted from the docs at run time, so the check fails when they rot.
 //
 //   node scripts/release/clean-consumer.mjs              pack the checkout and check this host
@@ -9,7 +9,7 @@
 //   node scripts/release/clean-consumer.mjs check <dir>  install <dir> into a clean project and check
 //
 // Third-party dependencies (react, tailwind, ...) come from the public npm registry; every
-// @sytui/* package and `sytui` come only from the packed tarballs. Nothing is published.
+// @sytui/* package and `@synthryn/sytui` come only from the packed tarballs. Nothing is published.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -78,7 +78,7 @@ export function appModule(main) {
   return main.replace(entry, "").replace("function App()", "export function App()");
 }
 
-/** Local package directories of `sytui`'s dependency closure, leaves first. */
+/** Local package directories of `@synthryn/sytui`'s dependency closure, leaves first. */
 export function closureDirectories(root = ROOT) {
   const byName = new Map();
   for (const entry of readdirSync(join(root, "packages"), { withFileTypes: true })) {
@@ -99,7 +99,7 @@ export function closureDirectories(root = ROOT) {
     }
     order.push(directory);
   };
-  visit("sytui");
+  visit("@synthryn/sytui");
   return order;
 }
 
@@ -163,7 +163,7 @@ export function packClosure(destination, root = ROOT) {
 const TSCONFIG = {
   compilerOptions: {
     jsx: "react-jsx",
-    jsxImportSource: "sytui",
+    jsxImportSource: "@synthryn/sytui",
     module: "NodeNext",
     moduleResolution: "NodeNext",
     target: "ES2023",
@@ -178,7 +178,7 @@ const TSCONFIG = {
 
 const COUNTER_TEST = `import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "sytui/testing";
+import { render } from "@synthryn/sytui/testing";
 import { App } from "./app.js";
 
 test("Add one increments the counter", async () => {
@@ -243,7 +243,7 @@ export function checkConsumer(archives) {
     });
     run("npx", ["tsc", "-p", "tsconfig.json"], {
       cwd: project,
-      label: "tsc --strict (jsxImportSource sytui)",
+      label: "tsc --strict (jsxImportSource @synthryn/sytui)",
     });
     const pty = run("python3", [PTY_DRIVER, project, process.execPath, "dist/main.js"], {
       cwd: project,
@@ -253,11 +253,11 @@ export function checkConsumer(archives) {
     process.stdout.write(pty);
     run(process.execPath, ["--test", "dist/counter.test.js"], {
       cwd: project,
-      label: "sytui/testing: Counter test",
+      label: "@synthryn/sytui/testing: Counter test",
     });
     run(process.execPath, ["dist/readme-testing.js"], {
       cwd: project,
-      label: "sytui/testing: README testing sample",
+      label: "@synthryn/sytui/testing: README testing sample",
     });
     succeeded = true;
   } finally {

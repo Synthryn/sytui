@@ -43,12 +43,12 @@ function legalFixtureManifest(name, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) 
 function writeLegalFixture(directory, notice, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
   writeFileSync(join(directory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
   if (notice !== null) writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), notice);
-  return legalFixtureManifest("sytui", files);
+  return legalFixtureManifest("@synthryn/sytui", files);
 }
 
 function packedSourceManifest() {
   return {
-    name: "sytui",
+    name: "@synthryn/sytui",
     version: "0.0.0",
     private: true,
     license: "MIT",
@@ -170,7 +170,7 @@ test("packed native legal assets include the canonical Unicode data attribution"
     writePackedSourceFixture(validDirectory, nativeNotice);
     const validTarball = packFixture(validDirectory);
     assert.doesNotThrow(() =>
-      assertPackedLegalAssets("@sytui/native-test-cell", validTarball, process.env),
+      assertPackedLegalAssets("@synthryn/sytui-test-cell", validTarball, process.env),
     );
 
     const missingDirectory = join(temporaryDirectory, "missing-unicode-notice");
@@ -179,8 +179,8 @@ test("packed native legal assets include the canonical Unicode data attribution"
     writePackedSourceFixture(missingDirectory, noticeWithoutUnicode);
     const missingTarball = packFixture(missingDirectory);
     assert.throws(
-      () => assertPackedLegalAssets("@sytui/native-test-cell", missingTarball, process.env),
-      /packed @sytui\/native-test-cell THIRD-PARTY-NOTICES differs from canonical attribution/u,
+      () => assertPackedLegalAssets("@synthryn/sytui-test-cell", missingTarball, process.env),
+      /packed @synthryn\/sytui-test-cell THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
@@ -316,7 +316,7 @@ test("rejects altered packed source notices", () => {
     );
     const tarball = packFixture(temporaryDirectory);
     assert.throws(
-      () => assertPackedArchive("sytui", packedSourceManifest(), tarball, process.env),
+      () => assertPackedArchive("@synthryn/sytui", packedSourceManifest(), tarball, process.env),
       /packed sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
   } finally {
@@ -336,7 +336,7 @@ function assertPackedFixtureRejected(extraFiles, expected) {
     }
     const tarball = packFixture(temporaryDirectory);
     assert.throws(
-      () => assertPackedArchive("sytui", packedSourceManifest(), tarball, process.env),
+      () => assertPackedArchive("@synthryn/sytui", packedSourceManifest(), tarball, process.env),
       expected,
     );
   } finally {

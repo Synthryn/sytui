@@ -5,10 +5,7 @@ const BOX = "border border-border rounded w-12 h-5";
 const RULE = "border-t border-border w-12";
 const UNICODE_BOX = /[┌┐└┘─│]/u;
 
-async function frameOf(
-  tree: React.ReactNode,
-  styleEnvironment?: { readonly ascii: true },
-) {
+async function frameOf(tree: React.ReactNode, styleEnvironment?: { readonly ascii: true }) {
   const view = await render(tree, {
     columns: 20,
     rows: 8,
@@ -28,10 +25,7 @@ function expectAsciiLines(frame: string): void {
 
 describe("ASCII glyph profile through the JSX route", () => {
   it.each([
-    [
-      "own style",
-      <div key="a" className={BOX} style={{ glyphProfile: "ascii" }} />,
-    ],
+    ["own style", <div key="a" className={BOX} style={{ glyphProfile: "ascii" }} />],
     ["own class", <div key="b" className={`${BOX} [glyph-profile:ascii]`} />],
     [
       "ancestor style",

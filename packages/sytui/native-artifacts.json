@@ -1,6 +1,6 @@
 {
   "schemaVersion": "0.2",
-  "packageName": "sytui",
+  "packageName": "@synthryn/sytui",
   "crate": "sytui-napi",
   "artifactExtension": ".node",
   "runtimeAbi": "node-api-4",

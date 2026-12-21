@@ -23,7 +23,7 @@ import {
   ToastQueue,
   ToastRegion,
   useRenderContext,
-} from "sytui";
+} from "@synthryn/sytui";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
 import { ICON } from "./icons.ts";

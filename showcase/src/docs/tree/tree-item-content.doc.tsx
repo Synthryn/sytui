@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "sytui";
+import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "@synthryn/sytui";
 
 // #region demo
 /** A chevron where the row has children, a blank cell where it has none, then the text: names line up at every level. */

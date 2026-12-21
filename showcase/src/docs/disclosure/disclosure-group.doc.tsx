@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Disclosure, DisclosureGroup, DisclosurePanel } from "sytui";
+import { Button, Disclosure, DisclosureGroup, DisclosurePanel } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

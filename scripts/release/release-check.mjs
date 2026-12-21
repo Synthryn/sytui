@@ -33,7 +33,7 @@ import { readWorkspacePatterns } from "../check/workspace-patterns.mjs";
 export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const NATIVE_PACKAGE_NAME = "sytui";
+const NATIVE_PACKAGE_NAME = "@synthryn/sytui";
 const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
 const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "--legacy",
@@ -318,9 +318,6 @@ function assertReleaseRootManifest(root) {
   const rootManifest = readJson(join(root, "package.json"), "root package manifest", root);
   if (rootManifest.private !== true) throw new Error("release workspace root is publishable");
   if (rootManifest.license !== "MIT") throw new Error("release workspace root license is not MIT");
-  if (rootManifest.version !== "0.0.0") {
-    throw new Error("release private workspace root must remain at 0.0.0");
-  }
   if (
     !isRecord(rootManifest.engines) ||
     canonicalJson(rootManifest.engines) !== canonicalJson({ node: CANONICAL_NODE_ENGINE })
@@ -330,7 +327,7 @@ function assertReleaseRootManifest(root) {
   return rootManifest;
 }
 
-function assertReleaseMetadata(root) {
+function assertReleaseMetadata(root, version) {
   const metadata = readJson(
     join(root, "packages/sytui/release-metadata.json"),
     "release metadata",
@@ -364,8 +361,8 @@ function assertReleaseMetadata(root) {
   ) {
     throw new Error("release metadata runtime engines are not canonical");
   }
-  if (packageSet.version !== "0.0.0") {
-    throw new Error("release private package set must remain at 0.0.0");
+  if (packageSet.version !== version) {
+    throw new Error("release package set version does not match the workspace root");
   }
   if (packageSet.private !== true) throw new Error("release package set must remain private");
   if (packageSet.internalDependencyPins !== "exact") {
@@ -377,8 +374,8 @@ function assertReleaseMetadata(root) {
   if (channel.version !== packageSet.version) {
     throw new Error("release package set version does not match current channel");
   }
-  if (channel.publication !== "private-only" || channel.releaseAuthorization !== "not-authorized") {
-    throw new Error("release channel is not fail-closed for publication");
+  if (channel.publication !== "npm-public" || channel.releaseAuthorization !== "version-tag") {
+    throw new Error("release channel does not require a version tag");
   }
   assertReleaseSpecContracts(root, metadata);
   return { metadata, packageSet };
@@ -436,7 +433,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
     throw new Error("release contract requires an authenticated pinned Rust execution");
   }
   const rootManifest = assertReleaseRootManifest(root);
-  const { metadata, packageSet } = assertReleaseMetadata(root);
+  const { metadata, packageSet } = assertReleaseMetadata(root, rootManifest.version);
 
   const entries = packageManifests(root, CANONICAL_RELEASE_PACKAGE_NAMES);
   const workspaceEntries = workspacePackageManifests(root);

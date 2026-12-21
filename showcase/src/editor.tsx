@@ -16,7 +16,7 @@ import {
   type DirectHandle,
   type DirectWheelEvent,
   type TreeItemRenderProps,
-} from "sytui";
+} from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
 import { sliceTokens, wrapCode } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
@@ -24,7 +24,7 @@ import { CODE_COLOR, ROLE } from "./page.tsx";
 const FILES: Readonly<Record<string, string>> = {
   "src/main.ts": [
     "// Start the app on the terminal and wait for it to exit; a line this long scrolls sideways instead of being cut off at the pane edge.",
-    'import { run } from "sytui";',
+    'import { run } from "@synthryn/sytui";',
     'import { App } from "./app.tsx";',
     "",
     "const handle = run(<App />);",
@@ -32,7 +32,7 @@ const FILES: Readonly<Record<string, string>> = {
   ].join("\n"),
   "src/app.tsx": [
     'import { useState } from "react";',
-    'import { Button } from "sytui";',
+    'import { Button } from "@synthryn/sytui";',
     "",
     "export function App() {",
     "  const [count, setCount] = useState(0);",

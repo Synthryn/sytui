@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.sytui.json",
-  "compilerOptions": { "jsxImportSource": "sytui", "noEmit": true },
+  "compilerOptions": { "jsxImportSource": "@synthryn/sytui", "noEmit": true },
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.ts"]
 }

@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Column, Table, TableBody, TableHeader } from "sytui";
+import { Column, Table, TableBody, TableHeader } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

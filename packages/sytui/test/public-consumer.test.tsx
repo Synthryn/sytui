@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SytuiInputKeyEvent } from "sytui";
+import type { SytuiInputKeyEvent } from "@synthryn/sytui";
 import { createHostedApp } from "../src/host-internal.ts";
 import { ArrowInput } from "./fixtures/public-consumer.tsx";
 

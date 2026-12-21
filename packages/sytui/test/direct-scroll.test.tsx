@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectScrollEvent, DirectScrollInfo } from "../src/react/index.ts";

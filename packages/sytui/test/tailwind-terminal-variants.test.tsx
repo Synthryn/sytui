@@ -41,7 +41,11 @@ describe("terminal user agent variants", () => {
     expect(await active(probe("supports-[display:grid]"))).toBe(true);
     expect(await active(probe("supports-[display:nope]"))).toBe(false);
     expect(await active(probe("supports-[no-such-property:1]"))).toBe(false);
-    expect(await active(probe("supports-[display:grid]", { className: "not-supports-[display:grid]:pl-8" }))).toBe(false);
+    expect(
+      await active(
+        probe("supports-[display:grid]", { className: "not-supports-[display:grid]:pl-8" }),
+      ),
+    ).toBe(false);
   });
 
   it("ltr: and rtl: follow the nearest dir attribute, ltr by default", async () => {
@@ -57,12 +61,7 @@ describe("terminal user agent variants", () => {
 
   it("has-[:checked] holds while a descendant is checked, and tracks it", async () => {
     const tree = (checked: boolean): ReactElement =>
-      h(
-        "view",
-        { className: "has-[:checked]:pl-8" },
-        h("text", null, "P"),
-        h("view", { checked }),
-      );
+      h("view", { className: "has-[:checked]:pl-8" }, h("text", null, "P"), h("view", { checked }));
     expect(await active(tree(false))).toBe(false);
     expect(await active(tree(true))).toBe(true);
   });

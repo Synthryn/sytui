@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState } from "react";
-import { Markdown, VirtualFeed, run } from "sytui";
+import { Markdown, VirtualFeed, run } from "@synthryn/sytui";
 
 // A chat-like feed whose last reply streams word by word: bubbles with a background and rounded
 // corners, text wrapped to the width.

@@ -777,7 +777,8 @@ function nativeOverlayFollowupFor(
   ) {
     throw new Error("native applied commit witness does not match its admitted scene");
   }
-  if (!isNativeFacadeCommitCurrent(pending, authority)) return Object.freeze({ kind: "superseded" });
+  if (!isNativeFacadeCommitCurrent(pending, authority))
+    return Object.freeze({ kind: "superseded" });
   const followup = createFollowup(applied);
   return followup === null ? null : Object.freeze({ kind: "followup", pending: followup });
 }

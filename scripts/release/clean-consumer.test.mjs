@@ -35,7 +35,7 @@ void test("the closure is leaves-first, ends with sytui and only names local pac
   const names = closureDirectories(ROOT).map((directory) =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
   );
-  assert.equal(names.at(-1).name, "sytui");
+  assert.equal(names.at(-1).name, "@synthryn/sytui");
   const seen = new Set();
   for (const { name, dependencies = {} } of names) {
     const local = Object.keys(dependencies).filter((dependency) =>

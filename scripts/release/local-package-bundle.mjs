@@ -61,7 +61,7 @@ function assertSupportedNode(version) {
 }
 
 function assertVersionConsistency(names, entries) {
-  const facade = entries.get("sytui");
+  const facade = entries.get("@synthryn/sytui");
   if (facade === undefined) throw new Error("local package bundle is missing the sytui facade");
   const version = facade.manifest.version;
   if (typeof version !== "string" || version.length === 0) {
@@ -195,7 +195,7 @@ for (const name of names) {
   assert.ok(resolved.startsWith(nodeModulesUrl), "workspace resolution for " + name + ": " + resolved);
   assert.ok(realpathSync(fileURLToPath(resolved)).startsWith(nodeModules + sep), "not installed: " + name);
 }
-for (const name of ["sytui/testing"]) {
+for (const name of ["@synthryn/sytui/testing"]) {
   const module = await import(name);
   assert.ok(Object.keys(module).length > 0, "empty public subpath: " + name);
 }
@@ -314,7 +314,7 @@ function runLocalPackageBundleUnchecked({
     assertPackageInventory(names, entries);
     assertRuntimeDependencyGraph(names, entries);
     assertVersionConsistency(names, entries);
-    const nativeEntry = entries.get("sytui");
+    const nativeEntry = entries.get("@synthryn/sytui");
     if (nativeEntry === undefined) throw new Error("local package bundle is missing sytui");
     assertVerifiedNativeArtifact(nativeEntry, verifyNative);
     for (const name of names) {

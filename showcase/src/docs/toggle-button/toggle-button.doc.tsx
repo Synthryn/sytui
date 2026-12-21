@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ToggleButton } from "sytui";
+import { ToggleButton } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

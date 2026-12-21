@@ -220,7 +220,7 @@ class Graph {
 const stateCommand = (action) => `node scripts/check/check-prepared.mjs ${action}`;
 
 function nativeCommand(graph, cargoJobs) {
-  const host = graph.workspaceNamed("sytui");
+  const host = graph.workspaceNamed("@synthryn/sytui");
   const script = host.manifest.scripts?.["build:native"];
   if (typeof script !== "string" || !script.endsWith(" --cargo-jobs 1")) {
     throw new Error("check graph: sytui build:native must end with `--cargo-jobs 1`");

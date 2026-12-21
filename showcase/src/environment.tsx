@@ -6,7 +6,7 @@ import {
   type SytuiDetection,
   type SytuiEnvironment,
   type SytuiNotifyReceipt,
-} from "sytui";
+} from "@synthryn/sytui";
 import type { AppPageProps } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
 import { ICON } from "./icons.ts";

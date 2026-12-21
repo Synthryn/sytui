@@ -605,9 +605,9 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
     });
     assert.deepEqual(
       calls.map(({ name }) => name),
-      ["sytui"],
+      ["@synthryn/sytui"],
     );
-    assert.equal(calls.find(({ name }) => name === "sytui")?.script, "build:typescript");
+    assert.equal(calls.find(({ name }) => name === "@synthryn/sytui")?.script, "build:typescript");
     assert.equal(existsSync(staleOutput), false);
     assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
   } finally {

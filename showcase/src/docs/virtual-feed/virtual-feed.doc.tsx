@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, VirtualFeed, type VirtualFeedHandle } from "sytui";
+import { Button, VirtualFeed, type VirtualFeedHandle } from "@synthryn/sytui";
 
 // #region demo
 const messages = Array.from({ length: 5000 }, (_, id) => ({

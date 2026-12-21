@@ -1,6 +1,6 @@
 // 2,000-node tree whose one counter leaf changes on every keypress; quit with Ctrl-C.
 import { createElement as h, useSyncExternalStore } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 const LEAVES = 2000;
 let count = 0;

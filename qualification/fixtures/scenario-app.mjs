@@ -5,7 +5,7 @@
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
 import { createElement, useState } from "react";
-import { Button, Canvas, Chart, Dialog, Image, Modal, run } from "sytui";
+import { Button, Canvas, Chart, Dialog, Image, Modal, run } from "@synthryn/sytui";
 import { noisePng } from "./noise-png.mjs";
 import { SCENARIO_ADVANCES } from "./scenario-advances.mjs";
 

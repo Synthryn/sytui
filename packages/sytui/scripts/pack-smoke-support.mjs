@@ -31,7 +31,7 @@ const PACKED_MANIFEST_FIELDS = Object.freeze([
   "engines",
 ]);
 
-export const PUBLIC_PACKAGE_NAMES = Object.freeze(["sytui"]);
+export const PUBLIC_PACKAGE_NAMES = Object.freeze(["@synthryn/sytui"]);
 
 export function packageEntries(packageNames = PUBLIC_PACKAGE_NAMES) {
   const entries = new Map();
@@ -73,7 +73,7 @@ const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({
   tailwindcss: "4.3.5",
 });
 
-// The single `sytui` package owns every runtime module; its dependencies are exactly the pinned
+// The single `@synthryn/sytui` package owns every runtime module; its dependencies are exactly the pinned
 // third-party set, and no `@sytui/*` package may appear (the native platform packages are staged
 // as optionalDependencies at pack time, never declared in the source manifest).
 export function assertRuntimeDependencyGraph(

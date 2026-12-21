@@ -30,7 +30,7 @@ import {
   type SytuiClipboard,
   type SytuiEnvironment,
   type SytuiNotify,
-} from "sytui";
+} from "@synthryn/sytui";
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";

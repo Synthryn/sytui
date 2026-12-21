@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Checkbox, CheckboxGroup, Label, Text } from "sytui";
+import { Checkbox, CheckboxGroup, Label, Text } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

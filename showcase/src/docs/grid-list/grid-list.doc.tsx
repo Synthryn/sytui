@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Checkbox, GridList, GridListItem } from "sytui";
+import { Button, Checkbox, GridList, GridListItem } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

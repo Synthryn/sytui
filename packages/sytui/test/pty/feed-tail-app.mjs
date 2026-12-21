@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState } from "react";
-import { VirtualFeed, run } from "sytui";
+import { VirtualFeed, run } from "@synthryn/sytui";
 
 // Three messages that fit the feed until a dock below it takes rows: the feed must keep its newest
 // line in view. The dock arrives after the feed's first pass, as an approval panel would.

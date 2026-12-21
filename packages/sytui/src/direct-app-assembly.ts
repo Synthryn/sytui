@@ -17,10 +17,7 @@ import {
 } from "./react/direct/environment.ts";
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
-import {
-  DirectFrameSignals,
-  createDirectFrameSource,
-} from "./direct-frame-source.ts";
+import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
@@ -38,14 +35,8 @@ import {
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
-import {
-  defaultTailwindCompiler,
-  withComponentTheme,
-} from "./tailwind/default-compiler.ts";
-import {
-  createThemeScopeHost,
-  ThemeScopeHostContext,
-} from "./theme-provider/index.ts";
+import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
+import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
 import {
   FrameProfiler,
   profileEvents,
@@ -116,9 +107,7 @@ function renderFailure(code: string, remedy: string): SytuiAppError {
   });
 }
 
-function environmentOptions(
-  options: DirectAppAssemblyOptions,
-): DirectEnvironmentOptions {
+function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmentOptions {
   return {
     ...(options.actions instanceof UIActionRegistry
       ? { actionRegistry: options.actions }
@@ -133,13 +122,10 @@ function environmentOptions(
 function createHostLink() {
   let host: DirectHostBindings | null = null;
   const focusedNode = (): bigint | null => host?.focusedNode() ?? null;
-  const defaultFocusTarget = (): bigint | null =>
-    host?.defaultFocusTarget() ?? null;
-  const isInputBound = (node: bigint): boolean =>
-    host?.isInputBound(node) ?? false;
+  const defaultFocusTarget = (): bigint | null => host?.defaultFocusTarget() ?? null;
+  const isInputBound = (node: bigint): boolean => host?.isInputBound(node) ?? false;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
-    if (host === null)
-      throw new TypeError("the direct source is not bound to a running host");
+    if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
   };
   const ascii = (): boolean => host?.style().styleEnvironment?.ascii === true;
@@ -148,8 +134,7 @@ function createHostLink() {
     focusedNode,
     onFocusRequest: () => wake(),
     requestFocus: (node) => {
-      if (host === null)
-        throw new TypeError("this host does not accept focus requests");
+      if (host === null) throw new TypeError("this host does not accept focus requests");
       host.focus(node);
     },
   });
@@ -189,8 +174,7 @@ function createDirectClassPolicy(
     encode: encodeProgramRecord,
     requestFrame,
     ...(strict === undefined ? {} : { strict }),
-    log: (event, fields) =>
-      logEvent("warn", event, logFields({ ...fields, className: null })),
+    log: (event, fields) => logEvent("warn", event, logFields({ ...fields, className: null })),
   });
 }
 
@@ -203,8 +187,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
   let building: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const active = (): TailwindCompiler => {
-    if (current === undefined)
-      throw new Error("the Tailwind compiler is not ready yet");
+    if (current === undefined) throw new Error("the Tailwind compiler is not ready yet");
     return current;
   };
   const compiler: TailwindCompiler = {
@@ -303,9 +286,7 @@ function assemblyEvents(
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
 
-export function createDirectAppAssembly(
-  options: DirectAppAssemblyOptions,
-): DirectAppAssembly {
+export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
@@ -317,17 +298,11 @@ export function createDirectAppAssembly(
     ...environmentOptions(options),
     noColor: () => {
       const { styleEnvironment } = style();
-      return (
-        styleEnvironment?.noColor === true ||
-        styleEnvironment?.colorDepth === "monochrome"
-      );
+      return styleEnvironment?.noColor === true || styleEnvironment?.colorDepth === "monochrome";
     },
   });
 
-  const profiler =
-    options.profile === undefined
-      ? undefined
-      : new FrameProfiler(options.profile);
+  const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
   const signals = new DirectFrameSignals();
   const root = createDirectRoot({
     onError: signals.fail,
@@ -339,9 +314,7 @@ export function createDirectAppAssembly(
     nodeAllocator,
     transactionAllocator,
     ascii,
-    ...(options.fitHeight === undefined
-      ? {}
-      : { fitHeight: options.fitHeight }),
+    ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(
       compilers.compiler,
       options.strictUtilities,
@@ -361,14 +334,7 @@ export function createDirectAppAssembly(
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
-  const events = assemblyEvents(
-    env,
-    root,
-    requestFrame,
-    profiler,
-    hostLink,
-    options,
-  );
+  const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,
@@ -388,15 +354,9 @@ export function createDirectAppAssembly(
   const renderNow = (element: ReactNode): void =>
     env.store.runRender("eager", () => {
       const tree = env.wrap(
-        createElement(
-          ThemeScopeHostContext.Provider,
-          { value: themeHost },
-          element,
-        ),
+        createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element),
       );
-      root.render(
-        profiler === undefined ? tree : profiledTree(tree, profiler, root),
-      );
+      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
     });
   const renderHeld = (): void => {
     if (!viewportKnown || !compilers.isReady()) return;

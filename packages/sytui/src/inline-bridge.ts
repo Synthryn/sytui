@@ -34,7 +34,7 @@ export type ResizeScrollback = "preserve" | "rebuild";
 export const DEFAULT_RESIZE_SCROLLBACK_LIMIT = 500;
 
 export interface InlineBridgeOptions {
-  /** Stands in for the host's terminal controls, which a headless session cannot drive; for `sytui/testing`. */
+  /** Stands in for the host's terminal controls, which a headless session cannot drive; for `@synthryn/sytui/testing`. */
   readonly screen?: InlineScreen;
 }
 

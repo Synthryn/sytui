@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

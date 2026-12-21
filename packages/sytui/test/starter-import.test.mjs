@@ -25,7 +25,7 @@ import {
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "../..");
-const localRuntimePackages = Object.freeze(["sytui"]);
+const localRuntimePackages = Object.freeze(["@synthryn/sytui"]);
 const toolPackages = Object.freeze(["typescript", "@types/node", "@types/react"]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -63,7 +63,7 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
 
 async function assertStarterRenderAtColumns(app, columns) {
   const { createElement } = await import("react");
-  const { render } = await import("sytui/testing");
+  const { render } = await import("@synthryn/sytui/testing");
   const { frame, getByRole, unmount } = await render(createElement(app.StarterApp), {
     columns,
     rows: 24,
@@ -79,7 +79,7 @@ async function assertStarterRenderAtColumns(app, columns) {
 
 async function assertStarterRuns(app) {
   const { createElement } = await import("react");
-  const { run } = await import("sytui");
+  const { run } = await import("@synthryn/sytui");
   const { PassThrough } = await import("node:stream");
   const input = new PassThrough();
   const output = new PassThrough();
@@ -137,7 +137,7 @@ async function runWithEof(command, arguments_, options) {
 }
 
 test("compiled starter subpath exports the deterministic generator", async () => {
-  const starter = await import("sytui/starter");
+  const starter = await import("@synthryn/sytui/starter");
   assert.equal(typeof starter.generateSytuiStarter, "function");
   assert.equal(starter.createSytuiStarter, starter.generateSytuiStarter);
 
@@ -203,7 +203,7 @@ test("generated README pack commands execute from each package directory", async
   await mkdir(join(checkout, "packages"), { recursive: true });
   await mkdir(temporaryDirectory, { recursive: true });
   try {
-    const starter = await import("sytui/starter");
+    const starter = await import("@synthryn/sytui/starter");
     starter.generateSytuiStarter({
       directory: destination,
       name: "runbook-app",
@@ -334,7 +334,7 @@ test("generated app builds and imports in a clean temporary directory", async ()
   const root = await mkdtemp(join(tmpdir(), "sytui-starter-build-"));
   try {
     const destination = join(root, "generated-app");
-    const starter = await import("sytui/starter");
+    const starter = await import("@synthryn/sytui/starter");
     starter.generateSytuiStarter({
       directory: destination,
       name: "generated-app",
@@ -387,7 +387,7 @@ test(
     await mkdir(cacheDirectory);
     try {
       const destination = join(root, "packed-app");
-      const starter = await import("sytui/starter");
+      const starter = await import("@synthryn/sytui/starter");
       starter.generateSytuiStarter({
         directory: destination,
         name: "packed-app",
@@ -453,7 +453,7 @@ async function assertPackedCounter(destination) {
 import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
 import { createElement, useState } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 function Counter() {
   const [count, setCount] = useState(0);
@@ -519,7 +519,7 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
   await mkdir(cacheDirectory);
   try {
     const destination = join(root, "packed-bun-app");
-    const starter = await import("sytui/starter");
+    const starter = await import("@synthryn/sytui/starter");
     starter.generateSytuiStarter({
       directory: destination,
       name: "packed-bun-app",
@@ -557,7 +557,7 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
 
 /** The packed package ships no loader module, so the current cell is read from its native manifest. */
 function installedNativeArtifactPath(destination) {
-  const installed = join(destination, "node_modules", "sytui");
+  const installed = join(destination, "node_modules", "@synthryn/sytui");
   const manifest = JSON.parse(
     readFileSync(join(installed, "dist", "native", "manifest.json"), "utf8"),
   );
@@ -654,7 +654,7 @@ function flattenPublicFailures(failure) {
 
 function packedNativeFailureProbe() {
   return `import { createElement } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 function options() {
   return { element: createElement("text", null, "sytui public failure") };
@@ -791,7 +791,7 @@ async function linkLocalRuntimePackages(destination) {
       "dir",
     );
   }
-  const installed = externalPackageDirectories(["sytui", "@types/node", "@types/react"]);
+  const installed = externalPackageDirectories(["@synthryn/sytui", "@types/node", "@types/react"]);
   for (const name of [
     "@types/node",
     "@types/react",

@@ -87,18 +87,18 @@ function aliasTarget(specifier: string): string | undefined {
 
 describe("project JSX configuration", () => {
   it.each([
-    ["tsconfig.sytui.json", "sytui/jsx-runtime"],
-    ["tsconfig.json", "sytui/jsx-runtime"],
+    ["tsconfig.sytui.json", "@synthryn/sytui/jsx-runtime"],
+    ["tsconfig.json", "@synthryn/sytui/jsx-runtime"],
   ] as const)("TypeScript emits the configured %s JSX runtime", (config, runtime) => {
     expect(emitWithTypeScript(config)).toContain(`from "${runtime}"`);
   });
 
   it("keeps public and internal source aliases exact", () => {
-    expect(aliasTarget("sytui")).toBe(join(projectRoot, "packages/sytui/src/index.ts"));
-    expect(aliasTarget("sytui/jsx-runtime")).toBe(
+    expect(aliasTarget("@synthryn/sytui")).toBe(join(projectRoot, "packages/sytui/src/index.ts"));
+    expect(aliasTarget("@synthryn/sytui/jsx-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-runtime.ts"),
     );
-    expect(aliasTarget("sytui/jsx-dev-runtime")).toBe(
+    expect(aliasTarget("@synthryn/sytui/jsx-dev-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-dev-runtime.ts"),
     );
     expect(aliasTarget("sytui/_internal/host")).toBe(
@@ -109,10 +109,10 @@ describe("project JSX configuration", () => {
   });
 
   it.each([
-    ["public serve", sytuiRootOxcOptions("serve"), "sytui/jsx-dev-runtime"],
-    ["public build", sytuiRootOxcOptions("build"), "sytui/jsx-runtime"],
-    ["internal serve", workspaceOxcJsxOptions("serve"), "sytui/jsx-dev-runtime"],
-    ["internal build", workspaceOxcJsxOptions("build"), "sytui/jsx-runtime"],
+    ["public serve", sytuiRootOxcOptions("serve"), "@synthryn/sytui/jsx-dev-runtime"],
+    ["public build", sytuiRootOxcOptions("build"), "@synthryn/sytui/jsx-runtime"],
+    ["internal serve", workspaceOxcJsxOptions("serve"), "@synthryn/sytui/jsx-dev-runtime"],
+    ["internal build", workspaceOxcJsxOptions("build"), "@synthryn/sytui/jsx-runtime"],
   ] as const)("Vite Oxc emits %s runtime imports", async (_mode, options, expectedRuntime) => {
     const transformed = await transformWithOxc(source, "project-jsx-config.tsx", options);
     expect(transformed.code).toMatch(new RegExp(`from\\s+["']${expectedRuntime}["']`, "u"));
@@ -122,8 +122,8 @@ describe("project JSX configuration", () => {
     const workspaceConfig = readJsonRecord(join(projectRoot, "tsconfig.sytui.json"));
     expect(workspaceConfig["compilerOptions"]).toMatchObject({
       paths: {
-        "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
-        "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
+        "@synthryn/sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
+        "@synthryn/sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
       },
     });
     const rootConfig = readJsonRecord(join(projectRoot, "tsconfig.json"));

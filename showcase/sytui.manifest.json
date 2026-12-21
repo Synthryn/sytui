@@ -5,9 +5,9 @@
   "packageId": "sytui-showcase",
   "adapterId": "showcase",
   "adapterRevision": "0.1",
-  "artifactVersion": "0.1.0",
+  "artifactVersion": "0.1.0-alpha.1",
   "supportLabel": "experimental",
-  "publicImports": ["sytui", "sytui/testing"],
+  "publicImports": ["@synthryn/sytui", "@synthryn/sytui/testing"],
   "licenseExpression": "MIT",
   "notes": "Independent public catalogue fixture; no production support claim."
 }

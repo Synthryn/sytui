@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, DialogTrigger, OverlayArrow, Popover } from "sytui";
+import { Button, DialogTrigger, OverlayArrow, Popover } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

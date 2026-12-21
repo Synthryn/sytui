@@ -2,7 +2,7 @@
 // `transition` is a card that a timer sends back and forth over a one second transform transition (retargeted every 900 ms, so it never rests).
 import process from "node:process";
 import { createElement as h, useEffect, useState } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 const kind = process.env.SYTUI_BENCH_ANIMATION ?? "spin";
 

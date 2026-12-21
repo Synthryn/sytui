@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Cell, Column, Row, Table, TableBody, TableHeader } from "sytui";
+import { Cell, Column, Row, Table, TableBody, TableHeader } from "@synthryn/sytui";
 
 // #region demo
 type Item = { id: number; name: string };

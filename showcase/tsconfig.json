@@ -2,7 +2,7 @@
   "extends": "../tsconfig.sytui.json",
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "noEmit": true
   },
   "include": ["./**/*.ts", "./**/*.tsx"],

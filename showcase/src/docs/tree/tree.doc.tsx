@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import type { Key } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "sytui";
+import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "@synthryn/sytui";
 
 // #region demo
 const row = (label: string) => (values: TreeItemRenderProps) => (

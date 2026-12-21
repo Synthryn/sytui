@@ -9,7 +9,7 @@ import {
   Tabs,
   ToggleButton,
   ToggleButtonGroup,
-} from "sytui";
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

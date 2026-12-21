@@ -1,4 +1,4 @@
-import { DropIndicator } from "sytui";
+import { DropIndicator } from "@synthryn/sytui";
 import type { ComponentDoc } from "../doc.ts";
 
 // #region demo

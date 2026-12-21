@@ -10,11 +10,7 @@ const CORNER_ID: object = { "data-testid": "corner" };
 const corner = h(
   "view",
   { className: "flex flex-col h-full w-full justify-end" },
-  h(
-    "view",
-    { className: "self-end" },
-    h(Button, { ...CORNER_ID, size: "sm" }, "Go"),
-  ),
+  h("view", { className: "self-end" }, h(Button, { ...CORNER_ID, size: "sm" }, "Go")),
 );
 const SIZES = [
   [100, 30],
@@ -56,9 +52,7 @@ describe("a burst of terminal resizes", () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const last = frames.at(-1);
       expect(last).toMatchObject({ columns: 90, rows: 20 });
-      expect(
-        last?.nodes.find((node) => node.testId === "corner")?.bounds,
-      ).toMatchObject({
+      expect(last?.nodes.find((node) => node.testId === "corner")?.bounds).toMatchObject({
         column: 86,
         row: 19,
       });

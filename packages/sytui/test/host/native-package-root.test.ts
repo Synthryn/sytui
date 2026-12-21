@@ -21,7 +21,7 @@ describe("native trust root", () => {
     for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
   });
 
-  const name = "@sytui/native-test-cell";
+  const name = "@synthryn/sytui-test-cell";
   const staged = {
     "package.json": JSON.stringify({ name, version: "0.0.0" }),
     "native-artifacts.json": "{}",
@@ -47,7 +47,7 @@ describe("native trust root", () => {
   it("rejects a platform package that does not identify itself", () => {
     const { from } = install(name, { ...staged, "package.json": '{"name":"@sytui/impostor"}' });
     expect(() => nativeTrustRoot("/host", "test-cell", undefined, from)).toThrow(
-      /does not identify itself as @sytui\/native-test-cell/u,
+      /does not identify itself as @synthryn\/sytui-test-cell/u,
     );
   });
 });

@@ -6,9 +6,7 @@ function rootStyles(ascii: boolean): readonly string[] {
   h.root.render(<div />);
   return decode(h.take())
     .filter((op) => op.kind === "set-style")
-    .map(
-      (op) => `${op.name}=${String((op.value as { value: unknown }).value)}`,
-    );
+    .map((op) => `${op.name}=${String((op.value as { value: unknown }).value)}`);
 }
 
 describe("ASCII style environment on the direct root", () => {

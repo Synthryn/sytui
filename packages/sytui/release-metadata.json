@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "currentChannel": "incubation-alpha",
+  "currentChannel": "prod",
   "packageSet": {
-    "version": "0.0.0",
+    "version": "0.1.0-alpha.1",
     "private": true,
     "nodeEngine": ">=22.22.1 <23",
     "bunEngine": ">=1.3 <2",
     "internalDependencyPins": "exact",
     "packageNames": [
-      "sytui"
+      "@synthryn/sytui"
     ]
   },
   "contract": {
@@ -57,10 +57,10 @@
     }
   },
   "channels": {
-    "incubation-alpha": {
-      "version": "0.0.0",
-      "publication": "private-only",
-      "releaseAuthorization": "not-authorized",
+    "prod": {
+      "version": "0.1.0-alpha.1",
+      "publication": "npm-public",
+      "releaseAuthorization": "version-tag",
       "breakingChanges": "allowed-with-notice",
       "deprecation": "document-before-removal",
       "migration": "contract-major-minor"

@@ -6,7 +6,7 @@ import { NativeLoaderError } from "./native-loader-error.ts";
 
 /**
  * The directory holding the verified native trust inputs for a cell: the installed
- * `@sytui/native-<cell>` package when it carries a staged build, else this package's own root
+ * `@synthryn/sytui-<cell>` package when it carries a staged build, else this package's own root
  * (workspace development). An explicit artifact path always addresses this package.
  */
 export function nativeTrustRoot(
@@ -16,7 +16,7 @@ export function nativeTrustRoot(
   resolveFrom: string | URL = import.meta.url,
 ): string {
   if (explicitArtifactPath !== undefined && explicitArtifactPath !== null) return hostRoot;
-  const name = `@sytui/native-${cell}`;
+  const name = `@synthryn/sytui-${cell}`;
   let manifestPath: string;
   try {
     manifestPath = realpathSync(createRequire(resolveFrom).resolve(`${name}/package.json`));

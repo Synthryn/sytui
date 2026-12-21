@@ -1,9 +1,14 @@
 {
-  "name": "sytui",
-  "version": "0.0.0",
+  "name": "@synthryn/sytui",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "description": "SyTUI: native terminal UI framework with a React authoring facade",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Synthryn/sytui.git",
+    "directory": "packages/sytui"
+  },
   "bin": {
     "sytui": "./dist/cli.bundle.js"
   },

@@ -1,9 +1,14 @@
 {
-  "name": "@sytui/native-win32-arm64",
-  "version": "0.0.0",
+  "name": "@synthryn/sytui-win32-arm64",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "description": "SyTUI native artifact for win32-arm64 (aarch64-pc-windows-msvc)",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Synthryn/sytui.git",
+    "directory": "native/win32-arm64"
+  },
   "files": [
     "dist/native",
     "native-artifacts.json",

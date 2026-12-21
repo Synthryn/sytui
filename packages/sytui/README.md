@@ -15,12 +15,12 @@ bun add react sytui
 
 Alpha builds come from the private Forgejo registry (`.npmrc` setup and supported
 platforms are on the getting-started page). In `tsconfig.json`, set
-`"jsx": "react-jsx"` and `"jsxImportSource": "sytui"`.
+`"jsx": "react-jsx"` and `"jsxImportSource": "@synthryn/sytui"`.
 
 ## Example
 
 ```tsx
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 await run(<span className="font-bold text-primary">hello</span>).waitUntilExit();
 ```

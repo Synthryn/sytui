@@ -36,7 +36,7 @@ if (!serial.endsWith(` && ${preparedTests}`)) {
 run("bash", ["-euc", `${serial.slice(0, -preparedTests.length)}pnpm run test:prepared:unit`]);
 // These contracts run once per runtime with memory delegation on homelab-isolation.
 // The Alpha pack list (root `pack` script) already omits the Beta-deferred extension packages.
-const isolationConsumers = new Set(["sytui"]);
+const isolationConsumers = new Set(["@synthryn/sytui"]);
 const selected = [...scripts.pack.matchAll(/--filter=(\S+)/gu)]
   .map((match) => match[1])
   .filter((name) => !isolationConsumers.has(name));

@@ -5,7 +5,7 @@
 // keeps one runtime identity, and bundled code sits at the same depth as the tsc modules, so
 // `new URL("../", import.meta.url)` package-root lookups stay valid. The per-module tsc output
 // remains for in-repo deep imports; the package manifest publishes only the bundle files.
-// The `sytui` facade additionally gets a compile-cache bootstrap in front of each public entry.
+// The `@synthryn/sytui` facade additionally gets a compile-cache bootstrap in front of each public entry.
 
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const COMPILE_CACHE_PACKAGE = "sytui";
+const COMPILE_CACHE_PACKAGE = "@synthryn/sytui";
 const ENTRY_PATTERN = /^\.\/dist\/(?<name>[^/]+)\.bundle\.js$/u;
 const GENERATED_PATTERN = /^(?:chunk-.+|.+\.bundle|.+\.body)\.js$/u;
 

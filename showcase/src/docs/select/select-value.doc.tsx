@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, ListBox, ListBoxItem, Popover, Select, SelectValue } from "sytui";
+import { Button, ListBox, ListBoxItem, Popover, Select, SelectValue } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

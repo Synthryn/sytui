@@ -68,7 +68,7 @@ describe("React runtime compatibility", () => {
         JSON.stringify({ name: "consumer", type: "module" }),
       );
       const modules = join(directory, "node_modules");
-      const facade = join(modules, "sytui");
+      const facade = join(modules, "@synthryn/sytui");
       const react = join(modules, "react");
       mkdirSync(facade, { recursive: true });
       mkdirSync(react, { recursive: true });
@@ -112,7 +112,7 @@ describe("React runtime compatibility", () => {
           "-e",
           `
         import assert from "node:assert/strict";
-        await assert.rejects(import("sytui"), (error) => {
+        await assert.rejects(import("@synthryn/sytui"), (error) => {
           assert.equal(error.code, "SYTUI_REACT_INCOMPATIBLE_VERSION");
           assert.match(error.remedy, /Install react@19\\.3\\.0 and react-reconciler@0\\.34\\.0/u);
           return true;

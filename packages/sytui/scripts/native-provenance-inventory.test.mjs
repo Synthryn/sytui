@@ -19,7 +19,7 @@ const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-L
 test("native notices enumerate the locked closure with exact per-crate files", () => {
   const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
   const notice = readFileSync(NOTICE_PATH, "utf8");
-  assert.equal(inventory.packageName, "sytui");
+  assert.equal(inventory.packageName, "@synthryn/sytui");
   assert.equal(inventory.crate, "sytui-napi");
   for (const name of ["napi", "unicode-segmentation", "unicode-width"]) {
     const entry = inventory.packages.find((candidate) => candidate.name === name);

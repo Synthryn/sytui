@@ -1,6 +1,6 @@
 import { Profiler, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { render, type RenderResult } from "sytui/testing";
+import { render, type RenderResult } from "@synthryn/sytui/testing";
 import { ScrollPanel } from "../src/scroll.tsx";
 
 const mountLong = (): Promise<RenderResult> =>

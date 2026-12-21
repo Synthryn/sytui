@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Label, TextArea, TextField } from "sytui";
+import { Label, TextArea, TextField } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Separator } from "sytui";
+import { Separator } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

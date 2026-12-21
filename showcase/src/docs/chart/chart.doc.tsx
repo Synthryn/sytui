@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Chart } from "sytui";
+import { Chart } from "@synthryn/sytui";
 
 // #region demo
 const point = (label: string, value: number) => ({ id: label, label, value });

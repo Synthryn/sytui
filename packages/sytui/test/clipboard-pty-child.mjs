@@ -1,5 +1,5 @@
 import { createElement, useEffect } from "react";
-import { run, useApp } from "sytui";
+import { run, useApp } from "@synthryn/sytui";
 
 // The commit observer runs before the frame is lowered and written, so the write waits on it.
 let firstCommit;

@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "sytui";
+import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "@synthryn/sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
 import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";

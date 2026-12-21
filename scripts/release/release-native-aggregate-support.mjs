@@ -3,7 +3,7 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const NATIVE_PACKAGE_NAME = "sytui";
+export const NATIVE_PACKAGE_NAME = "@synthryn/sytui";
 export const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
 export const NATIVE_REPRODUCIBILITY = Object.freeze({
   SOURCE_DATE_EPOCH: "0",

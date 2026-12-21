@@ -5,10 +5,10 @@
     "rootDir": "./src",
     "singleThreaded": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "paths": {
-      "sytui/jsx-runtime": ["./src/jsx-runtime.ts"],
-      "sytui/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
+      "@synthryn/sytui/jsx-runtime": ["./src/jsx-runtime.ts"],
+      "@synthryn/sytui/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

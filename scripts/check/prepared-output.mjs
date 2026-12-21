@@ -432,7 +432,7 @@ function outputDigest(root) {
     }
     hash.update(`${relative(root, directory)}\0${treeDigest(root, output, "package build")}\0`);
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
-    if (manifest.name === "sytui") nativePackage = directory;
+    if (manifest.name === "@synthryn/sytui") nativePackage = directory;
   }
   if (nativePackage === undefined) throw new Error("prepared output native package is missing");
   const artifact = JSON.parse(

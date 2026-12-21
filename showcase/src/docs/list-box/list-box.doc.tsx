@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ListBox, ListBoxItem } from "sytui";
+import { ListBox, ListBoxItem } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

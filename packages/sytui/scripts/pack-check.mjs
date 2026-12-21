@@ -48,7 +48,7 @@ const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGES_ROOT, "..");
 const NATIVE_PACKAGES_ROOT = resolve(REPOSITORY_ROOT, "native");
-const NATIVE_PACKAGE_PATTERN = /^@sytui\/native-/u;
+const NATIVE_PACKAGE_PATTERN = /^@synthryn\/sytui-/u;
 const TYPESCRIPT_CLI = resolve(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const LEGAL_ASSETS = Object.freeze([
   Object.freeze({
@@ -298,7 +298,7 @@ function assertPackedNativePackage(name, files, tarball, environment) {
 function assertNoInternalSpecifiers(name, packedText) {
   for (const [path, text] of packedText) {
     if (!/\.(?:[cm]?js|d\.[cm]?ts|json)$/u.test(path)) continue;
-    const specifier = /@sytui\/(?!native-)[\w.-]+/u.exec(text);
+    const specifier = /@sytui\/[\w.-]+/u.exec(text);
     if (specifier !== null) {
       throw new Error(`packed ${name} ${path} references internal package ${specifier[0]}`);
     }
@@ -444,7 +444,7 @@ function publicImportEntries(name, manifest) {
 
 function mediaGuideTypeExample() {
   return [
-    'import { Image } from "sytui";',
+    'import { Image } from "@synthryn/sytui";',
     "",
     "export function createBuildPreview(pngBase64: string) {",
     "  return (",
@@ -468,9 +468,9 @@ import {
   token,
   type SytuiActionHandlers,
   type UIActionContext,
-} from "sytui";
-import { generateSytuiStarter } from "sytui/starter";
-import { render } from "sytui/testing";
+} from "@synthryn/sytui";
+import { generateSytuiStarter } from "@synthryn/sytui/starter";
+import { render } from "@synthryn/sytui/testing";
 
 const theme = defineTheme({
   id: "packed-example",
@@ -528,7 +528,7 @@ function nativePackageCheckSource(nativePackages) {
     ? ""
     : `
 const { createElement: createNativeProbeElement } = await import("react");
-const nativeProbe = await (await import("sytui/testing")).render(
+const nativeProbe = await (await import("@synthryn/sytui/testing")).render(
   createNativeProbeElement("text", null, "native"),
   { columns: 10, rows: 3 },
 );
@@ -636,7 +636,7 @@ function writeConsumerTypeVerification(directory, target) {
           exactOptionalPropertyTypes: true,
           forceConsistentCasingInFileNames: true,
           jsx: "react-jsx",
-          jsxImportSource: "sytui",
+          jsxImportSource: "@synthryn/sytui",
           lib: ["ES2024", "DOM", "DOM.Iterable"],
           module: "NodeNext",
           moduleResolution: "NodeNext",

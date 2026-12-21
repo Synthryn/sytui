@@ -20,7 +20,10 @@ import {
 } from "../../src/host/native-digest-memo.js";
 import { loadNativeBinding } from "../../src/host/native-loader.js";
 import { sha256Hex } from "../../src/host/native-hash.js";
-import { claimPrefetchedDigest, prefetchArtifactDigest } from "../../src/host/native-digest-prefetch.js";
+import {
+  claimPrefetchedDigest,
+  prefetchArtifactDigest,
+} from "../../src/host/native-digest-prefetch.js";
 
 describe("verified digest memo", () => {
   let root = "";

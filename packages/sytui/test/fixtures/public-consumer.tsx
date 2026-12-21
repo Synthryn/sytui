@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import type { ReactElement } from "react";
 import {
   Button,
@@ -8,7 +8,7 @@ import {
   cx,
   defineTheme,
   type SytuiStyleClassName,
-} from "sytui";
+} from "@synthryn/sytui";
 
 type Action = Readonly<{ id: string; label: string; run: () => void }>;
 const actions: readonly Action[] = [

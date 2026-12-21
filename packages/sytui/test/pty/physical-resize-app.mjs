@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createElement } from "react";
-import { componentThemeCss, run, useRenderContext } from "sytui";
+import { componentThemeCss, run, useRenderContext } from "@synthryn/sytui";
 
 const tracePath = process.env.SYTUI_TEST_PTY_RESIZE_TRACE;
 if (tracePath === undefined) throw new Error("PTY resize observation path is required");

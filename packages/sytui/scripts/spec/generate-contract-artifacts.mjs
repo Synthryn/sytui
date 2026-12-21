@@ -651,7 +651,7 @@ if (mode === "--check") {
       const checked = readFileSync(resolve(checkedOutputRoot, relativePath), "utf8");
       if (generated !== checked) {
         throw new Error(
-          `contract artifact ${relativePath} is stale; run pnpm --filter=sytui run artifacts:update`,
+          `contract artifact ${relativePath} is stale; run pnpm --filter=@synthryn/sytui run artifacts:update`,
         );
       }
     }

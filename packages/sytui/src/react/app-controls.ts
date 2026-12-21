@@ -1,4 +1,4 @@
-/** Terminal capability and clipboard contracts that `useCapabilities` and `useClipboard` return. `sytui` re-exports them. */
+/** Terminal capability and clipboard contracts that `useCapabilities` and `useClipboard` return. `@synthryn/sytui` re-exports them. */
 
 export type SytuiCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
 

@@ -28,21 +28,22 @@ const OWN_STEPS = {
       ["node", "--test", "scripts/ci/ci-tier.test.mjs", "scripts/check/check-tiers.test.mjs"],
       "pnpm run check:light",
     ),
+    step("version", pnpm("version:check"), "pnpm run version:check"),
     step("dependencies", pnpm("check:dependencies"), "pnpm run check:dependencies"),
     step(
       "artifacts",
-      ["pnpm", "--filter=sytui", "run", "artifacts:check"],
-      "pnpm --filter=sytui run protocol:check",
+      ["pnpm", "--filter=@synthryn/sytui", "run", "artifacts:check"],
+      "pnpm --filter=@synthryn/sytui run protocol:check",
     ),
     step(
       "wire",
-      ["pnpm", "--filter=sytui", "run", "wire:check"],
-      "pnpm --filter=sytui run protocol:check",
+      ["pnpm", "--filter=@synthryn/sytui", "run", "wire:check"],
+      "pnpm --filter=@synthryn/sytui run protocol:check",
     ),
     step(
       "semantic",
-      ["pnpm", "--filter=sytui", "run", "semantic:check"],
-      "pnpm --filter=sytui run protocol:check",
+      ["pnpm", "--filter=@synthryn/sytui", "run", "semantic:check"],
+      "pnpm --filter=@synthryn/sytui run protocol:check",
     ),
     // The tests and fixtures typecheck against the built package output.
     step("build-typescript", pnpm("build:typescript"), "pnpm run build:typescript"),
@@ -85,7 +86,6 @@ const OWN_STEPS = {
     step("tailwind-support", pnpm("tailwind:support:check"), "pnpm run tailwind:support:check"),
     step("docs-examples", pnpm("docs:examples:check"), "pnpm run docs:examples:check"),
     step("docs-reference", pnpm("docs:reference:check"), "pnpm run docs:reference:check"),
-    step("docs-components", pnpm("docs:components:check"), "pnpm run docs:components:check"),
     step("spec-hashes", pnpm("spec:hashes"), "pnpm run spec:hashes"),
     step("build", pnpm("build"), "pnpm run build"),
     step(
@@ -100,7 +100,7 @@ const OWN_STEPS = {
       "unicode-contract",
       [
         "pnpm",
-        "--filter=sytui",
+        "--filter=@synthryn/sytui",
         "exec",
         "vitest",
         "run",

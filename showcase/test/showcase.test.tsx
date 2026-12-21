@@ -1,8 +1,8 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { render, type RenderResult } from "sytui/testing";
-import { componentThemeCss } from "sytui";
+import { render, type RenderResult } from "@synthryn/sytui/testing";
+import { componentThemeCss } from "@synthryn/sytui";
 import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "../src/docs/docs-registry.ts";
 import { ENTRIES, Showcase, THEME_IDS, THEME_INFO, filterDocs, type Entry } from "../src/index.tsx";
 

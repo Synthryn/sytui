@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 /* oxlint-disable typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-assertion, vitest/no-conditional-in-test, vitest/no-conditional-expect, unicorn/consistent-function-scoping -- the probes cast stately's collection element types, which cannot express a plain createElement tree */
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

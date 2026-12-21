@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Canvas } from "sytui";
+import { Canvas } from "@synthryn/sytui";
 
 // #region demo
 // A dusk landscape, 48 by 12 cells. Paths are in logical pixels: 8 per cell across, 16 down.

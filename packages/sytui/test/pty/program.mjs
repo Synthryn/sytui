@@ -1,5 +1,5 @@
 import { createElement, useSyncExternalStore } from "react";
-import { Button, componentThemeCss, run, useRenderContext } from "sytui";
+import { Button, componentThemeCss, run, useRenderContext } from "@synthryn/sytui";
 
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const OBSERVED_CONPTY_BUILD = readConptyBuild();

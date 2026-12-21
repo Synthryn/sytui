@@ -3,7 +3,7 @@
 // any direction stays on screen. `hover:` classes are driven by the harness moving the pointer.
 import process from "node:process";
 import { createElement as h } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 const classes = process.env.SYTUI_QUAL_CLASSES ?? "";
 // The spin keyframes rotate a single glyph, so `animate-spin` runs on the text node itself.

@@ -1,6 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { useState } from "react";
-import { ToggleButton, ToggleButtonGroup } from "sytui";
+import { ToggleButton, ToggleButtonGroup } from "@synthryn/sytui";
 
 // #region demo
 const TextStyles = () => {

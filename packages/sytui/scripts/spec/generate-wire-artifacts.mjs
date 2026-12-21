@@ -238,7 +238,7 @@ function assertFresh(generatedPath, checkedPath, label) {
   const generated = readFileSync(generatedPath, "utf8");
   const checked = readFileSync(checkedPath, "utf8");
   if (generated !== checked) {
-    throw new Error(`${label} is stale; run pnpm --filter=sytui run wire:update`);
+    throw new Error(`${label} is stale; run pnpm --filter=@synthryn/sytui run wire:update`);
   }
 }
 

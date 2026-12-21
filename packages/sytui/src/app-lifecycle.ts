@@ -163,7 +163,7 @@ const RESIZE_DISPATCH_REJECTED_RESULT: SytuiInteractionDispatchResult = Object.f
     expected: Object.freeze(["a terminal stream resize"]),
     received: Object.freeze(["a resize event dispatched through app.interaction"]),
     remedy:
-      "resize the terminal stream (or call user.resize from sytui/testing); app.interaction does not accept resize events",
+      "resize the terminal stream (or call user.resize from @synthryn/sytui/testing); app.interaction does not accept resize events",
     severity: "error",
     redacted: true,
   }),

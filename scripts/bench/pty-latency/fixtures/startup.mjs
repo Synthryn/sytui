@@ -2,7 +2,7 @@
 // run compiles and saves it, later runs start from it. Measures warm start without the digest memo.
 // SYTUI_STARTUP_EXTRA adds classes the saved snapshot does not cover (a snapshot miss on the first frame).
 import { createElement as h } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 

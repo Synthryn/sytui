@@ -22,7 +22,11 @@ function fixture({
   scripts = { build: "node build.mjs", "build:typescript": "node typescript-build.mjs" },
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "sytui-build-preflight-"));
-  write(root, "packages/sytui/package.json", `${JSON.stringify({ name: "sytui", scripts })}\n`);
+  write(
+    root,
+    "packages/sytui/package.json",
+    `${JSON.stringify({ name: "@synthryn/sytui", scripts })}\n`,
+  );
   write(root, "packages/sytui/dist/index.js", "sytui output\n");
   write(root, "packages/sytui/dist/native/addon.node", "native output\n");
   write(root, "showcase/package.json", '{"name":"sytui-showcase"}\n');
@@ -100,7 +104,7 @@ export function registerBuildPackageTests() {
               pnpm,
               root,
               directory: join(root, "packages/sytui"),
-              name: "sytui",
+              name: "@synthryn/sytui",
               script: "build:typescript",
               command: "node typescript-build.mjs",
             },
@@ -120,7 +124,7 @@ export function registerBuildPackageTests() {
 
       assert.deepEqual(
         calls.map(({ name, script }) => [name, script]),
-        [["sytui", "build:typescript"]],
+        [["@synthryn/sytui", "build:typescript"]],
       );
       assert.equal(existsSync(join(root, "packages/sytui/dist/index.js")), false);
       assert.equal(existsSync(join(root, "showcase/dist/stale.js")), false);
@@ -149,7 +153,7 @@ function registerDefaultAndAsyncAdmissionTests() {
       });
       assert.deepEqual(
         calls.map(({ name, script }) => [name, script]),
-        [["sytui", "build"]],
+        [["@synthryn/sytui", "build"]],
       );
     } finally {
       rmSync(root, { force: true, recursive: true });

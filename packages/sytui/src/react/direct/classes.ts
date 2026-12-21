@@ -19,7 +19,7 @@ const UNSUPPORTED_REMEDY =
 /** `group` and `peer` (optionally named) are markers: official Tailwind emits no CSS for them. */
 const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
 
-/** The slice of the official compiler the policy needs; `sytui`'s `TailwindCompiler` satisfies it. */
+/** The slice of the official compiler the policy needs; `@synthryn/sytui`'s `TailwindCompiler` satisfies it. */
 interface ProgramCompileResult<Program extends ProgramIdentity> {
   readonly records: readonly Program[];
   readonly unknown: readonly string[];

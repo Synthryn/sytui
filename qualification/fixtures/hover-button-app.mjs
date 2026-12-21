@@ -3,7 +3,7 @@
 // the Button is hovered, so a run shows on either route that the pointer reached it.
 import process from "node:process";
 import { createElement as h, useState } from "react";
-import { Button, run } from "sytui";
+import { Button, run } from "@synthryn/sytui";
 
 const classes = process.env.SYTUI_QUAL_CLASSES ?? "";
 

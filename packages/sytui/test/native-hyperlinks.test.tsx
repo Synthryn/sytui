@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
 import type { NativeCommitContext } from "../src/host/index.ts";

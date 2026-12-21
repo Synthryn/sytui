@@ -8,7 +8,7 @@ import {
   type SytuiOwnedProcessHooks,
   type SytuiProcessFailureEvent,
   type SytuiProcessSignal,
-} from "sytui";
+} from "@synthryn/sytui";
 import { createHostedApp } from "../../src/host-internal.ts";
 import { useApp, useCapabilities, useClipboard } from "../../src/react/index.ts";
 

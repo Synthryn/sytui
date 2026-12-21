@@ -1,6 +1,6 @@
 ---
 name: sytui
-description: Build or modify terminal user interfaces (TUI, CLI interfaces, terminal apps) with SyTUI, the graphical terminal UI framework that runs React 19 components styled with Tailwind v4 classes on a Rust engine. Use this whenever the user wants React in the terminal, Tailwind in the terminal, a web-style terminal app, Kitty graphics UI, or mentions sytui, `run(<App />)`, `sytui/testing` or the SyTUI showcase, even if they do not name the framework.
+description: Build or modify terminal user interfaces (TUI, CLI interfaces, terminal apps) with SyTUI, the graphical terminal UI framework that runs React 19 components styled with Tailwind v4 classes on a Rust engine. Use this whenever the user wants React in the terminal, Tailwind in the terminal, a web-style terminal app, Kitty graphics UI, or mentions sytui, `run(<App />)`, `@synthryn/sytui/testing` or the SyTUI showcase, even if they do not name the framework.
 ---
 
 # Building terminal apps with SyTUI
@@ -19,7 +19,7 @@ Set the JSX runtime so TypeScript uses SyTUI's elements without per-file pragmas
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true
@@ -29,7 +29,7 @@ Set the JSX runtime so TypeScript uses SyTUI's elements without per-file pragmas
 
 ```tsx
 import { useState } from "react";
-import { Button, run } from "sytui";
+import { Button, run } from "@synthryn/sytui";
 
 function App() {
   const [count, setCount] = useState(0);
@@ -49,13 +49,13 @@ await run(<App />).waitUntilExit();
 
 `run` owns the terminal (raw mode, signals, restore on exit) and returns a handle `{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
 
-Import everything for application code from `sytui` (and `sytui/testing` in tests); there are no other subpaths for app code.
+Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests); there are no other subpaths for app code.
 
 ## Elements and components
 
 - Primitives are HTML tags: blocks (`div`, `section`, `nav`, `ul`, `table`, `tr`, ...), flow text (`p`, `h1`-`h6`, `a`, `button`, `label`, `code`, `kbd`, ...), text leaves (`span`, `img`, `progress`, `meter`), inputs (`input`, `textarea`), and `hr`/`br`. There is no DOM or browser layout; `className` utilities decide the rest.
 - A string may sit directly inside any container. Text leaves (`span`) hold text only.
-- `sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. They are unstyled: style each part with `className` and the `data-*` state attributes (`data-[hovered]:`, `data-[focus-visible]:`). Import them by name from `sytui`: `import { Select } from "sytui"`.
+- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. They are unstyled: style each part with `className` and the `data-*` state attributes (`data-[hovered]:`, `data-[focus-visible]:`). Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
 - Give controls an accessible name with `aria-label` or a `Label` child.
 
 ## Tailwind
@@ -78,10 +78,10 @@ Vertical padding comes in whole rows. `Button`, text fields, selects and pickers
 
 ## Test
 
-`sytui/testing` mounts the tree on a real native session behind scripted streams. Query by accessible role and name, drive input with `view.user`, read `view.frame()`, and always `unmount()`:
+`@synthryn/sytui/testing` mounts the tree on a real native session behind scripted streams. Query by accessible role and name, drive input with `view.user`, read `view.frame()`, and always `unmount()`:
 
 ```tsx
-import { render } from "sytui/testing";
+import { render } from "@synthryn/sytui/testing";
 
 const view = await render(<App />, { columns: 40, rows: 10 });
 try {

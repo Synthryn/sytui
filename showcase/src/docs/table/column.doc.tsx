@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import type { SortDescriptor } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Cell, Column, Row, Table, TableBody, TableHeader } from "sytui";
+import { Cell, Column, Row, Table, TableBody, TableHeader } from "@synthryn/sytui";
 
 // #region demo
 function SortableSizes(): ReactElement {

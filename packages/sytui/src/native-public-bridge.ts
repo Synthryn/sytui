@@ -145,7 +145,7 @@ export function withDefaultNativeSession(
 
 /**
  * The default headless session boundary, reporting the session it creates to `onSession`.
- * `sytui/testing` uses it to reach the test-only motion clock; the configuration is only
+ * `@synthryn/sytui/testing` uses it to reach the test-only motion clock; the configuration is only
  * recognised through the owned-configuration registry, which the guard below checks.
  */
 export function observedHeadlessNativeSession(

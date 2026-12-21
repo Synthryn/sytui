@@ -48,7 +48,7 @@ void test("root and workspace npm manifests match the canonical first-party poli
   const manifests = readNpmWorkspaceManifests(ROOT);
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
   assert.ok(rootManifest);
-  assert.ok(manifests.some(({ name }) => name === "sytui"));
+  assert.ok(manifests.some(({ name }) => name === "@synthryn/sytui"));
   assert.match(rootManifest.scripts["check:serial"], /pnpm run check:dependencies/u);
   assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
   assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
@@ -94,30 +94,30 @@ void test("npm aliases to first-party packages remain visible in the graph", () 
   assert.deepEqual(
     npmDependencyGraph([
       { name: "consumer", dependencies: { "local-ui": "npm:sytui@0.0.0" } },
-      { name: "sytui", dependencies: {} },
+      { name: "@synthryn/sytui", dependencies: {} },
     ]),
-    { consumer: ["sytui"], sytui: [] },
+    { consumer: ["@synthryn/sytui"], "@synthryn/sytui": [] },
   );
 });
 
 void test("npm aliases cannot hide a disallowed edge behind an allowed package key", () => {
   const graph = npmDependencyGraph([
     {
-      name: "sytui",
+      name: "@synthryn/sytui",
       dependencies: { "@example/app": "npm:@example/other@0.0.0" },
     },
     { name: "@example/app", dependencies: {} },
     { name: "@example/other", dependencies: {} },
   ]);
   const allowed = {
-    sytui: ["@example/app"],
+    "@synthryn/sytui": ["@example/app"],
     "@example/app": [],
     "@example/other": [],
   };
   assert.deepEqual(graph, {
     "@example/app": [],
     "@example/other": [],
-    sytui: ["@example/other"],
+    "@synthryn/sytui": ["@example/other"],
   });
   assert.throws(
     () => assertDependencyEdges("npm", graph, allowed),

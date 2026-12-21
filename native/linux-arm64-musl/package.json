@@ -1,9 +1,14 @@
 {
-  "name": "@sytui/native-linux-arm64-musl",
-  "version": "0.0.0",
+  "name": "@synthryn/sytui-linux-arm64-musl",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "description": "SyTUI native artifact for linux-arm64-musl (aarch64-unknown-linux-musl)",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Synthryn/sytui.git",
+    "directory": "native/linux-arm64-musl"
+  },
   "files": [
     "dist/native",
     "native-artifacts.json",

@@ -100,7 +100,10 @@ export interface FrameSource<State> {
 }
 
 /** The per-app options of the native session. */
-export type NativeSettings = Pick<NativeLoaderOptions, "renderer" | "log" | "splitFooterRows" | "terminalText">;
+export type NativeSettings = Pick<
+  NativeLoaderOptions,
+  "renderer" | "log" | "splitFooterRows" | "terminalText"
+>;
 
 /** Host options plus the frame producer the internal source host drives. */
 export interface SourceAppOptions<State> extends SytuiAppOptions {

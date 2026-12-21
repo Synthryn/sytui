@@ -1,7 +1,7 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { useState } from "react";
-import { Button } from "sytui";
-import { render } from "sytui/testing";
+import { Button } from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 export function StatusPanel() {
   return (

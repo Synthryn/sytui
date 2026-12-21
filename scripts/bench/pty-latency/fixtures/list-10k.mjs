@@ -1,7 +1,7 @@
 // 10,000-row ListBox below a Virtualizer (design C6 2.5): the keys the bench sends move the
 // focused row, the ListBox mounts about three viewports of rows and spaces out the rest.
 import { createElement as h } from "react";
-import { ListBox, ListBoxItem, Virtualizer, run } from "sytui";
+import { ListBox, ListBoxItem, Virtualizer, run } from "@synthryn/sytui";
 
 const ROWS = 10_000;
 const items = Array.from({ length: ROWS }, (_, index) => ({

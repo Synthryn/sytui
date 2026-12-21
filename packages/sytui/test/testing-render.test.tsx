@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { Component, createElement, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../src/index.ts";
@@ -56,7 +56,7 @@ function Broken(): ReactElement {
 /** A cell-route edge glyph in its own colour run, as a rounded fill draws it. */
 const edge = (glyph: string) => createElement("text", { className: "text-red-500" }, glyph);
 
-describe("sytui/testing render", () => {
+describe("@synthryn/sytui/testing render", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;

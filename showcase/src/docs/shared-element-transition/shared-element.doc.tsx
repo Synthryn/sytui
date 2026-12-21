@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, SharedElement, SharedElementTransition } from "sytui";
+import { Button, SharedElement, SharedElementTransition } from "@synthryn/sytui";
 
 // #region demo
 function Mover(): ReactElement {

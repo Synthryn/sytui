@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Radio, RadioGroup } from "sytui";
+import { Radio, RadioGroup } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

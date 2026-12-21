@@ -10,7 +10,7 @@ import {
   CalendarGridHeader,
   CalendarHeaderCell,
   Heading,
-} from "sytui";
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

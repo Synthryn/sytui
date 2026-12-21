@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Input } from "sytui";
+import { Input } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => <Input aria-label="Search" placeholder="Type here" />;

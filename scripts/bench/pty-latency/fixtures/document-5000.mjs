@@ -1,7 +1,7 @@
 // A 5,000-line Markdown answer mounted whole in a followed scroll view: each key appends a token
 // to the last paragraph, the streaming case where only the last block changes.
 import { createElement as h, useSyncExternalStore } from "react";
-import { Markdown, run } from "sytui";
+import { Markdown, run } from "@synthryn/sytui";
 
 const LINES = Number(process.env.SYTUI_BENCH_LINES ?? 5000);
 let tokens = 0;

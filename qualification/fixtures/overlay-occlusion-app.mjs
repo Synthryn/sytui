@@ -1,6 +1,6 @@
 // Page glyphs have no raster surface (the text is font-mono: sans text would be pixels); an opaque dialog must still erase them.
 import { createElement as h } from "react";
-import { Dialog, Modal, run } from "sytui";
+import { Dialog, Modal, run } from "@synthryn/sytui";
 
 await run(
   h(

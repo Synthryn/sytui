@@ -36,7 +36,7 @@ export function readVerifiedNativeArtifact(
     if (errorCode(cause) === "ENOENT") {
       throw failure(
         "SYTUI_NATIVE_ARTIFACT_MISSING",
-        `native artifact for ${cell} is missing; rebuild or install a package containing this cell`,
+        `native artifact for ${cell} is missing; reinstall with optional dependencies so @synthryn/sytui-${cell} is present (prebuilt: darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu)`,
         artifactPath,
       );
     }

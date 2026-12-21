@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
 import { generateSytuiStarter, type SytuiStarterOptions } from "../src/starter.ts";
+import { VERSION } from "../src/version.ts";
 
 const {
   clearRenameHook,
@@ -107,7 +108,7 @@ describe("sytui starter", () => {
       );
 
       const manifest = readRecord(join(first, "package.json"));
-      expect(manifest.dependencies).toEqual({ react: "19.3.1", sytui: "0.0.0" });
+      expect(manifest.dependencies).toEqual({ react: "19.3.1", "@synthryn/sytui": VERSION });
       expect(JSON.stringify(manifest.devDependencies)).not.toContain('"@sytui/');
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
@@ -122,7 +123,7 @@ describe("sytui starter", () => {
       expect(tsconfig.compilerOptions).toMatchObject({
         strict: true,
         jsx: "react-jsx",
-        jsxImportSource: "sytui",
+        jsxImportSource: "@synthryn/sytui",
       });
       const require = createRequire(import.meta.url);
       const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
@@ -144,8 +145,8 @@ describe("sytui starter", () => {
       const emittedMain = fs.readFileSync(join(first, "dist/main.js"), "utf8");
       const appImports = importedPackages(emittedApp);
       const mainImports = importedPackages(emittedMain);
-      expect(appImports).toEqual(["sytui/jsx-runtime", "react", "sytui"]);
-      expect(mainImports).toEqual(["sytui/jsx-runtime", "sytui", "./app.js"]);
+      expect(appImports).toEqual(["@synthryn/sytui/jsx-runtime", "react", "@synthryn/sytui"]);
+      expect(mainImports).toEqual(["@synthryn/sytui/jsx-runtime", "@synthryn/sytui", "./app.js"]);
       // The facade is the only import source: no separate component or testing package.
       for (const specifier of [...appImports, ...mainImports]) {
         expect(specifier.startsWith("@sytui/")).toBe(false);

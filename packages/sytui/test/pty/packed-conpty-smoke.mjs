@@ -19,7 +19,7 @@ const npmInvocation =
     : typeof process.versions.bun === "string"
       ? { command: "npm.cmd", args: [], shell: true }
       : { ...resolveNpmInvocation(), shell: false };
-const packageNames = Object.freeze(["sytui"]);
+const packageNames = Object.freeze(["@synthryn/sytui"]);
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";

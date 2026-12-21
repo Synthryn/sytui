@@ -321,7 +321,7 @@ process.stdout.write(JSON.stringify({
     const config = readConfig();
     expect(config).toMatchObject({
       schemaVersion: "0.2",
-      packageName: "sytui",
+      packageName: "@synthryn/sytui",
       crate: "sytui-napi",
       runtimeAbi: "node-api-4",
       compatibilityArtifact: "dist/native/sytui-napi.node",

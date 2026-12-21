@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { SytuiEnvironment, SytuiNotify } from "sytui";
+import type { SytuiEnvironment, SytuiNotify } from "@synthryn/sytui";
 import type { Clipboard } from "./page.tsx";
 import type { ThemeMode, TokenName, TokenSet } from "./theme.ts";
 

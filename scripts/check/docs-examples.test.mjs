@@ -51,7 +51,7 @@ void test("a sample naming an export that does not exist fails at its Markdown l
       "# Sample",
       "",
       "```tsx",
-      'import { Button, NoSuchExport } from "sytui";',
+      'import { Button, NoSuchExport } from "@synthryn/sytui";',
       "",
       "export const view = <Button>Save</Button>;",
       "export const missing = NoSuchExport;",

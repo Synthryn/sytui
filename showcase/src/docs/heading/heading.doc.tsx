@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Heading } from "sytui";
+import { Heading } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

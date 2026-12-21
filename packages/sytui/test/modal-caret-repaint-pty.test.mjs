@@ -54,7 +54,10 @@ test(
       await pause(SETTLE_MS * 2);
       await settle("no settled frame after the caret move");
       const moved = output.slice(settled);
-      assert.ok(!moved.includes("\u001b[2J"), `caret move cleared the screen: ${JSON.stringify(moved)}`);
+      assert.ok(
+        !moved.includes("\u001b[2J"),
+        `caret move cleared the screen: ${JSON.stringify(moved)}`,
+      );
     } finally {
       terminal.kill();
     }

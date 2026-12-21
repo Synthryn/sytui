@@ -40,7 +40,7 @@ function fixture(overrides = {}) {
     },
   });
   writeManifest(root, "packages/sytui", {
-    name: "sytui",
+    name: "@synthryn/sytui",
     scripts: {
       "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
       test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && pnpm run test:pty",
@@ -226,7 +226,7 @@ void test("a changed native build script or gate shape is rejected instead of si
   const root = fixture();
   try {
     writeManifest(root, "packages/sytui", {
-      name: "sytui",
+      name: "@synthryn/sytui",
       scripts: { "build:native": "node scripts/build-native.mjs" },
     });
     assert.throws(() => graphOf(root), /--cargo-jobs 1/u);

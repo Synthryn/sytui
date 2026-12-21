@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { TerminalSurface, type CellSurfaceFrame } from "sytui";
+import { TerminalSurface, type CellSurfaceFrame } from "@synthryn/sytui";
 
 const DIGEST = "0".repeat(64);
 const COLUMNS = 56;

@@ -129,7 +129,7 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const workspaceEntries = releaseWorkspaceEntries(root);
   assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
-  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "@synthryn/sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
     " && pnpm run test:lifecycle:pty",
@@ -144,7 +144,7 @@ void test("keeps the PTY harness suites in the canonical package test chain", ()
   const root = join(import.meta.dirname, "../..");
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const workspaceEntries = releaseWorkspaceEntries(root);
-  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "@synthryn/sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
     " && pnpm run test:pty-harness",
@@ -159,7 +159,7 @@ void test("keeps the native import-cycle test in the canonical release script", 
   const root = join(import.meta.dirname, "../..");
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const workspaceEntries = releaseWorkspaceEntries(root);
-  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "@synthryn/sytui");
   assert.ok(facade);
   const original = facade.manifest.scripts["test:unit"];
   const withoutCycle = original.replace("test/host/native-import-cycle.test.mjs ", "");
@@ -470,11 +470,14 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
-        "pnpm run knip && pnpm --filter=sytui run protocol:check",
-        "pnpm --filter=sytui run protocol:check && pnpm run knip",
+        "pnpm run knip && pnpm --filter=@synthryn/sytui run protocol:check",
+        "pnpm --filter=@synthryn/sytui run protocol:check && pnpm run knip",
       );
       const missingDependencyCheck = canonicalCheck.replace("pnpm run check:dependencies && ", "");
-      const missingCheck = canonicalCheck.replace("pnpm --filter=sytui run protocol:check && ", "");
+      const missingCheck = canonicalCheck.replace(
+        "pnpm --filter=@synthryn/sytui run protocol:check && ",
+        "",
+      );
       const alteredCheck = canonicalCheck.replace(
         "pnpm run tailwind:property-order:check",
         "pnpm run tailwind:property-order:check --write",
@@ -492,8 +495,8 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const showcaseManifestPath = join(fixture, "showcase/package.json");
       for (const mutation of [
-        { path: packageManifestPath, name: "sytui", script: "test" },
-        { path: packageManifestPath, name: "sytui", script: "build" },
+        { path: packageManifestPath, name: "@synthryn/sytui", script: "test" },
+        { path: packageManifestPath, name: "@synthryn/sytui", script: "build" },
         { path: showcaseManifestPath, name: "sytui-showcase", script: "test" },
       ]) {
         const manifest = JSON.parse(readFileSync(mutation.path, "utf8"));
@@ -589,7 +592,7 @@ void test("binds the private package set to its channel and lockfile", () => {
         const path = join(fixture, "packages/sytui/release-metadata.json");
         const releaseMetadata = JSON.parse(readFileSync(path, "utf8"));
         releaseMetadata.packageSet.packageNames = releaseMetadata.packageSet.packageNames.filter(
-          (name) => name !== "sytui",
+          (name) => name !== "@synthryn/sytui",
         );
         writeFileSync(path, `${JSON.stringify(releaseMetadata)}\n`);
       },

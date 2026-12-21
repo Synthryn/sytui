@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tooltip, TooltipTrigger } from "sytui";
+import { Button, Tooltip, TooltipTrigger } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { useState, useSyncExternalStore, type ReactElement } from "react";
 import {
   Button,
@@ -11,8 +11,8 @@ import {
   TableBody,
   TableHeader,
   cx,
-} from "sytui";
-import { render } from "sytui/testing";
+} from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 export type LegacyState = { branch: string; dirty: boolean };
 

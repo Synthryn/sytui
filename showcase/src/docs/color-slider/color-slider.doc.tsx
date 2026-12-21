@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ColorSlider, ColorThumb, Label, SliderOutput, SliderTrack } from "sytui";
+import { ColorSlider, ColorThumb, Label, SliderOutput, SliderTrack } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

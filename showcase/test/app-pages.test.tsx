@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, type RenderResult } from "sytui/testing";
-import { componentThemeCss, detectEnvironment } from "sytui";
+import { render, type RenderResult } from "@synthryn/sytui/testing";
+import { componentThemeCss, detectEnvironment } from "@synthryn/sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";

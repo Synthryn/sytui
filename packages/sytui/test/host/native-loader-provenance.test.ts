@@ -113,7 +113,7 @@ describe("host native loader", () => {
         JSON.stringify({
           schemaVersion: "0.2",
           requiredReleaseCells: ["darwin-arm64"],
-          packageName: "sytui",
+          packageName: "@synthryn/sytui",
           crate: "sytui-napi",
           runtimeAbi: "node-api-4",
           artifactExtension: ".node",
@@ -137,7 +137,7 @@ describe("host native loader", () => {
       fs.writeFileSync(
         packageManifestPath,
         JSON.stringify({
-          name: "sytui",
+          name: "@synthryn/sytui",
           engines: { node: ">=22.22.1 <23", bun: ">=1.3 <2" },
         }),
       );

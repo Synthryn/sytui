@@ -1,5 +1,5 @@
 import { createElement as h } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 // A rounded, shadowed card and a gradient banner: rich paint that only the
 // Kitty backend can show, and that cells render as solid surfaces.

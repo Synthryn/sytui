@@ -70,7 +70,7 @@ export interface NativeArtifactManifest {
 export interface NativeBuildConfiguration {
   readonly artifact: "dist/native/sytui-napi.node";
   readonly crate: "sytui-napi";
-  readonly packageName: "sytui";
+  readonly packageName: "@synthryn/sytui";
   readonly contractId: typeof NATIVE_WIRE_CONTRACT_ID;
   readonly contractRevision: typeof NATIVE_WIRE_REVISION;
   readonly specRevision: typeof NATIVE_WIRE_SPEC_REVISION;
@@ -80,7 +80,7 @@ export interface NativeBuildConfiguration {
 export const NATIVE_BUILD_CONFIGURATION = Object.freeze({
   artifact: "dist/native/sytui-napi.node",
   crate: "sytui-napi",
-  packageName: "sytui",
+  packageName: "@synthryn/sytui",
   contractId: NATIVE_WIRE_CONTRACT_ID,
   contractRevision: NATIVE_WIRE_REVISION,
   specRevision: NATIVE_WIRE_SPEC_REVISION,

@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Markdown } from "sytui";
+import { Markdown } from "@synthryn/sytui";
 
 // #region demo
 const ANSWER = [

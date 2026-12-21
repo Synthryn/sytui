@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ColorSwatchPicker, ColorSwatchPickerItem } from "sytui";
+import { ColorSwatchPicker, ColorSwatchPickerItem } from "@synthryn/sytui";
 
 const PALETTE = ["#e5484d", "#f5a524", "#30a46c", "#3b82f6", "#8e4ec6"];
 

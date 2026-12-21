@@ -146,7 +146,7 @@ async function main() {
     }
 
     const probe = `
-      import { run } from "sytui";
+      import { run } from "@synthryn/sytui";
 
       if (typeof run !== "function") {
         throw new Error("packed run entry point is not callable");
@@ -213,7 +213,7 @@ async function assertPublicProgramImports(installedProgram) {
     }
   }
   assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
-  const publicSpecifiers = new Set(["react", "sytui"]);
+  const publicSpecifiers = new Set(["react", "@synthryn/sytui"]);
   for (const specifier of specifiers) {
     assert.ok(
       publicSpecifiers.has(specifier),
@@ -570,7 +570,7 @@ function assertRawModesRestored(output, runtimeName) {
 
 /** The installed sytui package declares its host compatibility artifact in native-artifacts.json. */
 async function packedNativeArtifactPath(temporaryDirectory) {
-  const packageRoot = join(temporaryDirectory, "node_modules/sytui");
+  const packageRoot = join(temporaryDirectory, "node_modules/@synthryn/sytui");
   const config = JSON.parse(await readFile(join(packageRoot, "native-artifacts.json"), "utf8"));
   return join(packageRoot, config.compatibilityArtifact);
 }
@@ -766,7 +766,7 @@ Object.defineProperty(process.versions, runtimeKey, {
         : "";
   return `${mutation}
 import { createElement } from "react";
-import { Text, run } from "sytui";
+import { Text, run } from "@synthryn/sytui";
 
 function options() {
   return { element: createElement("text", { text: "sytui public failure" }) };

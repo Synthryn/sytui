@@ -11,7 +11,7 @@ import {
   type RunOptions,
   type SytuiEnvironment,
   type SytuiNotifyReceipt,
-} from "sytui";
+} from "@synthryn/sytui";
 
 interface Seen {
   environments: SytuiEnvironment[];

@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
 import { createElement as h } from "react";
-import { Canvas, Image, run } from "sytui";
+import { Canvas, Image, run } from "@synthryn/sytui";
 
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data]);

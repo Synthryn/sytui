@@ -1,6 +1,6 @@
 import { CalendarDate, CalendarDateTime } from "@internationalized/date";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { DateField, DateInput, FieldError, Label, Text } from "sytui";
+import { DateField, DateInput, FieldError, Label, Text } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

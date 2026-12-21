@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import { createElement, useState } from "react";
-import { Button, Dialog, Heading, Modal, Text, run } from "sytui";
+import { Button, Dialog, Heading, Modal, Text, run } from "@synthryn/sytui";
 
 // `o` opens the confirmation, Escape cancels it, `q` quits. Markers travel in the
 // terminal stream after each state change has been committed.

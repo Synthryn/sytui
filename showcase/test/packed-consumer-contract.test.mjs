@@ -16,7 +16,10 @@ import {
 
 const lockfileWithEntry = (entry) => ({
   lockfileVersion: 3,
-  packages: { "": { dependencies: { sytui: "file:sytui.tgz" } }, "node_modules/sytui": entry },
+  packages: {
+    "": { dependencies: { "@synthryn/sytui": "file:sytui.tgz" } },
+    "node_modules/@synthryn/sytui": entry,
+  },
 });
 
 void test("rejects loader injection from inherited environment", () => {
@@ -43,9 +46,9 @@ void test("rejects forged archive paths and manifest drift", () => {
   assert.throws(
     () =>
       assertManifestMatches(
-        "sytui",
-        { name: "sytui", version: "0.0.0" },
-        { name: "sytui", version: "9.9.9" },
+        "@synthryn/sytui",
+        { name: "@synthryn/sytui", version: "0.0.0" },
+        { name: "@synthryn/sytui", version: "9.9.9" },
       ),
     /manifest differs/u,
   );
@@ -56,13 +59,13 @@ void test("rejects non-exact internal pins and forged lock resolutions", () => {
     () =>
       assertExactInternalPins(
         new Map([
-          ["sytui", { name: "sytui", version: "0.0.0", dependencies: {} }],
+          ["@synthryn/sytui", { name: "@synthryn/sytui", version: "0.0.0", dependencies: {} }],
           [
             "sytui-showcase",
             {
               name: "sytui-showcase",
               version: "0.1.0",
-              dependencies: { sytui: "file:../forged" },
+              dependencies: { "@synthryn/sytui": "file:../forged" },
             },
           ],
         ]),
@@ -77,7 +80,7 @@ void test("rejects non-exact internal pins and forged lock resolutions", () => {
         lockfile: {
           lockfileVersion: 3,
           packages: {
-            "": { dependencies: { sytui: "file:../forged.tgz" } },
+            "": { dependencies: { "@synthryn/sytui": "file:../forged.tgz" } },
           },
         },
         archivePaths: new Set(["/tmp/consumer/packs/sytui.tgz"]),
@@ -129,7 +132,7 @@ void test("requires every lock entry to resolve to its exact archive and integri
       nodeModulesRoot: nodeModules,
       archivePaths: new Set([canonicalArchive]),
       archiveIntegrities: new Map([[canonicalArchive, integrity]]),
-      archivePackages: new Map([[canonicalArchive, { name: "sytui", version: "0.0.0" }]]),
+      archivePackages: new Map([[canonicalArchive, { name: "@synthryn/sytui", version: "0.0.0" }]]),
     };
     assert.throws(
       () =>
@@ -154,7 +157,7 @@ void test("requires every lock entry to resolve to its exact archive and integri
           lockfile: {
             lockfileVersion: 3,
             packages: {
-              "": { dependencies: { sytui: "file:sytui.tgz" } },
+              "": { dependencies: { "@synthryn/sytui": "file:sytui.tgz" } },
               "node_modules/sytui-other": {
                 resolved: "file:sytui.tgz",
                 integrity,

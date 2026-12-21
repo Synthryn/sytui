@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
-const { componentThemeCss } = await import("sytui");
+const { componentThemeCss } = await import("@synthryn/sytui");
 
 const count = (text, part) => text.split(part).length - 1;
 const ALT_ON = "\u001b[?1049h";

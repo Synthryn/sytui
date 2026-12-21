@@ -39,7 +39,11 @@ function routeState(className, exclusion, verdicts, approximation) {
 // never ships without a cause.
 /** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
 const CAUSES = [
-  [(c) => /^print:|^(?:any-)?pointer-coarse:|^\[mask-type:/u.test(c), "HARD", "SYTUI_LIMIT_NO_TERMINAL_FEATURE"],
+  [
+    (c) => /^print:|^(?:any-)?pointer-coarse:|^\[mask-type:/u.test(c),
+    "HARD",
+    "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
+  ],
   [(c, r) => r === "cell" && /^(?:blur|backdrop-blur)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_FILTER"],
   [(c, r) => r === "cell" && /^(?:mix-blend|isolate)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_BLEND"],
   [(c, r) => r === "cell" && c.startsWith("text-shadow"), "HARD", "SYTUI_LIMIT_CELL_SHADOW_TEXT"],
@@ -146,7 +150,7 @@ const CATEGORY_NOTES = {
     "cell): measured on a bordered box, `py-1` to `py-4` all add one row above and one below. Horizontally a step is",
     "half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { --spacing: 0.5rem }` makes",
     "`px-N` and `gap-N` exactly N columns and `py-N` exactly N/2 rows (`py-4` adds two rows above and two below,",
-    "`px-4` four columns). It also works on a subtree: `style={{ \"--spacing\": \"0.5rem\" }}`.",
+    '`px-4` four columns). It also works on a subtree: `style={{ "--spacing": "0.5rem" }}`.',
   ],
   "State variants": [
     "Variants are evaluated by the Tailwind lowering and the engine's condition evaluator, not by the",
@@ -158,7 +162,7 @@ const CATEGORY_NOTES = {
     "`print:` and `pointer-coarse:` never activate (a terminal is not printed and has no touch pointer);",
     "`min-[60ch]:` switches at 60 columns; `portrait:` and `landscape:` follow the viewport; `ltr:` and `rtl:`",
     "follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`",
-    "tracks its descendants. See `docs/limitations.md`, \"Media and environment variants\".",
+    'tracks its descendants. See `docs/limitations.md`, "Media and environment variants".',
   ],
 };
 
@@ -210,7 +214,11 @@ export function renderSupport(rows) {
     "",
   ];
   for (const category of new Set(rows.map((row) => row.category))) {
-    lines.push(`## ${category}`, "", ...(CATEGORY_NOTES[category] ? [...CATEGORY_NOTES[category], ""] : []));
+    lines.push(
+      `## ${category}`,
+      "",
+      ...(CATEGORY_NOTES[category] ? [...CATEGORY_NOTES[category], ""] : []),
+    );
     lines.push(
       "| Utility | Cell route | Kitty route | Cause | Note |",
       "| --- | --- | --- | --- | --- |",

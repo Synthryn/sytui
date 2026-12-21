@@ -25,31 +25,31 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 publish = false
 
 [workspace.dependencies]
-sytui-protocol = { path = "crates/sytui-protocol", version = "0.0.0", default-features = false }
-sytui-engine-core = { path = "crates/sytui-engine-core", version = "0.0.0", default-features = false }
-sytui-engine-css = { path = "crates/sytui-engine-css", version = "0.0.0", default-features = false }
-sytui-engine-text = { path = "crates/sytui-engine-text", version = "0.0.0", default-features = false }
-sytui-engine-layout = { path = "crates/sytui-engine-layout", version = "0.0.0", default-features = false }
-sytui-engine-paint = { path = "crates/sytui-engine-paint", version = "0.0.0", default-features = false }
-sytui-engine-graphics = { path = "crates/sytui-engine-graphics", version = "0.0.0", default-features = false }
-sytui-engine-style = { path = "crates/sytui-engine-style", version = "0.0.0", default-features = false }
-sytui-engine-style-runtime = { path = "crates/sytui-engine-style-runtime", version = "0.0.0", default-features = false }
-sytui-engine-inspection = { path = "crates/sytui-engine-inspection", version = "0.0.0", default-features = false }
-sytui-engine-grid = { path = "crates/sytui-engine-grid", version = "0.0.0", default-features = false }
-sytui-engine-frame = { path = "crates/sytui-engine-frame", version = "0.0.0", default-features = false }
-sytui-engine-markup = { path = "crates/sytui-engine-markup", version = "0.0.0", default-features = false }
-sytui-engine-tree = { path = "crates/sytui-engine-tree", version = "0.0.0", default-features = false }
-sytui-engine-runtime = { path = "crates/sytui-engine-runtime", version = "0.0.0", default-features = false }
-sytui-engine = { path = "crates/sytui-engine", version = "0.0.0", default-features = false }
-sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-features = false }
-sytui-frontend = { path = "crates/sytui-frontend", version = "0.0.0", default-features = false }
+sytui-protocol = { path = "crates/sytui-protocol", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-core = { path = "crates/sytui-engine-core", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-css = { path = "crates/sytui-engine-css", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-text = { path = "crates/sytui-engine-text", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-layout = { path = "crates/sytui-engine-layout", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-paint = { path = "crates/sytui-engine-paint", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-graphics = { path = "crates/sytui-engine-graphics", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-style = { path = "crates/sytui-engine-style", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-style-runtime = { path = "crates/sytui-engine-style-runtime", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-inspection = { path = "crates/sytui-engine-inspection", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-grid = { path = "crates/sytui-engine-grid", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-frame = { path = "crates/sytui-engine-frame", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-markup = { path = "crates/sytui-engine-markup", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-tree = { path = "crates/sytui-engine-tree", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine-runtime = { path = "crates/sytui-engine-runtime", version = "0.1.0-alpha.1", default-features = false }
+sytui-engine = { path = "crates/sytui-engine", version = "0.1.0-alpha.1", default-features = false }
+sytui-terminal = { path = "crates/sytui-terminal", version = "0.1.0-alpha.1", default-features = false }
+sytui-frontend = { path = "crates/sytui-frontend", version = "0.1.0-alpha.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -15,7 +15,7 @@ import {
   TagGroup,
   TagList,
   Text,
-} from "sytui";
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -9,7 +9,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import type { DirectHandle, DirectWheelEvent } from "sytui";
+import type { DirectHandle, DirectWheelEvent } from "@synthryn/sytui";
 
 /** Hands `node` to a caller's function or object ref. */
 function assignRef(ref: Ref<DirectHandle> | undefined, node: DirectHandle | null): void {

@@ -45,7 +45,7 @@ test("private-subpath rejection does not accept a missing exported target", () =
   );
 });
 
-const facade = await import("sytui");
+const facade = await import("@synthryn/sytui");
 
 test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
@@ -524,11 +524,11 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.match(facadeTypesDeclaration, /readonly keymap\?:/u);
   assert.match(publicTypesDeclaration, /interface SytuiKeymapInspection/u);
   assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
-  // `jsxImportSource: "sytui"` resolves the React automatic runtimes.
+  // `jsxImportSource: "@synthryn/sytui"` resolves the React automatic runtimes.
   const reactRuntime = await import("react/jsx-runtime");
   const reactDevRuntime = await import("react/jsx-dev-runtime");
-  const jsxRuntime = await import("sytui/jsx-runtime");
-  const jsxDevRuntime = await import("sytui/jsx-dev-runtime");
+  const jsxRuntime = await import("@synthryn/sytui/jsx-runtime");
+  const jsxDevRuntime = await import("@synthryn/sytui/jsx-dev-runtime");
   assert.equal(jsxRuntime.jsx, reactRuntime.jsx);
   assert.equal(jsxRuntime.jsxs, reactRuntime.jsxs);
   assert.equal(jsxRuntime.Fragment, reactRuntime.Fragment);
@@ -539,7 +539,7 @@ test("compiled facade declarations expose semantic options and supported subpath
 });
 
 test("compiled testing subpath exposes render", async () => {
-  const testing = await import("sytui/testing");
+  const testing = await import("@synthryn/sytui/testing");
   assert.equal(typeof testing.render, "function");
 });
 
@@ -574,7 +574,7 @@ test("importing the package entry loads no state-library module an app has not r
         return next(specifier, context);
       },
     });
-    await import("sytui");
+    await import("@synthryn/sytui");
     console.log(JSON.stringify([...specifiers]));
   `;
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {

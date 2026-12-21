@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Group, Input, Label, SearchField } from "sytui";
+import { Button, Group, Input, Label, SearchField } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

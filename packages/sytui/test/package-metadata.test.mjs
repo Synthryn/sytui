@@ -36,10 +36,10 @@ const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22.22.1 <23";
 const BUN_ENGINE = ">=1.3 <2";
-const EXPECTED_PACKAGE_NAMES = Object.freeze(["sytui"]);
+const EXPECTED_PACKAGE_NAMES = Object.freeze(["@synthryn/sytui"]);
 const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;
 const EXPECTED_PACKAGE_ENGINES = Object.freeze({
-  sytui: Object.freeze({ node: NODE_ENGINE, bun: BUN_ENGINE }),
+  "@synthryn/sytui": Object.freeze({ node: NODE_ENGINE, bun: BUN_ENGINE }),
 });
 
 function readJson(path) {
@@ -188,7 +188,7 @@ function assertWorkspaceManifestLockfile({
 } = {}) {
   const names = manifests.map(({ manifest }) => manifest.name);
   assert.equal(new Set(names).size, names.length, "workspace package names must be unique");
-  const entries = manifests.filter(({ manifest }) => manifest.name === "sytui");
+  const entries = manifests.filter(({ manifest }) => manifest.name === "@synthryn/sytui");
   assertPackageLock(root, rootManifest, manifests, entries);
 }
 
@@ -213,7 +213,7 @@ function assertExportAndArchivePaths() {
 }
 
 function duplicateArchiveListing() {
-  return readPackedArchiveEntries("unused.tgz", "sytui", {}, (_command, args) =>
+  return readPackedArchiveEntries("unused.tgz", "@synthryn/sytui", {}, (_command, args) =>
     args[0] === "-tf"
       ? "package/dist/index.js\npackage/dist/index.js\n"
       : "-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n",
@@ -224,7 +224,7 @@ function assertPackedGraph() {
   const entries = packageEntries();
   assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries);
   assertRuntimeDependencyGraph(EXPECTED_PACKAGE_NAMES, entries);
-  assert.ok(packageEntries().has("sytui"));
+  assert.ok(packageEntries().has("@synthryn/sytui"));
   assert.throws(duplicateArchiveListing, /duplicate entry/u);
 }
 
@@ -233,9 +233,12 @@ test("keeps the private package set on one release metadata contract", () => {
   const manifests = packageManifests();
 
   assert.equal(metadata.schemaVersion, 1);
-  assert.equal(metadata.currentChannel, "incubation-alpha");
+  assert.equal(metadata.currentChannel, "prod");
   assert.deepEqual(metadata.packageSet.packageNames, EXPECTED_PACKAGE_NAMES);
-  assert.equal(metadata.packageSet.version, "0.0.0");
+  assert.equal(
+    metadata.packageSet.version,
+    readJson(join(REPOSITORY_ROOT, "package.json")).version,
+  );
   assert.equal(metadata.packageSet.private, true);
   assert.equal(metadata.packageSet.nodeEngine, NODE_ENGINE);
   assert.equal(metadata.packageSet.bunEngine, BUN_ENGINE);
@@ -256,7 +259,7 @@ test("keeps the private package set on one release metadata contract", () => {
 });
 
 test("keeps the facade export map on its canonical public roots", () => {
-  const facade = packageManifests().find((manifest) => manifest.name === "sytui");
+  const facade = packageManifests().find((manifest) => manifest.name === "@synthryn/sytui");
 
   assert.ok(facade);
   assert.deepEqual(Object.keys(facade.exports), [
@@ -286,7 +289,7 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.equal(facade.exports["./_internal/docs"], undefined);
 });
 
-test("documents the current incubation-alpha contract", () => {
+test("documents the current prod contract", () => {
   const metadata = readJson(join(PACKAGE_ROOT, "release-metadata.json"));
   const specManifest = readJson(SPEC_MANIFEST);
 
@@ -332,11 +335,11 @@ test("documents the current incubation-alpha contract", () => {
     manifestDigest: childVtSurfaceManifest.manifestDigest,
     migrationKey: "contract-major-minor",
   });
-  assert.deepEqual(Object.keys(metadata.channels), ["incubation-alpha"]);
-  assert.deepEqual(metadata.channels["incubation-alpha"], {
-    version: "0.0.0",
-    publication: "private-only",
-    releaseAuthorization: "not-authorized",
+  assert.deepEqual(Object.keys(metadata.channels), ["prod"]);
+  assert.deepEqual(metadata.channels.prod, {
+    version: metadata.packageSet.version,
+    publication: "npm-public",
+    releaseAuthorization: "version-tag",
     breakingChanges: "allowed-with-notice",
     deprecation: "document-before-removal",
     migration: "contract-major-minor",
@@ -355,7 +358,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(unicodeJob, /node-version: "22\.22\.1"/u);
   assert.match(unicodeJob, /node-version: "22\.23\.2"/u);
   const grapheme =
-    /pnpm --filter=sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/gu;
+    /pnpm --filter=@synthryn\/sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/gu;
   assert.equal(unicodeJob.match(grapheme)?.length, 2);
   assert.doesNotMatch(unicodeJob, /pnpm run build/u);
 });
@@ -550,7 +553,7 @@ test("keeps workspace manifests, lockfile entries, and package links synchronize
 
 test("rejects a missing release package from the packed inventory", () => {
   const entries = packageEntries(EXPECTED_PACKAGE_NAMES);
-  entries.delete("sytui");
+  entries.delete("@synthryn/sytui");
   entries.set("@sytui/unknown", {
     directory: "unused",
     manifest: { name: "@sytui/unknown" },

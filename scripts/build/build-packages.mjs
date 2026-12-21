@@ -84,7 +84,7 @@ function cleanTypeScriptOutput({ directory, name }) {
     throw new Error(`package output directory is outside its package: ${outputDirectory}`);
   }
 
-  if (name !== "sytui") {
+  if (name !== "@synthryn/sytui") {
     rmSync(realOutputDirectory, { force: true, recursive: true });
     return;
   }

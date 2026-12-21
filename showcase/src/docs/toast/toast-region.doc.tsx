@@ -1,6 +1,6 @@
 import type { QueuedToast } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "sytui";
+import { Button, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "@synthryn/sytui";
 
 // #region demo
 const queue = new ToastQueue<{ title: string }>({ maxVisibleToasts: 2 });

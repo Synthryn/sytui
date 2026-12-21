@@ -3,20 +3,20 @@
   "compilerOptions": {
     "noEmit": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "paths": {
-      "sytui": ["./packages/sytui/src/index.ts"],
+      "@synthryn/sytui": ["./packages/sytui/src/index.ts"],
       "sytui/_internal/host": ["./packages/sytui/src/host-internal.ts"],
-      "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
+      "@synthryn/sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
       "@sytui-test/native-jsx/jsx-runtime": [
         "./packages/sytui/test/support/native-jsx/jsx-runtime.ts"
       ],
       "@sytui-test/native-jsx/jsx-dev-runtime": [
         "./packages/sytui/test/support/native-jsx/jsx-dev-runtime.ts"
       ],
-      "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"]
+      "@synthryn/sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"]
     }
   },
   "include": [

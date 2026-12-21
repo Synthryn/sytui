@@ -7,7 +7,7 @@ export default defineConfig({
   oxc: {
     jsx: {
       development: true,
-      importSource: "sytui",
+      importSource: "@synthryn/sytui",
       runtime: "automatic",
     },
   },

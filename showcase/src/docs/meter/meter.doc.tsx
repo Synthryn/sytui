@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Meter } from "sytui";
+import { Meter } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => <Meter aria-label="Disk use" value={72} locale="en-US" />;

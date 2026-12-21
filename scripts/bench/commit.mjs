@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cost of one sytui/testing render commit on SyPi-like trees.
+// Cost of one @synthryn/sytui/testing render commit on SyPi-like trees.
 //
 //   node scripts/bench/commit.mjs [--iterations N] [--warmup N] [--transcript N] [--out FILE]
 //
@@ -25,8 +25,8 @@ const ITERATIONS = Number(arg("iterations", 40));
 const WARMUP = Number(arg("warmup", 5));
 const TRANSCRIPT_ENTRIES = Number(arg("transcript", 40));
 
-const { render } = await import("sytui/testing");
-const { componentThemeCss } = await import("sytui");
+const { render } = await import("@synthryn/sytui/testing");
+const { componentThemeCss } = await import("@synthryn/sytui");
 const { Showcase } = await import(new URL("showcase/dist/index.js", `file://${ROOT}/`).href);
 
 const WORDS =

@@ -7,6 +7,7 @@ import {
   starterTestSource,
 } from "./starter-sources.ts";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { VERSION } from "./version.ts";
 
 export type SytuiStarterErrorCode =
   | "starter-invalid-directory"
@@ -367,7 +368,7 @@ function packageManifest(packageName: string): string {
       },
       dependencies: {
         react: "19.3.1",
-        sytui: "0.0.0",
+        "@synthryn/sytui": VERSION,
       },
       devDependencies: {
         "@types/react": "19.3.0",
@@ -389,7 +390,7 @@ function projectTypeScriptConfig(): string {
         module: "NodeNext",
         moduleResolution: "NodeNext",
         jsx: "react-jsx",
-        jsxImportSource: "sytui",
+        jsxImportSource: "@synthryn/sytui",
         strict: true,
         noUncheckedIndexedAccess: true,
         exactOptionalPropertyTypes: true,
@@ -436,7 +437,7 @@ pnpm --silent --dir "$SYTUI_ROOT/packages/sytui" run build
   --ignore-scripts --pack-destination "$PACK_DIR" --silent
 )
 npm --prefix "$APP_ROOT" install --offline --ignore-scripts --no-audit --no-fund \\
-  --package-lock=false --no-save "$PACK_DIR"/sytui-*.tgz
+  --package-lock=false --no-save "$PACK_DIR"/synthryn-sytui-[0-9]*.tgz
 npm --prefix "$APP_ROOT" run check
 \`\`\`
 
@@ -456,7 +457,7 @@ tabs, responsive split cards, and a compact composer with one typed add-task
 action. Application state lives in React (\`useState\`) and the controls (\`Tabs\`,
 \`TextField\` with \`TextArea\`, \`Button\`) come from \`sytui\`. Keep terminal
 ownership at the \`run\` boundary in \`src/main.tsx\`. Run \`npm test\` under Node
-to exercise the component through \`render\` from \`sytui/testing\` at
+to exercise the component through \`render\` from \`@synthryn/sytui/testing\` at
 120x24, 80x24, 40x18, and 20x18, including keyboard and pointer actions, Escape
 cancellation, accessible role/name queries, and the empty-task error path. At
 20 columns, its compact hint stays bounded while retaining left/right tab

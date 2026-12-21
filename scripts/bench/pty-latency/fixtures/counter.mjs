@@ -1,6 +1,6 @@
-// Reference Counter through the bundled `sytui` entry: cold start, idle CPU and RSS.
+// Reference Counter through the bundled `@synthryn/sytui` entry: cold start, idle CPU and RSS.
 import { createElement as h, useSyncExternalStore } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 let count = 0;
 const listeners = new Set();

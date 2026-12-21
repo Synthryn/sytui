@@ -1,4 +1,4 @@
-import { DEFAULT_COMPONENT_THEME } from "sytui";
+import { DEFAULT_COMPONENT_THEME } from "@synthryn/sytui";
 
 /** A `--color-*` token name of the default component theme. */
 export type TokenName = keyof typeof DEFAULT_COMPONENT_THEME;

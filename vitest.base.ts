@@ -35,7 +35,7 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
 
 export function workspaceOxcJsxOptions(
   command: "serve" | "build",
-  importSource = "sytui",
+  importSource = "@synthryn/sytui",
 ): OxcOptions {
   return {
     jsx: {

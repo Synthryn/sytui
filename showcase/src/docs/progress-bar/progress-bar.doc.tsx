@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { BarTrack, Label, ProgressBar } from "sytui";
+import { BarTrack, Label, ProgressBar } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => <ProgressBar aria-label="Upload" value={42} locale="en-US" />;

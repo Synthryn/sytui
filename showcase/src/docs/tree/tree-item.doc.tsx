@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tree, TreeItem, TreeItemContent } from "sytui";
+import { Button, Tree, TreeItem, TreeItemContent } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -8,7 +8,7 @@ import {
   Input,
   Label,
   SliderTrack,
-} from "sytui";
+} from "@synthryn/sytui";
 import type { Color } from "react-stately/Color";
 
 // #region demo

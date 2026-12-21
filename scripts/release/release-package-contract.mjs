@@ -22,12 +22,12 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
-  test: "pnpm run test:release && pnpm --filter=sytui --filter=sytui-showcase run --if-present test",
+  test: "pnpm run test:release && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "test:ci-unit":
-    "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:unit",
+    "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:unit",
   "test:ci-pty":
-    "pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:pty",
+    "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:pty",
   "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit",
   "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
@@ -37,7 +37,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
   "docs:examples:check": "node scripts/check/docs-examples.mjs",
   "test:release":
-    "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/docs/build.test.mjs scripts/docs/components.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/check/check-tiers.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/ci/subreaper.test.mjs scripts/release/release-check.test.mjs scripts/release/release-check-source.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/generate-tailwind-support.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs scripts/lib/canonical-json.test.mjs",
+    "node --test scripts/version.test.mjs scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/docs/build.test.mjs scripts/docs/components.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/check/check-tiers.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/ci/subreaper.test.mjs scripts/release/release-check.test.mjs scripts/release/release-check-source.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/generate-tailwind-support.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs scripts/lib/canonical-json.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "check:rust-lines":
@@ -51,17 +51,17 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:todo-markers":
     "node --test scripts/check/check-todo-markers.test.mjs && node scripts/check/check-todo-markers.mjs",
   "format:check": "oxfmt --check .",
-  pack: "pnpm --filter=sytui --filter=sytui-showcase run --if-present pack:check",
+  pack: "pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present pack:check",
   "check:light": "node scripts/check/check-tiers.mjs light",
   "check:medium": "node scripts/check/check-tiers.mjs medium",
   "check:heavy": "node scripts/check/check-tiers.mjs heavy",
   "check:rust": "node scripts/check/check-rust.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "pnpm run check:dependencies && pnpm run knip && pnpm --filter=sytui run protocol:check && pnpm run native:authoring-data:check && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run lint:tests && pnpm run check:rust-lines && pnpm run check:suppressions && pnpm run check:todo-markers && pnpm run check:comments && pnpm run check:rust-docs && pnpm run format:check && pnpm run tailwind:property-order:check && pnpm run tailwind:property-order:validate && pnpm run tailwind:support:check && pnpm run docs:examples:check && pnpm run docs:reference:check && pnpm run docs:components:check && pnpm run spec:hashes && pnpm run test:prepared && pnpm run pack",
+    "pnpm run version:check && pnpm run check:dependencies && pnpm run knip && pnpm --filter=@synthryn/sytui run protocol:check && pnpm run native:authoring-data:check && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run lint:tests && pnpm run check:rust-lines && pnpm run check:suppressions && pnpm run check:todo-markers && pnpm run check:comments && pnpm run check:rust-docs && pnpm run format:check && pnpm run tailwind:property-order:check && pnpm run tailwind:property-order:validate && pnpm run tailwind:support:check && pnpm run docs:examples:check && pnpm run docs:reference:check && pnpm run spec:hashes && pnpm run test:prepared && pnpm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
-  sytui: Object.freeze({
+  "@synthryn/sytui": Object.freeze({
     build: "pnpm run build:typescript && pnpm run build:native",
     "build:typescript": "tsc -p tsconfig.build.json && node scripts/bundle-package.mjs",
     lint: "oxlint --type-aware --deny-warnings src test scripts",
@@ -197,7 +197,9 @@ function assertReactPins(manifest, importer) {
     importer.dependencies?.["react-reconciler"]?.specifier !== "0.34.0" ||
     manifest.peerDependencies?.react !== ">=19.3.0 <20"
   ) {
-    throw new Error("release sytui requires react >=19.3.0 <20 and exact react-reconciler 0.34.0");
+    throw new Error(
+      "release @synthryn/sytui requires react >=19.3.0 <20 and exact react-reconciler 0.34.0",
+    );
   }
 }
 

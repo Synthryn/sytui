@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Keyboard } from "sytui";
+import { Keyboard } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => <Keyboard>Ctrl+K</Keyboard>;

@@ -4,12 +4,7 @@ import { render } from "../src/testing.ts";
 
 async function row(container: string): Promise<string> {
   const view = await render(
-    h(
-      "view",
-      { className: `w-20 h-1 ${container}` },
-      h("text", null, "a"),
-      h("text", null, "b"),
-    ),
+    h("view", { className: `w-20 h-1 ${container}` }, h("text", null, "a"), h("text", null, "b")),
     { columns: 20, rows: 2 },
   );
   const first = view.frame().split("\n")[0] ?? "";

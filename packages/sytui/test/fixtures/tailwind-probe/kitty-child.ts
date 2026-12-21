@@ -45,7 +45,7 @@ function sceneElement(scene: Scene): ReactElement {
   return recipe(row).scene(scene.classes, scene.on);
 }
 
-/** Same rule as `sytui/testing`: no frame written for a few event-loop turns. */
+/** Same rule as `@synthryn/sytui/testing`: no frame written for a few event-loop turns. */
 async function settle(app: SytuiApp<null>): Promise<void> {
   let written = app.snapshot.framesWritten;
   let quiet = 0;

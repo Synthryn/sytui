@@ -1,6 +1,6 @@
-// Packed-consumer smoke for the native loader (D-16): installs the packed `sytui` tarball, loads the
-// Node-API artifact through the bundled `sytui/testing` entry, and proves which package supplied it.
-// First the tarball's own `dist/native`, then again with the staged `@sytui/native-<cell>` package
+// Packed-consumer smoke for the native loader (D-16): installs the packed `@synthryn/sytui` tarball, loads the
+// Node-API artifact through the bundled `@synthryn/sytui/testing` entry, and proves which package supplied it.
+// First the tarball's own `dist/native`, then again with the staged `@synthryn/sytui-<cell>` package
 // installed beside it (the published layout). The deep native-session behaviour is covered in-repo
 // by the host vitest suite and `native-slice-smoke.mjs`.
 import assert from "node:assert/strict";
@@ -31,8 +31,8 @@ import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import { createElement } from "react";
 
-const { render } = await import("sytui/testing");
-const { Text } = await import("sytui");
+const { render } = await import("@synthryn/sytui/testing");
+const { Text } = await import("@synthryn/sytui");
 const expectedRoot = realpathSync(process.env.SYTUI_TEST_EXPECTED_NATIVE_ROOT);
 const originalDlopen = process.dlopen;
 const loaded = [];
@@ -118,7 +118,7 @@ function stagedNativePackage() {
   const staged = join(directory, "dist/native");
   const hasArtifact =
     existsSync(staged) && readdirSync(staged).some((name) => name.endsWith(".node"));
-  return hasArtifact ? { name: `@sytui/native-${cell.id}`, directory } : undefined;
+  return hasArtifact ? { name: `@synthryn/sytui-${cell.id}`, directory } : undefined;
 }
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-host-runtime-"));
@@ -128,10 +128,11 @@ try {
   const closure =
     process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR === undefined
       ? undefined
-      : packagedClosureArchives(process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR, ["sytui"]);
-  const sytuiTarball = closure?.get("sytui") ?? packageTarball(PACKAGE_ROOT, packsDirectory);
+      : packagedClosureArchives(process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR, ["@synthryn/sytui"]);
+  const sytuiTarball =
+    closure?.get("@synthryn/sytui") ?? packageTarball(PACKAGE_ROOT, packsDirectory);
   const native = stagedNativePackage();
-  const variants = [{ label: "own", dependencies: { sytui: `file:${sytuiTarball}` } }];
+  const variants = [{ label: "own", dependencies: { "@synthryn/sytui": `file:${sytuiTarball}` } }];
   if (native === undefined) {
     process.stdout.write(
       "sytui-runtime: no staged native package for this runtime; own-root only\n",
@@ -140,7 +141,7 @@ try {
     variants.push({
       label: native.name,
       dependencies: {
-        sytui: `file:${sytuiTarball}`,
+        "@synthryn/sytui": `file:${sytuiTarball}`,
         [native.name]: `file:${packageTarball(native.directory, packsDirectory)}`,
       },
       nativePackage: native.name,
@@ -163,7 +164,7 @@ try {
           dependencies: {
             ...variant.dependencies,
             ...packExternalDependencies(
-              ["sytui"],
+              ["@synthryn/sytui"],
               join(temporaryDirectory, `externals-${variant.label.replaceAll("/", "-")}`),
             ),
           },
@@ -187,7 +188,7 @@ try {
     const modules = join(consumerDirectory, "node_modules");
     const expectedRoot = realpathSync(
       variant.nativePackage === undefined
-        ? join(modules, "sytui")
+        ? join(modules, "@synthryn/sytui")
         : join(modules, variant.nativePackage),
     );
     writeFileSync(join(consumerDirectory, "verify.mjs"), VERIFY_SOURCE);

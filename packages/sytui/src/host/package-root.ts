@@ -9,12 +9,14 @@ function isSytuiManifest(path: string): boolean {
   if (!existsSync(path)) return false;
   const manifest: unknown = JSON.parse(readFileSync(path, "utf8"));
   return (
-    typeof manifest === "object" && manifest !== null && Reflect.get(manifest, "name") === "sytui"
+    typeof manifest === "object" &&
+    manifest !== null &&
+    Reflect.get(manifest, "name") === "@synthryn/sytui"
   );
 }
 
 /**
- * The installed `sytui` package root. Modules sit at different depths in tsc output
+ * The installed `@synthryn/sytui` package root. Modules sit at different depths in tsc output
  * (`dist/host/`) and in the bundle (`dist/`), so the root is found by walking up to the
  * manifest instead of counting `../`.
  */

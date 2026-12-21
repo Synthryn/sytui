@@ -1,5 +1,5 @@
 import { createElement as h } from "react";
-import { Chart, run } from "sytui";
+import { Chart, run } from "@synthryn/sytui";
 
 // Chart: graphics terminals draw its vector layers, the cell route shows the author fallback. Product gap: sytui has no Sparkline
 // component yet, so the sparkline is a one-row line Chart whose authored cell fallback is a block string.

@@ -1,5 +1,5 @@
 import { createElement, useEffect } from "react";
-import { run, useApp } from "sytui";
+import { run, useApp } from "@synthryn/sytui";
 
 // A tiny `run()` app: it renders, then leaves through useApp().exit().
 function Screen() {

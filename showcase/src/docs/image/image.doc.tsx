@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Image } from "sytui";
+import { Image } from "@synthryn/sytui";
 import { PHOTO_JPEG } from "./photo.ts";
 
 // #region demo

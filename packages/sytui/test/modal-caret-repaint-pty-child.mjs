@@ -11,7 +11,11 @@ function App() {
     h(
       Modal,
       { isOpen: true },
-      h(Dialog, { "aria-label": "Search" }, h(TextField, { autoFocus: true, value, onChange: setValue })),
+      h(
+        Dialog,
+        { "aria-label": "Search" },
+        h(TextField, { autoFocus: true, value, onChange: setValue }),
+      ),
     ),
   );
 }

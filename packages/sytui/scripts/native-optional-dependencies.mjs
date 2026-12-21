@@ -1,7 +1,7 @@
-// Source manifests carry no platform `optionalDependencies`: the `@sytui/native-<cell>` packages are
+// Source manifests carry no platform `optionalDependencies`: the `@synthryn/sytui-<cell>` packages are
 // private and unpublished, so listing them breaks `pnpm install --frozen-lockfile`. They are injected at pack/stage time.
 
-export const NATIVE_DEPENDENT_PACKAGES = Object.freeze(["sytui"]);
+export const NATIVE_DEPENDENT_PACKAGES = Object.freeze(["@synthryn/sytui"]);
 
 /** Returns `manifest` with every native platform package pinned to `version`. */
 export function withNativeOptionalDependencies(manifest, nativeNames, version) {

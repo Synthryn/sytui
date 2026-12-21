@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.7",
   "buildProvenanceSchemaVersion": "0.6",
-  "packageName": "sytui",
+  "packageName": "@synthryn/sytui",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
   "nativeApiVersion": 4,

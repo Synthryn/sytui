@@ -272,7 +272,7 @@ function writeFixtureRecords({
     provenancePath,
     JSON.stringify({
       schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
-      packageName: "sytui",
+      packageName: "@synthryn/sytui",
       crate: "sytui-napi",
       runtimeAbi: "node-api-4",
       cell: cell.id,

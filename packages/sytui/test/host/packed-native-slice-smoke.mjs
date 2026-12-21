@@ -1,5 +1,5 @@
-// Packed-consumer smoke for the native wake path (D-16): installs the packed `sytui` tarball and drives
-// the bundled `sytui/testing` entry through a commit that only a native-session wake can deliver.
+// Packed-consumer smoke for the native wake path (D-16): installs the packed `@synthryn/sytui` tarball and drives
+// the bundled `@synthryn/sytui/testing` entry through a commit that only a native-session wake can deliver.
 // The scheduler and raw-session wake semantics are covered in-repo by `native-slice-smoke.mjs`; the
 // packed archive publishes no host entry, so this consumer proves the same path through public API.
 import { execFile } from "node:child_process";
@@ -24,8 +24,8 @@ const npmInvocation = resolveNpmInvocation({
 const PROBE_SOURCE = String.raw`
 import assert from "node:assert/strict";
 import { createElement, useEffect, useState } from "react";
-import { Text } from "sytui";
-import { render } from "sytui/testing";
+import { Text } from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 function Ticker() {
   const [ticks, setTicks] = useState(0);
@@ -56,7 +56,9 @@ function packedArchive() {
   if (closureDirectory === undefined) {
     throw new Error("SYTUI_TEST_PACKAGED_CLOSURE_DIR is required for packed native slice smoke");
   }
-  const archive = packagedClosureArchives(closureDirectory, ["sytui"]).get("sytui");
+  const archive = packagedClosureArchives(closureDirectory, ["@synthryn/sytui"]).get(
+    "@synthryn/sytui",
+  );
   if (archive === undefined) throw new Error("missing packed archive for sytui");
   return archive;
 }
@@ -73,8 +75,8 @@ async function run() {
           private: true,
           type: "module",
           dependencies: {
-            sytui: `file:${archive}`,
-            ...packExternalDependencies(["sytui"], join(temporaryDirectory, "externals")),
+            "@synthryn/sytui": `file:${archive}`,
+            ...packExternalDependencies(["@synthryn/sytui"], join(temporaryDirectory, "externals")),
           },
         },
         null,

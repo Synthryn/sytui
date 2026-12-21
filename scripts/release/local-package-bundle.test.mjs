@@ -29,15 +29,15 @@ import {
 
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const NAMES = Object.freeze(["sytui"]);
+const NAMES = Object.freeze(["@synthryn/sytui"]);
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
   const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-output-"));
   const entries = new Map();
   const manifests = {
-    sytui: {
-      name: "sytui",
+    "@synthryn/sytui": {
+      name: "@synthryn/sytui",
       version: "0.0.0",
       dependencies: {},
     },
@@ -82,7 +82,7 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
 function smokeFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-test-"));
   const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-output-"));
-  const names = ["sytui"];
+  const names = ["@synthryn/sytui"];
   const entries = new Map();
   for (const name of names) {
     const directory = join(root, name);
@@ -117,7 +117,7 @@ function childBundleSource(moduleUrl, fixtureRoot, outputDirectory) {
 import { readFileSync, writeFileSync } from "node:fs";
 import { runLocalPackageBundle } from ${JSON.stringify(moduleUrl)};
 const root = ${JSON.stringify(fixtureRoot)};
-const names = ["sytui"];
+const names = ["@synthryn/sytui"];
 const entries = new Map(names.map((name) => {
   const directory = join(root, name);
   return [name, { directory, path: join(directory, "package.json"), manifest: JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) }];
@@ -158,7 +158,7 @@ void test("materializes an exact version-consistent bundle without touching pack
     ]);
     assert.deepEqual(readdirSync(join(output, "packages")).toSorted(), ["sytui-0.0.0.tgz"]);
     assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 1);
-    assert.equal(readdirSync(value.entries.get("sytui").directory).length, 1);
+    assert.equal(readdirSync(value.entries.get("@synthryn/sytui").directory).length, 1);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
@@ -288,7 +288,7 @@ void test("publishes by moving the validated staging directory into place", () =
   const output = join(value.outputRoot, "bundle");
   try {
     runLocalPackageBundle({ ...options(value, output), publish: publishBundle });
-    assert.equal(readFileSync(join(output, "packages/sytui-0.0.0.tgz"), "utf8"), "sytui");
+    assert.equal(readFileSync(join(output, "packages/sytui-0.0.0.tgz"), "utf8"), "@synthryn/sytui");
     assert.equal(
       readdirSync(value.outputRoot).some((name) => name.startsWith(".bundle.tmp-")),
       false,
@@ -413,7 +413,7 @@ void test("rejects a valid-byte archive ABA during semantic validation before pu
   const value = smokeFixture();
   // Keep this archive cold so tar remains the semantic-validation mutation barrier.
   writeFileSync(
-    join(value.entries.get("sytui").directory, "dist/mutation-boundary.json"),
+    join(value.entries.get("@synthryn/sytui").directory, "dist/mutation-boundary.json"),
     JSON.stringify({ boundary: "archive-aba" }),
   );
   const output = join(value.outputRoot, "aba-bundle");
@@ -497,7 +497,7 @@ function assertSemanticMutationRejected(target) {
   const value = smokeFixture();
   // Each fault needs a cold digest, independent of earlier validations in this process.
   writeFileSync(
-    join(value.entries.get("sytui").directory, "dist/mutation-boundary.json"),
+    join(value.entries.get("@synthryn/sytui").directory, "dist/mutation-boundary.json"),
     JSON.stringify({ boundary: target }),
   );
   const output = join(value.outputRoot, `same-inode-${target}`);

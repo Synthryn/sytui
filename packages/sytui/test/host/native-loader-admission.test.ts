@@ -58,7 +58,7 @@ describe("host native loader", () => {
     expect(NATIVE_BUILD_CONFIGURATION).toEqual({
       artifact: "dist/native/sytui-napi.node",
       crate: "sytui-napi",
-      packageName: "sytui",
+      packageName: "@synthryn/sytui",
       contractId: "sytui.native.slice",
       contractRevision: "0.21",
       specRevision: "0.15",

@@ -1,5 +1,14 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ColorField, ColorPicker, ColorSwatch, FieldError, Group, Input, Label, Text } from "sytui";
+import {
+  ColorField,
+  ColorPicker,
+  ColorSwatch,
+  FieldError,
+  Group,
+  Input,
+  Label,
+  Text,
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -23,7 +23,7 @@ async function reachableFrom(entry: string): Promise<readonly string[]> {
     .filter((path) => !path.startsWith("<") && !path.includes("node_modules"));
 }
 
-describe("sytui/testing import graph", () => {
+describe("@synthryn/sytui/testing import graph", () => {
   it("keeps the process-owning host out of the test utilities", async () => {
     const modules = await reachableFrom("testing.ts");
 

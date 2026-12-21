@@ -620,11 +620,11 @@ void test("Forgejo partitions every packed workspace without changing the local 
     }
     assert.match(
       manifest.scripts["test:ci-unit"],
-      /^pnpm run test:release && .*--filter=sytui --filter=sytui-showcase run --if-present test:unit$/u,
+      /^pnpm run test:release && .*--filter=@synthryn\/sytui --filter=sytui-showcase run --if-present test:unit$/u,
     );
     assert.match(
       manifest.scripts["test:ci-pty"],
-      /--filter=sytui --filter=sytui-showcase run --if-present test:pty$/u,
+      /--filter=@synthryn\/sytui --filter=sytui-showcase run --if-present test:pty$/u,
     );
     run("", "pty");
     assert.deepEqual(calls(), [
@@ -637,12 +637,12 @@ void test("Forgejo partitions every packed workspace without changing the local 
     const args = commands.at(-1);
     assert.deepEqual(args.slice(-3), ["run", "--if-present", "pack:check"]);
     const selected = args.slice(0, -3).map((arg) => arg.replace(/^--filter=/u, ""));
-    // The Alpha pack list omits the Beta-deferred extension packages; only `sytui` is delegated.
+    // The Alpha pack list omits the Beta-deferred extension packages; only `@synthryn/sytui` is delegated.
     const packed = [...manifest.scripts.pack.matchAll(/--filter=(\S+)/gu)].map((m) => m[1]);
-    assert.ok(packed.includes("sytui"));
+    assert.ok(packed.includes("@synthryn/sytui"));
     assert.deepEqual(
       selected.toSorted(byName),
-      packed.filter((name) => name !== "sytui").toSorted(byName),
+      packed.filter((name) => name !== "@synthryn/sytui").toSorted(byName),
     );
     const failedSource = run("build");
     assert.equal(failedSource.status, 23, failedSource.stderr);

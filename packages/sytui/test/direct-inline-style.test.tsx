@@ -1,5 +1,5 @@
 import { at } from "../src/runtime/indexed.ts";
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createClassPolicy, type DirectCommit } from "../src/react/index.ts";

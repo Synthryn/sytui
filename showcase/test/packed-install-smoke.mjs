@@ -47,7 +47,7 @@ const execFileAsync = promisify(execFile);
 const showcaseDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(showcaseDirectory, "..");
 const packageDirectories = ["packages/sytui", "showcase"];
-const packagedClosureNames = Object.freeze(["sytui", "sytui-showcase"]);
+const packagedClosureNames = Object.freeze(["@synthryn/sytui", "sytui-showcase"]);
 const runtime = readRuntime();
 const GIT_COMMAND = trustedCommand("git");
 const TAR_COMMAND = trustedCommand("tar");
@@ -605,7 +605,10 @@ async function assertFixtureContract() {
   const manifest = JSON.parse(
     await readFile(path.join(showcaseDirectory, "sytui.manifest.json"), "utf8"),
   );
-  if (JSON.stringify(manifest.publicImports) !== JSON.stringify(["sytui", "sytui/testing"])) {
+  if (
+    JSON.stringify(manifest.publicImports) !==
+    JSON.stringify(["@synthryn/sytui", "@synthryn/sytui/testing"])
+  ) {
     throw new Error("showcase manifest must name only public SyTUI roots");
   }
   if (Object.hasOwn(manifest, "artifactDigest")) {
@@ -642,7 +645,7 @@ async function assertTypoPropRejected(
     target: "ES2024",
     types: [],
     jsx: "react-jsx",
-    jsxImportSource: "sytui",
+    jsxImportSource: "@synthryn/sytui",
   };
   await writeFile(
     configPath,
@@ -669,13 +672,13 @@ async function assertTypoPropRejected(
     }
   };
   const validDiagnostics = await runProbe(
-    'import { Button } from "sytui";\n\nexport const valid = <Button>valid</Button>;\n',
+    'import { Button } from "@synthryn/sytui";\n\nexport const valid = <Button>valid</Button>;\n',
   );
   if (validDiagnostics.length > 0) {
     throw new Error(`packed consumer valid type control failed: ${validDiagnostics}`);
   }
   const negativeDiagnostics = await runProbe(
-    'import { Button } from "sytui";\n\nexport const typo = <Button typoProp>valid</Button>;\n',
+    'import { Button } from "@synthryn/sytui";\n\nexport const typo = <Button typoProp>valid</Button>;\n',
   );
   const codes = [...negativeDiagnostics.matchAll(/\bTS\d{4}\b/gu)].map(([code]) => code);
   if (
@@ -748,7 +751,7 @@ async function main() {
       await restoreLocalArtifacts(exported.exportRoot);
     } else {
       await restoreCandidateArtifacts(
-        closureArchives.get("sytui"),
+        closureArchives.get("@synthryn/sytui"),
         exported.exportRoot,
         environment,
       );
@@ -822,7 +825,8 @@ async function main() {
       throw new Error("packed external consumer producer evidence is invalid");
     }
     facadeArchiveHash =
-      recordedProducer.archives.find((record) => record.name === "sytui")?.sha256 ?? "unknown";
+      recordedProducer.archives.find((record) => record.name === "@synthryn/sytui")?.sha256 ??
+      "unknown";
 
     // The first-party closure depends on third-party React packages. The offline
     // consumer install has no registry, so the producer's exact copies are
@@ -877,14 +881,14 @@ async function main() {
     const probe = `
       import { createElement } from "react";
       import { COMPONENT_DOCS, Showcase, filterDocs } from "sytui-showcase";
-      import { Button, componentThemeCss, run, useRenderContext } from "sytui";
-      import { render } from "sytui/testing";
+      import { Button, componentThemeCss, run, useRenderContext } from "@synthryn/sytui";
+      import { render } from "@synthryn/sytui/testing";
 
       for (const value of [Showcase, filterDocs, Button, render, run, useRenderContext]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }
       const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
-      for (const packageName of ["sytui-showcase", "sytui", "sytui/testing"]) {
+      for (const packageName of ["sytui-showcase", "@synthryn/sytui", "@synthryn/sytui/testing"]) {
         const resolved = await import.meta.resolve(packageName);
         if (!resolved.startsWith(nodeModulesUrl)) {
           throw new Error("packed consumer resolved outside its local node_modules");

@@ -21,7 +21,7 @@ import {
   TableHeader,
   type TableProps,
   useRenderContext,
-} from "sytui";
+} from "@synthryn/sytui";
 import { pageWidth } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
 import { ICON } from "./icons.ts";

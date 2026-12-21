@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeTerminalApp, type NativeCommitContext } from "../src/host/index.ts";
 import { detectEnvironment } from "../src/terminal-services/environment.ts";

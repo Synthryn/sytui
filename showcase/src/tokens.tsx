@@ -14,7 +14,7 @@ import {
   TooltipTrigger,
   componentThemeCss,
   useRenderContext,
-} from "sytui";
+} from "@synthryn/sytui";
 import { THEME_INFO, TOKEN_NAMES, type TokenName, type TokenSet } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";

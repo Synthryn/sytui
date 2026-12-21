@@ -9,7 +9,7 @@ import {
   MenuItem,
   SearchField,
   TextField,
-} from "sytui";
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

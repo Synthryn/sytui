@@ -1,25 +1,17 @@
 #!/usr/bin/env node
 
 import { fireAndReport } from "./runtime/promise-observation.ts";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
-import { isRecord } from "./runtime/guards.ts";
+import { VERSION } from "./version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
   "       sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
-const PACKAGE_METADATA = JSON.parse(
-  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-) as unknown;
-const VERSION =
-  isRecord(PACKAGE_METADATA) && typeof PACKAGE_METADATA.version === "string"
-    ? PACKAGE_METADATA.version
-    : "0.0.0";
 
 function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptions {
   if (arguments_.length === 0) {

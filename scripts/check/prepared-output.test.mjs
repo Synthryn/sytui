@@ -88,7 +88,7 @@ function fixture(parent = tmpdir()) {
     ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
     [
       "packages/sytui/package.json",
-      '{"name":"sytui","scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+      '{"name":"@synthryn/sytui","scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     ],
     [
       "packages/sytui/tsconfig.build.json",
@@ -488,7 +488,7 @@ void test("prepared outputs cannot certify source changes made during the build"
 function emitFixtureOutputs(root, { name }) {
   if (name === "demo")
     write(root, "packages/demo/dist/view.js", 'export const View = () => jsx("div");\n');
-  if (name === "sytui") write(root, "packages/sytui/dist/index.js", "export {};\n");
+  if (name === "@synthryn/sytui") write(root, "packages/sytui/dist/index.js", "export {};\n");
 }
 
 void test("root builds reject inputs edited while packages build", () => {
@@ -524,7 +524,7 @@ void test("a first build in a fresh checkout copies the package notices before f
     write(
       root,
       "packages/sytui/package.json",
-      '{"name":"sytui","files":["LICENSE","THIRD-PARTY-NOTICES"],"scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+      '{"name":"@synthryn/sytui","files":["LICENSE","THIRD-PARTY-NOTICES"],"scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     );
     buildAndRecordPackages({
       root,

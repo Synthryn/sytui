@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { ColorSwatch } from "sytui";
+import { ColorSwatch } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

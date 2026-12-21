@@ -9,7 +9,7 @@ import {
   Separator,
   ToggleButton,
   Toolbar,
-} from "sytui";
+} from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -116,7 +116,7 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
-  // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
+  // Smallest reference app, run through the bundled `@synthryn/sytui` entry (cold start, idle, RSS).
   counter: {
     command: ["scripts/bench/pty-latency/fixtures/counter.mjs"],
     ready: "count: ",

@@ -8,7 +8,7 @@ import {
   run,
   useDragAndDrop,
   useRenderContext,
-} from "sytui";
+} from "@synthryn/sytui";
 
 const tracePath = process.env.SYTUI_TEST_PTY_DRAG_TRACE;
 if (tracePath === undefined) throw new Error("PTY drag observation path is required");

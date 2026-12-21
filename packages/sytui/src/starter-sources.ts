@@ -9,7 +9,7 @@ import {
   TextArea,
   TextField,
   componentThemeCss,
-} from "sytui";
+} from "@synthryn/sytui";
 
 /** Semantic color tokens of the starter; every class below (bg-muted, text-primary, ...) reads them. */
 export const STARTER_THEME = componentThemeCss({
@@ -217,7 +217,7 @@ export function starterAppSource(): string {
 }
 
 export function starterMainSource(): string {
-  return String.raw`import { run } from "sytui";
+  return String.raw`import { run } from "@synthryn/sytui";
 import { STARTER_THEME, StarterApp } from "./app.js";
 
 await run(<StarterApp />, { tailwind: { theme: STARTER_THEME } }).waitUntilExit();
@@ -225,7 +225,7 @@ await run(<StarterApp />, { tailwind: { theme: STARTER_THEME } }).waitUntilExit(
 }
 
 export function starterConfigSource(): string {
-  return String.raw`import { defineConfig } from "sytui";
+  return String.raw`import { defineConfig } from "@synthryn/sytui";
 
 // Project settings, loaded automatically by run(). Precedence per setting: the
 // options passed to run(), then SYTUI_LOG / SYTUI_PROFILE / SYTUI_RENDERER, then this file.
@@ -243,7 +243,7 @@ export default defineConfig({
 export function starterTestSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "sytui/testing";
+import { render } from "@synthryn/sytui/testing";
 import { STARTER_THEME, StarterApp } from "./app.js";
 
 test("starter stays polished and interactive at wide and narrow viewports", async () => {
@@ -310,7 +310,7 @@ export function starterBunSmokeSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 import { STARTER_THEME, StarterApp } from "./app.js";
 
 test("starter renders and exits through run() under Bun", async () => {

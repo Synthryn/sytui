@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { useState, type ReactElement } from "react";
 import {
   Autocomplete,
@@ -15,8 +15,8 @@ import {
   Table,
   TableBody,
   TableHeader,
-} from "sytui";
-import { render } from "sytui/testing";
+} from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 let calls = 0;
 function Counter(): ReactElement {

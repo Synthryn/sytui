@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { DiffView } from "sytui";
+import { DiffView } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState } from "react";
-import { run, useApp } from "sytui";
+import { run, useApp } from "@synthryn/sytui";
 
 // An app that binds its own suspend key: the key both changes state and suspends, as a
 // keybinding action would. The frame for that state change is queued when the stop returns.

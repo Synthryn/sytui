@@ -1,6 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { useState } from "react";
-import { Button, CommandPalette } from "sytui";
+import { Button, CommandPalette } from "@synthryn/sytui";
 
 // #region demo
 function PaletteDemo() {

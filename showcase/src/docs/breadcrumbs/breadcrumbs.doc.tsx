@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Breadcrumb, Breadcrumbs, Link } from "sytui";
+import { Breadcrumb, Breadcrumbs, Link } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

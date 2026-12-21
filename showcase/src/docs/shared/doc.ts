@@ -17,7 +17,7 @@ export type ComponentGroup =
 /**
  * What a component ships for the showcase: a module `<name>.doc.tsx` default-exports one.
  * Docs are written in JSX against the package's own JSX runtime, exactly as user code is (the build
- * compiles `src/**\/*.tsx` with `jsxImportSource: "sytui"`), so `source` is the JSX a user pastes into a
+ * compiles `src/**\/*.tsx` with `jsxImportSource: "@synthryn/sytui"`), so `source` is the JSX a user pastes into a
  * `.tsx` file. It is the text between `// #region demo` and `// #endregion` in the
  * same file, duplicated as a literal because a shipped bundle cannot read its own source;
  * `checkDoc` (test helper) verifies the duplicate against the file.

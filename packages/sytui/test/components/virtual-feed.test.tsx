@@ -1,4 +1,4 @@
-/** @jsxImportSource sytui */
+/** @jsxImportSource @synthryn/sytui */
 import { createRef, useEffect, type ReactElement, type RefObject } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {

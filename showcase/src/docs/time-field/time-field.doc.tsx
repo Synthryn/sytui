@@ -1,6 +1,6 @@
 import { Time } from "@internationalized/date";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { DateInput, FieldError, Label, Text, TimeField } from "sytui";
+import { DateInput, FieldError, Label, Text, TimeField } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (

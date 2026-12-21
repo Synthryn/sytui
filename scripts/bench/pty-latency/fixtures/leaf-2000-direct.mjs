@@ -1,6 +1,6 @@
 // Same 2,000-leaf fixture as leaf-2000, using only direct intrinsic nodes.
 import { createElement as h, useSyncExternalStore } from "react";
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 const LEAVES = 2000;
 let count = 0;

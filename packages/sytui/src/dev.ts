@@ -169,7 +169,7 @@ async function buildEntry(
       target: "node22",
       packages: "external",
       jsx: "automatic",
-      jsxImportSource: "sytui",
+      jsxImportSource: "@synthryn/sytui",
       sourcemap: "linked",
       logLevel: "silent",
     });
