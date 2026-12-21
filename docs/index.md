@@ -1,7 +1,33 @@
+---
+layout: home
+hero:
+  name: SyTUI
+  text: Terminal apps that feel like the web
+  tagline: React components, Tailwind classes and a Rust engine. No Chromium, no webview.
+  actions:
+    - theme: brand
+      text: Get started
+      link: /getting-started
+    - theme: alt
+      text: Components
+      link: /components/
+features:
+  - title: React and Tailwind
+    details: Write React 19 components and style them with Tailwind v4 classes, compiled by the official compiler.
+  - title: Rust engine
+    details: Layout, input, focus, scrolling and rendering run natively. TypeScript handles components and state.
+  - title: Pixels or cells
+    details: Kitty graphics where the terminal answers, styled cells everywhere else, with the same layout.
+---
+
 # SyTUI
 
 SyTUI makes terminal applications look, feel, and behave like modern web applications without
 Chromium, webviews, or browser engines.
+
+```sh
+npm i @synthryn/sytui react
+```
 
 You write React components styled with Tailwind classes. A Rust engine renders them, preferring
 Kitty graphics (pixels) and falling back to terminal cells with the same layout.
@@ -16,6 +42,7 @@ per route.
 ## Where to go
 
 - [Getting started](getting-started.md): install, a first app, tests.
+- [How SyTUI works](concepts.md): components, engine and routes.
 - Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
   [migration guide](guides/migration-guide.md).
 - [Platforms](platforms.md): which platforms and terminals have been built, tested and recorded.

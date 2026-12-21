@@ -81,9 +81,9 @@ for `sytui_protocol::decode_stylesheet_syntax`. The decoder validates the whole
 envelope before exposing borrowed nodes/tokens; it allocates no owned AST.
 The independent `spec/sytui/stylesheet-syntax.json` revision does not enable a
 session mutation or stylesheet rendering. Native matching, value admission and
-resident accounting remain separate requirements. Run `pnpm --filter=sytui` run style-source:check
+resident accounting remain separate requirements. Run `pnpm --filter=@synthryn/sytui` run style-source:check
 (also included in `protocol:check`) for generated freshness and
-`pnpm --filter=sytui` run style-source:update after an intentional versioned manifest change.
+`pnpm --filter=@synthryn/sytui` run style-source:update after an intentional versioned manifest change.
 
 The standalone `style-authoring` packet carries original node channels and
 theme data, including ordered recipe variants, without evaluating them. Its

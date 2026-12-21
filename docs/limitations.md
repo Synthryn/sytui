@@ -78,7 +78,7 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 | `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`        | Virtualized lists (`Virtualizer`)                                                                                          | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`); `VirtualFeed` has no such ceiling, because its scroll container holds only the mounted window. The input parser takes about 250 wheel reports per read.                          |
 | `SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT`      | `text-[5vw]`, `text-[50%]`, `text-[2vh]`                                                                                   | A font size in `%`, `vw`, `vh` or `ch` (alone or inside `min()`, `max()`, `clamp()`) needs the parent size, the viewport or the cell size when the style is read; it is dropped with a warning. Use `px`, `rem` or a named size.                                                                                |
 | `SYTUI_LIMIT_ENGINE_WEB_LAYOUT`          | `columns-*`, `float-*`, `object-*`, `list-*`, `table-*`, `snap-*`, `sr-only`, `hyphens-*`, `overscroll-*`, `scroll-smooth` | Browser layout and scroll features the engine does not build. Dropped with a warning.                                                                                                                                                                                                                           |
-| `SYTUI_LIMIT_ENGINE_POINTER_SHAPE`       | `cursor-*`                                                                                                                 | The terminal has no pointer shape: `cursor-*` is accepted and changes nothing, so a `cursor-pointer` on every clickable is harmless.                                                                                                                                                                                                                                                                |
+| `SYTUI_LIMIT_ENGINE_POINTER_SHAPE`       | `cursor-*`                                                                                                                 | The terminal has no pointer shape: `cursor-*` is accepted and changes nothing, so a `cursor-pointer` on every clickable is harmless.                                                                                                                                                                            |
 | `SYTUI_LIMIT_ENGINE_TEXT_DECORATION`     | `decoration-<colour>`, `decoration-<width>`, `underline-offset-*`                                                          | Underlines follow the text colour at one weight.                                                                                                                                                                                                                                                                |
 | `SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS`     | `placeholder:`, `selection:`, `marker:`, `file:`                                                                           | Pseudo-elements have no node to style; rejected with a warning.                                                                                                                                                                                                                                                 |
 | `SYTUI_LIMIT_ENGINE_NTH_CHILD`           | `nth-*:`                                                                                                                   | Only `first:`, `last:`, `odd:`, `even:` match by position; `:nth-child(n)` is rejected with a warning.                                                                                                                                                                                                          |
@@ -94,10 +94,9 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 
 ## Platform and protocol
 
-- **Platforms.** Every package is a private `0.0.0` incubation alpha. The registry carries the
-  native addon for linux-x64-gnu only; other platforms build it from a checkout with the pinned
-  Rust toolchain (see [Getting started](getting-started.md)). There is no release-qualified
-  terminal matrix: see [Platforms](platforms.md) for the evidence per platform and terminal.
+- **Platforms.** Native packages are published for macOS (arm64, x64) and Linux glibc (x64,
+  arm64). There is no release-qualified terminal matrix: see [Platforms](platforms.md) for the
+  evidence per platform and terminal.
 - **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
@@ -320,8 +319,3 @@ an authored `cellFallback` are text only and carry no margin labels.
 - `text-shadow-*` (Kitty route): the first layer is drawn as a crisp copy of the glyphs at its
   offset; blur and further layers are not drawn. A glyph shadow promotes the text to pixels.
   The cell route ignores it (HARD, `SYTUI_LIMIT_CELL_SHADOW_TEXT`).
-
-### Private incubation
-
-Every package is a private `0.0.0` incubation alpha: no public registry
-publication and no release-qualified terminal matrix.

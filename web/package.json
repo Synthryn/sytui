@@ -1,0 +1,24 @@
+{
+  "name": "sytui-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Documentation site and Cloudflare Worker for synthryn.com/sytui/docs",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource/gloock": "^5.2.8",
+    "@fontsource/hanken-grotesk": "^5.2.8",
+    "@fontsource/ibm-plex-mono": "^5.2.7",
+    "vitepress": "1.6.4",
+    "wrangler": "^4.107.1"
+  },
+  "engines": {
+    "node": ">=22.22.1"
+  },
+  "packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0"
+}

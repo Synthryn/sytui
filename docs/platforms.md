@@ -1,29 +1,24 @@
 # Platforms
 
-SyTUI ships eight native addon packages (`native/<platform>/`), but only one platform is built
-and tested by CI. This page says, per platform and per terminal, what has evidence and what does
-not. "Receipt" means a recorded run kept in `qualification/receipts/` (a JSON summary and a
-transcript of the bytes the app wrote and the terminal answered). "Evidence" is never inferred:
-a blank cell means nobody has run it.
+npm carries native packages for four platforms: `@synthryn/sytui-darwin-arm64`,
+`-darwin-x64`, `-linux-x64-gnu` and `-linux-arm64-gnu`. Publishing a package is not the same as
+testing it. This page says, per platform and per terminal, what has evidence and what does not.
+"Receipt" means a recorded run kept in `qualification/receipts/` (a JSON summary and a transcript
+of the bytes the app wrote and the terminal answered). "Evidence" is never inferred: a blank cell
+means nobody has run it.
 
 ## Native packages
 
-CI is Forgejo on one Linux x64 homelab runner. There is no macOS or Windows CI yet (owner
-decision: more runners later). The GitHub copy of the repository has no workflows at all.
+| Platform          | On npm | Tested                                            | Receipt                                                           |
+| ----------------- | ------ | ------------------------------------------------- | ----------------------------------------------------------------- |
+| `linux-x64-gnu`   | Yes    | Unit, PTY, Node 22 and Bun runtime suites in CI   | SSH route run on Debian 13, Node 22.22.1; Kitty under Xvfb in CI  |
+| `darwin-arm64`    | Yes    | By hand on the maintainer's Mac                   | Kitty 0.49.2 and Ghostty 1.3.1, both pass (commit `f3b39079a07c`) |
+| `darwin-x64`      | Yes    | No                                                | None                                                              |
+| `linux-arm64-gnu` | Yes    | No                                                | None                                                              |
+| Linux musl        | No     | No                                                | None                                                              |
+| Windows           | No     | No (WSL2 is the intended route; it is not tested) | None for the addon (see the WezTerm row below)                    |
 
-| Platform (`native/...`) | Built                                             | Tested                                               | Receipt                                                           | Notes                                                                                           |
-| ----------------------- | ------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `linux-x64-gnu`         | Yes, every `staging` run (native artifact job)    | Yes: unit, PTY, Node 22 and Bun runtime suites in CI | SSH route run on Debian 13, Node 22.22.1; Kitty under Xvfb in CI  | The only addon the registry carries; consumers here need no Rust compiler.                      |
-| `linux-x64-musl`        | No                                                | No                                                   | None                                                              | Manifest only.                                                                                  |
-| `linux-arm64-gnu`       | No                                                | No                                                   | None                                                              | Manifest only.                                                                                  |
-| `linux-arm64-musl`      | No                                                | No                                                   | None                                                              | Manifest only.                                                                                  |
-| `darwin-arm64`          | By hand, from a checkout, on the maintainer's Mac | By hand; no CI                                       | Kitty 0.49.2 and Ghostty 1.3.1, both pass (commit `f3b39079a07c`) | Build from a checkout with the pinned Rust toolchain; the registry has no macOS addon.          |
-| `darwin-x64`            | No                                                | No                                                   | None                                                              | Manifest only.                                                                                  |
-| `win32-x64`             | No                                                | No                                                   | None for the addon (see the WezTerm row below)                    | The app has not run on Windows; WezTerm on Windows was only the terminal for an app on a Mac.   |
-| `win32-arm64`           | No                                                | No                                                   | None                                                              | Manifest only. WSL2 is the intended Windows development route, not a Windows integration claim. |
-
-"Built" for a platform that CI does not build means someone ran `pnpm run build` there; nothing
-keeps it working. A platform with no row of evidence may work or may not.
+A platform with no row of evidence may work or may not.
 
 ## Terminals and routes
 

@@ -328,6 +328,11 @@
       "rules": { "import/no-default-export": "off" }
     },
     {
+      // VitePress loads its config and theme by default export; the theme imports stylesheets.
+      "files": ["web/.vitepress/**"],
+      "rules": { "import/no-default-export": "off", "import/no-unassigned-import": "off" }
+    },
+    {
       "files": ["scripts/**"],
       "rules": { "no-console": "off" }
     },

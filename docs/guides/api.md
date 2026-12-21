@@ -1,36 +1,35 @@
 # SyTUI public API
 
 This guide describes the application-facing package surface. Application code
-enters through the public `sytui` entrypoint; `sytui/testing` is for test files.
+enters through the public `@synthryn/sytui` entrypoint; `@synthryn/sytui/testing` is for test files.
 Implementation subpaths are not a consumer integration contract.
 
-SyTUI is private incubation software. Source package versions are `0.0.0`, the
-packages are published only to the private Forgejo npm registry (alpha tags), and the support matrix is not a
-stable-release promise. The supported development path is Node `>=22.22.1 <23`
-and TypeScript at the public boundary, with the host-native Rust renderer behind
-the facade. There is no JavaScript renderer fallback.
+Install with `npm i @synthryn/sytui react`. SyTUI is pre-release (`0.1.0-alpha`): the
+[support matrix](../reference/stability.md) is not a stable-release promise. The supported path is
+Node `>=22.22.1 <23` and TypeScript at the public boundary, with the Rust renderer behind the
+facade. There is no JavaScript renderer fallback.
 
 ## Entry points
 
-| Import          | Use                                                                        |
-| --------------- | -------------------------------------------------------------------------- |
-| `sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
-| `sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
-| `sytui/starter` | The private deterministic starter generator                                |
+| Import                    | Use                                                                        |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `@synthryn/sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
+| `@synthryn/sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
+| `@synthryn/sytui/starter` | The deterministic starter generator                                        |
 
-Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in the consumer
+Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@synthryn/sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without
 per-file JSX comments. The intrinsic elements are HTML tags
 (see [HTML elements](#html-elements)); every other element is a component
-exported from `sytui`.
+exported from `@synthryn/sytui`.
 
-Do not import any other package for application code; `sytui` is the whole
-application API. There are no `sytui/ui`, `sytui/controllers`,
-`sytui/actions` or `sytui/themes` subpaths.
+Do not import any other package for application code; `@synthryn/sytui` is the whole
+application API. There are no `@synthryn/sytui/ui`, `@synthryn/sytui/controllers`,
+`@synthryn/sytui/actions` or `@synthryn/sytui/themes` subpaths.
 
 ## Application lifecycle
 
-`run(element, options)` from `sytui` returns a handle
+`run(element, options)` from `@synthryn/sytui` returns a handle
 `{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. It owns one persistent React
 root; exiting unmounts it and releases effects and action registrations. A
 construction failure also unmounts the root and rejects `waitUntilExit()`.
@@ -45,7 +44,7 @@ terminal modes (including Kitty images) on a signal or fatal process failure,
 re-raises a terminating signal after cleanup, and `waitUntilExit()` resolves
 with the run receipt.
 
-The in-app exit is `useApp().exit()` from `sytui`; the handle's `exit()`
+The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
 application started with `run`. `rerender(element)` replaces the tree;
@@ -59,7 +58,7 @@ waits for it. It rejects when called from inside an `onCommitted` or input
 callback; start the wait from a promise continuation created outside them.
 
 ```tsx
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 const handle = run(
   <div className="flex flex-col gap-1 p-1 border border-border">
@@ -71,7 +70,7 @@ const receipt = await handle.waitUntilExit();
 void receipt;
 ```
 
-Programmatic keyboard, pointer and resize dispatch belong to `sytui/testing`,
+Programmatic keyboard, pointer and resize dispatch belong to `@synthryn/sytui/testing`,
 not to the application contract. `app.interaction.dispatch*` rejects a `resize`
 event with `interaction-event-failed` (operation `interaction.dispatch.resize`):
 the terminal stream owns the viewport, so resize the stream or use
@@ -106,7 +105,7 @@ Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
 `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLayoutChange` and
 `onScroll`. The pointer and layout payloads are `DirectPointerEvent` and
-`DirectLayoutEvent` (with `DirectRect` for the placement), exported from `sytui`;
+`DirectLayoutEvent` (with `DirectRect` for the placement), exported from `@synthryn/sytui`;
 `DirectStateEvent` is the hover and focus payload.
 
 A plain `<button>` takes focus and presses on Enter, Space and click; `<a href>`
@@ -149,7 +148,7 @@ behaviour: `Button`, `Menu`, `Dialog` and the rest are built from these tags.
 
 ## Components
 
-`sytui` exports React Aria-shaped components: `Button`, `ToggleButton`,
+`@synthryn/sytui` exports React Aria-shaped components: `Button`, `ToggleButton`,
 `TextField`, `TextArea`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`,
 `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more (see the
 [product guide](product-guide.md)). Each has default classes built on the
@@ -174,7 +173,7 @@ another control default to `"sm"`.
 
 Define application commands once and pass the authored keymap to `run`. A
 command fires the handler that a component registered with `useAction` (from
-`sytui`) for the same command ID, or the matching entry of the `actions`
+`@synthryn/sytui`) for the same command ID, or the matching entry of the `actions`
 option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
@@ -184,7 +183,7 @@ prefix conflicts are reported in `inspection.diagnostics` or rejected with
 `prefixConflicts: "reject"`.
 
 ```tsx
-import { compileKeymap, run, useAction } from "sytui";
+import { compileKeymap, run, useAction } from "@synthryn/sytui";
 
 const keymap = compileKeymap(
   [{ id: "palette.open", title: "open palette", source: "application", keys: "g g" }],
@@ -208,7 +207,7 @@ registry, focus manager, hit tester or terminal host. `onCommand` and
 ignored.
 
 ```tsx
-import { run, type SytuiCommandInvocation } from "sytui";
+import { run, type SytuiCommandInvocation } from "@synthryn/sytui";
 
 const onCommand = (invocation: SytuiCommandInvocation): void => {
   if (invocation.commandId === "task.add") {
@@ -236,7 +235,7 @@ element without a role or a name has `role`, `name` and `state` null, but still
 has its id and cells.
 
 ```tsx
-import { run, type SytuiFrameAccessibility } from "sytui";
+import { run, type SytuiFrameAccessibility } from "@synthryn/sytui";
 
 const onFrameAccessibility = (frame: SytuiFrameAccessibility): void => {
   const send = frame.nodes.find((node) => node.testId === "composer-send");
@@ -253,7 +252,7 @@ await run(<button data-testid="composer-send">Send</button>, {
 ### Moving focus
 
 A component takes focus on mount with its `autoFocus` prop. To move focus
-later, call the function `useFocusRequest()` (from `sytui`) returns with
+later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with
 the explicit `id` of the target element. The host applies the request when the
 next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
@@ -272,7 +271,7 @@ simultaneous-contact sample with `contactPolicy: "multi-contact"`; the
 single-contact interaction bridge rejects that sample rather than collapsing
 two contacts into one drag.
 
-Host streams and lifecycle controls are private-incubation options under the
+Host streams and lifecycle controls are pre-release options under the
 `advanced` property. For example, `advanced.interrupts.signalPolicy: "caller"`
 leaves process-signal ownership with the embedding application, which then owns
 the complete terminal lifecycle; set `advanced.interrupts.enabled` to `false`
@@ -334,7 +333,7 @@ and stays caller-owned: dispose it after the app closes.
 
 ```tsx
 import { useSyncExternalStore } from "react";
-import { run, useRenderContext } from "sytui";
+import { run, useRenderContext } from "@synthryn/sytui";
 
 const store = {
   getSnapshot: () => "ready",
@@ -380,7 +379,7 @@ terminal meaning is dropped with a diagnostic; `strictUtilities: true` (the
 `run` option or the config setting) turns it into an error.
 
 ```tsx
-import { Button, cx, run } from "sytui";
+import { Button, cx, run } from "@synthryn/sytui";
 
 function Card({ busy }: { readonly busy: boolean }) {
   return (
@@ -423,7 +422,7 @@ own `@theme` comes after the defaults and wins. `componentThemeCss` returns an
 entries, as `tailwind.theme`:
 
 ```tsx
-import { componentThemeCss, run } from "sytui";
+import { componentThemeCss, run } from "@synthryn/sytui";
 
 const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
 @theme {
@@ -440,7 +439,7 @@ optional `mode="dark" | "light"`. It inherits tokens and mode from the nearest
 provider, and theme updates change native scopes without remounting children:
 
 ```tsx
-import { ThemeProvider, run } from "sytui";
+import { ThemeProvider, run } from "@synthryn/sytui";
 
 await run(
   <ThemeProvider theme={{ "--color-brand": "#0088ff" }} mode="dark">
@@ -469,7 +468,12 @@ stylesheet instead:
 
 ```tsx
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { compileTailwindSnapshot, parseTailwindSnapshot, run, tailwindSnapshotKey } from "sytui";
+import {
+  compileTailwindSnapshot,
+  parseTailwindSnapshot,
+  run,
+  tailwindSnapshotKey,
+} from "@synthryn/sytui";
 
 const options = {};
 const classStrings = ["p-4 text-fg", "bg-surface rounded-md"];
@@ -547,7 +551,7 @@ order) from the nearest `package.json` directory of the entry script, or from
 
 ```ts
 // sytui.config.ts
-import { defineConfig } from "sytui";
+import { defineConfig } from "@synthryn/sytui";
 
 export default defineConfig({
   logging: { level: "info", file: "app.jsonl" }, // off | error | warn | info | debug | trace
@@ -618,7 +622,7 @@ Three hooks report and use the terminal the app runs in. All three need an app s
 `environment` you pass) and, when you pass the app's `capabilities`, its probe evidence.
 
 ```tsx
-import { detectEnvironment, useClipboard, useEnvironment, useNotify } from "sytui";
+import { detectEnvironment, useClipboard, useEnvironment, useNotify } from "@synthryn/sytui";
 
 export function Status() {
   const environment = useEnvironment();
@@ -717,7 +721,7 @@ from a paste event or an explicit action: the terminal may ask the user for perm
 absolute paths.
 
 ```tsx
-import { useClipboard } from "sytui";
+import { useClipboard } from "@synthryn/sytui";
 
 export function Attach(props: { readonly onFile: (name: string, bytes: Uint8Array) => void }) {
   const clipboard = useClipboard();
@@ -833,7 +837,7 @@ different heights that grow while they stream, is a `VirtualFeed`.
 ## Testing
 
 `render(element, { columns, rows, tailwind, strictUtilities })` from
-`sytui/testing` mounts the tree on a real native session behind scripted
+`@synthryn/sytui/testing` mounts the tree on a real native session behind scripted
 terminal streams and resolves once the first frame is settled. It returns
 `user`, `screen`, the `getBy*`, `queryBy*` and `findBy*` queries (text and role
 over the live frame and accessibility snapshot), `rerender`, `unmount` and
@@ -845,8 +849,8 @@ right-click. Always `unmount()` in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";
-import { Switch } from "sytui";
-import { render } from "sytui/testing";
+import { Switch } from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 const view = await render(
   <Switch>
@@ -865,26 +869,24 @@ try {
 
 ## Starter generator
 
-The `sytui/starter` subpath exposes `generateSytuiStarter` and its alias
+The `@synthryn/sytui/starter` subpath exposes `generateSytuiStarter` and its alias
 `createSytuiStarter`. Both write a fixed, strict project file set to a new
 empty directory and return the generated file list. They never install
 packages, overwrite existing files or publish anything:
 
 ```ts
-import { generateSytuiStarter } from "sytui/starter";
+import { generateSytuiStarter } from "@synthryn/sytui/starter";
 
 generateSytuiStarter({ directory: "./my-terminal-app" });
 ```
 
-The generated `src/app.tsx` is one React component built from `sytui`: an
+The generated `src/app.tsx` is one React component built from `@synthryn/sytui`: an
 inline `componentThemeCss` theme, overview/activity `Tabs`, a `TextField` and
 `Button`s, and responsive split cards laid out with Tailwind classes; `main.tsx`
 passes the element and the theme to `run`. The generated test uses `render` and
-`user` from `sytui/testing` and exercises role/name queries, keyboard and
+`user` from `@synthryn/sytui/testing` and exercises role/name queries, keyboard and
 pointer routes, and 120x24/80x24/40x18/20x18 resizes. A `sytui.config.ts`
-documents the project settings (see Configuration). Use the archive installation
-procedure in the [getting started](../getting-started.md) page for a runnable app while the
-package is private.
+documents the project settings (see Configuration). See [getting started](../getting-started.md) to install it.
 
 ## Advanced options
 
@@ -916,15 +918,15 @@ SyTUI chooses between the Kitty (pixel) route and the cell route by itself, from
 answers, and a web-style app never needs to pick one. These settings override that choice or turn
 on diagnostics; keep them out of application code unless you are debugging a terminal.
 
-| Knob                       | Where                                       | What it does                                                                                                                                                                     |
-| -------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `renderer`                 | `run()` option, `sytui.config.ts`           | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                        |
-| `SYTUI_RENDERER`           | environment                                 | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                             |
-| `SYTUI_GRAPHICS=kitty`     | environment                                 | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
-| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`       | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                           |
-| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment              | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                    |
-| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render` | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../limitations.md).                                                                    |
-| `scrollFeel`               | `sytui/testing` `render` and `run` options  | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.                     |
+| Knob                       | Where                                                | What it does                                                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderer`                 | `run()` option, `sytui.config.ts`                    | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                        |
+| `SYTUI_RENDERER`           | environment                                          | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                             |
+| `SYTUI_GRAPHICS=kitty`     | environment                                          | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
+| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`                | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                           |
+| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment                       | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                    |
+| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render`          | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../limitations.md).                                                                    |
+| `scrollFeel`               | `@synthryn/sytui/testing` `render` and `run` options | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.                     |
 
 Every environment variable is listed in the [environment reference](../reference/environment.md).
 

@@ -1,16 +1,32 @@
-// Builds the documentation site: stages every doc source into dist/docs-site/docs, renders the
-// generated reference pages, checks every relative link and heading anchor, then runs
-// `zensical build --strict` (install Zensical with `uv tool install zensical`).
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// Builds the VitePress site in web/: stages every doc source (with the generated component and
+// reference pages) into web/.content, checks every relative link and heading anchor, then runs
+// `vitepress build`, which also fails on a dead link. `--dev` serves it and restages on edits.
+// The site tooling is its own package: `pnpm --dir web install`.
+import { spawn, spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { componentPages } from "./components.mjs";
+import { loadRegistry, renderPages } from "./components.mjs";
 import { loadErrorCodes } from "./error-codes.mjs";
+import { navPages, sidebar } from "./nav.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
+import { slug } from "./slug.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const STAGE = "dist/docs-site/docs";
+const STAGE = join(ROOT, "web/.content");
+const SITE = join(ROOT, "web/dist/sytui/docs");
+const VITEPRESS = join(ROOT, "web/node_modules/.bin/vitepress");
+// Kept in the repository for contributors; it describes the CI hosts, so the public site omits it.
+const UNPUBLISHED = new Set(["ci-runner-notes.md"]);
 
 /** Site path of each repo-relative Markdown source: `docs/<path>` stages as `<path>`. */
 export function siteMap(docsFiles) {
@@ -41,14 +57,19 @@ export function rewriteLinks(markdown, source, map) {
     .join("\n");
 }
 
-export function slug(heading) {
-  return heading
-    .replace(/`/gu, "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_\s-]/gu, "")
-    .trim()
-    .replace(/[\s-]+/gu, "-");
+// Code spans, comments, anchors and autolinks stay; the site renderer would read any other `<`
+// in prose (`SVG <mask> elements`) as an unclosed HTML tag.
+const MARKUP = /(`+[^`]*`+|<!--|<\/?a\b[^>]*>|<https?:[^>]*>)|</gu;
+
+export function escapeTags(markdown) {
+  let fenced = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*```/u.test(line)) fenced = !fenced;
+      return fenced ? line : line.replace(MARKUP, (_, kept) => kept ?? "&lt;");
+    })
+    .join("\n");
 }
 
 function anchorsOf(markdown) {
@@ -89,34 +110,18 @@ export function brokenLinks(pages) {
 }
 
 function listDocs() {
-  return readdirSync(join(ROOT, "docs"), { recursive: true }).filter((name) =>
-    name.endsWith(".md"),
+  return readdirSync(join(ROOT, "docs"), { recursive: true }).filter(
+    (name) => name.endsWith(".md") && !UNPUBLISHED.has(name),
   );
 }
 
 const SKILL = "skills/sytui/SKILL.md";
 
-/** Nav of zensical.toml as `{ group, title, path }` in order; `group` is the top-level section ("" for a top-level page). */
-export function navPages(toml) {
-  const nav = toml.slice(toml.indexOf("nav = ["));
-  let group = "";
-  const pages = [];
-  for (const line of nav.split("\n")) {
-    const top = /^ {2}\{ "([^"]+)" = (\[|"([^"]+\.md)")/u.exec(line);
-    if (top !== null) group = top[3] === undefined ? top[1] : "";
-    const entry = /\{ "([^"]+)" = "([^"]+\.md)"/u.exec(line);
-    if (entry !== null) pages.push({ group, title: entry[1], path: entry[2] });
-  }
-  return pages;
-}
-
-/** URL of a page's Markdown copy: Zensical serves `x.md` at `x/`, and `index.md` at its own directory. */
-export const markdownUrl = (path) =>
-  path.endsWith("index.md") ? path : `${path.replace(/\.md$/u, "")}/index.md`;
+const withoutFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n/u, "");
 
 /** First sentence of a page's first prose paragraph. */
 export function summary(markdown) {
-  for (const block of markdown.split(/\n{2,}/u)) {
+  for (const block of withoutFrontmatter(markdown).split(/\n{2,}/u)) {
     const text = block.trim();
     if (/^(#|<!--|```|\||- |Group: |Generated )/u.test(text)) continue;
     const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/\s+/gu, " ");
@@ -129,21 +134,22 @@ const INTRO = `# SyTUI
 
 > SyTUI is a graphical terminal UI framework: React 19 components styled with Tailwind v4 classes, rendered by a Rust engine over Kitty graphics with a terminal-cell fallback.
 
-- Install the private \`sytui\` alpha package and \`react\` (see Getting started); set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`sytui\` in tsconfig.json.
-- Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`sytui\`.
+- Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
+- Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
 - Style every part with \`className\`; the showcase (\`pnpm run showcase\`) shows every component live.
 `;
 
 /** The llms.txt index of the site (https://llmstxt.org); links are relative to the site root. */
-export function llmsTxt(toml, pages) {
-  const nav = navPages(toml);
-  const line = ({ title, path }) =>
-    `- [${title}](${markdownUrl(path)}): ${summary(pages[path] ?? "") || title}`;
-  const components = nav.filter((page) => page.group === "Components");
-  const docs = nav.filter((page) => page.group !== "Components" && page.group !== "Development");
+export function llmsTxt(sections, pages) {
+  const nav = navPages(sections);
+  const line = ({ title, path }) => `- [${title}](${path}): ${summary(pages[path] ?? "") || title}`;
+  const components = nav.filter((page) => page.path.startsWith("components/"));
+  const docs = nav.filter(
+    (page) => !page.path.startsWith("components/") && page.group !== "Contributing",
+  );
   const skillMd = readFileSync(join(ROOT, SKILL), "utf8");
-  const skill = `- [SyTUI agent skill](${SKILL}): ${summary(skillMd.replace(/^---[\s\S]*?---\n/u, ""))}`;
+  const skill = `- [SyTUI agent skill](${SKILL}): ${summary(skillMd)}`;
   const section = (name, list, extra = []) =>
     `## ${name}\n\n${[...list.map(line), ...extra].join("\n")}\n`;
   return `${INTRO}\n${[
@@ -151,82 +157,84 @@ export function llmsTxt(toml, pages) {
     section("Components", components),
     section(
       "Optional",
-      nav.filter((page) => page.group === "Development"),
+      nav.filter((page) => page.group === "Contributing"),
     ),
   ].join("\n")}`;
 }
 
-/**
- * A page's Markdown with its relative links re-aimed from the copy's location: `x.md` is copied to
- * `x/index.md`, one directory deeper, and a link to another page points at that page's copy.
- */
-export function copyLinks(path, markdown) {
-  const from = posix.dirname(path);
-  const to = posix.dirname(markdownUrl(path));
-  return markdown.replace(/\]\(([^)\s]+)\)/gu, (whole, target) => {
-    if (/^([a-z]+:|\/|#)/u.test(target)) return whole;
-    const [file, anchor] = target.split("#", 2);
-    const resolved = posix.normalize(posix.join(from, file));
-    const aimed = resolved.endsWith(".md") ? markdownUrl(resolved) : resolved;
-    const relative = posix.relative(to, aimed) || posix.basename(aimed);
-    return `](${relative}${anchor === undefined ? "" : `#${anchor}`})`;
-  });
-}
-
 /** Writes llms.txt, the skill and a Markdown copy of every page next to its HTML into a built site. */
-export function writeAgentFiles(siteDir, toml, pages) {
+export function writeAgentFiles(siteDir, sections, pages) {
   const put = (path, text) => {
     mkdirSync(dirname(join(siteDir, path)), { recursive: true });
     writeFileSync(join(siteDir, path), text);
   };
-  for (const [path, text] of Object.entries(pages)) put(markdownUrl(path), copyLinks(path, text));
+  for (const [path, text] of Object.entries(pages)) put(path, text);
   put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
-  put("llms.txt", llmsTxt(toml, pages));
+  put("llms.txt", llmsTxt(sections, pages));
 }
 
-export async function stagePages() {
+/** `{ pages, sections }`: every page of the site by path, and its sidebar. */
+export async function stageSite() {
   const map = siteMap(listDocs());
   const pages = {};
   for (const [source, site] of map)
     pages[site] = rewriteLinks(readFileSync(join(ROOT, source), "utf8"), source, map);
   const notes = loadNotes();
   const codes = loadErrorCodes();
-  Object.assign(pages, await componentPages());
+  const { docs, groups } = await loadRegistry();
+  Object.assign(pages, renderPages(docs, groups));
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
   pages["reference/error-codes.md"] = renderErrorCodes(codes, notes.errorExplanations);
-  return pages;
+  const members = groups
+    .map((group) => [group, docs.filter((doc) => doc.group === group)])
+    .filter(([, list]) => list.length > 0);
+  return { pages, sections: sidebar(members) };
 }
 
-async function main() {
-  const pages = await stagePages();
-  const problems = brokenLinks(pages);
-  if (problems.length > 0) {
-    console.error(`broken documentation links:\n${problems.join("\n")}`);
-    process.exit(1);
+/** Writes the staged site to web/.content, after checking its links. */
+async function writeStage() {
+  const staged = await stageSite();
+  const problems = brokenLinks(staged.pages);
+  if (problems.length > 0) throw new Error(`broken documentation links:\n${problems.join("\n")}`);
+  // Overwrites in place: a running dev server keeps watching the same directory.
+  for (const [site, text] of Object.entries(staged.pages)) {
+    mkdirSync(dirname(join(STAGE, site)), { recursive: true });
+    writeFileSync(join(STAGE, site), escapeTags(text));
   }
-  rmSync(join(ROOT, "dist/docs-site"), { recursive: true, force: true });
-  for (const [site, text] of Object.entries(pages)) {
-    const target = join(ROOT, STAGE, site);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, text);
-  }
-  const build = spawnSync("zensical", ["build", "--clean", "--strict"], {
-    cwd: ROOT,
-    stdio: "inherit",
+  writeFileSync(join(STAGE, "sidebar.json"), JSON.stringify(staged.sections));
+  for (const directory of ["web/public", "docs/public"])
+    if (existsSync(join(ROOT, directory)))
+      cpSync(join(ROOT, directory), join(STAGE, "public"), { recursive: true });
+  return staged;
+}
+
+function dev() {
+  const server = spawn(VITEPRESS, ["dev", "web"], { cwd: ROOT, stdio: "inherit" });
+  let queued = Promise.resolve();
+  let pending;
+  const watcher = watch(join(ROOT, "docs"), { recursive: true }, () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => {
+      queued = queued.then(writeStage).catch((error) => console.error(error.message));
+    }, 100);
   });
-  if (build.error !== undefined) {
-    console.error(
-      "zensical is not installed; run `uv tool install zensical` (or `pipx install zensical`)",
-    );
+  server.on("exit", (code) => {
+    watcher.close();
+    process.exitCode = code ?? 1;
+  });
+}
+
+async function main(mode) {
+  if (!existsSync(VITEPRESS)) {
+    console.error("the site tooling is not installed; run `pnpm --dir web install`");
     process.exit(1);
   }
-  if (build.status === 0)
-    writeAgentFiles(
-      join(ROOT, "dist/docs-site/site"),
-      readFileSync(join(ROOT, "zensical.toml"), "utf8"),
-      pages,
-    );
+  rmSync(STAGE, { recursive: true, force: true });
+  const { pages, sections } = await writeStage();
+  if (mode === "--dev") return dev();
+  const build = spawnSync(VITEPRESS, ["build", "web"], { cwd: ROOT, stdio: "inherit" });
+  if (build.status === 0) writeAgentFiles(SITE, sections, pages);
   process.exit(build.status ?? 1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main(process.argv[2]);

@@ -14,8 +14,7 @@
         "xwininfo",
         "import",
         "screencapture",
-        "top",
-        "zensical"
+        "top"
       ]
     },
     "packages/sytui": {

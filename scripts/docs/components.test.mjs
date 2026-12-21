@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderNav, renderPage, renderPages, replaceNav } from "./components.mjs";
+import { renderPage, renderPages } from "./components.mjs";
 
 const doc = (name, extra = {}) => ({
   name,
@@ -31,13 +31,9 @@ void test("parts become sections of their parent's page, listed in its anatomy",
   assert.match(page, /\n## MenuItem\n/u);
 });
 
-void test("one page per registry entry plus an index; the nav block replaces only its markers", () => {
-  const docs = [doc("Button")];
-  assert.deepEqual(Object.keys(renderPages(docs, ["Actions"])), [
+void test("one page per registry entry plus an index", () => {
+  assert.deepEqual(Object.keys(renderPages([doc("Button")], ["Actions"])), [
     "components/index.md",
     "components/button.md",
   ]);
-  const block = renderNav(docs, ["Actions"]);
-  const other = renderNav([doc("Link")], ["Actions"]);
-  assert.equal(replaceNav(`a\n${other}\nb`, block), `a\n${block}\nb`);
 });

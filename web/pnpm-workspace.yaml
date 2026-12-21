@@ -1,0 +1,8 @@
+# The site is its own pnpm root on purpose: VitePress and Wrangler stay out of the lockfile,
+# install and audit of the published packages.
+packages:
+  - .
+allowBuilds:
+  esbuild: true
+  sharp: false
+  workerd: false

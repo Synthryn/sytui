@@ -1,32 +1,26 @@
 # SyTUI support and stability
 
-This document is the current support boundary for the private SyTUI
-incubator. It is deliberately more conservative than the implementation: a
-green unit test does not by itself make a terminal, adapter, or package a
-release commitment.
+This document is the current support boundary for SyTUI. It is deliberately more conservative
+than the implementation: a green unit test does not by itself make a terminal, adapter or package
+a release commitment.
 
-**Current posture:** private incubation alpha and controlled-consumer
-candidate. SyTUI is not on the public npm registry (alpha builds are on the private
-Forgejo registry), and no package is ready to be
-called a stable public release. Source manifests report version
-`0.0.0` and `private: true`; the registry staging step sets the alpha version.
+**Current posture:** public alpha (`0.1.0-alpha`). The `0.x` API can change between releases.
 
 ## Support levels
 
-| Level                  | Meaning                                                                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Supported (incubation) | The package is part of the intended core path and has a documented root contract. It is suitable for controlled private consumers, but its `0.x` API can change. |
-| Experimental           | The package is useful for evaluation, but its lifecycle, compatibility, or performance contract is not release-ready. Do not make it a production dependency.    |
-| Deferred               | The package is intentionally outside the current integration path. There is no support or compatibility promise.                                                 |
+| Level             | Meaning                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supported (alpha) | The package is part of the intended core path and has a documented root contract. Its `0.x` API can change.                                                   |
+| Experimental      | The package is useful for evaluation, but its lifecycle, compatibility, or performance contract is not release-ready. Do not make it a production dependency. |
+| Deferred          | The package is intentionally outside the current integration path. There is no support or compatibility promise.                                              |
 
 ## Package status
 
-| Package | Level                  | Intended use                 | Boundary                                   |
-| ------- | ---------------------- | ---------------------------- | ------------------------------------------ |
-| `sytui` | Supported (incubation) | Preferred application facade | Import the package root; start with `run`. |
+| Package           | Level             | Intended use                 | Boundary                                   |
+| ----------------- | ----------------- | ---------------------------- | ------------------------------------------ |
+| `@synthryn/sytui` | Supported (alpha) | Preferred application facade | Import the package root; start with `run`. |
 
-The supported list is a controlled-use list, not a claim that the package
-is semver-stable or ready for an unpinned public install.
+Alpha releases are not semver-stable: pin an exact version.
 
 ## Runtime baseline
 
@@ -35,14 +29,13 @@ is semver-stable or ready for an unpinned public install.
   shared grapheme contract; CI also tests Node `22.23.2`.
 - **Package policy:** the package manifest enforces `engines.node` as
   `>=22.22.1 <23`.
-- **Runtime shape:** the TypeScript package targets Node; `sytui` also
+- **Runtime shape:** the TypeScript package targets Node; `@synthryn/sytui` also
   supports Bun `>=1.3 <2` through the same packaged Rust Node-API artifact.
-  Rendering requires that matching native artifact. Consumers do not need a
-  Rust compiler on Linux x64 glibc, where the registry packages carry the addon;
-  other platforms build the addon from a checkout with the pinned Rust
-  toolchain. No consumer needs Go, Wasm, or a native accessibility library.
-- **Authoring:** one persistent React root through the hooks of `sytui`, with
-  `jsxImportSource: "sytui"` and the React peers declared in `package.json`. The root runs on the native
+  Rendering requires that matching native artifact. npm carries the addon for macOS (arm64, x64)
+  and Linux glibc (x64, arm64), so consumers there need no Rust compiler. No consumer
+  needs Go, Wasm, or a native accessibility library.
+- **Authoring:** one persistent React root through the hooks of `@synthryn/sytui`, with
+  `jsxImportSource: "@synthryn/sytui"` and the React peers declared in `package.json`. The root runs on the native
   host and requires no DOM or browser.
 - **Terminal ownership:** one application owns one terminal lifecycle. Do not
   nest two raw-mode or alternate-screen owners.
@@ -128,9 +121,9 @@ access, install script, or hidden state directory.
   revision, not the package patch number.
 - Import package roots only. Internal source paths, workspace links, and
   repository `dist` directories are not consumer contracts.
-- If a future release is separately authorized, its packages must be versioned
-  and pinned in lockstep when they leave incubation. Adapter compatibility
-  ranges remain separate from the core contract.
+- Every published package of one release carries the same version and pins its
+  internal dependencies exactly. Adapter compatibility ranges remain separate
+  from the core contract.
 - Unknown critical features refuse with a typed remedy. Unknown optional
   capabilities remain explicit and are never silently treated as enabled.
 - The packed-consumer check must pass from clean tarballs with no registry,
@@ -144,60 +137,32 @@ stable identity and `bindings` for route details. `CommandKeymapInspection.trunc
 is required; when it is `true`, treat the snapshot as bounded and do not assume
 it contains every command, binding, or diagnostic.
 
-This was a package API migration within the incubation `0.x` surface, not a
+This was a package API migration within the `0.x` surface, not a
 change to the then-current `sytui.core:0.11` wire/spec revision. Consumers
-migrating this package API must not branch on that revision to select this shape. The
-package release note and version transition will record the migration when a
-versioned package line is authorized; until then, update the private package
-consumer directly.
+migrating this package API must not branch on that revision to select this shape.
 
-## Current release contract
+## Release channels
 
-The machine-readable baseline is `release-metadata.json`. It is repository
-metadata and is intentionally excluded from package `files` allowlists while
-the package set remains private. The current package manifests stay at `0.0.0`
-and `private: true`; this is an incubation safeguard, not a claim that the
-packages are ready to publish.
-
-- **Current channel:** `incubation-alpha` only. It is a private,
-  controlled-consumer state with no public registry artifact or release
-  authorization.
-- **Versioning:** the package set remains `0.0.0` until a separate release
-  decision authorizes a versioned line. Internal SyTUI packages must continue
-  to use the same exact version and exact internal dependency pins.
-- **Change policy:** the `0.x` API is not stabilized. Breaking changes are
-  allowed with a migration note; deprecations document the replacement and
-  removal target before removal.
-- **Migration:** branch migration logic on the `sytui.core` contract
-  `major.minor` revision and on-disk revision integers, never on a package
-  patch or build number. Required unknown revisions refuse with a remedy;
-  optional capabilities remain explicit and may degrade.
-- **Promotion:** beta and stable are future proposals, not current channels or
-  publication promises. Each would require a new metadata revision, fresh
-  evidence, and an explicit release decision before any version or publication
-  change.
-
-The release checks must verify that the package set remains private, all
-internal pins are exact, the Node engine range remains `>=22.22.1 <23`, and the
-host's Bun engine range remains `>=1.3 <2` before considering promotion.
+- `latest` holds prod releases, versioned `0.1.0-alpha.N`; `next` holds nightly builds. There are
+  no other channels.
+- **Change policy:** the `0.x` API is not stabilized. Breaking changes are allowed with a
+  migration note; deprecations document the replacement and removal target before removal.
+- **Migration:** branch migration logic on the `sytui.core` contract `major.minor` revision and
+  on-disk revision integers, never on a package patch or build number. Required unknown revisions
+  refuse with a remedy; optional capabilities remain explicit and may degrade.
 
 ## Build, install, and run
 
-There is no registry install yet. From the current checkout:
-
 ```sh
-pnpm --dir packages/sytui run build
-pnpm --dir packages/sytui run pack:check
+npm i @synthryn/sytui react
 ```
 
-The second command is the clean-install proof for the facade and its local
-runtime closure. A consumer should use the documented `sytui` entrypoint,
-with `sytui/testing` only in development. Do not make a private
-workspace link look like a published install.
+A consumer should use the documented `@synthryn/sytui` entrypoint, with
+`@synthryn/sytui/testing` only in development.
 
 ## Application integration constraints
 
-Applications enter through `sytui`'s public facade. They must not depend on
+Applications enter through `@synthryn/sytui`'s public facade. They must not depend on
 host implementation modules or package-private source paths.
 
 - If an application already owns process signals or terminal modes, call `run`
@@ -216,7 +181,7 @@ host implementation modules or package-private source paths.
 
 The following are intentionally not hidden by the supported package label:
 
-- no public registry artifacts or authorized stable package version line yet;
+- no stable package version line yet;
 - no complete macOS/Linux PTY, multiplexer, SSH-like, and proxied-stdio physical
   matrix; historical Windows/ConPTY evidence covers only the packed Node/Bun
   ANSI/cell consumer path described above;
@@ -228,4 +193,4 @@ The following are intentionally not hidden by the supported package label:
   isolated runner.
 
 Until these gaps are closed and a clean release audit passes, describe SyTUI
-as **private incubation alpha**, not stable production software.
+as **alpha**, not stable production software.

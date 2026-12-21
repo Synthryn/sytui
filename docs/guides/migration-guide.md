@@ -5,25 +5,25 @@ set, or terminal renderer. Keep domain logic and I/O in the application, then
 replace one view and one interaction path at a time.
 
 This guide is the complete migration path for the current supported contract.
-The package set is private incubation software: every package is `0.0.0` and
-is consumed from local packed archives rather than a registry. Start with the
+SyTUI is pre-release (`0.1.0-alpha`); install it with
+`npm i @synthryn/sytui react`. Start with the
 [getting started](../getting-started.md), then use the [API guide](api.md) and the
 [support matrix](../reference/stability.md) for the detailed contracts.
 
 ## The target boundary
 
-Application code is one React tree started with `run` from `sytui`. It imports
-components, `ThemeProvider`, `cx` and config helpers from `sytui`; the hooks of
+Application code is one React tree started with `run` from `@synthryn/sytui`. It imports
+components, `ThemeProvider`, `cx` and config helpers from `@synthryn/sytui`; the hooks of
 the running app (`useApp`, `useRenderContext`, `useAction`); and, in test files only, `render` and `user` from
-`sytui/testing`:
+`@synthryn/sytui/testing`:
 
-| Import          | Use                                                    |
-| --------------- | ------------------------------------------------------ |
-| `sytui`         | `run`, components, themes, `cx`, keymaps, public types |
-| `sytui/testing` | Deterministic tests only; never a runtime dependency   |
+| Import                    | Use                                                    |
+| ------------------------- | ------------------------------------------------------ |
+| `@synthryn/sytui`         | `run`, components, themes, `cx`, keymaps, public types |
+| `@synthryn/sytui/testing` | Deterministic tests only; never a runtime dependency   |
 
 Do not import any other package for application code; the
-implementation lives inside `sytui`. Do not construct a terminal writer, parser, raw-mode lease or
+implementation lives inside `@synthryn/sytui`. Do not construct a terminal writer, parser, raw-mode lease or
 second renderer in the application. The path needs no browser, DOM or CSS
 runtime. Configure the consumer project's `tsconfig.json` once:
 
@@ -32,7 +32,7 @@ runtime. Configure the consumer project's `tsconfig.json` once:
   "compilerOptions": {
     "strict": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext"
   }
@@ -63,10 +63,10 @@ only genuine cell-surface admission failures expose a `CellSurface` category.
 The package manifests and the native artifact contract are the authority for
 runtime selection:
 
-| Runtime | Declared range         | Validated release cell                        | Remedy outside the cell                                                              |
-| ------- | ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Node.js | `>=22.22.1 <23`        | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
-| Bun     | `>=1.3 <2` for `sytui` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
+| Runtime | Declared range                   | Validated release cell                        | Remedy outside the cell                                                              |
+| ------- | -------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Node.js | `>=22.22.1 <23`                  | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
+| Bun     | `>=1.3 <2` for `@synthryn/sytui` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
 
 Node is the required validation baseline for the TypeScript packages. Bun uses
 the same Node-API native boundary; it has no alternate loader, polling loop,
@@ -140,17 +140,17 @@ Remove their adapter-specific JSX transforms, renderer roots and peer
 dependencies, keep the application's state and domain services, and move only
 the view and interaction boundary:
 
-| Former pattern                      | Mapping                                                                     |
-| ----------------------------------- | --------------------------------------------------------------------------- |
-| Adapter renderer root or provider   | `run(<App />)`                                                              |
-| Framework component import          | A component from `sytui`, or the HTML tag intrinsics                        |
-| Hook, ref, signal or reactive store | React `useState` / `useSyncExternalStore` over the existing store           |
-| Component callback or DOM event     | The component's callback prop (`onPress`, `onChange`, `onSelectionChange`)  |
-| Template/CSS class                  | Tailwind utilities in `className`, with theme tokens declared in `@theme`   |
-| Framework effect cleanup            | A React effect cleanup; dispose caller-owned stores after `waitUntilExit()` |
-| Hand-maintained selected index      | `selectedKey` / `onSelectionChange` on `ListBox`, `Tabs`, `Select`, `Table` |
-| Full-string stream or eager table   | Keep the data in your layer and render the visible page in a `Table`        |
-| Renderer-level test                 | `render` and `user` from `sytui/testing` with role and name queries         |
+| Former pattern                      | Mapping                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| Adapter renderer root or provider   | `run(<App />)`                                                                |
+| Framework component import          | A component from `@synthryn/sytui`, or the HTML tag intrinsics                |
+| Hook, ref, signal or reactive store | React `useState` / `useSyncExternalStore` over the existing store             |
+| Component callback or DOM event     | The component's callback prop (`onPress`, `onChange`, `onSelectionChange`)    |
+| Template/CSS class                  | Tailwind utilities in `className`, with theme tokens declared in `@theme`     |
+| Framework effect cleanup            | A React effect cleanup; dispose caller-owned stores after `waitUntilExit()`   |
+| Hand-maintained selected index      | `selectedKey` / `onSelectionChange` on `ListBox`, `Tabs`, `Select`, `Table`   |
+| Full-string stream or eager table   | Keep the data in your layer and render the visible page in a `Table`          |
+| Renderer-level test                 | `render` and `user` from `@synthryn/sytui/testing` with role and name queries |
 
 ## Before and after: application state and actions
 
@@ -176,7 +176,7 @@ function saveLegacyState(state: LegacyState): LegacyState {
 
 ```tsx
 import { useSyncExternalStore } from "react";
-import { Button, run } from "sytui";
+import { Button, run } from "@synthryn/sytui";
 
 interface State {
   readonly branch: string;
@@ -242,7 +242,7 @@ function activateLegacySession(): string | undefined {
 
 ```tsx
 import { useState } from "react";
-import { ListBox, ListBoxItem, run } from "sytui";
+import { ListBox, ListBoxItem, run } from "@synthryn/sytui";
 
 const sessions = [
   { id: "one", label: "one" },
@@ -283,7 +283,7 @@ repaint. Keep the collection in your data layer, render the visible page, and
 let the component handle sorting state, selection and keyboard navigation:
 
 ```tsx
-import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "sytui";
+import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "@synthryn/sytui";
 
 const processes = [
   { id: "worker", name: "worker", cpu: "12%" },
@@ -341,7 +341,7 @@ diagnostic, and `strictUtilities: true` turns them into errors.
 | Custom variants and design tokens   | `tailwind: { theme, customVariants }` option of `run`                  |
 
 ```tsx
-import { Button, cx, run } from "sytui";
+import { Button, cx, run } from "@synthryn/sytui";
 
 const theme = "@theme { --color-brand: #0088ff; }";
 
@@ -372,7 +372,7 @@ plain, monochrome and remote routes.
 
 SyTUI prefers Kitty graphics: on a Kitty-graphics terminal (such as Kitty or
 Ghostty) the Rust engine draws the graphical route, and any other terminal gets
-the cell route with the same layout. `sytui/testing` runs the headless
+the cell route with the same layout. `@synthryn/sytui/testing` runs the headless
 session, so check the graphical route in a real terminal. Force a backend with
 the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`).
 
@@ -392,8 +392,8 @@ Using the `SessionList` from the preceding example:
 
 ```tsx
 import assert from "node:assert/strict";
-import { ListBox, ListBoxItem } from "sytui";
-import { render } from "sytui/testing";
+import { ListBox, ListBoxItem } from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 const view = await render(
   <ListBox aria-label="sessions" onAction={() => undefined}>
@@ -421,14 +421,14 @@ replace semantic or packed-consumer coverage.
 ## Migration checklist
 
 - [ ] Remove Vue/Solid adapters, renderer roots, transforms and peer dependencies.
-- [ ] Set `jsxImportSource: "sytui"` and start the tree with `run`.
+- [ ] Set `jsxImportSource: "@synthryn/sytui"` and start the tree with `run`.
 - [ ] Keep application state, services, subscriptions and resources in the application.
 - [ ] Replace terminal-loop switches with component callbacks and one failure policy.
 - [ ] Replace hand-maintained focus indexes with collection components.
 - [ ] Render the visible page of large data, never the whole source.
 - [ ] Keep active table, tree and list content visible after resize and scroll.
 - [ ] Use Tailwind utilities, `@theme` tokens and state variants for styling.
-- [ ] Cover keyboard, pointer, semantic, narrow and fallback behaviour with `sytui/testing`.
+- [ ] Cover keyboard, pointer, semantic, narrow and fallback behaviour with `@synthryn/sytui/testing`.
 - [ ] Pack and import the application with no workspace links or repository `dist` paths.
 - [ ] Validate Node `22.22.1` (Unicode 17 minimum), Node `22.23.2`, and Bun `1.3.14` where the host runtime is used.
 - [ ] Treat unsupported runtime, platform and artifact errors as actionable failures.

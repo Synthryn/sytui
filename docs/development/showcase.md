@@ -1,7 +1,7 @@
 # Showcase
 
 The showcase (`showcase/`, package `sytui-showcase`) is the component documentation, built only
-from the public `sytui` API.
+from the public `@synthryn/sytui` API.
 
 ```sh
 pnpm --dir showcase run run

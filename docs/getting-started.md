@@ -4,10 +4,9 @@ SyTUI makes terminal applications look and behave like modern web applications:
 you write React components styled with Tailwind classes, and a Rust engine
 renders them, preferring Kitty graphics and falling back to terminal cells.
 
-The showcase is the component documentation (see
-[Run the showcase](#run-the-showcase)). This page covers install, a first app,
-and tests. Every package is a private `0.0.0` incubation alpha; nothing is on the
-public npm registry and this is not a production support promise yet.
+This page covers install, a first app and tests; every component has its own page under
+[Components](components/index.md). SyTUI is pre-release (`0.1.0-alpha`): the `0.x` API can change
+between releases.
 
 ## Requirements
 
@@ -42,48 +41,23 @@ outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij al
 
 ## Install
 
-SyTUI stays private on Forgejo for now: there is no public registry, no npmjs
-package and no rename planned until it is released publicly. Alpha builds are on
-the private Forgejo npm registry of the `Synthryn`
-organisation (`https://git.jarodschupp.com/api/packages/Synthryn/npm/`). Create an
-access token with `read:package` and add to the project's `.npmrc`:
-
-```ini
-@sytui:registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
-//git.jarodschupp.com/api/packages/Synthryn/npm/:_authToken=${FORGEJO_NPM_TOKEN}
+```sh
+npm i @synthryn/sytui react
+pnpm add @synthryn/sytui react
+bun add @synthryn/sytui react
 ```
 
-The `@sytui` line routes the native platform packages (`@sytui/native-<cell>`). The
-main package is the unscoped `sytui`, which npm cannot route per name, and the
-registry does not proxy npmjs, so fetch the tarball from the registry and install it
-as a file; its other dependencies and `react` still come from npmjs. npm, pnpm and Bun
-all read the `.npmrc` above; `npm pack` only downloads the tarball, so use it with any manager:
+The package brings the native engine as an optional dependency for your platform:
+`@synthryn/sytui-darwin-arm64`, `-darwin-x64`, `-linux-x64-gnu` or `-linux-arm64-gnu`. You do not
+need a Rust compiler. Other platforms have no published package; see [Platforms](platforms.md).
+Nightly builds are on the `next` dist-tag (`npm i @synthryn/sytui@next`).
+
+To start from a working app (theme, tabs, a text field, responsive cards and a test), generate the
+starter. It refuses to overwrite a non-empty directory:
 
 ```sh
-export FORGEJO_NPM_TOKEN=...   # never commit it
-TARBALL="./$(npm pack sytui@alpha --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/ --silent)"
-npm i react "$TARBALL"          # npm
-pnpm add react "$TARBALL"       # pnpm
-bun add react "$TARBALL"        # Bun
+npx sytui starter ./my-terminal-app
 ```
-
-The registry packages carry the native addon for Linux x64 glibc only, so on that
-platform you need no Rust compiler. On any other platform (for example macOS
-arm64) the addon has to be built from a checkout, which needs the Rust toolchain
-pinned in `rust-toolchain.toml`:
-
-```sh
-pnpm install --frozen-lockfile
-pnpm run bootstrap ./hello-sytui
-```
-
-The bootstrap builds the checkout, packs the local packages, creates a starter
-app in the new directory, and installs the archives offline. Use
-`pnpm run bootstrap ./my-terminal-app` for another destination. It refuses to
-overwrite a non-empty directory. The starter has a theme, tabs, a text field,
-responsive split cards and a `sytui/testing` test; its sources import only
-`react` and `sytui`. To generate one from an installed package, run
-`npx sytui starter ./another-app` (`pnpm exec sytui` and `bunx sytui` work the same).
 
 ## A first app
 
@@ -93,7 +67,7 @@ Set the JSX runtime in `tsconfig.json`:
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@synthryn/sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true
@@ -105,7 +79,7 @@ Set the JSX runtime in `tsconfig.json`:
 
 ```tsx
 import { useState } from "react";
-import { Button, run } from "sytui";
+import { Button, run } from "@synthryn/sytui";
 
 function App() {
   const [count, setCount] = useState(0);
@@ -128,7 +102,7 @@ await run(<App />).waitUntilExit();
 
 `run` starts the app, owns the terminal (raw mode, signals, restore on exit),
 and returns a handle. Leave with `handle.exit()` or `useApp().exit()` from
-`sytui`. Ctrl+C follows the default interrupt policy.
+`@synthryn/sytui`. Ctrl+C follows the default interrupt policy.
 
 ## Styling
 
@@ -163,7 +137,7 @@ and Kitty pixels), what works, what has no effect and what is rejected.
 
 ## Components
 
-`sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,
+`@synthryn/sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,
 Select, ComboBox, Menu, Dialog, Popover, Tabs, Table, Tree, Calendar,
 DatePicker and more. They are unstyled; style every part with `className`, with
 state exposed as `data-*` attributes and render props. Every component is
@@ -183,9 +157,9 @@ the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.
 A crash or a failed build keeps the watcher alive until the next edit.
 
 `.ts`, `.tsx` and `.jsx` entries are bundled with `esbuild` (automatic JSX,
-`sytui` as the import source, packages external, linked source maps) into
+`@synthryn/sytui` as the import source, packages external, linked source maps) into
 `.sytui-dev/` beside the entry, so stack traces point at your source lines.
-`esbuild` is resolved from your project and is not a dependency of `sytui`;
+`esbuild` is resolved from your project and is not a dependency of `@synthryn/sytui`;
 install it (`npm i -D esbuild`) to use TypeScript or JSX entries. Plain `.js` and
 `.mjs` entries run as they are.
 
@@ -223,14 +197,14 @@ harness (`pnpm run bench:pty`, `pnpm run check:perf`) already does.
 
 ## Test your app
 
-`sytui/testing` mounts your tree on a real native session behind scripted
+`@synthryn/sytui/testing` mounts your tree on a real native session behind scripted
 terminal streams. Queries read the accessible role and name; a user object
 drives keyboard, pointer, resize and time.
 
 ```tsx
 import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "sytui/testing";
+import { render } from "@synthryn/sytui/testing";
 import { App } from "./app.tsx";
 
 test("counts presses", async () => {
@@ -257,10 +231,3 @@ Motion runs on the native clock, which only moves when you call
 - Read the [support matrix](reference/stability.md) before relying on a terminal route.
 - To change SyTUI itself, see [development](development.md) and
   [architecture](architecture.md).
-
-## Packaging layout
-
-Published packages ship `dist/*.bundle.js` entries plus a few shared `dist/chunk-*.js` files
-(built by `packages/sytui/scripts/bundle-package.mjs` after `tsc`); `@sytui/*`, react and tailwindcss
-stay external, postcss loads only when CSS has to be parsed (a start from a precompiled Tailwind snapshot never does), and the native addon stays a runtime file. The `sytui` entries enable
-the V8 compile cache before loading their bundle body.

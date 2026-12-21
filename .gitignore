@@ -31,3 +31,8 @@ packages/sytui/THIRD-PARTY-NOTICES
 
 # Temporary tsconfig written while enumerating prepared build inputs.
 .prepared-inputs-*
+
+# Staged site sources, VitePress cache and Wrangler state.
+web/.content/
+web/dist/
+.wrangler/

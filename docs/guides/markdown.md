@@ -7,7 +7,7 @@ Every class, marker, label and default is configuration, so an app re-skins them
 touching a component.
 
 ```tsx
-import { Markdown } from "sytui";
+import { Markdown } from "@synthryn/sytui";
 
 <Markdown source={answer} streaming={!done} onOpenLink={openInBrowser} />;
 ```

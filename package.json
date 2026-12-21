@@ -46,6 +46,7 @@
     "check:deny": "cargo deny --locked check",
     "check:machete": "cargo machete",
     "audit:cargo": "cargo audit --deny warnings",
+    "docs:dev": "node scripts/docs/build.mjs --dev",
     "docs:build": "node scripts/docs/build.mjs",
     "docs:reference:check": "node scripts/docs/reference.mjs --check",
     "docs:reference:write": "node scripts/docs/reference.mjs --write",

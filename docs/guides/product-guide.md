@@ -1,9 +1,9 @@
 # SyTUI product guide
 
 This guide covers the shipped components and the product seams that are useful
-in an application. Application code imports from `sytui`; test code imports
-`render` from `sytui/testing`. The [API guide](api.md) documents the facade
-and the [stability matrix](../reference/stability.md) defines the current incubation
+in an application. Application code imports from `@synthryn/sytui`; test code imports
+`render` from `@synthryn/sytui/testing`. The [API guide](api.md) documents the facade
+and the [stability matrix](../reference/stability.md) defines the current alpha
 boundary. Set the project's JSX options once as shown in the
 [package README](../../packages/sytui/README.md); these examples need no per-file runtime comments.
 
@@ -13,7 +13,7 @@ accessibility notes.
 
 ## Components
 
-`sytui` exports React Aria-shaped components. They are unstyled: style every
+`@synthryn/sytui` exports React Aria-shaped components. They are unstyled: style every
 part with `className` (Tailwind utilities), with state exposed as `data-*`
 attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
 render props. Compound components compose from their parts, as in React Aria.
@@ -47,7 +47,7 @@ branch for asynchronous work:
 
 ```tsx
 import { useState } from "react";
-import { Button, Table, TableBody, TableHeader, Cell, Column, Row, run } from "sytui";
+import { Button, Table, TableBody, TableHeader, Cell, Column, Row, run } from "@synthryn/sytui";
 
 type Status = "loading" | "ready" | "failed";
 
@@ -99,7 +99,7 @@ preferences with the `motion-reduce:` variant, which the engine resolves from
 the terminal's style environment:
 
 ```tsx
-import { ProgressBar, run } from "sytui";
+import { ProgressBar, run } from "@synthryn/sytui";
 
 await run(
   <ProgressBar aria-label="syncing" isIndeterminate className="motion-reduce:hidden" />,
@@ -115,7 +115,7 @@ field is a `TextField` that composes `Label`, `Input`, a description and
 
 ```tsx
 import { useState } from "react";
-import { Button, FieldError, Form, Input, Label, Text, TextField, run } from "sytui";
+import { Button, FieldError, Form, Input, Label, Text, TextField, run } from "@synthryn/sytui";
 
 function Search() {
   const [query, setQuery] = useState("");
@@ -154,7 +154,7 @@ collection:
 
 ```tsx
 import { useState } from "react";
-import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "sytui";
+import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "@synthryn/sytui";
 
 interface Job {
   readonly id: string;
@@ -209,7 +209,7 @@ persistence layer.
 `slot="close"` inside closes it:
 
 ```tsx
-import { Button, Dialog, DialogTrigger, Heading, Modal, run } from "sytui";
+import { Button, Dialog, DialogTrigger, Heading, Modal, run } from "@synthryn/sytui";
 
 await run(
   <DialogTrigger>
@@ -240,7 +240,7 @@ line numbers, syntax highlighting and long unchanged runs folded into a button t
 them. A copy holds the code without gutters or markers. See [Markdown, code and diffs](markdown.md).
 
 ```tsx
-import { DiffView } from "sytui";
+import { DiffView } from "@synthryn/sytui";
 
 export const Change = ({ before, after }: { before: string; after: string }) => (
   <DiffView oldText={before} newText={after} fileName="app.ts" mode="split" />
@@ -253,7 +253,7 @@ of the query is asked on each keystroke and may return a promise. Escape closes 
 returns to what opened it.
 
 ```tsx
-import { CommandPalette } from "sytui";
+import { CommandPalette } from "@synthryn/sytui";
 
 export const Palette = ({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) => (
   <CommandPalette
@@ -285,7 +285,7 @@ or JPEG source, an accessible `alt` and the `bounds` in cells it occupies, and
 its `cellFallback` text fills that box on cells:
 
 ```tsx
-import { Image, run } from "sytui";
+import { Image, run } from "@synthryn/sytui";
 
 // An 8x4 PNG, left half red and right half blue.
 const data =
@@ -312,7 +312,7 @@ terminal, cells elsewhere, with the same value ticks and point labels as text
 in the margins on both, and a text summary for assistive technology:
 
 ```tsx
-import { Chart, run } from "sytui";
+import { Chart, run } from "@synthryn/sytui";
 
 const points = [
   { id: "mon", label: "Mon", value: 3 },
@@ -327,7 +327,7 @@ await run(<Chart label="Deploys per day" points={points} width={30} />).waitUnti
 give it a `command` to let SyTUI run the child:
 
 ```tsx
-import { TerminalSurface } from "sytui";
+import { TerminalSurface } from "@synthryn/sytui";
 
 const repo = process.cwd();
 const close = (exit: { readonly code: number | null }) =>
@@ -404,7 +404,7 @@ defines the wire fields and limits.
 For an element that has no component, HTML tags accept `aria-label` and a `role`:
 
 ```tsx
-import { run } from "sytui";
+import { run } from "@synthryn/sytui";
 
 await run(
   <div role="status" aria-label="build status" className="text-success">
@@ -434,15 +434,15 @@ For each product workflow, keep a public-path test that checks:
 - cancellation and rejected-action behaviour;
 - a packed consumer import when the workflow crosses a package boundary.
 
-Use `render` and `user` from `sytui/testing` for deterministic component tests,
+Use `render` and `user` from `@synthryn/sytui/testing` for deterministic component tests,
 then add a PTY test when physical terminal ownership, input, resize or
 restoration is part of the workflow.
 
 ```tsx
 import assert from "node:assert/strict";
 import { useState } from "react";
-import { Checkbox } from "sytui";
-import { render } from "sytui/testing";
+import { Checkbox } from "@synthryn/sytui";
+import { render } from "@synthryn/sytui/testing";
 
 function Agree() {
   const [agreed, setAgreed] = useState(false);

@@ -1,0 +1,58 @@
+/* Synthryn brand: ink and paper, indigo for structure, gemfire for the one primary action.
+   Values mirror the @synthryn/tokens palette. */
+:root {
+  --vp-font-family-base: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --vp-c-bg: #f7f5f0;
+  --vp-c-bg-alt: #efedf7;
+  --vp-c-bg-elv: #f7f5f0;
+  --vp-c-bg-soft: #efedf7;
+  --vp-c-text-1: #1b1840;
+  --vp-c-text-2: #4f4c6b;
+  --vp-c-text-3: #6b6b76;
+  --vp-c-divider: #e6e1d6;
+  --vp-c-gutter: #e6e1d6;
+
+  --vp-c-brand-1: #4a4499;
+  --vp-c-brand-2: #2e2a6b;
+  --vp-c-brand-3: #4a4499;
+  --vp-c-brand-soft: rgba(74, 68, 153, 0.12);
+
+  --vp-button-brand-bg: #e8623d;
+  --vp-button-brand-text: #1b1840;
+  --vp-button-brand-hover-bg: #c24f2e;
+  --vp-button-brand-hover-text: #1b1840;
+  --vp-button-brand-active-bg: #c24f2e;
+  --vp-button-brand-active-text: #1b1840;
+
+  --vp-home-hero-name-color: #1b1840;
+}
+
+.dark {
+  --vp-c-bg: #1b1840;
+  --vp-c-bg-alt: #16133a;
+  --vp-c-bg-elv: #26224f;
+  --vp-c-bg-soft: #26224f;
+  --vp-c-text-1: #f7f5f0;
+  --vp-c-text-2: #c7c3e6;
+  --vp-c-text-3: #8b86b8;
+  --vp-c-divider: #4f4a8e;
+  --vp-c-gutter: #2e2a6b;
+
+  --vp-c-brand-1: #b4b1e4;
+  --vp-c-brand-2: #c7c3e6;
+  --vp-c-brand-3: #8783c9;
+  --vp-c-brand-soft: rgba(135, 131, 201, 0.18);
+
+  --vp-home-hero-name-color: #f7f5f0;
+}
+
+h1,
+h2,
+.VPHero .name,
+.VPHero .text {
+  font-family: "Gloock", Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}

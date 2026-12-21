@@ -115,7 +115,7 @@ Transitions and animations are evaluated in the engine (`motion`,
 engine reports a wake delay when something is playing; the facade schedules an
 empty commit for that time. Reduced motion (`styleEnvironment.reducedMotion`)
 disables playback. In tests the clock only moves through
-`user.advanceTime(ms)` from `sytui/testing`, which makes motion deterministic.
+`user.advanceTime(ms)` from `@synthryn/sytui/testing`, which makes motion deterministic.
 
 ## ASCII glyph profile
 
@@ -132,7 +132,7 @@ Pixel routes are unaffected.
 (revision 0.8): roles, names, states and disclosure. `src/spec/generated` holds the
 TypeScript projection; frontends author values from that
 vocabulary and never invent roles. The native session publishes an
-`AccessibilitySnapshot` and a textual view of the frame, which `sytui/testing`
+`AccessibilitySnapshot` and a textual view of the frame, which `@synthryn/sytui/testing`
 queries (`getByRole`, `getByText`). This describes framework metadata; it does
 not claim UIAutomation, AT-SPI or screen-reader parity on a terminal.
 

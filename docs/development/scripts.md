@@ -15,6 +15,12 @@ Every script resolves the repository root two levels up (`../..`).
 | `ci/`      | Forgejo workflow helpers                                                       |
 | `lib/`     | Helpers shared across scripts (`canonical-json.mjs`: hashed JSON, UTF-16 sort) |
 
+## `docs/`
+
+Builds the documentation site in `web/` (VitePress, served as the `sytui-web` Cloudflare Worker).
+The site tooling installs separately: `pnpm --dir web install`, then `pnpm run docs:dev` or
+`pnpm run docs:build`. The build fails on a broken link or anchor. Sidebar: `scripts/docs/nav.mjs`.
+
 ## `check/`
 
 | Script                                                                                         | Purpose and caller                                                                                                                                                                                   |
@@ -57,14 +63,14 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 ## `spec/`
 
-| Script                                                                   | Purpose and caller                                                                                        |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `spec-hashes.mjs` (+ test)                                               | Verifies the `spec/` hash ledger; `pnpm run spec:hashes`                                                  |
-| `check-protocol-spec`, `generate-{contract,wire,style-source}-artifacts` | Live in `packages/sytui/scripts/spec/`, not here; `sytui` `protocol:check`, `*:check`, `*:update` scripts |
-| `generate-semantic-artifacts.mjs`                                        | Generates semantic-contract artifacts; `sytui` `semantic:*` scripts                                       |
-| `generate-native-authoring-data.mjs`                                     | Generates the engine's style authoring data; `pnpm run native:authoring-data:check`                       |
-| `generate-linebreak-tables.mjs` (+ test)                                 | Reproduces the Unicode line-break tables in `sytui-engine-text`; test imported by `check-rust.test.mjs`   |
-| `generate-tailwind-records.mjs`                                          | Compiler record fixtures for the contract test                                                            |
+| Script                                                                   | Purpose and caller                                                                                                  |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `spec-hashes.mjs` (+ test)                                               | Verifies the `spec/` hash ledger; `pnpm run spec:hashes`                                                            |
+| `check-protocol-spec`, `generate-{contract,wire,style-source}-artifacts` | Live in `packages/sytui/scripts/spec/`, not here; `@synthryn/sytui` `protocol:check`, `*:check`, `*:update` scripts |
+| `generate-semantic-artifacts.mjs`                                        | Generates semantic-contract artifacts; `@synthryn/sytui` `semantic:*` scripts                                       |
+| `generate-native-authoring-data.mjs`                                     | Generates the engine's style authoring data; `pnpm run native:authoring-data:check`                                 |
+| `generate-linebreak-tables.mjs` (+ test)                                 | Reproduces the Unicode line-break tables in `sytui-engine-text`; test imported by `check-rust.test.mjs`             |
+| `generate-tailwind-records.mjs`                                          | Compiler record fixtures for the contract test                                                                      |
 
 ## `build/`
 
@@ -79,18 +85,20 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 ## `release/`
 
-| Script                                                                  | Purpose and caller                                                                       |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `release-package-contract.mjs`, `release-package-contract.d.mts`        | Canonical package manifests/scripts; `check-graph`, `pack-check`, package tests          |
-| `release-contract.mjs` (+ test)                                         | Release input digests and spec contracts; `release-check.mjs`, `sytui` spec generators   |
-| `release-check.mjs` (+ test), `release-check-fixture.mjs`               | Strict release verification and its fixture; `pnpm run release:check`, `publish:dry-run` |
-| `release-environment.mjs`                                               | Authenticated release environment for Cargo/Rust steps; `release-check.mjs`              |
-| `release-rust-legal.mjs`                                                | Rust licence/legal inventory check; `release-check.mjs`                                  |
-| `release-toolchain.mjs` (+ test), `release-toolchain-retained.test.mjs` | Pinned release toolchain authentication; native build and provenance                     |
-| `release-native-aggregate.mjs` (+ test)                                 | Aggregates per-cell native artifacts; CI `native-artifact-aggregate`                     |
-| `packaged-closure.mjs` (+ test)                                         | Builds/verifies the packaged closure; `pnpm run pack:closure`                            |
-| `local-package-bundle.mjs` (+ test)                                     | Offline local package bundle; `pnpm run bundle:local`                                    |
-| `forgejo-npm-stage.mjs`                                                 | Restages the closure for the Forgejo npm registry; `alpha-publish.yml`                   |
+| Script                                                                  | Purpose and caller                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `release-package-contract.mjs`, `release-package-contract.d.mts`        | Canonical package manifests/scripts; `check-graph`, `pack-check`, package tests                  |
+| `release-contract.mjs` (+ test)                                         | Release input digests and spec contracts; `release-check.mjs`, `@synthryn/sytui` spec generators |
+| `release-check.mjs` (+ test), `release-check-fixture.mjs`               | Strict release verification and its fixture; `pnpm run release:check`, `publish:dry-run`         |
+| `release-environment.mjs`                                               | Authenticated release environment for Cargo/Rust steps; `release-check.mjs`                      |
+| `release-rust-legal.mjs`                                                | Rust licence/legal inventory check; `release-check.mjs`                                          |
+| `release-toolchain.mjs` (+ test), `release-toolchain-retained.test.mjs` | Pinned release toolchain authentication; native build and provenance                             |
+| `release-native-aggregate.mjs` (+ test)                                 | Aggregates per-cell native artifacts; CI `native-artifact-aggregate`                             |
+| `packaged-closure.mjs` (+ test)                                         | Builds/verifies the packaged closure; `pnpm run pack:closure`                                    |
+| `local-package-bundle.mjs` (+ test)                                     | Offline local package bundle; `pnpm run bundle:local`                                            |
+| `npm-stage.mjs`                                                         | Packs, verifies and publishes the npm tarballs                                                   |
+| `changelog.mjs`                                                         | Writes `CHANGELOG.md` entries from Conventional Commits with git-cliff                           |
+| `dry-run.mjs`                                                           | Rehearses a release without publishing                                                           |
 
 ## `bench/`
 
@@ -98,7 +106,7 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `check-budgets.mjs` (+ test), `budgets.json`, `baseline.json`          | Performance budget gate; `check:perf` (`perf.yml`), `check:perf:quick` (`pnpm run check`) |
 | `run.mjs` (+ test)                                                     | Scenario driver for frame benchmarks; `check-budgets.mjs`                                 |
-| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                                        |
+| `commit.mjs`                                                           | `@synthryn/sytui/testing` commit cost benchmark; run by hand                              |
 | `completion.mjs` (+ test)                                              | Paired commit-completion campaign; `pnpm run bench:completion`                            |
 | `pty-latency/run.mjs`, `probes.mjs`, `stats.mjs` (+ test), `fixtures/` | Real-PTY keypress/leaf-update latency; `pnpm run bench:pty`, `check-budgets.mjs`          |
 
@@ -106,6 +114,7 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 | Script                                                                                                                        | Purpose and caller                                                                                                  |
 | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `hermetic.sh`                                                                                                                 | Runs a CI step in a hermetic environment                                                                            |
 | `ci-check-unprivileged.mjs`                                                                                                   | Canonical source gates for the unprivileged `check` job; `ci.yml`                                                   |
 | `ci-stage-receipt.mjs` (+ test)                                                                                               | Wraps a CI stage and records a bounded receipt; `ci.yml`                                                            |
 | `subreaper.py` (+ `subreaper.test.mjs`)                                                                                       | Adopts and reaps orphans for the `check` job, whose first process never does; `ci-check-unprivileged.mjs`           |
