@@ -40,6 +40,17 @@ const PREPARED_COMMANDS = new WeakMap<
   }
 >();
 
+interface PreparedDefinition {
+  readonly snapshot: CommandDefinition;
+  readonly keyboard: readonly string[];
+  readonly keyboardSequences: readonly KeyStroke[][];
+  readonly pointer: string[];
+  readonly stored: StoredCommand;
+}
+
+/** A deeply frozen definition is captured and normalised once, however many registries hold it. */
+const PREPARED_DEFINITIONS = new WeakMap<CommandDefinition, PreparedDefinition>();
+
 export class CommandRegistryModel {
   #commands = new Map<string, StoredCommand>();
   #order = new Map<string, number>();
@@ -83,11 +94,15 @@ export class CommandRegistryModel {
   }
 
   register(definition: CommandDefinition): InteractionResult<CommandRegistration> {
-    const captured = captureCommandDefinition(definition);
-    if (!captured.ok) return captured;
-    const snapshot = captured.value;
-    const invalid = invalidCommandDefinition(snapshot);
-    if (invalid !== null) return failure(invalid);
+    const known = PREPARED_DEFINITIONS.get(definition);
+    let snapshot: CommandDefinition;
+    if (known === undefined) {
+      const captured = captureCommandDefinition(definition);
+      if (!captured.ok) return captured;
+      snapshot = captured.value;
+      const invalid = invalidCommandDefinition(snapshot);
+      if (invalid !== null) return failure(invalid);
+    } else snapshot = known.snapshot;
     if (this.#commands.has(snapshot.id)) {
       return failure(
         errorRecord(
@@ -110,21 +125,24 @@ export class CommandRegistryModel {
         ),
       );
     }
-    const keyboard: string[] = [];
-    const keyboardSequences: KeyStroke[][] = [];
-    for (const binding of snapshot.keyboardRoutes ?? []) {
-      const sequence: KeyStroke[] = [];
-      for (const stroke of bindingKeys(binding)) {
-        const normalized = normalizeKeyStroke(stroke);
-        if (!normalized.ok) return normalized;
-        sequence.push(normalized.value);
+    const keyboard: string[] = [...(known?.keyboard ?? [])];
+    const keyboardSequences: KeyStroke[][] = [...(known?.keyboardSequences ?? [])];
+    if (known === undefined) {
+      for (const binding of snapshot.keyboardRoutes ?? []) {
+        const sequence: KeyStroke[] = [];
+        for (const stroke of bindingKeys(binding)) {
+          const normalized = normalizeKeyStroke(stroke);
+          if (!normalized.ok) return normalized;
+          sequence.push(normalized.value);
+        }
+        const signature = keySignature(sequence);
+        if (!signature.ok) return signature;
+        keyboard.push(signature.value);
+        keyboardSequences.push(sequence);
       }
-      const signature = keySignature(sequence);
-      if (!signature.ok) return signature;
-      keyboard.push(signature.value);
-      keyboardSequences.push(sequence);
     }
-    const pointer = (snapshot.pointerRoutes ?? []).map(pointerSignature);
+    const pointer: string[] =
+      known?.pointer ?? (snapshot.pointerRoutes ?? []).map(pointerSignature);
     const bindingCount = keyboard.length + pointer.length;
     if (this.#bindingCount + bindingCount > this.#maxBindings) {
       return failure(
@@ -137,7 +155,8 @@ export class CommandRegistryModel {
         ),
       );
     }
-    const stored = freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
+    const stored =
+      known?.stored ?? freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
     const pendingConflicts: CommandConflictDiagnostic[] = [];
     for (const existing of this.#candidates(keyboard, pointer, snapshot.targetId)) {
       const sameKeyboard = [...new Set(keyboard)].filter((s) => existing.keyboard.includes(s));
@@ -187,6 +206,15 @@ export class CommandRegistryModel {
       }
     }
     this.#conflicts.push(...pendingConflicts);
+    if (known === undefined && DEEP_FROZEN.has(definition)) {
+      PREPARED_DEFINITIONS.set(definition, {
+        snapshot,
+        keyboard,
+        keyboardSequences,
+        pointer,
+        stored,
+      });
+    }
     this.commit(snapshot.id, stored);
     return success(Object.freeze({ commandId: snapshot.id, bindingCount }));
   }
