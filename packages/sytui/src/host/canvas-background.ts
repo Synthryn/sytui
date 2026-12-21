@@ -12,8 +12,10 @@ export function completeFrameBackground(frame: Uint8Array): string | undefined {
   if (text.startsWith(BEGIN_SYNCHRONIZED)) text = text.slice(BEGIN_SYNCHRONIZED.length);
   if (!text.startsWith(CLEAR_SCREEN)) return undefined;
   let background: string[] = [];
-  const escape =
-    /\u001b\[([0-9;:?]*)([\u0040-\u007e])|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|\u001b./gy;
+  const escape = new RegExp(
+    String.raw`\u001b\[([0-9;:?]*)([\u0040-\u007e])|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|\u001b.`,
+    "gy",
+  );
   let position = CLEAR_SCREEN.length;
   while (position < text.length) {
     escape.lastIndex = position;

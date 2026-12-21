@@ -51,6 +51,43 @@ function createSelectionKeyAsync(
   };
 }
 
+type AppInputHandlers = {
+  readonly [Key in "onKey" | "onKeyAsync" | "onMouse" | "onMouseAsync"]:
+    | InputInteractionHostOptions[Key]
+    | undefined;
+};
+
+function createSelectionHandlers(
+  textSelection: TextSelectionController,
+  { onKey, onKeyAsync, onMouse, onMouseAsync }: AppInputHandlers,
+  custom: CustomInteractionHandlers | undefined,
+  onSelectionChange: (decision: SelectionInputDecision) => void,
+) {
+  // Action adapters can add synchronous widget fallbacks around an async-only
+  // public callback; precedence must inspect the original callback pair.
+  const asyncOnlyKey = custom?.onKey === undefined && custom?.onKeyAsync !== undefined;
+  const asyncOnlyMouse = custom?.onMouse === undefined && custom?.onMouseAsync !== undefined;
+  const pointer = createPublicSelectionPointerBridge(
+    textSelection,
+    onMouse,
+    onMouseAsync,
+    onSelectionChange,
+  );
+  const dispatchKey: NonNullable<InputInteractionHostOptions["onKey"]> = (event) => {
+    const customHandled = onKey?.(event);
+    if (customHandled === true) return true;
+    if (!textSelection.active && !textSelection.focused) return false;
+    return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
+  };
+  return {
+    onKey: asyncOnlyKey ? undefined : dispatchKey,
+    onKeyAsync: createSelectionKeyAsync(textSelection, onKey, onKeyAsync, onSelectionChange),
+    onMouse: asyncOnlyMouse ? undefined : pointer.onMouse,
+    onMouseAsync: pointer.onMouseAsync,
+    onPointerContinuation: pointer.onPointerContinuation,
+  };
+}
+
 export interface PublicInteractionInput {
   readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
   readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
@@ -94,18 +131,15 @@ export function createPublicInteraction({
   const onKeyAsync = interactionOptions?.onKeyAsync ?? existingInteractionOptions?.onKeyAsync;
   const onMouse = interactionOptions?.onMouse ?? existingInteractionOptions?.onMouse;
   const onMouseAsync = interactionOptions?.onMouseAsync ?? existingInteractionOptions?.onMouseAsync;
-  // Action adapters can add synchronous widget fallbacks around an async-only
-  // public callback; precedence must inspect the original callback pair.
-  const asyncOnlyCustomKey =
-    customInteractionOptions?.onKey === undefined &&
-    customInteractionOptions?.onKeyAsync !== undefined;
-  const asyncOnlyCustomMouse =
-    customInteractionOptions?.onMouse === undefined &&
-    customInteractionOptions?.onMouseAsync !== undefined;
-  const selectionPointerBridge =
+  const selectionHandlers =
     textSelection === undefined
-      ? undefined
-      : createPublicSelectionPointerBridge(textSelection, onMouse, onMouseAsync, onSelectionChange);
+      ? {}
+      : createSelectionHandlers(
+          textSelection,
+          { onKey, onKeyAsync, onMouse, onMouseAsync },
+          customInteractionOptions,
+          onSelectionChange,
+        );
   const interaction = createFacadeInteractionHost(
     {
       ...existingInteractionOptions,
@@ -113,33 +147,7 @@ export function createPublicInteraction({
       ...(directKeys === undefined
         ? {}
         : { keyboardContext: (published) => directKeys.keyboardContext(published) }),
-      ...(textSelection === undefined
-        ? {}
-        : {
-            ...(asyncOnlyCustomKey
-              ? { onKey: undefined }
-              : {
-                  onKey: (event) => {
-                    const customHandled = onKey?.(event);
-                    if (customHandled === true) return true;
-                    if (!textSelection.active && !textSelection.focused) return false;
-                    return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
-                  },
-                }),
-            onKeyAsync: createSelectionKeyAsync(
-              textSelection,
-              onKey,
-              onKeyAsync,
-              onSelectionChange,
-            ),
-            ...(asyncOnlyCustomMouse
-              ? { onMouse: undefined }
-              : {
-                  onMouse: selectionPointerBridge?.onMouse,
-                }),
-            onMouseAsync: selectionPointerBridge?.onMouseAsync,
-            onPointerContinuation: selectionPointerBridge?.onPointerContinuation,
-          }),
+      ...selectionHandlers,
       onResize: (event): void => {
         if (seedingViewport) return;
         existingInteractionOptions?.onResize?.(event);

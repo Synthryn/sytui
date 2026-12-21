@@ -125,22 +125,10 @@ export class CommandRegistryModel {
         ),
       );
     }
-    const keyboard: string[] = [...(known?.keyboard ?? [])];
-    const keyboardSequences: KeyStroke[][] = [...(known?.keyboardSequences ?? [])];
-    if (known === undefined) {
-      for (const binding of snapshot.keyboardRoutes ?? []) {
-        const sequence: KeyStroke[] = [];
-        for (const stroke of bindingKeys(binding)) {
-          const normalized = normalizeKeyStroke(stroke);
-          if (!normalized.ok) return normalized;
-          sequence.push(normalized.value);
-        }
-        const signature = keySignature(sequence);
-        if (!signature.ok) return signature;
-        keyboard.push(signature.value);
-        keyboardSequences.push(sequence);
-      }
-    }
+    const bindings = known === undefined ? keyboardBindings(snapshot) : success(known);
+    if (!bindings.ok) return bindings;
+    const keyboard = [...bindings.value.keyboard];
+    const keyboardSequences = [...bindings.value.keyboardSequences];
     const pointer: string[] =
       known?.pointer ?? (snapshot.pointerRoutes ?? []).map(pointerSignature);
     const bindingCount = keyboard.length + pointer.length;
@@ -157,55 +145,9 @@ export class CommandRegistryModel {
     }
     const stored =
       known?.stored ?? freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
-    const pendingConflicts: CommandConflictDiagnostic[] = [];
-    for (const existing of this.#candidates(keyboard, pointer, snapshot.targetId)) {
-      const sameKeyboard = [...new Set(keyboard)].filter((s) => existing.keyboard.includes(s));
-      for (const signature of sameKeyboard) {
-        if (
-          commandsOverlap(existing.definition, snapshot) &&
-          sourceRank(existing.definition.source) === sourceRank(snapshot.source)
-        ) {
-          return failure(
-            errorRecord(
-              "interaction-command-conflict",
-              "interaction.command.register",
-              ["one command per equal-precedence keyboard binding"],
-              [signature],
-              "move one command to a different precedence source or key",
-            ),
-          );
-        }
-        if (commandsOverlap(existing.definition, snapshot)) {
-          pendingConflicts.push(
-            this.conflict("keyboard", signature, existing.definition, snapshot),
-          );
-        }
-      }
-      pendingConflicts.push(
-        ...this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard),
-      );
-      const samePointer = [...new Set(pointer)].filter((s) => existing.pointer.includes(s));
-      for (const signature of samePointer) {
-        if (
-          commandsOverlap(existing.definition, snapshot) &&
-          sourceRank(existing.definition.source) === sourceRank(snapshot.source)
-        ) {
-          return failure(
-            errorRecord(
-              "interaction-command-conflict",
-              "interaction.command.register",
-              ["one command per equal-precedence pointer binding"],
-              [signature],
-              "move one command to a different precedence source or gesture",
-            ),
-          );
-        }
-        if (commandsOverlap(existing.definition, snapshot)) {
-          pendingConflicts.push(this.conflict("pointer", signature, existing.definition, snapshot));
-        }
-      }
-    }
-    this.#conflicts.push(...pendingConflicts);
+    const conflicts = this.#conflictsOf(snapshot, keyboard, pointer);
+    if (!conflicts.ok) return conflicts;
+    this.#conflicts.push(...conflicts.value);
     if (known === undefined && DEEP_FROZEN.has(definition)) {
       PREPARED_DEFINITIONS.set(definition, {
         snapshot,
@@ -217,6 +159,36 @@ export class CommandRegistryModel {
     }
     this.commit(snapshot.id, stored);
     return success(Object.freeze({ commandId: snapshot.id, bindingCount }));
+  }
+
+  /** The conflicts `snapshot` would add; a failure when one is between equal-precedence bindings. */
+  #conflictsOf(
+    snapshot: CommandDefinition,
+    keyboard: readonly string[],
+    pointer: readonly string[],
+  ): InteractionResult<readonly CommandConflictDiagnostic[]> {
+    const pending: CommandConflictDiagnostic[] = [];
+    for (const existing of this.#candidates(keyboard, pointer, snapshot.targetId)) {
+      const overlaps = commandsOverlap(existing.definition, snapshot);
+      const equalRank =
+        overlaps && sourceRank(existing.definition.source) === sourceRank(snapshot.source);
+      for (const signature of new Set(keyboard)) {
+        if (!existing.keyboard.includes(signature)) continue;
+        if (equalRank) return bindingConflict("keyboard", "key", signature);
+        if (overlaps) {
+          pending.push(this.conflict("keyboard", signature, existing.definition, snapshot));
+        }
+      }
+      pending.push(...this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard));
+      for (const signature of new Set(pointer)) {
+        if (!existing.pointer.includes(signature)) continue;
+        if (equalRank) return bindingConflict("pointer", "gesture", signature);
+        if (overlaps) {
+          pending.push(this.conflict("pointer", signature, existing.definition, snapshot));
+        }
+      }
+    }
+    return success(pending);
   }
 
   unregister(commandId: string): InteractionResult<boolean> {
@@ -466,6 +438,43 @@ export class CommandRegistryModel {
 type RouteIndex = Map<string, Map<string, Set<string>>>;
 
 const ANY_TARGET = "*";
+
+function keyboardBindings(snapshot: CommandDefinition): InteractionResult<{
+  readonly keyboard: string[];
+  readonly keyboardSequences: KeyStroke[][];
+}> {
+  const keyboard: string[] = [];
+  const keyboardSequences: KeyStroke[][] = [];
+  for (const binding of snapshot.keyboardRoutes ?? []) {
+    const sequence: KeyStroke[] = [];
+    for (const stroke of bindingKeys(binding)) {
+      const normalized = normalizeKeyStroke(stroke);
+      if (!normalized.ok) return normalized;
+      sequence.push(normalized.value);
+    }
+    const signature = keySignature(sequence);
+    if (!signature.ok) return signature;
+    keyboard.push(signature.value);
+    keyboardSequences.push(sequence);
+  }
+  return success({ keyboard, keyboardSequences });
+}
+
+function bindingConflict(
+  input: "keyboard" | "pointer",
+  choice: "key" | "gesture",
+  signature: string,
+): InteractionResult<never> {
+  return failure(
+    errorRecord(
+      "interaction-command-conflict",
+      "interaction.command.register",
+      [`one command per equal-precedence ${input} binding`],
+      [signature],
+      `move one command to a different precedence source or ${choice}`,
+    ),
+  );
+}
 
 function targetKey(targetId: CommandDefinition["targetId"]): string {
   return targetId === undefined ? ANY_TARGET : `t${String(targetId)}`;

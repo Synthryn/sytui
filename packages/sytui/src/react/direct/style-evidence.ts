@@ -73,6 +73,26 @@ function semanticDisabled(semantics: unknown): unknown {
     : undefined;
 }
 
+/** The `group`, `peer` and `@container` markers of one class list. */
+function classMarkers(
+  source: unknown,
+): Pick<DirectStyleEvidence, "groups" | "peers" | "container"> {
+  const groups: string[] = [];
+  const peers: string[] = [];
+  let container: { name: string } | null = null;
+  if (typeof source === "string" && source !== "") {
+    for (const token of source.split(/\s+/u)) {
+      const group = marker(token, "group");
+      if (group !== null && groups.length < MAX_ENTRIES) groups.push(group);
+      const peer = marker(token, "peer");
+      if (peer !== null && peers.length < MAX_ENTRIES) peers.push(peer);
+      const name = marker(token, "@container");
+      if (name !== null) container = { name };
+    }
+  }
+  return { groups, peers, container };
+}
+
 /** The evidence of one node's props, or null when it commits none. */
 export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   const aria = attributes(props, "aria-");
@@ -96,20 +116,7 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
     typeof props.dir === "string" && /^(?:ltr|rtl)$/iu.test(props.dir)
       ? (props.dir.toLowerCase() as "ltr" | "rtl")
       : undefined;
-  const groups: string[] = [];
-  const peers: string[] = [];
-  let container: { name: string } | null = null;
-  const source = props.className;
-  if (typeof source === "string" && source !== "") {
-    for (const token of source.split(/\s+/u)) {
-      const group = marker(token, "group");
-      if (group !== null && groups.length < MAX_ENTRIES) groups.push(group);
-      const peer = marker(token, "peer");
-      if (peer !== null && peers.length < MAX_ENTRIES) peers.push(peer);
-      const name = marker(token, "@container");
-      if (name !== null) container = { name };
-    }
-  }
+  const { groups, peers, container } = classMarkers(props.className);
   if (
     aria.length + data.length + groups.length + peers.length === 0 &&
     container === null &&

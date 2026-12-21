@@ -33,7 +33,8 @@ const PRIVATE_ENTRY: Partial<Record<keyof typeof StatelyModule, string>> = {
   useColorChannelFieldState: "useColorFieldState",
   useSubmenuTriggerState: "useMenuTriggerState",
 };
-const hookModules = new Map<string, unknown>();
+const loadHook: (specifier: string) => typeof StatelyModule = createRequire(import.meta.url);
+const hookModules = new Map<string, typeof StatelyModule>();
 
 /**
  * The module of one hook. The package index requires every hook module (calendar, colour, date
@@ -44,10 +45,10 @@ function stately<Name extends keyof typeof StatelyModule>(
 ): Pick<typeof StatelyModule, Name> {
   let module = hookModules.get(name);
   if (module === undefined) {
-    module = createRequire(import.meta.url)(`react-stately/${PRIVATE_ENTRY[name] ?? name}`);
+    module = loadHook(`react-stately/${PRIVATE_ENTRY[name] ?? name}`);
     hookModules.set(name, module);
   }
-  return module as Pick<typeof StatelyModule, Name>;
+  return module;
 }
 const statelyColor = once(() => load("react-stately/Color"));
 const dateLibrary = once(() => load("@internationalized/date"));

@@ -47,8 +47,11 @@ export class TestOutputStream extends EventEmitter implements SytuiOutputStream 
   write(...arguments_: unknown[]): boolean {
     // Split-footer output waits for write callbacks, as a real stream invokes them.
     const callback = arguments_.findLast((argument) => typeof argument === "function");
-    if (typeof callback === "function")
-      queueMicrotask(() => Reflect.apply(callback, undefined, []));
+    if (typeof callback === "function") {
+      queueMicrotask(() => {
+        Reflect.apply(callback, undefined, []);
+      });
+    }
     return true;
   }
 }

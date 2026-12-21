@@ -24,19 +24,10 @@ export function attachNativeFacade<State>(
         reportedNativeFailure = failure;
       },
     );
-  let runStartBarrier: Promise<void> | null = null;
-  let resolveRunStart: (() => void) | null = null;
+  const runStart = createRunStartBarrier(() => activeRuns === 0);
   const beginRun = (): void => {
-    if (activeRuns === 0) {
-      const barrier = Promise.withResolvers<void>();
-      runStartBarrier = barrier.promise;
-      resolveRunStart = barrier.resolve;
-    }
+    runStart.open();
     activeRuns += 1;
-  };
-  const completeRunStart = (): void => {
-    resolveRunStart?.();
-    resolveRunStart = null;
   };
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const title = nativeTerminalTitle(bridge);
@@ -92,17 +83,21 @@ export function attachNativeFacade<State>(
         } catch (cause: unknown) {
           return observeNativeFailure(closeAfterFailure(app, bridge, cause));
         }
-        return await observeNativeFailure(runNativeFacade(app, bridge, completeRunStart));
+        return await observeNativeFailure(runNativeFacade(app, bridge, runStart.complete));
       } finally {
         activeRuns -= 1;
-        if (activeRuns === 0) {
-          runStartBarrier = null;
-          resolveRunStart = null;
-        }
+        if (activeRuns === 0) runStart.clear();
       }
     },
     close: async () =>
-      closeWithBridge(app, bridge, "close", activeRuns > 0, runStartBarrier, reportedNativeFailure),
+      closeWithBridge(
+        app,
+        bridge,
+        "close",
+        activeRuns > 0,
+        runStart.pending(),
+        reportedNativeFailure,
+      ),
     invalidate: async () => {
       try {
         bridge.prepare();
@@ -128,10 +123,38 @@ export function attachNativeFacade<State>(
         bridge,
         "dispose",
         activeRuns > 0,
-        runStartBarrier,
+        runStart.pending(),
         reportedNativeFailure,
       ),
   });
+}
+
+/** Held from the first run's admission until that run has started, so a close can wait for it. */
+function createRunStartBarrier(idle: () => boolean): {
+  readonly open: () => void;
+  readonly complete: () => void;
+  readonly clear: () => void;
+  readonly pending: () => Promise<void> | null;
+} {
+  let barrier: Promise<void> | null = null;
+  let resolve: (() => void) | null = null;
+  return {
+    open: () => {
+      if (!idle()) return;
+      const next = Promise.withResolvers<void>();
+      barrier = next.promise;
+      resolve = next.resolve;
+    },
+    complete: () => {
+      resolve?.();
+      resolve = null;
+    },
+    clear: () => {
+      barrier = null;
+      resolve = null;
+    },
+    pending: () => barrier,
+  };
 }
 
 function createNativeFacadeDisposer<State>(

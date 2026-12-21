@@ -537,6 +537,47 @@ function supersededFullFrame(
   );
 }
 
+type CommitFailure = Parameters<typeof handleNativeFacadeCommitFailure>[0];
+
+function failNativeCommit<State>(
+  context: NativeFacadeStartContext<State>,
+  transaction: CommitFailure["transaction"],
+  recoveryRequired: CommitFailure["recoveryRequired"],
+  error: unknown,
+): ReturnType<typeof handleNativeFacadeCommitFailure> {
+  const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
+  failNativeRenderLayout(context.interaction, error, failed?.context.frame);
+  const rootEpoch = failed?.context.rootEpoch;
+  try {
+    return handleNativeFacadeCommitFailure({
+      transaction,
+      recoveryRequired,
+      error,
+      pendingCommits: context.pendingCommits,
+      pendingCommitQueue: context.pendingCommitQueue,
+      pendingPublications: context.pendingNativePublications,
+      recoveryTransactions: context.nativeRecovery,
+      onRecoverableError: context.recordRecoverableOutputError,
+    });
+  } finally {
+    if (supersededFullFrame(failed, recoveryRequired, error)) {
+      // Resubmitting a root the native session has already passed is refused as stale again, and
+      // so on forever: the repaint rides the first root newer than the one that was dropped.
+      if (failed !== undefined && context.rootEpoch() > BigInt(failed.context.rootEpoch)) {
+        context.getNativeReconciler()?.forceNativeFullFrame();
+      } else context.forceFullFrameAfterNextRoot();
+    }
+    const inputFailure = new Error("native commit failed before input publication", {
+      cause: error,
+    });
+    if (recoveryRequired === true || rootEpoch === undefined) {
+      context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
+    } else {
+      context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
+    }
+  }
+}
+
 function createNativeFacadeStartOrchestrator<State>(
   context: NativeFacadeStartContext<State>,
   session: NativeSessionHandle,
@@ -562,39 +603,8 @@ function createNativeFacadeStartOrchestrator<State>(
       pendingCommitQueue: context.pendingCommitQueue,
       pendingCommits: context.pendingCommits,
     }),
-    onCommitFailure: (transaction, recoveryRequired, error) => {
-      const failed = transaction === null ? undefined : context.pendingCommits.get(transaction);
-      failNativeRenderLayout(context.interaction, error, failed?.context.frame);
-      const rootEpoch = failed?.context.rootEpoch;
-      try {
-        return handleNativeFacadeCommitFailure({
-          transaction,
-          recoveryRequired,
-          error,
-          pendingCommits: context.pendingCommits,
-          pendingCommitQueue: context.pendingCommitQueue,
-          pendingPublications: context.pendingNativePublications,
-          recoveryTransactions: context.nativeRecovery,
-          onRecoverableError: context.recordRecoverableOutputError,
-        });
-      } finally {
-        if (supersededFullFrame(failed, recoveryRequired, error)) {
-          // Resubmitting a root the native session has already passed is refused as stale again, and
-          // so on forever: the repaint rides the first root newer than the one that was dropped.
-          if (failed !== undefined && context.rootEpoch() > BigInt(failed.context.rootEpoch)) {
-            context.getNativeReconciler()?.forceNativeFullFrame();
-          } else context.forceFullFrameAfterNextRoot();
-        }
-        const inputFailure = new Error("native commit failed before input publication", {
-          cause: error,
-        });
-        if (recoveryRequired === true || rootEpoch === undefined) {
-          context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
-        } else {
-          context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
-        }
-      }
-    },
+    onCommitFailure: (transaction, recoveryRequired, error) =>
+      failNativeCommit(context, transaction, recoveryRequired, error),
     onOutputPending: () => context.output.queueAndSettle(),
     onTerminalFailure: terminalFailure,
     onStyleDiagnostics: (diagnostics) => {

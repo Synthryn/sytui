@@ -1,11 +1,10 @@
 /** Terminal-probe replies for the PTY latency harness, ported from pty-run-timed.py. */
 
 // The patterns match terminal control sequences on purpose.
-/* oxlint-disable no-control-regex -- the probes match raw terminal escape sequences */
-const CSI = /\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])/gu;
-const KITTY = /\x1b_G([^\x1b]*)\x1b\\/gu;
-const OSC = /\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)/gu;
-const SAVE = /\x1b([78])/gu;
+const CSI = new RegExp(String.raw`\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])`, "gu");
+const KITTY = new RegExp(String.raw`\x1b_G([^\x1b]*)\x1b\\`, "gu");
+const OSC = new RegExp(String.raw`\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)`, "gu");
+const SAVE = new RegExp(String.raw`\x1b([78])`, "gu");
 
 /**
  * A scripted Kitty-class terminal. `feed(text)` returns the reply bytes for every

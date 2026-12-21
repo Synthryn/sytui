@@ -89,15 +89,9 @@ function unwrapSingleSourceCleanup(value: unknown): unknown {
   }
 }
 
-/** Wrap one assembled app without exposing the host implementation classes. */
-/** `start` and `run` wait for the direct source's `prepare` before the first frame. */
-export function adaptPublicApp<State>(
-  app: SytuiApp<State>,
-  direct?: Pick<DirectFrameHost, "prepare">,
-): SytuiApp<State> {
-  const prepare = (): Promise<void> => direct?.prepare() ?? Promise.resolve();
+function adaptPublicInteraction<State>(app: SytuiApp<State>): SytuiApp<State>["interaction"] {
   const artifactCache = new WeakMap<object, SytuiApp<State>["interaction"]["artifacts"]>();
-  const interaction = Object.freeze({
+  return Object.freeze({
     get artifacts(): SytuiApp<State>["interaction"]["artifacts"] {
       try {
         const artifacts = app.interaction.artifacts;
@@ -151,6 +145,16 @@ export function adaptPublicApp<State>(
       }
     },
   } satisfies SytuiApp<State>["interaction"]);
+}
+
+/** Wrap one assembled app without exposing the host implementation classes. */
+/** `start` and `run` wait for the direct source's `prepare` before the first frame. */
+export function adaptPublicApp<State>(
+  app: SytuiApp<State>,
+  direct?: Pick<DirectFrameHost, "prepare">,
+): SytuiApp<State> {
+  const prepare = (): Promise<void> => direct?.prepare() ?? Promise.resolve();
+  const interaction = adaptPublicInteraction(app);
 
   return Object.freeze({
     get snapshot(): SytuiApp<State>["snapshot"] {

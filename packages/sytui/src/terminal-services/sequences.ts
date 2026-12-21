@@ -136,8 +136,7 @@ export const PUSH_TERMINAL_TITLE = ENCODER.encode(`${ESC}[22;2t`);
 export const POP_TERMINAL_TITLE = ENCODER.encode(`${ESC}[23;2t`);
 
 /** C0, DEL and C1 controls; ESC and BEL among them would end or open a sequence. */
-// eslint-disable-next-line no-control-regex
-const TITLE_CONTROLS = /[\u0000-\u001f\u007f-\u009f]/g;
+const TITLE_CONTROLS = /\p{Cc}/gu;
 
 /** The title text with control characters removed. */
 export function sanitizeTerminalTitle(title: string): string {

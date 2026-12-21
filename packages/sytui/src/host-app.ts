@@ -223,6 +223,73 @@ function publicApp<State>(
   return adaptPublicApp(attached, direct);
 }
 
+/**
+ * A replacement keymap reaches the router with the next commit, which republishes the bindings.
+ * The direct React source has no invalidate of its own, so the running app renders that commit;
+ * a render failure is already handled by the app and closes it.
+ */
+function createAppKeymap<State>(
+  configured: Parameters<typeof createLiveKeymap>[0],
+  interactionState: FacadeState<State>,
+): ReturnType<typeof createLiveKeymap> {
+  return createLiveKeymap(configured, () => {
+    void interactionState.app?.invalidate().catch(() => undefined);
+  });
+}
+
+/** Records what the assembly hands back, and links the inline host to its session. */
+function assemblyCallbacks<State>(
+  options: SourceAppOptions<State>,
+  assemblyState: AssemblyState<State>,
+  interactionState: FacadeState<State>,
+  sessionLease: { session: NativeSessionHandle | null },
+): Pick<
+  Parameters<typeof assemblePublicApp<State>>[0],
+  "onAssembled" | "onSessionLease" | "onInteractionApp"
+> {
+  return {
+    onAssembled: (nextAssembled) => {
+      assemblyState.assembled = nextAssembled;
+      linkInline(options, nextAssembled, () => sessionLease.session);
+    },
+    onSessionLease: (session) => {
+      sessionLease.session = session;
+    },
+    onInteractionApp: (app) => {
+      interactionState.app = app;
+    },
+  };
+}
+
+function trackApplicationRoot<State>(
+  renderRoot: Parameters<typeof createApplicationRenderRoot>[0],
+  bindings: Parameters<typeof createApplicationRenderRoot>[1],
+  keymap: Parameters<typeof createApplicationRenderRoot>[2],
+  interactionState: FacadeState<State>,
+  recordArtifacts: Parameters<typeof createApplicationRenderRoot>[4],
+): ReturnType<typeof trackNativeRoot> {
+  return trackNativeRoot(
+    createApplicationRenderRoot(
+      renderRoot,
+      bindings,
+      keymap,
+      () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      recordArtifacts,
+    ),
+  );
+}
+
+function replaceableKeymap(
+  keymap: ReturnType<typeof createLiveKeymap>,
+  options: SourceAppOptions<unknown>["keymapOptions"],
+): Parameters<typeof assemblePublicApp>[0]["keymap"] {
+  return {
+    current: keymap.current,
+    replace: (next) =>
+      keymap.replace(next === null ? null : resolveConfiguredKeymap(next, options)),
+  };
+}
+
 export function createSourceAppInternal<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
@@ -246,12 +313,7 @@ export function createSourceAppInternal<State>(
       theme,
     } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
     const source = ownInputBindings(configuredSource, explicitInputBindings);
-    // A replacement keymap reaches the router with the next commit, which republishes the bindings.
-    // The direct React source has no invalidate of its own, so the running app renders that commit;
-    // a render failure is already handled by the app and closes it.
-    const keymap = createLiveKeymap(configuredKeymap, () => {
-      void interactionState.app?.invalidate().catch(() => undefined);
-    });
+    const keymap = createAppKeymap(configuredKeymap, interactionState);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -259,14 +321,12 @@ export function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
-    const trackedRoot = trackNativeRoot(
-      createApplicationRenderRoot(
-        source.direct.renderRoot,
-        explicitInputBindings,
-        keymap.current,
-        () => interactionState.current?.snapshot.focusedNodeId ?? null,
-        measured.recordArtifacts,
-      ),
+    const trackedRoot = trackApplicationRoot(
+      source.direct.renderRoot,
+      explicitInputBindings,
+      keymap.current,
+      interactionState,
+      measured.recordArtifacts,
     );
     bindDirectHost(
       source,
@@ -311,25 +371,10 @@ export function createSourceAppInternal<State>(
       interactionLifecycle,
       interactionOptions: interactionAssembly.interactionOptions,
       interactionSurface: interactionAssembly.interactionSurface,
-      keymap: {
-        current: keymap.current,
-        replace: (next) =>
-          keymap.replace(
-            next === null ? null : resolveConfiguredKeymap(next, options.keymapOptions),
-          ),
-      },
+      keymap: replaceableKeymap(keymap, options.keymapOptions),
       lifecycle,
       jobControlOptions,
-      onAssembled: (nextAssembled) => {
-        assemblyState.assembled = nextAssembled;
-        linkInline(options, nextAssembled, () => sessionLease.session);
-      },
-      onSessionLease: (session) => {
-        sessionLease.session = session;
-      },
-      onInteractionApp: (app) => {
-        interactionState.app = app;
-      },
+      ...assemblyCallbacks(options, assemblyState, interactionState, sessionLease),
       ...measured.acceptedCommitCallbacks,
       ...acceptedCommit,
       ...frameObservation(

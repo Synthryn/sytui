@@ -118,6 +118,8 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
   };
 }
 
+const ignoreFocusRequest = (): void => {};
+
 /** The running host the source learns about late: its focus, presentation inputs and the interaction graph over them. */
 function createHostLink() {
   let host: DirectHostBindings | null = null;
@@ -129,7 +131,7 @@ function createHostLink() {
     return host.style();
   };
   const ascii = (): boolean => host?.style().styleEnvironment?.ascii === true;
-  let wake = (): void => {};
+  let wake = ignoreFocusRequest;
   const graph = createDirectInteractionGraph({
     focusedNode,
     onFocusRequest: () => wake(),
@@ -286,6 +288,56 @@ function assemblyEvents(
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
 
+/** Renders trees once the compiler exists and the host's first frame has named the viewport. */
+function createDeferredRenderer({
+  env,
+  root,
+  themeHost,
+  profiler,
+  compilers,
+}: {
+  readonly env: ReturnType<typeof createDirectEnvironment>;
+  readonly root: ReturnType<typeof createDirectRoot>;
+  readonly themeHost: ReturnType<typeof createThemeScopeHost>;
+  readonly profiler: FrameProfiler | undefined;
+  readonly compilers: ReturnType<typeof createCompilerSlot>;
+}) {
+  const held: { readonly element: ReactNode }[] = [];
+  // Components first render against the host's real viewport, so nothing renders before the first frame's context.
+  let viewportKnown = false;
+  let stopped = false;
+  const renderNow = (element: ReactNode): void =>
+    env.store.runRender("eager", () => {
+      const tree = env.wrap(
+        createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element),
+      );
+      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
+    });
+  const renderHeld = (): void => {
+    if (!viewportKnown || !compilers.isReady()) return;
+    const waiting = held.pop();
+    if (waiting !== undefined && !stopped) renderNow(waiting.element);
+  };
+  const ready = (async (): Promise<void> => {
+    await compilers.ready();
+    renderHeld();
+  })();
+  return {
+    ready,
+    render: (element: ReactNode): void => {
+      if (compilers.isReady() && viewportKnown) renderNow(element);
+      else held[0] = { element }; // the latest element before the compiler and viewport exist wins
+    },
+    onContext: (): void => {
+      viewportKnown = true;
+      renderHeld();
+    },
+    stop: (): void => {
+      stopped = true;
+    },
+  };
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -347,29 +399,12 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     assertStyleTheme(style());
     return publisher.publish(context);
   };
-  const held: { readonly element: ReactNode }[] = [];
-  // Components first render against the host's real viewport, so nothing renders before the first frame's context.
-  let viewportKnown = false;
+  const renderer = createDeferredRenderer({ env, root, themeHost, profiler, compilers });
   let unmounted = false;
-  const renderNow = (element: ReactNode): void =>
-    env.store.runRender("eager", () => {
-      const tree = env.wrap(
-        createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element),
-      );
-      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
-    });
-  const renderHeld = (): void => {
-    if (!viewportKnown || !compilers.isReady()) return;
-    const waiting = held.pop();
-    if (waiting !== undefined && !unmounted) renderNow(waiting.element);
-  };
-  const ready = (async (): Promise<void> => {
-    await compilers.ready();
-    renderHeld();
-  })();
   const unmount = (): void => {
     if (unmounted) return;
     unmounted = true;
+    renderer.stop();
     signals.listeners.clear();
     try {
       root.unmount();
@@ -392,11 +427,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     renderRoot,
     bind: hostLink.bind,
     profiler,
-    prepare: () => ready,
-    onContext: () => {
-      viewportKnown = true;
-      renderHeld();
-    },
+    prepare: () => renderer.ready,
+    onContext: renderer.onContext,
     dispose: unmount,
   });
   return {
@@ -407,11 +439,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     actionRegistry: env.actionRegistry,
     source,
     renderRoot,
-    ready,
-    render: (element) => {
-      if (compilers.isReady() && viewportKnown) renderNow(element);
-      else held[0] = { element }; // the latest element before the compiler and viewport exist wins
-    },
+    ready: renderer.ready,
+    render: renderer.render,
     unmount,
   };
 }

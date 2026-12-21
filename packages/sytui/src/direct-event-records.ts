@@ -1,0 +1,162 @@
+import type {
+  InputEvent,
+  InputInteractionReceipt,
+  NativeInputRecord,
+  SemanticEvent,
+} from "./host/index.ts";
+import { nativeRecordSuperseded } from "./host/native-input-private.ts";
+import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
+import type { PropagatingEvent } from "./direct-interaction-graph.ts";
+import type { DirectKeyEvent } from "./direct-events.ts";
+
+type KeyPhase = "press" | "repeat" | "release";
+
+export type NativeKey = Readonly<{
+  key: string;
+  text: string | null;
+  modifiers: readonly string[];
+  phase: KeyPhase;
+}>;
+
+export type NativePointer = Readonly<{
+  phase: "cancel" | "move" | "press" | "release" | "wheel";
+  button: string;
+  pointer: number;
+  column: number;
+  row: number;
+  target: bigint | null;
+  /** Wheel rows, positive downward; zero for every other phase. */
+  deltaRow: number;
+}>;
+
+export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
+  readonly type: "keydown" | "keyup";
+  readonly key: string;
+  readonly text: string | null;
+  readonly modifiers: readonly string[];
+  readonly repeat: boolean;
+  readonly target: DirectHandle;
+  defaultPrevented = false;
+  propagationStopped = false;
+  immediatePropagationStopped = false;
+  #current: DirectHandle;
+
+  constructor(input: NativeKey, target: DirectInstance) {
+    this.type = input.phase === "release" ? "keyup" : "keydown";
+    this.key = input.key;
+    this.text = input.text;
+    this.modifiers = Object.freeze([...input.modifiers]);
+    this.repeat = input.phase === "repeat";
+    this.target = publicInstanceOf(target);
+    this.#current = this.target;
+  }
+
+  get currentTarget(): DirectHandle {
+    return this.#current;
+  }
+
+  setCurrentTarget(instance: DirectInstance): void {
+    this.#current = publicInstanceOf(instance);
+  }
+
+  preventDefault(): void {
+    this.defaultPrevented = true;
+  }
+
+  stopPropagation(): void {
+    this.propagationStopped = true;
+  }
+
+  stopImmediatePropagation(): void {
+    this.immediatePropagationStopped = true;
+    this.propagationStopped = true;
+  }
+}
+
+export function keyOf(event: SemanticEvent): NativeKey | null {
+  if (event.kind !== "key") return null;
+  return {
+    key: event.key,
+    text: event.text,
+    modifiers: event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
+    phase: event.phase,
+  };
+}
+
+export function keyOfRecord(event: InputEvent): NativeKey | null {
+  // A plain terminal sends the space bar as text; the host replays it as a key stroke and routes the press.
+  if (event.type === "text") {
+    return { key: event.text, text: event.text, modifiers: [], phase: "press" };
+  }
+  if (event.type !== "key") return null;
+  return {
+    key: event.key,
+    text: event.text ?? null,
+    modifiers: event.modifiers,
+    phase: event.eventType ?? "press",
+  };
+}
+
+/** Target of a pointer the route may have hit-tested afresh; `undefined` drops it. */
+function pointerTarget(
+  superseded: boolean,
+  phase: string,
+  receipt: InputInteractionReceipt | null,
+  witness: bigint | null,
+): bigint | null | undefined {
+  // A release or cancel the route failed must still end the press: its witness may be stale (the
+  // node unmounted while it queued), so it resolves its receiver from the capture and press maps.
+  if (receipt === null && (phase === "release" || phase === "cancel")) return null;
+  // A superseded pointer's Rust witness names a frame that no longer exists, so only the host
+  // receipt may name the target. A failed press/move/wheel has none and is dropped.
+  if (!superseded) return witness;
+  if (receipt === null) return undefined;
+  return receipt.pointer?.targetId ?? receipt.targetId ?? null;
+}
+
+export function pointerOf(
+  event: SemanticEvent,
+  receipt: InputInteractionReceipt | null,
+): NativePointer | null {
+  if (event.kind !== "pointer") return null;
+  const target = pointerTarget(
+    nativeRecordSuperseded(event),
+    event.phase,
+    receipt,
+    event.target?.node ?? null,
+  );
+  if (target === undefined) return null;
+  return {
+    phase: event.phase,
+    button: event.button,
+    pointer: Number(event.pointer),
+    column: event.column,
+    row: event.row,
+    target,
+    deltaRow: event.deltaRow,
+  };
+}
+
+export function pointerOfRecord(
+  record: NativeInputRecord,
+  receipt: InputInteractionReceipt | null,
+): NativePointer | null {
+  const event = record.event;
+  if (event.type !== "mouse") return null;
+  const target = pointerTarget(
+    nativeRecordSuperseded(record),
+    event.action,
+    receipt,
+    record.target === null ? null : BigInt(record.target.node),
+  );
+  if (target === undefined) return null;
+  return {
+    phase: event.action,
+    button: event.button ?? "none",
+    pointer: event.pointerId ?? 0,
+    column: event.column,
+    row: event.row,
+    target,
+    deltaRow: event.delta,
+  };
+}
