@@ -242,8 +242,8 @@ impl NativeTerminal {
         Some(frame_bytes(footer, self.terminal_rows(), frame, &self.split_footer_background))
     }
 
-    /// The footer rows no longer hold the last frame, so a sparse diff would patch the wrong
-    /// cells: the next frame must be a complete one.
+    /// Whether the footer rows hold something other than the last frame, so a sparse diff would
+    /// patch the wrong cells and the next frame must be a complete one.
     pub(crate) const fn split_footer_needs_repaint(&self) -> bool {
         self.split_footer_repaint
     }

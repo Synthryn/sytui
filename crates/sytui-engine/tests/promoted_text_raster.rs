@@ -83,7 +83,7 @@ fn ink_in_first_row(resource: &GraphicsFrameResource, ink: [u8; 4]) -> bool {
 
 #[test]
 fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
-    let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
+    let mut engine = labelled_card("Hello", &[("opacity", PropertyValue::Integer(128)), white()]);
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
 
@@ -113,7 +113,7 @@ fn text_surface(frame: &CommittedFrame) -> &GraphicsFrameResource {
 
 #[test]
 fn text_a_corner_arc_cuts_is_its_own_surface_and_the_card_stays_cells() {
-    let mut engine = card(&[("radius", PropertyValue::Integer(16)), white()]);
+    let mut engine = labelled_card("Hello", &[("radius", PropertyValue::Integer(16)), white()]);
     let frame = frame(&mut engine);
     let surface = text_surface(&frame);
 
@@ -134,12 +134,15 @@ fn text_a_corner_arc_cuts_is_its_own_surface_and_the_card_stays_cells() {
 fn text_inside_a_rounded_clip_that_it_does_not_touch_stays_on_cells() {
     // One cell of padding keeps the text box clear of the corners, so cells
     // show it exactly and the surface carries only the card.
-    let mut engine = card(&[
-        ("radius", PropertyValue::Integer(16)),
-        ("height", PropertyValue::Integer(5)),
-        ("padding", PropertyValue::Integer(1)),
-        white(),
-    ]);
+    let mut engine = labelled_card(
+        "Hello",
+        &[
+            ("radius", PropertyValue::Integer(16)),
+            ("height", PropertyValue::Integer(5)),
+            ("padding", PropertyValue::Integer(1)),
+            white(),
+        ],
+    );
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
 
@@ -156,7 +159,7 @@ fn text_inside_a_rounded_clip_that_it_does_not_touch_stays_on_cells() {
 
 #[test]
 fn promoted_text_still_copies_from_its_source() {
-    let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
+    let mut engine = labelled_card("Hello", &[("opacity", PropertyValue::Integer(128)), white()]);
     let frame = frame(&mut engine);
     let promotion = frame.graphics().promotion().expect("promotion analysis");
     let texts: Vec<_> = promotion
@@ -172,7 +175,7 @@ fn promoted_text_still_copies_from_its_source() {
 fn text_with_a_terminal_default_color_has_no_pixels_to_draw_and_stays_on_cells() {
     // A default foreground has no color to composite, so the surface keeps
     // only the card and the cells draw the text.
-    let mut engine = card(&[("opacity", PropertyValue::Integer(128))]);
+    let mut engine = labelled_card("Hello", &[("opacity", PropertyValue::Integer(128))]);
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
 
@@ -183,11 +186,10 @@ fn text_with_a_terminal_default_color_has_no_pixels_to_draw_and_stays_on_cells()
 
 #[test]
 fn text_that_requires_native_cells_is_never_promoted() {
-    let mut engine = card(&[
-        ("opacity", PropertyValue::Integer(128)),
-        white(),
-        ("textPolicy", text("required")),
-    ]);
+    let mut engine = labelled_card(
+        "Hello",
+        &[("opacity", PropertyValue::Integer(128)), white(), ("textPolicy", text("required"))],
+    );
     let frame = frame(&mut engine);
 
     let promotion = frame.graphics().promotion().expect("promotion analysis");
@@ -199,14 +201,14 @@ fn text_that_requires_native_cells_is_never_promoted() {
 
 #[test]
 fn sans_text_is_drawn_as_pixels_and_font_mono_text_stays_on_cells() {
-    let mut plain = card(&[white(), mono()]);
+    let mut plain = labelled_card("Hello", &[white(), mono()]);
     let plain = frame(&mut plain);
     assert!(plain.graphics().placements().is_empty(), "monospace text stays on cells");
     assert_eq!(shown(&plain), "Hello");
 
     // No family authored: the sans face, like `font-sans` on a page.
     for extra in [vec![white()], vec![white(), ("fontFamily", text("sans"))]] {
-        let mut sans = card(&extra);
+        let mut sans = labelled_card("Hello", &extra);
         let sans = frame(&mut sans);
         assert_eq!(sans.graphics().placements().len(), 1, "sans text is promoted: {extra:?}");
         assert!(ink_in_first_row(card_surface(&sans), [255, 255, 255, 255]));
@@ -214,7 +216,8 @@ fn sans_text_is_drawn_as_pixels_and_font_mono_text_stays_on_cells() {
         assert_eq!(held(&sans), "Hello", "cells keep it for selection and copy");
     }
 
-    let mut display = card(&[white(), ("fontWeight", PropertyValue::Integer(900)), mono()]);
+    let mut display =
+        labelled_card("Hello", &[white(), ("fontWeight", PropertyValue::Integer(900)), mono()]);
     let display = frame(&mut display);
     assert_eq!(display.graphics().placements().len(), 1, "a weight cells lack is promoted");
 }
@@ -222,7 +225,8 @@ fn sans_text_is_drawn_as_pixels_and_font_mono_text_stays_on_cells() {
 #[test]
 fn heavier_weights_put_more_ink_on_the_surface() {
     let ink = |weight: i64| -> usize {
-        let mut engine = card(&[white(), ("fontWeight", PropertyValue::Integer(weight))]);
+        let mut engine =
+            labelled_card("Hello", &[white(), ("fontWeight", PropertyValue::Integer(weight))]);
         let frame = frame(&mut engine);
         let surface = card_surface(&frame);
         (0..surface.width())
@@ -338,7 +342,8 @@ fn default_raster_text_columns_align_with_cell_boundaries() {
 
 #[test]
 fn display_typography_makes_only_its_own_text_pixels() {
-    let mut engine = card(&[white(), ("fontWeight", PropertyValue::Integer(900))]);
+    let mut engine =
+        labelled_card("Hello", &[white(), ("fontWeight", PropertyValue::Integer(900))]);
     let frame = frame(&mut engine);
     let placements = frame.graphics().placements();
     assert_eq!(placements.len(), 1, "{placements:?}");
@@ -478,10 +483,10 @@ fn a_text_shadow_is_a_pixel_copy_under_the_glyphs_offset_down() {
     let shadow = sytui_protocol::StyleShadowValue::new(0, 4, 0, 0, red).expect("shadow");
     let shadowed = [white(), ("textShadow", PropertyValue::Shadow(Some(shadow)))];
 
-    let mut plain = card(&[white(), mono()]);
+    let mut plain = labelled_card("Hello", &[white(), mono()]);
     assert!(frame(&mut plain).graphics().placements().is_empty(), "no shadow: cell text");
 
-    let mut engine = card(&[shadowed[0].clone(), shadowed[1].clone(), mono()]);
+    let mut engine = labelled_card("Hello", &[shadowed[0].clone(), shadowed[1].clone(), mono()]);
     let frame = frame(&mut engine);
     let surface = text_surface(&frame);
     let lowest = |wanted: fn([u8; 4]) -> bool| {

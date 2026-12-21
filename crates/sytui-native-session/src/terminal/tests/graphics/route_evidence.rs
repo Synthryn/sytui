@@ -1,10 +1,9 @@
 use super::*;
+use sytui_terminal::TransferRoute;
 
-#[test]
-fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
-    use sytui_terminal::{KittyProbeCapabilities, ProbeGeneration, TransferRoute};
-
-    let routes = [
+/// Each environment marker set with its expected transfer route and probe permission.
+fn route_markers() -> [(NativeGraphicsRoute, TransferRoute, bool); 15] {
+    [
         (NativeGraphicsRoute::from_environment(|_| false, false), TransferRoute::Local, true),
         (
             NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION", false),
@@ -87,9 +86,14 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             TransferRoute::Unsupported,
             false,
         ),
-    ];
+    ]
+}
 
-    for (route, expected_transfer, probes_allowed) in routes {
+#[test]
+fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
+    use sytui_terminal::{KittyProbeCapabilities, ProbeGeneration};
+
+    for (route, expected_transfer, probes_allowed) in route_markers() {
         assert_eq!(route.transfer_route(), expected_transfer);
         assert_eq!(route.allows_graphics_probe(), probes_allowed);
         let route_evidence = route.evidence(9);

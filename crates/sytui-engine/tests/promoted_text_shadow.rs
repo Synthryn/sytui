@@ -21,7 +21,7 @@ fn shadowed_card(y: i32, blur: u32) -> Engine {
         sytui_protocol::StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 0x80 },
     )
     .expect("shadow");
-    let mut engine = card(&[("shadow", PropertyValue::Shadow(Some(shadow)))]);
+    let mut engine = labelled_card("Hello", &[("shadow", PropertyValue::Shadow(Some(shadow)))]);
     engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
     engine
 }
@@ -59,7 +59,7 @@ fn shadow_presets_are_blurred_offset_layers_on_the_pixel_route_that_grow_with_th
     }
     assert!(areas.windows(2).all(|pair| pair[0] <= pair[1]) && areas[0] < areas[3], "{areas:?}");
     // No shadow, no layer.
-    let mut plain = card(&[]);
+    let mut plain = labelled_card("Hello", &[]);
     plain.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
     assert_eq!(frame(&mut plain).graphics().placements(), []);
 }

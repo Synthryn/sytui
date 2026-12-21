@@ -181,7 +181,7 @@ fn a_chip_wider_than_the_line_breaks_inside_it_at_every_width() {
             "at {columns}: the chip ends at {}",
             right(&chip)
         );
-        let rows = (PATH.len() as u32 + 2).div_ceil(u32::from(columns));
+        let rows = u32::try_from(PATH.len() + 2).expect("short path").div_ceil(u32::from(columns));
         assert!(
             chip.rect.height >= rows,
             "at {columns}: {} rows for a path of {} cells",

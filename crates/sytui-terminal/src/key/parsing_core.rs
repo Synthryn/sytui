@@ -204,7 +204,7 @@ impl InputParser {
         }
     }
 
-    /// Alt held with a printable character: what legacy terminals send as ESC then the character.
+    /// Alt held with a printable character, which classic terminals send as ESC then the character.
     pub(super) fn alt_character(character: char) -> KeyEvent {
         KeyEvent {
             key: Key::Character(character),

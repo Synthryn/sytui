@@ -1,3 +1,5 @@
+//! Intrinsic measurement of text and other leaf content for layout.
+
 use super::{
     BTreeMap, Basis, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize, MEASURE_HEIGHT,
     MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue, RetainedNode,

@@ -1,3 +1,5 @@
+//! Node-API entry points that inspect the session: hit tests, authority and input targets.
+
 use super::{
     BindingError, Function, NativeAuthoritySnapshot, NativeHitTestReceipt, NativeInputTarget,
     NativeSession, napi,

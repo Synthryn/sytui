@@ -1,5 +1,6 @@
 mod admission;
 mod commit;
+mod motion;
 mod orchestration;
 mod output;
 mod reveal;

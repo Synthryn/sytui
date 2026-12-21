@@ -120,24 +120,7 @@ impl NativeTerminal {
                 "native physical terminal output could not open: {error}"
             ))
         })?;
-        let opened = match split_footer_rows {
-            Some(rows) => TerminalSession::open_with_screen_mode_and_footer_height(
-                io,
-                session_platform,
-                sytui_terminal::TerminalScreenMode::SplitFooter,
-                rows,
-            ),
-            None => TerminalSession::open(io, session_platform),
-        };
-        let mut session = opened.map_err(|error| {
-            BindingError::internal(format!("native physical terminal failed to open: {error}"))
-        })?;
-        // A slow terminal delays setup writes; zero progress for the window ends them.
-        session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
-        session.set_control_cancel(Arc::clone(&cancel));
-        // A normal exit restores a slow terminal however long it takes to drain; a terminal that
-        // stopped draining is reported by the write that found it so, and restores briefly.
-        session.set_cleanup_patient(true);
+        let mut session = open_session(io, session_platform, split_footer_rows, &cancel)?;
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
         // wherever the last write ended and follows every repaint.
         if vt_controls_allowed {
@@ -407,3 +390,31 @@ impl NativeTerminal {
 
 #[cfg(test)]
 mod vt_tests;
+
+/// Opens the terminal session with its write deadlines and cancellation.
+fn open_session(
+    io: DirectPhysicalIo,
+    session_platform: PhysicalSessionPlatform,
+    split_footer_rows: Option<u16>,
+    cancel: &Arc<AtomicBool>,
+) -> BindingResult<TerminalSession<DirectPhysicalIo, PhysicalSessionPlatform>> {
+    let opened = match split_footer_rows {
+        Some(rows) => TerminalSession::open_with_screen_mode_and_footer_height(
+            io,
+            session_platform,
+            sytui_terminal::TerminalScreenMode::SplitFooter,
+            rows,
+        ),
+        None => TerminalSession::open(io, session_platform),
+    };
+    let mut session = opened.map_err(|error| {
+        BindingError::internal(format!("native physical terminal failed to open: {error}"))
+    })?;
+    // A slow terminal delays setup writes; zero progress for the window ends them.
+    session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
+    session.set_control_cancel(Arc::clone(cancel));
+    // A normal exit restores a slow terminal however long it takes to drain; a terminal that
+    // stopped draining is reported by the write that found it so, and restores briefly.
+    session.set_cleanup_patient(true);
+    Ok(session)
+}

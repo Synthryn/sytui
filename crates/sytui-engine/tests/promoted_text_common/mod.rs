@@ -32,11 +32,7 @@ pub(crate) fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mut
     }
 }
 
-/// A 12x3 blue card at the origin holding "Hello" in white, plus extra styles.
-pub(crate) fn card(extra: &[(&str, PropertyValue)]) -> Engine {
-    labelled_card("Hello", extra)
-}
-
+/// A 12x3 blue card at the origin holding `label` in white, plus extra styles.
 pub(crate) fn labelled_card(label: &str, extra: &[(&str, PropertyValue)]) -> Engine {
     let (root, card) = (handle(1), handle(2));
     let mut mutations = vec![
