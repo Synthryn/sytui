@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { InlineBridge, type ScrollbackSource } from "../src/inline-bridge.ts";
+import { InlineBridge } from "../src/inline-bridge.ts";
+import type { ScrollbackSource } from "../src/react/index.ts";
 import type { InlineScreen } from "../src/host/inline-screen.ts";
 import type { NativeInputTarget } from "../src/host/native-public-types.ts";
 

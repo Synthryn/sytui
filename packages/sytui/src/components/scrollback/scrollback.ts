@@ -2,15 +2,19 @@ import {
   createElement,
   Fragment,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
 import { instanceOfHandle } from "../../react/direct/public-instance.ts";
-import { useInlineBridge, type DirectHandle } from "../../react/index.ts";
-import type { NativeInputTarget } from "../../host/native-public-types.ts";
-import type { ScrollbackSource } from "../../inline-bridge.ts";
+import {
+  useInlineBridge,
+  type DirectHandle,
+  type ScrollbackSource,
+  type ScrollbackTarget,
+} from "../../react/index.ts";
 
 export interface ScrollbackProps<T> {
   /**
@@ -31,7 +35,7 @@ export interface ScrollbackProps<T> {
  */
 const BATCH_ITEMS = 64;
 
-function targetOf(handle: DirectHandle | undefined): NativeInputTarget | null {
+function targetOf(handle: DirectHandle | undefined): ScrollbackTarget | null {
   const native = handle === undefined ? undefined : instanceOfHandle(handle)?.handle;
   if (native === undefined) return null;
   return {
@@ -54,12 +58,15 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   const [emitted, setEmitted] = useState(0);
   const [floorState, setFloor] = useState(0);
   const retain = bridge?.retain ?? 0;
-  const handles = useRef(new Map<number, DirectHandle>());
+  const [handles] = useState(() => new Map<number, DirectHandle>());
   const claimed = useRef(0);
   const floor = useRef(0);
   const count = useRef(items.length);
   const end = Math.min(items.length, emitted + BATCH_ITEMS);
-  count.current = split ? end : items.length;
+  // The host reads the count after a commit, so it is written by the commit that mounted the items.
+  useLayoutEffect(() => {
+    count.current = split ? end : items.length;
+  });
 
   useEffect(() => {
     if (bridge === null || !split) return undefined;
@@ -67,7 +74,7 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
       pending: () =>
         Array.from({ length: Math.max(0, count.current - claimed.current) }, (_, offset) => {
           const index = claimed.current + offset;
-          return { index, target: targetOf(handles.current.get(index)) };
+          return { index, target: targetOf(handles.get(index)) };
         }),
       claim: (upTo) => {
         claimed.current = Math.max(claimed.current, upTo);
@@ -76,7 +83,7 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
         const from = Math.max(floor.current, claimed.current - retain);
         return Array.from({ length: Math.max(0, claimed.current - from) }, (_, offset) => ({
           index: from + offset,
-          target: targetOf(handles.current.get(from + offset)),
+          target: targetOf(handles.get(from + offset)),
         }));
       },
       reset: () => {
@@ -85,15 +92,15 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
       },
       emitted: (upTo) => {
         if (retain === 0) {
-          for (const index of handles.current.keys()) {
-            if (index < upTo) handles.current.delete(index);
+          for (const index of handles.keys()) {
+            if (index < upTo) handles.delete(index);
           }
         }
         setEmitted((current) => Math.max(current, upTo));
       },
     };
     return bridge.register(source);
-  }, [bridge, split, retain]);
+  }, [bridge, split, retain, handles]);
 
   const start = retain === 0 ? emitted : Math.max(emitted - retain, floorState);
   if (!split) {
@@ -115,8 +122,8 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
           detached: true,
           className: "flex flex-col",
           ref: (handle: DirectHandle | null) => {
-            if (handle === null) handles.current.delete(index);
-            else handles.current.set(index, handle);
+            if (handle === null) handles.delete(index);
+            else handles.set(index, handle);
           },
         },
         children(item, index),

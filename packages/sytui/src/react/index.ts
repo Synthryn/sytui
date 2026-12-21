@@ -14,6 +14,9 @@ export {
 } from "./root-context.ts";
 export type {
   AppServices,
+  InlineScrollback,
+  ScrollbackSource,
+  ScrollbackTarget,
   ReactRootCommittedObserver,
   TerminalReplyRecord,
 } from "./root-context.ts";

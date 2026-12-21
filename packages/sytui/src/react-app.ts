@@ -147,7 +147,7 @@ function nativeSettings(config: SytuiResolvedConfig): NativeSettings {
 /** Create the root without rendering, so the caller decides when the tree first runs. */
 function createReactRoot(
   options: RunOptions,
-  app: AppServices | undefined,
+  app: { readonly services: AppServices; readonly inline: InlineBridge } | undefined,
   locale: string,
 ): MountedRoot {
   const {
@@ -162,7 +162,7 @@ function createReactRoot(
   const resolvedProfile = resolveProfile(profile, profileSetting());
   const assembly = createDirectAppAssembly({
     ...(actions === undefined ? {} : { actions }),
-    ...(app === undefined ? {} : { app }),
+    ...(app === undefined ? {} : { app: app.services }),
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
@@ -209,11 +209,12 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     if (app === null) throw new TypeError("the application has not started");
     return app;
   };
+  const inline = new InlineBridge();
   const services = createAppServices({
     exit,
     started,
     notifications: () => notifications,
-    inline: new InlineBridge(),
+    inline,
   });
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
@@ -229,7 +230,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     const settings = nativeSettings(config);
     notifications = config.notifications;
     const restoreLog = publishAppLog(id, settings.log ?? "");
-    mounted = createReactRoot(applyConfig(options, config), services, config.locale);
+    mounted = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
     const root = mounted;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {

@@ -8,7 +8,6 @@ import type {
   SytuiNotify,
   SytuiTerminalTitle,
 } from "./app-controls.ts";
-import type { InlineBridge } from "../inline-bridge.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
@@ -111,6 +110,36 @@ export interface ReactActionScope {
 
 const ActionScopeContext = React.createContext<ReactActionScope | null>(null);
 
+/** The painted node of one scrollback item, as the native session names it. */
+export interface ScrollbackTarget {
+  readonly session: string;
+  readonly node: string;
+  readonly generation: string;
+}
+
+/** One `<Scrollback>`: the items it still has to hand to the terminal, in order. */
+export interface ScrollbackSource {
+  /** Targets of the live detached views not yet claimed, lowest index first. */
+  pending(): readonly { readonly index: number; readonly target: ScrollbackTarget | null }[];
+  /** The first `count` items are in the terminal's scrollback. */
+  emitted(count: number): void;
+  /** The host claimed items up to `count` (exclusive); they are not offered again. */
+  claim(count: number): void;
+  /** The painted items still held for a rebuild, oldest first, at most the retention limit. */
+  retained(): readonly { readonly index: number; readonly target: ScrollbackTarget | null }[];
+  /** `clearScrollback` ran: the items claimed so far are no longer replayed. */
+  reset(): void;
+}
+
+/** What `<Scrollback>` needs of the split-footer host that runs the application. */
+export interface InlineScrollback {
+  /** Whether the app runs split-footer, the only mode where scrollback exists. */
+  readonly active: boolean;
+  /** Items `<Scrollback>` keeps for a rebuild; 0 when the written scrollback is preserved. */
+  readonly retain: number;
+  register(source: ScrollbackSource): () => void;
+}
+
 /** What a component may ask of the application that runs it. */
 export interface AppControls {
   /** Close the application; the run settles once the terminal is restored. Idempotent. */
@@ -149,12 +178,12 @@ export interface AppServices extends AppControls {
   /** The capability evidence, the same object while nothing recorded has changed. */
   readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
-  readonly inline: InlineBridge;
+  readonly inline: InlineScrollback;
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
 }
 
 /** The inline screen of the running application, or null where no `run()` application hosts the root. */
-export function useInlineBridge(): InlineBridge | null {
+export function useInlineBridge(): InlineScrollback | null {
   return React.useContext(AppContext)?.inline ?? null;
 }
 

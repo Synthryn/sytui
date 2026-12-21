@@ -1,30 +1,13 @@
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
-import type {
-  NativeAppliedCommit,
-  NativeInputTarget,
-  NativeSessionHandle,
-} from "./host/native-public-types.ts";
+import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
+import type { InlineScrollback, ScrollbackSource } from "./react/index.ts";
 
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
   readonly screen: InlineScreen;
   readonly session: () => Pick<NativeSessionHandle, "paintDetached"> | null;
-}
-
-/** One `<Scrollback>`: the items it still has to hand to the terminal, in order. */
-export interface ScrollbackSource {
-  /** Targets of the live detached views not yet claimed, lowest index first. */
-  pending(): readonly { readonly index: number; readonly target: NativeInputTarget | null }[];
-  /** The first `count` items are in the terminal's scrollback. */
-  emitted(count: number): void;
-  /** The host claimed items up to `count` (exclusive); they are not offered again. */
-  claim(count: number): void;
-  /** The painted items still held for a rebuild, oldest first, at most the retention limit. */
-  retained(): readonly { readonly index: number; readonly target: NativeInputTarget | null }[];
-  /** `clearScrollback` ran: the items claimed so far are no longer replayed. */
-  reset(): void;
 }
 
 /** What a split footer does with the scrollback it already wrote when the terminal width changes. */
@@ -42,7 +25,7 @@ export interface InlineBridgeOptions {
  * Connects `<Scrollback>` and `useApp().clearScrollback` to the split-footer host: after each
  * applied commit it writes the finished items above the footer and sizes an auto-height footer.
  */
-export class InlineBridge {
+export class InlineBridge implements InlineScrollback {
   readonly #options: InlineBridgeOptions;
   readonly #sources = new Set<ScrollbackSource>();
   #split = false;
