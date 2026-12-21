@@ -364,7 +364,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
 });
 
 test("pins the Unicode contract job to the minimum Node cell", () => {
-  const minimumNodeVersion = NODE_ENGINE.match(/^>=(\d+\.\d+\.\d+) <\d+$/u)?.[1];
+  const minimumNodeVersion = NODE_ENGINE.match(/^>=(\d+\.\d+\.\d+) </u)?.[1];
   assert.ok(minimumNodeVersion);
 
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
