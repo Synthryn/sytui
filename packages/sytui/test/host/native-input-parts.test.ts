@@ -83,18 +83,23 @@ describe("feeding terminal input in parts", () => {
   });
 });
 
+/** An ingress that refuses any part over 1000 bytes with the native queue's full error. */
+function bounded(fed: Uint8Array[], full: Error) {
+  return {
+    feedInput: (bytes: Uint8Array): void => {
+      if (bytes.byteLength > 1000) throw full;
+      fed.push(Uint8Array.from(bytes));
+    },
+    resize: () => undefined,
+  };
+}
+
 describe("a read the native queue cannot hold", () => {
   it("is split at once instead of waiting out the backpressure window", async () => {
     const { messages } = loadNativeBinding();
     const full = new Error(`SYTUI_NAPI_INVALID_STATE: ${messages.queueFull} (300 > 256)`);
     const fed: Uint8Array[] = [];
-    const ingress = {
-      feedInput: (bytes: Uint8Array): void => {
-        if (bytes.byteLength > 1000) throw full;
-        fed.push(Uint8Array.from(bytes));
-      },
-      resize: () => undefined,
-    };
+    const ingress = bounded(fed, full);
     const input = Uint8Array.from({ length: 6000 }, (_, index) => index % 251);
     const started = performance.now();
     await feedNativeInputInParts(ingress, input, undefined, () => true);

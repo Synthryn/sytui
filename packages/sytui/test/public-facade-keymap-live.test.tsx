@@ -21,6 +21,11 @@ function appOpeningCatalogueOn(keys: string, calls: string[]) {
 
 const press = (key: string) => ({ type: "key", key, modifiers: [], routeGeneration: "1" }) as const;
 
+function compiled(result: ReturnType<typeof compileKeymap>) {
+  if (!result.ok) throw new Error("fixture keymap must compile");
+  return result.value;
+}
+
 describe("replacing the application keymap of a running app", () => {
   it("routes the new keys and drops the old ones without a restart", async () => {
     const calls: string[] = [];
@@ -63,18 +68,19 @@ describe("replacing the application keymap of a running app", () => {
     try {
       await app.start();
       await app.whenIdle();
-      const slower = compileKeymap(
-        [{ id: "page.Catalogue", title: "open catalogue", source: "application", keys: "F3" }],
-        { timeoutMs: 5_000 },
+      const slower = compiled(
+        compileKeymap(
+          [{ id: "page.Catalogue", title: "open catalogue", source: "application", keys: "F3" }],
+          { timeoutMs: 5_000 },
+        ),
       );
-      if (!slower.ok) throw new Error("fixture keymap must compile");
 
-      expect(() => app.setKeymap(slower.value)).toThrow(
+      expect(() => app.setKeymap(slower)).toThrow(
         expect.objectContaining({ code: "SYTUI_KEYMAP_TIMING_CHANGED" }),
       );
       expect(() =>
         app.setKeymap([{ id: "page.Catalogue", title: "x", source: "application", keys: "" }]),
-      ).toThrow();
+      ).toThrow(expect.objectContaining({ code: "SYTUI_KEYMAP_COMPILE_FAILED" }));
 
       await app.interaction.dispatchAsync(press("F2"));
       expect(calls).toEqual(["Catalogue"]);

@@ -221,7 +221,7 @@ describe("public terminal capability inspection", () => {
       },
       nativeVectorGraphicsEvidence: () => proof,
     });
-    const heard = vi.fn();
+    const heard = vi.fn<() => void>();
     evidence.subscribe(heard);
 
     evidence.refresh();

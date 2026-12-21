@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import { mount, unmountAll, type ScriptedOutput } from "./support.ts";
+import { mount, unmountAll, type ScriptedOutput, onlyOutput, type Mounted } from "./support.ts";
 
 const CORNER_ID: object = { "data-testid": "corner" };
 
@@ -14,6 +14,24 @@ const corner = h(
   { className: "flex flex-col h-full w-full justify-end" },
   h("view", { className: "self-end" }, h(Button, { ...CORNER_ID, size: "sm" }, "Go")),
 );
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
+const signal = (): void => void process.emit("SIGWINCH", "SIGWINCH");
+
+async function resizeWrites(
+  view: Mounted,
+  output: ScriptedOutput,
+  size: { readonly columns: number; readonly rows: number },
+  also: () => void,
+): Promise<number> {
+  const before = view.writes();
+  output.columns = size.columns;
+  output.rows = size.rows;
+  output.emit("resize");
+  also();
+  await settle();
+  return view.writes() - before;
+}
 
 describe("first resize of a fresh session", () => {
   afterEach(unmountAll);
@@ -81,14 +99,6 @@ describe("first resize of a fresh session", () => {
   );
 
   describe("a resize that came back to the same size", () => {
-    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
-    const signal = (): void =>
-      void (process.emit as (event: string, ...args: unknown[]) => boolean)(
-        "SIGWINCH",
-        "SIGWINCH",
-        28,
-      );
-
     it("repaints the whole screen, because the terminal reflowed it", async () => {
       const view = await mount(corner, {
         columns: 60,
@@ -104,26 +114,17 @@ describe("first resize of a fresh session", () => {
     });
 
     it("does not repaint twice for a size change that also arrives as a signal", async () => {
-      let output: ScriptedOutput | null = null;
+      const outputs: ScriptedOutput[] = [];
       const view = await mount(corner, {
         columns: 60,
         rows: 20,
         painted: true,
         tailwind: { theme: componentThemeCss() },
-        onOutput: (scripted) => (output = scripted),
+        onOutput: (scripted) => outputs.push(scripted),
       });
-      const resized = async (withSignal: boolean): Promise<number> => {
-        const before = view.writes();
-        const target = output as unknown as ScriptedOutput;
-        target.columns = withSignal ? 50 : 40;
-        target.rows = withSignal ? 15 : 12;
-        target.emit("resize");
-        if (withSignal) signal();
-        await settle();
-        return view.writes() - before;
-      };
-      const alone = await resized(false);
-      const withSignal = await resized(true);
+      const output = onlyOutput(outputs);
+      const alone = await resizeWrites(view, output, { columns: 40, rows: 12 }, () => undefined);
+      const withSignal = await resizeWrites(view, output, { columns: 50, rows: 15 }, signal);
       expect(withSignal).toBe(alone);
     });
   });

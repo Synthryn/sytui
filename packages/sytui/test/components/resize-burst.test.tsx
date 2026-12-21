@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import { mount, unmountAll, type ScriptedOutput } from "./support.ts";
+import { mount, onlyOutput, unmountAll, type ScriptedOutput } from "./support.ts";
 
 const CORNER_ID: object = { "data-testid": "corner" };
 const corner = h(
@@ -23,24 +23,25 @@ const SIZES = [
   [70, 12],
 ] as const;
 
+const BURST = Array.from({ length: 5 }, () => SIZES).flat();
+
 describe("a burst of terminal resizes", () => {
   afterEach(unmountAll);
 
   it.each([3, 4, 5, 6, 3, 4, 5, 6, 3, 4, 5, 6, 3, 4, 5, 6])(
     "settles on the final size when resizes arrive %i turns apart",
     async (gap) => {
-      let output: ScriptedOutput | null = null;
+      const outputs: ScriptedOutput[] = [];
       const frames: SytuiFrameAccessibility[] = [];
       await mount(corner, {
         columns: 150,
         rows: 44,
         tailwind: { theme: componentThemeCss() },
         onFrameAccessibility: (frame) => frames.push(frame),
-        onOutput: (scripted) => (output = scripted),
+        onOutput: (scripted) => outputs.push(scripted),
       });
-      const target = output as unknown as ScriptedOutput;
-      for (let i = 0; i < 40; i += 1) {
-        const [columns, rows] = SIZES[i % SIZES.length] ?? [80, 24];
+      const target = onlyOutput(outputs);
+      for (const [columns, rows] of BURST) {
         target.columns = columns;
         target.rows = rows;
         target.emit("resize");

@@ -9,10 +9,10 @@ let mounted: RenderResult | null = null;
 function Step(props: { n: number; onKey: () => void }): ReactElement {
   const ref = useHandleRef();
   useEffect(() => ref.current?.focus(), [ref]);
-  return createElement(
-    "view",
-    { key: props.n, id: `step${props.n}`, ref, focusable: true, onKeyDown: props.onKey },
-    createElement("text", null, `step ${props.n}`),
+  return (
+    <div key={props.n} id={`step${props.n}`} ref={ref} tabIndex={0} onKeyDown={props.onKey}>
+      <span>{`step ${props.n}`}</span>
+    </div>
   );
 }
 

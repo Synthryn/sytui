@@ -14,13 +14,11 @@ async function frameOf(tree: React.ReactNode, styleEnvironment?: { readonly asci
   return view.frame();
 }
 
-function expectAsciiLines(frame: string): void {
-  expect(frame).not.toMatch(/\P{ASCII}/u);
-  expect(frame).toContain("-");
-  expect(frame).toContain("|");
-  expect(frame).not.toContain("+");
-  expect(frame).toMatch(/\.-+\./u);
-  expect(frame).toMatch(/'-+'/u);
+/** Non-ASCII glyphs, a `+` corner, or a missing ASCII border piece. */
+function asciiProblems(frame: string): string[] {
+  const forbidden = [/\P{ASCII}/u, /\+/u].filter((pattern) => pattern.test(frame));
+  const missing = [/-/u, /\|/u, /\.-+\./u, /'-+'/u].filter((pattern) => !pattern.test(frame));
+  return [...forbidden, ...missing].map(String);
 }
 
 describe("ASCII glyph profile through the JSX route", () => {
@@ -40,7 +38,7 @@ describe("ASCII glyph profile through the JSX route", () => {
       </div>,
     ],
   ])("draws a border with ASCII from %s", async (_name, tree) => {
-    expectAsciiLines(await frameOf(tree));
+    expect(asciiProblems(await frameOf(tree))).toEqual([]);
   });
 
   it("draws hairline rules with ASCII under an ascii ancestor", async () => {
@@ -62,7 +60,7 @@ describe("ASCII glyph profile through the JSX route", () => {
       </div>
     );
     const frame = await frameOf(tree, { ascii: true });
-    expectAsciiLines(frame);
+    expect(asciiProblems(frame)).toEqual([]);
   });
 
   it("keeps Unicode borders and rules by default", async () => {

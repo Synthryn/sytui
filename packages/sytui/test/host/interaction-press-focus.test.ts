@@ -101,13 +101,13 @@ describe("a focus request during a press", () => {
   });
 });
 
-describe("a press with no preceding motion (a touch tap)", () => {
-  const at = (action: "press" | "release" | "move"): InputMouseEvent => ({
-    ...mouse(action === "move" ? "release" : action),
-    action,
-    button: action === "press" ? "primary" : "none",
-  });
+const at = (action: "press" | "release" | "move"): InputMouseEvent => ({
+  ...mouse(action === "move" ? "release" : action),
+  action,
+  button: action === "press" ? "primary" : "none",
+});
 
+describe("a press with no preceding motion (a touch tap)", () => {
   it("focuses and activates the target under it", () => {
     const { focus, host } = fixture();
     expect(host.dispatch(at("press"))).toMatchObject({ ok: true, value: { targetId: 1n } });

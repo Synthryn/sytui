@@ -187,6 +187,46 @@ const treePaintsHoverAndA = (dynamic: string): ReactElement =>
     ...swatches,
   );
 
+function DialogFocusedOnMount(): ReactElement {
+  const [open, setOpen] = useState(false);
+  return column(
+    h(
+      "view",
+      { className: "bg-red-500 focus:bg-blue-500", onPress: () => setOpen(true) },
+      label("O", ""),
+    ),
+    ...(open
+      ? [
+          h(
+            "view",
+            { key: "dialog", className: "bg-red-500 focus-within:bg-blue-500" },
+            label("W", ""),
+            h(
+              "view",
+              {
+                className: "bg-red-500 focus:bg-blue-500",
+                onPress: noop,
+                ref: (node: DirectHandle | null) => node?.focus(),
+              },
+              label("F", ""),
+            ),
+          ),
+        ]
+      : []),
+    ...swatches,
+  );
+}
+
+/** Reads cell backgrounds of the first frame that painted the dialog. */
+function firstFrameBackgrounds(frames: readonly ReturnType<VirtualScreen["snapshot"]>[]) {
+  const first = frames.find((frame) => frame.rows.some((row) => row.includes("W")));
+  if (first === undefined) throw new Error("the dialog never painted");
+  return (text: string) => {
+    const row = first.rows.findIndex((line) => line.includes(text));
+    return first.cells[row]?.[first.rows[row]?.indexOf(text) ?? -1]?.background;
+  };
+}
+
 describe("direct variants on a real native cell session", () => {
   afterEach(cleanup);
 
@@ -323,44 +363,10 @@ describe("direct variants on a real native cell session", () => {
 
   it("styles a node focused on mount (a dialog's field) in the frame that first paints it", async () => {
     const observed = observe();
-    function Dialog(): ReactElement {
-      const [open, setOpen] = useState(false);
-      return column(
-        h(
-          "view",
-          { className: "bg-red-500 focus:bg-blue-500", onPress: () => setOpen(true) },
-          label("O", ""),
-        ),
-        ...(open
-          ? [
-              h(
-                "view",
-                { key: "dialog", className: "bg-red-500 focus-within:bg-blue-500" },
-                label("W", ""),
-                h(
-                  "view",
-                  {
-                    className: "bg-red-500 focus:bg-blue-500",
-                    onPress: noop,
-                    ref: (node: DirectHandle | null) => node?.focus(),
-                  },
-                  label("F", ""),
-                ),
-              ),
-            ]
-          : []),
-        ...swatches,
-      );
-    }
-    const result = await mount(h(Dialog));
+    const result = await mount(h(DialogFocusedOnMount));
     const { B } = { B: observed.cell("B").background };
     await result.user.press(result.getByText("O"));
-    const first = observed.frames.find((frame) => frame.rows.some((row) => row.includes("W")));
-    if (first === undefined) throw new Error("the dialog never painted");
-    const at = (text: string) => {
-      const row = first.rows.findIndex((line) => line.includes(text));
-      return first.cells[row]?.[first.rows[row]?.indexOf(text) ?? -1]?.background;
-    };
+    const at = firstFrameBackgrounds(observed.frames);
     expect([at("W"), at("F")]).toEqual([B, B]);
     expect(observed.cell("F").background).toEqual(B);
   });

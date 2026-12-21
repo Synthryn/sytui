@@ -10,7 +10,7 @@ function Screen() {
   const [presses, setPresses] = useState(0);
   useEffect(() => {
     onKey = (text) => {
-      if (text === "q") return void setTimeout(() => app.exit(), 0);
+      if (text === "q") setTimeout(() => app.exit(), 0);
       if (text !== "z") return;
       setPresses((count) => count + 1);
       app.suspend();

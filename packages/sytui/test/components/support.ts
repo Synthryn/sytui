@@ -21,6 +21,10 @@ export interface ScriptedOutput {
   emit: (event: string) => boolean;
 }
 
+function isScriptedOutput(value: object): value is ScriptedOutput {
+  return "emit" in value && typeof value.emit === "function";
+}
+
 export type Mounted = RenderResult & {
   /** The accessibility snapshot the native session last published. */
   readonly accessibility: () => AccessibilitySnapshot;
@@ -35,6 +39,13 @@ export type Mounted = RenderResult & {
 };
 
 const open: RenderResult[] = [];
+
+/** The one output stream `mount` reported through `onOutput`. */
+export function onlyOutput(outputs: readonly ScriptedOutput[]): ScriptedOutput {
+  const [output] = outputs;
+  if (output === undefined) throw new Error("the app was not created");
+  return output;
+}
 
 /**
  * `render` plus read access to the published accessibility snapshot, and with `painted` the
@@ -57,7 +68,7 @@ export async function mount(
   let written = 0;
   const spy = vi.spyOn(host, "createSourceApp").mockImplementation((appOptions) => {
     const output = appOptions.advanced?.output;
-    if (output !== undefined) options?.onOutput?.(output as unknown as ScriptedOutput);
+    if (output !== undefined && isScriptedOutput(output)) options?.onOutput?.(output);
     if (options?.painted === true && output !== undefined) {
       output.write = (chunk?: unknown, ...rest: unknown[]): boolean => {
         const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));

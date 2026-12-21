@@ -5,7 +5,6 @@ import {
   createNodeTerminalApp,
   NativeLoaderError,
   type NodeTerminalAppFactoryOptions,
-  type NodeTerminalOutputOwnership,
   normalizeTerminalResourceProfile,
 } from "../../src/host/index.ts";
 

@@ -22,6 +22,9 @@ async function active(
   return result;
 }
 
+const checkedCard = (checked: boolean): ReactElement =>
+  h("view", { className: "has-[:checked]:pl-8" }, h("text", null, "P"), h("view", { checked }));
+
 describe("terminal user agent variants", () => {
   it("min-[60ch] activates at exactly 60 columns", async () => {
     expect(await active(probe("min-[60ch]"), { columns: 59, rows: 6 })).toBe(false);
@@ -60,10 +63,8 @@ describe("terminal user agent variants", () => {
   });
 
   it("has-[:checked] holds while a descendant is checked, and tracks it", async () => {
-    const tree = (checked: boolean): ReactElement =>
-      h("view", { className: "has-[:checked]:pl-8" }, h("text", null, "P"), h("view", { checked }));
-    expect(await active(tree(false))).toBe(false);
-    expect(await active(tree(true))).toBe(true);
+    expect(await active(checkedCard(false))).toBe(false);
+    expect(await active(checkedCard(true))).toBe(true);
   });
 
   it("contrast-more and forced-colors follow the host; contrast-less never applies", async () => {

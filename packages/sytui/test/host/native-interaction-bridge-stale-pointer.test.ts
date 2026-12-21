@@ -82,14 +82,32 @@ function mouse(action: "press" | "release"): InputEvent {
   };
 }
 
+function regionsOfRoot(
+  from: NativeInteractionEvidence,
+): NonNullable<NativeInteractionEvidence["hitRegions"]> {
+  return (from.hitRegions ?? []).filter((region) => region.target.node === 1n);
+}
+
+/** The accessibility tree of the remounted root, without node 2. */
+function accessibilityOfRoot() {
+  const snapshot = createAccessibilitySnapshot({
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [],
+    revision: 2n,
+    sessionGeneration: 1n,
+  });
+  if (!snapshot.ok) throw new Error(snapshot.error.code);
+  return snapshot.value;
+}
+
 describe("pointer admitted under a superseded native commit", () => {
   it.each([
-    { name: "with a Rust hit receipt", receipt: true },
-    { name: "without one (phone tap)", receipt: false },
-  ])("records route press and release by the current layout $name", async ({ receipt }) => {
+    { name: "with a Rust hit receipt", hit: hitAt12 },
+    { name: "without one (phone tap)", hit: () => undefined },
+  ])("records route press and release by the current layout $name", async ({ hit }) => {
     const { bridge, commandsSeen } = bridgeFixture();
     expect(bridge.publish(evidence()).ok).toBe(true);
-    const hit = (sequence: number) => (receipt ? hitAt12(sequence) : undefined);
     const press = nativeInputRecord(1, mouse("press"), hit(1));
     const release = nativeInputRecord(2, mouse("release"), hit(2));
     // The frame lands after the terminal read the bytes and before they route.
@@ -99,7 +117,7 @@ describe("pointer admitted under a superseded native commit", () => {
       [admittedAt(1, "1"), admittedAt(2, "1")],
     );
     expect(results.map((result) => requireInputReceipt(result).targetId)).toEqual([2n, 2n]);
-    expect(requireInputReceipt(results[1]!).command?.commandId).toBe("activate");
+    expect(requireInputReceipt(results[1]).command?.commandId).toBe("activate");
     expect(commandsSeen).toEqual(["activate"]);
   });
 
@@ -120,7 +138,7 @@ describe("pointer admitted under a superseded native commit", () => {
     expect(bridge.publish(laterFrame("2")).ok).toBe(true);
     await blocker;
     const [result] = await queued;
-    expect(requireInputReceipt(result!).targetId).toBe(2n);
+    expect(requireInputReceipt(result).targetId).toBe(2n);
   });
 
   it("semantic events route press and release by the current layout", async () => {
@@ -171,7 +189,7 @@ describe("pointer admitted under a superseded native commit", () => {
     expect(bridge.publish(modalFrame("2")).ok).toBe(true);
     await blocker;
     const [result] = await queued;
-    expect(requireInputReceipt(result!).targetId).toBe(1n);
+    expect(requireInputReceipt(result).targetId).toBe(1n);
   });
 
   it("rejects a watermark that is older in transaction but newer in scene revision", async () => {
@@ -203,20 +221,13 @@ describe("pointer admitted under a superseded native commit", () => {
       [nativeInputRecord(1, mouse("press"), hitAt12(1))],
       [admittedAt(1, "1")],
     );
-    expect(requireInputReceipt(press!).targetId).toBe(2n);
+    expect(requireInputReceipt(press).targetId).toBe(2n);
     // The root remounts without node 2: its new artifacts and evidence no longer name it.
     const base = artifacts();
-    const accessibility = createAccessibilitySnapshot({
-      focusedNodeId: null,
-      fullResync: true,
-      nodes: [],
-      revision: 2n,
-      sessionGeneration: 1n,
-    });
-    if (!accessibility.ok) throw new Error(accessibility.error.code);
+    const accessibility = accessibilityOfRoot();
     const replaced = host.replaceArtifacts({
       ...base,
-      accessibility: accessibility.value,
+      accessibility,
       sceneRevision: "2",
       targets: base.targets.filter((target) => target.nodeId !== 2n),
       hitRegions: base.hitRegions.filter((region) => region.targetId !== 2n),
@@ -230,14 +241,14 @@ describe("pointer admitted under a superseded native commit", () => {
       ...later,
       commit: { ...later.commit, rootEpoch: "2" },
       targets: [identity(1n)],
-      hitRegions: (later.hitRegions ?? []).filter((region) => region.target.node === 1n),
+      hitRegions: regionsOfRoot(later),
     });
     expect(remount.ok).toBe(true);
     const [release] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(2, mouse("release"), hitAt12(2))],
       [admittedAt(2, "1")],
     );
-    const receipt = requireInputReceipt(release!);
+    const receipt = requireInputReceipt(release);
     expect(receipt.targetId).toBeNull();
     expect(receipt.pointer).toMatchObject({ cancelled: true, activated: false, targetId: null });
     expect(commandsSeen).toEqual([]);

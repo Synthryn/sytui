@@ -24,6 +24,20 @@ const page = (open: boolean, log: string[]) =>
       : null,
   );
 
+const modalSheet = (open: boolean, log: string[]) =>
+  h(
+    "view",
+    { id: "root" },
+    h("view", { id: "composer", focusable: true }),
+    open
+      ? h(
+          "overlay",
+          { layer: "modal" },
+          h("view", { id: "field", focusable: true, onKeyDown: () => log.push("field") }),
+        )
+      : null,
+  );
+
 describe("a key that arrives after a modal scope left the tree, before it is published", () => {
   it("reaches the restore target's handlers instead of being dropped", async () => {
     const log: string[] = [];
@@ -150,24 +164,13 @@ describe("an app command pressed after a modal left the tree, before it is publi
           keyboardRoutes: [{ keys: [{ key: "p", modifiers: ["control"] }] }],
         },
       ],
-      onCommand: (invocation) => void commands.push(invocation.commandId) as undefined,
+      onCommand: (invocation) => {
+        commands.push(invocation.commandId);
+      },
     });
-    const sheet = (open: boolean) =>
-      h(
-        "view",
-        { id: "root" },
-        h("view", { id: "composer", focusable: true }),
-        open
-          ? h(
-              "overlay",
-              { layer: "modal" },
-              h("view", { id: "field", focusable: true, onKeyDown: () => log.push("field") }),
-            )
-          : null,
-      );
-    fixture.render(sheet(false));
-    fixture.render(sheet(true));
-    fixture.root.flushSync(() => fixture.root.render(sheet(false)));
+    fixture.render(modalSheet(false, log));
+    fixture.render(modalSheet(true, log));
+    fixture.root.flushSync(() => fixture.root.render(modalSheet(false, log)));
     await fixture.key("p", "press", ["control"]);
     expect(commands).toEqual(["palette.open"]);
     expect(log).toEqual([]);

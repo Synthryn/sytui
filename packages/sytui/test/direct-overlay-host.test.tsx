@@ -62,6 +62,28 @@ const popoverRow = (view: RenderResult): number =>
     .split("\n")
     .findIndex((line) => line.includes("popover"));
 
+/** A button that can be unmounted from outside React. */
+function unmountable(): { Button: () => ReactElement | null; hide: () => void } {
+  let setVisible: ((visible: boolean) => void) | undefined;
+  function Button(): ReactElement | null {
+    const [shown, setShown] = useState(true);
+    setVisible = setShown;
+    return shown ? h("view", { id: "button" }, h("text", null, "button")) : null;
+  }
+  return { Button, hide: () => setVisible?.(false) };
+}
+
+/** Records pointer reports and runs `onPress` on each press. */
+function observePointers(seen: string[], onPress: () => void): () => void {
+  const host = latestFocusHost();
+  if (host === undefined) throw new Error("no host");
+  return host.subscribePointer((event: DirectPointerObservation) => {
+    seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
+    // The press unmounts its own target before the host's next frame lands.
+    if (event.phase === "press") onPress();
+  });
+}
+
 describe("direct overlay host", () => {
   afterEach(unmountAll);
 
@@ -400,20 +422,9 @@ describe("global pointer observer", () => {
 
   it("ignores a pointer report whose host target the app already unmounted", async () => {
     const seen: string[] = [];
-    let hide: () => void = () => undefined;
-    function Button(): ReactElement | null {
-      const [shown, setShown] = useState(true);
-      hide = () => setShown(false);
-      return shown ? h("view", { id: "button" }, h("text", null, "button")) : null;
-    }
-    mounted = await render(h("view", { className: "flex-col" }, h(Button)), SIZE);
-    const host = latestFocusHost();
-    if (host === undefined) throw new Error("no host");
-    const stop = host.subscribePointer((event: DirectPointerObservation) => {
-      seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
-      // The press unmounts its own target before the host's next frame lands.
-      if (event.phase === "press") hide();
-    });
+    const target = unmountable();
+    mounted = await render(h("view", { className: "flex-col" }, h(target.Button)), SIZE);
+    const stop = observePointers(seen, () => target.hide());
     await mounted.user.pointer({ column: 1, row: 0, action: "move" });
     // Both reports are read before the press commits the unmount, so the release is hit on the old frame.
     await Promise.all([

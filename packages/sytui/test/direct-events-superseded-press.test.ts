@@ -39,10 +39,7 @@ const shifted = (node: bigint): bigint => node + 1n;
 function fixture() {
   const seen: string[] = [];
   const observed: string[] = [];
-  let openGate = (): void => undefined;
-  const gate = new Promise<void>((resolve) => {
-    openGate = resolve;
-  });
+  const { promise: gate, resolve: openGate } = Promise.withResolvers<void>();
   const host = new InputInteractionHost({
     onKeyAsync: async (event) => {
       if (event.key === "blocker") await gate;
@@ -129,12 +126,12 @@ function fixture() {
   });
   // The point (column 12, row 2) lies over whichever of the two nodes `coverOne` selects.
   const frame = (transaction: string, coverOne: boolean) => {
-    const base = evidence();
+    const current = evidence();
     return {
-      ...base,
-      commit: { ...base.commit, transaction },
-      targets: (base.targets ?? []).map((target) => ({ ...target, node: shifted(target.node) })),
-      hitRegions: (base.hitRegions ?? []).map((region) => ({
+      ...current,
+      commit: { ...current.commit, transaction },
+      targets: (current.targets ?? []).map((target) => ({ ...target, node: shifted(target.node) })),
+      hitRegions: (current.hitRegions ?? []).map((region) => ({
         ...region,
         target: { ...region.target, node: shifted(region.target.node) },
         owner: { ...region.owner, node: shifted(region.owner.node) },
@@ -195,6 +192,10 @@ function fixture() {
         : undefined,
     );
   let moves = 1;
+  const publishMoved = (): void => {
+    const published = bridge.publish(frame(String(++moves), false));
+    if (!published.ok) throw new Error(published.error.code);
+  };
   type Via = "records" | "semantic";
   /** Routes one pointer admitted under frame 1; `failRoute` cancels it while it queues. */
   const send = async (
@@ -219,16 +220,14 @@ function fixture() {
       const record = mouse(action, sequence, options.rustHit ?? true);
       attachNativeRecordRouteCancellation(record, cancellation);
       if (options.frame2 === "modal") openModalScope();
-      else if (options.frame2 === "moved")
-        expect(bridge.publish(frame(String(++moves), false)).ok).toBe(true);
+      else if (options.frame2 === "moved") publishMoved();
       routing = routeNativeInputRecords(state, [record], [admission]);
     } else {
       const event = pointerEvent(UNDER, action, 12, BigInt(sequence));
       const routed = { ...event, target: identity(UNDER) };
       attachNativeEventRouteCancellation(routed, cancellation);
       if (options.frame2 === "modal") openModalScope();
-      else if (options.frame2 === "moved")
-        expect(bridge.publish(frame(String(++moves), false)).ok).toBe(true);
+      else if (options.frame2 === "moved") publishMoved();
       routing = routeNativeInput(state, { revision: { major: 0, minor: 1 }, events: [routed] }, [
         admission,
       ]);

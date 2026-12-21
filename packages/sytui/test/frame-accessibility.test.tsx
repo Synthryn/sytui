@@ -6,6 +6,16 @@ import type { RenderPublicationControl } from "../src/host/interaction-host.ts";
 import { frameObservation } from "../src/frame-accessibility.ts";
 import { createFixture, defined, h } from "./direct-events-helpers.ts";
 
+/** The observation reads only the commit's geometry. */
+function isAppliedCommit(value: object): value is NativeAppliedCommit {
+  return "geometry" in value;
+}
+
+/** The observation only subscribes to accepted publications. */
+function isPublicationControl(value: object): value is RenderPublicationControl {
+  return "observe" in value;
+}
+
 /** Placements for the named elements, the way a native commit reports them; `clipped` overrides the visible part. */
 function commitFor(
   fixture: ReturnType<typeof createFixture>,
@@ -21,7 +31,7 @@ function commitFor(
       visible: rect !== "hidden",
     };
   });
-  return {
+  const commit = {
     transaction: "1",
     sessionGeneration: "1",
     sceneRevision: "1",
@@ -29,7 +39,9 @@ function commitFor(
     columns: 80,
     rows: 24,
     geometry: { placements },
-  } as unknown as NativeAppliedCommit;
+  };
+  if (!isAppliedCommit(commit)) throw new Error("fixture commit");
+  return commit;
 }
 
 function testIdIn(fixture: ReturnType<typeof createFixture>, node: bigint): string | undefined {
@@ -72,6 +84,54 @@ function setup(): {
     await Promise.resolve();
   };
   return { fixture, frames, deliver };
+}
+
+function observedPublications() {
+  const { fixture } = setup();
+  const host = {};
+  const listeners = new Set<() => void>();
+  const control = {
+    observe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  if (!isPublicationControl(control)) throw new Error("fixture control");
+  registerRenderPublicationControl(host, control);
+  const frames: SytuiFrameAccessibility[] = [];
+  let published = fixture.snapshots.at(-1);
+  const hook = frameObservation(
+    (frame) => frames.push(frame),
+    {
+      styleNodes: () => ({ hovered: null, active: null }),
+      testIdOf: (node) => testIdIn(fixture, node),
+    },
+    () => published,
+    () => undefined,
+    host,
+  );
+  const focusMoves = (focusedNodeId: string | null): void => {
+    const base = defined(published, "published");
+    published = { ...base, accessibility: { ...base.accessibility, focusedNodeId } };
+  };
+  const accept = async (): Promise<void> => {
+    for (const listener of listeners) listener();
+    await Promise.resolve();
+  };
+  const stateChanges = (id: string, disabled: boolean): void => {
+    const base = defined(published, "published");
+    const node = fixture.node(id).toString(10);
+    published = {
+      ...base,
+      accessibility: {
+        ...base.accessibility,
+        nodes: base.accessibility.nodes.map((entry) =>
+          entry.id === node ? { ...entry, state: { ...entry.state, disabled } } : entry,
+        ),
+      },
+    };
+  };
+  return { fixture, frames, hook, focusMoves, stateChanges, accept };
 }
 
 describe("frame accessibility observation", () => {
@@ -210,54 +270,8 @@ describe("frame accessibility observation", () => {
   });
 
   describe("a publication without an applied commit after it", () => {
-    function observed() {
-      const { fixture } = setup();
-      const host = {};
-      const listeners = new Set<() => void>();
-      registerRenderPublicationControl(host, {
-        observe: (listener: () => void) => {
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      } as unknown as RenderPublicationControl);
-      const frames: SytuiFrameAccessibility[] = [];
-      let published = fixture.snapshots.at(-1);
-      const hook = frameObservation(
-        (frame) => frames.push(frame),
-        {
-          styleNodes: () => ({ hovered: null, active: null }),
-          testIdOf: (node) => testIdIn(fixture, node),
-        },
-        () => published,
-        () => undefined,
-        host,
-      );
-      const focusMoves = (focusedNodeId: string | null): void => {
-        const base = defined(published, "published");
-        published = { ...base, accessibility: { ...base.accessibility, focusedNodeId } };
-      };
-      const accept = async (): Promise<void> => {
-        for (const listener of listeners) listener();
-        await Promise.resolve();
-      };
-      const stateChanges = (id: string, disabled: boolean): void => {
-        const base = defined(published, "published");
-        const node = fixture.node(id).toString(10);
-        published = {
-          ...base,
-          accessibility: {
-            ...base.accessibility,
-            nodes: base.accessibility.nodes.map((entry) =>
-              entry.id === node ? { ...entry, state: { ...entry.state, disabled } } : entry,
-            ),
-          },
-        };
-      };
-      return { fixture, frames, hook, focusMoves, stateChanges, accept };
-    }
-
     it("republishes the last commit's geometry with the new focus, once", async () => {
-      const { fixture, frames, hook, focusMoves, accept } = observed();
+      const { fixture, frames, hook, focusMoves, accept } = observedPublications();
       defined(hook.onAcceptedAppliedCommit, "hook")(commitFor(fixture, {}));
       await Promise.resolve();
       expect(frames).toHaveLength(1);
@@ -272,7 +286,7 @@ describe("frame accessibility observation", () => {
     });
 
     it("republishes a control re-enabled by a publication adopted after its commit", async () => {
-      const { fixture, frames, hook, stateChanges, accept } = observed();
+      const { fixture, frames, hook, stateChanges, accept } = observedPublications();
       const send = { send: { column: 0, row: 0, width: 4, height: 1 } };
       stateChanges("send", true);
       defined(hook.onAcceptedAppliedCommit, "hook")(commitFor(fixture, send));
@@ -287,7 +301,7 @@ describe("frame accessibility observation", () => {
     });
 
     it("delivers nothing before the first applied commit", async () => {
-      const { fixture, frames, focusMoves, accept } = observed();
+      const { fixture, frames, focusMoves, accept } = observedPublications();
       focusMoves(fixture.node("send").toString(10));
       await accept();
       expect(frames).toHaveLength(0);

@@ -18,6 +18,10 @@ function resolve(environment: TerminalAppHostEnvironment) {
   return resolveStyleEnvironment({ environment: { ...base, ...environment } });
 }
 
+function terminalEnv(term: string, colorTerm: string | undefined) {
+  return { term, ...(colorTerm === undefined ? {} : { colorTerm }) };
+}
+
 describe("colour over SSH", () => {
   it.each([
     { term: "xterm-256color", colorTerm: undefined, depth: "ansi256" },
@@ -28,7 +32,7 @@ describe("colour over SSH", () => {
     { term: "unknown", colorTerm: "truecolor", depth: "monochrome" },
     { term: "", colorTerm: "truecolor", depth: "monochrome" },
   ] as const)("takes TERM=$term COLORTERM=$colorTerm as $depth", ({ term, colorTerm, depth }) => {
-    const style = resolve({ term, ...(colorTerm === undefined ? {} : { colorTerm }) });
+    const style = resolve(terminalEnv(term, colorTerm));
     expect(style.colorDepth).toBe(depth);
     expect(style.noColor).toBe(depth === "monochrome");
   });

@@ -20,6 +20,21 @@ async function abortError(): Promise<unknown> {
   return pending.catch((error: unknown) => error);
 }
 
+/** An operation that rejects with `error` for its first `failures` attempts, then resolves. */
+function failingFirst<Value>(
+  failures: number,
+  error: unknown,
+  value: () => Value,
+  onAttempt: () => void,
+): () => Promise<Value> {
+  let attempts = 0;
+  return () => {
+    attempts += 1;
+    onAttempt();
+    return attempts <= failures ? Promise.reject(error) : Promise.resolve(value());
+  };
+}
+
 describe("retryAfterNativeAbort", () => {
   it("recognises an aborted root, also through a wrapping cause", async () => {
     const abort = await abortError();
@@ -42,10 +57,14 @@ describe("retryAfterNativeAbort", () => {
   it("keeps rebuilding through a long run of aborts and never retries other failures", async () => {
     const abort = await abortError();
     let calls = 0;
-    const result = await retryAfterNativeAbort(() => {
-      calls += 1;
-      return calls <= 40 ? Promise.reject(abort) : Promise.resolve("settled");
-    });
+    const result = await retryAfterNativeAbort(
+      failingFirst(
+        40,
+        abort,
+        () => "settled",
+        () => (calls += 1),
+      ),
+    );
     expect([result, calls]).toEqual(["settled", 41]);
 
     const failure = new Error("boom");
@@ -64,10 +83,14 @@ describe("retryAfterNativeAbort", () => {
     let size = 1;
     setImmediate(() => (size = 2));
     const built: number[] = [];
-    await retryAfterNativeAbort(() => {
-      built.push(size);
-      return built.length === 1 ? Promise.reject(abort) : Promise.resolve(size);
-    });
+    await retryAfterNativeAbort(
+      failingFirst(
+        1,
+        abort,
+        () => size,
+        () => built.push(size),
+      ),
+    );
     expect(built).toEqual([1, 2]);
   });
 });

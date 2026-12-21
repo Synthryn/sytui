@@ -46,8 +46,9 @@ export function deferred(): Deferred {
 }
 
 export function requireInputReceipt(
-  result: InteractionResult<InputInteractionReceipt | null>,
+  result: InteractionResult<InputInteractionReceipt | null> | undefined,
 ): InputInteractionReceipt {
+  if (result === undefined) throw new Error("native input route returned no result");
   if (!result.ok) throw new Error(result.error.remedy);
   if (result.value === null) throw new Error("native input route returned no receipt");
   return result.value;

@@ -111,6 +111,14 @@ function setup(rows = 10, footerHeight = 3) {
 const committed = (view: ScrollingTerminal): string[] =>
   [...view.scrollback, ...view.lines()].filter((line) => line !== "");
 
+const SGR = new RegExp(String.raw`\u001b\[([0-9;]*)m`, "g");
+
+/** The SGR in effect when a row is scrolled in or erased: the last one written before it. */
+const backgroundBefore = (text: string, marker: RegExp): string[] =>
+  [...text.matchAll(marker)].map(
+    (match) => [...text.slice(0, match.index).matchAll(SGR)].at(-1)?.[0] ?? "",
+  );
+
 describe("inline split-footer", () => {
   it("writeAbove appends at the region bottom and scrolls older rows into scrollback", async () => {
     const { terminal, view, flush, frame } = setup();
@@ -189,19 +197,17 @@ describe("inline split-footer", () => {
       await action();
       return output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
     };
-    // The SGR in effect when a row is scrolled in or erased is the last one written before it.
-    const backgroundBefore = (text: string, marker: RegExp): string[] =>
-      [...text.matchAll(marker)].map((match) => {
-        const sgr = [...text.slice(0, match.index).matchAll(/\u001b\[([0-9;]*)m/g)].at(-1);
-        return sgr?.[0] ?? "";
-      });
     const above = (await chunks(() => terminal.handle.writeAbove(["a", "b"]))).join("");
     expect(backgroundBefore(above, /\r\n/g)).toEqual([canvas, canvas]);
     const grown = (await chunks(() => terminal.handle.setFooterHeight(5))).join("");
     expect(backgroundBefore(grown, /\n/g)).toEqual([canvas, canvas]);
     await frame("g1", "g2", "g3", "g4", "g5");
     const shrunk = (await chunks(() => terminal.handle.setFooterHeight(2))).join("");
-    expect(backgroundBefore(shrunk, /\u001b\[2K/g)).toEqual([canvas, canvas, canvas]);
+    expect(backgroundBefore(shrunk, new RegExp(String.raw`\u001b\[2K`, "g"))).toEqual([
+      canvas,
+      canvas,
+      canvas,
+    ]);
   });
 
   it("clamps the footer to the terminal rows", async () => {

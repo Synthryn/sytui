@@ -83,6 +83,32 @@ const labelledTree = (label: string): ReactElement =>
     createElement("text", { key: "label" }, label),
   );
 
+const Shell = (): ReactElement => {
+  const [within, setWithin] = useState(false);
+  return createElement(
+    "view",
+    {
+      className: "flex-col",
+      onFocusWithin: () => setWithin(true),
+      onBlurWithin: () => setWithin(false),
+    },
+    createElement("text", { key: "state" }, within ? "within" : "outside"),
+    stop("in"),
+  );
+};
+
+const shell = (name: string): ReactElement =>
+  createElement(
+    "div",
+    {
+      key: name,
+      onFocus: () => log.push(`${name}:focus`),
+      onFocusWithin: (event: { target: DirectHandle }) => log.push(`${name}:in:${event.target.id}`),
+      onBlurWithin: (event: { target: DirectHandle }) => log.push(`${name}:out:${event.target.id}`),
+    },
+    stop(`${name}-child`),
+  );
+
 describe("focus model", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -232,19 +258,6 @@ describe("focus model", () => {
   });
 
   it("reaches an HTML div shell through onFocusWithin when a descendant takes focus (onFocus does not bubble)", async () => {
-    const shell = (name: string): ReactElement =>
-      createElement(
-        "div",
-        {
-          key: name,
-          onFocus: () => log.push(`${name}:focus`),
-          onFocusWithin: (event: { target: DirectHandle }) =>
-            log.push(`${name}:in:${event.target.id}`),
-          onBlurWithin: (event: { target: DirectHandle }) =>
-            log.push(`${name}:out:${event.target.id}`),
-        },
-        stop(`${name}-child`),
-      );
     await mount(createElement("div", { className: "flex-col" }, shell("s1"), shell("s2")));
     await move("s2-child");
     expect(await move("s1-child")).toEqual(["s2:out:s2-child", "s1:in:s1-child"]);
@@ -269,19 +282,6 @@ describe("focus model", () => {
   });
 
   it("paints a programmatic focus move that changes only onFocusWithin state, without further input", async () => {
-    const Shell = (): ReactElement => {
-      const [within, setWithin] = useState(false);
-      return createElement(
-        "view",
-        {
-          className: "flex-col",
-          onFocusWithin: () => setWithin(true),
-          onBlurWithin: () => setWithin(false),
-        },
-        createElement("text", { key: "state" }, within ? "within" : "outside"),
-        stop("in"),
-      );
-    };
     const result = await mount(
       createElement("view", { className: "flex-col" }, stop("out"), createElement(Shell)),
     );
@@ -289,10 +289,10 @@ describe("focus model", () => {
     expect(result.frame()).toContain("outside");
     // A timer, not an input event, drives the move (F6 region cycling).
     setTimeout(() => handle("in").focus(), 0);
-    await new Promise((done) => setTimeout(done, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(result.frame()).toContain("within");
     handle("out").focus();
-    await new Promise((done) => setTimeout(done, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(result.frame()).toContain("outside");
   });
 });
