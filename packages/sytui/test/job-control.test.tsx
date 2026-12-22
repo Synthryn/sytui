@@ -116,13 +116,15 @@ describe("sytui job-control lifecycle", () => {
     processHooks.emit("SIGCONT");
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(input.rawCalls).toEqual([true, false, true]);
+    await vi.waitFor(() =>
+      expect(visibleText(output.bytes.slice(outputBeforeResume))).toContain("job-control"),
+    );
 
     processHooks.emit("SIGTERM");
     await expect(running).resolves.toMatchObject({ outcome: "terminated", signal: "SIGTERM" });
     const resumedOutput = new TextDecoder().decode(
       Uint8Array.from(output.bytes.slice(outputBeforeResume)),
     );
-    expect(visibleText(output.bytes.slice(outputBeforeResume))).toContain("job-control");
     expect(resumedOutput).toContain("\u001b[2J");
     expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
     expect(processHooks.listenerCount("SIGCONT")).toBe(0);

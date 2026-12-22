@@ -1,4 +1,3 @@
-import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MACROTASK_SCHEDULER } from "../../src/host/callback-registry.ts";
 import { startEngineTimer } from "../../src/runtime/timers.ts";
@@ -7,9 +6,11 @@ const FAKE_TIMEOUTS: Parameters<typeof vi.useFakeTimers>[0] = {
   toFake: ["setTimeout", "clearTimeout"],
 };
 
-/** Real event-loop turns, bounded so a task stuck on the fake clock fails instead of hanging. */
-async function turnsUntil(done: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 50 && !done(); turn += 1) await nextTurn();
+const realSetTimeout = setTimeout;
+
+/** Timers of equal delay fire in the order they were started, so earlier engine timers have run. */
+async function earlierTimersRan(): Promise<void> {
+  await new Promise((resolve) => realSetTimeout(resolve, 0));
 }
 
 describe("engine timers under a test's fake clock", () => {
@@ -23,7 +24,7 @@ describe("engine timers under a test's fake clock", () => {
     DEFAULT_MACROTASK_SCHEDULER(() => {
       ran = true;
     });
-    await turnsUntil(() => ran);
+    await earlierTimersRan();
     expect(ran).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -38,7 +39,7 @@ describe("engine timers under a test's fake clock", () => {
     startEngineTimer(() => {
       witness = true;
     }, 0);
-    await turnsUntil(() => witness);
+    await earlierTimersRan();
     expect(witness).toBe(true);
     expect(ran).toBe(false);
   });
