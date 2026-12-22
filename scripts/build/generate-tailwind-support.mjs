@@ -87,7 +87,9 @@ function limitCause(id) {
  */
 export function causeOf(className, route, state, note, limit = null) {
   if (state === "works") return "";
-  if (limit !== null) return `${limitCause(limit)} \`${limit}\``;
+  // A `CELL_*` limit says nothing about the Kitty route, which gets its cause from the rules.
+  if (limit !== null && !(route === "kitty" && limit.startsWith("SYTUI_LIMIT_CELL_")))
+    return `${limitCause(limit)} \`${limit}\``;
   const rule = CAUSES.find(([matches]) => matches(className, route, note, state));
   if (rule === undefined) {
     throw new Error(`no cause for ${className} on the ${route} route (${state}): add a rule`);
@@ -150,8 +152,9 @@ const CATEGORY_NOTES = {
     "variant catalogue in `style_catalog/variants/unsupported.rs`. That list is only read by the style-cache",
     "and inspection routes, so its `supported: false` rows (`dark`, `data`, `aria`, `max`, `min`, ...) do not",
     "stop a class that works here. Measured by mounting a view and comparing the indent of its text with the",
-    "variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate; `sm:`,",
-    "`md:`, `min-[40rem]:` and `max-[40rem]:` switch at 40 and 60 columns.",
+    "variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate.",
+    "A breakpoint `rem` is one column: `sm:` and `min-[40rem]:` apply from 40 columns, `md:` from 48, and",
+    "`max-[40rem]:` below 40.",
     "`print:` and `pointer-coarse:` never activate (a terminal is not printed and has no touch pointer);",
     "`min-[60ch]:` switches at 60 columns; `portrait:` and `landscape:` follow the viewport; `ltr:` and `rtl:`",
     "follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`",

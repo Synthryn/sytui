@@ -118,7 +118,7 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 | `fixed` | works | works |  |  |
 | `sticky` | works | works |  |  |
 | `translate-x-2` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
-| `isolate` | no effect | no effect | HARD `SYTUI_LIMIT_CELL_BLEND` | Cell: isolation (only affects blending) has no cell representation. |
+| `isolate` | no effect | no effect | Cell: HARD `SYTUI_LIMIT_CELL_BLEND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: isolation (only affects blending) has no cell representation. |
 
 ## Display/overflow
 
@@ -146,8 +146,8 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 | `underline` | works | works |  |  |
 | `line-through` | works | works |  |  |
 | `uppercase` | works | works |  |  |
-| `tracking-wide` | no effect | no effect | HARD `SYTUI_LIMIT_CELL_TEXT_STYLE` | Cell: letter-spacing is accepted without effect on the cell route. |
-| `leading-tight` | no effect | no effect | HARD `SYTUI_LIMIT_CELL_TEXT_STYLE` | Cell: line-height is accepted without effect on the cell route. |
+| `tracking-wide` | no effect | no effect | Cell: HARD `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: letter-spacing is accepted without effect on the cell route. |
+| `leading-tight` | no effect | no effect | Cell: HARD `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: line-height is accepted without effect on the cell route. |
 | `text-center` | works | works |  |  |
 | `text-right` | works | works |  |  |
 | `whitespace-nowrap` | works | works |  |  |
@@ -199,7 +199,7 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 | `shadow-blue-500/50` | works | works |  |  |
 | `inset-shadow-sm` | works | works |  |  |
 | `opacity-50` | works | works |  |  |
-| `mix-blend-multiply` | no effect | rejected | HARD `SYTUI_LIMIT_CELL_BLEND` | Cell: mix-blend-mode has no cell representation. |
+| `mix-blend-multiply` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_BLEND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: mix-blend-mode has no cell representation. |
 | `drop-shadow-md` | works | works |  |  |
 | `text-shadow-sm` | no effect | works | Cell: HARD `SYTUI_LIMIT_CELL_SHADOW_TEXT` | Cell: text-shadow has no cell representation. |
 
@@ -219,10 +219,10 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `blur-sm` | no effect | rejected | HARD `SYTUI_LIMIT_CELL_FILTER` | Cell: filter: blur() has no cell representation. |
+| `blur-sm` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_FILTER`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: filter: blur() has no cell representation. |
 | `brightness-50` | works | works |  |  |
 | `grayscale` | works | works |  |  |
-| `backdrop-blur-md` | no effect | rejected | HARD `SYTUI_LIMIT_CELL_FILTER` | Cell: backdrop-filter has no cell representation. |
+| `backdrop-blur-md` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_FILTER`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: backdrop-filter has no cell representation. |
 | `saturate-150` | works | works |  |  |
 | `invert` | works | works |  |  |
 
@@ -271,8 +271,9 @@ Variants are evaluated by the Tailwind lowering and the engine's condition evalu
 variant catalogue in `style_catalog/variants/unsupported.rs`. That list is only read by the style-cache
 and inspection routes, so its `supported: false` rows (`dark`, `data`, `aria`, `max`, `min`, ...) do not
 stop a class that works here. Measured by mounting a view and comparing the indent of its text with the
-variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate; `sm:`,
-`md:`, `min-[40rem]:` and `max-[40rem]:` switch at 40 and 60 columns.
+variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate.
+A breakpoint `rem` is one column: `sm:` and `min-[40rem]:` apply from 40 columns, `md:` from 48, and
+`max-[40rem]:` below 40.
 `print:` and `pointer-coarse:` never activate (a terminal is not printed and has no touch pointer);
 `min-[60ch]:` switches at 60 columns; `portrait:` and `landscape:` follow the viewport; `ltr:` and `rtl:`
 follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`
@@ -328,7 +329,7 @@ tracks its descendants. See `docs/limitations.md`, "Media and environment varian
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `[mask-type:luminance]` | n/a | n/a | HARD `SYTUI_LIMIT_NO_TERMINAL_FEATURE` | mask-type applies to SVG <mask> elements, which terminals do not have. |
-| `bg-[url(/x.png)]` | no effect | rejected | HARD `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | Cell: background-image: url() (images) has no cell representation. |
+| `bg-[url(/x.png)]` | no effect | rejected | Cell: HARD `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: background-image: url() (images) has no cell representation. |
 | `text-[length:var(--size)]` | no effect | no effect | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_TEXT_STYLE` | Cell: font-size is accepted without effect on the cell route. |
 | `w-(--sidebar)` | works | works |  |  |
 | `[--gap:4px]` | works | works |  |  |
