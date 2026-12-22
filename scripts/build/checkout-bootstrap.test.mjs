@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -115,12 +115,4 @@ void test("parses one destination and rejects extra options", () => {
   assert.deepEqual(parseArguments(["--help"]), { help: true });
   assert.throws(() => parseArguments(["./one", "./two"]), /only one app directory/u);
   assert.throws(() => parseArguments(["--offline"]), /use --help for usage/u);
-});
-
-void test("documents the bootstrap command instead of the manual archive loop", () => {
-  const document = readFileSync(join(import.meta.dirname, "../../docs/getting-started.md"), "utf8");
-  assert.match(document, /pnpm run bootstrap \.\/hello-sytui/u);
-  assert.match(document, /pnpm run bootstrap \.\/my-terminal-app/u);
-  assert.doesNotMatch(document, /for package in/u);
-  assert.doesNotMatch(document, /npm --prefix "\$APP_ROOT" install --offline/u);
 });

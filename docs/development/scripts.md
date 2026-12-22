@@ -81,7 +81,7 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 | `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                       |
 | `clean.mjs` (+ test)              | Removes generated outputs; `pnpm run clean`                                       |
 | `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs`  |
-| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `pnpm run bootstrap` (quickstart docs) |
+| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `pnpm run bootstrap` |
 
 ## `release/`
 
