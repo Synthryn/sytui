@@ -46,10 +46,8 @@ elements. An edit inside the closed text parses the whole source again. Turn `st
 when the text stops growing: that parses the whole source once, so a reference-style link
 whose definition came last resolves.
 
-Parsing and building elements takes about 0.1 ms per chunk at the 95th percentile on a
-5,000-line answer, but the engine lays out every mounted node on every frame, so a frame
-costs time proportional to what is mounted: about 9 ms for 40 lines, 29 ms for 200 and 750 ms
-for 5,000. A view over a very long answer mounts only the blocks it shows with `range`, and
+The engine lays out every mounted node on every frame, so frame cost grows with what is
+mounted. A view over a very long answer mounts only the blocks it shows with `range`, and
 learns the block count from `onBlockCount`.
 
 ## Links and copying
@@ -97,9 +95,7 @@ A large input highlights only the window it draws. `range={{ first, count }}` dr
 of lines, `maxLines` caps the lines drawn without one, and the engine remembers parser state
 every 128 lines so scrolling forward or appending resumes near where the last call stopped. A
 window far into a huge input shows plain text for the render that cannot reach it within
-`parseBudget` lines, and the block asks again until it fills in. Parsing runs at about 15,000
-lines per second, so reaching line 50,000 takes a few seconds of budgeted renders, not one
-frame.
+`parseBudget` lines, and the block asks again until it fills in.
 
 ## DiffView
 

@@ -5,12 +5,13 @@ you write React components styled with Tailwind classes, and a Rust engine
 renders them, preferring Kitty graphics and falling back to terminal cells.
 
 This page covers install, a first app and tests; every component has its own page under
-[Components](components/index.md). SyTUI is pre-release (`0.1.0-alpha`): the `0.x` API can change
-between releases.
+[Components](components/index.md). SyTUI is alpha: the `0.x` API can change between releases, and
+nothing is on npm yet.
 
 ## Requirements
 
-- Node.js 22.22.1+, 24.15+ or 26, and npm
+- Node.js 22.22.1+, 24.15+ or 26, npm and pnpm 12
+- The [native build requirements](../CONTRIBUTING.md), including Rust
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
@@ -41,16 +42,20 @@ outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij al
 
 ## Install
 
+Build the package in a SyTUI checkout and install the tarball in your project:
+
 ```sh
-npm i @synthryn/sytui react
-pnpm add @synthryn/sytui react
-bun add @synthryn/sytui react
+# in the checkout
+pnpm install --frozen-lockfile
+pnpm run build
+(cd packages/sytui && npm pack)
+
+# in your project
+npm i /path/to/sytui/packages/sytui/synthryn-sytui-0.1.0-alpha.1.tgz react
 ```
 
-The package brings the native engine as an optional dependency for your platform:
-`@synthryn/sytui-darwin-arm64`, `-darwin-x64`, `-linux-x64-gnu` or `-linux-arm64-gnu`. You do not
-need a Rust compiler. Other platforms have no published package; see [Platforms](platforms.md).
-Nightly builds are on the `next` dist-tag (`npm i @synthryn/sytui@next`).
+The tarball carries the native engine for the machine that built it. Release packages target macOS
+and glibc Linux, arm64 and x64; see [Platforms](platforms.md).
 
 To start from a working app (theme, tabs, a text field, responsive cards and a test), generate the
 starter. It refuses to overwrite a non-empty directory:
@@ -226,8 +231,7 @@ Motion runs on the native clock, which only moves when you call
 
 ## Next steps
 
-- Migrating an existing app? Follow the [migration guide](guides/migration-guide.md).
-- Read [the public API guide](guides/api.md) for lifecycle, source, and component usage.
+- Read [the public API guide](guides/api.md) for lifecycle and component usage.
 - Read the [support matrix](reference/stability.md) before relying on a terminal route.
 - To change SyTUI itself, see [development](development.md) and
   [architecture](architecture.md).

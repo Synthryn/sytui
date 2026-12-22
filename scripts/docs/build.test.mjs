@@ -48,7 +48,7 @@ void test("a bare tag in prose is escaped; code, anchors and comments are not", 
   assert.equal(escapeTags(`SVG <mask> ${kept}`), `SVG &lt;mask> ${kept}`);
 });
 
-void test("the scans find reads and codes", () => {
+void test("the scans find environment reads and error codes", () => {
   const files = {
     "src/a.ts":
       'env.SYTUI_LOG; environmentSet("TMUX"); const c = "SYTUI_X_FAILED"; // received: "it broke badly"',
@@ -90,9 +90,10 @@ void test("the error-code list is current and a code without cause and fix fails
   );
 });
 
-void test("llms.txt lists every nav page once and every link resolves in the built site", async () => {
+void test("llms.txt lists every nav page once and every link resolves in the built site", async (t) => {
   const { pages, sections } = await stageSite();
   const site = mkdtempSync(join(tmpdir(), "llms-"));
+  t.after(() => rmSync(site, { recursive: true, force: true }));
   writeAgentFiles(site, sections, pages);
   const text = readFileSync(join(site, "llms.txt"), "utf8");
   assert.match(text, /^# SyTUI\n\n> .+/u);
@@ -103,5 +104,4 @@ void test("llms.txt lists every nav page once and every link resolves in the bui
   assert.equal(new Set(links).size, links.length);
   assert.equal(links.length, nav.length + 1);
   assert.ok(links.includes("skills/sytui/SKILL.md"));
-  rmSync(site, { recursive: true, force: true });
 });

@@ -1,13 +1,7 @@
 # SyTUI public API
 
-This guide describes the application-facing package surface. Application code
-enters through the public `@synthryn/sytui` entrypoint; `@synthryn/sytui/testing` is for test files.
-Implementation subpaths are not a consumer integration contract.
-
-Install with `npm i @synthryn/sytui react`. SyTUI is pre-release (`0.1.0-alpha`): the
-[support matrix](../reference/stability.md) is not a stable-release promise. The supported path is
-Node.js 22.22.1+, 24.15+ or 26 and TypeScript at the public boundary, with the Rust renderer behind the
-facade. There is no JavaScript renderer fallback.
+SyTUI is alpha and not on npm yet; see [getting started](../getting-started.md#install) to install it and the
+[support matrix](../reference/stability.md) for what is promised.
 
 ## Entry points
 
@@ -23,9 +17,7 @@ per-file JSX comments. The intrinsic elements are HTML tags
 (see [HTML elements](#html-elements)); every other element is a component
 exported from `@synthryn/sytui`.
 
-Do not import any other package for application code; `@synthryn/sytui` is the whole
-application API. There are no `@synthryn/sytui/ui`, `@synthryn/sytui/controllers`,
-`@synthryn/sytui/actions` or `@synthryn/sytui/themes` subpaths.
+Implementation subpaths are not part of the contract.
 
 ## Application lifecycle
 
@@ -70,11 +62,7 @@ const receipt = await handle.waitUntilExit();
 void receipt;
 ```
 
-Programmatic keyboard, pointer and resize dispatch belong to `@synthryn/sytui/testing`,
-not to the application contract. `app.interaction.dispatch*` rejects a `resize`
-event with `interaction-event-failed` (operation `interaction.dispatch.resize`):
-the terminal stream owns the viewport, so resize the stream or use
-`user.resize`. Use one lifecycle owner: do not run a SyTUI
+Programmatic keyboard, pointer and resize input belongs to `@synthryn/sytui/testing`. Use one lifecycle owner: do not run a SyTUI
 app inside another component that also owns raw mode, process signals,
 terminal restoration or stdin parsing.
 
@@ -349,23 +337,15 @@ function Status() {
 await run(<Status />).waitUntilExit();
 ```
 
-## Application takeover adapters
+## Adapters for external tools
 
-Applications can keep ownership of external tools while
-presenting their state through typed SyTUI contracts. The adapters
-are deliberately inert: they do not read credentials, spawn an editor, open a
-path, use the network, or install process handlers.
+Two adapters let an application keep ownership of an external tool and report its outcome to SyTUI.
+They read no credentials, spawn nothing and open no paths.
 
-- `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request and
-  returns a bounded completion receipt. Its required callback is an explicit
-  caller-owned handoff; SyTUI never invokes a shell or editor binary.
-- `runSytuiTransaction` returns a receipt for commit, rollback, or failure.
-  Failed actions run the optional rollback callback, and callback failures
-  cross the facade as redacted `SytuiError` values.
-
-Use these contracts as bridges around application-owned implementations. A missing
-handler, malformed snapshot, stale revision, or failed rollback is reported as
-an explicit failure; it is never silently treated as success.
+- `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request, hands it to your callback
+  and returns a bounded receipt. SyTUI never starts a shell or editor.
+- `runSytuiTransaction` returns a receipt for commit, rollback or failure. A failed action runs the
+  optional rollback, and callback failures surface as redacted `SytuiError` values.
 
 ## Styling with Tailwind classes
 
@@ -892,18 +872,7 @@ documents the project settings (see Configuration). See [getting started](../get
 
 The root facade also exports render option types,
 terminal output resource profiles, terminal environment hints, action handlers
-and typed SyTUI errors. These are for embedding and integration work; use the
-smallest surface that meets the application need. Do not import host route,
-parser, writer or session constructors into an app: those lower-level modules
-remain implementation details until a future public contract says otherwise.
-
-### Hosting remote users over SSH
-
-An application can host SyTUI sessions for remote users over an SSH server
-library it supplies (`createSshSessionServer`, `createSshRemoteSession`). It bridges a caller-owned
-duplex channel to a session and is not an SSH client: authentication, process launch, channel
-ownership and PTY creation stay with the application. A SyTUI app run inside a user's own SSH
-session needs none of this.
+and typed SyTUI errors, for embedding and integration work.
 
 ### Custom surfaces and untrusted code
 

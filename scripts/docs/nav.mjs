@@ -2,7 +2,6 @@
 // entries come from the showcase registry, so a new component needs no edit here.
 const page = (title, path) => ({ text: title, link: path });
 
-/** `componentGroups` is the registry as `[group, docs[]]` pairs, empty groups removed. */
 export function sidebar(componentGroups) {
   const components = {
     text: "Components",
@@ -22,7 +21,6 @@ export function sidebar(componentGroups) {
       items: [
         page("Getting started", "getting-started.md"),
         page("Product guide", "guides/product-guide.md"),
-        page("Migration guide", "guides/migration-guide.md"),
       ],
     },
     {
@@ -60,7 +58,6 @@ export function sidebar(componentGroups) {
       text: "Contributing",
       items: [
         page("Development", "development.md"),
-        page("Repository scripts", "development/scripts.md"),
         page("Rust frontend", "development/rust-frontend.md"),
         page("Showcase", "development/showcase.md"),
         page("Native contract notes", "native-contract-notes.md"),
@@ -70,7 +67,6 @@ export function sidebar(componentGroups) {
   ];
 }
 
-/** Every page of the sidebar once, as `{ group, title, path }` in order. */
 export function navPages(sections) {
   const pages = new Map();
   const visit = (group, items) => {

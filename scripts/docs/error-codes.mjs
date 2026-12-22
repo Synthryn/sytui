@@ -1,23 +1,15 @@
-// Emits the stable `SYTUI_*` error-code list from the shipped source into
-// `docs/reference/error-codes.json` (code, area, file, message, remedy).
-//
-// The reference pages and `reference.mjs` read that JSON; nothing else scans the source for codes.
-// `--check` fails when the JSON is stale, when a code has no cause and fix, or when the notes name
-// a code the source no longer has. `--write` regenerates the JSON.
-// Environment-variable names and error codes are different lists: names the notes file documents
-// as variables are skipped here, and so are build-time `env!("...")` names, test markers named
-// `SYTUI_TEST_*`, and a bare area prefix such as `SYTUI_LIMIT`. A
-// `SYTUI_LIMIT_*` id is documented by its row on docs/limitations.md.
+// Lists the `SYTUI_*` error codes of the shipped source in `docs/reference/error-codes.json`.
+// `--write` regenerates it. Otherwise the check fails when the list is stale, a code has no cause
+// and fix, or the notes explain a code the source no longer names.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readSource, ROOT, sourceFiles } from "./source-files.mjs";
 
-export const ERROR_CODES_PATH = "docs/reference/error-codes.json";
+const ERROR_CODES_PATH = "docs/reference/error-codes.json";
 const NOTES_PATH = "docs/reference/environment-notes.json";
 const LIMITATIONS_PATH = "docs/limitations.md";
 
-/** `{code, area, file, message, remedy}` for every `SYTUI_*` code the shipped source names. */
 export function scanErrorCodes(environmentNames, files = sourceFiles(), read = readSource) {
   const codes = new Map();
   for (const path of files) {
@@ -69,7 +61,6 @@ export function loadErrorCodes() {
   return readJson(ERROR_CODES_PATH);
 }
 
-/** Problems with the committed list: stale against the source, or a new code with no cause and fix. */
 export function checkErrorCodes(notes, codes = loadErrorCodes()) {
   const problems = [];
   const fresh = scanErrorCodes(new Set(Object.keys(notes.variables)));

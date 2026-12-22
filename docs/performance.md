@@ -32,7 +32,7 @@ link or hardware. Over SSH, frames are paced for the slower link.
 From a checkout, after `pnpm run build`:
 
 ```sh
-pnpm run check:perf        # budgets; add --warm to keep the CPU awake
+pnpm run check:perf        # budgets
 pnpm run bench:pty         # PTY latency scenarios
 ```
 

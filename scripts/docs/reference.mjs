@@ -1,10 +1,7 @@
-// Environment-variable and error-code references, generated from source.
-//
-// `docs/reference/environment-notes.json` is the only hand-written part: a description per
-// variable. The scan finds every variable the shipped code reads; `--check` fails when a read
-// variable has no note or a note names nothing the source mentions. Error codes come from the
-// list `error-codes.mjs` emits (`docs/reference/error-codes.json`), which `--check` also verifies
-// and `--write` regenerates.
+// Environment-variable and error-code references, generated from source. The only hand-written part
+// is `docs/reference/environment-notes.json`. `--check` (the default) fails when a variable the
+// code reads has no note or a note names nothing the source mentions. `--write` regenerates the
+// error-code list.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,9 +28,6 @@ const ENV_LISTS = [
   /for \(const name of \[((?:\s*"[A-Z][A-Z0-9_]+",?)+)\s*\]\)/gu,
 ];
 
-const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Variables the shipped code reads, with the side(s) that read them. */
 export function scanEnvironment(files = sourceFiles(), read = readSource) {
   const found = new Map();
   const add = (name, path) => {
@@ -57,7 +51,6 @@ export function loadNotes() {
   return JSON.parse(readFileSync(join(ROOT, NOTES_PATH), "utf8"));
 }
 
-/** Notes entries with the sides the scan saw them on; a read name with no note is a problem. */
 export function environmentTable(notes = loadNotes(), found = scanEnvironment()) {
   const problems = [];
   const sourceText = sourceFiles().map(readSource).join("\n");
@@ -69,7 +62,7 @@ export function environmentTable(notes = loadNotes(), found = scanEnvironment())
       problems.push(`${NOTES_PATH} documents ${name}, which no shipped source mentions`);
   const rows = Object.entries(notes.variables).map(([name, note]) => ({
     name,
-    reads: [...(found.get(name) ?? [])].toSorted(byCodePoint),
+    reads: [...(found.get(name) ?? [])].toSorted((a, b) => (a < b ? -1 : 1)),
     ...note,
   }));
   return { rows, problems };
@@ -107,7 +100,7 @@ export function renderErrorCodes(codes, explanations) {
     "`docs/reference/environment-notes.json` when one exists.",
     "",
   ];
-  for (const area of [...byArea.keys()].toSorted(byCodePoint)) {
+  for (const area of [...byArea.keys()].toSorted((a, b) => (a < b ? -1 : 1))) {
     lines.push(
       `## ${area}`,
       "",
@@ -128,7 +121,7 @@ export function renderErrorCodes(codes, explanations) {
 
 function main(mode) {
   const notes = loadNotes();
-  const table = environmentTable(notes, scanEnvironment());
+  const table = environmentTable(notes);
   if (mode === "--write") writeErrorCodes(notes);
   const problems = [...table.problems, ...checkErrorCodes(notes)];
   if (problems.length > 0) {

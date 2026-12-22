@@ -1,7 +1,6 @@
-// Builds the VitePress site in web/: stages every doc source (with the generated component and
-// reference pages) into web/.content, checks every relative link and heading anchor, then runs
-// `vitepress build`, which also fails on a dead link. `--dev` serves it and restages on edits.
-// The site tooling is its own package: `pnpm --dir web install`.
+// Builds the VitePress site in web/ from docs/ and the generated component and reference pages.
+// `--dev` serves it and restages on edits. The site tooling is its own package:
+// `pnpm --dir web install`.
 import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -26,14 +25,13 @@ const STAGE = join(ROOT, "web/.content");
 const SITE = join(ROOT, "web/dist/sytui/docs");
 const VITEPRESS = join(ROOT, "web/node_modules/.bin/vitepress");
 
-/** Site path of each repo-relative Markdown source: `docs/<path>` stages as `<path>`. */
 export function siteMap(docsFiles) {
   return new Map(docsFiles.map((name) => [`docs/${name}`, name]));
 }
 
 const LINK = /(?<!!)\[([^\]]*)\]\(([^)\s]+)\)/gu;
 
-/** Rewrites relative links of one source to site paths; a link to a file outside the site becomes its text. */
+// A link to a file outside the site becomes its text.
 export function rewriteLinks(markdown, source, map) {
   let fenced = false;
   return markdown
@@ -83,7 +81,6 @@ function anchorsOf(markdown) {
   return anchors;
 }
 
-/** Broken relative links and anchors in a `{sitePath: markdown}` page set. */
 export function brokenLinks(pages) {
   const anchors = new Map(Object.entries(pages).map(([page, text]) => [page, anchorsOf(text)]));
   const problems = [];
@@ -117,8 +114,7 @@ const SKILL = "skills/sytui/SKILL.md";
 
 const withoutFrontmatter = (markdown) => markdown.replace(/^---\n[\s\S]*?\n---\n/u, "");
 
-/** First sentence of a page's first prose paragraph. */
-export function summary(markdown) {
+function summary(markdown) {
   for (const block of withoutFrontmatter(markdown).split(/\n{2,}/u)) {
     const text = block.trim();
     if (/^(#|<!--|```|\||- |Group: |Generated )/u.test(text)) continue;
@@ -132,14 +128,14 @@ const INTRO = `# SyTUI
 
 > SyTUI is a graphical terminal UI framework: React 19 components styled with Tailwind v4 classes, rendered by a Rust engine over Kitty graphics with a terminal-cell fallback.
 
-- Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
+- Not on npm yet: install the \`npm pack\` tarball of packages/sytui from a checkout; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
 - Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
 - Style every part with \`className\`; the showcase (\`pnpm run showcase\`) shows every component live.
 `;
 
-/** The llms.txt index of the site (https://llmstxt.org); links are relative to the site root. */
-export function llmsTxt(sections, pages) {
+// https://llmstxt.org
+function llmsTxt(sections, pages) {
   const nav = navPages(sections);
   const line = ({ title, path }) => `- [${title}](${path}): ${summary(pages[path] ?? "") || title}`;
   const components = nav.filter((page) => page.path.startsWith("components/"));
@@ -160,7 +156,6 @@ export function llmsTxt(sections, pages) {
   ].join("\n")}`;
 }
 
-/** Writes llms.txt, the skill and a Markdown copy of every page next to its HTML into a built site. */
 export function writeAgentFiles(siteDir, sections, pages) {
   const put = (path, text) => {
     mkdirSync(dirname(join(siteDir, path)), { recursive: true });
@@ -171,7 +166,6 @@ export function writeAgentFiles(siteDir, sections, pages) {
   put("llms.txt", llmsTxt(sections, pages));
 }
 
-/** `{ pages, sections }`: every page of the site by path, and its sidebar. */
 export async function stageSite() {
   const map = siteMap(listDocs());
   const pages = {};
@@ -189,7 +183,6 @@ export async function stageSite() {
   return { pages, sections: sidebar(members) };
 }
 
-/** Writes the staged site to web/.content, after checking its links. */
 async function writeStage() {
   const staged = await stageSite();
   const problems = brokenLinks(staged.pages);

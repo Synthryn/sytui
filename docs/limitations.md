@@ -61,7 +61,7 @@ grid. It has no pixels to blend, blur or place images in.
 ### Cell size
 
 The pixel route sizes everything from the terminal's reported cell size in pixels, which varies
-by terminal and font: the earlier recorded goldens show 10 x 22 and 17 x 37 pixels. A `px` length
+by terminal and font, for example 10 x 22 or 17 x 37 pixels. A `px` length
 therefore covers a different number of cells on different terminals (a 48 px target is 2 rows at
 37 px, 3 rows at 16 px). Design with cell counts and `ch` and row units, not pixel counts.
 
@@ -94,7 +94,7 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 
 ## Platform and protocol
 
-- **Platforms.** Native packages are published for macOS (arm64, x64) and Linux glibc (x64,
+- **Platforms.** Native packages are built for macOS (arm64, x64) and Linux glibc (x64,
   arm64). There is no release-qualified terminal matrix: see [Platforms](platforms.md) for the
   evidence per platform and terminal.
 - **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.

@@ -29,9 +29,7 @@ sytui-native-session   session state, commits, scheduling, terminal lifecycle
     +-- sytui-protocol  mutation/event values and spec revisions
 ```
 
-`packages/sytui` is the only workspace package of the framework; the former
-per-concern packages are directories under `packages/sytui/src/` and are not
-published. Dependencies between those areas and between first-party crates are
+`packages/sytui` is the only published framework package. Dependencies between those areas and between first-party crates are
 allowlisted in
 [`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced
 by `pnpm run check:dependencies`.
@@ -126,8 +124,8 @@ Pixel routes are unaffected.
 
 ## Accessibility contract
 
-`sytui-protocol` is the authority for the closed `accessibility` contract
-(revision 0.8): roles, names, states and disclosure. `src/spec/generated` holds the
+`sytui-protocol` is the authority for the closed `accessibility` contract:
+roles, names, states and disclosure. `src/spec/generated` holds the
 TypeScript projection; frontends author values from that
 vocabulary and never invent roles. The native session publishes an
 `AccessibilitySnapshot` and a textual view of the frame, which `@synthryn/sytui/testing`

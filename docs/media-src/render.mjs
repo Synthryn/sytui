@@ -20,7 +20,8 @@ import { build } from "esbuild";
 const root = resolve(import.meta.dirname, "../..");
 const sources = import.meta.dirname;
 const media = join(root, "docs/public/media");
-const vkshot = process.env.VKSHOT ?? join(homedir(), ".omp/agent/skills/virtual-kitty-shot");
+const vkshot = process.env.VKSHOT;
+if (vkshot === undefined) throw new Error("set VKSHOT to the virtual-kitty-shot directory");
 const sytui = realpathSync(process.env.SYTUI_PACKAGE ?? join(root, "packages/sytui"));
 const work = mkdtempSync(join(tmpdir(), "sytui-media-"));
 

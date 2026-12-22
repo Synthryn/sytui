@@ -1,16 +1,13 @@
-// Component API pages, generated from the component doc modules (`*.doc.tsx`, collected by
-// `showcase/src/docs/docs-registry.ts`), the same source the showcase renders.
-//
-// The pages exist only at docs-build time (staged by build.mjs): demo sources contain glyphs and
-// committed Markdown is ASCII. The registry is bundled from source in memory, so no build step is
-// needed.
+// Component API pages from the doc modules the showcase renders. They exist only at docs-build
+// time, because demo sources contain glyphs and committed Markdown is ASCII.
 import { build } from "esbuild";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-/** Loads `COMPONENT_DOCS` and `GROUP_ORDER` by bundling the showcase registry from source; `@synthryn/sytui` resolves to the workspace source. */
+
+// Bundled from source, so the docs build needs no package build first.
 export async function loadRegistry() {
   // Written beside sytui so the externalized imports resolve through its pnpm node_modules.
   const outfile = join(ROOT, "packages/sytui/node_modules/.cache/docs-registry.mjs");
@@ -47,7 +44,6 @@ function table(header, rows) {
 
 const fence = (source) => `\`\`\`tsx\n${source}\n\`\`\`\n\n`;
 
-/** The sections of one doc module; `level` is the heading depth of its sections. */
 function sections(doc, level) {
   const h = (title) => `${"#".repeat(level)} ${title}\n\n`;
   let out = `${doc.description}\n\n${h("Example")}${fence(doc.source)}`;
@@ -86,7 +82,6 @@ function sections(doc, level) {
   return `${out}\n`;
 }
 
-/** Markdown of one component page, parts as sections of it. */
 export function renderPage(doc) {
   const parts = doc.parts ?? [];
   let out = `# ${doc.name}\n\n<!-- Generated from ${doc.slug}.doc.tsx by scripts/docs/components.mjs. Do not edit by hand. -->\n\n`;
@@ -115,7 +110,6 @@ function renderIndex(docs, groups) {
   return `${out.trimEnd()}\n`;
 }
 
-/** `{ "components/<name>.md": markdown }` for the whole component set. */
 export function renderPages(docs, groups) {
   const pages = { "components/index.md": renderIndex(docs, groups) };
   for (const doc of docs) pages[`components/${doc.slug}.md`] = renderPage(doc);

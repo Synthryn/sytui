@@ -1,11 +1,8 @@
 # SyTUI product guide
 
-This guide covers the shipped components and the product seams that are useful
-in an application. Application code imports from `@synthryn/sytui`; test code imports
-`render` from `@synthryn/sytui/testing`. The [API guide](api.md) documents the facade
-and the [stability matrix](../reference/stability.md) defines the current alpha
-boundary. Set the project's JSX options once as shown in the
-[package README](../../packages/sytui/README.md); these examples need no per-file runtime comments.
+Application code imports from `@synthryn/sytui` and test code `render` from `@synthryn/sytui/testing`.
+The [API guide](api.md) documents the facade. These examples assume the JSX settings from the
+[package README](../../packages/sytui/README.md).
 
 The showcase (`pnpm run showcase` from a checkout) is the per-component
 reference: every component has a page with live demos, props, keyboard map and
@@ -392,8 +389,7 @@ nothing is installed: no React `Profiler`, no timer, no log line.
 
 ## Accessibility
 
-Accessibility semantics use the Rust-owned `accessibility:0.6` contract. The
-components publish role, accessible name, description, value and the
+The components publish role, accessible name, description, value and the
 checked, disabled, expanded and selected states, their relationships and
 live-region policy. Every interactive surface needs a stable accessible name
 (`aria-label`, or a `Label` child) and a route reachable by keyboard and by
@@ -420,23 +416,13 @@ or emulator is not evidence of screen-reader APIs.
 
 Compound components keep their relationships explicit: tabs reference their
 tablist and active panel, tables their header and rows, and dialogs use a
-dialog role and a label. Test role, name, value, focus, keyboard activation,
-pointer activation and the 20-column layout together.
+dialog role and a label.
 
-## Recipes and test expectations
+## Testing
 
-For each product workflow, keep a public-path test that checks:
-
-- loading, empty, failure, disabled, selected and narrow states;
-- keyboard and pointer routes to the same outcome;
-- role, name, value, relationship and focus assertions;
-- Unicode, ASCII, no-color and resize behaviour;
-- cancellation and rejected-action behaviour;
-- a packed consumer import when the workflow crosses a package boundary.
-
-Use `render` and `user` from `@synthryn/sytui/testing` for deterministic component tests,
-then add a PTY test when physical terminal ownership, input, resize or
-restoration is part of the workflow.
+For each workflow, test the loading, empty, failure, disabled and narrow states, both the keyboard
+and the pointer route, and role, name, value and focus. Use `render` and `user` from
+`@synthryn/sytui/testing`; add a PTY test when terminal ownership or restoration is involved.
 
 ```tsx
 import assert from "node:assert/strict";
