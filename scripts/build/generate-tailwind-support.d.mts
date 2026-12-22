@@ -34,4 +34,5 @@ export function causeOf(
   route: "cell" | "kitty",
   state: string,
   note: string,
+  limit?: string | null,
 ): string;
