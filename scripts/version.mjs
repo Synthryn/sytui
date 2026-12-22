@@ -96,7 +96,10 @@ export function setVersion(version, root = ROOT) {
   const { inventorySha256: _stale, ...inventory } = JSON.parse(
     readFileSync(join(root, INVENTORY), "utf8"),
   );
-  inventory.lockfileSha256 = sha256(readFileSync(join(root, "Cargo.lock")));
+  const lockfileSha256 = sha256(readFileSync(join(root, "Cargo.lock")));
+  // Rewriting an unchanged inventory would only undo the formatter's layout.
+  if (inventory.lockfileSha256 === lockfileSha256) return;
+  inventory.lockfileSha256 = lockfileSha256;
   inventory.inventorySha256 = sha256(canonicalJson(inventory));
   writeFileSync(join(root, INVENTORY), `${JSON.stringify(inventory, null, 2)}\n`);
   writeFileSync(join(root, "THIRD-PARTY-NOTICES"), renderNativeNotice(inventory));
