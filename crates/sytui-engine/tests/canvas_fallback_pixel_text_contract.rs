@@ -118,6 +118,19 @@ fn scene(glyph_text: &str, opacity: i64) -> Engine {
     engine
 }
 
+/// Counted once however wide it is: without a font that draws it, the glyph takes two cells.
+fn glyphs_in_cells(frame: &sytui_engine::CommittedFrame) -> usize {
+    (0..5)
+        .flat_map(|row| (0..20).map(move |column| (row, column)))
+        .filter(|&(row, column)| {
+            !matches!(
+                frame.screen().cell(row, column).expect("cell").role(),
+                CellRole::Continuation { .. }
+            ) && frame.screen().text_at(row, column).is_some_and(|text| text.contains(GLYPH))
+        })
+        .count()
+}
+
 #[test]
 fn a_raster_owned_canvas_leaves_its_fallback_glyph_undrawn_on_every_layer() {
     let mut engine = scene(GLYPH, 200);
@@ -144,16 +157,7 @@ fn a_raster_owned_canvas_leaves_its_fallback_glyph_undrawn_on_every_layer() {
             .any(|node| node.stacking().order == fallback_order),
         "no pixel-text anchor for the fallback glyph"
     );
-    let held = (0..5)
-        .flat_map(|row| (0..20).map(move |column| (row, column)))
-        .filter(|&(row, column)| {
-            !matches!(
-                frame.screen().cell(row, column).expect("cell").role(),
-                CellRole::Continuation { .. }
-            ) && frame.screen().text_at(row, column).is_some_and(|text| text.contains(GLYPH))
-        })
-        .count();
-    assert_eq!(held, 0, "no cell holds the fallback glyph, concealed or not");
+    assert_eq!(glyphs_in_cells(&frame), 0, "no cell holds the fallback glyph, concealed or not");
     let ansi = String::from_utf8_lossy(frame.ansi().bytes());
     assert!(!ansi.contains(GLYPH));
 }
@@ -220,13 +224,7 @@ fn shown_frame(
 }
 
 fn shown_glyphs(engine: &mut Engine, deferral: &dyn sytui_engine::GraphicsDeferral) -> usize {
-    let frame = shown_frame(engine, deferral);
-    (0..5)
-        .flat_map(|row| (0..20).map(move |column| (row, column)))
-        .filter(|&(row, column)| {
-            frame.screen().text_at(row, column).is_some_and(|text| text.contains(GLYPH))
-        })
-        .count()
+    glyphs_in_cells(&shown_frame(engine, deferral))
 }
 
 #[test]
