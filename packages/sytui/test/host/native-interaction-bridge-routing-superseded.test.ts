@@ -407,11 +407,10 @@ describe("native interaction route bridge", () => {
     expect(
       host.replaceArtifacts({
         ...changed,
-        sceneRevision: "2",
         bindings: changed.bindings.map((binding) => ({ ...binding, id: "delete" })),
       }),
     ).toEqual({ ok: true, value: true });
-    expect(bridge.publish(commit("3", "2")).ok).toBe(true);
+    expect(bridge.publish(commit("3")).ok).toBe(true);
     const [rebound] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(2, arrow())],
       [admitted(2, "2")],
@@ -422,11 +421,10 @@ describe("native interaction route bridge", () => {
     expect(
       host.replaceArtifacts({
         ...changed,
-        sceneRevision: "3",
         focusScopes: [...changed.focusScopes, { id: "dialog", nodeIds: [2n], modal: true }],
       }),
     ).toEqual({ ok: true, value: true });
-    expect(bridge.publish(commit("4", "3")).ok).toBe(true);
+    expect(bridge.publish(commit("4")).ok).toBe(true);
     const [covered] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(3, arrow())],
       [admitted(3, "1")],
