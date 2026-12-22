@@ -345,8 +345,15 @@ export function createSourceAppInternal<State>(
       bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       // The app's own focus: a command routed against it is checked against the same node.
-      currentFocusedNodeId: () =>
-        source.direct.events.focusedNode(interactionState.current?.snapshot.focusedNodeId ?? null),
+      currentFocusedNodeId: () => {
+        const published = interactionState.current?.snapshot.focusedNodeId ?? null;
+        const focused = source.direct.events.focusedNode(published);
+        if (focused === published || focused === null) return focused;
+        // A node the visible frame lacks (a repaint still being written) takes no input yet.
+        const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
+        const id = focused.toString(10);
+        return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
+      },
       directKeys: source.direct.events,
       dimensions,
       existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
