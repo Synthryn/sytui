@@ -268,7 +268,7 @@ async function readArchiveFile(archive, member, environment) {
     cwd: repositoryDirectory,
     env: environment,
     encoding: "buffer",
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: 64 * 1024 * 1024,
   });
   return result.stdout;
 }
