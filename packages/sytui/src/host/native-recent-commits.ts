@@ -37,7 +37,7 @@ export class NativeRecentCommits {
       key: `${transaction}/${sceneRevision}/${rootEpoch}`,
       focus,
       control: focusedControl(focus, artifacts, evidence),
-      commands: focusedCommands(focus, artifacts),
+      commands: focus === null ? unfocusedRouting(artifacts) : focusedCommands(focus, artifacts),
       frame: { artifacts, evidence },
     });
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
@@ -73,7 +73,8 @@ export class NativeRecentCommits {
   /**
    * True when `commit` displayed the live focus and that control is unchanged. Text and paste
    * into a focused text input are inserted by it; anything else (keys, or text replayed as keys
-   * on another control) can run commands, so their routing must also match.
+   * on another control) can run commands, so their routing must also match. With nothing
+   * focused then and now, only the global routing has to match.
    */
   focusUnchangedSince(
     commit: NativeCommitKey,
@@ -82,10 +83,13 @@ export class NativeRecentCommits {
     artifacts: InputInteractionArtifactSnapshot | null,
     evidence: NativeIdentityIndex | null,
   ): boolean {
-    if (focus === null || artifacts === null || evidence === null) return false;
+    if (artifacts === null || evidence === null) return false;
     const key = commitKey(commit);
     const earlier = this.#entries.find((entry) => entry.key === key);
-    if (earlier === undefined || earlier.focus !== focus || earlier.control === null) return false;
+    if (earlier === undefined || earlier.focus !== focus) return false;
+    if (focus === null)
+      return earlier.commands !== null && earlier.commands === unfocusedRouting(artifacts);
+    if (earlier.control === null) return false;
     if (earlier.control !== focusedControl(focus, artifacts, evidence)) return false;
     if (insertion && isFocusedTextInput(artifacts, focus)) return true;
     return earlier.commands === focusedCommands(focus, artifacts);
@@ -162,6 +166,17 @@ function focusedCommands(
       (binding) =>
         binding.targetId === undefined || binding.targetId === null || binding.targetId === focus,
     ),
+  ]);
+}
+
+// With nothing focused a key reaches only untargeted bindings, under any open modal.
+function unfocusedRouting(artifacts: InputInteractionArtifactSnapshot | null): string | null {
+  if (artifacts === null) return null;
+  return digest([
+    artifacts.bindings.filter(
+      (binding) => binding.targetId === undefined || binding.targetId === null,
+    ),
+    artifacts.focusScopes.filter((scope) => scope.modal === true),
   ]);
 }
 

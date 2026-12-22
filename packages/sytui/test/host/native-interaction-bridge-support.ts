@@ -102,6 +102,7 @@ export function expectErrorMessage(cause: unknown, pattern: RegExp): void {
 export function queuedNativeRouteFixture(
   kind: "records" | "semantic",
   change: "supersede" | "cancel",
+  initial = artifacts(),
 ) {
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -119,7 +120,7 @@ export function queuedNativeRouteFixture(
       return true;
     },
   });
-  if (!host.replaceArtifacts(artifacts()).ok) throw new Error("artifact publication failed");
+  if (!host.replaceArtifacts(initial).ok) throw new Error("artifact publication failed");
   const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
   if (!bridge.publish(evidence()).ok) throw new Error("native publication failed");
   const cancellation = new NativeInputRouteCancellation();
