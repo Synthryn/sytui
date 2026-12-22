@@ -149,7 +149,7 @@ const doc: ComponentDoc = {
   ],
   dataAttributes: [
     { name: "data-type", description: "The segment type: month, day, year, literal..." },
-    { name: "data-placeholder", description: "Present, true, while the segment has no value." },
+    { name: "data-placeholder", description: "Present while the segment has no value." },
     { name: "data-hovered", description: "Present while the pointer is over it." },
     { name: "data-focused", description: "Present while focused." },
     { name: "data-focus-visible", description: "Present while focused by keyboard." },

@@ -85,7 +85,7 @@ const doc: ComponentDoc = {
       type: '"toggle" | "replace"',
       default: '"toggle"',
       description:
-        "Toggle: a press adds or removes an item. Replace: a press selects only that item, Shift extends, Ctrl toggles.",
+        "toggle: a press adds or removes a tag. replace: it selects only that tag; Shift extends, Ctrl toggles.",
     },
     {
       name: "selectedKeys",
@@ -123,7 +123,7 @@ const doc: ComponentDoc = {
       name: "onRemove",
       type: "(keys: Set<Key>) => void",
       description:
-        "Called to remove tags: Backspace or Delete on a tag (every selected tag when it is selected) or its remove button. Without it tags cannot be removed.",
+        "Enables Backspace, Delete and the remove button. Removing a selected tag removes every selected one.",
     },
     {
       name: "autoFocus",

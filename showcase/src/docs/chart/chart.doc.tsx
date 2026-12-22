@@ -143,8 +143,7 @@ const doc: ComponentDoc = {
     {
       name: "cellFallback",
       type: "ReactNode",
-      description:
-        "Advanced: replaces the generated cell plot and its labels on the cell route; the author then labels it.",
+      description: "Replaces the generated cell plot and its labels; you then label it yourself.",
     },
     {
       name: "unicodeProfile",

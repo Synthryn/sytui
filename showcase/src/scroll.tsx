@@ -11,25 +11,21 @@ import {
 } from "react";
 import type { DirectHandle, DirectWheelEvent } from "@synthryn/sytui";
 
-/** Hands `node` to a caller's function or object ref. */
 function assignRef(ref: Ref<DirectHandle> | undefined, node: DirectHandle | null): void {
   if (typeof ref === "function") ref(node);
   else if (ref !== null && ref !== undefined) ref.current = node;
 }
 
-/** What the scrollbar track receives of a pointer: the pressed button and the row inside the track. */
 interface TrackPointer {
   readonly button: string;
   readonly localRow: number;
 }
 
-/** The row the content is at when the thumb's top is dragged to `top`, or null while the thumb has no travel. */
 function dragOffset(top: number, travel: number, hidden: number): number | null {
   if (travel <= 0) return null;
   return Math.round((Math.max(0, Math.min(travel, top)) / travel) * hidden);
 }
 
-/** The scrollbar's track at the right edge, two columns wide with the thumb in the right one: what presses and drags land on. */
 function Track({
   track,
   thumb,
@@ -72,7 +68,6 @@ function Track({
   );
 }
 
-/** A ref to the scrolling view that also hands the view to a caller's `outer` ref. */
 function useSharedHandle(
   outer: Ref<DirectHandle> | undefined,
 ): readonly [RefObject<DirectHandle | null>, (node: DirectHandle | null) => void] {
@@ -91,12 +86,9 @@ function useSharedHandle(
 export const PanelWidth = createContext<number | null>(null);
 
 /**
- * A vertically scrolling column with a scrollbar at its right edge, like a docs site: the thumb
- * shows where the reader is, can be dragged, and a press on the track above or below it pages
- * that way with a short glide. `contentKey` names the content and `visit` counts arrivals at it:
- * a change of either starts the reader at the top, like a new page of a docs site. The engine
- * places the thumb in the frame that moves the content, so scrolling renders nothing here.
- * `handle` is the scrolling element, for scrolling it from elsewhere.
+ * A scrolling column with a draggable scrollbar. A change of `contentKey` or `visit` starts the
+ * reader at the top. The engine places the thumb in the frame that moves the content, so scrolling
+ * renders nothing here. `handle` is the scrolling element.
  */
 export function ScrollPanel(props: {
   readonly className?: string;
@@ -112,13 +104,11 @@ export function ScrollPanel(props: {
   const track = useRef<DirectHandle | null>(null);
   const thumb = useRef<DirectHandle | null>(null);
   const [width, setWidth] = useState<number | null>(null);
-  /** Where in the thumb a drag took hold, while one is going. */
   const grab = useRef<number | null>(null);
   const measure = (): void => {
     const rect = panel.current?.getRect() ?? null;
     if (rect !== null && rect.width !== width) setWidth(rect.width);
   };
-  /** The thumb as the last frame drew it: its top in the track and its rows, null while the content fits. */
   const placed = (): { readonly top: number; readonly size: number } | null => {
     const bar = thumb.current?.getRect() ?? null;
     const lane = track.current?.getRect() ?? null;

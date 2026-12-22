@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink } from "node:fs/promises";
@@ -9,6 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
 import { assertCleanSourceStatus, resolveNativeHostCell } from "./packed-consumer-contract.mjs";
+import { sha256 } from "./packed-native-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const showcaseRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -69,10 +69,6 @@ void test("dirty source refusal retains escaped porcelain status", () => {
   }
 });
 
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
 async function runSmoke(args, mutation) {
   const environment = { ...process.env };
   if (mutation === undefined) delete environment.SYTUI_TEST_PACKED_MUTATION;
@@ -90,11 +86,9 @@ async function runSmoke(args, mutation) {
     const signalDiagnostic =
       typeof error?.signal === "string" ? `packed smoke terminated by ${error.signal}` : "";
     const fallbackDiagnostic =
-      launchDiagnostic || signalDiagnostic
+      launchDiagnostic || signalDiagnostic || typeof error?.stderr === "string"
         ? ""
-        : typeof error?.stderr !== "string"
-          ? String(error)
-          : "";
+        : String(error);
     return {
       status: typeof error?.code === "number" ? error.code : null,
       stdout: typeof error?.stdout === "string" ? error.stdout : "",

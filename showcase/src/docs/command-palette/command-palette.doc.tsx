@@ -108,7 +108,7 @@ const AsyncSource = () => <AsyncSearch />;`,
       name: "sources",
       type: "CommandPaletteSource[]",
       description:
-        "Where the results come from, in group order. A source is { id, title?, items }: items is a list the palette fuzzy-matches and ranks, or a function of the query (and an AbortSignal) returning the items synchronously or as a promise, which are drawn in the order returned.",
+        "Result groups, in order: { id, title?, items }. A list of items is fuzzy-ranked. A function gets the query and an AbortSignal, may return a promise, and keeps its own order.",
     },
     {
       name: "onAction",

@@ -100,8 +100,7 @@ const doc: ComponentDoc = {
       name: "isNonModal",
       type: "boolean",
       default: "false",
-      description:
-        "Keeps focus where it is and lets presses outside through; only Escape from inside closes it.",
+      description: "Leaves focus and outside presses alone; only Escape from inside closes it.",
     },
     {
       name: "isKeyboardDismissDisabled",

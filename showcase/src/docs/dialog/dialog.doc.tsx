@@ -36,7 +36,7 @@ const doc: ComponentDoc = {
       name: "role",
       type: '"dialog" | "alertdialog"',
       default: '"dialog"',
-      description: "alertdialog is for a dialog that needs an answer; it publishes as alertdialog.",
+      description: "Use alertdialog when the dialog needs an answer.",
     },
     {
       name: "aria-label",

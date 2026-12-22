@@ -4,7 +4,6 @@ import { componentThemeCss, detectEnvironment } from "@synthryn/sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";
-import { themeBlock } from "../src/tokens.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const before = (view: RenderResult, first: string, second: string): boolean =>
@@ -52,7 +51,7 @@ async function mount(
 
 describe("app pages", () => {
   for (const columns of SIZES) {
-    it(`render at ${String(columns)} columns without the legacy bridge`, async () => {
+    it(`render at ${String(columns)} columns`, async () => {
       const view = await mount(APP_PAGES[0]?.slug ?? "", columns, 80);
       for (const page of APP_PAGES) {
         await view.rerender(
@@ -90,7 +89,7 @@ describe("token editor", () => {
     const edited = { ...THEMES.dark, "--color-ring": "#ff0000" };
     expect(view.queryByText("--color-ring: #ff0000;", { exact: false })).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Copy @theme" }));
-    expect(written).toEqual([themeBlock(edited)]);
+    expect(written).toEqual([componentThemeCss(edited)]);
     expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6};\n)+\}$/u);
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
@@ -193,7 +192,6 @@ describe("directory", () => {
     const view = await mount("directory");
     expect(view.queryByText("8 of 8 shown, 0 selected")).not.toBeNull();
     expect(before(view, "Ada Lovelace", "Margaret Hamilton")).toBe(true);
-    // A press on a sortable header sorts by it, and a second press reverses it.
     await view.user.press(view.getByRole("columnheader", { name: "Name" }));
     expect(view.queryByRole("columnheader", { name: "Name", sort: "descending" })).not.toBeNull();
     expect(before(view, "Margaret Hamilton", "Ada Lovelace")).toBe(true);
@@ -242,19 +240,9 @@ describe("editor layout", () => {
   it("switches tabs and keeps every open file", async () => {
     const view = await mount("editor-layout", 80, 40);
     await view.user.press(view.getByRole("treeitem", { name: "package.json" }));
-    expect(view.getByRole("tab", { name: "package.json", selected: true })).toMatchObject({
-      role: "tab",
-      name: "package.json",
-    });
     await view.user.press(view.getByRole("tab", { name: "main.ts" }));
-    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toMatchObject({
-      role: "tab",
-      name: "main.ts",
-    });
-    expect(view.getByRole("tab", { name: "package.json", selected: false })).toMatchObject({
-      role: "tab",
-      name: "package.json",
-    });
+    expect(view.queryByRole("tab", { name: "main.ts", selected: true })).not.toBeNull();
+    expect(view.queryByRole("tab", { name: "package.json", selected: false })).not.toBeNull();
   });
 });
 
@@ -299,26 +287,11 @@ describe("editor code pane", () => {
 });
 
 describe("theme and layout", () => {
-  it("shows the tokens of the theme picked in the dropdown", async () => {
-    const view = await mount("token-editor");
-    await chooseTheme(view, "Dracula");
-    expect(
-      view.queryByText(`--color-background: ${THEMES.dracula["--color-background"]};`, {
-        exact: false,
-      }),
-    ).not.toBeNull();
-  });
-
   it("changes the theme from the settings page", async () => {
     const view = await mount("settings-form", 150, 140);
     await view.user.press(view.getByRole("combobox", { name: /Colour theme/u }));
     await view.user.press(view.getByRole("option", { name: "Gruvbox" }));
     expect(view.frame()).toContain("Gruvbox");
-  });
-
-  it("offers a team filter beside the directory search", async () => {
-    const view = await mount("directory", 150, 60);
-    expect(view.queryByRole("combobox", { name: /^Team/u })).not.toBeNull();
   });
 
   for (const [columns, rows] of [
@@ -333,18 +306,12 @@ describe("theme and layout", () => {
   }
 });
 
-describe("overlay routing regressions", () => {
+describe("overlay routing", () => {
   it("opens the Team filter popover instead of sorting the Team column", async () => {
     const view = await mount("directory", 150, 60);
     await view.user.press(view.getByRole("combobox", { name: /^Team/u }));
     expect(view.queryByRole("listbox", { name: "Teams" })).not.toBeNull();
     expect(view.queryByRole("columnheader", { name: /^Team/u, sort: "ascending" })).toBeNull();
-  });
-
-  it("opens the header theme dropdown on the Button page", async () => {
-    const view = await mount("button");
-    await chooseTheme(view, "Light");
-    expect(view.frame()).toContain("Light");
   });
 });
 

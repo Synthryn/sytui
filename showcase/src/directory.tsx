@@ -62,10 +62,9 @@ type SortDescriptor = NonNullable<TableProps["sortDescriptor"]>;
 
 const COLUMNS = ["name", "role", "team", "status"] as const;
 const HEADINGS = { name: "Name", role: "Role", team: "Team", status: "Status" } as const;
-/** The page width (columns) a column needs beyond the ones before it; narrower pages hide it, the details Sheet keeps every field. */
+/** Columns of page width each table column needs; the details Sheet still shows hidden fields. */
 const COLUMN_FITS = { name: 0, status: 28, role: 40, team: 54 } as const;
 
-/** A header cell for `name`, or nothing on a page too narrow for it. */
 const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | null =>
   width < COLUMN_FITS[name] ? null : (
     <Column
@@ -89,7 +88,6 @@ const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | n
 const cell = (entry: Person, name: (typeof COLUMNS)[number], width: number): ReactElement | null =>
   width < COLUMN_FITS[name] ? null : <Cell>{entry[name]}</Cell>;
 
-/** The team filter: a Select whose popover lists the teams. */
 function TeamFilter(props: { team: string; setTeam: (team: string) => void }): ReactElement {
   return (
     <Select

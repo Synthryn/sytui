@@ -53,9 +53,7 @@ const doc: ComponentDoc = {
     role: "listitem",
     name: "The text of its Link",
     states: [],
-    notes: [
-      'The Link of the current step gets aria-current="page" (published as the link\'s `current` state) and is disabled; the step itself is never mounted by this element.',
-    ],
+    notes: ['The Link of the current step is disabled and gets aria-current="page".'],
   },
   source: `const Demo = () => (
   <Breadcrumbs aria-label="Steps">

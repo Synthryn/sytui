@@ -18,7 +18,7 @@ export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-export async function assertExactNativeClosure(exportRoot) {
+async function assertExactNativeClosure(exportRoot) {
   const packageRoot = path.join(exportRoot, "packages/sytui");
   const nativeRoot = path.join(exportRoot, "packages/sytui/dist/native");
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
@@ -48,11 +48,11 @@ export async function assertExactNativeClosure(exportRoot) {
   assertExactNativeClosureEntries(actual, expected);
 }
 
-export function jsonEqual(left, right) {
+function jsonEqual(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-export function assertNativeCellRecords(records, cells, label) {
+function assertNativeCellRecords(records, cells, label) {
   if (!Array.isArray(records)) throw new Error(`packed external consumer ${label} are missing`);
   const byCell = new Map();
   for (const record of records) {
@@ -92,7 +92,7 @@ export function assertNativeCellRecords(records, cells, label) {
   return byCell;
 }
 
-export async function assertNativeMetadata(exportRoot) {
+async function assertNativeMetadata(exportRoot) {
   const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeRoot = path.join(hostRoot, "dist/native");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
@@ -208,10 +208,10 @@ export async function assertNativeMetadata(exportRoot) {
   } else if (Array.isArray(provenance.cells)) {
     throw new Error("packed external consumer native non-aggregate provenance is malformed");
   }
-  return { config, manifest, manifestRecords };
+  return { config, manifestRecords };
 }
 
-export async function replaceJsonFile(pathname, value) {
+async function replaceJsonFile(pathname, value) {
   await rm(pathname, { force: true });
   await writeFile(pathname, `${JSON.stringify(value, null, 2)}\n`);
 }
@@ -226,9 +226,6 @@ export async function prepareAuthenticAggregateCandidate(exportRoot, sourceRevis
   const nonHost = config.cells?.find((cell) => cell?.id !== hostCell?.id);
   if (available === undefined || hostCell === undefined || nonHost === undefined) {
     throw new Error("packed external consumer test has no distinct host and non-host cells");
-  }
-  if (hostCell.id === nonHost.id) {
-    throw new Error("packed external consumer test selected the host cell as non-host");
   }
 
   await rm(nativeRoot, { force: true, recursive: true });
@@ -252,8 +249,7 @@ export async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
     pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/native-provenance.mjs")).href
   );
   const hostRoot = path.join(exportRoot, "packages/sytui");
-  const { manifestRecords } = await assertNativeMetadata(exportRoot);
-  const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
+  const { config, manifestRecords } = await assertNativeMetadata(exportRoot);
   const sourceTreeSha256 = provenance.sourceTreeSha256(exportRoot);
   for (const record of manifestRecords.values()) {
     if (record.available !== true) continue;

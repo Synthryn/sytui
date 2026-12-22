@@ -92,14 +92,14 @@ const doc: ComponentDoc = {
       type: "((textValue: string, inputValue: string) => boolean) | null",
       default: "contains, ignoring case and accents",
       description:
-        "Decides which items match the input; null shows every item (the collection filters itself, or loads asynchronously).",
+        "Decides which items match. null shows every item, for a collection that filters or loads itself.",
     },
     {
       name: "autoFocusFirst",
       type: "boolean",
       default: "false",
       description:
-        "Focuses the first enabled item on mount and after each change of the input, so Enter runs it; by default no item is focused until an arrow key.",
+        "Focuses the first enabled item on mount and after each input change, so Enter runs it.",
     },
   ],
   renderProps: [],
@@ -120,7 +120,7 @@ const doc: ComponentDoc = {
     name: "the input's Label or aria-label",
     states: ["activeDescendant"],
     notes: [
-      'The input publishes aria-autocomplete="list" and aria-activedescendant naming the focused item (published as the `activeDescendant` state); native focus never leaves it.',
+      'The input publishes aria-autocomplete="list" and aria-activedescendant naming the focused item; focus never leaves it.',
     ],
   },
   source: `const Demo = () => (

@@ -1,4 +1,3 @@
-/** One coloured run of a source line. */
 export interface CodeToken {
   readonly text: string;
   readonly kind: "plain" | "keyword" | "string" | "tag" | "comment" | "number";
@@ -48,7 +47,7 @@ function tokenKind(captures: Captures): CodeToken["kind"] {
   return captures.word !== undefined && KEYWORDS.has(captures.word) ? "keyword" : "plain";
 }
 
-/** Splits one line of TypeScript or TSX into runs for display; it colours, it does not parse. */
+/** Colours one line of TypeScript or TSX; it does not parse. */
 function highlightLine(line: string): readonly CodeToken[] {
   const tokens: CodeToken[] = [];
   let last = 0;
@@ -99,7 +98,6 @@ export function wrapCode(line: string, width: number): readonly (readonly CodeTo
   return rows;
 }
 
-/** The part of `tokens` between two offsets of their line, led by `indent` plain spaces. */
 export function sliceTokens(
   tokens: readonly CodeToken[],
   from: number,

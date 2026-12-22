@@ -159,7 +159,7 @@ const doc: ComponentDoc = {
       name: "isRowHeader",
       type: "boolean",
       description:
-        "Its cells name their row: typeahead matches them and a selection checkbox is labelled with them. Default: the first column.",
+        "Its cells name their row, for typeahead and selection checkboxes. Default: the first column.",
     },
     {
       name: "allowsSorting",

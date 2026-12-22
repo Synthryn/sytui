@@ -66,13 +66,13 @@ const doc: ComponentDoc = {
       name: "patch",
       type: "string",
       description:
-        "Unified-diff text: git diff output, diff -u output or one bare hunk. Read before oldText and newText. Long unchanged runs inside a hunk fold; the gap between hunks is the hunk header.",
+        "Unified diff text, such as `git diff` output or one hunk. Wins over oldText and newText.",
     },
     {
       name: "oldText",
       type: "string",
       description:
-        "The old text. With newText, the native engine computes a minimal line diff (bounded: a pair needing over 1024 edited lines shows one replaced block) and the whole file is shown with unchanged runs folded.",
+        "The old text, diffed against newText. Past 1024 edited lines the diff shows one replaced block.",
     },
     { name: "newText", type: "string", description: "The new text; see oldText." },
     {
@@ -124,7 +124,7 @@ const doc: ComponentDoc = {
       name: "range",
       type: "{ first: number; count: number }",
       description:
-        "Draws only this window of rows, counted after unchanged runs fold. Only the lines in the window are highlighted, so a viewer over a huge diff passes the rows it shows.",
+        "Draws and highlights only these rows, counted after folding, for viewers over large diffs.",
     },
     {
       name: "maxRows",
@@ -137,14 +137,14 @@ const doc: ComponentDoc = {
       name: "parseBudget",
       type: "number",
       default: "1000",
-      description: "Most lines the highlighter parses only to reach the window in one render.",
+      description: "Most lines parsed per render to reach a range.",
     },
     {
       name: "classes",
       type: "Partial<DiffViewClasses>",
       default: "DIFF_VIEW_CLASSES",
       description:
-        "Replaces the classes of root, file, hunk, line, side, lineAdded, lineRemoved, sideEmpty, gutter, marker, markerAdded, markerRemoved, code, token, collapsed, more and empty, and, under tokens, the class of each highlight class.",
+        "Replaces the classes of parts such as root, hunk, line and gutter; `tokens` sets them per highlight class. DIFF_VIEW_CLASSES lists them.",
     },
     {
       name: "collapsedLabel",

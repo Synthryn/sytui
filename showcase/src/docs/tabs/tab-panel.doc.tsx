@@ -25,8 +25,7 @@ const doc: ComponentDoc = {
     {
       name: "id",
       type: "Key",
-      description:
-        "The id of the Tab this panel belongs to; without it the panel shows for whichever tab is selected.",
+      description: "Id of this panel's Tab; without it the panel shows for any selected tab.",
     },
     {
       name: "className",

@@ -23,18 +23,14 @@ export const ROLE = {
   document: { role: "document" },
 };
 
-/** Body text: the primary tone, so long prose stays readable. */
 const PROSE = "text-foreground";
 
-/** Columns of the page content. */
 const WidthContext = createContext(80);
-/** Whether the page being drawn centres its demos: compact demos do, field and list demos keep their stretched width. */
+/** Compact demos are centred; field and list demos keep their stretched width. */
 const CentredContext = createContext(false);
 const CENTRED_GROUPS: readonly string[] = ["Actions", "Status", "Media", "Typography", "Layout"];
 
-/** From this content width a table is a row of columns; below, each entry stacks. */
 const TABLE_FROM = 72;
-/** Code longer than this many lines starts collapsed to `COLLAPSED_LINES`. */
 const COLLAPSE_ABOVE = 25;
 const COLLAPSED_LINES = 12;
 const COPIED_FOR_MS = 2000;
@@ -45,7 +41,6 @@ const longest = (values: readonly string[]): number =>
   values.reduce((most, value) => Math.max(most, value.length), 0);
 const column = (cells: number): { width: string } => ({ width: `${String(cells)}ch` });
 
-/** A heading with room above; the page's sections carry a rule, sub-examples only a lighter heading. */
 export function Section({
   title,
   label = title,
@@ -86,9 +81,8 @@ const isCode = (part: string): boolean =>
   part.length > 1 && part.startsWith("`") && part.endsWith("`");
 
 /**
- * Text whose `backtick` spans read as inline code; words wrap only when a span is present. A word
- * keeps its trailing space in its own run, so consecutive plain words are one line of shaped text
- * instead of boxes with a cell between them.
+ * Words wrap only when a `backtick` span is present. Each keeps its trailing space in its own run,
+ * so consecutive plain words stay one line of shaped text without a cell between boxes.
  */
 function Rich({ text, className = PROSE }: { text: string; className?: string }): ReactElement {
   if (!text.includes("`")) return <span className={`whitespace-normal ${className}`}>{text}</span>;
@@ -125,7 +119,6 @@ function Rich({ text, className = PROSE }: { text: string; className?: string })
   );
 }
 
-/** A raised frame around an example or a block of code. */
 const FRAME = "flex flex-col bg-background rounded-xl px-3 py-1";
 
 export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
@@ -137,7 +130,6 @@ export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   comment: "text-muted-foreground",
 };
 
-/** Source rows, wrapped to the width this view is given (leading spaces are kept as indentation). */
 function Code({ source }: { source: string }): ReactElement {
   const page = useContext(WidthContext);
   // The page less the example frame (6 cells).
@@ -165,7 +157,6 @@ function Code({ source }: { source: string }): ReactElement {
   );
 }
 
-/** Code with a header row holding the language and the copy button; long sources start collapsed. */
 function CodeBlock({
   source,
   title,
@@ -234,7 +225,6 @@ function CodeBlock({
   );
 }
 
-/** Centres an example in its card (or, with `fill`, spans the card); a centred example is at least 40 columns wide when the page has room. */
 function Stage({ children, fill }: { children: ReactNode; fill: boolean }): ReactElement {
   const roomy = useContext(WidthContext) >= 52;
   const centred = useContext(CentredContext);
@@ -323,10 +313,6 @@ interface Row {
   description: string;
 }
 
-/**
- * Name, type, default and description as a table with a header row; a column only exists when some
- * row has a value for it. Below `TABLE_FROM` columns each entry stacks: name and type, default, text.
- */
 const header = (label: string, cells: number): ReactElement => (
   <div className="shrink-0" style={column(cells)}>
     <span className="font-bold text-foreground">{label}</span>
@@ -338,6 +324,7 @@ const DEFAULT_COLUMN_MAX = 20;
 const fitsColumn = (row: Row): boolean =>
   row.default !== undefined && row.default.length + 3 <= DEFAULT_COLUMN_MAX;
 
+/** A column exists only when some row has a value for it; narrow pages stack each entry instead. */
 function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const width = useContext(WidthContext);
   const hasType = rows.some((row) => row.type !== undefined);
@@ -493,10 +480,7 @@ function Accessibility({ a11y }: { a11y: ComponentDoc["a11y"] }): ReactElement {
   );
 }
 
-/**
- * The reference sections of one doc. A part's sit one heading level down and carry its name in
- * their region labels, so a page that documents several parts has no two regions of one name.
- */
+/** A part's sections sit one level down and carry its name, so no two regions on a page share one. */
 function Reference({ doc, nested }: { doc: ComponentDoc; nested: boolean }): ReactElement {
   const level = nested ? 3 : 2;
   const label = (title: string): string => (nested ? `${doc.name} ${title.toLowerCase()}` : title);
@@ -529,10 +513,8 @@ function Reference({ doc, nested }: { doc: ComponentDoc; nested: boolean }): Rea
   );
 }
 
-/** The first sentence of a description. */
 const lead = (text: string): string => text.split(/(?<=[.!?])\s/u)[0] ?? text;
 
-/** A sub-component documented on its parent's page: its own description, example and reference. */
 function Part({ doc, clipboard }: { doc: ComponentDoc; clipboard?: Clipboard }): ReactElement {
   return (
     <Section title={doc.name}>
@@ -551,7 +533,6 @@ function Part({ doc, clipboard }: { doc: ComponentDoc; clipboard?: Clipboard }):
   );
 }
 
-/** The documentation page of one component and the parts it owns. */
 export function DocPage({
   doc,
   clipboard,

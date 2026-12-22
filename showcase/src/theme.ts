@@ -1,12 +1,9 @@
 import { DEFAULT_COMPONENT_THEME } from "@synthryn/sytui";
 
-/** A `--color-*` token name of the default component theme. */
 export type TokenName = keyof typeof DEFAULT_COMPONENT_THEME;
 
-/** One value per token. */
 export type TokenSet = Readonly<Record<TokenName, string>>;
 
-/** Every theme id, in dropdown order. */
 export const THEME_IDS = [
   "dark",
   "light",
@@ -17,20 +14,15 @@ export const THEME_IDS = [
   "high-contrast",
 ] as const;
 
-/** The id of a showcase theme; `ThemeProvider` swaps its tokens at runtime. */
 export type ThemeMode = (typeof THEME_IDS)[number];
 
-/** One theme: its name in the dropdown, the colour scheme `dark:` utilities follow, and its tokens. */
 export interface ThemeInfo {
   readonly name: string;
   readonly scheme: "dark" | "light";
   readonly tokens: TokenSet;
 }
 
-/**
- * Page and card differ in every theme (the page recedes, the card is raised), like the pages
- * and cards of a documentation site, and every text pair meets WCAG AA (test/themes.test.ts).
- */
+/** Card and page differ in every theme, and every text pair meets WCAG AA. */
 export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
   dark: {
     name: "Dark",
@@ -182,7 +174,6 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
   },
 };
 
-/** The tokens of each theme. */
 export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
   dark: THEME_INFO.dark.tokens,
   light: THEME_INFO.light.tokens,

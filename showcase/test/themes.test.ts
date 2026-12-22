@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { componentThemeCss } from "@synthryn/sytui";
 import { THEME_IDS, THEME_INFO, THEMES, type TokenName } from "../src/theme.ts";
-import { themeBlock } from "../src/tokens.tsx";
 
 const channel = (hex: string, at: number): number => {
   const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -63,7 +63,7 @@ describe("themes", () => {
     });
 
     it("round-trips through the Tailwind v4 @theme block", () => {
-      const parsed = Object.fromEntries(themeEntries(themeBlock(tokens)));
+      const parsed = Object.fromEntries(themeEntries(componentThemeCss(tokens)));
       expect(parsed).toEqual(tokens);
     });
   });

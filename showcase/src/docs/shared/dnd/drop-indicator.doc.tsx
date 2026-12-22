@@ -57,15 +57,14 @@ const doc: ComponentDoc = {
       name: "target",
       type: "DropTarget",
       description:
-        "The position it stands for. Inside a collection it shows only while the drag would drop there; outside one it always shows.",
+        "The drop position. In a collection the indicator shows only while a drag would drop there.",
     },
     {
       name: "className",
       type: "string | (values) => string",
       default:
         '"h-0 border-t-2 border-primary" | "w-0 h-full border-l-2 border-primary" | "px-2 text-primary"',
-      description:
-        "Replaces the default utilities (a line between rows, between columns, or the drop-zone label).",
+      description: "Replaces the default utilities.",
     },
     {
       name: "style",

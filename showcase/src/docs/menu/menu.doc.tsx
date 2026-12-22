@@ -84,8 +84,7 @@ const doc: ComponentDoc = {
     {
       name: "onAction",
       type: "(key: Key) => void",
-      description:
-        "Called with the key of an item that is pressed (or Enter, Space) and has an action.",
+      description: "Called with the key of a chosen item that has an action.",
     },
     {
       name: "onClose",

@@ -16,12 +16,12 @@ const ALT_OFF = "\u001b[?1049l";
 const sgr = (code, column, row, release = false) =>
   `\u001b[<${code};${column};${row}${release ? "m" : "M"}`;
 
-/**
- * A seeded stream of input: clicks, wheel, hover, drag, keys, typing and resizes, the mix that
- * once ended the process with a stale reference or a refused commit. Returns the next write.
- */
 const click = (column, row) => sgr(0, column, row) + sgr(0, column, row, true);
 
+/**
+ * A seeded stream of clicks, wheel, hover, drag, keys, typing and resizes, the mix most likely to
+ * hit a stale reference or a refused commit. Returns the next write.
+ */
 function storm(seed, terminal) {
   let state = seed;
   let columns = COLUMNS;

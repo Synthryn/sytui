@@ -238,9 +238,9 @@ const doc: ComponentDoc = {
     states: ["checked", "disabled"],
     notes: [
       "Enter does not toggle, as in React Aria.",
-      "The drawn control is small; its pointer target is at least 48 by 48 CSS px (whole cells on the cell route), so a click in the rows or columns around it still counts.",
-      "The accessibility contract carries a boolean checked: the mixed state publishes as unchecked (aria-checked stays mixed on the element).",
-      "Invalid, read-only and required are styling states; the contract does not carry them.",
+      "The drawn box is small; its click target is at least 48 by 48 CSS px.",
+      "Accessibility has only checked and unchecked, so mixed reads as unchecked (aria-checked stays mixed on the element).",
+      "Invalid, read-only and required only affect styling.",
     ],
   },
   source: `const Demo = () => (

@@ -36,7 +36,6 @@ interface Note {
   description: string;
 }
 
-/** One titled card of the settings page: the title and what it covers beside the controls once the page is wide. */
 function Card(props: {
   title: string;
   description: string;
@@ -90,7 +89,6 @@ function textField(props: {
 const SETTING =
   "flex flex-row-reverse justify-between gap-3 text-foreground data-[focus-visible]:underline";
 
-/** A setting: its control row, then what it does. */
 function settingRow(description: string, control: ReactElement): ReactElement {
   return (
     <div key={description} className="flex flex-col">
@@ -115,7 +113,6 @@ const VISIBILITY = [
 ] as const;
 type Visibility = (typeof VISIBILITY)[number]["id"];
 
-/** The appearance card: a Select of every theme, applied to the whole showcase. */
 function ThemeCard(props: {
   mode: AppPageProps["mode"];
   setMode: AppPageProps["setMode"];
@@ -154,7 +151,6 @@ function ThemeCard(props: {
   );
 }
 
-/** A settings page: sectioned cards of fields, a theme Select, switches and a radio group; a submit that validates, then a Toast. */
 export function SettingsForm(props: AppPageProps): ReactElement {
   const [queue] = useState(() => new ToastQueue<Note>());
   const [news, setNews] = useState(true);

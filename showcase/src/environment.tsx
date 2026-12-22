@@ -19,7 +19,6 @@ interface Row {
   readonly detection: SytuiDetection<boolean | string | null>;
 }
 
-/** Every detected field, flattened to one row each. */
 function rows(environment: SytuiEnvironment): readonly Row[] {
   return [
     { field: "ssh", detection: environment.ssh },
@@ -48,7 +47,6 @@ function describeReceipt(receipt: SytuiNotifyReceipt): string {
     : `Not sent (${receipt.reason}): ${receipt.message}`;
 }
 
-/** The terminal environment `useEnvironment()` reports, with the evidence behind each field. */
 export function TerminalEnvironment(props: AppPageProps): ReactElement {
   const environment = props.environment ?? detectEnvironment();
   const [status, setStatus] = useState("Nothing sent yet.");

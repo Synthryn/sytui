@@ -189,7 +189,7 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
       type: '"toggle" | "replace"',
       default: '"toggle"',
       description:
-        "Toggle: a press adds or removes an item. Replace: a press selects only that item, Shift extends, Ctrl toggles.",
+        "toggle: a press adds or removes an item. replace: it selects only that item; Shift extends, Ctrl toggles.",
     },
     {
       name: "selectedKeys",

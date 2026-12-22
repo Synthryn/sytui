@@ -185,7 +185,7 @@ const doc: ComponentDoc = {
       type: '"native" | "aria"',
       default: '"native" (the Form default)',
       description:
-        "Native holds errors back until blur, Enter or submit and blocks an invalid submit; aria shows them as the value changes.",
+        "Native holds errors until blur, Enter or submit and blocks an invalid submit; aria shows them live.",
     },
     { name: "autoFocus", type: "boolean", description: "Focuses the input on mount." },
     {

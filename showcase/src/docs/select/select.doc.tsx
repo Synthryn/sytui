@@ -187,7 +187,7 @@ const doc: ComponentDoc = {
       type: '"sm" | "md" | "lg"',
       default: '"md"',
       description:
-        "The height of the trigger Button, which is styled as a field: medium is three rows tall, large five, small one. A className on the Button replaces that styling.",
+        "Height of the trigger Button: sm is one row, md three, lg five. A className on the Button replaces this.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Cannot be opened." },
     {
@@ -207,7 +207,7 @@ const doc: ComponentDoc = {
       type: '"native" | "aria"',
       default: '"native"',
       description:
-        "Defaults to the enclosing Form's behavior. Native holds an error back until a choice is made or the Form submits, and blocks submit; aria shows it live.",
+        "Native holds errors until a choice or submit and blocks an invalid submit; aria shows them live. The Form sets the default.",
     },
     {
       name: "disabledKeys",
@@ -248,7 +248,7 @@ const doc: ComponentDoc = {
       name: "children",
       type: "ReactNode",
       description:
-        "Label, a Button with a SelectValue, Text slot=description, FieldError, and a Popover holding a literal ListBox: the options are read from it.",
+        "Label, Button with SelectValue, description Text, FieldError, and a Popover with a literal ListBox that supplies the options.",
     },
   ],
   renderProps: [
@@ -268,11 +268,11 @@ const doc: ComponentDoc = {
   keys: [
     {
       key: "Enter / Space on the button",
-      action: "On the button, opens the list at the selected (else first) option.",
+      action: "Opens the list at the selected (else first) option.",
     },
     {
       key: "ArrowDown / ArrowUp",
-      action: "On the button, opens the list at the first or last option.",
+      action: "Opens the list at the first or last option.",
     },
     {
       key: "A letter",
@@ -281,7 +281,7 @@ const doc: ComponentDoc = {
     },
     {
       key: "Enter / Space in the list",
-      action: "In the list, chooses the focused option and closes it.",
+      action: "Chooses the focused option and closes the list.",
     },
     { key: "Escape", action: "Closes the list without choosing and focuses the button." },
   ],

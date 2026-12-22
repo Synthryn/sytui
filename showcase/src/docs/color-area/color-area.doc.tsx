@@ -118,7 +118,7 @@ const doc: ComponentDoc = {
       type: "string | (values) => string",
       default: '"relative flex-col w-full max-w-[256px] h-[192px]"',
       description:
-        "Replaces the default utilities; the height should stay twelve rows, one per gradient.",
+        "Replaces the default utilities. Keep the height at twelve rows, one per gradient.",
     },
     {
       name: "style",

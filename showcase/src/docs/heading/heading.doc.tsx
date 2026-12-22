@@ -18,8 +18,7 @@ const doc: ComponentDoc = {
   name: "Heading",
   slug: "heading",
   group: "Typography",
-  description:
-    "A heading-role text whose props a parent such as a dialog can supply through HeadingContext.",
+  description: "A heading. A parent such as a dialog can supply its props through HeadingContext.",
   Demo,
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -60,7 +59,7 @@ const doc: ComponentDoc = {
     name: "its text",
     states: [],
     notes: [
-      "The level has no accessibility field in the contract; it is carried as aria-level for style evidence.",
+      "The accessibility tree has no heading level; the level is set only as aria-level on the element.",
     ],
   },
   source: `const Demo = () => (

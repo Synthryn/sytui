@@ -94,14 +94,13 @@ const doc: ComponentDoc = {
       type: '"horizontal" | "vertical"',
       default: '"horizontal"',
       description:
-        "Horizontal puts the tabs above the panel and moves with Left and Right; vertical puts them beside it and moves with Up and Down.",
+        "horizontal: tabs above the panel, Left and Right move. vertical: tabs beside it, Up and Down move.",
     },
     {
       name: "keyboardActivation",
       type: '"automatic" | "manual"',
       default: '"automatic"',
-      description:
-        "Automatic selects a tab when it takes focus. Manual only focuses it: Enter, Space or a press selects.",
+      description: "automatic selects a tab on focus; manual waits for Enter, Space or a press.",
     },
     { name: "selectedKey", type: "Key", description: "The selected tab's key (controlled)." },
     {

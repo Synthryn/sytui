@@ -134,8 +134,7 @@ const doc: ComponentDoc = {
     {
       name: "source",
       type: "MediaSource",
-      description:
-        "PNG or JPEG as base64 with optional pixel size; validated before it is retained.",
+      description: "PNG or JPEG as base64, with optional pixel size.",
     },
     {
       name: "fit",

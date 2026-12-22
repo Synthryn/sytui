@@ -85,7 +85,7 @@ const doc: ComponentDoc = {
       type: '"sm" | "md" | "lg"',
       default: '"md"',
       description:
-        "Inside a field the group draws the field's box: medium is three rows tall, large five, small one. The input and the buttons in the group take the same size.",
+        "Height of a field's box: sm is one row, md three, lg five. The input and buttons inside match.",
     },
     {
       name: "aria-label",

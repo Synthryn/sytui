@@ -175,7 +175,7 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "Marks the field required (data-required); with native validation an empty value is invalid (valueMissing) and blocks a Form submit.",
+        "Marks the field required. With native validation an empty value blocks a Form submit.",
     },
     { name: "isInvalid", type: "boolean", description: "Forces the invalid state." },
     {
@@ -188,7 +188,7 @@ const doc: ComponentDoc = {
       type: '"native" | "aria"',
       default: '"native" (or the Form\'s)',
       description:
-        '"native" holds an error back until the user leaves the field or the form submits, and blocks the submit; "aria" shows it live and never blocks.',
+        '"native" holds errors until blur or submit and blocks an invalid submit; "aria" shows them live.',
     },
     {
       name: "name",

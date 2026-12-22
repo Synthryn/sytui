@@ -130,7 +130,7 @@ const doc: ComponentDoc = {
     { key: "Tab", action: "Moves to the picked swatch, or the last focused one." },
     { key: "ArrowRight / ArrowDown", action: "Focuses the next swatch, wrapping." },
     { key: "ArrowLeft / ArrowUp", action: "Focuses the previous swatch, wrapping." },
-    { key: "ArrowLeft / ArrowRight", action: "Swap places in a right-to-left locale." },
+    { key: "ArrowLeft / ArrowRight", action: "Mirrored in right-to-left locales." },
     { key: "Home / End", action: "Focuses the first or last swatch." },
     { key: "Enter / Space", action: "Picks the focused swatch." },
   ],

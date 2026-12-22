@@ -160,13 +160,12 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "Marks the field required (data-required); with native validation an empty value is invalid (valueMissing) and blocks a Form submit.",
+        "Marks the field required. With native validation, an empty value blocks a Form submit.",
     },
     {
       name: "isInvalid",
       type: "boolean",
-      description:
-        "Forces the invalid state; a defined value takes over from validate and the limits.",
+      description: "Sets the invalid state, overriding validate and the limits.",
     },
     {
       name: "validate",

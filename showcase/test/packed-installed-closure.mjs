@@ -7,7 +7,6 @@ import {
   inspectInstalledTree,
 } from "./packed-consumer-contract.mjs";
 
-/** The installed directory of `name` as seen from `from`; `undefined` when no node_modules above it has it. */
 async function installedDirectory(from, name) {
   for (let current = from; ; current = path.dirname(current)) {
     const candidate = path.join(current, "node_modules", ...name.split("/"));
@@ -104,14 +103,12 @@ export async function assertInstalledPackages(temporaryDirectory, archives, mani
       throw new Error(`packed external consumer lock package is not installed: ${packagePath}`);
     }
   }
-  for (const [name] of archives) {
+  for (const name of archives.keys()) {
     const installed = path.join(nodeModules, ...name.split("/"));
     const installedRoot = await realpath(installed);
     assertPathWithin(nodeModules, installedRoot, `${name} install`);
     const actual = JSON.parse(await readFile(path.join(installedRoot, "package.json"), "utf8"));
     const expected = manifests.get(name);
-    if (expected === undefined)
-      throw new Error(`packed external consumer has no archive metadata for ${name}`);
     for (const field of [
       "name",
       "version",
@@ -157,7 +154,7 @@ export async function assertInstalledPackages(temporaryDirectory, archives, mani
   }
 }
 
-export async function resolveInstalledDependency(fromPackage, name, consumerRoot) {
+async function resolveInstalledDependency(fromPackage, name, consumerRoot) {
   let current = fromPackage;
   while (true) {
     const candidate = path.join(current, "node_modules", ...name.split("/"));

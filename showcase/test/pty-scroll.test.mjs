@@ -75,8 +75,8 @@ void test(
     const app = launch(
       KITTY_ENV,
       createProbeResponder({
-        cols: 169,
-        rows: 54,
+        cols: size.columns,
+        rows: size.rows,
         cellPixelWidth: 17,
         cellPixelHeight: 37,
       }),
@@ -137,7 +137,7 @@ void test(
         for (const id of decoder.feed(fresh)) hashes.delete(id);
         // The placements need no pixels: cut them from the copy that is replayed.
         skeleton += fresh.replace(pixelPayload, "$1\u001b\\");
-        current = replayGraphics(skeleton, size)
+        current = replayGraphics(skeleton)
           .livePlacements.filter(({ content, col }) => content && col >= 42)
           .map(({ id, row, col, c, r }) => `${row},${col},${c}x${r},${shows(id)}`)
           .toSorted()

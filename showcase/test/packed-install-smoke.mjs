@@ -107,7 +107,7 @@ function npmInvocation() {
   return Object.freeze({ command: node, args: [cli], node });
 }
 
-async function createIsolatedEnvironment(temporaryDirectory, npmNode = runtime.command) {
+async function createIsolatedEnvironment(temporaryDirectory, npmNode) {
   assertNoLoaderEnvironment(process.env);
   const homeDirectory = path.join(temporaryDirectory, "home");
   const cacheDirectory = path.join(temporaryDirectory, "empty-cache");
@@ -270,7 +270,7 @@ async function readArchiveFile(archive, member, environment) {
     encoding: "buffer",
     maxBuffer: 16 * 1024 * 1024,
   });
-  return Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+  return result.stdout;
 }
 
 async function assertArchiveBytesEqual(candidate, fresh, name, environment) {
@@ -323,9 +323,7 @@ async function exportRecordedRevision(sourceRevision, temporaryDirectory, enviro
   );
   await assertFreshExportSources(exportRoot);
   await assertExportSymlinks(exportRoot, exportRoot);
-  return Object.freeze({
-    exportRoot,
-  });
+  return exportRoot;
 }
 
 async function assertFreshExportSources(exportRoot) {
@@ -411,7 +409,6 @@ async function copyWorkspaceDependencies(exportRoot) {
     );
   }
   await assertExportSymlinks(exportRoot, destination, { allowMissing: true });
-  return destination;
 }
 
 async function findWorkspaceDependencies() {
@@ -498,7 +495,7 @@ async function copyArchiveMembers(archive, members, destination, environment) {
     await writeFile(target, await readArchiveFile(archive, member, environment));
     await chmod(target, entry.mode & 0o7777);
   }
-  return copied;
+  return copied.size;
 }
 
 async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
@@ -506,13 +503,13 @@ async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
     throw new Error("packed external consumer candidate is missing sytui");
   }
   const hostRoot = path.join(exportRoot, "packages/sytui");
-  const nativeMembers = await copyArchiveMembers(
+  const copied = await copyArchiveMembers(
     candidate,
     ["package/dist/native"],
     hostRoot,
     environment,
   );
-  if (nativeMembers.size === 0) {
+  if (copied === 0) {
     throw new Error("packed external consumer candidate has no native host artifacts");
   }
 }
@@ -580,7 +577,7 @@ async function buildFreshExport(exportRoot, environment, npm) {
   );
 }
 
-async function assertNode22(nodeExecutable, environment) {
+async function assertNodeVersion(nodeExecutable, environment) {
   const result = await execFileAsync(nodeExecutable, ["--version"], {
     cwd: repositoryDirectory,
     env: environment,
@@ -713,9 +710,9 @@ async function main() {
   const temporaryDirectory = keepTemporaryDirectory
     ? await mkdtemp(path.join(tmpdir(), "sytui-showcase-pack-"))
     : createOwnedDirectory("sytui-showcase-pack-");
-  let producerRevision = "unknown";
-  let facadeArchiveHash = "unknown";
-  let installLockHash = "unknown";
+  let producerRevision;
+  let facadeArchiveHash;
+  let installLockHash;
   let retainTemporaryDirectory = false;
   try {
     if (runtime.name === "Node" && !supportsCanonicalNodeVersion(process.versions.node)) {
@@ -726,7 +723,7 @@ async function main() {
     const nodeExecutable = assertTrustedFile(runtime.command, runtime.name.toLowerCase());
     const npm = npmInvocation();
     const environment = await createIsolatedEnvironment(temporaryDirectory, npm.node);
-    await assertNode22(npm.node, environment);
+    await assertNodeVersion(npm.node, environment);
     const sourceRevision = await readSourceRevision(environment);
     producerRevision = sourceRevision;
     const closureArchives =
@@ -738,28 +735,32 @@ async function main() {
             environment,
           );
 
-    const exported = await exportRecordedRevision(sourceRevision, temporaryDirectory, environment);
-    await copyWorkspaceDependencies(exported.exportRoot);
+    const exportRoot = await exportRecordedRevision(
+      sourceRevision,
+      temporaryDirectory,
+      environment,
+    );
+    await copyWorkspaceDependencies(exportRoot);
     const typescriptCli = assertTrustedFile(
-      path.join(exported.exportRoot, "node_modules/typescript/bin/tsc"),
+      path.join(exportRoot, "node_modules/typescript/bin/tsc"),
       "TypeScript compiler",
     );
-    assertPathWithin(await realpath(exported.exportRoot), typescriptCli, "TypeScript compiler");
-    const sourceManifests = await readExportManifests(exported.exportRoot);
+    assertPathWithin(await realpath(exportRoot), typescriptCli, "TypeScript compiler");
+    const sourceManifests = await readExportManifests(exportRoot);
     assertExactInternalPins(sourceManifests);
     if (closureArchives === undefined) {
-      await restoreLocalArtifacts(exported.exportRoot);
+      await restoreLocalArtifacts(exportRoot);
     } else {
       await restoreCandidateArtifacts(
         closureArchives.get("@synthryn/sytui"),
-        exported.exportRoot,
+        exportRoot,
         environment,
       );
     }
-    await buildFreshExport(exported.exportRoot, environment, npm);
-    await applyNativePipelineMutation(exported.exportRoot, sourceRevision);
-    await verifyExportedNativeClosure(exported.exportRoot, sourceRevision);
-    await assertExportSymlinks(exported.exportRoot, path.join(exported.exportRoot, "node_modules"));
+    await buildFreshExport(exportRoot, environment, npm);
+    await applyNativePipelineMutation(exportRoot, sourceRevision);
+    await verifyExportedNativeClosure(exportRoot, sourceRevision);
+    await assertExportSymlinks(exportRoot, path.join(exportRoot, "node_modules"));
 
     const freshDirectory = path.join(temporaryDirectory, "fresh-packs");
     await mkdir(freshDirectory, { recursive: true });
@@ -767,13 +768,13 @@ async function main() {
     const candidateManifests = new Map();
     for (const directory of packageDirectories) {
       const manifest = JSON.parse(
-        await readFile(path.join(exported.exportRoot, directory, "package.json"), "utf8"),
+        await readFile(path.join(exportRoot, directory, "package.json"), "utf8"),
       );
       if (typeof manifest?.name !== "string") {
         throw new Error(`packed external consumer source is missing ${directory}`);
       }
       const archive = await pack(
-        exported.exportRoot,
+        exportRoot,
         directory,
         path.join(freshDirectory, directory.replaceAll("/", "-")),
         environment,
@@ -808,35 +809,15 @@ async function main() {
       path.join(temporaryDirectory, "producer.json"),
       `${JSON.stringify(producer)}\n`,
     );
-    const recordedProducer = JSON.parse(
-      await readFile(path.join(temporaryDirectory, "producer.json"), "utf8"),
-    );
-    if (
-      recordedProducer.sourceRevision !== sourceRevision ||
-      !Array.isArray(recordedProducer.archives) ||
-      recordedProducer.archives.length !== archives.size ||
-      recordedProducer.archives.some(
-        (record) =>
-          typeof record?.name !== "string" ||
-          typeof record.sha256 !== "string" ||
-          !/^[0-9a-f]{64}$/u.test(record.sha256),
-      )
-    ) {
-      throw new Error("packed external consumer producer evidence is invalid");
-    }
-    facadeArchiveHash =
-      recordedProducer.archives.find((record) => record.name === "@synthryn/sytui")?.sha256 ??
-      "unknown";
+    facadeArchiveHash = producerArchives.find(
+      (record) => record.name === "@synthryn/sytui",
+    )?.sha256;
 
-    // The first-party closure depends on third-party React packages. The offline
-    // consumer install has no registry, so the producer's exact copies are
+    // The offline install has no registry, so the producer's copies of third-party packages are
     // packed and locked like the first-party closure.
-    for (const [name, directory] of await thirdPartyClosure(
-      exported.exportRoot,
-      candidateManifests,
-    )) {
+    for (const [name, directory] of await thirdPartyClosure(exportRoot, candidateManifests)) {
       const archive = await pack(
-        exported.exportRoot,
+        exportRoot,
         directory,
         path.join(freshDirectory, `node_modules-${name.replaceAll("/", "-")}`),
         environment,
@@ -970,13 +951,10 @@ function readRuntime() {
       name: "Node",
     };
   }
-  if (requestedRuntime === "bun") {
-    if (typeof process.versions.bun !== "string") {
-      throw new Error("packed external consumer requires Bun when invoked with bun");
-    }
-    return { command: assertTrustedFile(process.execPath, "bun"), name: "Bun" };
+  if (typeof process.versions.bun !== "string") {
+    throw new Error("packed external consumer requires Bun when invoked with bun");
   }
-  throw new Error(`unsupported packed runtime: ${String(requestedRuntime)}`);
+  return { command: assertTrustedFile(process.execPath, "bun"), name: "Bun" };
 }
 
 function trustedCommand(name) {

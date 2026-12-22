@@ -76,7 +76,7 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "The source may still grow: text appended to it parses only the trailing open block, and every earlier block keeps its parsed form and its elements. Leave it off once the text stops growing so reference-style links resolve against the whole document.",
+        "For text still arriving: appended text parses only the last open block. Turn it off when done, so reference links resolve.",
     },
     {
       name: "copyAs",
@@ -107,13 +107,13 @@ const doc: ComponentDoc = {
       name: "onOpenLink",
       type: "(uri: string) => void",
       description:
-        "Called with the destination of a pressed link. Links whose address the terminal-safe link policy refuses are drawn as plain text.",
+        "Called when a link is pressed. Links with unsafe addresses are drawn as plain text.",
     },
     {
       name: "appLinkSchemes",
       type: "readonly string[]",
       description:
-        "Schemes the app opens itself, such as app-address (names without the colon). A link to one is focusable and pressable and reaches onOpenLink, but is never written to the terminal as a hyperlink. Any other scheme outside the terminal-safe set stays plain text.",
+        "Schemes your app opens itself, without the colon. Their links reach onOpenLink and are never written to the terminal as hyperlinks.",
     },
     {
       name: "classes",
@@ -127,14 +127,14 @@ const doc: ComponentDoc = {
       type: "number",
       default: "0",
       description:
-        "Headings of this level and above (1 is # only) draw at textScale 2: twice as wide and tall where the app runs with textSizing (Kitty), unchanged elsewhere.",
+        "Draws headings up to this level at double size (1 is # only), if the app runs with textSizing (Kitty).",
     },
     {
       name: "markers",
       type: "Partial<MarkdownMarkers>",
       default: "MARKDOWN_DEFAULTS.markers",
       description:
-        "The bullets by nesting depth, the suffix after an ordered number, whether a task item draws a read-only checkbox (taskBox) and the text markers used when it does not.",
+        "List bullets by depth, the ordered-number suffix and task markers; taskBox draws a read-only checkbox instead of a text marker.",
     },
     {
       name: "imageLabel",

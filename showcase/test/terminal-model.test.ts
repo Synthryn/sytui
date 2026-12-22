@@ -39,7 +39,7 @@ describe("terminal model SGR", () => {
     expect(after?.style.underlineColor).toBe("default");
   });
 
-  it("still refuses a truncated 24-bit colour", () => {
+  it("refuses a truncated 24-bit colour", () => {
     expect(() => writes(`${ESC}[38;2;1;2m`)).toThrow("malformed terminal model SGR truecolor");
   });
 });

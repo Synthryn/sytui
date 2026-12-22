@@ -318,13 +318,12 @@ const TokenFieldExample = () => <TokenField />;`,
     {
       name: "items",
       type: "Iterable<unknown>",
-      description:
-        "The options when they come from outside (controlled): they are shown unfiltered. Default: the ListBox's own.",
+      description: "Options the app filters itself; all of them are shown.",
     },
     {
       name: "defaultItems",
       type: "Iterable<unknown>",
-      description: "The options (uncontrolled): the combo box filters them.",
+      description: "Options the combo box filters; defaults to the ListBox's items.",
     },
     {
       name: "selectedKey",
@@ -392,13 +391,13 @@ const TokenFieldExample = () => <TokenField />;`,
       name: "isDisabled",
       type: "boolean",
       default: "false",
-      description: "Cannot be edited or opened.",
+      description: "Cannot be focused, edited or opened.",
     },
     {
       name: "isReadOnly",
       type: "boolean",
       default: "false",
-      description: "Cannot be edited or opened.",
+      description: "Shows the value; it cannot be edited or opened.",
     },
     {
       name: "isRequired",
@@ -455,7 +454,7 @@ const TokenFieldExample = () => <TokenField />;`,
       name: "children",
       type: "ReactNode",
       description:
-        "Label, a Group with an Input and a Button, Text slot=description, FieldError, and a Popover holding a literal ListBox: the options are read from it.",
+        "Label, a Group with an Input and a Button, a description, FieldError, and a Popover holding a ListBox element, which the options are read from.",
     },
   ],
   renderProps: [

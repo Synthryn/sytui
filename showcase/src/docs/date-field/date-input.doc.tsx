@@ -104,8 +104,7 @@ const doc: ComponentDoc = {
       name: "size",
       type: '"sm" | "md" | "lg"',
       default: '"md"',
-      description:
-        "Medium is three rows tall with the segments on the middle row; large is five; small is one row, for a field in a table cell or a toolbar.",
+      description: "Height: sm is one row (for table cells and toolbars), md three, lg five.",
     },
     {
       name: "className",

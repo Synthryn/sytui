@@ -51,7 +51,6 @@ export {
   type TokenSet,
 } from "./theme.ts";
 
-/** A sidebar entry: a component's documentation or an app page. */
 export type Entry = ComponentDoc | AppPage;
 
 /** Every page in sidebar order: the components, then the tools and workflows. */
@@ -193,7 +192,6 @@ function Sidebar(props: {
   );
 }
 
-/** The filter field of the top bar: as wide as its text needs, never the whole window. */
 function Search(props: {
   query: string;
   change: (query: string) => void;
@@ -383,7 +381,6 @@ function usePageKey(page: RefObject<DirectHandle | null>): PageKey {
   );
 }
 
-/** The theme dropdown: a Select whose popover lists every theme by name. */
 function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => void }): ReactElement {
   return (
     <Select
@@ -412,7 +409,6 @@ function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
   );
 }
 
-/** The footer legend, in the fullest wording that fits one line. */
 function Legend(props: { columns: number }): ReactElement {
   return (
     <span className="whitespace-normal text-muted-foreground px-4">
@@ -421,7 +417,6 @@ function Legend(props: { columns: number }): ReactElement {
   );
 }
 
-/** The page of the current entry: an app screen, or a component's documentation. */
 function PageBody(props: {
   doc: Entry | undefined;
   mode: ThemeMode;
@@ -490,7 +485,6 @@ function RendererSwitch(props: {
   );
 }
 
-/** The page of an app screen: its title and description above the screen. */
 function AppPageView(props: AppPageProps & { page: AppPage; cells: boolean }): ReactElement {
   const { page, cells, ...rest } = props;
   return (

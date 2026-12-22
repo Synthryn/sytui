@@ -95,11 +95,11 @@ export function resolveNativeHostCell({ cells, records, manifest, provenance }) 
   const declaredCell = builtCell ?? provenanceCell;
   const availableCells = cells.filter((cell) => records.get(cell.id)?.available === true);
   const hostCell =
-    (declaredCell === undefined
+    declaredCell === undefined
       ? availableCells.length === 1
         ? availableCells[0]
         : undefined
-      : cells.find((cell) => cell.id === declaredCell)) ?? undefined;
+      : cells.find((cell) => cell.id === declaredCell);
   if (hostCell === undefined || records.get(hostCell.id)?.available !== true) {
     throw new Error("packed external consumer native host cell is unavailable");
   }
@@ -107,18 +107,13 @@ export function resolveNativeHostCell({ cells, records, manifest, provenance }) 
 }
 
 export function assertExactInternalPins(manifests) {
-  const versions = new Map(
-    [...manifests.entries()]
-      .filter(([name]) => name === "@synthryn/sytui")
-      .map(([name, manifest]) => [name, manifest.version]),
-  );
+  const version = manifests.get("@synthryn/sytui")?.version;
+  if (version === undefined) return;
   for (const [name, manifest] of manifests) {
     for (const field of INTERNAL_PACKAGE_FIELDS) {
-      for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
-        const expectedVersion = versions.get(dependency);
-        if (expectedVersion !== undefined && version !== expectedVersion) {
-          throw new Error(`packed external consumer ${name} has a non-exact ${dependency} pin`);
-        }
+      const pin = manifest[field]?.["@synthryn/sytui"];
+      if (pin !== undefined && pin !== version) {
+        throw new Error(`packed external consumer ${name} has a non-exact @synthryn/sytui pin`);
       }
     }
   }

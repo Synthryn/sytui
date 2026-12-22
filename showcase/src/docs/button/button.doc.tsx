@@ -69,14 +69,14 @@ const doc: ComponentDoc = {
       name: "variant",
       type: '"primary" | "secondary" | "destructive" | "quiet"',
       default: '"primary"',
-      description: "The emphasis of the default styling. A string className replaces it entirely.",
+      description: "The default look. A string className replaces it.",
     },
     {
       name: "size",
       type: '"sm" | "md" | "lg"',
       default: '"md"',
       description:
-        "Medium adds a row above and below the label (three rows, the height of a field and a select, so they line up in one row); large adds two; small is one row. A quiet small button keeps a 48 px hit slop around its glyph (the engine grows the hit area; the drawing stays one row).",
+        "Height: sm is one row, md three (like fields and selects), lg five. Small buttons still get a 48 px click target.",
     },
     {
       name: "isDisabled",

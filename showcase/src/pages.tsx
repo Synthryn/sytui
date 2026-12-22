@@ -5,7 +5,6 @@ import { EditorLayout } from "./editor.tsx";
 import { SettingsForm } from "./settings.tsx";
 import { TerminalEnvironment } from "./environment.tsx";
 
-/** The pages beside the component docs: a theme tool and three app screens built from SyTUI components. */
 export const APP_PAGES: readonly AppPage[] = [
   {
     name: "Token editor",

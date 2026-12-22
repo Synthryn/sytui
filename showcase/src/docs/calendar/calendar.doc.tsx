@@ -169,8 +169,7 @@ const doc: ComponentDoc = {
     {
       name: "isInvalid",
       type: "boolean",
-      description:
-        "Marks the selection invalid; an unavailable or out-of-range value is invalid by itself.",
+      description: "Marks the selection invalid. An unavailable or out-of-range value already is.",
     },
     {
       name: "autoFocus",

@@ -15,19 +15,14 @@ import {
   componentThemeCss,
   useRenderContext,
 } from "@synthryn/sytui";
-import { THEME_INFO, TOKEN_NAMES, type TokenName, type TokenSet } from "./theme.ts";
+import { THEME_INFO, TOKEN_NAMES, type TokenName } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
 import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 
 const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#71717a"];
-/** The `@theme { ... }` block of `tokens`, ready for a Tailwind v4 stylesheet. */
-export function themeBlock(tokens: TokenSet): string {
-  return componentThemeCss(tokens);
-}
 
-/** The colour parts one `ColorPicker` shares: swatch, hex field and presets of the chosen token. */
 function Editor(props: {
   token: TokenName;
   value: string;
@@ -103,7 +98,6 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
   );
 }
 
-/** Edits the tokens of the active mode; the whole app re-themes as a value changes. */
 export function TokenEditor(props: AppPageProps): ReactElement {
   const [token, setToken] = useState<TokenName>("--color-primary");
   const { tokens, mode, clipboard } = props;
@@ -148,7 +142,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
           {`Reset ${mode} tokens`}
         </Button>
       </div>
-      <Export block={themeBlock(tokens)} clipboard={clipboard} />
+      <Export block={componentThemeCss(tokens)} clipboard={clipboard} />
     </div>
   );
 }

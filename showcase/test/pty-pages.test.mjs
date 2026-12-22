@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launch, skip } from "./pty-app.mjs";
 
-/** Open `page` from the filter on the cell route and return the style of every screen cell. */
 async function openPage(name, ready) {
   const cells = new Map();
   const app = launch({ COLORTERM: "truecolor" }, null, undefined, {

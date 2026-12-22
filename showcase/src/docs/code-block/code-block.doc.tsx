@@ -51,7 +51,7 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "Folds long lines onto further rows, breaking between tokens; a single token wider than the block is still clipped. Off clips every line at the block's edge.",
+        "Wraps long lines between tokens; a token wider than the block is clipped. When off, lines are clipped.",
     },
     {
       name: "highlightLines",
@@ -61,8 +61,7 @@ const doc: ComponentDoc = {
     {
       name: "range",
       type: "{ first: number; count: number }",
-      description:
-        "Draws only this window of the code. Only the window is highlighted, so a viewer over a huge input passes the rows it shows; the engine resumes parsing from remembered checkpoints instead of the first line.",
+      description: "Draws and highlights only these lines, for viewers over large inputs.",
     },
     {
       name: "showLanguage",
@@ -75,7 +74,7 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "Draws a Copy button in the header row that writes the whole code, without the gutter, to the clipboard and reads Copied for two seconds.",
+        "Adds a button that copies the code without line numbers and reads Copied for two seconds.",
     },
     {
       name: "copyLabel",
@@ -86,7 +85,7 @@ const doc: ComponentDoc = {
       name: "copyIcon",
       type: "(copied: boolean) => string",
       description:
-        "The icon before the copy label, a copy glyph and then a check while copied; return an empty string for none.",
+        "The icon before the label: a copy glyph, then a check once copied. Return an empty string for none.",
     },
     {
       name: "onCopy",
@@ -111,14 +110,14 @@ const doc: ComponentDoc = {
       type: "number",
       default: "1000",
       description:
-        "Most lines the highlighter parses only to reach the window in one render. A window further away shows plain text, then fills in as later renders continue the parse.",
+        "Most lines parsed per render to reach a range. A far range shows plain text until parsing catches up.",
     },
     {
       name: "classes",
       type: "Partial<CodeBlockClasses>",
       default: "CODE_BLOCK_CLASSES",
       description:
-        "Replaces the classes of root, header, label, line, lineHighlighted, gutter, code, token, codeClipped, codeWrapped and more, and, under tokens, the class of each highlight class.",
+        "Replaces the classes of parts such as root, header, line and gutter; `tokens` sets them per highlight class. CODE_BLOCK_CLASSES lists them.",
     },
     {
       name: "moreLabel",

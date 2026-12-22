@@ -1,10 +1,16 @@
 const ESC = "\u001b";
-const TEXT_DECODER = new TextDecoder();
+const PLAIN = Object.freeze({
+  foreground: "default",
+  background: "default",
+  bold: false,
+  dim: false,
+  italic: false,
+  underline: false,
+  strikethrough: false,
+  underlineColor: "default",
+  inverse: false,
+});
 
-/**
- * Replay bounded ANSI output into the cell grid a terminal would display.
- * This deliberately models screen state, not the output transcript.
- */
 export function createTerminalModel(columns, rows, observer) {
   let width = checkedDimension(columns, "columns");
   let height = checkedDimension(rows, "rows");
@@ -15,21 +21,9 @@ export function createTerminalModel(columns, rows, observer) {
   let column = 0;
   let row = 0;
   let savedCursor = { column: 0, row: 0 };
-  let screenEraseCount = 0;
-  let blankScreenCount = 0;
   let pendingEscape = "";
   const decoder = new TextDecoder();
-  const paint = {
-    foreground: "default",
-    background: "default",
-    bold: false,
-    dim: false,
-    italic: false,
-    underline: false,
-    strikethrough: false,
-    underlineColor: "default",
-    inverse: false,
-  };
+  const paint = { ...PLAIN };
 
   function currentScreen() {
     return alternateActive ? alternate : primary;
@@ -131,13 +125,6 @@ export function createTerminalModel(columns, rows, observer) {
     column += widthInCells;
   }
 
-  function replayPublication(value) {
-    column = 0;
-    row = 0;
-    pendingEscape = "";
-    replay(value);
-  }
-
   function applyCsi(sequence) {
     const final = sequence.at(-1);
     if (final === undefined) return;
@@ -150,7 +137,6 @@ export function createTerminalModel(columns, rows, observer) {
       const values = parameters.map(parseSgrParameter);
       const sgrValues = values.length === 0 ? [0] : values;
       applySgr(sgrValues);
-      observer?.onSgr?.(Object.freeze([...sgrValues]));
       return;
     }
     const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
@@ -172,9 +158,7 @@ export function createTerminalModel(columns, rows, observer) {
       return;
     }
     if (final === "J") {
-      const mode = values[0] ?? 0;
-      if (mode === 2 || mode === 3) screenEraseCount += 1;
-      eraseDisplay(mode);
+      eraseDisplay(values[0] ?? 0);
       return;
     }
     if (final === "K") {
@@ -225,7 +209,6 @@ export function createTerminalModel(columns, rows, observer) {
         screen[currentRow]?.fill(" ");
         observeCells("erase", currentRow, 0, width);
       }
-      recordBlankScreen();
       return;
     }
     if (mode === 0) {
@@ -234,7 +217,6 @@ export function createTerminalModel(columns, rows, observer) {
         screen[currentRow]?.fill(" ", start, width);
         observeCells("erase", currentRow, start, width);
       }
-      recordBlankScreen();
       return;
     }
     if (mode === 1) {
@@ -243,7 +225,6 @@ export function createTerminalModel(columns, rows, observer) {
         screen[currentRow]?.fill(" ", 0, end);
         observeCells("erase", currentRow, 0, end);
       }
-      recordBlankScreen();
     }
   }
 
@@ -260,7 +241,6 @@ export function createTerminalModel(columns, rows, observer) {
       screenRow.fill(" ");
       observeCells("erase", row, 0, width);
     }
-    recordBlankScreen();
   }
 
   function observeCell(kind, cellRow, cellColumn, character) {
@@ -301,36 +281,20 @@ export function createTerminalModel(columns, rows, observer) {
     }
   }
 
-  function recordBlankScreen() {
-    if (currentScreen().every((screenRow) => screenRow.every((character) => character === " ")))
-      blankScreenCount += 1;
-  }
-
   function applySgr(values) {
     const next = { ...paint };
     for (let index = 0; index < values.length; index += 1) {
       const value = values[index];
       if (value === undefined) throw new Error("malformed terminal model SGR parameters");
-      if (value === 0) {
-        next.foreground = "default";
-        next.background = "default";
-        next.bold = false;
-        next.dim = false;
-        next.italic = false;
-        next.underline = false;
-        next.strikethrough = false;
-        next.underlineColor = "default";
-        next.inverse = false;
-        next.conceal = false;
-      } else if (value === 1) next.bold = true;
+      if (value === 0) Object.assign(next, PLAIN);
+      else if (value === 1) next.bold = true;
       else if (value === 2) next.dim = true;
       else if (value === 3) next.italic = true;
       else if (value === 4) next.underline = true;
       else if (value === 7) next.inverse = true;
       else if (value === 9) next.strikethrough = true;
       // Concealed text sits under a Kitty image; the model keeps the characters.
-      else if (value === 8) next.conceal = true;
-      else if (value === 28) next.conceal = false;
+      else if (value === 8 || value === 28) continue;
       else if (value === 22) {
         next.bold = false;
         next.dim = false;
@@ -376,21 +340,8 @@ export function createTerminalModel(columns, rows, observer) {
   }
 
   return {
-    get dimensions() {
-      return { columns: width, rows: height };
-    },
-    get screenEraseCount() {
-      return screenEraseCount;
-    },
-    get blankScreenCount() {
-      return blankScreenCount;
-    },
     replay,
-    replayPublication,
     resize,
-    resetBlankScreenCount() {
-      blankScreenCount = 0;
-    },
     snapshot() {
       return copyScreen(currentScreen());
     },
@@ -398,29 +349,6 @@ export function createTerminalModel(columns, rows, observer) {
       return copyScreen(lastAlternate ?? currentScreen());
     },
   };
-}
-
-export function frameRows(frame) {
-  const rows = blankScreen(frame.columns, frame.rows);
-  for (const span of frame.spans) {
-    const characters = Array.from(span.text);
-    const screenRow = rows[span.row];
-    if (screenRow === undefined) continue;
-    for (let offset = 0; offset < span.width; offset += 1) {
-      screenRow[span.column + offset] = characters[offset] ?? " ";
-    }
-  }
-  return rows.map((row) => row.join(""));
-}
-
-export function frameText(frame) {
-  return frameRows(frame).join("\n");
-}
-
-export function countScreenErases(value) {
-  const text = typeof value === "string" ? value : TEXT_DECODER.decode(value);
-  const escape = String.fromCodePoint(0x1b);
-  return [...text.matchAll(new RegExp(`${escape}\\[(?:\\?[^m]*?)?[23]J`, "gu"))].length;
 }
 
 function parseSgrParameter(parameter) {
@@ -461,17 +389,6 @@ function ansiTruecolor(red, green, blue) {
 
 function consumeEscape(text, index) {
   const next = text[index];
-  if (next === "[") {
-    let cursor = index + 1;
-    while (cursor < text.length) {
-      const code = text.charCodeAt(cursor);
-      cursor += 1;
-      if (code >= 0x40 && code <= 0x7e) {
-        return cursor;
-      }
-    }
-    return null;
-  }
   if (next === "]") return consumeStringControl(text, index + 1);
   if (next === "P" || next === "^" || next === "_") return consumeStringControl(text, index + 1);
   return Math.min(text.length, index + 1);

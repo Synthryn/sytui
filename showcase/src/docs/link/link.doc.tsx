@@ -150,9 +150,8 @@ const doc: ComponentDoc = {
     name: "aria-label, else the text of its children",
     states: ["current"],
     notes: [
-      "`aria-current` (a token such as `page`, or bare) is published as the link's `current` state; disabled is style only.",
+      "`aria-current` (a token such as `page`, or bare) is published as the link's `current` state; the disabled state is not published.",
       "The link has no href: a terminal has nowhere to navigate, so onPress does the work.",
-      "The host routes Space as text, which no key handler sees: the link drops a keyboard press that no Enter key down preceded.",
     ],
   },
   source: `const Demo = () => (

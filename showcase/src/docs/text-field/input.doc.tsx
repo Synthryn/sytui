@@ -77,8 +77,7 @@ const doc: ComponentDoc = {
       name: "size",
       type: '"sm" | "md" | "lg"',
       default: '"md"',
-      description:
-        "Medium is three rows tall with the text on the middle row; large is five; small is one row, for a field in a table cell or a toolbar.",
+      description: "Height: sm is one row, md three, lg five.",
     },
     {
       name: "isDisabled",
@@ -160,7 +159,7 @@ const doc: ComponentDoc = {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Unused by a text input; accepted for the shared render-prop shape.",
+      description: "Ignored; a text input draws no children.",
     },
     { name: "ref", type: "Ref<DirectHandle>", description: "The input's host element." },
   ],

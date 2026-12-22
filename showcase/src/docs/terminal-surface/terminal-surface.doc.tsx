@@ -154,7 +154,7 @@ const doc: ComponentDoc = {
       name: "command",
       type: "string",
       description:
-        "Runs this executable (never through a shell) on its own PTY in the surface, for example `lazygit` or `nvim`. The child's output reaches only the surface, never the parent terminal; unmounting ends its whole process group.",
+        "Executable to run on its own PTY, without a shell (e.g. `lazygit`). Unmounting ends its process group.",
     },
     {
       name: "args",
@@ -172,7 +172,7 @@ const doc: ComponentDoc = {
       type: "string",
       default: '"ctrl+\\\\"',
       description:
-        "While the surface has focus every key and pointer report goes to the child except this chord, which returns focus to the app.",
+        "The one chord that returns focus to the app; every other key and pointer report goes to the child.",
     },
     {
       name: "onEscape",

@@ -87,14 +87,12 @@ function folder(id: string, children: readonly string[]): ReactElement {
 /** The key and the wheel steps of the code pane, in columns. */
 const KEY_STEP = 4;
 
-/** What the pane takes from a key stroke: the arrow and home/end keys that move the view sideways. */
 interface PaneKey {
   readonly key: string;
   readonly modifiers: readonly string[];
   preventDefault(): void;
 }
 
-/** The scroll bar under the code: a thumb in a track as wide as the code viewport, shown while the lines overflow it. */
 function HorizontalBar(props: {
   readonly room: number;
   readonly total: number;
@@ -121,7 +119,7 @@ function HorizontalBar(props: {
   );
 }
 
-/** The code of one buffer: a line-number gutter and highlighted lines that never wrap; they scroll sideways when wider than the pane. */
+/** Lines never wrap; the pane scrolls sideways instead. */
 function CodePane(props: { source: string }): ReactElement {
   const lines = props.source.split("\n");
   const gutter = String(lines.length).length;
@@ -139,12 +137,11 @@ function CodePane(props: { source: string }): ReactElement {
     if (rect !== null && rect.width !== width) setWidth(rect.width);
   };
   const onKeyDown = (event: PaneKey): void => {
-    const step = KEY_STEP;
     const to =
       event.key === "ArrowLeft"
-        ? left - step
+        ? left - KEY_STEP
         : event.key === "ArrowRight"
-          ? left + step
+          ? left + KEY_STEP
           : event.key === "Home"
             ? 0
             : event.key === "End"
@@ -201,7 +198,6 @@ function CodePane(props: { source: string }): ReactElement {
   );
 }
 
-/** An editor window: title bar with the File menu, a file tree, tabbed code panes and a status bar, sized to the terminal. */
 export function EditorLayout(): ReactElement {
   const [openFiles, setOpenFiles] = useState<readonly string[]>(["src/main.ts"]);
   const [active, setActive] = useState("src/main.ts");

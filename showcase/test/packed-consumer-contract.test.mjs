@@ -125,14 +125,13 @@ void test("requires every lock entry to resolve to its exact archive and integri
     const archive = join(root, "sytui.tgz");
     await mkdir(nodeModules, { recursive: true });
     await writeFile(archive, "archive");
-    const canonicalArchive = join(root, "sytui.tgz");
     const integrity = `sha512-${createHash("sha512").update("archive").digest("base64")}`;
     const context = {
       consumerRoot: root,
       nodeModulesRoot: nodeModules,
-      archivePaths: new Set([canonicalArchive]),
-      archiveIntegrities: new Map([[canonicalArchive, integrity]]),
-      archivePackages: new Map([[canonicalArchive, { name: "@synthryn/sytui", version: "0.0.0" }]]),
+      archivePaths: new Set([archive]),
+      archiveIntegrities: new Map([[archive, integrity]]),
+      archivePackages: new Map([[archive, { name: "@synthryn/sytui", version: "0.0.0" }]]),
     };
     assert.throws(
       () =>
@@ -148,7 +147,7 @@ void test("requires every lock entry to resolve to its exact archive and integri
           ...context,
           lockfile: lockfileWithEntry({ resolved: "file:sytui.tgz", version: "0.0.0" }),
         }),
-      /no expected integrity|integrity changed/u,
+      /integrity changed/u,
     );
     assert.throws(
       () =>

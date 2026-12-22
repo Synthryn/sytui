@@ -157,8 +157,7 @@ const SortableWithARowAction = () => <SortableFiles />;`,
     {
       name: "sortDescriptor",
       type: "{ column: Key; direction: SortDirection }",
-      description:
-        "The column the rows are sorted by, and the direction. The table does not sort: sort the rows.",
+      description: "The sorted column and direction. The table does not sort the rows; you do.",
     },
     {
       name: "onSortChange",
@@ -170,15 +169,14 @@ const SortableWithARowAction = () => <SortableFiles />;`,
       name: "selectionMode",
       type: '"none" | "single" | "multiple"',
       default: '"none"',
-      description:
-        "How many rows can be selected. A selectable table gets a selection column unless the behavior is replace.",
+      description: "How many rows can be selected. Toggle behavior adds a selection column.",
     },
     {
       name: "selectionBehavior",
       type: '"toggle" | "replace"',
       default: '"toggle"',
       description:
-        "Toggle: a press adds or removes a row and the table shows checkboxes. Replace: a press selects only that row, Shift extends, Ctrl toggles.",
+        "toggle: a press adds or removes a row. replace: it selects only that row; Shift extends, Ctrl toggles.",
     },
     {
       name: "selectedKeys",

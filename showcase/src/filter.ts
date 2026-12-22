@@ -1,10 +1,8 @@
-/** What the filter reads of a page: its name, and the names of the parts it documents. */
 export interface Named {
   readonly name: string;
   readonly parts?: readonly Named[] | undefined;
 }
 
-/** Whether `query` is a subsequence of `text`. */
 function subsequence(query: string, text: string): boolean {
   let at = 0;
   for (const letter of text) if (letter === query[at]) at += 1;
@@ -44,7 +42,6 @@ function rankName(docName: string, query: string): number | null {
 /** Added to the rank of a match on a part's name, so a page that is named by the query comes first. */
 const PART_PENALTY = 5;
 
-/** The best rank of the page's own name or of the name of one of its parts (`menuitem` finds Menu). */
 function rank(doc: Named, query: string): number | null {
   const ranks = [
     rankName(doc.name, query),

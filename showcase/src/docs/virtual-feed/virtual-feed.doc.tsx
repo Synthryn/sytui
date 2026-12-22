@@ -74,8 +74,7 @@ const doc: ComponentDoc = {
     {
       name: "items",
       type: "readonly T[]",
-      description:
-        "The whole feed, oldest first. Append new items, prepend older pages, replace an item as it streams.",
+      description: "The whole feed, oldest first.",
     },
     {
       name: "getKey",
@@ -87,7 +86,7 @@ const doc: ComponentDoc = {
       name: "renderItem",
       type: "(item: T, index: number) => ReactNode",
       description:
-        "Renders one item at its natural height. Keep it stable (memoized) so unchanged items are not rendered again.",
+        "Renders one item at its natural height. Memoize it so unchanged items do not re-render.",
     },
     {
       name: "overscan",
@@ -117,8 +116,7 @@ const doc: ComponentDoc = {
       name: "followTail",
       type: "boolean",
       default: "true",
-      description:
-        "Keep following the newest item while the viewport is at it. Scrolling away stops it; reaching the end again resumes it.",
+      description: "Follows the newest item while the viewport is at the end.",
     },
     {
       name: "onTailChange",
@@ -134,7 +132,7 @@ const doc: ComponentDoc = {
       name: "onStartReached",
       type: "() => void",
       description:
-        "The viewport came within one overscan page of the oldest item: load an older page and prepend it.",
+        "The viewport is within one overscan page of the oldest item; load older items here.",
     },
     {
       name: "onVisibleRangeChange",

@@ -1,6 +1,5 @@
 import { THEME_IDS, type ThemeMode } from "./theme.ts";
 
-/** What the command line asks the showcase to open with. */
 export interface StartRequest {
   readonly initialSlug?: string;
   readonly initialMode?: ThemeMode;
@@ -12,11 +11,7 @@ const USAGE = `usage: sytui-showcase [page] [--theme=<id> | --light | --dark] [-
 /** A name without case or separators, so `DatePicker`, `datepicker` and `date-picker` agree. */
 const plain = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
 
-/**
- * Read `[page] [--theme=<id> | --light | --dark] [--cell | --kitty]`. The page is a component name in any
- * spelling of case and hyphens ("button", "DatePicker", "date-picker"). Returns the message to print when the line is not
- * understood.
- */
+/** `page` matches a slug in any case and with or without hyphens. Returns `error`, the message to print, for a bad line. */
 export function parseArguments(
   argv: readonly string[],
   slugs: readonly string[],

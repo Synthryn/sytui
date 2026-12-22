@@ -131,7 +131,7 @@ const doc: ComponentDoc = {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Unused by a text input; accepted for the shared render-prop shape.",
+      description: "Ignored; a text input draws no children.",
     },
     { name: "ref", type: "Ref<DirectHandle>", description: "The input's host element." },
   ],
