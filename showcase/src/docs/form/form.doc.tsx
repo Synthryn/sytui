@@ -65,7 +65,8 @@ const doc: ComponentDoc = {
     {
       name: "onSubmit",
       type: "(event: { type: 'submit', data: Record<string, string> }) => void",
-      description: "Called with the value of every named field.",
+      description:
+        "Called with the value of every named TextField, TextArea, SearchField, ComboBox, Select, date or time field and picker. NumberField, Checkbox, RadioGroup and Switch are not submitted and do not block a submit.",
     },
     {
       name: "onReset",
