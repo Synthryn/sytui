@@ -100,7 +100,8 @@ impl Lowering<'_> {
                 self.cap_cells.insert((cell.x, cell.y), (glyph, fill, behind));
             }
             let layer = super::layer_of(self.sidecar, order);
-            let run = TextRun::new(glyph.to_string(), ink)?;
+            // Decoration, so a selection never copies it.
+            let run = TextRun::new(glyph.to_string(), ink)?.with_selectable(false);
             let frame = TextRunBuffer::new(&[run], self.profile)?
                 .layout(1, TextLayoutOptions::default())?;
             let clip = composite_clip(cell);

@@ -13,10 +13,11 @@ import { DisclosurePanel } from "../../src/components/disclosure/disclosure-pane
 import { boxOf, boxes } from "./layout-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
-/** The first cell of the control's drawn indicator: its first row with a fill. */
+/** A cell of the control's drawn indicator: its first row with a fill or a rounded end. */
 const filled = (view: Mounted): { row: number | null; column: number | null } => {
   for (let row = 1; row < 8; row += 1) {
-    if (view.cellAt(row, 0).background !== null) return { row, column: 0 };
+    const cell = view.cellAt(row, 0);
+    if (cell.background !== null || cell.text === "▐") return { row, column: 0 };
   }
   return { row: null, column: null };
 };

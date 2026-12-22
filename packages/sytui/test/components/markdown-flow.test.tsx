@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Markdown } from "../../src/components/markdown/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, withoutCaps } from "./support.ts";
 
 const CODE =
   "We’ll download Rust through `rustup`, a command line tool for managing Rust versions.";
@@ -14,7 +14,7 @@ async function rowsOf(source: string, columns: number): Promise<string[]> {
   return view
     .frame()
     .split("\n")
-    .map((row) => row.trimEnd())
+    .map((row) => withoutCaps(row).trimEnd())
     .filter((row) => row !== "");
 }
 

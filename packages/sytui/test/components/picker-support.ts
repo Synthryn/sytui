@@ -12,7 +12,7 @@ import {
 import { DateInput, DateSegment } from "../../src/components/date-field/index.ts";
 import { Heading } from "../../src/components/heading/heading.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import type { Mounted } from "./support.ts";
+import { withoutCaps, type Mounted } from "./support.ts";
 
 /** The focused segment or cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
 const mark = ({ text, isFocused }: { text: string; isFocused: boolean }): string =>
@@ -55,7 +55,7 @@ export const lines = (view: Mounted): string[] =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.replaceAll("│", " ").trim().replaceAll("\u202f", " "));
+    .map((line) => withoutCaps(line).replaceAll("│", " ").trim().replaceAll("\u202f", " "));
 
 /** The picker's input: the first line with a year in it, without the `v` popup button on its row. */
 export const firstLine = (view: Mounted): string =>

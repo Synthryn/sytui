@@ -30,7 +30,7 @@ import { SearchField } from "../../src/components/search-field/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
-import { mount, unmountAll, type Mounted } from "./support.ts";
+import { mount, unmountAll, withoutCaps, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
 // Typing reorders the rows: the newly focused first row was far down a frame ago.
@@ -526,14 +526,13 @@ describe("ListBox hover and scrolling focus", () => {
   it("a filter that moves the focused row to the top shows it, not where it was", async () => {
     const view = await mount(h(ReorderingPicker), { rows: 12 });
     await view.user.keyboard("z");
-    expect(view.frame()).toMatch(/Row 35\s+Row 0\s+Row 1\b/u);
+    expect(withoutCaps(view.frame())).toMatch(/Row 35\s+Row 0\s+Row 1\b/u);
   });
 });
 
 const mountedRows = (view: Mounted): number => names(view, "option").length;
 const lines = (view: Mounted): string[] =>
-  view
-    .frame()
+  withoutCaps(view.frame())
     .split("\n")
     .map((line) => line.trim());
 describe("ListBox in a Virtualizer", () => {

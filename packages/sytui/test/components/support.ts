@@ -52,6 +52,9 @@ export const cornerButton = createElement(
 
 const open: RenderResult[] = [];
 
+/** Cell-route rounded ends are decoration in the padding of a filled box: read them as the padding. */
+export const withoutCaps = (text: string): string => text.replaceAll(/[▐▌]/gu, " ");
+
 export function onlyOutput(outputs: readonly ScriptedOutput[]): ScriptedOutput {
   const [output] = outputs;
   if (output === undefined) throw new Error("the app was not created");

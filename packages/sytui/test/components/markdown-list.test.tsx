@@ -62,6 +62,6 @@ describe("Markdown inline code chip", () => {
 
   it("is its characters and one cell of padding each side, with the punctuation against it", async () => {
     const [row] = await rowsWith("Edit `greet.ts`: add it", "greet");
-    expect(row).toBe("Edit  greet.ts : add it");
+    expect(row).toBe("Edit ▐greet.ts▌: add it");
   });
 });

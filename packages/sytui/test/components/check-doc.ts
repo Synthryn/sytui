@@ -7,7 +7,7 @@ import {
   variantRegionStart,
 } from "../../../../showcase/src/docs/shared/doc.ts";
 import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trigger.ts";
-import { mount, type Mounted } from "./support.ts";
+import { mount, withoutCaps, type Mounted } from "./support.ts";
 
 const COLUMNS = [40, 80, 150] as const;
 const ROWS = 12;
@@ -81,7 +81,7 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   const first = view
     .frame()
     .split("\n")
-    .map((line) => line.replaceAll("│", " ").trim())
+    .map((line) => withoutCaps(line).replaceAll("│", " ").trim())
     .find((line) => line !== "" && !/^[╭╮╰╯─\s]+$/u.test(line));
   // Controls laid out in a row share a line: then the text of the first one is the target.
   const target = first === undefined ? null : (textOnce(view, first) ?? firstInRow(view, first));
