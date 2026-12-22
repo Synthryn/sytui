@@ -623,7 +623,9 @@ export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
   const enabled = dnd.enabled;
   useLayoutEffect(() => (enabled ? dnd.register() : undefined), [dnd, enabled]);
   // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
-  React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () => (enabled ? dnd.signature() : ""));
+  React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () =>
+    enabled ? dnd.signature() : "",
+  );
   return dnd;
 }
 

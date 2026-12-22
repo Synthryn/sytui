@@ -90,7 +90,9 @@ describe("token editor", () => {
     expect(view.queryByText("--color-ring: #ff0000;", { exact: false })).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Copy @theme" }));
     expect(written).toEqual([componentThemeCss(edited)]);
-    expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6}([0-9a-f]{2})?;\n)+\}$/u);
+    expect(written[0]).toMatch(
+      /^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6}([0-9a-f]{2})?;\n)+\}$/u,
+    );
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
     expect(
@@ -286,9 +288,9 @@ describe("editor code pane", () => {
           .frame()
           .split("\n")
           .findIndex((line) => line.includes(HEAD));
-      const before = headRow();
+      const atHome = headRow();
       await view.user.scroll(view.getByRole("region", { name: "Code" }), 1);
-      expect(headRow()).toBe(afterWheel(before));
+      expect(headRow()).toBe(afterWheel(atHome));
     });
   }
 });
@@ -331,7 +333,9 @@ describe("header", () => {
       expect(lines[0], `top row at ${String(columns)}`).toMatch(/^[\s╭╮─]*$/u);
       const row = lines.find((line) => line.includes("Dark")) ?? "";
       // The ring takes the outer of the two padding cells and leaves the edge itself blank.
-      expect(row.trimEnd().length, `ring gap at ${String(columns)}`).toBeLessThanOrEqual(columns - 1);
+      expect(row.trimEnd().length, `ring gap at ${String(columns)}`).toBeLessThanOrEqual(
+        columns - 1,
+      );
       expect(
         row.replaceAll("│", " ").trimEnd().length,
         `right gap at ${String(columns)}`,
