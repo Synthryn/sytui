@@ -42,6 +42,8 @@ async function withScene(
 ): Promise<void> {
   const mounted = await render(scene(classes), options);
   try {
+    // The first clock frame repaints the screen whole; take it in with the initial paint.
+    await mounted.user.advanceTime(0);
     await body(mounted);
   } finally {
     await mounted.unmount();

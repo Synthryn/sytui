@@ -386,7 +386,8 @@ describe("direct variants on a real native cell session", () => {
         h(Button, null, "Go"),
         h(
           "view",
-          { className: `flex flex-row px-2 ${fieldSurface("focus-within")}` },
+          // Three rows tall with a margin: a cell ring frames no shorter box.
+          { className: `flex flex-row m-2 px-2 py-1 ${fieldSurface("focus-within")}` },
           h(Input, { "aria-label": "Within", className: "w-[20ch]" }),
         ),
       ),
