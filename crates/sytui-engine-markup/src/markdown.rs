@@ -340,9 +340,9 @@ impl Builder {
             | Tag::Strong
             | Tag::Strikethrough
             | Tag::Link { .. }
-            | Tag::Image { .. } => self.stack.len() >= MAX_NESTING,
+            | Tag::Image { .. } => self.dropped > 0 || self.stack.len() >= MAX_NESTING,
             // A list is kept only with room for its items.
-            Tag::List(_) => self.stack.len() + 1 >= MAX_NESTING,
+            Tag::List(_) => self.dropped > 0 || self.stack.len() + 1 >= MAX_NESTING,
             Tag::Item => {
                 self.close_implicit_paragraph();
                 self.stack.last().is_none_or(|n| n.kind != Kind::List)
