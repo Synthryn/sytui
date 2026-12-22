@@ -348,6 +348,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useRenderProps",
     "useSlottedContext",
     "useStepperRepeat",
+    "useTerminalTitle",
     "useThemeScope",
     "useVirtualCollection",
   ]);

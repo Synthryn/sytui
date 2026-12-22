@@ -191,7 +191,8 @@ test("compiled sytui starter command exposes successful help and version", async
     join(packageRoot, "dist", "cli.js"),
     "--version",
   ]);
-  assert.equal(version.stdout.trim(), "0.0.0");
+  const manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
+  assert.equal(version.stdout.trim(), manifest.version);
 });
 
 test("generated README pack commands execute from each package directory", async () => {
