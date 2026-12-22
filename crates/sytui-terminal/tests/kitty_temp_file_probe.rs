@@ -8,7 +8,7 @@
 
 use sytui_terminal::testing::FakeTerminalPeer;
 use sytui_terminal::{
-    AsyncProbeCoordinator, CapabilityEvidence, KittyStaticProbe, ProbeGeneration, ProbeLimits,
+    CapabilityEvidence, KittyStaticProbe, ProbeGeneration, ProbeLimits, ProbeReplyCoordinator,
     TerminalIo, TransferCapabilities, TransferMedia, TransferRoute, TransferRouteEvidence,
 };
 
@@ -79,7 +79,7 @@ fn respond(terminal: Terminal, image: u32, query: &str) -> Option<String> {
 /// Run every stage against the fake terminal; returns the probe and the queries sent.
 fn run(terminal: Terminal) -> (KittyStaticProbe, Vec<String>) {
     let mut peer = FakeTerminalPeer::default();
-    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let mut coordinator = ProbeReplyCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
     let mut probe =
         KittyStaticProbe::new(ProbeGeneration::default()).expect("probe").with_temp_file();
     let image = probe.image_id().get();

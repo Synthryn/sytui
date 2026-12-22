@@ -1,5 +1,6 @@
 //! The render, event-room, presentation and discard stages of one worker commit.
 
+use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex};
 use sytui_engine::{CommittedFrame, Engine, FramePhase, FramePhaseTrace};
 
@@ -313,16 +314,12 @@ fn prior_geometry(
         .flatten()
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn prepare_candidate_charge(
     rich_budget: &RichExecutionBudget,
     state: &Arc<Mutex<SessionState>>,
     candidate: &Engine,
 ) -> Result<RichCandidateCharge, BindingError> {
-    state
-        .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
-        .and_then(|guard| rich_budget.prepare_candidate(&guard, candidate))
+    lock_state(state).and_then(|guard| rich_budget.prepare_candidate(&guard, candidate))
 }
 
 type CompactedEvent = (CompactNativeEvent, Option<Arc<CompactNativeAppliedCommit>>, usize, usize);

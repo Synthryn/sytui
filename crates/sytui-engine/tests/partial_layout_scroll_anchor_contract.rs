@@ -3,6 +3,8 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
+use handle_fixture::handle;
 mod partial_layout_common;
 use partial_layout_common::*;
 
@@ -11,8 +13,8 @@ use sytui_engine::{
     LayoutScrollIntent, LayoutViewport,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
 
 fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
@@ -91,14 +93,6 @@ fn reflow_scroll_engine(
     }
     engine.apply_batch(&batch(transaction, operations)).expect("measured content reflow");
     engine.layout(LayoutViewport { columns: width, rows: 4 }).expect("reflowed layout")
-}
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
 }
 
 fn text(value: &str) -> BoundedText {

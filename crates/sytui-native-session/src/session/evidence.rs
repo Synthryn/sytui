@@ -22,6 +22,7 @@ use super::{
 };
 #[cfg(any(feature = "napi", test))]
 use super::{WakeHandlerReleaseError, release_wake_handler};
+use crate::session::types::lock_state;
 #[cfg(test)]
 use std::sync::atomic::AtomicU64;
 #[cfg(test)]
@@ -35,26 +36,18 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when native session state cannot be read.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn native_vector_graphics_evidence_handle(
         &self,
     ) -> BindingResult<Option<NativeVectorGraphicsEvidence>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         Ok(native_vector_graphics_evidence_snapshot(&state))
     }
 
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -66,12 +59,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn last_frame_warnings_handle(&self) -> BindingResult<Vec<NativeFrameWarning>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -81,12 +70,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn last_applied_commit_handle(&self) -> BindingResult<Option<NativeAppliedCommit>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -98,12 +83,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn last_applied_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -115,12 +96,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn last_applied_commit_epoch_handle(&self) -> BindingResult<u64> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -130,12 +107,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn terminal_observation_handle(&self) -> BindingResult<Option<NativeTerminalObservation>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -147,7 +120,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn hit_test_handle(
         &self,
         column: u32,
@@ -157,10 +129,7 @@ impl NativeSession {
         let pointer_id = pointer_id
             .map(|value| parse_binding_id(value, "hit-test pointer identifier", true))
             .transpose()?;
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -193,13 +162,9 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn set_hit_test_masks_handle(&self, masks: &[NativeHitTestMask]) -> BindingResult<bool> {
         validate_hit_mask_evidence_bounds(masks)?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -301,7 +266,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn capture_pointer_handle(
         &self,
         request: &NativeHitTestCaptureRequest,
@@ -309,10 +273,7 @@ impl NativeSession {
         let pointer_id =
             parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
         let target = native_geometry_handle(&request.target, "pointer capture target")?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -354,17 +315,13 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn release_pointer_capture_handle(
         &self,
         request: &NativeHitTestReleaseRequest,
     ) -> BindingResult<bool> {
         let pointer_id =
             parse_binding_id(&request.pointer_id, "pointer capture identifier", false)?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -411,13 +368,9 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn release_target_handle(&self, target: &NativeGeometryTarget) -> BindingResult<bool> {
         let target_handle = native_geometry_handle(target, "target release")?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -439,12 +392,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn authority_snapshot_handle(&self) -> BindingResult<Option<NativeAuthoritySnapshot>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -464,12 +413,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_events_handle(&self) -> BindingResult<usize> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -479,12 +424,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_ready_events_handle(&self) -> BindingResult<usize> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -523,10 +464,7 @@ impl NativeSession {
         let transaction = parse_binding_id(transaction, "commit transaction", false)?;
         let transaction = transaction.to_string();
         let deadline = completion_deadline(timeout);
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         loop {
             match commit_wait_decision(&state, &transaction, false)? {
                 CommitWaitDecision::Ready => return Ok(true),
@@ -554,12 +492,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_ready_input_events_handle(&self) -> BindingResult<usize> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -580,10 +514,7 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let should_rearm = {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let state = lock_state(&self.state)?;
             if state.disposed && wake_handler.is_some() {
                 return Err(BindingError::invalid_state(
                     "cannot install a wake handler on a disposed native session",
@@ -655,12 +586,8 @@ impl NativeSession {
     }
 
     #[cfg(test)]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn last_graphics_plan_for_test(&self) -> BindingResult<Option<GraphicsFramePlan>> {
-        self.state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))
-            .map(|state| state.last_graphics.clone())
+        lock_state(&self.state).map(|state| state.last_graphics.clone())
     }
 }
 

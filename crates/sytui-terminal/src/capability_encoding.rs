@@ -332,31 +332,6 @@ impl GraphicsCapabilityProfile {
         )
     }
 
-    /// Record and merge one compression observation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for an unknown compression mode or stale session
-    /// evidence.
-    pub fn observe_compression(
-        &mut self,
-        compression: GraphicsCompression,
-        state: CapabilityEvidence,
-        source: CapabilityEvidenceSource,
-        confidence: CapabilityConfidence,
-    ) -> Result<CapabilityEvidenceRecord, GraphicsCapabilityError> {
-        self.merge_compression(
-            compression,
-            CapabilityEvidenceRecord::new(
-                state,
-                source,
-                confidence,
-                self.session_generation,
-                self.revision.saturating_add(1),
-            ),
-        )
-    }
-
     /// Merge pre-built encoding evidence.
     ///
     /// # Errors

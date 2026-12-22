@@ -1,16 +1,6 @@
 use super::{prelude::*, support::*};
 use crate::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn commit(session: &NativeSession, transaction: u64, operations: Vec<Mutation>) {
     session.commit_handle(&wire(transaction, operations)).assert_value("commit");
     drain_ready_events(session, 1);

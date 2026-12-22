@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::testing::{FakeTerminalAction, FakeTerminalPeer};
 use crate::{
-    AsyncProbeCoordinator, CAPABILITY_IMAGES, CapabilityConfidence, CapabilityEvidence,
-    CapabilityEvidenceSource, InputParser, ProbeDispatcher, ProbeEventSink, ProbeLimits,
+    CAPABILITY_IMAGES, CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceSource,
+    InputParser, ProbeDispatcher, ProbeEventSink, ProbeLimits, ProbeReplyCoordinator,
     ProbeSubmission, TerminalIo, TransferRoute,
 };
 

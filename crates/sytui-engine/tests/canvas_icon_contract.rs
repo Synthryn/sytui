@@ -1,20 +1,15 @@
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PaintColor, PaintNode, PaintRect, Path,
     PathCommand as C, PathFill, PathFillRule, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
-    BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
-    MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    PropertyValue, TransactionId,
 };
-fn handle(id: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(id).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 fn text(s: &str) -> BoundedText {
     BoundedText::try_from_str(s, MAX_TEXT_BYTES).expect("text")
 }

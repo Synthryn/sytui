@@ -108,12 +108,6 @@ impl KeyEvent {
             text: None,
         }
     }
-
-    /// Return whether this event came from the enhanced Kitty encoding.
-    #[must_use]
-    pub const fn is_enhanced(&self) -> bool {
-        matches!(self.protocol, KeyboardProtocol::Kitty)
-    }
 }
 
 /// Stable parser state exposed for diagnostics and deterministic timeout tests.

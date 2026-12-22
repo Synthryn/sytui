@@ -29,16 +29,6 @@ fn style(value: Option<&str>) -> Mutation {
     Mutation::SetStyleAuthoring { handle: handle(1), source: value.map(source) }
 }
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn initial() -> Vec<u8> {
     wire(
         1,

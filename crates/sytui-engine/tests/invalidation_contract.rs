@@ -3,19 +3,13 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{DirtyFlags, Engine};
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 
 fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")

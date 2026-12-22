@@ -4,8 +4,8 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CustomPaintColor, HostHandle, MAX_TEXT_BYTES, Mutation,
-    MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, StyleGradientStop,
-    StyleGradientValue, StylePaintColor, TransactionId,
+    MutationBatch, PropertyValue, StyleGradientStop, StyleGradientValue, StylePaintColor,
+    TransactionId,
 };
 
 pub(crate) const DEPTHS: [AnsiColorDepth; 4] = [
@@ -15,13 +15,7 @@ pub(crate) const DEPTHS: [AnsiColorDepth; 4] = [
     AnsiColorDepth::Monochrome,
 ];
 
-pub(crate) fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
+pub(crate) use crate::handle_fixture::handle;
 
 pub(crate) fn bounded(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")

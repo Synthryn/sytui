@@ -23,16 +23,6 @@ fn scroll(node: u64) -> Mutation {
     style(node, "overflow", PropertyValue::Text(text("scroll")))
 }
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 /// Root 10x6 holding one 10x3 scroll area of ten one-row children (nodes 3..=12).
 fn single_owner_scene() -> Vec<u8> {
     let mut operations = vec![

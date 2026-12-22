@@ -3,34 +3,22 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     CornerRadii, Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 4;
 const ROWS: u16 = 2;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
-}
 
 /// RGBA of one white 32x32-pixel box with the given radius keys, as the terminal shows it.
 fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {

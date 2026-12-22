@@ -5,9 +5,8 @@
 //! [`ProbeEventSink`] and therefore cannot consume another adapter's replies.
 
 use crate::{
-    AsyncProbeCoordinator, InputEvent, ProbeCoordinationError, ProbeEvent, ProbeGeneration,
-    ProbeLimitError, ProbeLimits, ProbeMode, ProbeSpec, ProbeStart, TerminalInputEvent,
-    TerminalSize,
+    InputEvent, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeLimitError, ProbeLimits,
+    ProbeMode, ProbeReplyCoordinator, ProbeSpec, ProbeStart, TerminalInputEvent, TerminalSize,
 };
 
 /// A bounded query submission supplied by a passive probe adapter.
@@ -53,7 +52,7 @@ pub trait ProbeEventSink {
 /// The single session owner of asynchronous probe coordination.
 #[derive(Debug, Default)]
 pub struct ProbeDispatcher {
-    coordinator: AsyncProbeCoordinator,
+    coordinator: ProbeReplyCoordinator,
 }
 
 impl ProbeDispatcher {
@@ -63,7 +62,7 @@ impl ProbeDispatcher {
     ///
     /// Returns the coordinator policy error when `limits` is invalid.
     pub fn new(limits: ProbeLimits) -> Result<Self, ProbeCoordinationError> {
-        Ok(Self { coordinator: AsyncProbeCoordinator::new(limits)? })
+        Ok(Self { coordinator: ProbeReplyCoordinator::new(limits)? })
     }
 
     /// Return the current session/route generation.

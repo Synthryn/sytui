@@ -186,18 +186,6 @@ impl PaintContextItem<'_> {
             Self::Context(entry) => entry.key,
         }
     }
-
-    /// Return whether this item is a direct paint node.
-    #[must_use]
-    pub const fn is_node(self) -> bool {
-        matches!(self, Self::Node(_))
-    }
-
-    /// Return whether this item is a nested context.
-    #[must_use]
-    pub const fn is_context(self) -> bool {
-        matches!(self, Self::Context(_))
-    }
 }
 
 /// One ordered stacking context derived from a [`PaintIR`].

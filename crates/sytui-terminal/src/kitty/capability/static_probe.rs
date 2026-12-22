@@ -43,7 +43,7 @@ const KITTY_STATIC_PROBE_PAYLOAD: &[u8] = b"AAAAAA==";
 pub struct KittyStaticProbeRequest {
     /// Exact KGP command bytes followed by a DA1 query.
     pub query: Vec<u8>,
-    /// Matcher/specification to pass to [`crate::AsyncProbeCoordinator::start`].
+    /// Matcher/specification to pass to [`crate::ProbeReplyCoordinator::start`].
     pub spec: ProbeSpec,
 }
 

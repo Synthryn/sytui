@@ -17,16 +17,6 @@ fn size(name: &str, value: i64) -> Mutation {
     Mutation::SetStyle { handle: handle(1), name: text(name), value: PropertyValue::Integer(value) }
 }
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn classes(transaction: u64, source: &str) -> Vec<u8> {
     let set = Mutation::SetStyleClasses { handle: handle(1), source: text(source) };
     if transaction == 1 {

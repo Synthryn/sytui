@@ -72,7 +72,7 @@ fn length_text(length: &Length) -> String {
     }
 }
 
-fn rgba_text(color: Rgba) -> String {
+pub(super) fn rgba_text(color: Rgba) -> String {
     match color.a {
         0 => "transparent".to_owned(),
         u8::MAX => format!("truecolor:{:02x}{:02x}{:02x}", color.r, color.g, color.b),

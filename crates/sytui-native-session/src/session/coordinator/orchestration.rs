@@ -1,5 +1,6 @@
 //! Wake handling and worker orchestration for the coordinator.
 
+use crate::session::types::lock_state;
 use std::time::Duration;
 
 #[cfg(feature = "standalone")]
@@ -36,10 +37,7 @@ impl NativeSession {
     pub fn enable_ready_publication_probe_handle(
         &self,
     ) -> BindingResult<NativeReadyPublicationClock> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -65,15 +63,11 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn ready_publication_timestamp_handle(
         &self,
         transaction: &str,
     ) -> BindingResult<Option<u64>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -104,10 +98,7 @@ impl NativeSession {
     /// unavailable, or a diagnostic lock is poisoned.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn enable_completion_receipts_handle(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -154,10 +145,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native completion receipts are not enabled"));
         }
         let deadline = completion_deadline(COMPLETION_WAIT_TIMEOUT);
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         loop {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
@@ -189,15 +177,11 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn worker_completion_receipt_handle(
         &self,
         transaction: &str,
     ) -> BindingResult<Option<NativeWorkerCompletionReceipt>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -233,10 +217,7 @@ impl NativeSession {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
             })?;
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state = lock_state(&self.state)?;
             if !state.disposed {
                 state.dispose()?;
             }

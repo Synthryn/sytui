@@ -6,33 +6,20 @@
 //! Expected channels follow the CSS gradient line: a pixel's value is its center's projection
 //! onto it (black to white, channel `255 * t`), with endpoints snapped to device pixels.
 
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, StyleGradientStop, StyleGradientValue,
-    StylePaintColor, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    StyleGradientStop, StyleGradientValue, StylePaintColor, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
-}
 
 fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))

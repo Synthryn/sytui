@@ -1,5 +1,7 @@
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
 
+mod handle_fixture;
+use handle_fixture::handle;
 use std::sync::Arc;
 
 use sytui_engine::{
@@ -8,20 +10,12 @@ use sytui_engine::{
     PixelGeometryWitness, RasterPromotionProfile, RichStyleBudget,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
 
 fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
-}
-
-fn handle(id: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(id).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
 }
 
 fn apply(engine: &mut Engine, transaction: u64, mut operations: Vec<Mutation>) {

@@ -10,6 +10,7 @@ use super::super::{
     NativeTerminalControlCompletion, NodeGeneration, NodeId, Ordering, SessionId,
     TerminalEventAssembler, TerminalInputEvent,
 };
+use crate::session::types::lock_state;
 use std::sync::Arc;
 use sytui_protocol::HostHandle;
 use sytui_terminal::{InputParser, ProbeGeneration};
@@ -69,10 +70,7 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state = lock_state(&self.state)?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -187,10 +185,7 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state = lock_state(&self.state)?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -242,10 +237,7 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state = lock_state(&self.state)?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -364,10 +356,7 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let should_wake = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state = lock_state(&self.state)?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -429,12 +418,8 @@ impl NativeSession {
         Ok(true)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(in crate::session) fn ensure_input_admission_available(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -448,43 +433,17 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session state lock is poisoned.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
-        self.state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
-            .motion_clock
-            .advance(u64::from(millis) * 1_000);
+        lock_state(&self.state)?.motion_clock.advance(u64::from(millis) * 1_000);
         Ok(())
     }
 
     /// # Errors
     ///
     /// Returns a `BindingError` when the session state lock is poisoned.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn is_disposed_handle(&self) -> BindingResult<bool> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
-    }
-
-    /// # Errors
-    ///
-    /// Returns a `BindingError` when the session or its worker cannot accept work, or output
-    /// recovery is pending.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        state.ensure_worker_available()?;
-        state.ensure_output_synchronized()
     }
 }
 

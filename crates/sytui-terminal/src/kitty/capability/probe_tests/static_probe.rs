@@ -3,7 +3,7 @@ use super::*;
 /// Drive one static stage through the real coordinator with a scripted reply payload.
 fn static_stage(
     probe: &mut KittyStaticProbe,
-    coordinator: &mut AsyncProbeCoordinator,
+    coordinator: &mut ProbeReplyCoordinator,
     at_ms: u64,
     reply: Option<&str>,
 ) -> String {
@@ -47,8 +47,8 @@ fn static_stage(
     query
 }
 
-fn static_coordinator() -> AsyncProbeCoordinator {
-    AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator")
+fn static_coordinator() -> ProbeReplyCoordinator {
+    ProbeReplyCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator")
 }
 
 fn state(probe: &KittyStaticProbe, feature: KittyStaticFeature) -> CapabilityEvidence {
@@ -161,7 +161,7 @@ fn static_probe_ignores_foreign_and_stale_events() {
 }
 
 /// Settle the display, frame-edit and cleanup stages the way a healthy local terminal does.
-fn settle_static_stages(probe: &mut KittyStaticProbe, coordinator: &mut AsyncProbeCoordinator) {
+fn settle_static_stages(probe: &mut KittyStaticProbe, coordinator: &mut ProbeReplyCoordinator) {
     static_stage(probe, coordinator, 0, Some("OK"));
     static_stage(probe, coordinator, 10, Some("OK"));
     static_stage(probe, coordinator, 20, Some("ENOENT:image not found"));
@@ -186,7 +186,7 @@ fn a_terminal_that_refuses_or_ignores_frame_edits_still_completes_the_static_pro
 /// Issue the temporary-file stage and answer it; returns the query and the file path.
 fn temp_file_stage(
     probe: &mut KittyStaticProbe,
-    coordinator: &mut AsyncProbeCoordinator,
+    coordinator: &mut ProbeReplyCoordinator,
     reply: Option<&str>,
     terminal_consumes: bool,
 ) -> (String, std::path::PathBuf) {

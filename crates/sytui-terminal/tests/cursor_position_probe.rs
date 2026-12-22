@@ -2,16 +2,16 @@
 
 use sytui_terminal::testing::{FakeTerminalAction, FakeTerminalPeer};
 use sytui_terminal::{
-    AsyncProbeCoordinator, CURSOR_POSITION_PROBE_DEADLINE_MS, CursorPositionProbe,
-    CursorPositionStatus, InputEvent, ProbeLimits, TerminalIo, TerminalSize,
+    CURSOR_POSITION_PROBE_DEADLINE_MS, CursorPositionProbe, CursorPositionStatus, InputEvent,
+    ProbeLimits, ProbeReplyCoordinator, TerminalIo, TerminalSize,
 };
 
 #[expect(
     clippy::expect_used,
     reason = "Fixture setup over fixed probe contracts fails the calling test directly."
 )]
-fn armed() -> (CursorPositionProbe, AsyncProbeCoordinator, Vec<u8>) {
-    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+fn armed() -> (CursorPositionProbe, ProbeReplyCoordinator, Vec<u8>) {
+    let mut coordinator = ProbeReplyCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
     let mut probe = CursorPositionProbe::with_generation(
         TerminalSize::new(80, 24),
         coordinator.generation().clone(),

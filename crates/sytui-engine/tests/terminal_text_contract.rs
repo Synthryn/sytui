@@ -5,6 +5,8 @@
 
 //! With pixel text off the terminal's own font draws every label, even on a graphics route.
 
+mod handle_fixture;
+mod style_fixture;
 use sytui_engine::{AnsiStyleTable, CellRole, CommittedFrame, Engine, GraphicsFrameResource};
 use sytui_protocol::PropertyValue;
 

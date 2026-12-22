@@ -3,6 +3,8 @@
 //! A raster-owned canvas hides its cell fallback on every layer, also when its subtree is
 //! projected as retained overlays (a modal), whose placements carry synthetic ids.
 
+mod handle_fixture;
+mod style_fixture;
 use sytui_engine::{
     CellRole, Engine, PaintColor, PaintNode, PaintRect, Path, PathCommand as C, PixelDimensions,
 };

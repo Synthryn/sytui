@@ -1,6 +1,7 @@
 //! Opt-in publication of selected-node style inspection, bound to the witness of one commit.
 //! Its bytes are charged before any projection is allocated and yield to mandatory publication.
 
+use crate::session::types::lock_state;
 use sytui_engine::{
     ResolvedStyleInspection, StyleAssignmentInspection, StyleClassCapture, StyleMergeInspection,
     VariantInspectionSnapshot,
@@ -665,16 +666,12 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed or unbound targets and
     /// `InvalidState` after disposal.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn select_style_inspection_handle(
         &self,
         target: Option<&NativeInputTarget>,
     ) -> BindingResult<()> {
         let parsed = target.map(parse_target).transpose()?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -720,7 +717,6 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed identifiers and `Internal` when
     /// the state lock is poisoned.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn read_style_inspection_handle(
         &self,
         query: &NativeStyleInspectionQuery,
@@ -744,10 +740,7 @@ impl NativeSession {
             )?,
             root_epoch: parse_binding_id(&query.root_epoch, "style inspection root epoch", true)?,
         };
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         Ok(state.read_style_inspection(&query.target, requested, asked))
     }
 }

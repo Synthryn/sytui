@@ -4,6 +4,7 @@
 )]
 
 mod frame_pipeline_common;
+mod handle_fixture;
 use frame_pipeline_common::*;
 
 use sytui_engine::{

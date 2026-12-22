@@ -5,6 +5,10 @@
 //! Kitty cells leave rounded surfaces to their image, so a deferred upload would leave a blank
 //! region unless the terminal's verdict reaches the engine before cells are composed.
 
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use std::collections::BTreeSet;
 
 use sytui_engine::{
@@ -13,29 +17,13 @@ use sytui_engine::{
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 6;
 const ROWS: u16 = 3;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
-}
 
 struct Unlimited;
 

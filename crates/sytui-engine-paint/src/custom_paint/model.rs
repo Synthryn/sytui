@@ -579,12 +579,6 @@ impl CustomPaintNode {
     pub const fn authority(&self) -> Option<CustomPaintAuthority> {
         self.authority
     }
-
-    /// Return whether this node was created by a matching registry.
-    #[must_use]
-    pub const fn is_registered(&self) -> bool {
-        self.authority.is_some()
-    }
 }
 
 /// Bounded registry of extension-owned custom `PaintIR` registrations.

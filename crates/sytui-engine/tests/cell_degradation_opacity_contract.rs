@@ -4,6 +4,7 @@
 )]
 
 mod cell_degradation_common;
+mod handle_fixture;
 use cell_degradation_common::*;
 
 use sytui_engine::{AnsiColor, AnsiColorDepth, AnsiStyleTable, Engine, LayoutViewport};

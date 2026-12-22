@@ -4,9 +4,9 @@ use sytui_terminal::testing::{
     FakeTerminalPlatform,
 };
 use sytui_terminal::{
-    AsyncProbeCoordinator, InputErrorCode, InputEvent, InputParser, InputParserLimits,
-    InputReplyKind, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec, TerminalInputEvent,
-    TerminalIo, TerminalIoError, TerminalSession, TerminalSize,
+    InputErrorCode, InputEvent, InputParser, InputParserLimits, InputReplyKind, ProbeLimits,
+    ProbeMatcher, ProbeReplyCoordinator, ProbeRequest, ProbeSpec, TerminalInputEvent, TerminalIo,
+    TerminalIoError, TerminalSession, TerminalSize,
 };
 
 fn probe_spec(name: &str, command: &str) -> ProbeSpec {
@@ -303,7 +303,7 @@ fn async_probe_replies_are_correlated_without_delaying_first_cell_frame() {
     ])
     .expect("script loads");
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("probe limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("probe limits");
     let first = coordinator.start(probe_spec("first", "c"), b"query-1", 0).expect("first");
     let second = coordinator.start(probe_spec("second", "n"), b"query-2", 0).expect("second");
 
@@ -365,7 +365,7 @@ fn async_probe_replies_are_correlated_without_delaying_first_cell_frame() {
 #[test]
 fn async_probe_timeout_cancel_close_and_reconnect_fence_late_routes() {
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("probe limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("probe limits");
     let mut timed_spec = probe_spec("timed", "c");
     timed_spec.request.deadline_ms = 10;
     let timed = coordinator.start(timed_spec, b"query", 0).expect("timed");
@@ -483,7 +483,7 @@ fn session_probe_queue_is_bounded_and_cleared_on_restore() {
 }
 
 #[test]
-fn session_correlated_probes_share_legacy_ledger_and_reconnect_generation() {
+fn session_and_matched_probes_share_one_ledger_and_reconnect_generation() {
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
     let mut session = TerminalSession::open_headless_with_probe_limits(
         FakeTerminalPeer::default(),
@@ -491,12 +491,12 @@ fn session_correlated_probes_share_legacy_ledger_and_reconnect_generation() {
         limits,
     )
     .expect("headless session");
-    let legacy = session
+    let unmatched = session
         .start_probe(ProbeRequest { query_bytes: 8, deadline_ms: 10 }, 0)
-        .expect("legacy probe");
+        .expect("unmatched probe");
     let first = session.start_async_probe(probe_spec("first", "c"), b"one", 0).expect("first");
     assert_eq!(session.outstanding_probes(), 2);
-    session.complete_probe(legacy).expect("legacy completion");
+    session.complete_probe(unmatched).expect("unmatched completion");
     assert_eq!(session.outstanding_probes(), 1);
     session
         .queue_input_event(TerminalInputEvent {

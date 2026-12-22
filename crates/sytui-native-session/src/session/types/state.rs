@@ -1,5 +1,7 @@
 //! Mutable state of one session, with the accounting of its pending work.
 
+use std::sync::{Mutex, MutexGuard};
+
 use super::super::{
     Arc, BTreeMap, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES,
     DEFAULT_ROWS, InputParser, NativeEventObservation, NativeFrameWarning, NativeInputObservation,
@@ -19,6 +21,13 @@ use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 #[cfg(test)]
 use sytui_engine::GraphicsFramePlan;
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+pub(crate) fn lock_state(
+    state: &Mutex<SessionState>,
+) -> BindingResult<MutexGuard<'_, SessionState>> {
+    state.lock().map_err(|_| BindingError::internal("native session state lock is poisoned"))
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Session admission and lifecycle gates are independent state bits."

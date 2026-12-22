@@ -25,20 +25,6 @@ impl PaintIR {
     pub fn analyze_stacking(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
         analyze_stacking(self)
     }
-
-    /// Return a flat paint order only when all contexts are representable.
-    ///
-    /// This is intentionally separate from [`Self::paint_order`]: a caller
-    /// that cannot preserve structural groups receives an explicit error.
-    ///
-    /// # Errors
-    ///
-    /// Returns an unsupported-order error when a structural group would be
-    /// lost by flattening.
-    pub fn linear_paint_order(&self) -> Result<Vec<PaintOrderEntry<'_>>, PaintOrderError> {
-        let order = self.analyze_stacking()?;
-        Ok(order.flatten()?.to_vec())
-    }
 }
 
 #[derive(Clone, Copy)]

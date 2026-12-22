@@ -112,20 +112,6 @@ impl StackingMetadata {
         self
     }
 
-    /// Replace the stable source-order hint.
-    #[must_use]
-    pub const fn with_order(mut self, order: u64) -> Self {
-        self.order = order;
-        self
-    }
-
-    /// Replace the isolation flag.
-    #[must_use]
-    pub const fn with_isolation(mut self, isolated: bool) -> Self {
-        self.context = isolated;
-        self
-    }
-
     /// Return whether the metadata starts an isolated context.
     #[must_use]
     pub const fn is_isolated(self) -> bool {

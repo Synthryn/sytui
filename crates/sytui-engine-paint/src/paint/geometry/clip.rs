@@ -241,13 +241,6 @@ impl PaintClip {
         self
     }
 
-    /// Make this entry a root entry.
-    #[must_use]
-    pub const fn without_parent(mut self) -> Self {
-        self.parent = None;
-        self
-    }
-
     /// Replace the shape-to-chain transform.
     #[must_use]
     pub const fn with_transform(mut self, transform: PaintTransform) -> Self {

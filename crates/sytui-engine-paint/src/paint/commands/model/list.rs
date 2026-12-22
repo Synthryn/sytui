@@ -8,7 +8,7 @@ use crate::custom_paint::{
 
 use super::super::super::{
     geometry::PaintRect,
-    types::{MAX_PAINT_DEBUG_BYTES, PaintError, PaintLimits, PaintResourceTable, ResourceIdentity},
+    types::{MAX_PAINT_DEBUG_BYTES, PaintError, PaintLimits, ResourceIdentity},
     validation::{CappedDebugWriter, PaintTextBudget},
 };
 use super::{PaintNode, PaintNodeIter};
@@ -161,12 +161,6 @@ impl PaintIR {
         self.clip_count
     }
 
-    /// Return the number of immutable clip entries in canonical list order.
-    #[must_use]
-    pub fn clip_entry_count(&self) -> usize {
-        self.clip_count()
-    }
-
     /// Return the number of distinct resource references.
     #[must_use]
     pub fn resource_count(&self) -> usize {
@@ -189,12 +183,6 @@ impl PaintIR {
     #[must_use]
     pub const fn custom_usage(&self) -> CustomPaintUsage {
         self.custom_usage
-    }
-
-    /// Return aggregate custom payload bytes.
-    #[must_use]
-    pub const fn custom_payload_bytes(&self) -> usize {
-        self.custom_usage.payload_bytes()
     }
 
     /// Return aggregate custom path command count.
@@ -234,12 +222,6 @@ impl PaintIR {
         )]
         let _ = fmt::write(&mut writer, format_args!("{self:?}"));
         writer.finish()
-    }
-
-    /// Return a snapshot of the list's currently referenced resources.
-    #[must_use]
-    pub fn resource_table(&self) -> PaintResourceTable {
-        PaintResourceTable { generations: self.resources.clone() }
     }
 }
 

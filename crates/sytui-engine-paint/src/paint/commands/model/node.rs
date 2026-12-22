@@ -13,7 +13,7 @@ use super::super::super::{
         Rect, RoundedRect, Shadow, Transform,
     },
     text::{NativeTextPolicy, NativeTextSource, RasterPromotionMetadata, RasterPromotionReason},
-    types::{PaintError, PaintResourceRef},
+    types::PaintResourceRef,
 };
 
 /// Kinds of nodes admitted by `PaintIR`.
@@ -110,28 +110,6 @@ impl PaintNode {
         self
     }
 
-    /// Attach semantic/source metadata to a native text anchor, leaving other nodes intact.
-    #[must_use]
-    pub fn with_text_source(mut self, source: NativeTextSource) -> Self {
-        if let Self::NativeTextAnchor(node) = &mut self {
-            node.source = Some(source);
-        }
-        self
-    }
-
-    /// Attach one source string to a native text anchor, leaving other nodes intact.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the source text exceeds the retained metadata
-    /// bound.
-    pub fn with_source_text<T: AsRef<str>>(mut self, source_text: T) -> Result<Self, PaintError> {
-        if let Self::NativeTextAnchor(node) = &mut self {
-            node.source = Some(NativeTextSource::new(source_text)?);
-        }
-        Ok(self)
-    }
-
     /// Attach promotion metadata to a native text anchor, leaving other nodes intact.
     #[must_use]
     pub fn with_raster_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
@@ -207,12 +185,6 @@ impl PaintNode {
     #[must_use]
     pub fn clip_chain(chain: PaintClipChain, children: Vec<Self>) -> Self {
         Self::ClipChain(PaintClipChainNode::new(chain, children))
-    }
-
-    /// Apply an immutable clip chain to one existing node.
-    #[must_use]
-    pub fn with_clip_chain(self, chain: PaintClipChain) -> Self {
-        Self::clip_chain(chain, vec![self])
     }
 
     /// Construct a transform node.
@@ -389,21 +361,6 @@ impl PaintNode {
     pub const fn raster_promotion(&self) -> Option<&RasterPromotionMetadata> {
         match self {
             Self::NativeTextAnchor(node) => node.promotion(),
-            _ => None,
-        }
-    }
-
-    /// Return whether this node is an explicitly promoted native text anchor.
-    #[must_use]
-    pub fn is_text_promoted(&self) -> bool {
-        self.raster_promotion().is_some_and(RasterPromotionMetadata::is_promoted)
-    }
-
-    /// Return the registered custom payload when this is a custom node.
-    #[must_use]
-    pub const fn custom_paint_node(&self) -> Option<&CustomPaintNode> {
-        match self {
-            Self::Custom(node) => Some(node),
             _ => None,
         }
     }

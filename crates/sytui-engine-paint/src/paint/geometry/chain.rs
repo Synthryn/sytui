@@ -235,15 +235,6 @@ impl PaintClipChain {
         Ok(())
     }
 
-    /// Validate this chain under another paint limit set.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the chain exceeds the supplied limits.
-    pub fn validate_with_limits(&self, limits: PaintLimits) -> Result<(), PaintError> {
-        self.effective_bounds_for_limits(limits).map(|_| ())
-    }
-
     /// Recalculate effective bounds under another paint limit set.
     ///
     /// This is used when a chain is embedded in a list with stricter limits.
@@ -257,12 +248,6 @@ impl PaintClipChain {
     ) -> Result<Option<PaintRect>, PaintError> {
         let (_, effective_bounds, _) = admit_clip_entries(&self.clips, &limits)?;
         Ok(effective_bounds)
-    }
-
-    /// Return the conservative effective bounds for one entry.
-    #[must_use]
-    pub fn bounds_for(&self, id: PaintClipId) -> Option<PaintRect> {
-        self.effective_bounds_for(id)
     }
 }
 

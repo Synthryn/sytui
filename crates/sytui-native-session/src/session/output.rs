@@ -1,5 +1,6 @@
 use super::types::{NativeOutputChunkData, output_chunk_metadata};
 use super::{BindingError, BindingResult, NativeSession, SessionState};
+use crate::session::types::lock_state;
 
 fn ensure_output_readable(state: &SessionState) -> BindingResult<()> {
     if state.disposed {
@@ -21,10 +22,7 @@ impl NativeSession {
     pub fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         ensure_output_readable(&state)?;
         let output = if maximum == 0 {
             Vec::new()
@@ -48,14 +46,10 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn peek_output_with_provenance_handle(
         &self,
     ) -> BindingResult<Option<NativeOutputChunkData>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         ensure_output_readable(&state)?;
         state.output.front().map(output_chunk_metadata).transpose()
     }
@@ -69,10 +63,7 @@ impl NativeSession {
     pub fn preview_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         ensure_output_readable(&state)?;
         let mut output = Vec::with_capacity(maximum.min(state.pending_output_bytes()));
         for record in &state.output {
@@ -101,10 +92,7 @@ impl NativeSession {
     ) -> BindingResult<Vec<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         ensure_output_readable(&state)?;
         let mut used = 0_usize;
         let mut records = Vec::with_capacity(state.output.len());
@@ -144,10 +132,7 @@ impl NativeSession {
     ) -> BindingResult<Option<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let mut state = lock_state(&self.state)?;
         ensure_output_readable(&state)?;
         if maximum == 0 {
             return Ok(None);
@@ -182,12 +167,8 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_output_handle(&self) -> BindingResult<usize> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

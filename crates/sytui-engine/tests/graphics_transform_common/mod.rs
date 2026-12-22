@@ -4,8 +4,8 @@ use sytui_engine::{
     PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    TransactionId,
 };
 
 pub(crate) const CELL: (u32, u32) = (8, 16);
@@ -19,25 +19,13 @@ pub(crate) const CARD_LEFT: i32 = 80;
 
 pub(crate) const CARD_WIDTH: u32 = 64;
 
-pub(crate) fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
+pub(crate) use crate::handle_fixture::handle;
 
 pub(crate) fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
 }
 
-pub(crate) fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
-}
+pub(crate) use crate::style_fixture::style;
 
 /// A rounded card (so it paints as its own surface) after a ten-cell spacer, with the given
 /// extra styles on the card.
