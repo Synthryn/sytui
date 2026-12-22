@@ -1,6 +1,6 @@
 # @synthryn/sytui
 
-SyTUI builds web-style terminal applications from React 19 components styled
+SyTUI builds web-style terminal applications from React 19.3+ components styled
 with Tailwind v4 classes. A Rust engine renders them, preferring Kitty graphics
 and falling back to terminal cells with the same layout.
 
@@ -10,9 +10,10 @@ and falling back to terminal cells with the same layout.
 npm i @synthryn/sytui react
 ```
 
-Alpha: APIs can change. Until the first npm release, build it from the repository (see the root
-README). Native binaries target macOS and glibc Linux, arm64 and x64. In `tsconfig.json`, set
-`"jsx": "react-jsx"` and `"jsxImportSource": "@synthryn/sytui"`.
+Alpha: APIs can change between releases. Requires Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26,
+and React 19.3 or newer. Native packages cover macOS and Linux (glibc), arm64 and x64. Windows is
+not supported. In `tsconfig.json`, set `"jsx": "react-jsx"` and
+`"jsxImportSource": "@synthryn/sytui"`.
 
 ## Example
 
@@ -21,6 +22,15 @@ import { run } from "@synthryn/sytui";
 
 await run(<span className="font-bold text-primary">hello</span>).waitUntilExit();
 ```
+
+## Command line
+
+```sh
+npx sytui starter ./my-terminal-app   # generate a starter app in an empty directory
+npx sytui dev src/main.tsx            # run an app and restart it on changes
+```
+
+`sytui dev` needs `esbuild` in your project for `.ts`, `.tsx` and `.jsx` entries.
 
 ## Documentation
 

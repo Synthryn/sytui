@@ -96,7 +96,7 @@ variable needs a description in `docs/reference/environment-notes.json`. Navigat
 
 The README images are built from `docs/media-src`:
 `pnpm run build && pnpm --filter=sytui-showcase run build && pnpm media`. It needs `vhs`, `ffmpeg`
-and a headless Kitty renderer in `VKSHOT=<directory>`.
+and a headless Kitty screenshot tool in `VKSHOT=<directory>`, which is not part of this repository.
 
 ## Dependency advisories
 

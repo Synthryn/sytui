@@ -1,7 +1,7 @@
 # Platforms
 
 Releases build native packages for four platforms: `@synthryn/sytui-darwin-arm64`, `-darwin-x64`,
-`-linux-x64-gnu` and `-linux-arm64-gnu`. None is on npm yet. Building a package is not testing it:
+`-linux-x64-gnu` and `-linux-arm64-gnu`. Building a package is not testing it:
 this page says what has been tested. "No" means nobody has run it.
 
 ## Native packages

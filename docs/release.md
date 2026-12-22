@@ -1,7 +1,7 @@
 # Releasing
 
 SyTUI, SyPi and the SyPi plugins share one version. SyTUI publishes first; SyPi then pins
-`@synthryn/sytui` at exactly that version. Nothing is on npm yet.
+`@synthryn/sytui` at exactly that version.
 
 | Channel | Branch    | Version                       | npm tag  | Workflow                        |
 | ------- | --------- | ----------------------------- | -------- | ------------------------------- |
