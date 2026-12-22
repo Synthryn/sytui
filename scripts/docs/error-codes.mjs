@@ -10,6 +10,58 @@ const ERROR_CODES_PATH = "docs/reference/error-codes.json";
 const NOTES_PATH = "docs/reference/environment-notes.json";
 const LIMITATIONS_PATH = "docs/limitations.md";
 
+// A string literal in any of the three quotes; an inner quote of another kind belongs to the text.
+const TEXT = String.raw`(["'\x60])((?:\\.|(?!\1)[^\\\n])+)\1`;
+const FIELD = new RegExp(String.raw`\b(?:message|received)\s*:\s*${TEXT}`, "u");
+const SUPER = new RegExp(String.raw`\bsuper\(\s*${TEXT}`, "u");
+const NEXT_ARGUMENT = new RegExp(String.raw`^\s*,\s*${TEXT}`, "u");
+// The callees whose code argument is followed by the message, and the message's distance from it.
+const MESSAGE_ARGUMENT = {
+  adapterFailure: 1,
+  toPublicError: 1,
+  emit: 1,
+  SemanticEventDecoderError: 1,
+  limit: 2,
+  createError: 2,
+  brokerFailure: 2,
+  TerminalAppError: 2,
+  ModeLeaseError: 2,
+  TerminalSessionError: 2,
+  WriterError: 2,
+};
+
+/** The message the source states for the code at `match`, ranked by how directly it states it. */
+function statedMessage(lines, index, match) {
+  const line = lines[index];
+  // The entry ends where its object closes or the next code starts.
+  const following = lines.slice(index + 1, index + 8);
+  const end = following.findIndex((text) => /^\s*\}|\bSYTUI_[A-Z0-9]+_[A-Z0-9_]+\b/u.test(text));
+  const after = [
+    line.slice(match.index + match[0].length),
+    ...following.slice(0, end < 0 ? following.length : end),
+  ].join("\n");
+  const before = [...lines.slice(Math.max(0, index - 2), index), line.slice(0, match.index)].join(
+    "\n",
+  );
+  // A table entry such as `SYTUI_X: Object.freeze({ received: "..." })` is the canonical text.
+  const keyed = match[2] !== undefined;
+  const field = FIELD.exec(after)?.[2];
+  if (field !== undefined) return { message: field, rank: keyed ? 3 : 2 };
+  if (/\bcode\s*=\s*$/u.test(before)) {
+    const thrown = SUPER.exec(after)?.[2];
+    if (thrown !== undefined) return { message: thrown, rank: 2 };
+  }
+  const callee = /\b(\w+)\(\s*$/u.exec(before)?.[1];
+  let rest = after;
+  let argument;
+  for (let left = MESSAGE_ARGUMENT[callee] ?? 0; left > 0; left -= 1) {
+    argument = NEXT_ARGUMENT.exec(rest);
+    if (argument === null) break;
+    rest = rest.slice(argument[0].length);
+  }
+  return { message: argument?.[2] ?? "", rank: argument ? 1 : 0 };
+}
+
 export function scanErrorCodes(environmentNames, files = sourceFiles(), read = readSource) {
   const codes = new Map();
   for (const path of files) {
@@ -19,40 +71,41 @@ export function scanErrorCodes(environmentNames, files = sourceFiles(), read = r
       for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"|^\s*(SYTUI_[A-Z0-9_]+):/gu)) {
         const code = match[1] ?? match[2];
         if (environmentNames.has(code) || !code.slice(6).includes("_")) continue;
-        const known = codes.get(code);
-        // A later place that names the code can still supply the message the first one lacks.
-        if (known !== undefined && known.message !== "") continue;
         if (code.startsWith("SYTUI_TEST_") || line.slice(0, match.index).endsWith("env!("))
           continue;
-        // The entry ends where the next code starts, so its neighbour's strings are not read as its own.
-        const following = lines.slice(index, index + 8);
-        const next = following.findIndex(
+        const window = lines.slice(index, index + 8);
+        const next = window.findIndex(
           (text, at) => at > 0 && /\bSYTUI_[A-Z0-9]+_[A-Z0-9_]+\b/u.test(text),
         );
-        const window = following
-          .slice(0, next < 0 ? following.length : next)
-          .join(" ")
-          .replace(match[0], "");
-        const text = (pattern) => pattern.exec(window)?.[1] ?? "";
-        const stated =
-          text(/\b(?:received|message)\s*:\s*["`]([^"`\n]+)["`]/u) ||
-          (/^\s*,\s*["`]([^"`\n]+)["`]/u.exec(line.slice(match.index + match[0].length))?.[1] ??
-            "");
-        // Only an explicit message upgrades a code seen before; any long string would be a guess.
-        const message = known === undefined ? stated || text(/"([^"\n]{12,}\s[^"\n]*)"/u) : stated;
-        if (known !== undefined && message === "") continue;
+        const remedy =
+          /\bremedy\s*:\s*"([^"\n]+)"/u.exec(
+            window.slice(0, next < 0 ? window.length : next).join(" "),
+          )?.[1] ?? "";
+        const { message, rank } = statedMessage(lines, index, match);
+        const known = codes.get(code);
+        if (known !== undefined && rank <= known.rank) {
+          known.remedy ||= remedy;
+          continue;
+        }
         codes.set(code, {
-          code,
-          area: code.split("_")[1],
+          rank,
           file: path,
           // A template literal's `${value}` holes read as an ellipsis.
           message: message.replaceAll(/\$\{[^}]*\}/gu, "\u2026"),
-          remedy: text(/\bremedy\s*:\s*"([^"\n]+)"/u),
+          remedy: remedy || (known?.remedy ?? ""),
         });
       }
     }
   }
-  return [...codes.values()].toSorted((a, b) => a.code.localeCompare(b.code));
+  return [...codes]
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([code, { file, message, remedy }]) => ({
+      code,
+      area: code.split("_")[1],
+      file,
+      ...(message === "" ? {} : { message }),
+      remedy,
+    }));
 }
 
 const readJson = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));

@@ -73,6 +73,21 @@ void test("the scans find environment reads and error codes", () => {
   );
 });
 
+void test("an error message is taken only from a field or argument that states it", () => {
+  const source = [
+    '  SYTUI_A_KEYED: { expected: "a long expected value here", received: "keyed text" },',
+    'fail({ code: "SYTUI_B_FIELD", operation: "compatibility.negotiate", expected: list });',
+    'new ModeLeaseError("SYTUI_C_THROWN", "an expected value", "the received text", "fix it");',
+    'publicFailure("SYTUI_D_OPERATION", "parse a key sequence", cause);',
+    'emit("SYTUI_E_EMIT", "it can\'t decode");',
+  ];
+  const found = scanErrorCodes(new Set(), ["src/a.ts"], () => source.join("\n"));
+  assert.deepEqual(
+    found.map((entry) => entry.message),
+    ["keyed text", undefined, "the received text", undefined, "it can't decode"],
+  );
+});
+
 void test("the error-code list is current and a code without cause and fix fails the check", () => {
   const notes = loadNotes();
   assert.deepEqual(checkErrorCodes(notes), []);
