@@ -57,7 +57,9 @@ covers faster tiers and focused commands.
   subject (`fix:`, `feat:`, `docs:` ...); the changelog is generated from them.
 - Changed behavior has a test that fails without the change. Tests are deterministic and need no
   network or credentials.
-- No new lint suppressions or TODO markers (`pnpm run check` rejects them), and no skipped tests.
+- No new `@ts-*` or lint-disable comments, Rust `#[allow]` or TODO markers (`pnpm run check`
+  rejects them), and no skipped tests. A Rust lint that must stay quiet takes
+  `#[expect(lint, reason = "...")]`.
 - Update the docs when public behavior changes.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as described in
   [SECURITY.md](SECURITY.md), not in a public issue.

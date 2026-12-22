@@ -10,8 +10,8 @@ accessibility notes.
 
 ## Components
 
-`@synthryn/sytui` exports React Aria-shaped components. They are unstyled: style every
-part with `className` (Tailwind utilities), with state exposed as `data-*`
+`@synthryn/sytui` exports React Aria-shaped components. They ship default styles; a
+`className` (Tailwind utilities) on any part replaces them, with state exposed as `data-*`
 attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
 render props. Compound components compose from their parts, as in React Aria.
 
