@@ -35,6 +35,16 @@ function withoutOffsets(key: string, value: unknown): unknown {
 }
 
 describe("MarkdownStream", () => {
+  it("keeps every closed block when the open one turns into a link definition", () => {
+    const stream = new MarkdownStream(real);
+    let source = "A\n\nB\n\nC\n\n[d]:";
+    stream.update(source, true);
+    for (const tail of [" https://x", "\n\nSee"]) {
+      source += tail;
+      expect(strip(stream.update(source, true).blocks)).toBe(strip(real.parseMarkdown(source)));
+    }
+  });
+
   it("parses only the trailing open block when text is appended", () => {
     const { provider, parsed } = counting();
     const stream = new MarkdownStream(provider);
