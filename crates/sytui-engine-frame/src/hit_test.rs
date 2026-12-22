@@ -141,48 +141,6 @@ impl HitRegion {
         }
     }
 
-    /// Restrict this region to one resolved cross-plane visibility result.
-    #[must_use]
-    pub fn with_cross_plane_visibility(mut self, visibility: crate::CrossPlaneClipResult) -> Self {
-        self.clip_rect = visibility.visible_bounds().map(|rect| {
-            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
-        });
-        self.rounded_mask = None;
-        self.visible = visibility.is_visible() && !visibility.requires_mask();
-        self
-    }
-
-    /// Restrict this region to an exact rounded-aware cross-plane token.
-    #[must_use]
-    pub fn with_cross_plane_clip_visibility(
-        mut self,
-        visibility: &crate::CrossPlaneClipVisibility,
-    ) -> Self {
-        self.clip_rect = visibility.hit_bounds();
-        self.rounded_mask = visibility.mask().cloned();
-        self.visible = visibility.is_visible()
-            && self.rounded_mask.as_ref().is_none_or(|mask| {
-                Some(mask.bounds()) == visibility.visible_bounds()
-                    && (!visibility.requires_mask()
-                        || mask.shape_generation() == visibility.shape_generation())
-            });
-        self
-    }
-
-    /// Restrict this region to one typed logical-cell visibility result.
-    #[must_use]
-    pub fn with_logical_visibility(
-        mut self,
-        visibility: crate::CrossPlaneLogicalVisibility,
-    ) -> Self {
-        self.clip_rect = visibility.visible_bounds().map(|rect| {
-            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
-        });
-        self.rounded_mask = None;
-        self.visible = visibility.is_visible() && !visibility.requires_mask();
-        self
-    }
-
     /// Returns the visible rectangle: the region translated by its scroll offset and clipped.
     ///
     /// # Errors

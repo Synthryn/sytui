@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CrossPlaneClipChain, CrossPlaneClipMask, Engine, HitRegion, HitTestIndex, InteractionRect,
-    LayoutRect, PaintRect, PointerEvents, ScrollOffset, VisualLayer,
+    CrossPlaneClipMask, Engine, HitRegion, HitTestIndex, InteractionRect, PaintRect, PointerEvents,
+    ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -96,24 +96,6 @@ fn disjoint_clip_then_owner_span_stays_empty_without_overflow_error() {
     let mut index = HitTestIndex::new();
     index.replace(&[clipped]).expect("region");
     assert!(index.hit_test(0, 0).expect("empty intersection").is_none());
-}
-
-#[test]
-fn cross_plane_visibility_matches_hit_region_bounds() {
-    let target = handle(1, 1);
-    let chain =
-        CrossPlaneClipChain::from_rects([PaintRect::new(0, 0, 8, 4), PaintRect::new(2, 1, 3, 2)])
-            .expect("nested rectangular chain");
-    let visibility = chain
-        .resolve_logical(LayoutRect { x: 0, y: 0, width: 8, height: 4 })
-        .expect("logical visibility");
-    let region = HitRegion::new(target, target, InteractionRect::new(0, 0, 8, 4))
-        .with_logical_visibility(visibility);
-    let mut index = HitTestIndex::new();
-    index.replace(&[region]).expect("region");
-    assert_eq!(index.hit_test(2, 1).expect("hit").expect("target").target(), target);
-    assert!(index.hit_test(1, 1).expect("miss").is_none());
-    assert!(index.hit_test(5, 2).expect("miss").is_none());
 }
 
 #[test]
