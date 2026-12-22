@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
 import { createHash } from "node:crypto";
-import { createRgbaDecoder, replayGraphics } from "../../qualification/kitty-model.mjs";
+import {
+  createRgbaDecoder,
+  replayGraphics,
+} from "../../packages/sytui/test/support/kitty-model.mjs";
 import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */

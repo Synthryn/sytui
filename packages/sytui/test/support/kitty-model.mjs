@@ -1,6 +1,6 @@
 // Kitty graphics protocol model: parses APC `_G` commands out of a raw terminal
 // byte stream and replays them against a store of images and placements, frame
-// by frame, so qualification scenarios can assert upload/placement/delete
+// by frame, so tests can assert upload/placement/delete
 // behavior without a real terminal.
 //
 // A frame ends at each synchronized-output end marker (CSI ? 2026 l); bytes after

@@ -64,8 +64,6 @@
     "spec:hashes": "node scripts/spec/spec-hashes.mjs",
     "release:check": "node scripts/release/release-check.mjs",
     "publish:dry-run": "node scripts/release/release-check.mjs --publish-dry-run",
-    "qualification": "node --test --test-concurrency=4 qualification/*.test.mjs",
-    "qualification:receipt": "node qualification/physical-receipt.mjs",
     "knip": "knip --config config/knip.json --production --include files && knip --config config/knip.json",
     "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check"
   },
@@ -81,7 +79,6 @@
     "oxlint": "^1.94.0",
     "oxlint-tsgolint": "7.0.2007",
     "react": "19.3.1",
-    "sytui-showcase": "0.1.0-alpha.1",
     "tsx": "^4.20.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",

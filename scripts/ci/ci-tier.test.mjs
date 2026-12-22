@@ -486,7 +486,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
     const runtime = name === "runtime-partitions";
-    const isolated = runtime || name === "kitty-xvfb";
+    const isolated = runtime;
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
       [],

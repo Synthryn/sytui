@@ -2,7 +2,7 @@
   "npm": {
     "@synthryn/sytui": [],
     "sytui-showcase": ["@synthryn/sytui"],
-    "sytui-workspace": ["@synthryn/sytui", "sytui-showcase"]
+    "sytui-workspace": ["@synthryn/sytui"]
   },
   "rust": {
     "sytui-engine-core": ["sytui-protocol"],

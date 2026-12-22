@@ -70,10 +70,10 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   Scheduler, graph, and parallel-runner regression tests still run through
   `test:release` in both gates; CI does not need to run the resource-hungry
   parallel gate on this constrained runner to exercise scheduler contracts.
-  Terminal (PTY and qualification) suites share the `pty` lock, which has three permits, so three
+  Terminal (PTY) suites share the `pty` lock, which has three permits, so three
   suites run side by side, each holding one CPU slot: they mostly wait on the app under test. The
-  slow qualification suites (`scenarios`, `modal-overlay`) and the showcase `pty-smoke` suite also
-  run three of their tests at once inside the file (`describe` with `concurrency`), each test on its
+  showcase `pty-smoke` suite also
+  runs three of their tests at once inside the file (`describe` with `concurrency`), each test on its
   own terminal. `pty-hostile` stays sequential: its seeded hostile-input runs hung in about one of
   fifteen concurrent runs and in none of sixteen sequential ones. Vitest takes the whole budget and
   runs alone, because some of its suites rewrite the shared native attestation files in place and
@@ -92,9 +92,6 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   The packed external-consumer steps (`packed-pipeline-adversarial`, `starter-import`) require a
   clean, committed tree and an up-to-date native build: commit, then `pnpm run build`, before the gate.
 
-  Gate timings on a 10-core M1 Pro (`pnpm run check --keep-going`, warm Cargo cache): see the
-  notes in `docs/ci-runner-notes.md`.
-
   Test-file reachability audit: the `sytui` package's Vitest projects
   (`packages/sytui/vitest.config.ts`) select the TypeScript suites. The `sytui`
   `test` script selects the remaining Node `.test.mjs` suites.
@@ -105,7 +102,7 @@ by role under `scripts/` (see [Repository scripts](development/scripts.md)):
   `generate-linebreak-tables`, and `release-toolchain` imports
   `release-toolchain-retained`, and `native-provenance`
   imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
-  delegation tests. Qualification selects `qualification/*.test.mjs`;
+  delegation tests.
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness

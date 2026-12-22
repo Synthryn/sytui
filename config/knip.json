@@ -5,17 +5,7 @@
       "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"],
       "ignore": ["spec/tailwind-compat-tailwind-utilities.ts", "docs/media-src/**"],
       "ignoreDependencies": ["oxc-parser"],
-      "ignoreBinaries": [
-        "rustc",
-        "rustfmt",
-        "expect",
-        "script",
-        "mkfifo",
-        "xwininfo",
-        "import",
-        "screencapture",
-        "top"
-      ]
+      "ignoreBinaries": ["rustc", "rustfmt", "expect", "script", "mkfifo", "top"]
     },
     "packages/sytui": {
       "entry": [

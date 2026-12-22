@@ -24,7 +24,7 @@ const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
 // Pseudo-terminal suites, run in at most PTY_LANES lanes at a time.
 export const PTY_LANES = 3;
 export const LOCK_PERMITS = Object.freeze({ pty: PTY_LANES });
-const PTY_TEST = /pty|qualification/iu;
+const PTY_TEST = /pty/iu;
 // Steps that run cargo against the shared target directory. Cargo serialises them on its
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.
 const CARGO_STEP =

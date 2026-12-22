@@ -25,8 +25,6 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const STAGE = join(ROOT, "web/.content");
 const SITE = join(ROOT, "web/dist/sytui/docs");
 const VITEPRESS = join(ROOT, "web/node_modules/.bin/vitepress");
-// Kept in the repository for contributors; it describes the CI hosts, so the public site omits it.
-const UNPUBLISHED = new Set(["ci-runner-notes.md"]);
 
 /** Site path of each repo-relative Markdown source: `docs/<path>` stages as `<path>`. */
 export function siteMap(docsFiles) {
@@ -110,8 +108,8 @@ export function brokenLinks(pages) {
 }
 
 function listDocs() {
-  return readdirSync(join(ROOT, "docs"), { recursive: true }).filter(
-    (name) => name.endsWith(".md") && !UNPUBLISHED.has(name),
+  return readdirSync(join(ROOT, "docs"), { recursive: true }).filter((name) =>
+    name.endsWith(".md"),
   );
 }
 

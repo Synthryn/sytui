@@ -134,7 +134,6 @@
         "**/src/runtime/timers.ts",
         "**/test/**",
         "**/scripts/**",
-        "qualification/**",
         "**/showcase/**",
         "**/private-showcase/**"
       ],
@@ -147,20 +146,13 @@
         "vitest.base.ts",
         "**/test/**",
         "**/scripts/**",
-        "qualification/**",
         "**/showcase/**",
         "**/private-showcase/**"
       ],
       "rules": { "node/no-process-env": "off" }
     },
     {
-      "files": [
-        "**/test/**",
-        "**/scripts/**",
-        "qualification/**",
-        "**/showcase/**",
-        "**/private-showcase/**"
-      ],
+      "files": ["**/test/**", "**/scripts/**", "**/showcase/**", "**/private-showcase/**"],
       "rules": { "no-restricted-properties": "off" }
     },
     {

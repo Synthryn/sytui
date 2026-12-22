@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -345,15 +345,5 @@ void test("previously orphaned suites are gated with terminal resource isolation
     "scripts/bench/completion.test.mjs",
   ]) {
     assert.ok(named(file), file);
-  }
-});
-
-void test("every qualification test file is run by the showcase qualification step", () => {
-  const directory = join(ROOT, "qualification");
-  const gated = graphOf(ROOT)
-    .tasks.map((task) => task.command)
-    .join("\n");
-  for (const file of readdirSync(directory).filter((name) => name.endsWith(".test.mjs"))) {
-    assert.ok(gated.includes(`qualification/${file}`), file);
   }
 });

@@ -43,24 +43,6 @@ The site tooling installs separately: `pnpm --dir web install`, then `pnpm run d
 | `check-todo-markers.mjs` (+ test)                                                              | Fails on `TODO`/`FIXME`/`HACK`/`XXX` comments in tracked source without `(owner, YYYY-MM-DD)`; `pnpm run check:todo-markers`                                                                         |
 | `vitest-worker-budget.mjs`, `vitest-worker-budget.d.mts`                                       | Shared Vitest worker cap; imported by `vitest.base.ts`                                                                                                                                               |
 
-### `qualification/` (repository root)
-
-Run by `pnpm run qualification`; receipts are recorded with `pnpm run qualification:receipt`.
-
-| File                                                                                                                                                                                                                                                                       | Purpose                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `harness.mjs` (+ test), `screen-model.mjs`, `kitty-model.mjs` (+ test), `probe-replies.mjs` (+ test), `pty-run.py`                                                                                                                                                         | Headless PTY harness: scripted terminal, screen and Kitty-graphics models        |
-| `pixel-assert.mjs` (+ test), `x11-shot.sh`                                                                                                                                                                                                                                 | Pixel assertions and X11 screenshots of a real terminal                          |
-| `ssh-route.mjs`                                                                                                                                                                                                                                                            | SSH-route runner for the scenario fixture                                        |
-| `physical-receipt.mjs`                                                                                                                                                                                                                                                     | Records a named physical-terminal receipt (kitty/ghostty) on a Mac               |
-| `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                                                            | WezTerm-on-Windows route receipts (operator-run)                                 |
-| `buttons.test.mjs`, `glide.test.mjs`, `modal-overlay.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `search-typing.test.mjs`, `showcase.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                                     |
-| `showcase-frame.mjs`, `png.mjs`, `cards-cells.mjs`                                                                                                                                                                                                                         | Shared frame composition (cell backgrounds plus placements) and card-text checks |
-| `fixtures/`, `receipts/`                                                                                                                                                                                                                                                   | Scenario apps and recorded receipts                                              |
-
-A suite that cannot run here (no Node 22, no `python3` with `pty`/`termios`, no built showcase) is
-skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails with it instead.
-
 ## `spec/`
 
 | Script                                                                   | Purpose and caller                                                                                                  |

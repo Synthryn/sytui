@@ -81,7 +81,7 @@ void test("the longest jobs queue first and every job still waits on the tier", 
   for (const name of order.filter((entry) => entry !== "tier")) {
     assert.match(job(name), /^    needs: (?:tier|\[tier(?:, [a-z-]+)*\])$/mu, name);
   }
-  for (const name of ["docs", "native-artifact-aggregate", "kitty-xvfb", "check", "pty"]) {
+  for (const name of ["docs", "native-artifact-aggregate", "check", "pty"]) {
     assert.match(job(name), /^    needs: \[tier, native-artifacts\]$/mu, name);
   }
   assert.match(job("rust"), /^    needs: \[tier, native-artifacts, rust-sanitizer\]$/mu);
