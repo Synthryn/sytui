@@ -4,8 +4,6 @@ use core::fmt;
 
 use sytui_protocol::Modifiers;
 
-use crate::TerminalSize;
-
 /// Mouse button identified by a terminal report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MouseButton {
@@ -186,31 +184,6 @@ pub fn parse_mouse_with_encoding(
         return parse_x10_mouse(bytes);
     }
     Err(RecordParseError::Unsupported)
-}
-
-/// Decode the standard terminal resize response `CSI 8 ; rows ; columns t`.
-///
-/// # Errors
-///
-/// Returns an error when `bytes` is empty, too long, or malformed.
-pub fn parse_resize(bytes: &[u8]) -> Result<TerminalSize, RecordParseError> {
-    if bytes.is_empty() {
-        return Err(RecordParseError::Empty);
-    }
-    if bytes.len() > 32 {
-        return Err(RecordParseError::TooLong);
-    }
-    let body = bytes
-        .strip_prefix(b"\x1b[8;")
-        .and_then(|value| value.strip_suffix(b"t"))
-        .ok_or(RecordParseError::Unsupported)?;
-    let mut fields = body.split(|byte| *byte == b';');
-    let rows = parse_u16(fields.next().ok_or(RecordParseError::InvalidValue)?)?;
-    let columns = parse_u16(fields.next().ok_or(RecordParseError::InvalidValue)?)?;
-    if fields.next().is_some() || columns == 0 || rows == 0 {
-        return Err(RecordParseError::InvalidValue);
-    }
-    Ok(TerminalSize::new(columns, rows))
 }
 
 fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, RecordParseError> {

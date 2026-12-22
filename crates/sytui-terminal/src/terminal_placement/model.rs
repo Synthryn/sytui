@@ -37,15 +37,6 @@ pub struct TerminalPlacementLimits {
 }
 
 impl TerminalPlacementLimits {
-    /// Construct limits with the default placement-id range.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalPlacementError::InvalidLimit`] for an invalid bound.
-    pub const fn new(max_placements: usize) -> Result<Self, TerminalPlacementError> {
-        Self::with_bounds(max_placements, DEFAULT_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENT_ID)
-    }
-
     /// Construct limits with an explicit inclusive placement-id range.
     ///
     /// # Errors
@@ -117,12 +108,6 @@ impl TerminalPlacementGeometry {
     #[must_use]
     pub const fn new(x: i32, y: i32, columns: u32, rows: u32) -> Self {
         Self { x, y, columns, rows }
-    }
-
-    /// Construct geometry from the shared signed offset and cell-size types.
-    #[must_use]
-    pub const fn from_parts(position: PlacementOffset, size: PlacementSize) -> Self {
-        Self::new(position.x, position.y, size.width, size.height)
     }
 
     /// Return the signed destination origin.
@@ -200,55 +185,6 @@ pub struct TerminalPlacementUpdate {
     pub z_index: Option<i32>,
 }
 
-impl TerminalPlacementUpdate {
-    /// Construct an empty update.
-    #[must_use]
-    pub const fn empty() -> Self {
-        Self { geometry: None, position: None, crop: None, z_index: None }
-    }
-
-    /// Construct a movement-only update.
-    #[must_use]
-    pub const fn move_to(position: PlacementOffset) -> Self {
-        Self { position: Some(position), ..Self::empty() }
-    }
-
-    /// Set a complete geometry replacement.
-    #[must_use]
-    pub const fn with_geometry(mut self, geometry: TerminalPlacementGeometry) -> Self {
-        self.geometry = Some(geometry);
-        self
-    }
-
-    /// Set a destination-origin replacement.
-    #[must_use]
-    pub const fn with_position(mut self, position: PlacementOffset) -> Self {
-        self.position = Some(position);
-        self
-    }
-
-    /// Set a source crop replacement.
-    #[must_use]
-    pub const fn with_crop(mut self, crop: CropRect) -> Self {
-        self.crop = Some(Some(crop));
-        self
-    }
-
-    /// Clear the current source crop.
-    #[must_use]
-    pub const fn without_crop(mut self) -> Self {
-        self.crop = Some(None);
-        self
-    }
-
-    /// Set a signed z-index replacement.
-    #[must_use]
-    pub const fn with_z_index(mut self, z_index: i32) -> Self {
-        self.z_index = Some(z_index);
-        self
-    }
-}
-
 /// A stable placement identity and its current terminal state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TerminalPlacement {
@@ -308,19 +244,6 @@ impl TerminalPlacement {
     pub const fn session_generation(self) -> u64 {
         self.session_generation
     }
-
-    /// Return the application resource key displayed by this placement.
-    #[must_use]
-    pub const fn resource(self) -> crate::GraphicsResourceKey {
-        self.image.resource()
-    }
-}
-
-/// Snapshot of bounded placement accounting.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct TerminalPlacementLedgerStats {
-    /// Number of active placements.
-    pub placements: usize,
 }
 
 /// Stable classification for placement failures.
@@ -347,8 +270,6 @@ pub enum TerminalPlacementErrorKind {
     InvalidGeometry,
     /// The crop is empty, overflows, or exceeds the image dimensions.
     InvalidCrop,
-    /// A reset attempted to reuse or roll back a session generation.
-    SessionGenerationRollback,
 }
 
 /// Error returned by bounded terminal placement operations.
@@ -397,13 +318,6 @@ pub enum TerminalPlacementError {
     InvalidGeometry,
     /// Placement crop is invalid for its source image.
     InvalidCrop,
-    /// A reset attempted to reuse or roll back a terminal session generation.
-    SessionGenerationRollback {
-        /// Current terminal session generation.
-        current: u64,
-        /// Requested reset generation.
-        requested: u64,
-    },
 }
 
 impl TerminalPlacementError {
@@ -423,9 +337,6 @@ impl TerminalPlacementError {
             Self::ImageLost { .. } => TerminalPlacementErrorKind::ImageLost,
             Self::InvalidGeometry => TerminalPlacementErrorKind::InvalidGeometry,
             Self::InvalidCrop => TerminalPlacementErrorKind::InvalidCrop,
-            Self::SessionGenerationRollback { .. } => {
-                TerminalPlacementErrorKind::SessionGenerationRollback
-            }
         }
     }
 }
@@ -456,10 +367,6 @@ impl fmt::Display for TerminalPlacementError {
             }
             Self::InvalidGeometry => f.write_str("terminal placement geometry is empty"),
             Self::InvalidCrop => f.write_str("terminal placement crop is invalid"),
-            Self::SessionGenerationRollback { current, requested } => write!(
-                f,
-                "terminal placement reset generation {requested} must be greater than current {current}"
-            ),
         }
     }
 }

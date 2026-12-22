@@ -122,12 +122,17 @@ impl NativeTerminal {
         {
             self.runtime_kitty_frames.clear();
         }
-        let Some(index) = self.runtime_kitty_frames.iter().position(|frame| {
-            frame.expectations.iter().any(|expectation| {
-                expectation.requires_success
-                    && now.saturating_sub(frame.submitted_at) >= RUNTIME_KITTY_REPLY_DEADLINE_MS
-            })
-        }) else {
+        let overdue = self.runtime_kitty_frames.iter().enumerate().find_map(|(index, frame)| {
+            if now.saturating_sub(frame.submitted_at) < RUNTIME_KITTY_REPLY_DEADLINE_MS {
+                return None;
+            }
+            frame
+                .expectations
+                .iter()
+                .find(|expectation| expectation.requires_success)
+                .map(|expectation| (index, expectation.operation))
+        });
+        let Some((index, operation)) = overdue else {
             for frame in &mut self.runtime_kitty_frames {
                 frame.expectations.retain(|expectation| {
                     expectation.requires_success
@@ -137,17 +142,6 @@ impl NativeTerminal {
             self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
             return Ok(None);
         };
-        let operation = self
-            .runtime_kitty_frames
-            .get(index)
-            .and_then(|frame| {
-                frame
-                    .expectations
-                    .iter()
-                    .find(|expectation| expectation.requires_success)
-                    .map(|expectation| expectation.operation)
-            })
-            .unwrap_or(RuntimeKittyOperation::Upload);
         let frames = self.runtime_kitty_frames.iter().skip(index).cloned().collect::<Vec<_>>();
         let error = BindingError::invalid_state(format!(
             "native Kitty {} reply timed out",
@@ -163,14 +157,10 @@ impl NativeTerminal {
         let kitty = self
             .runtime_kitty_frames
             .iter()
-            .flat_map(|frame| {
-                frame.expectations.iter().map(|expectation| {
-                    let due = frame.submitted_at.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS);
-                    (expectation.requires_success, due)
-                })
-            })
-            .min_by_key(|(_, due)| *due)
-            .map(|(_, due)| Duration::from_millis(due.saturating_sub(now)));
+            .filter(|frame| !frame.expectations.is_empty())
+            .map(|frame| frame.submitted_at.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS))
+            .min()
+            .map(|due| Duration::from_millis(due.saturating_sub(now)));
         [kitty, self.next_probe_deadline(), self.pending_frame_deadline()]
             .into_iter()
             .flatten()
@@ -347,7 +337,6 @@ impl NativeTerminal {
             .checked_add(expectations.len())
             .ok_or_else(|| BindingError::invalid_state("native Kitty reply state overflowed"))?;
         if total > MAX_RUNTIME_KITTY_REPLIES {
-            self.trusted_graphics = None;
             self.invalidate_graphics_after_runtime_failure(&[RuntimeKittyFrame {
                 generation: self.probe_generation(),
                 submitted_at: self.runtime_kitty_clock.now_ms(),

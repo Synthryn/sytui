@@ -175,10 +175,8 @@ impl CompactNativeAppliedCommit {
         self.native_frame.frame_hash()
     }
 
-    /// Converts with the geometry entries packed: only those that differ from `baseline`, the
-    /// geometry last delivered to the host, or every entry when there is no baseline to patch.
-    /// A baseline from another session or viewport, or an absent one, yields a full snapshot.
-    /// The same shared snapshot as the baseline differs in nothing.
+    /// Converts with the geometry packed: only entries that differ from `baseline`, the geometry
+    /// last delivered to the host, or all of them when `baseline` is absent or incompatible.
     fn to_native_delta(
         &self,
         baseline: Option<&Arc<NativeInteractionGeometry>>,
@@ -198,7 +196,6 @@ impl CompactNativeAppliedCommit {
             Some(delta) => delta,
             None => self.geometry.packed_snapshot()?,
         };
-        // The host drain carries the frame header only; the tables are read on demand.
         Ok(self.to_native_with_geometry(
             NativeInteractionGeometry {
                 packed: Some(packed),

@@ -1,4 +1,4 @@
-use super::{DirectPhysicalIo, DirectPhysicalOutput, same_tty_device};
+use super::{DirectPhysicalIo, same_tty_device};
 use std::fs::File;
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
@@ -6,19 +6,21 @@ use std::time::{Duration, Instant};
 use sytui_terminal::TerminalIo;
 
 const CHILD_MARKER: &str = "SYTUI_TEST_DIRECT_PHYSICAL_CHILD";
-const FRAME: &[u8] = b"SYTUI-1717-frame";
+const FRAME: &[u8] = b"SYTUI-test-frame";
 
 #[test]
 fn direct_physical_output_uses_verified_nonblocking_tty() -> Result<(), Box<dyn std::error::Error>>
 {
     use rustix::fs::{Mode, OFlags, open};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::pty::{grantpt, ptsname, unlockpt};
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    // Close-on-exec from the start, so children of parallel tests do not inherit this terminal.
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let master = open("/dev/ptmx", flags, Mode::empty())?;
     grantpt(&master)?;
     unlockpt(&master)?;
     let slave_name = ptsname(&master, Vec::new())?;
-    let slave = File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+    let slave = File::from(open(&slave_name, flags, Mode::empty())?);
     let child_stdout = slave.try_clone()?;
     let mut child = Command::new(std::env::current_exe()?)
         .args([
@@ -77,10 +79,6 @@ fn direct_physical_output_child() {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "This integration test measures real nonblocking PTY write latency."
-)]
 fn verify_and_fill_tty_output() -> Result<(), String> {
     use rustix::fs::{AtFlags, FileType, OFlags, fcntl_getfl, fstat, statat};
     use rustix::stdio::stdout;
@@ -97,9 +95,8 @@ fn verify_and_fill_tty_output() -> Result<(), String> {
     if fcntl_getfl(stdout_fd).map_err(|error| error.to_string())? != flags_before {
         return Err("opening physical output changed stdout flags".to_owned());
     }
-    let DirectPhysicalOutput::File(output_file) = &output.output;
-    let output_flags = fcntl_getfl(output_file).map_err(|error| error.to_string())?;
-    let output_identity = fstat(output_file).map_err(|error| error.to_string())?;
+    let output_flags = fcntl_getfl(&output.output).map_err(|error| error.to_string())?;
+    let output_identity = fstat(&output.output).map_err(|error| error.to_string())?;
     if !output_flags.contains(OFlags::NONBLOCK)
         || FileType::from_raw_mode(path_identity.st_mode).is_symlink()
         || !same_tty_device(&stdout_identity, &path_identity)
@@ -118,7 +115,7 @@ fn verify_and_fill_tty_output() -> Result<(), String> {
     verify_linux_tty_proxies(&tty_name)
         .map_err(|error| format!("ttyname proxy validation: {error}"))?;
 
-    let start = Instant::now();
+    // A write that blocked on the unread terminal would never return; the parent kills that.
     let mut total = 0;
     let chunk = [b'x'; 16 * 1024];
     loop {
@@ -134,8 +131,8 @@ fn verify_and_fill_tty_output() -> Result<(), String> {
             Err(error) => return Err(format!("filling PTY output: {error:?}")),
         }
     }
-    if total == 0 || start.elapsed() > Duration::from_secs(1) {
-        return Err("unread PTY output did not return WouldBlock promptly".to_owned());
+    if total == 0 {
+        return Err("unread PTY output took no bytes before WouldBlock".to_owned());
     }
     Ok(())
 }
@@ -194,7 +191,7 @@ fn wait_bounded(child: &mut Child) -> std::io::Result<std::process::ExitStatus> 
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if started.elapsed() >= Duration::from_secs(4) {
+        if started.elapsed() >= crate::test_wait::WORKER_WAIT {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "the child may already have exited; cleanup is best effort"

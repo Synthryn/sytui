@@ -130,7 +130,6 @@ pub(crate) fn capture_pointer(
     Ok(result)
 }
 
-/// The pending output bytes, without draining them.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn preview_output(server: &Server, pending: usize) -> Result<Vec<u8>, RequestError> {
     if pending == 0 {
@@ -149,7 +148,6 @@ fn preview_output(server: &Server, pending: usize) -> Result<Vec<u8>, RequestErr
     Ok(output)
 }
 
-/// Drain the previewed input events and verify the queue did not change in between.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn drain_input_checked(server: &Server, preview: &InputDrain) -> Result<(), RequestError> {
     let count = u32::try_from(preview.events.len())
@@ -275,11 +273,7 @@ pub(crate) fn retain_flushed_capture(
             sync_retained_targets(server, applied);
         }
     }
-    let charge = capture_values_resident_bytes(&event_values)?
-        .checked_add(capture_values_resident_bytes(&input_admissions)?)
-        .and_then(|bytes| bytes.checked_add(capture_values_resident_bytes(&input_events).ok()?))
-        .and_then(|bytes| bytes.checked_add(output.len()))
-        .ok_or_else(|| RequestError::state("capture resident size overflowed"))?;
+    let charge = capture_charge(&event_values, &input_admissions, &input_events, output.len())?;
     server.captured.reserve(charge)?;
     server.captured.commits.extend(event_values);
     server.captured.input_admissions.extend(input_admissions);
@@ -324,6 +318,19 @@ impl CapturedState {
     }
 }
 
+fn capture_charge(
+    commits: &[Value],
+    admissions: &[Value],
+    events: &[Value],
+    output_bytes: usize,
+) -> Result<usize, RequestError> {
+    capture_values_resident_bytes(commits)?
+        .checked_add(capture_values_resident_bytes(admissions)?)
+        .and_then(|bytes| bytes.checked_add(capture_values_resident_bytes(events).ok()?))
+        .and_then(|bytes| bytes.checked_add(output_bytes))
+        .ok_or_else(|| RequestError::state("capture resident size overflowed"))
+}
+
 pub(crate) fn preflight_capture_update(
     server: &Server,
     commits: &[Value],
@@ -331,11 +338,7 @@ pub(crate) fn preflight_capture_update(
     events: &[Value],
     output: &[u8],
 ) -> Result<CapturedState, RequestError> {
-    let charge = capture_values_resident_bytes(commits)?
-        .checked_add(capture_values_resident_bytes(admissions)?)
-        .and_then(|bytes| bytes.checked_add(capture_values_resident_bytes(events).ok()?))
-        .and_then(|bytes| bytes.checked_add(output.len()))
-        .ok_or_else(|| RequestError::state("capture resident size overflowed"))?;
+    let charge = capture_charge(commits, admissions, events, output.len())?;
     server.captured.ensure_capacity(charge)?;
     let mut candidate = server.captured.clone();
     candidate.reserve(charge)?;

@@ -97,9 +97,6 @@ impl NativeTerminal {
             || !self.vt_controls_allowed
             || !self.graphics_route.allows_graphics_probe()
         {
-            self.geometry_probe = None;
-            self.kitty_probe = None;
-            self.release_static_probe();
             self.install_declared_graphics();
             return Ok(());
         }
@@ -118,7 +115,6 @@ impl NativeTerminal {
         self.kitty_probe = Some(kitty);
         self.arm_cursor_probe(generation);
         self.arm_sync_probe(generation);
-        self.release_static_probe();
         if let Err(error) = self.start_next_graphics_probe() {
             self.disable_graphics_probes_after(&error);
         }
@@ -396,12 +392,7 @@ impl NativeTerminal {
         let envelope = KittyFrameEnvelope::new(query);
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
-        let receipt = self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
-        if receipt.bytes != envelope.len() {
-            return Err(BindingError::invalid_state(
-                "native graphics probe query made partial progress",
-            ));
-        }
+        self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
         if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
             self.unanswered_da1_probes.pop_front();
         }
@@ -429,15 +420,7 @@ impl NativeTerminal {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
-        self.write_envelope(&envelope, None, maximum_writes, &cancel).and_then(|receipt| {
-            if receipt.bytes == envelope.len() {
-                Ok(())
-            } else {
-                Err(BindingError::invalid_state(
-                    "native graphics probe query made partial progress",
-                ))
-            }
-        })
+        self.write_envelope(&envelope, None, maximum_writes, &cancel).map(|_| ())
     }
 
     #[cfg(test)]
@@ -680,7 +663,7 @@ impl NativeTerminal {
         {
             return None;
         }
-        let graphics = match self.kitty_static_probe.as_ref() {
+        let mut graphics = match self.kitty_static_probe.as_ref() {
             Some(probe) if probe.is_complete() && *probe.generation() == graphics.generation => {
                 let mut graphics = graphics.with_static_profile(probe.profile().clone());
                 let composition = probe.static_composition();
@@ -696,7 +679,6 @@ impl NativeTerminal {
             }
             _ => graphics,
         };
-        let mut graphics = graphics;
         // Placing an image again under an id it already has moves that placement; the protocol
         // has no separate capability for it. A terminal that shows images therefore moves a
         // placement in one command instead of deleting it and placing it anew.

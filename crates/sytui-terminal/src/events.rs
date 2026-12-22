@@ -10,7 +10,6 @@ use sytui_protocol::{
 use crate::{
     CellDimensions, InputEvent, Key, KeyEvent, MouseAction, MouseButton, MouseCoordinateUnit,
     MouseEvent, ProbeGeneration, RecordParseError, TerminalInputEvent, TerminalSize, parse_mouse,
-    parse_resize,
 };
 
 /// Errors returned while assembling protocol events.
@@ -145,15 +144,6 @@ impl TerminalEventAssembler {
     pub fn mouse_event(&mut self, event: MouseEvent) -> Result<SemanticEvent, EventAssemblyError> {
         let event = self.normalize_mouse_event(event, None)?;
         self.assemble_mouse_event(event)
-    }
-
-    /// Decode one terminal resize response into a protocol event.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the resize record is malformed or cannot be admitted.
-    pub fn resize(&mut self, bytes: &[u8]) -> Result<SemanticEvent, EventAssemblyError> {
-        self.resize_size(parse_resize(bytes)?)
     }
 
     /// Convert one validated terminal size into a protocol event.

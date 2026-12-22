@@ -49,7 +49,6 @@ pub(crate) struct SessionState {
     pub(crate) frame_rows: u16,
     /// Size of the newest admitted resize, which the worker may not have executed yet.
     pub(crate) last_resize: Option<(u16, u16)>,
-    /// Whether the startup probes the worker armed are still waiting for their replies.
     pub(crate) startup_probes_in_flight: bool,
     pub(crate) next_input_timestamp: u64,
     pub(crate) input_deadline_generation: u64,
@@ -220,7 +219,7 @@ impl SessionState {
         #[cfg(test)]
         {
             self.last_graphics = None;
-        };
+        }
         self.next_input_timestamp = 1;
         self.input_deadline_generation = 0;
         self.next_input_admission = 1;
@@ -387,7 +386,7 @@ impl SessionState {
         Ok((pending, queued))
     }
 
-    /// Visits each queued, in-flight and completed input once per distinct shared context.
+    /// Visits each distinct context shared by queued, in-flight and completed input.
     fn for_each_input_context(&self, mut visit: impl FnMut(&Arc<CommitContext>, usize)) {
         let mut seen: Vec<*const CommitContext> = Vec::new();
         let mut once = |context: &Arc<CommitContext>, bytes: usize| {
@@ -413,8 +412,7 @@ impl SessionState {
         }
     }
 
-    /// Resident bytes of the distinct commit contexts the input queue shares. Each context is
-    /// charged once however many inputs reference it, and released with its last reference.
+    /// Each context is charged once however many inputs share it.
     pub(crate) fn shared_context_bytes(&self) -> usize {
         let mut total = 0_usize;
         self.for_each_input_context(|_, bytes| total = total.saturating_add(bytes));
@@ -455,10 +453,8 @@ impl SessionState {
         Ok(())
     }
 
-    /// The bound applies to admission only: a lone item larger than the bound is
-    /// admitted once the queue is empty (it cannot wait for room that never
-    /// comes), and the shared resident limit still caps it. Callers retry a
-    /// refusal once the worker has drained.
+    /// A lone item above the bound is admitted into an empty queue, since no drain could make
+    /// room for it; the resident limit still caps it.
     fn ensure_queue_residency(&self, pending: usize, queued: usize) -> BindingResult<()> {
         let queue = pending
             .checked_add(self.shared_context_bytes())
@@ -595,9 +591,6 @@ impl SessionState {
             .saturating_add(self.completed.len())
     }
 
-    /// Resident bytes of the retained completion receipts: each entry's map node
-    /// plus its key and fixed-size value. The receipts own no other heap, and a
-    /// transaction occupies exactly one entry however often it is updated.
     pub(crate) fn completion_receipt_resident_bytes(&self) -> BindingResult<usize> {
         let entry = BTREE_NODE_ALLOCATION_FLOOR
             .checked_add(size_of::<(u64, WorkerCompletionReceiptState)>())
@@ -607,7 +600,6 @@ impl SessionState {
         })
     }
 
-    /// Resident bytes of every retained optional diagnostic, saturating.
     pub(crate) fn retained_diagnostic_bytes(&self) -> usize {
         self.completion_receipt_resident_bytes()
             .unwrap_or(usize::MAX)
@@ -615,8 +607,7 @@ impl SessionState {
             .saturating_add(self.frame_inspection.resident_bytes())
     }
 
-    /// Retain one transaction's completion receipt, evicting the oldest
-    /// transactions so the opt-in diagnostic never grows without bound.
+    /// Evicts the oldest transactions past the bound.
     pub(crate) fn record_completion_receipt(
         &mut self,
         transaction: u64,

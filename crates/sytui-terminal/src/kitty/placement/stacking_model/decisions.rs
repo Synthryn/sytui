@@ -24,20 +24,6 @@ pub enum KittyCellBackgroundSafeAction {
     RequireUpstreamFallback,
 }
 
-impl KittyCellBackgroundSafeAction {
-    /// Return whether the native-cell fallback is sufficient by itself.
-    #[must_use]
-    pub const fn retains_native_cells(self) -> bool {
-        matches!(self, Self::SuppressImageRetainNativeCells)
-    }
-
-    /// Return whether an upstream complete fallback artifact is required.
-    #[must_use]
-    pub const fn requires_upstream_fallback(self) -> bool {
-        matches!(self, Self::RequireUpstreamFallback)
-    }
-}
-
 /// Why a cell-background composition cannot stay native.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyCellBackgroundPromotionReason {
@@ -85,32 +71,6 @@ pub enum KittyCellBackgroundDecision {
     },
 }
 
-impl KittyCellBackgroundDecision {
-    /// Return whether this decision keeps the placement native.
-    #[must_use]
-    pub const fn is_native(self) -> bool {
-        matches!(self, Self::Native { .. })
-    }
-
-    /// Return the effective z-index for a native decision.
-    #[must_use]
-    pub const fn z_index(self) -> Option<i32> {
-        match self {
-            Self::Native { z_index } => Some(z_index),
-            Self::RasterPromotion { .. } => None,
-        }
-    }
-
-    /// Return the promotion reason, if native placement is unsafe.
-    #[must_use]
-    pub const fn promotion_reason(self) -> Option<KittyCellBackgroundPromotionReason> {
-        match self {
-            Self::Native { .. } => None,
-            Self::RasterPromotion { reason } => Some(reason),
-        }
-    }
-}
-
 /// One image placement that must use an executable safe fallback action.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KittyCellBackgroundPromotion {
@@ -124,26 +84,6 @@ pub struct KittyCellBackgroundPromotion {
     pub reason: KittyCellBackgroundPromotionReason,
     /// Executable fallback action.
     pub action: KittyCellBackgroundSafeAction,
-}
-
-impl KittyCellBackgroundPromotion {
-    /// Return the promoted image identity.
-    #[must_use]
-    pub const fn image_id(self) -> u64 {
-        self.identity
-    }
-
-    /// Return the executable safe action.
-    #[must_use]
-    pub const fn safe_action(self) -> KittyCellBackgroundSafeAction {
-        self.action
-    }
-
-    /// Return whether the caller must provide a complete upstream fallback.
-    #[must_use]
-    pub const fn requires_upstream_fallback(self) -> bool {
-        self.action.requires_upstream_fallback()
-    }
 }
 
 /// Decide whether a cell background stays native or is promoted to raster.
@@ -179,7 +119,6 @@ pub fn lower_cell_background(
     KittyCellBackgroundDecision::Native { z_index }
 }
 
-/// Why native text must be raster-promoted before Kitty placement.
 /// Lower a paint-order sequence into proven-native Kitty ordering.
 ///
 /// The input is already the structural result of the engine's paint-order

@@ -52,17 +52,11 @@ impl NativeTerminal {
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 if !enabled && !session.is_active() {
-                    self.restoration_owner.record_mouse_disable_success();
-                    if confirm_release {
-                        self.restoration_owner.record_mouse_mode_restore_status(
-                            NativeMouseModeRestoreStatus::ConfirmedRestored,
-                        );
-                    }
+                    self.restoration_owner.record_mouse_release(confirm_release);
                     return Ok(());
                 }
                 if enabled {
-                    let result = session.acquire_mouse_mode_lease();
-                    result.map_err(|error| {
+                    session.acquire_mouse_mode_lease().map_err(|error| {
                         BindingError::invalid_state(format!(
                             "native mouse mode lease failed: {error}"
                         ))
@@ -70,24 +64,13 @@ impl NativeTerminal {
                 } else {
                     match session.release_mouse_mode_lease() {
                         Ok(()) => {
-                            self.restoration_owner.record_mouse_disable_success();
-                            if confirm_release {
-                                self.restoration_owner.record_mouse_mode_restore_status(
-                                    NativeMouseModeRestoreStatus::ConfirmedRestored,
-                                );
-                            }
+                            self.restoration_owner.record_mouse_release(confirm_release);
                             Ok(())
                         }
                         Err(error) => {
                             self.restoration_owner.record_mouse_recovery_attempt();
-                            let recovery = session.release_mouse_mode_lease();
-                            if recovery.is_ok() {
-                                self.restoration_owner.record_mouse_disable_success();
-                            }
-                            if recovery.is_ok() && confirm_release {
-                                self.restoration_owner.record_mouse_mode_restore_status(
-                                    NativeMouseModeRestoreStatus::ConfirmedRestored,
-                                );
+                            if session.release_mouse_mode_lease().is_ok() {
+                                self.restoration_owner.record_mouse_release(confirm_release);
                             }
                             Err(BindingError::invalid_state(format!(
                                 "native mouse mode lease failed: {error}"
@@ -100,12 +83,7 @@ impl NativeTerminal {
                 "native mouse mode lease requires a physical terminal",
             )),
             NativeTerminalBackend::Injected { .. } => {
-                self.restoration_owner.record_mouse_disable_success();
-                if confirm_release {
-                    self.restoration_owner.record_mouse_mode_restore_status(
-                        NativeMouseModeRestoreStatus::ConfirmedRestored,
-                    );
-                }
+                self.restoration_owner.record_mouse_release(confirm_release);
                 Ok(())
             }
         }

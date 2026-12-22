@@ -19,5 +19,5 @@ pub use self::{
         MAX_KITTY_STACKING_COMPARISONS, MAX_KITTY_STACKING_ENTRIES,
         MAX_KITTY_STACKING_PROMOTION_REFERENCES,
     },
-    validation::{KittyCellBackgroundProfileError, KittyStackingError, KittyStackingErrorKind},
+    validation::{KittyCellBackgroundProfileError, KittyStackingError},
 };

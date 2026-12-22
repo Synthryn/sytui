@@ -1,4 +1,4 @@
-//! Part of the `protocol` contract, group `commit`; shared fixtures live in `protocol_common`.
+//! Commit cases of the `protocol` contract.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod protocol_common;
@@ -12,7 +12,7 @@ use sytui_protocol::{
 };
 
 fn drain_pending_output(helper: &mut Helper, request_prefix: &str) -> TestResult<()> {
-    for attempt in 0..256 {
+    for attempt in 0..SETTLE_ATTEMPTS {
         let status =
             helper.request(&format!("{request_prefix}-status-{attempt}"), "status", json!({}))?;
         if status["result"]["pendingOutputBytes"] == 0 {
@@ -25,8 +25,7 @@ fn drain_pending_output(helper: &mut Helper, request_prefix: &str) -> TestResult
         )?;
         assert_eq!(output["ok"], true, "{output}");
     }
-    Err(io::Error::other("native helper output did not drain within the process-test budget")
-        .into())
+    Err(io::Error::other("native helper output did not drain").into())
 }
 
 #[test]
@@ -68,18 +67,13 @@ fn awaited_commit_rejects_probe_activation_while_unprobed_commit_is_pending() ->
     assert_eq!(after["result"]["pendingEvents"], before["result"]["pendingEvents"]);
     assert_eq!(after["result"]["pendingOutputBytes"], before["result"]["pendingOutputBytes"]);
 
-    let mut drained = Value::Null;
-    for attempt in 0..256 {
-        drained = helper.request(
-            &format!("unprobed-events-{attempt}"),
-            "evidence.events",
-            json!({ "maximum": 1 }),
-        )?;
-        if drained["result"].as_array().is_some_and(|events| !events.is_empty()) {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let drained = poll(
+        &mut helper,
+        "unprobed-events",
+        "evidence.events",
+        &json!({ "maximum": 1 }),
+        |drained| drained["result"].as_array().is_some_and(|events| !events.is_empty()),
+    )?;
     assert_eq!(drained["ok"], true, "{drained}");
     assert_eq!(drained["result"].as_array().map(Vec::len), Some(1));
     assert_eq!(drained["result"][0]["transaction"], "1");
@@ -170,15 +164,9 @@ fn awaited_commit_returns_preceding_async_events_once() -> TestResult {
         json!({ "bytes": commit_batch(2)?, "context": context(2) }),
     )?;
     assert_eq!(async_commit["ok"], true, "{async_commit}");
-    let mut pending = Value::Null;
-    for attempt in 0..256 {
-        pending = helper.request(&format!("async-a-pending-{attempt}"), "status", json!({}))?;
-        if pending["result"]["pendingEvents"] == 1 {
-            break;
-        }
-        std::thread::yield_now();
-    }
-    assert_eq!(pending["result"]["pendingEvents"], 1, "{pending}");
+    poll(&mut helper, "async-a-pending", "status", &json!({}), |status| {
+        status["result"]["pendingEvents"] == 1
+    })?;
     let _ = wait_for_applied(&mut helper, "async-a-frame", "2")?;
     drain_pending_output(&mut helper, "async-a-output")?;
     let preserved = helper.request("async-a-event-still-pending", "status", json!({}))?;

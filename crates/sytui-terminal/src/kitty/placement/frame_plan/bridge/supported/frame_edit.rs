@@ -176,13 +176,12 @@ impl KittyFrameBridge {
         regions: &[Region],
         graphics: &KittyProbeCapabilities,
     ) -> Result<Vec<KittyTransferFrame>, KittyFramePlanError> {
-        let failure = |kind, message: String| KittyFramePlanError::new(kind, message);
         regions
             .iter()
             .map(|region| {
                 let pixels =
                     region_pixels(&resource.rgba, resource.width, *region).ok_or_else(|| {
-                        failure(
+                        KittyFramePlanError::new(
                             KittyFramePlanErrorKind::InvalidInput,
                             "Kitty frame edit region lies outside its resource".to_owned(),
                         )
@@ -193,7 +192,9 @@ impl KittyFrameBridge {
                     self.image_color_space.encode(&pixels),
                 )
                 .and_then(|payload| payload.choose_compression(&graphics.encoding))
-                .map_err(|error| failure(KittyFramePlanErrorKind::Framing, error.to_string()))?;
+                .map_err(|error| {
+                    KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
+                })?;
                 KittyTransferFrame::frame_edit(
                     &payload,
                     TransferLimits::default_for(crate::TransferMedia::Chunked),

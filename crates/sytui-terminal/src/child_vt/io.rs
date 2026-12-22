@@ -23,8 +23,7 @@ impl ChildVtParser {
                     if let Some(character) = scalar {
                         let codepoint = u32::from(character);
                         if (0x80..=0x9F).contains(&codepoint) {
-                            self.diagnostic(
-                                result,
+                            result.diagnose(
                                 ChildVtDiagnosticKind::Unsupported,
                                 ChildVtControlFamily::Utf8,
                                 u8::try_from(codepoint).ok(),
@@ -33,8 +32,7 @@ impl ChildVtParser {
                             self.text(character, result);
                         }
                     } else {
-                        self.diagnostic(
-                            result,
+                        result.diagnose(
                             ChildVtDiagnosticKind::MalformedUtf8,
                             ChildVtControlFamily::Utf8,
                             Some(byte),
@@ -46,8 +44,7 @@ impl ChildVtParser {
             self.utf8_len = 0;
             self.utf8_expected = 0;
             self.state = ChildVtParserState::Ground;
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::MalformedUtf8,
                 ChildVtControlFamily::Utf8,
                 Some(byte),
@@ -75,10 +72,9 @@ impl ChildVtParser {
             0x98 => self.begin_string_with_len(StringKind::Sos, 1, result),
             0x9B => {
                 self.flush_text(result);
-                self.begin_csi_with_len(1);
+                self.begin_csi(1);
             }
-            0x9C => self.diagnostic(
-                result,
+            0x9C => result.diagnose(
                 ChildVtDiagnosticKind::Unsupported,
                 ChildVtControlFamily::Escape,
                 Some(byte),
@@ -88,14 +84,12 @@ impl ChildVtParser {
             0x9F => self.begin_string_with_len(StringKind::Apc, 1, result),
             0x00..=0x1F => self.process_c0(byte, result),
             0x20..=0x7E => self.text(char::from(byte), result),
-            0x7F => self.diagnostic(
-                result,
+            0x7F => result.diagnose(
                 ChildVtDiagnosticKind::Unsupported,
                 ChildVtControlFamily::C0,
                 Some(byte),
             ),
-            0x80..=0x8F | 0x91..=0x9A | 0x9C..=0xC1 | 0xF5..=0xFF => self.diagnostic(
-                result,
+            0x80..=0x8F | 0x91..=0x9A | 0x9C..=0xC1 | 0xF5..=0xFF => result.diagnose(
                 ChildVtDiagnosticKind::MalformedUtf8,
                 ChildVtControlFamily::Utf8,
                 Some(byte),
@@ -121,8 +115,7 @@ impl ChildVtParser {
             self.flush_text(result);
             self.operation(ChildVtOperation::Control(control), result);
         } else {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::Unsupported,
                 ChildVtControlFamily::C0,
                 Some(byte),
@@ -150,8 +143,7 @@ impl ChildVtParser {
             return;
         }
         if self.sequence_len == self.limits.max_escape_bytes && (0x30..=0x7E).contains(&byte) {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::SequenceLimit,
                 ChildVtControlFamily::Escape,
                 Some(byte),
@@ -159,11 +151,11 @@ impl ChildVtParser {
             self.reset_state();
             return;
         }
-        if !self.sequence_byte(byte, ChildVtControlFamily::Escape, result) {
+        if !self.sequence_byte(ChildVtControlFamily::Escape, result) {
             return;
         }
         match byte {
-            b'[' => self.begin_csi(),
+            b'[' => self.begin_csi(2),
             b']' => self.begin_string(StringKind::Osc, result),
             b'_' => self.begin_string(StringKind::Apc, result),
             b'P' => self.begin_string(StringKind::Dcs, result),
@@ -196,9 +188,10 @@ impl ChildVtParser {
             0x18 | 0x1A => self.reset_state(),
             0x20..=0x2F => {
                 if self.escape_intermediate_len == MAX_INTERMEDIATES {
-                    self.invalid_sequence(
-                        ChildVtControlFamily::Escape,
+                    self.mark_discard(
+                        DiscardKind::Sequence(ChildVtControlFamily::Escape),
                         ChildVtDiagnosticKind::SequenceLimit,
+                        ChildVtControlFamily::Escape,
                         result,
                     );
                 } else {
@@ -207,8 +200,7 @@ impl ChildVtParser {
                 }
             }
             0x30..=0x7E => {
-                self.diagnostic(
-                    result,
+                result.diagnose(
                     ChildVtDiagnosticKind::Unsupported,
                     ChildVtControlFamily::Escape,
                     Some(byte),
@@ -217,8 +209,7 @@ impl ChildVtParser {
             }
             0x7F => {}
             _ => {
-                self.diagnostic(
-                    result,
+                result.diagnose(
                     ChildVtDiagnosticKind::Malformed,
                     ChildVtControlFamily::Escape,
                     Some(byte),
@@ -228,11 +219,7 @@ impl ChildVtParser {
         }
     }
 
-    fn begin_csi(&mut self) {
-        self.begin_csi_with_len(2);
-    }
-
-    fn begin_csi_with_len(&mut self, sequence_len: usize) {
+    fn begin_csi(&mut self, sequence_len: usize) {
         self.reset_sequence_fields();
         self.state = ChildVtParserState::Csi;
         self.sequence_len = sequence_len;
@@ -244,8 +231,7 @@ impl ChildVtParser {
             return;
         }
         if self.sequence_len == self.limits.max_escape_bytes && (0x40..=0x7E).contains(&byte) {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::SequenceLimit,
                 ChildVtControlFamily::Csi,
                 Some(byte),
@@ -253,7 +239,7 @@ impl ChildVtParser {
             self.reset_state();
             return;
         }
-        if !self.sequence_byte(byte, ChildVtControlFamily::Csi, result) {
+        if !self.sequence_byte(ChildVtControlFamily::Csi, result) {
             return;
         }
         match byte {
@@ -325,15 +311,15 @@ impl ChildVtParser {
             self.push_csi_param();
         }
         let private = self.csi_private;
-        let intermediates = self.csi_intermediates[..self.csi_intermediate_len].to_vec();
+        let has_intermediates = self.csi_intermediate_len != 0;
         let params = core::mem::take(&mut self.csi_params);
         let invalid = self.csi_invalid.take();
         self.reset_state();
         if let Some(kind) = invalid {
-            self.diagnostic(result, kind, ChildVtControlFamily::Csi, Some(final_byte));
+            result.diagnose(kind, ChildVtControlFamily::Csi, Some(final_byte));
             return;
         }
-        self.dispatch_csi(private, &intermediates, &params, final_byte, result);
+        self.dispatch_csi(private, has_intermediates, &params, final_byte, result);
     }
 
     fn begin_string(&mut self, kind: StringKind, result: &mut ChildVtFeed) {
@@ -355,7 +341,7 @@ impl ChildVtParser {
             _ => None,
         };
         self.sequence_len = sequence_len;
-        self.diagnostic(result, ChildVtDiagnosticKind::Unsupported, kind.family(), None);
+        result.diagnose(ChildVtDiagnosticKind::Unsupported, kind.family(), None);
     }
 
     fn process_string(&mut self, byte: u8, result: &mut ChildVtFeed) {
@@ -372,12 +358,7 @@ impl ChildVtParser {
             {
                 if self.sequence_len > self.limits.max_escape_bytes {
                     self.sequence_len = self.limits.max_escape_bytes;
-                    self.diagnostic(
-                        result,
-                        ChildVtDiagnosticKind::SequenceLimit,
-                        kind.family(),
-                        None,
-                    );
+                    result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), None);
                 }
                 self.reset_state();
                 return;
@@ -415,21 +396,12 @@ impl ChildVtParser {
         if kind == StringKind::Osc && byte == 0x07 {
             self.sequence_len = self.sequence_len.saturating_add(1);
             if self.sequence_len > self.limits.max_escape_bytes {
-                self.diagnostic(
-                    result,
-                    ChildVtDiagnosticKind::SequenceLimit,
-                    kind.family(),
-                    Some(byte),
-                );
+                result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), Some(byte));
             }
             self.reset_state();
             return;
         }
-        if byte == 0x9C {
-            self.reset_state();
-            return;
-        }
-        if matches!(byte, 0x18 | 0x1A) {
+        if matches!(byte, 0x18 | 0x1A | 0x9C) {
             self.reset_state();
             return;
         }
@@ -455,15 +427,11 @@ impl ChildVtParser {
             return;
         };
         match kind {
-            DiscardKind::Sequence(family) => {
-                if matches!(byte, 0x18 | 0x1A) {
-                    self.reset_state();
-                } else if byte == 0x1B {
+            DiscardKind::Sequence(_) => {
+                if byte == 0x1B {
                     self.begin_escape(result);
-                } else if (0x40..=0x7E).contains(&byte) {
+                } else if matches!(byte, 0x18 | 0x1A | 0x40..=0x7E) {
                     self.reset_state();
-                } else {
-                    let _ = family;
                 }
             }
             DiscardKind::String(string_kind) => {
@@ -486,35 +454,19 @@ impl ChildVtParser {
         }
     }
 
-    fn sequence_byte(
-        &mut self,
-        byte: u8,
-        family: ChildVtControlFamily,
-        result: &mut ChildVtFeed,
-    ) -> bool {
+    fn sequence_byte(&mut self, family: ChildVtControlFamily, result: &mut ChildVtFeed) -> bool {
         self.sequence_len = self.sequence_len.saturating_add(1);
-        if self.sequence_len > self.limits.max_escape_bytes {
-            self.sequence_len = self.limits.max_escape_bytes;
-            self.mark_discard(
-                DiscardKind::Sequence(family),
-                ChildVtDiagnosticKind::SequenceLimit,
-                family,
-                result,
-            );
-            false
-        } else {
-            let _ = byte;
-            true
+        if self.sequence_len <= self.limits.max_escape_bytes {
+            return true;
         }
-    }
-
-    fn invalid_sequence(
-        &mut self,
-        family: ChildVtControlFamily,
-        kind: ChildVtDiagnosticKind,
-        result: &mut ChildVtFeed,
-    ) {
-        self.mark_discard(DiscardKind::Sequence(family), kind, family, result);
+        self.sequence_len = self.limits.max_escape_bytes;
+        self.mark_discard(
+            DiscardKind::Sequence(family),
+            ChildVtDiagnosticKind::SequenceLimit,
+            family,
+            result,
+        );
+        false
     }
 
     fn mark_discard(
@@ -530,6 +482,6 @@ impl ChildVtParser {
             DiscardKind::String(string_kind) => Some(string_kind),
             DiscardKind::Sequence(_) => None,
         };
-        self.diagnostic(result, diagnostic_kind, family, None);
+        result.diagnose(diagnostic_kind, family, None);
     }
 }

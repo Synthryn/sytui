@@ -7,7 +7,7 @@ use super::{
     StyleAuthoringRecord, decode_style_authoring,
 };
 
-/// Immutable original authoring storage, shared without duplicating its data tree.
+/// A validated packet in immutable storage that clones share.
 ///
 /// Native owners must admit `allocation_bytes_for` before construction and charge
 /// each retained or queued logical owner until it drops, including shared clones.
@@ -17,7 +17,6 @@ pub struct OwnedStyleAuthoring {
     kind: StyleAuthoringKind,
     root_offset: usize,
     root_entries: usize,
-    values: usize,
 }
 
 impl OwnedStyleAuthoring {
@@ -32,7 +31,6 @@ impl OwnedStyleAuthoring {
             kind: source.kind,
             root_offset: source.root.reader.base(),
             root_entries: source.root.remaining,
-            values: source.values,
         })
     }
 
@@ -51,7 +49,6 @@ impl OwnedStyleAuthoring {
                 reader: Reader::at(bytes, self.root_offset),
                 remaining: self.root_entries,
             },
-            values: self.values,
         })
     }
 
@@ -95,7 +92,6 @@ impl fmt::Debug for OwnedStyleAuthoring {
         f.debug_struct("OwnedStyleAuthoring")
             .field("kind", &self.kind)
             .field("bytes", &self.bytes.len())
-            .field("values", &self.values)
             .finish_non_exhaustive()
     }
 }

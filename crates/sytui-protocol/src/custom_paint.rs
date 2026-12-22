@@ -1,5 +1,3 @@
-//! Bounded `CustomPaint` values carried by retained-scene mutations.
-
 mod decoding;
 mod encoding;
 mod model;
@@ -13,9 +11,9 @@ pub(crate) use encoding::encode_value;
 pub use model::{
     CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCapability, CustomPaintCellFallback,
     CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand,
-    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintPoint, CustomPaintSemanticRole,
-    CustomPaintSemantics, MAX_CUSTOM_PAINT_DIMENSION, MAX_CUSTOM_PAINT_ID_BYTES,
-    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
+    CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole, CustomPaintSemantics,
+    MAX_CUSTOM_PAINT_DIMENSION, MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 
 const CUSTOM_PAINT_COLOR_BYTES: usize = 4;

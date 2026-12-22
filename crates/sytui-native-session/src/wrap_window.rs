@@ -1,8 +1,5 @@
-//! Node-API records for bounded Rust-canonical wrap-window queries.
-//!
-//! The request carries one immutable text and the wrap profile; the output
-//! carries only the requested physical-row window plus scalar counts, so the
-//! data crossing into JavaScript is bounded by the window, not the document.
+//! Wrap-window queries: only the requested rows and scalar counts cross into JavaScript, so the
+//! data is bounded by the window, not the document.
 
 use napi_derive::napi;
 use sytui_engine::{
@@ -79,9 +76,6 @@ pub struct NativeWrapWindowOutput {
 }
 
 /// Wrap one text and return only the requested physical-row window.
-///
-/// A pure data query: it reads no session, frame, input or selection
-/// authority and retains nothing after returning.
 ///
 /// # Errors
 ///

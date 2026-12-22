@@ -22,7 +22,7 @@ impl CustomPaintPayload {
         validate_rect(bounds)?;
         match self {
             Self::Solid { .. } => Ok(()),
-            Self::Text { text } => validate_text(text.as_str(), false),
+            Self::Text { text } => validate_text(text.as_str()),
             Self::Path { commands, .. } => {
                 validate_path_count(commands.len())?;
                 let mut path = PathValidation::default();
@@ -39,7 +39,7 @@ impl CustomPaintCellFallback {
     fn validate(&self) -> Result<(), ProtocolError> {
         match self {
             Self::Solid { .. } => Ok(()),
-            Self::Text { text, .. } => validate_text(text.as_str(), false),
+            Self::Text { text, .. } => validate_text(text.as_str()),
         }
     }
 }
@@ -60,12 +60,12 @@ impl CustomPaintSemantics {
     ///
     /// Returns an error when a field is empty, malformed, or oversized.
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        validate_text(self.label.as_str(), false)?;
+        validate_text(self.label.as_str())?;
         if let Some(value) = &self.value {
-            validate_text(value.as_str(), false)?;
+            validate_text(value.as_str())?;
         }
         if let Some(description) = &self.description {
-            validate_text(description.as_str(), false)?;
+            validate_text(description.as_str())?;
         }
         let bytes = self
             .label
@@ -97,15 +97,15 @@ impl CustomPaintNodeValue {
         self.semantics.validate()?;
         validate_damage(self.bounds, self.clip, self.damage)?;
         let Some(fallback) = &self.fallback else {
-            return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
+            return Err(invalid_paint());
         };
         fallback.validate()?;
         Ok(())
     }
 }
 
-pub(super) fn validate_text(text: &str, allow_empty: bool) -> Result<(), ProtocolError> {
-    if !allow_empty && text.is_empty() {
+pub(super) fn validate_text(text: &str) -> Result<(), ProtocolError> {
+    if text.is_empty() {
         return Err(crate::ValueError::Empty { kind: crate::ValueKind::Text }.into());
     }
     if text.len() > usize_from_u32(MAX_CUSTOM_PAINT_TEXT_BYTES)? {
@@ -117,16 +117,14 @@ pub(super) fn validate_text(text: &str, allow_empty: bool) -> Result<(), Protoco
         .into());
     }
     if text.chars().any(char::is_control) {
-        return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
+        return Err(invalid_paint());
     }
     Ok(())
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
-    rect.validate().map_err(|_| {
-        ProtocolError::from(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT })
-    })?;
+    rect.validate().map_err(|_| invalid_paint())?;
     validate_coordinate(i64::from(rect.x))?;
     validate_coordinate(i64::from(rect.y))?;
     validate_coordinate(i64::from(rect.width))?;
@@ -187,7 +185,7 @@ pub(super) fn validate_identity(id: &str) -> Result<(), ProtocolError> {
     if !id.as_bytes().iter().all(|byte| {
         byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':' | b'/')
     }) {
-        return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
+        return Err(invalid_paint());
     }
     Ok(())
 }

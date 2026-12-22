@@ -217,7 +217,7 @@ fn rotating_working_set_keeps_the_resource_ledger_within_the_resident_budget() {
     }
 }
 
-/// 40 distinct 1 MiB images, all visible: more than the old 16 MiB quota held, within the default.
+/// 40 distinct 1 MiB images, all visible, fit the default quota.
 #[test]
 fn a_visible_working_set_past_sixteen_mebibytes_stays_resident_in_the_default_quota() {
     let (text, graphics) = proof();

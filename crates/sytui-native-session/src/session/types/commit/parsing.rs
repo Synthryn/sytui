@@ -118,7 +118,6 @@ pub(crate) fn parse_capability_snapshot(
         ));
     }
     let route = snapshot.route;
-    let route_generation = snapshot.route_generation.clone();
     let mut features = std::collections::BTreeMap::new();
     for evidence in snapshot.evidence {
         if evidence.feature.is_empty()
@@ -132,11 +131,6 @@ pub(crate) fn parse_capability_snapshot(
         if evidence.route_generation != snapshot.route_generation {
             return Err(BindingError::invalid_input(
                 "capability evidence must use the snapshot route generation",
-            ));
-        }
-        if evidence.route_generation.len() > MAX_CAPABILITY_FIELD_BYTES {
-            return Err(BindingError::invalid_input(
-                "capability evidence route generation is too long",
             ));
         }
         if evidence.state.len() > MAX_CAPABILITY_FIELD_BYTES
@@ -175,7 +169,7 @@ pub(crate) fn parse_capability_snapshot(
             ));
         }
     }
-    Ok(ParsedCapabilitySnapshot { features, route, route_generation })
+    Ok(ParsedCapabilitySnapshot { features, route, route_generation: snapshot.route_generation })
 }
 
 pub(crate) fn parse_style_states(
@@ -302,7 +296,7 @@ pub(crate) fn capability_observed_value(
     }
 }
 
-pub(super) fn capability_evidence(
+fn capability_evidence(
     snapshot: Option<&ParsedCapabilitySnapshot>,
     names: &[&str],
 ) -> Option<CapabilityEvidence> {

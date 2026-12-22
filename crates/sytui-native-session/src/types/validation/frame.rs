@@ -239,18 +239,15 @@ fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
             | (style & 0x1f | (style & (COMPACT_COLOR_FIELD_MASK << COMPACT_FOREGROUND_SHIFT)))
             | (SELECTION_BACKGROUND_CODE << COMPACT_BACKGROUND_SHIFT)
     } else {
-        let indexed = style & COMPACT_INDEXED_BACKGROUND_MASK != 0;
-        if indexed {
-            COMPACT_STYLE_MARKER
-                | (style & 0x1f)
-                | (style & (COMPACT_INDEXED_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
-                | (SELECTION_BACKGROUND_CODE << COMPACT_INDEXED_BACKGROUND_SHIFT)
+        let background_shift = if style & COMPACT_INDEXED_BACKGROUND_MASK != 0 {
+            COMPACT_INDEXED_BACKGROUND_SHIFT
         } else {
-            COMPACT_STYLE_MARKER
-                | (style & 0x1f)
-                | (style & (COMPACT_INDEXED_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
-                | (SELECTION_BACKGROUND_CODE << COMPACT_BACKGROUND_SHIFT)
-        }
+            COMPACT_BACKGROUND_SHIFT
+        };
+        COMPACT_STYLE_MARKER
+            | (style & 0x1f)
+            | (style & (COMPACT_INDEXED_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
+            | (SELECTION_BACKGROUND_CODE << background_shift)
     };
     selected.to_string()
 }
@@ -326,8 +323,8 @@ fn native_frame_hash(
     if hash == 0 { 1 } else { hash }
 }
 
-/// Folds one word into the hash with a single multiply: a frame holds a word per cell field, and
-/// hashing every byte of each was the cost of the receipt header.
+/// One multiply per word: a frame holds a word per cell field, and hashing each byte by byte
+/// dominates the receipt header.
 fn fingerprint_frame_u64(hash: &mut u64, value: u64) {
     let mixed = (*hash ^ value).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     *hash = mixed ^ (mixed >> 32);

@@ -67,40 +67,10 @@ impl TerminalScreenGeometry {
         }
     }
 
-    /// Return the complete terminal dimensions.
-    #[must_use]
-    pub const fn terminal_size(self) -> TerminalSize {
-        self.terminal
-    }
-
     /// Return the renderer's dimensions.
     #[must_use]
     pub const fn render_size(self) -> TerminalSize {
         self.render
-    }
-
-    /// Return the terminal width in columns.
-    #[must_use]
-    pub const fn terminal_width(self) -> u16 {
-        self.terminal.columns
-    }
-
-    /// Return the terminal height in rows.
-    #[must_use]
-    pub const fn terminal_height(self) -> u16 {
-        self.terminal.rows
-    }
-
-    /// Return the renderer width.
-    #[must_use]
-    pub const fn render_width(self) -> u16 {
-        self.render.columns
-    }
-
-    /// Return the renderer height.
-    #[must_use]
-    pub const fn render_height(self) -> u16 {
-        self.render.rows
     }
 }
 
@@ -195,12 +165,6 @@ pub struct TerminalRouteCapabilities {
 }
 
 impl TerminalRouteCapabilities {
-    /// Construct fully supported capabilities for a session generation.
-    #[must_use]
-    pub fn supported() -> Self {
-        Self::supported_for(0)
-    }
-
     /// Construct fully supported capabilities for a session generation.
     #[must_use]
     pub fn supported_for(session_generation: u64) -> Self {

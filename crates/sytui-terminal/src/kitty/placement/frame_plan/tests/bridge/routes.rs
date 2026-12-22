@@ -27,8 +27,7 @@ fn bridge_candidate_is_not_published_when_the_envelope_write_fails() {
     let (text, graphics) = proof();
     let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     let bridge = KittyFrameBridge::new();
-    let (candidate, envelope) =
-        bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let (_, envelope) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
     let mut io = crate::testing::FakeTerminalIo::default();
     io.fail_after_bytes(2, crate::TerminalIoError::Failed);
     let mut session =
@@ -38,7 +37,6 @@ fn bridge_candidate_is_not_published_when_the_envelope_write_fails() {
     assert_eq!(bridge.residency_count(), 0);
     let (_, retry) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("retry frame");
     assert!(retry.as_bytes().windows(4).any(|window| window == b"a=t,"));
-    let _ = candidate;
 }
 
 #[test]

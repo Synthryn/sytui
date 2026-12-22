@@ -1,8 +1,5 @@
-//! Node-API records and the native owner for declarative `StyleIR` extensions.
-//!
-//! The binding deliberately accepts records rather than exposing Rust enums to
-//! JavaScript.  Values are parsed into the engine's registry types immediately;
-//! JavaScript never becomes a second style semantic implementation.
+//! Declarative `StyleIR` extensions. JavaScript passes records that are parsed into the engine's
+//! registry types at once, so it never becomes a second implementation of style semantics.
 
 mod admission;
 mod lifecycle;

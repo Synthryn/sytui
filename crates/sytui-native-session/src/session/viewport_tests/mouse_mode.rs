@@ -276,7 +276,6 @@ fn mouse_mode_terminal_errors_reach_the_completion() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Best-effort teardown of a PTY child after a failure: kill it, reap it and join its stderr reader.
 fn abort_pty_child(child: &mut std::process::Child, stderr_reader: std::thread::JoinHandle<()>) {
     #[expect(
         clippy::let_underscore_must_use,
@@ -296,7 +295,6 @@ fn abort_pty_child(child: &mut std::process::Child, stderr_reader: std::thread::
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Forward the child's stderr lines to a channel until it closes.
 pub(super) fn spawn_stderr_reader(
     child_stderr: std::process::ChildStderr,
 ) -> (std::sync::mpsc::Receiver<String>, std::thread::JoinHandle<()>) {
@@ -329,7 +327,7 @@ pub(super) fn spawn_stderr_reader(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Collect the child's stderr until it prints the readiness marker; false on an error line or timeout.
+/// `false` on a child error line or timeout.
 #[expect(
     clippy::disallowed_methods,
     reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
@@ -360,27 +358,25 @@ fn wait_for_ready_marker(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// A PTY master and the 80x24 slave opened on it.
 pub(super) fn open_pty() -> Result<(std::os::fd::OwnedFd, std::fs::File), Box<dyn std::error::Error>>
 {
     use rustix::fs::{Mode, OFlags, open};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::pty::{grantpt, ptsname, unlockpt};
     use rustix::termios::{Winsize, tcsetwinsize};
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-    // The child must not inherit a master that would keep the slave connected.
-    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
+    // Both ends are close-on-exec from the start: tests spawn children in parallel, and a child
+    // that inherits another test's terminal holds it open. `openpt` cannot ask for that on macOS.
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let master = open("/dev/ptmx", flags, Mode::empty())?;
     grantpt(&master)?;
     unlockpt(&master)?;
     let slave_name = ptsname(&master, Vec::new())?;
-    let slave =
-        std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+    let slave = std::fs::File::from(open(&slave_name, flags, Mode::empty())?);
     tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
     Ok((master, slave))
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Tear the PTY child and its helper threads down after it never reached its write gate.
 fn fail_before_ready(
     mut child: std::process::Child,
     drain_stop_sender: &std::sync::mpsc::SyncSender<()>,
@@ -411,7 +407,6 @@ fn fail_before_ready(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Stop the PTY drain thread and discard what it collected.
 fn stop_pty_drain(
     stop: &std::sync::mpsc::SyncSender<()>,
     thread: std::thread::JoinHandle<Result<Vec<u8>, std::io::Error>>,
@@ -428,14 +423,12 @@ fn stop_pty_drain(
     let _ = thread.join();
 }
 
-/// Printed by the child once it reaches its write gate.
 const READY_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_READY";
 
-/// Printed by the child once its mode writes are flushed.
-const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
+/// Printed by the child once its first mouse acquire is flushed.
+pub(super) const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// The enable, acknowledgement and release order of the mouse-mode leases in the PTY transcript.
 fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     let track_enable = b"\x1b[?1003h";
     let sgr_enable = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";

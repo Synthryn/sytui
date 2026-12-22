@@ -1,5 +1,3 @@
-//! A writer thread that is descheduled inside the readiness wait is not a stalled terminal.
-
 use std::time::Duration;
 
 use super::*;

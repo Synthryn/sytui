@@ -96,8 +96,7 @@ pub struct ChildPtyParts {
 pub trait ChildPtyProcess: Send {
     /// Poll for a completed and reaped child.
     ///
-    /// The default implementation preserves compatibility for injected
-    /// blocking process seams; native implementations should override it.
+    /// The default blocks in [`Self::wait`]; native backends override it.
     ///
     /// # Errors
     ///
@@ -247,16 +246,12 @@ impl ChildPty {
     }
 
     fn write_input_record(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
-        let Some(_) = self.writer.as_ref() else {
-            return Err(ChildPtyError::Closed);
-        };
+        let writer = self.writer.as_mut().ok_or(ChildPtyError::Closed)?;
         let mut offset = 0;
         let mut interrupted: usize = 0;
         while offset < bytes.len() {
             let remaining = bytes.len() - offset;
-            let result = self.writer.as_mut().map(|writer| writer.write(&bytes[offset..]));
-            let result = result.ok_or(ChildPtyError::Closed)?;
-            match result {
+            match writer.write(&bytes[offset..]) {
                 Ok(0) => {
                     self.input_backpressured = true;
                     self.input_pending.extend_from_slice(&bytes[offset..]);
@@ -297,8 +292,7 @@ impl ChildPty {
         }
         let mut interrupted: usize = 0;
         loop {
-            let result = self.writer.as_mut().map(Write::flush).ok_or(ChildPtyError::Closed)?;
-            match result {
+            match writer.flush() {
                 Ok(()) => break,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {
                     interrupted = interrupted.saturating_add(1);
@@ -387,41 +381,17 @@ pub(super) fn read_child_pty(
         }
         match reader.read(&mut buffer) {
             Ok(0) => {
-                let _ = send_event(
-                    &control.sender,
-                    ChildPtyEvent::ReaderClosed,
-                    &control.cancelled,
-                    &control.backpressured,
-                    &control.buffered_output_bytes,
-                    0,
-                    control.maximum_buffered_output_bytes,
-                );
+                send_event(control, ChildPtyEvent::ReaderClosed, 0);
                 break;
             }
             Ok(count) if count <= buffer.len() => {
                 let bytes = buffer[..count].to_vec();
-                if !send_event(
-                    &control.sender,
-                    ChildPtyEvent::Output(bytes),
-                    &control.cancelled,
-                    &control.backpressured,
-                    &control.buffered_output_bytes,
-                    count,
-                    control.maximum_buffered_output_bytes,
-                ) {
+                if !send_event(control, ChildPtyEvent::Output(bytes), count) {
                     break;
                 }
             }
             Ok(_) => {
-                let _ = send_event(
-                    &control.sender,
-                    ChildPtyEvent::ReaderFailed(io::ErrorKind::InvalidData),
-                    &control.cancelled,
-                    &control.backpressured,
-                    &control.buffered_output_bytes,
-                    0,
-                    control.maximum_buffered_output_bytes,
-                );
+                send_event(control, ChildPtyEvent::ReaderFailed(io::ErrorKind::InvalidData), 0);
                 break;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -431,27 +401,11 @@ pub(super) fn read_child_pty(
                 }
             }
             Err(error) if pty_eof(&error) => {
-                let _ = send_event(
-                    &control.sender,
-                    ChildPtyEvent::ReaderClosed,
-                    &control.cancelled,
-                    &control.backpressured,
-                    &control.buffered_output_bytes,
-                    0,
-                    control.maximum_buffered_output_bytes,
-                );
+                send_event(control, ChildPtyEvent::ReaderClosed, 0);
                 break;
             }
             Err(error) => {
-                let _ = send_event(
-                    &control.sender,
-                    ChildPtyEvent::ReaderFailed(error.kind()),
-                    &control.cancelled,
-                    &control.backpressured,
-                    &control.buffered_output_bytes,
-                    0,
-                    control.maximum_buffered_output_bytes,
-                );
+                send_event(control, ChildPtyEvent::ReaderFailed(error.kind()), 0);
                 break;
             }
         }
@@ -459,72 +413,53 @@ pub(super) fn read_child_pty(
     control.reader_active.store(false, Ordering::Release);
 }
 
-fn send_event(
-    sender: &SyncSender<ChildPtyEvent>,
-    event: ChildPtyEvent,
-    cancelled: &AtomicBool,
-    backpressured: &AtomicBool,
-    buffered_output_bytes: &AtomicUsize,
-    output_bytes: usize,
-    maximum_buffered_output_bytes: usize,
-) -> bool {
-    if output_bytes != 0
-        && !reserve_buffered(
-            buffered_output_bytes,
-            output_bytes,
-            maximum_buffered_output_bytes,
-            cancelled,
-            backpressured,
-        )
-    {
+fn send_event(control: &ReaderControl, event: ChildPtyEvent, output_bytes: usize) -> bool {
+    if output_bytes != 0 && !reserve_buffered(control, output_bytes) {
         return false;
     }
-    match sender.try_send(event) {
+    let buffered = &control.buffered_output_bytes;
+    match control.sender.try_send(event) {
         Ok(()) => {
-            backpressured.store(false, Ordering::Release);
+            control.backpressured.store(false, Ordering::Release);
             true
         }
         Err(TrySendError::Disconnected(_)) => {
-            release_buffered(buffered_output_bytes, output_bytes);
+            release_buffered(buffered, output_bytes);
             false
         }
         Err(TrySendError::Full(event)) => {
-            backpressured.store(true, Ordering::Release);
-            if cancelled.load(Ordering::Acquire) {
-                release_buffered(buffered_output_bytes, output_bytes);
+            control.backpressured.store(true, Ordering::Release);
+            if control.cancelled.load(Ordering::Acquire) {
+                release_buffered(buffered, output_bytes);
                 return false;
             }
-            if sender.send(event).is_ok() {
-                backpressured.store(false, Ordering::Release);
+            if control.sender.send(event).is_ok() {
+                control.backpressured.store(false, Ordering::Release);
                 true
             } else {
-                release_buffered(buffered_output_bytes, output_bytes);
+                release_buffered(buffered, output_bytes);
                 false
             }
         }
     }
 }
 
-fn reserve_buffered(
-    buffered: &AtomicUsize,
-    amount: usize,
-    maximum: usize,
-    cancelled: &AtomicBool,
-    backpressured: &AtomicBool,
-) -> bool {
-    if amount > maximum {
+/// Waits until `amount` more bytes fit in the output budget, unless cancelled.
+fn reserve_buffered(control: &ReaderControl, amount: usize) -> bool {
+    if amount > control.maximum_buffered_output_bytes {
         return false;
     }
+    let buffered = &control.buffered_output_bytes;
     loop {
-        if cancelled.load(Ordering::Acquire) {
+        if control.cancelled.load(Ordering::Acquire) {
             return false;
         }
         let current = buffered.load(Ordering::Acquire);
         let Some(next) = current.checked_add(amount) else {
             return false;
         };
-        if next > maximum {
-            backpressured.store(true, Ordering::Release);
+        if next > control.maximum_buffered_output_bytes {
+            control.backpressured.store(true, Ordering::Release);
             thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
             continue;
         }

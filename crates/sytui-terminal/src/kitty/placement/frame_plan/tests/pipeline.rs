@@ -412,7 +412,6 @@ fn assert_native_hover_emits_no_graphics(viewport: LayoutViewport) {
 
 struct RasterPlans {
     old_bounds: PaintRect,
-    new_bounds: PaintRect,
     image_old: PaintResourceRef,
     old_surface: RgbaSurface,
     new_surface: RgbaSurface,
@@ -499,7 +498,7 @@ fn raster_plans(raster: &mut Engine, viewport: LayoutViewport) -> RasterPlans {
     assert_eq!(new_plan.resources()[0].rgba(), new_surface.data());
     assert_eq!(old_plan.promotion().expect("old promotion").promotions()[0].bounds(), old_bounds);
     assert_eq!(new_plan.promotion().expect("new promotion").promotions()[0].bounds(), new_bounds);
-    RasterPlans { old_bounds, new_bounds, image_old, old_surface, new_surface, old_plan, new_plan }
+    RasterPlans { old_bounds, image_old, old_surface, new_surface, old_plan, new_plan }
 }
 
 fn raster_hover_envelope(
@@ -507,7 +506,7 @@ fn raster_hover_envelope(
     viewport: LayoutViewport,
     plans: &RasterPlans,
 ) -> (KittyFrameEnvelope, TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
-    let RasterPlans { new_bounds, old_surface, new_surface, old_plan, new_plan, .. } = plans;
+    let RasterPlans { old_surface, new_surface, old_plan, new_plan, .. } = plans;
     // Cells come from the retained frame; the hand-authored plan exercises the Kitty adapter.
     let mut raster_output = raster.commit_frame(LOCAL_COLUMNS).expect("raster baseline frame");
     assert!(old_plan.placements()[0].is_visible());
@@ -581,8 +580,6 @@ fn raster_hover_envelope(
         .expect("unchanged hover envelope");
     assert_eq!(repeat_envelope.as_bytes(), []);
     assert!(next_bridge.has_state());
-
-    assert_eq!(new_bounds.x + i32::try_from(new_bounds.width).expect("effect width"), 22);
     (hover_envelope, text_proof, graphics_proof)
 }
 

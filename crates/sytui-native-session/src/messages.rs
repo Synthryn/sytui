@@ -4,13 +4,10 @@
 /// Drainable refusal: the admission queue is full and the worker frees room as it drains.
 /// Hosts retry it; keep it distinct from `RESIDENT_LIMIT_REFUSAL`.
 pub const QUEUE_FULL_REFUSAL: &str = "native pending work queue is full";
-/// Permanent refusal: the shared resident limit cannot admit the work.
+/// Permanent refusal: the shared resident limit cannot admit the work, so hosts must not retry.
 ///
-/// Nothing could free
-/// room. Admission reports it only when no pending, queued or executing work exists, so a
-/// drain frees nothing (only presented and discarded bytes remain). Otherwise a refusal is
-/// `QUEUE_FULL_REFUSAL`. Re-witnessing and worker reservations always report it: they cannot
-/// be retried. Hosts must not retry it.
+/// Admission reports it only when nothing is queued or executing, so a drain would free nothing;
+/// re-witnessing and worker reservations always report it.
 pub const RESIDENT_LIMIT_REFUSAL: &str = "native pending work exceeds shared resident limit";
 /// Retryable disposal error raised when the session worker or the terminal restoration misses
 /// its shutdown deadline; a later `dispose()` completes the shutdown.

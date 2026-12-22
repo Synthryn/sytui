@@ -1,5 +1,3 @@
-//! Writing a committed frame to the terminal, with warnings and slow-frame logging.
-
 use super::{
     Arc, AtomicBool, BindingError, CommittedFrameError, Condvar, DEFAULT_OUTPUT_BYTES,
     KittyFrameEnvelope, Mutex, NativeWorkerCompletionReceipt, SessionState, WakeNotifier,
@@ -29,8 +27,7 @@ pub(crate) struct CommitOutputContext {
     pub(crate) cursor_requires_physical_proof: bool,
 }
 
-/// Write the frame to the terminal; also returns the byte count a complete cell write must
-/// report.
+/// Also returns the byte count a complete cell write must report.
 fn submit_frame(
     runtime: &mut WorkerRuntime,
     frame: &sytui_engine::CommittedFrame,
@@ -165,12 +162,10 @@ pub(crate) fn write_commit_output(
     }
 }
 
-/// A frame slower than this gets its own record, so slow frames can be found without reading
-/// every commit: two refreshes of a 60 Hz display.
+/// Two refreshes of a 60 Hz display.
 pub(super) const SLOW_FRAME_MICROS: u64 = 33_000;
 
-/// One record per timed commit with its stage breakdown, and a second one when the stages the
-/// worker spent on the frame add up to a slow frame. Durations only, no application content.
+/// Durations only, never application content.
 pub(super) fn log_frame_commit(transaction: u64, receipt: &NativeWorkerCompletionReceipt) {
     tracing::info!(
         event = "sytui.frame.commit",
@@ -184,18 +179,7 @@ pub(super) fn log_frame_commit(transaction: u64, receipt: &NativeWorkerCompletio
         receipt_micros = receipt.receipt_micros,
         scheduling_micros = receipt.scheduling_micros,
     );
-    let total_micros = [
-        receipt.apply_micros,
-        receipt.style_micros,
-        receipt.layout_micros,
-        receipt.composition_micros,
-        receipt.damage_micros,
-        receipt.output_micros,
-        receipt.receipt_micros,
-        receipt.scheduling_micros,
-    ]
-    .into_iter()
-    .fold(0_u64, u64::saturating_add);
+    let total_micros = receipt.total_micros();
     if total_micros > SLOW_FRAME_MICROS {
         tracing::debug!(event = "sytui.frame.slow", transaction, total_micros);
     }

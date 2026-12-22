@@ -242,7 +242,9 @@ impl KittyFrameBridge {
         let mut stack_entries = Vec::new();
         let deferred = super::budget::deferred_orders(frame.plan, &staged.resident);
         for placement in &frame.plan.placements {
-            let Some(visible) = placement.visible_destination else { continue };
+            if placement.visible_destination.is_none() {
+                continue;
+            }
             if deferred.contains(&placement.engine_source_order()) {
                 continue;
             }
@@ -287,7 +289,6 @@ impl KittyFrameBridge {
             .with_text_layer(placement.text_layer);
             stack_entries.push(entry);
             desired.insert(placement.id, (*placement, image, result));
-            let _ = visible;
         }
         let stacking = if stack_entries
             .iter()

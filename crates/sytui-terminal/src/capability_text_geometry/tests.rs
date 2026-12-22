@@ -1,8 +1,7 @@
 use super::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
     NATIVE_TEXT_ALIGNMENT_FEATURE, TerminalTextGeometryCapabilities,
-    TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE,
-    WindowPixels,
+    TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
 };
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -12,12 +11,10 @@ use crate::{
 #[test]
 fn declarations_and_observations_remain_separate() {
     let mut capabilities = TerminalTextGeometryCapabilities::new(4);
-    capabilities.declare(TerminalTextGeometryDeclaration {
-        color_depth: Some(TerminalColorDepth::TrueColor),
-        synchronized_output: Some(false),
-        cell_dimensions: Some(CellDimensions::new(8, 16)),
-        window_pixels: Some(WindowPixels::new(800, 480)),
-    });
+    capabilities.declare_color_depth(TerminalColorDepth::TrueColor);
+    capabilities.declare_synchronized_output(false);
+    capabilities.declare_cell_dimensions(CellDimensions::new(8, 16));
+    capabilities.declare_window_pixels(WindowPixels::new(800, 480));
 
     assert_eq!(capabilities.observed, TerminalTextGeometryObservation::default());
     assert_eq!(capabilities.geometry_confidence(), GeometryConfidence::Declared);

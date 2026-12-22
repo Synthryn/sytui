@@ -41,9 +41,7 @@ pub struct NativeVectorGraphicsEvidence {
 
 pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
-/// Added to the shutdown bound and the no-progress window for the restoration thread: its
-/// control writes may take a while on a terminal whose reader is slow, and restoration must not
-/// be declared missed before they have had their whole bound.
+/// Extra wait for the restoration thread: a slow terminal reader delays its control writes.
 pub(crate) const RESTORE_WRITE_ALLOWANCE: Duration = Duration::from_millis(500);
 
 #[cfg(test)]
@@ -52,11 +50,8 @@ thread_local! {
         const { std::cell::Cell::new(None) };
 }
 
-/// Runs `body` with the calling thread's worker shutdown bound replaced.
-///
-/// Tests that dispose a healthy session on a loaded machine use this so a
-/// descheduled worker is not mistaken for a hung one; tests that expect the
-/// production bound to expire keep the default.
+/// Replaces the shutdown bound for `body`, so a loaded machine's descheduled worker is not
+/// mistaken for a hung one.
 #[cfg(test)]
 pub(crate) fn with_shutdown_timeout<T>(timeout: Duration, body: impl FnOnce() -> T) -> T {
     let previous = SHUTDOWN_TIMEOUT_OVERRIDE.with(|slot| slot.replace(Some(timeout)));
@@ -112,25 +107,14 @@ pub(crate) fn remaining_shutdown_time(deadline: Instant) -> Duration {
 pub(crate) const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 /// Bounds per-record overhead independently of encoded output bytes.
 pub(crate) const MAX_PENDING_OUTPUT_RECORDS: usize = MAX_PENDING_COMMITS as usize;
-/// Most completion-phase receipts the opt-in diagnostic keeps per session.
 pub(crate) const MAX_COMPLETION_RECEIPTS: usize = 256;
-/// Maximum resident payload retained by admitted, not-yet-settled work.
-///
-/// Completed commit payloads use the terminal output budget separately. Keep
-/// pending work on the same bounded native-memory scale without changing the
-/// protocol's count limits.
+/// Byte bound on queued work; completed payloads are budgeted separately.
 pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
-/// Hard ceiling on everything one session keeps resident for pending commits:
-/// queued payloads plus presented, discarded and in-flight engine clones.
-///
-/// A lone logical commit may exceed the queue bound, but still has to fit here
-/// beside its engine clone: about 5,000 list rows (~20,000 nodes at ~1 KiB of
-/// queued payload) need ~22 MiB queued plus clones, hence 16x the queue bound.
+/// Ceiling on queued payloads plus engine clones. A lone commit may exceed the queue bound:
+/// 5,000 list rows need ~22 MiB queued plus clones, hence 16x.
 pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 16 * DEFAULT_PENDING_WORK_BYTES;
-/// Resident bound for one completed frame event (applied frame plus interaction geometry).
-///
-/// Geometry grows with the retained node count, so a 5,000-row list completes with ~14 MiB
-/// although its terminal output stays within `DEFAULT_OUTPUT_BYTES`.
+/// Geometry grows with node count: a 5,000-row list completes with ~14 MiB although its
+/// terminal output stays within `DEFAULT_OUTPUT_BYTES`.
 pub(crate) const DEFAULT_COMPLETED_EVENT_BYTES: usize = 16 * DEFAULT_OUTPUT_BYTES;
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
@@ -263,9 +247,7 @@ impl Default for DisposalGate {
 }
 
 impl DisposalGate {
-    /// Hold the admission gate while a synchronous operation mutates session-owned state.
-    ///
-    /// The guard serializes the operation with the transition from `Open` to `Closing`.
+    /// The guard keeps disposal from starting while the caller mutates session state.
     #[cfg(feature = "napi")]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
@@ -385,7 +367,6 @@ pub(crate) struct WakeDispatchHook {
     pub(crate) armed: AtomicBool,
     pub(crate) entered: Arc<std::sync::Barrier>,
     pub(crate) release: Arc<std::sync::Barrier>,
-    #[cfg(test)]
     pub(crate) worker_panic: Option<Arc<WorkerPanicHook>>,
 }
 
@@ -398,14 +379,12 @@ impl WakeDispatchHook {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn pause_worker_before_execution(&self, operation: WorkerOperationKind) {
         if let Some(hook) = self.worker_panic.as_ref() {
             hook.pause_before_execution(operation);
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn panic_worker_at(&self, operation: WorkerOperationKind, point: WorkerPanicPoint) {
         if let Some(hook) = self.worker_panic.as_ref() {
             hook.panic_at(operation, point);

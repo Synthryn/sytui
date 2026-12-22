@@ -176,30 +176,13 @@ fn project_color(value: PaintColor) -> NativeMotionColor {
 }
 
 fn project_semantic_color(value: &StyleSemanticColor) -> NativeMotionSemanticColor {
-    match value {
-        StyleSemanticColor::TerminalDefault => NativeMotionSemanticColor {
-            kind: "terminal-default".to_owned(),
-            name: None,
-            index: None,
-        },
-        StyleSemanticColor::Token(name) => NativeMotionSemanticColor {
-            kind: "token".to_owned(),
-            name: Some(name.clone()),
-            index: None,
-        },
-        StyleSemanticColor::Ansi16(index) | StyleSemanticColor::Ansi256(index) => {
-            NativeMotionSemanticColor {
-                kind: if matches!(value, StyleSemanticColor::Ansi16(_)) {
-                    "ansi16"
-                } else {
-                    "ansi256"
-                }
-                .to_owned(),
-                name: None,
-                index: Some(u32::from(*index)),
-            }
-        }
-    }
+    let (kind, name, index) = match value {
+        StyleSemanticColor::TerminalDefault => ("terminal-default", None, None),
+        StyleSemanticColor::Token(name) => ("token", Some(name.clone()), None),
+        StyleSemanticColor::Ansi16(index) => ("ansi16", None, Some(u32::from(*index))),
+        StyleSemanticColor::Ansi256(index) => ("ansi256", None, Some(u32::from(*index))),
+    };
+    NativeMotionSemanticColor { kind: kind.to_owned(), name, index }
 }
 
 fn project_diagnostic(value: &MotionDiagnostic) -> NativeMotionDiagnostic {

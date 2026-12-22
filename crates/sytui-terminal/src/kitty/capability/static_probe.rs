@@ -34,7 +34,6 @@ impl KittyStaticStage {
     }
 }
 
-/// Probe name shared with the dispatcher so stale completions stay correlated.
 const KITTY_STATIC_PROBE_NAME: &str = "graphics.kitty.static";
 /// The transparent one-pixel RGBA payload; placing it never paints visible pixels.
 const KITTY_STATIC_PROBE_PAYLOAD: &[u8] = b"AAAAAA==";
@@ -240,21 +239,8 @@ impl KittyStaticProbe {
             KittyStaticStage::TemporaryFile => format!("Gi={}", self.image.get()),
         };
         let matcher = ProbeMatcher::new(InputReplyKind::Apc, command)?;
-        let request = ProbeRequest {
-            query_bytes: query.len(),
-            deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS,
-            max_retries: 0,
-            image_query_bytes: match stage {
-                KittyStaticStage::Display | KittyStaticStage::FrameEdit => {
-                    KITTY_STATIC_PROBE_PAYLOAD.len()
-                }
-                KittyStaticStage::Cleanup => 0,
-                KittyStaticStage::TemporaryFile => self
-                    .temp_file_object
-                    .as_ref()
-                    .map_or(0, |object| object.path_bytes().len() * 4 / 3 + 4),
-            },
-        };
+        let request =
+            ProbeRequest { query_bytes: query.len(), deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS };
         let spec = ProbeSpec::new(KITTY_STATIC_PROBE_NAME, request, matcher)?;
         let prepared = KittyStaticProbeRequest { query, spec };
         self.request = Some(prepared.clone());
@@ -266,7 +252,8 @@ impl KittyStaticProbe {
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
-        let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
+        let encode =
+            |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
         let image = KittyField::ImageId(self.image);
         let stay = KittyField::CursorMovement(KittyCursorMovement::Stay);
         let placement = KittyQueryId::new(stage.placement()).map(KittyField::PlacementId);
@@ -481,7 +468,11 @@ pub const fn kitty_static_probe_deadline_ms(round_trip_ms: u64) -> u64 {
     } else {
         KITTY_STATIC_PROBE_DEADLINE_MS
     };
-    if wait > KITTY_STATIC_PROBE_MAX_DEADLINE_MS { KITTY_STATIC_PROBE_MAX_DEADLINE_MS } else { wait }
+    if wait > KITTY_STATIC_PROBE_MAX_DEADLINE_MS {
+        KITTY_STATIC_PROBE_MAX_DEADLINE_MS
+    } else {
+        wait
+    }
 }
 
 /// Features proven by an accepted transmit of the reserved RGBA image.

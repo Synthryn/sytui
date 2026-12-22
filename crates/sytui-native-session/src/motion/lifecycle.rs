@@ -112,7 +112,6 @@ pub(crate) fn project_motion_commit(
 pub(crate) fn motion_owner_error(error: MotionOwnerError) -> BindingError {
     match error {
         MotionOwnerError::Sampling(error) => BindingError::invalid_input(error.to_string()),
-        MotionOwnerError::Deadline(error) => BindingError::invalid_state(error.to_string()),
         _ => BindingError::invalid_state(error.to_string()),
     }
 }

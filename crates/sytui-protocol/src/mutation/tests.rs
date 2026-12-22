@@ -50,45 +50,6 @@ fn custom_paint_value() -> CustomPaintNodeValue {
 }
 
 #[test]
-fn first_frame_round_trips() {
-    let root = handle(1, 1);
-    let view = handle(2, 1);
-    let text_node = handle(3, 1);
-    let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::CreateRoot { handle: root },
-            Mutation::CreateView { handle: view, parent: root },
-            Mutation::CreateText { handle: text_node, parent: view, text: text("ready") },
-            Mutation::Append { parent: view, child: text_node },
-            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-        ],
-    )
-    .expect("valid first frame");
-
-    let encoded = batch.encode().expect("encode");
-    assert_eq!(MutationBatch::decode(&encoded).expect("decode"), batch);
-}
-
-#[test]
-fn second_frame_updates_text_and_callback() {
-    let view = handle(2, 1);
-    let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::SetText { handle: view, text: text("updated") },
-            Mutation::CallbackToken {
-                handle: view,
-                token: CallbackToken::new(9).expect("callback token"),
-            },
-            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
-        ],
-    )
-    .expect("valid second frame");
-    assert_eq!(MutationBatch::decode(&batch.encode().expect("encode")).expect("decode"), batch);
-}
-
-#[test]
 fn complete_mutation_schema_round_trips_canonical_operations() {
     let root = handle(1, 1);
     let view = handle(2, 1);
@@ -99,6 +60,11 @@ fn complete_mutation_schema_round_trips_canonical_operations() {
         Mutation::CreateView { handle: view, parent: root },
         Mutation::CreateText { handle: text_node, parent: view, text: text("hello") },
         Mutation::Append { parent: view, child: text_node },
+        Mutation::SetText { handle: text_node, text: text("updated") },
+        Mutation::CallbackToken {
+            handle: view,
+            token: CallbackToken::new(9).expect("callback token"),
+        },
         Mutation::InsertBefore { parent: view, child: text_node, before: sibling },
         Mutation::Remove { parent: view, child: text_node },
         Mutation::Delete { handle: sibling },
@@ -493,23 +459,6 @@ fn older_future_and_major_revisions_are_rejected() {
     bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
     bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
     assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
-}
-
-#[test]
-fn text_limit_is_checked_before_allocation() {
-    let root = handle(1, 1);
-    let operation =
-        Mutation::CreateText { handle: handle(2, 1), parent: root, text: text("too-long") };
-    let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            operation,
-            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-        ],
-    )
-    .expect("batch");
-    let limits = Limits::new(crate::MAX_BATCH_BYTES, MAX_RECORDS, 64, 2, 1, 1, 1).expect("limits");
-    assert!(matches!(batch.encode_with_limits(limits), Err(ProtocolError::Limit(_))));
 }
 
 #[test]

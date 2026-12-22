@@ -1,10 +1,5 @@
-//! Pointer-motion coalescing at input admission.
-//!
-//! A drag or a fast hover arrives as one report per cell crossed, often many in a single read.
-//! Each report would become its own event and, in the app, its own render; only the newest
-//! position of an unbroken run matters, so the older reports of the run are dropped before they
-//! take a sequence number. Anything else (a press, a release, a key, a wheel step) ends a run and
-//! is always kept.
+//! A drag or fast hover reports every cell crossed, and each report would cost the app a render.
+//! Only the newest position of an unbroken run is kept, before it takes a sequence number.
 
 use sytui_terminal::{InputEvent, MouseAction, MouseEvent, TerminalInputEvent};
 

@@ -2,13 +2,11 @@
 
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
 
-use crate::{
-    ChildVtCellFrame, ChildVtDiagnostic, ChildVtFeed, ChildVtModel, ChildVtParser, TerminalSize,
-};
+use crate::{ChildVtFeed, ChildVtModel, ChildVtParser, TerminalSize};
 
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
@@ -51,11 +49,7 @@ fn wait_for_child(
     let event = loop {
         match process.try_wait() {
             Ok(Some(exit)) => {
-                {
-                    let mut slot =
-                        exit_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    *slot = Some(exit);
-                };
+                *exit_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(exit);
                 break ChildPtyEvent::Exited(exit);
             }
             Ok(None) => thread::park_timeout(CHILD_PTY_POLL_INTERVAL),
@@ -75,10 +69,7 @@ fn abandon_unspawned_waiter(
     process_slot: &ProcessSlot,
     permit: &mut ConstructionPermit,
 ) -> ChildPtyError {
-    let process = match process_slot.lock() {
-        Ok(mut slot) => slot.take(),
-        Err(poisoned) => poisoned.into_inner().take(),
-    };
+    let process = process_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
     let Some(process) = process else {
         return ChildPtyError::Cleanup("process-slot");
     };
@@ -94,8 +85,6 @@ fn abandon_unspawned_waiter(
     let _ = spawn_process_cleanup(process, "waiter-task", permit);
     ChildPtyError::Cleanup("waiter-task")
 }
-
-static NEXT_CHILD_PTY_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
 pub(super) enum ChildPtyEvent {
     Output(Vec<u8>),
@@ -115,7 +104,6 @@ pub(super) enum ChildPtyEvent {
     reason = "a field holds a trait object or foreign handle without Debug"
 )]
 pub struct ChildPty {
-    pub(super) identity: u64,
     pub(super) options: ChildPtyOptions,
     pub(super) parser: ChildVtParser,
     pub(super) model: ChildVtModel,
@@ -139,7 +127,6 @@ pub struct ChildPty {
     pub(super) error: Option<ChildPtyError>,
     pub(super) output_bytes: usize,
     pub(super) diagnostics: usize,
-    pub(super) last_diagnostic: Option<ChildVtDiagnostic>,
     pub(super) reader_closed: bool,
     pub(super) close_requested: bool,
     pub(super) input_pending: Vec<u8>,
@@ -265,7 +252,6 @@ impl ChildPty {
         let reader_wake = Some(reader_task.thread().clone());
 
         Ok(Self {
-            identity: NEXT_CHILD_PTY_IDENTITY.fetch_add(1, Ordering::Relaxed),
             options,
             parser,
             model,
@@ -289,7 +275,6 @@ impl ChildPty {
             error: None,
             output_bytes: 0,
             diagnostics: 0,
-            last_diagnostic: None,
             reader_closed: false,
             close_requested: false,
             input_pending: Vec::new(),
@@ -322,44 +307,16 @@ impl ChildPty {
         }
     }
 
-    /// Return the isolated child VT parser.
-    #[must_use]
-    pub const fn parser(&self) -> &ChildVtParser {
-        &self.parser
-    }
-
     /// Return the isolated child VT model.
     #[must_use]
     pub const fn model(&self) -> &ChildVtModel {
         &self.model
     }
 
-    /// Return a detached frame of the isolated child model.
-    #[must_use]
-    pub fn frame(&self) -> ChildVtCellFrame {
-        self.model.frame()
-    }
-
     /// Return the authoritative child PTY dimensions.
     #[must_use]
     pub const fn size(&self) -> TerminalSize {
         self.options.size
-    }
-
-    pub(crate) const fn identity(&self) -> u64 {
-        self.identity
-    }
-
-    /// Return the number of parser diagnostics observed by this owner.
-    #[must_use]
-    pub const fn diagnostic_count(&self) -> usize {
-        self.diagnostics
-    }
-
-    /// Return the most recent parser diagnostic, if one was observed.
-    #[must_use]
-    pub const fn last_diagnostic(&self) -> Option<ChildVtDiagnostic> {
-        self.last_diagnostic
     }
 
     /// Consume currently available reader/process events without blocking.
@@ -374,9 +331,7 @@ impl ChildPty {
             return Ok(ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() });
         }
         let mut progress = ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() };
-        loop {
-            let event = self.receiver.as_ref().map(Receiver::try_recv);
-            let Some(event) = event else { break };
+        while let Some(event) = self.receiver.as_ref().map(Receiver::try_recv) {
             match event {
                 Ok(event) => {
                     progress.events = progress.events.saturating_add(1);
@@ -421,10 +376,8 @@ impl ChildPty {
             if !self.snapshot().cleanup_pending {
                 return Ok(self.snapshot());
             }
-            let event = match self.receiver.as_ref() {
-                Some(receiver) => receiver.recv(),
-                None => return Ok(self.snapshot()),
-            };
+            let Some(receiver) = self.receiver.as_ref() else { return Ok(self.snapshot()) };
+            let event = receiver.recv();
             if let Ok(event) = event {
                 let mut progress = ChildPtyPoll::default();
                 self.handle_event(event, &mut progress)?;
@@ -464,11 +417,8 @@ impl ChildPty {
             self.state = ChildPtyState::Failed;
             return Err(error);
         }
-        if self.error.is_none() {
-            self.state = ChildPtyState::Exited;
-        } else {
-            self.state = ChildPtyState::Failed;
-        }
+        self.state =
+            if self.error.is_none() { ChildPtyState::Exited } else { ChildPtyState::Failed };
         Ok(self.snapshot())
     }
 
@@ -597,7 +547,6 @@ impl ChildPty {
         progress.diagnostics = progress.diagnostics.saturating_add(feed.diagnostics.len());
         self.diagnostics =
             self.diagnostics.saturating_add(feed.diagnostics.len()).min(MAX_CHILD_PTY_DIAGNOSTICS);
-        self.last_diagnostic = feed.diagnostics.last().copied();
     }
 
     fn finish_if_ready(&mut self) -> Result<(), ChildPtyError> {
@@ -605,7 +554,7 @@ impl ChildPty {
             return Ok(());
         }
         if self.error.is_none()
-            && !self.stop_reason.is_some_and(|reason| reason == ChildPtyStopReason::Failed)
+            && self.stop_reason != Some(ChildPtyStopReason::Failed)
             && let Some(exit) = self.exit
             && !exit.success()
         {

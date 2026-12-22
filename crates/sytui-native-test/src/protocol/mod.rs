@@ -95,34 +95,20 @@ pub(crate) struct RequestError {
 }
 
 impl RequestError {
+    fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self { code, message: message.into(), expected: None, received: None, remedy: None }
+    }
+
     fn invalid(message: impl Into<String>) -> Self {
-        Self {
-            code: ErrorCode::InvalidInput,
-            message: message.into(),
-            expected: None,
-            received: None,
-            remedy: None,
-        }
+        Self::new(ErrorCode::InvalidInput, message)
     }
 
     fn state(message: impl Into<String>) -> Self {
-        Self {
-            code: ErrorCode::InvalidState,
-            message: message.into(),
-            expected: None,
-            received: None,
-            remedy: None,
-        }
+        Self::new(ErrorCode::InvalidState, message)
     }
 
     fn internal(message: impl Into<String>) -> Self {
-        Self {
-            code: ErrorCode::Internal,
-            message: message.into(),
-            expected: None,
-            received: None,
-            remedy: None,
-        }
+        Self::new(ErrorCode::Internal, message)
     }
 
     fn response(&self, request_id: Option<&str>) -> Value {
@@ -181,7 +167,7 @@ pub(crate) struct ReadinessProbeReceipt {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ReadinessProbe {
     enabled: bool,
-    clock: Option<ReadinessClock>,
+    clock: Option<NativeReadyPublicationClock>,
     receipts: Vec<ReadinessProbeReceipt>,
     resident_bytes: usize,
 }
@@ -240,25 +226,6 @@ pub(crate) struct ReadinessAckRequest {
     identity: Option<ReadinessAckIdentity>,
     failure_after_batches: Option<usize>,
     drain_only: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct ReadinessClock {
-    native: NativeReadyPublicationClock,
-}
-
-impl ReadinessClock {
-    fn new(native: NativeReadyPublicationClock) -> Self {
-        Self { native }
-    }
-
-    fn now_micros(&self) -> u64 {
-        self.native.now_micros()
-    }
-
-    fn interval_micros(started_at: u64, finished_at: u64) -> Option<u64> {
-        finished_at.checked_sub(started_at)
-    }
 }
 
 pub(crate) struct Server {

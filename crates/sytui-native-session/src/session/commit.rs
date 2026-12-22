@@ -142,9 +142,8 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        // Only a commit reads this choice. Input, a resize or a terminal reply that reached the
-        // session first leaves it open; refusing on those failed startup whenever the terminal
-        // answered before the host had chosen.
+        // Input, resize or a terminal reply may arrive before the host chooses; only a commit
+        // forbids it.
         if state.disposed || state.pending_commit_len() > 0 || state.last_applied_commit.is_some() {
             return Err(BindingError::invalid_state(
                 "native deferred presentation must be selected before the first commit",
@@ -288,7 +287,7 @@ impl NativeSession {
             rich_resident_bytes,
             context,
             || {
-                // Join bounded wire batches into one candidate transaction; layout and presentation run once.
+                // Bounded wire batches form one transaction: layout and presentation run once.
                 let batches = scans
                     .into_iter()
                     .map(|scan| {
@@ -351,9 +350,8 @@ impl NativeSession {
             if recovery && state.full_frame_pending {
                 return Err(output_recovery_error());
             }
-            // Keep one bounded slot available for the recovery witness. Work
-            // admitted before the failure may already fill the ordinary
-            // queue, but recovery must still be able to cross the barrier.
+            // Work admitted before the failure may fill the queue; keep one slot so the
+            // recovery commit can still cross the barrier.
             let queue_limit =
                 if recovery { state.event_limit.saturating_add(1) } else { state.event_limit };
             if state.pending_work_len() >= queue_limit {
@@ -379,9 +377,8 @@ impl NativeSession {
             }));
             state.pending_work_bytes = next_pending_work_bytes;
             state.rich_queued_bytes = next_rich_queued_bytes;
-            // A recovery commit is the only work that can run while output is
-            // desynchronized. It must publish a fresh wake edge even though
-            // the failed completion or queued work keeps the session non-empty.
+            // The queue stays non-empty while output is desynchronized, so a recovery commit
+            // needs its own wake edge.
             (state.pending_commit_len(), was_empty || recovery)
         };
         self.worker.notify();
@@ -667,7 +664,6 @@ fn commit_chunks(bytes: &[u8]) -> BindingResult<Vec<&[u8]>> {
         let chunk = remaining
             .get(..length)
             .ok_or_else(|| BindingError::invalid_input("commit batch incomplete"))?;
-        // Empty chunks cannot be valid protocol batches.
         if length < 10 {
             return Err(BindingError::invalid_input("commit batch header incomplete"));
         }

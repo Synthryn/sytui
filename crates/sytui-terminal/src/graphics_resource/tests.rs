@@ -149,19 +149,21 @@ fn identical_content_deduplicates_without_terminal_identity() {
     assert_ne!(first.id(), second.id());
     assert_eq!(first.hash(), second.hash());
     assert_eq!(ledger.len(), 2);
-    assert_eq!(ledger.stats().unique_content, 1);
+    assert!(std::ptr::eq(
+        ledger.bytes(first).expect("first bytes"),
+        ledger.bytes(second).expect("second bytes")
+    ));
     assert_eq!(ledger.resident_bytes(), same.len());
     assert_eq!(ledger.bytes(first).expect("bytes"), [1, 2, 3, 4]);
 }
 
 #[test]
-fn replacement_fences_stale_generation_and_preserves_metadata() {
+fn replacement_fences_stale_generation_and_preserves_references() {
     let mut ledger = GraphicsResourceLedger::with_limits(
         GraphicsResourceLimits::with_bounds(2, 8, 8, 2, 2, 4).expect("limits"),
     )
     .expect("ledger");
     let old = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("old");
-    ledger.set_visible(old, true).expect("visible");
     ledger.retain(old).expect("retain");
     let new = ledger.replace(rgba(1, &[5, 6, 7, 8])).expect("new");
 
@@ -169,7 +171,6 @@ fn replacement_fences_stale_generation_and_preserves_metadata() {
     assert!(matches!(ledger.lookup(old), Err(GraphicsResourceError::StaleGeneration { .. })));
     let metadata = ledger.lookup(new).expect("metadata");
     assert_eq!(metadata.references(), 2);
-    assert!(metadata.is_visible());
     assert_eq!(ledger.bytes(new).expect("bytes"), [5, 6, 7, 8]);
 }
 

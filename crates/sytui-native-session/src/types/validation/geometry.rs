@@ -361,7 +361,7 @@ fn bound_hit_regions(
             placement.source_order,
         )
     });
-    // A repeated native node ranks at its last position, as the lookup by node always did.
+    // A repeated native node ranks at its last position.
     let mut paint_order = vec![0_u32; placements.len()];
     let mut order_by_native =
         IdMap::with_capacity_and_hasher(placements.len(), BuildHasherDefault::default());
@@ -401,10 +401,8 @@ fn bound_hit_regions(
                 rect: placement.rect,
                 clip_rect: placement.clipped_rect,
                 owner_span: owner_placement.and_then(|owner| owner.clipped_rect),
-                // Layout placements already contain every ancestor scroll
-                // translation. Reapplying this placement's own offset at the
-                // hit-test boundary would move the region twice (and would
-                // also move a scroll container's own hit box).
+                // Layout placements already include every scroll translation; applying this
+                // one's offset again would move the region twice.
                 scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
                 visible: placement.visible,
                 paint_order,
@@ -513,9 +511,9 @@ fn derive_modal_scopes(
         }
     }
     let mut derived = modal_roots.iter().map(|root| (*root, *root)).collect::<BTreeMap<_, _>>();
-    for placement in placements.iter().filter(|placement| {
-        placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
-    }) {
+    for placement in
+        placements.iter().filter(|placement| placement.is_overlay && placement.z_index == 2)
+    {
         let Some(owner) = placement.owner_id else {
             continue;
         };

@@ -1,7 +1,7 @@
 use super::*;
 
 fn request() -> ProbeRequest {
-    ProbeRequest { query_bytes: 16, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 }
+    ProbeRequest { query_bytes: 16, deadline_ms: 10 }
 }
 
 fn spec(name: &str, command: &str) -> ProbeSpec {
@@ -52,7 +52,7 @@ fn independent_replies_complete_out_of_order_and_duplicate_is_ignored() {
     assert!(
         matches!(duplicate.as_slice(), [ProbeEvent::Duplicate { token, .. }] if *token == first.token)
     );
-    assert!(coordinator.is_idle());
+    assert_eq!(coordinator.outstanding(), 0);
 }
 
 #[test]

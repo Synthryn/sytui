@@ -54,8 +54,7 @@ fn wide_limits(media: usize, media_batch: usize) -> Limits {
     .expect("wide limits")
 }
 
-fn batch(operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch")
 }
@@ -64,7 +63,7 @@ fn batch(operations: Vec<Mutation>) -> MutationBatch {
 fn one_mebibyte_media_property_round_trips_at_the_default_limits() {
     let original = batch(vec![source(1, MIB)]);
     let wire = original.encode().expect("1 MiB media property is admitted");
-    assert!(wire.len() > MIB, "the encoded batch must exceed the old 1 MiB batch cap");
+    assert!(wire.len() > MIB, "the encoded batch must exceed 1 MiB");
     assert_eq!(MutationBatch::decode(&wire).expect("decode"), original);
 }
 
@@ -143,7 +142,7 @@ fn media_bytes_do_not_consume_or_widen_the_text_budget() {
     let wire = mixed.encode().expect("text and media are budgeted separately");
     assert_eq!(MutationBatch::decode(&wire).expect("decode"), mixed);
 
-    // Text keeps its original 64 KiB cap: one byte more is refused.
+    // Text is capped at 64 KiB: one byte more is refused.
     assert!(matches!(
         BoundedText::try_from_str(&"x".repeat(size(MAX_TEXT_BYTES) + 1), MAX_TEXT_BYTES),
         Err(LimitError::Exceeded { kind: LimitKind::TextBytes, .. })

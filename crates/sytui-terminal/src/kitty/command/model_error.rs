@@ -39,11 +39,6 @@ pub enum KittyCommandError {
         /// Payload bound.
         maximum: usize,
     },
-    /// A field key is not part of the supported KGP control set.
-    InvalidField {
-        /// Wire key of the field.
-        key: u8,
-    },
     /// A field key appeared more than once.
     DuplicateField {
         /// Wire key of the field.
@@ -70,8 +65,6 @@ pub enum KittyCommandError {
     },
     /// An image or placement id was zero.
     InvalidId,
-    /// Both image id and image number were supplied.
-    ConflictingIds,
     /// A payload byte was not printable ASCII.
     InvalidPayloadByte {
         /// Offset of the byte in the payload.
@@ -84,17 +77,8 @@ pub enum KittyCommandError {
         /// Action that cannot carry a payload.
         action: KittyAction,
     },
-    /// The checked payload declaration requests compression outside this module.
-    CompressionUnsupported,
-    /// The declaration's encoding is not one of KGP's direct formats.
-    UnsupportedEncoding {
-        /// Encoding that was declared.
-        encoding: GraphicsEncoding,
-    },
     /// The requested compression mode cannot be represented by KGP.
     InvalidCompression,
-    /// The shared graphics declaration was invalid.
-    PayloadDeclaration(GraphicsPayloadError),
 }
 
 impl fmt::Display for KittyCommandError {
@@ -115,7 +99,6 @@ impl fmt::Display for KittyCommandError {
             Self::PayloadTooLarge { bytes, maximum } => {
                 write!(f, "Kitty payload is too large: {bytes} > {maximum}")
             }
-            Self::InvalidField { key } => write!(f, "Kitty field {key:?} is invalid"),
             Self::DuplicateField { key } => write!(f, "Kitty field {key:?} is duplicated"),
             Self::IntegerOverflow { key, value } => {
                 write!(f, "Kitty field {key:?} integer is too large: {value}")
@@ -127,25 +110,13 @@ impl fmt::Display for KittyCommandError {
                 write!(f, "Kitty field {key:?} signed integer is out of range: {value}")
             }
             Self::InvalidId => f.write_str("Kitty image or placement id is invalid"),
-            Self::ConflictingIds => {
-                f.write_str("Kitty command cannot contain both image id and image number")
-            }
             Self::InvalidPayloadByte { index, byte } => {
                 write!(f, "Kitty payload byte {index} is not printable ASCII: {byte}")
             }
             Self::PayloadNotAllowed { action } => {
                 write!(f, "Kitty action {} does not accept a payload", action.as_str())
             }
-            Self::CompressionUnsupported => {
-                f.write_str("Kitty command compression is handled by the transfer layer")
-            }
-            Self::UnsupportedEncoding { encoding } => {
-                write!(f, "graphics encoding {encoding:?} is not supported by KGP")
-            }
-            Self::InvalidCompression => {
-                f.write_str("Kitty command compression mode is invalid")
-            }
-            Self::PayloadDeclaration(error) => error.fmt(f),
+            Self::InvalidCompression => f.write_str("Kitty command compression mode is invalid"),
         }
     }
 }

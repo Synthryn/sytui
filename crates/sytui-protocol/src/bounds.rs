@@ -4,11 +4,7 @@ use alloc::{string::String, vec::Vec};
 
 use crate::{LimitError, LimitKind, ValueError};
 
-/// A validated half-open rectangle shared by independent native adapters.
-///
-/// The rectangle deliberately carries no renderer or terminal ownership. It
-/// is used only after a higher layer has resolved one canonical visibility
-/// result, so lower layers do not need to depend on the engine crate.
+/// A half-open rectangle with no renderer or terminal ownership.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ClipRect {
     /// Horizontal origin.
@@ -225,11 +221,11 @@ impl Limits {
         }
     }
 
-    /// Check that all limits are non-zero.
+    /// Check that limits are non-zero and the media budgets are consistent.
     ///
     /// # Errors
     ///
-    /// Returns an error when any configured limit is zero.
+    /// Returns an error when a limit is zero or the media batch budget is below the per-value one.
     pub const fn validate(self) -> Result<(), LimitError> {
         if self.batch_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::BatchBytes, maximum: 0 });
@@ -355,15 +351,6 @@ impl Limits {
     pub fn validate_diagnostic_bytes(self, bytes: usize) -> Result<(), LimitError> {
         check(LimitKind::DiagnosticBytes, bytes, u64::from(self.diagnostic_bytes))
     }
-
-    /// Validate the number of acknowledgements waiting for a session.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the pending-commit budget is exceeded.
-    pub fn validate_pending_commits(self, count: usize) -> Result<(), LimitError> {
-        check(LimitKind::PendingCommits, count, u64::from(self.pending_commits))
-    }
 }
 
 impl Default for Limits {
@@ -426,12 +413,6 @@ impl BoundedBytes {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
-    }
-
-    /// Take the bytes.
-    #[must_use]
-    pub fn into_vec(self) -> Vec<u8> {
-        self.inner
     }
 }
 

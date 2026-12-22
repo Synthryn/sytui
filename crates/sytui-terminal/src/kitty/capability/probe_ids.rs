@@ -26,7 +26,8 @@ pub const KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"eNpjYGBgAAAABAAB";
 /// The KGP query without the independent device-attributes query.
 pub const KITTY_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
 /// The exact raw-RGBA KGP query without the independent device-attributes query.
-pub const KITTY_RGBA_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\";
+pub const KITTY_RGBA_GRAPHICS_QUERY: &[u8] =
+    b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\";
 /// The primary device-attributes query paired with [`KITTY_GRAPHICS_QUERY`].
 pub const KITTY_DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
 /// The complete bounded query written by [`KittyGraphicsProbe`].
@@ -77,7 +78,6 @@ fn process_kitty_wire_ids() -> std::sync::MutexGuard<'static, KittyWireIdNamespa
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct KittyQueryId(NonZeroU32);
 
-
 impl KittyQueryId {
     /// Construct a Kitty id. Kitty reserves zero, so it is rejected.
     ///
@@ -100,7 +100,6 @@ impl KittyQueryId {
 
 impl Default for KittyQueryId {
     fn default() -> Self {
-        // This constant is non-zero by construction.
         Self(NonZeroU32::new(KITTY_GRAPHICS_QUERY_ID).unwrap_or(NonZeroU32::MIN))
     }
 }
@@ -124,13 +123,12 @@ impl PartialEq<KittyQueryId> for u32 {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyQueryIdAllocator {
     next: u32,
-    allocated: usize,
     exhausted: bool,
 }
 
 impl Default for KittyQueryIdAllocator {
     fn default() -> Self {
-        Self { next: KITTY_GRAPHICS_QUERY_ID, allocated: 0, exhausted: false }
+        Self { next: KITTY_GRAPHICS_QUERY_ID, exhausted: false }
     }
 }
 
@@ -144,7 +142,7 @@ impl KittyQueryIdAllocator {
         if first == 0 {
             return Err(KittyProbeError::InvalidId);
         }
-        Ok(Self { next: first, allocated: 0, exhausted: false })
+        Ok(Self { next: first, exhausted: false })
     }
 
     /// Allocate one id without reusing a previous generation's id.
@@ -158,19 +156,12 @@ impl KittyQueryIdAllocator {
             return Err(KittyProbeError::IdExhausted);
         }
         let candidate = KittyQueryId::new(self.next)?;
-        self.allocated = self.allocated.checked_add(1).ok_or(KittyProbeError::IdExhausted)?;
         if self.next == u32::MAX {
             self.exhausted = true;
         } else {
             self.next += 1;
         }
         Ok(candidate)
-    }
-
-    /// Return the number of ids allocated by this allocator.
-    #[must_use]
-    pub fn allocated(&self) -> usize {
-        self.allocated
     }
 }
 
@@ -200,9 +191,10 @@ fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
         namespace.probe_order.push_back(candidate);
         if namespace.probe_order.len() > MAX_PROCESS_KITTY_PROBE_RESERVATIONS
             && let Some(retired) = namespace.probe_order.pop_front()
-                && !namespace.active_probe_ids.contains_key(&retired) {
-                    namespace.probe_ids.remove(&retired);
-                }
+            && !namespace.active_probe_ids.contains_key(&retired)
+        {
+            namespace.probe_ids.remove(&retired);
+        }
         return Ok(id);
     }
 }

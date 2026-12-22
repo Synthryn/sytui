@@ -68,7 +68,7 @@ fn publishes_only_positive_evidence_matching_the_current_witness() {
 }
 
 #[test]
-fn missing_headless_closed_or_desynchronized_state_is_unknown() {
+fn headless_closed_or_desynchronized_state_has_no_evidence() {
     let witness = witness();
     let mut state = state(false);
     state.host_route_witness = Some(witness.clone());
@@ -86,42 +86,38 @@ fn missing_headless_closed_or_desynchronized_state_is_unknown() {
 }
 
 #[test]
-fn batch_with_later_negative_probe_reply_hides_earlier_positive_evidence() {
+fn pending_input_hides_published_evidence() {
     let witness = witness();
     let mut state = state(false);
     state.host_route_witness = Some(witness.clone());
     state.native_graphics_evidence = Some(evidence(&witness));
     assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
 
-    for (sequence, payload) in [(1, "OK"), (2, "ERR")] {
-        state.work.push_back(PendingWork::Input(PendingInput {
-            protocol_event: None,
-            record: TerminalInputEvent {
-                session_generation: 4,
-                route_generation: String::from("native-graphics-1"),
-                event: InputEvent::Reply {
-                    kind: InputReplyKind::Apc,
-                    command: String::from("i=17"),
-                    payload: String::from(payload),
-                },
+    // A queued reply may retract the capability the evidence rests on.
+    state.work.push_back(PendingWork::Input(PendingInput {
+        protocol_event: None,
+        record: TerminalInputEvent {
+            session_generation: 4,
+            route_generation: String::from("native-graphics-1"),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Apc,
+                command: String::from("i=17"),
+                payload: String::from("ERR"),
             },
-            arrived_at_ms: None,
-            input_offset: None,
-            sequence,
-            target: None,
-            hit_test: None,
-            admission_id: 1,
-            transaction: 0,
-            context: std::sync::Arc::new(CommitContext::default()),
-            context_bytes: 0,
-            resident_bytes: 0,
-        }));
-    }
+        },
+        arrived_at_ms: None,
+        input_offset: None,
+        sequence: 1,
+        target: None,
+        hit_test: None,
+        admission_id: 1,
+        transaction: 0,
+        context: std::sync::Arc::new(CommitContext::default()),
+        context_bytes: 0,
+        resident_bytes: 0,
+    }));
     assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
 
     let _ = state.work.pop_front();
-    assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
-    state.native_graphics_evidence = None;
-    let _ = state.work.pop_front();
-    assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+    assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
 }

@@ -227,26 +227,6 @@ pub struct ChildVtCursorState {
     pub visible: bool,
 }
 
-impl ChildVtCursorState {
-    /// Return the zero-based row.
-    #[must_use]
-    pub const fn row(self) -> usize {
-        self.row
-    }
-
-    /// Return the zero-based column.
-    #[must_use]
-    pub const fn column(self) -> usize {
-        self.column
-    }
-
-    /// Return whether the cursor is visible.
-    #[must_use]
-    pub const fn visible(self) -> bool {
-        self.visible
-    }
-}
-
 /// Ownership role of one grapheme in a child cell grid.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChildVtCellRole {
@@ -296,21 +276,9 @@ impl ChildVtCell {
         self.text.as_deref().unwrap_or_default()
     }
 
-    /// Return the first scalar in this cell, if it is occupied.
-    #[must_use]
-    pub fn character(&self) -> Option<char> {
-        self.text().and_then(|text| text.chars().next())
-    }
-
     /// Return the interned style identity retained by this cell.
     #[must_use]
     pub const fn style(&self) -> ChildVtStyleId {
-        self.style
-    }
-
-    /// Return the interned style identity retained by this cell.
-    #[must_use]
-    pub const fn style_id(&self) -> ChildVtStyleId {
         self.style
     }
 
@@ -440,26 +408,5 @@ impl ChildVtModel {
         model.recount();
         model.admit_totals()?;
         Ok(model)
-    }
-}
-
-impl Default for ChildVtModel {
-    fn default() -> Self {
-        Self::with_limits(
-            DEFAULT_CHILD_VT_COLUMNS,
-            DEFAULT_CHILD_VT_ROWS,
-            ChildVtModelLimits::DEFAULT,
-        )
-        .unwrap_or_else(|_| Self {
-            limits: ChildVtModelLimits::DEFAULT,
-            primary: ChildVtScreen::new(DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_ROWS),
-            alternate: ChildVtScreen::new(DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_ROWS),
-            active: ChildVtScreenKind::Primary,
-            cursor_visible: true,
-            modes: Vec::new(),
-            styles: Arc::new(vec![ChildVtStyle::default()]),
-            retained_cells: DEFAULT_CHILD_VT_COLUMNS * DEFAULT_CHILD_VT_ROWS * 2,
-            retained_bytes: 0,
-        })
     }
 }

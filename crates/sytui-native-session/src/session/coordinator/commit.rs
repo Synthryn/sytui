@@ -215,7 +215,6 @@ pub(in crate::session) type AppliedPendingCommit = (
     Option<std::sync::Arc<NativeInteractionGeometry>>,
 );
 
-/// Hand the pending commit's environment and mutations to the candidate engine.
 fn prepare_candidate(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -223,8 +222,7 @@ fn prepare_candidate(
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
     completion: &mut Option<FramePhaseTrace>,
 ) -> BindingResult<()> {
-    // The engine enters its own layout, style, composition, damage, and output
-    // boundaries on the trace; it comes back out when the commit is assembled.
+    // The engine marks its phase boundaries on the trace; the commit takes it back at the end.
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
@@ -548,9 +546,7 @@ pub(in crate::session) fn committed_focus(
             return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
         };
         if !semantic_focusable_node(engine, handle) {
-            // `focus` is also a style predicate. Ignore evidence on nodes that
-            // cannot receive interaction focus instead of turning a visual
-            // state update into an input admission failure.
+            // `focus` is also a style predicate, so ignore it on nodes that cannot take focus.
             return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
         }
         return Ok(Some(handle));

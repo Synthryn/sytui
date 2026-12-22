@@ -1,15 +1,10 @@
-//! Rust-owned semantic role and state policy used by every frontend projection.
-//!
-//! The accessibility snapshot remains the versioned wire shape.  This module
-//! owns the closed role vocabulary and its role-specific state policy; the
-//! TypeScript, Python, and Go files generated from
-//! `spec/sytui/semantic-contract.json` are projections, not alternate policy
-//! implementations.
+//! The closed semantic role vocabulary and each role's state policy. The generated TypeScript,
+//! Python and Go files are projections of `spec/sytui/semantic-contract.json`.
 
 mod properties;
 
 pub use properties::{
-    semantic_property_bool, semantic_property_optional_bool, semantic_property_text, semantic_role,
+    semantic_property_bool, semantic_property_optional_bool, semantic_property_text,
 };
 
 /// Accessibility contract revision represented by the semantic policy.
@@ -600,8 +595,8 @@ impl SemanticRolePolicy {
     }
 }
 
-/// Support for the optional state fields added at accessibility 0.7 and 0.8. They are
-/// accepted wherever ARIA defines the matching attribute and never required.
+/// The remaining state fields are accepted wherever ARIA defines the matching attribute and never
+/// required.
 const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> SemanticStateSupport {
     if form_state_supported(role, key) || structure_state_supported(role, key) {
         SemanticStateSupport::Optional
@@ -610,7 +605,6 @@ const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> Semantic
     }
 }
 
-/// Whether the role admits an optional field-style state (pressed, invalid, read-only, required).
 const fn form_state_supported(role: SemanticRole, key: SemanticStateKey) -> bool {
     match key {
         SemanticStateKey::Pressed => matches!(role, SemanticRole::Button),
@@ -669,7 +663,6 @@ const fn form_state_supported(role: SemanticRole, key: SemanticStateKey) -> bool
     }
 }
 
-/// Whether the role admits an optional structure-style state (active descendant, level, sort, ...).
 const fn structure_state_supported(role: SemanticRole, key: SemanticStateKey) -> bool {
     match key {
         SemanticStateKey::ActiveDescendant => matches!(

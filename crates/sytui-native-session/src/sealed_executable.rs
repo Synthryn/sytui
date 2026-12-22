@@ -61,11 +61,9 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
         BindingError::unsupported(format!("sealed executable memfd failed: {error}"))
     })?;
     let mut file = File::from(file);
-    for chunk in bytes.chunks(64 * 1024) {
-        file.write_all(chunk).map_err(|error| {
-            BindingError::internal(format!("sealed executable write failed: {error}"))
-        })?;
-    }
+    file.write_all(&bytes).map_err(|error| {
+        BindingError::internal(format!("sealed executable write failed: {error}"))
+    })?;
     fchmod(&file, Mode::from_raw_mode(0o500)).map_err(|error| {
         BindingError::internal(format!("sealed executable mode failed: {error}"))
     })?;
@@ -119,24 +117,13 @@ fn should_retry_without_exec(
 
 fn kernel_release_before_memfd_exec(release: &[u8]) -> bool {
     let mut components = release
-        .split(|byte| *byte == b'.' || !byte.is_ascii_digit())
-        .filter(|component| !component.is_empty());
-    let Some(major) = components.next().and_then(parse_kernel_component) else {
+        .split(|byte| !byte.is_ascii_digit())
+        .filter(|component| !component.is_empty())
+        .map(|component| std::str::from_utf8(component).ok()?.parse::<u32>().ok());
+    let (Some(Some(major)), Some(Some(minor))) = (components.next(), components.next()) else {
         return false;
     };
-    let Some(minor) = components.next().and_then(parse_kernel_component) else {
-        return false;
-    };
-    major < 6 || (major == 6 && minor < 3)
-}
-
-fn parse_kernel_component(component: &[u8]) -> Option<u32> {
-    if component.iter().any(|byte| !byte.is_ascii_digit()) {
-        return None;
-    }
-    component
-        .iter()
-        .try_fold(0_u32, |value, byte| value.checked_mul(10)?.checked_add(u32::from(byte - b'0')))
+    (major, minor) < (6, 3)
 }
 
 fn memfd_noexec_policy() -> std::io::Result<Option<u8>> {
@@ -161,11 +148,6 @@ mod tests {
     use std::io::{Read, Seek, SeekFrom, Write};
 
     use super::REQUIRED_SEALS;
-
-    #[test]
-    fn required_seal_mask_contains_all_mutation_guards() {
-        assert_eq!(REQUIRED_SEALS.bits(), 0x0f);
-    }
 
     #[test]
     fn primary_memfd_create_requests_exec() {
@@ -210,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn e_inval_on_a_new_kernel_does_not_retry() {
+    fn einval_on_a_new_kernel_does_not_retry() {
         let mut attempts = Vec::new();
         let result = super::create_memfd_with_exec_fallback(
             |flags| {
@@ -255,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn sealed_descriptor_rejects_truncation_and_writes() {
+    fn sealed_descriptor_rejects_resizing_writes_and_new_seals() {
         let fd = rustix::fs::memfd_create(
             "sytui-sealed-test",
             rustix::fs::MemfdFlags::CLOEXEC | rustix::fs::MemfdFlags::ALLOW_SEALING,
@@ -266,6 +248,8 @@ mod tests {
         rustix::fs::fcntl_add_seals(&file, REQUIRED_SEALS).expect("seal");
         assert!(fcntl_get_seals(&file).expect("read seals").contains(REQUIRED_SEALS));
         assert!(ftruncate(&file, 0).is_err());
+        assert!(ftruncate(&file, 64).is_err());
+        assert!(rustix::fs::fcntl_add_seals(&file, REQUIRED_SEALS).is_err());
         assert!(file.write_all(b"changed").is_err());
         file.seek(SeekFrom::Start(0)).expect("rewind");
         let mut contents = Vec::new();

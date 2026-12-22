@@ -51,8 +51,6 @@ pub enum GraphicsResourceArithmetic {
     Bytes,
     /// Current bytes plus incoming bytes.
     Memory,
-    /// The resource generation reached the end of its namespace.
-    Generation,
 }
 
 /// Stable classification for resource failures.
@@ -296,9 +294,7 @@ impl std::error::Error for GraphicsResourceError {}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GraphicsResourceMetadata {
     key: GraphicsResourceKey,
-    byte_len: usize,
     references: usize,
-    visible: bool,
 }
 
 impl GraphicsResourceMetadata {
@@ -344,46 +340,17 @@ impl GraphicsResourceMetadata {
         self.key.hash()
     }
 
-    /// Return the payload byte count.
-    #[must_use]
-    pub const fn byte_len(self) -> usize {
-        self.byte_len
-    }
-
     /// Return the number of logical owners retained for this identity.
     #[must_use]
     pub const fn references(self) -> usize {
         self.references
     }
-
-    /// Return whether this resource is marked visible.
-    #[must_use]
-    pub const fn is_visible(self) -> bool {
-        self.visible
-    }
-}
-
-/// Snapshot of bounded ledger accounting.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct GraphicsResourceLedgerStats {
-    /// Number of active application identities.
-    pub resources: usize,
-    /// Number of logical references across identities.
-    pub references: usize,
-    /// Number of visible identities.
-    pub visible: usize,
-    /// Number of unique content blobs.
-    pub unique_content: usize,
-    /// Bytes owned by unique content blobs.
-    pub bytes: usize,
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct ResourceEntry {
     pub(super) key: GraphicsResourceKey,
-    pub(super) byte_len: usize,
     pub(super) references: usize,
-    pub(super) visible: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -406,10 +373,5 @@ pub struct GraphicsResourceLedger {
 }
 
 pub(super) fn metadata(entry: &ResourceEntry) -> GraphicsResourceMetadata {
-    GraphicsResourceMetadata {
-        key: entry.key,
-        byte_len: entry.byte_len,
-        references: entry.references,
-        visible: entry.visible,
-    }
+    GraphicsResourceMetadata { key: entry.key, references: entry.references }
 }

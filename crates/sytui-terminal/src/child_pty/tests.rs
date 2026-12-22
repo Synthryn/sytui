@@ -1,5 +1,5 @@
 use super::*;
-pub(crate) use crate::{ChildVtMode, ChildVtOperation, TerminalSize};
+pub(crate) use crate::TerminalSize;
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Barrier;
@@ -12,7 +12,6 @@ use std::time::Duration;
 mod support;
 pub(crate) use support::*;
 
-#[cfg(test)]
 pub(super) use super::TEST_CONSTRUCTION_SERIAL_HELD;
 #[cfg(unix)]
 pub(super) use super::process::{PosixChildProcess, PosixChildState};

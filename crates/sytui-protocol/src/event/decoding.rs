@@ -81,7 +81,7 @@ impl EventBatch {
         let mut text_bytes = 0_usize;
         let mut diagnostic_bytes = 0_usize;
         for _ in 0..count {
-            let (_tag, event_text, event_diagnostic) =
+            let (event_text, event_diagnostic) =
                 scan_event(bytes, &mut scan_cursor, limits.max_text_bytes())?;
             text_bytes = text_bytes.checked_add(event_text).ok_or(CodecError::LengthOverflow)?;
             diagnostic_bytes =
@@ -188,9 +188,9 @@ fn scan_event(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
-) -> Result<(u8, usize, usize), ProtocolError> {
+) -> Result<(usize, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
-    let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
+    EventSequence::new(read_u64(bytes, cursor)?)?;
     let (text_bytes, diagnostic_bytes) = match tag {
         EVENT_TAG_KEY => {
             scan_optional_handle(bytes, cursor, tag)?;
@@ -257,8 +257,7 @@ fn scan_event(
         }
         _ => return Err(CodecError::UnknownEvent { tag }.into()),
     };
-    let _ = sequence;
-    Ok((tag, text_bytes, diagnostic_bytes))
+    Ok((text_bytes, diagnostic_bytes))
 }
 
 fn scan_optional_handle(bytes: &[u8], cursor: &mut usize, tag: u8) -> Result<(), ProtocolError> {

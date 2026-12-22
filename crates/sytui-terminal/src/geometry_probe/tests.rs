@@ -1,6 +1,40 @@
 use super::*;
-use crate::TerminalIo;
 use crate::testing::{FakeTerminalAction, FakeTerminalPeer};
+use crate::{TerminalInputEvent, TerminalIo};
+
+impl GeometryProbe {
+    fn start(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeStart>, GeometryProbeError> {
+        let submissions = self.submissions()?;
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.start_available(submissions, at_ms, &mut sinks).map_err(GeometryProbeError::from)
+    }
+
+    fn poll(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+        records: impl IntoIterator<Item = TerminalInputEvent>,
+        at_ms: u64,
+    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.poll(records, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
+        Ok(self.drain_events())
+    }
+
+    fn resize(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+        size: TerminalSize,
+        at_ms: u64,
+    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.resize(size, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
+        Ok(self.drain_events())
+    }
+}
 
 fn limits() -> ProbeLimits {
     ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT }

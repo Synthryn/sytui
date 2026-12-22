@@ -57,7 +57,7 @@ impl WakeNotifier {
                 .handler
                 .lock()
                 .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
-            handler.as_ref().cloned()
+            handler.clone()
         };
         if let Some(wake_handler) = wake_handler {
             match wake_handler.as_ref() {
@@ -122,7 +122,6 @@ pub(crate) struct NativeInputDispatcher {
     pub(crate) dispatcher: SemanticDispatcher,
     pub(crate) emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
     pub(crate) routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
-    /// The target bindings the routes were bound under.
     target_bindings: std::sync::Arc<Vec<TargetBinding>>,
 }
 
@@ -136,8 +135,7 @@ impl NativeInputDispatcher {
         }
     }
 
-    /// Whether routes built under `target_bindings` are still the routes of this dispatcher.
-    /// An unchanged binding list is the shared one, so the check costs a pointer comparison.
+    /// An unchanged binding list is the shared `Arc`, so this usually costs a pointer comparison.
     pub(crate) fn bound_under(&self, target_bindings: &std::sync::Arc<Vec<TargetBinding>>) -> bool {
         self.target_bindings == *target_bindings
     }

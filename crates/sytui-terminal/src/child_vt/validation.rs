@@ -5,36 +5,6 @@ use super::{
     HARD_MAX_PARAM_VALUE, HARD_MAX_PARAMS, HARD_MAX_TEXT_BYTES,
 };
 
-/// Resource named by a child VT limit diagnostic.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ChildVtLimit {
-    /// Bytes in one feed were not admitted.
-    InputBytes,
-    /// Typed operation output reached its per-feed bound.
-    Operations,
-    /// One escape, CSI, OSC, APC, or DCS sequence exceeded its bound.
-    EscapeBytes,
-    /// Decoded text reached its per-feed bound.
-    TextBytes,
-    /// A CSI parameter list exceeded its bound.
-    Parameters,
-    /// One CSI numeric parameter exceeded its bound.
-    ParameterValue,
-}
-
-impl fmt::Display for ChildVtLimit {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::InputBytes => "child VT input bytes",
-            Self::Operations => "child VT operations",
-            Self::EscapeBytes => "child VT escape bytes",
-            Self::TextBytes => "child VT text bytes",
-            Self::Parameters => "child VT parameters",
-            Self::ParameterValue => "child VT parameter value",
-        })
-    }
-}
-
 /// Errors returned when constructing a child VT parser.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -90,38 +60,16 @@ pub(super) fn sgr_supported(params: &[u32]) -> bool {
     let mut index = 0;
     while index < params.len() {
         match params[index] {
-            0..=20 | 21..=37 | 39..=47 | 53 | 54 | 55 | 58 | 59 | 90..=97 | 100..=107 => {
-                if matches!(params[index], 58) {
-                    if index + 1 >= params.len() {
-                        return false;
-                    }
-                    match params[index + 1] {
-                        5 if index + 2 < params.len() && params[index + 2] <= 255 => index += 3,
-                        2 if index + 4 < params.len()
-                            && params[index + 2..=index + 4].iter().all(|value| *value <= 255) =>
-                        {
-                            index += 5;
-                        }
-                        _ => return false,
-                    }
-                } else {
-                    index += 1;
+            38 | 48 | 58 => match params.get(index + 1..) {
+                Some([5, color, ..]) if *color <= 255 => index += 3,
+                Some([2, red, green, blue, ..])
+                    if [red, green, blue].iter().all(|c| **c <= 255) =>
+                {
+                    index += 5;
                 }
-            }
-            38 | 48 => {
-                if index + 1 >= params.len() {
-                    return false;
-                }
-                match params[index + 1] {
-                    5 if index + 2 < params.len() && params[index + 2] <= 255 => index += 3,
-                    2 if index + 4 < params.len()
-                        && params[index + 2..=index + 4].iter().all(|value| *value <= 255) =>
-                    {
-                        index += 5;
-                    }
-                    _ => return false,
-                }
-            }
+                _ => return false,
+            },
+            0..=37 | 39..=47 | 53..=55 | 59 | 90..=97 | 100..=107 => index += 1,
             _ => return false,
         }
     }

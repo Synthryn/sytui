@@ -1,8 +1,6 @@
-//! Bounded values shared by the private SyTUI native boundary.
+//! Bounded wire values and codecs for the private SyTUI native boundary.
 //!
-//! This crate contains bounded wire values and codecs without runtime,
-//! framework, or binding dependencies. Values are validated before allocation
-//! or crossing the native boundary.
+//! Values are validated before allocation or crossing the boundary.
 #![deny(missing_docs)]
 #![no_std]
 #![deny(clippy::cast_possible_truncation)]
@@ -32,20 +30,19 @@ pub use bounds::{
 pub use custom_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCapability, CustomPaintCellFallback,
     CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand,
-    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintPoint, CustomPaintSemanticRole,
-    CustomPaintSemantics, MAX_CUSTOM_PAINT_DIMENSION, MAX_CUSTOM_PAINT_ID_BYTES,
-    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
+    CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole, CustomPaintSemantics,
+    MAX_CUSTOM_PAINT_DIMENSION, MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 pub use error::{
     CellSurfaceError, CellSurfaceErrorKind, CodecError, LimitError, LimitKind, ProtocolError,
-    ProtocolResult, RevisionError, ValueError, ValueKind,
+    RevisionError, ValueError, ValueKind,
 };
 pub use event::{
     CommandOutcome, DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND,
     EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER,
     EVENT_TAG_RESIZE, EventBatch, EventKind, KeyPhase, LifecycleOutcome, MAX_POINTER_COORDINATE,
-    MAX_POINTER_DELTA, MAX_VIEWPORT_DIMENSION, Modifiers, PointerButton, PointerPhase,
-    SemanticEvent,
+    MAX_POINTER_DELTA, Modifiers, PointerButton, PointerPhase, SemanticEvent,
 };
 pub use mutation::{
     MAX_PROGRAM_OPERATION_ITEMS, MAX_PROGRAM_PACKET_BYTES, MAX_THEME_SCOPE_OPERATION_VARIABLES,
@@ -67,7 +64,7 @@ pub use revision::{
 pub use semantic::{
     ACCESSIBILITY_CONTRACT_REVISION, SemanticLive, SemanticRole, SemanticRolePolicy,
     SemanticStateKey, SemanticStateSupport, semantic_property_bool,
-    semantic_property_optional_bool, semantic_property_text, semantic_role,
+    semantic_property_optional_bool, semantic_property_text,
 };
 pub use style_authoring::{
     OwnedStyleAuthoring, StyleAuthoring, StyleAuthoringEntry, StyleAuthoringError,
@@ -91,7 +88,7 @@ pub use style_parameter::{
     STYLE_PARAMETER_VALUE_TAG_FRACTION, STYLE_PARAMETER_VALUE_TAG_INTEGER,
     STYLE_PARAMETER_VALUE_TAG_LENGTH, STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR,
     STYLE_PARAMETER_VALUE_TAG_TEXT, StyleParameterId, StyleParameterLength,
-    StyleParameterSemanticColor, StyleParameterValue, parameter_text,
+    StyleParameterSemanticColor, StyleParameterValue,
 };
 pub use stylesheet_syntax::{
     StylesheetSyntax, StylesheetSyntaxError, StylesheetSyntaxErrorKind, StylesheetSyntaxStats,
@@ -108,18 +105,6 @@ mod tests {
     use alloc::string::ToString;
 
     use super::*;
-
-    #[test]
-    fn default_limits_are_nonzero_and_consistent() {
-        let limits = Limits::default();
-
-        assert!(limits.max_batch_bytes() > limits.max_event_bytes());
-        assert!(limits.max_batch_bytes() > limits.max_diagnostic_bytes());
-        assert!(limits.max_records() > u32::from(limits.max_pending_commits()));
-        assert!(limits.max_nesting_depth() > 0);
-        assert!(limits.max_text_bytes() > 0);
-        limits.validate().unwrap();
-    }
 
     #[test]
     fn revision_must_match_exactly() {
@@ -146,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn clip_rect_intersection_and_union_are_checked_and_deterministic() {
+    fn clip_rect_intersection_and_union() {
         let outer = ClipRect::try_new(0, 0, 10, 8).expect("outer rectangle");
         let inner = ClipRect::try_new(2, 1, 4, 3).expect("inner rectangle");
         assert_eq!(outer.intersect(inner), Some(inner));

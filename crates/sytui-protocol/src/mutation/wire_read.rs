@@ -1,5 +1,3 @@
-//! Little-endian primitive readers over a mutation batch: each advances the cursor or reports
-//! the truncation.
 #![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 
 use super::model::U64_BYTES;

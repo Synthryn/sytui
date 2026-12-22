@@ -3,7 +3,6 @@ use std::sync::atomic::AtomicBool;
 use super::super::NativeTerminal;
 use super::support::*;
 
-/// A 10x8 terminal (8x16 cells) whose bottom five rows are a footer showing the fixture image.
 fn footer_terminal(footer_rows: u16) -> NativeTerminal {
     let mut terminal = NativeTerminal::new_injected(10, 8, 4 * 1024 * 1024).expect("terminal");
     terminal

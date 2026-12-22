@@ -122,10 +122,8 @@ impl ChildPtyCommand {
             || self.args.iter().any(|argument| {
                 argument.len() > MAX_CHILD_PTY_ARGUMENT_BYTES || argument.as_bytes().contains(&0)
             })
+            || self.cwd.as_ref().is_some_and(|cwd| cwd.as_os_str().as_encoded_bytes().contains(&0))
         {
-            return Err(ChildPtyError::InvalidCommand);
-        }
-        if self.cwd.as_ref().is_some_and(|cwd| cwd.as_os_str().to_string_lossy().contains('\0')) {
             return Err(ChildPtyError::InvalidCommand);
         }
         Ok(())
@@ -184,8 +182,6 @@ pub enum ChildPtyState {
     /// No child resources have been acquired.
     #[default]
     Idle,
-    /// The PTY and child are being attached to reader/waiter tasks.
-    Starting,
     /// The child and PTY reader are active.
     Running,
     /// Cancellation or failure cleanup is in progress.
@@ -365,8 +361,7 @@ pub struct ChildPtySnapshot {
     pub exit: Option<ChildPtyExit>,
     /// Primary lifecycle or model failure.
     pub error: Option<ChildPtyError>,
-    /// Number of parser diagnostics observed, capped at the public counter's
-    /// representable maximum.
+    /// Number of parser diagnostics observed, capped at [`MAX_CHILD_PTY_DIAGNOSTICS`].
     pub diagnostics: usize,
     /// Current incremental parser state.
     pub parser_state: ChildVtParserState,

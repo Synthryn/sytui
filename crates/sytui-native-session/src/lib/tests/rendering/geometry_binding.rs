@@ -1,53 +1,16 @@
 use super::*;
 
 #[test]
-pub(super) fn applied_geometry_binds_public_targets_to_native_handles() {
+fn applied_geometry_binds_public_targets_to_native_handles() {
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
             &root_batch(1),
-            crate::NativeCommitContext {
+            with_ansi_output(crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: Some(vec![crate::NativeTargetBinding {
-                    public_node: String::from("9001"),
-                    native_node: String::from("1"),
-                    generation: String::from("1"),
-                }]),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: Some(crate::NativeOutputProfile {
-                    kind: String::from("ansi"),
-                    name: None,
-                    color_depth: None,
-                    no_color: None,
-                    osc8: None,
-                    text_sizing: None,
-                }),
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: Some(crate::NativeTerminalModes {
-                    alternate_screen: false,
-                    bracketed_paste: false,
-                    cursor: true,
-                    mouse: false,
-                }),
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
+                target_bindings: Some(vec![target_binding(9001, 1, 1)]),
+                ..commit_context("4", "2", 80, 24)
+            }),
         )
         .expect("contextual root accepted");
     let events = drain_ready_events(&session, 1);
@@ -79,7 +42,7 @@ pub(super) fn applied_geometry_binds_public_targets_to_native_handles() {
 }
 
 #[test]
-pub(super) fn committed_scroll_area_emits_generation_bound_anchor_with_applied_witness() {
+fn committed_scroll_area_emits_generation_bound_anchor_with_applied_witness() {
     let root = handle(1);
     let children = [handle(2), handle(3), handle(4)];
     let text = |value| {
@@ -114,41 +77,15 @@ pub(super) fn committed_scroll_area_emits_generation_bound_anchor_with_applied_w
         .encode()
         .expect("encoded scroll area batch");
     let session = NativeSession::with_event_limit(2);
-    let target_binding = |public_node: u64, native_node: u64| crate::NativeTargetBinding {
-        public_node: public_node.to_string(),
-        native_node: native_node.to_string(),
-        generation: String::from("1"),
-    };
     session
         .commit_with_context_handle(
             &batch,
             crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 4,
-                rows: 2,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
                 target_bindings: Some(
-                    (1..=4).map(|node| target_binding(9000 + node, node)).collect(),
+                    (1..=4).map(|node| target_binding(9000 + node, node, 1)).collect(),
                 ),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
+                ..commit_context("4", "2", 4, 2)
             },
         )
         .expect("scroll area commit accepted");
@@ -175,25 +112,7 @@ pub(super) fn committed_scroll_area_emits_generation_bound_anchor_with_applied_w
 fn modal_overlay_context() -> crate::NativeCommitContext {
     crate::NativeCommitContext {
         session_generation: String::from("9"),
-        scene_revision: String::from("4"),
-        root_epoch: String::from("2"),
-        columns: 80,
-        rows: 24,
-        frame: None,
-        unicode_profile: None,
-        style_states: None,
-        target_bindings: Some(vec![
-            crate::NativeTargetBinding {
-                public_node: String::from("9001"),
-                native_node: String::from("1"),
-                generation: String::from("1"),
-            },
-            crate::NativeTargetBinding {
-                public_node: String::from("9002"),
-                native_node: String::from("2"),
-                generation: String::from("1"),
-            },
-        ]),
+        target_bindings: Some(vec![target_binding(9001, 1, 1), target_binding(9002, 2, 1)]),
         overlays: Some(vec![
             crate::NativeOverlay {
                 kind: String::from("rectangle"),
@@ -222,25 +141,12 @@ fn modal_overlay_context() -> crate::NativeCommitContext {
                 backdrop: Some(true),
             },
         ]),
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        capability_snapshot: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        selection: None,
-        delta: None,
+        ..commit_context("4", "2", 80, 24)
     }
 }
 
 #[test]
-pub(super) fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
+fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(&interactive_root_batch(1), modal_overlay_context())
@@ -282,7 +188,7 @@ pub(super) fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
 }
 
 #[test]
-pub(super) fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
+fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
     let viewport = LayoutViewport { columns: 4, rows: 1 };
     let visible = Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 });
     let layout = LayoutResult {
@@ -423,7 +329,7 @@ pub(super) fn visible_child_anchor_fixture()
 }
 
 #[test]
-pub(super) fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
+fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
     // The host derives bindings from the last frame it was shown: node 77 has
     // been removed since, and node 2 was replaced by a newer generation.
     let (layout, anchor) = visible_child_anchor_fixture();
@@ -455,7 +361,7 @@ pub(super) fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
 }
 
 #[test]
-pub(super) fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
+fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
     let (layout, anchor) = visible_child_anchor_fixture();
     let geometry = crate::NativeInteractionGeometry::from_layout(
         &layout,
@@ -506,7 +412,7 @@ pub(super) fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness(
 }
 
 #[test]
-pub(super) fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
+fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
     let (layout, anchor) = visible_child_anchor_fixture();
     let stale_anchor = sytui_engine::LayoutVisibleChildAnchor { child_generation: 4, ..anchor };
 
@@ -523,60 +429,16 @@ pub(super) fn native_geometry_rejects_visible_anchor_from_another_child_generati
 }
 
 #[test]
-pub(super) fn applied_native_hit_geometry_drives_pointer_target_resolution() {
+fn applied_native_hit_geometry_drives_pointer_target_resolution() {
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
             &interactive_root_batch(1),
-            crate::NativeCommitContext {
+            with_ansi_output(crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: Some(vec![
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9001"),
-                        native_node: String::from("1"),
-                        generation: String::from("1"),
-                    },
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9002"),
-                        native_node: String::from("2"),
-                        generation: String::from("1"),
-                    },
-                ]),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: Some(crate::NativeOutputProfile {
-                    kind: String::from("ansi"),
-                    name: None,
-                    color_depth: None,
-                    no_color: None,
-                    osc8: None,
-                    text_sizing: None,
-                }),
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: Some(crate::NativeTerminalModes {
-                    alternate_screen: false,
-                    bracketed_paste: false,
-                    cursor: true,
-                    mouse: false,
-                }),
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
+                target_bindings: Some(vec![target_binding(9001, 1, 1), target_binding(9002, 2, 1)]),
+                ..commit_context("4", "2", 80, 24)
+            }),
         )
         .expect("interactive root accepted");
     let events = drain_ready_events(&session, 1);

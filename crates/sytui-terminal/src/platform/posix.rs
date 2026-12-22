@@ -5,7 +5,6 @@
     reason = "The POSIX terminal adapter owns process stdio acquisition at the native boundary."
 )]
 
-use std::collections::VecDeque;
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::os::fd::AsFd;
 use std::sync::Arc;
@@ -36,14 +35,12 @@ const CONTROL_WRITE_RETRY: Duration = Duration::from_millis(5);
 #[derive(Debug)]
 struct PosixState {
     input: Stdin,
-    injected_input: VecDeque<u8>,
     output: Stdout,
     capabilities: TerminalCapabilities,
     original_termios: Termios,
     original_flags: OFlags,
     raw_mode: bool,
     alternate_screen: bool,
-    closed: bool,
     /// How long a mode-control write waits with no byte accepted before it fails.
     control_write_window: Duration,
 }
@@ -112,14 +109,12 @@ impl PhysicalTerminal {
         let size = query_size(&input, &output)?;
         let state = Arc::new(Mutex::new(PosixState {
             input,
-            injected_input: VecDeque::new(),
             output,
             capabilities,
             original_termios,
             original_flags,
             raw_mode: false,
             alternate_screen: false,
-            closed: false,
             control_write_window: CONTROL_WRITE_DEADLINE,
         }));
         let handles = TerminalHandleCount::new(2);
@@ -196,53 +191,10 @@ impl Clone for PhysicalTerminalPlatform {
     }
 }
 
-impl PhysicalTerminalIo {
-    /// Queue bytes for deterministic host or test ingress before physical reads.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalAdapterError::NotTerminal`] when this adapter has
-    /// already been closed.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        if state.closed {
-            return Err(TerminalAdapterError::NotTerminal);
-        }
-        state.injected_input.extend(bytes.iter().copied());
-        Ok(())
-    }
-
-    /// Mark the shared stream closed without changing process descriptors.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalAdapterError::CapabilityProbe`] when adapter state
-    /// cannot be locked.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub fn close(&self) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        state.closed = true;
-        Ok(())
-    }
-}
-
 impl TerminalIo for PhysicalTerminalIo {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
-        if !state.injected_input.is_empty() {
-            let count = buffer.len().min(state.injected_input.len());
-            for slot in buffer.iter_mut().take(count) {
-                if let Some(value) = state.injected_input.pop_front() {
-                    *slot = value;
-                }
-            }
-            return Ok(count);
-        }
         let count = state.input.read(buffer).map_err(|error| map_io_error(&error))?;
         if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
@@ -250,18 +202,12 @@ impl TerminalIo for PhysicalTerminalIo {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
         state.output.write(bytes).map_err(|error| map_io_error(&error))
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
         state.output.flush().map_err(|error| map_io_error(&error))
     }
 }
@@ -276,18 +222,12 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         query_size(&state.input, &state.output).map_err(|_| PlatformError::Failed)
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         if state.raw_mode {
             return Ok(());
         }
@@ -330,9 +270,6 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         if state.alternate_screen {
             return Ok(());
         }
@@ -521,7 +458,7 @@ mod tests {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
     use rustix::fs::{Mode, OFlags, fcntl_setfl, open};
     use rustix::io::Errno;
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::pty::{grantpt, ptsname, unlockpt};
 
     use super::write_all_within;
     use crate::PlatformError;
@@ -529,12 +466,13 @@ mod tests {
     /// A pty whose slave queue is full to the byte and whose master nobody reads.
     fn full_terminal()
     -> Result<(rustix::fd::OwnedFd, rustix::fd::OwnedFd), Box<dyn std::error::Error>> {
-        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        // Close-on-exec from the start, so children of parallel tests do not inherit it.
+        let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+        let master = open("/dev/ptmx", flags, Mode::empty())?;
         grantpt(&master)?;
         unlockpt(&master)?;
         let slave_name = ptsname(&master, Vec::new())?;
-        let slave =
-            open(&slave_name, OFlags::RDWR | OFlags::NOCTTY | OFlags::NONBLOCK, Mode::empty())?;
+        let slave = open(&slave_name, flags | OFlags::NONBLOCK, Mode::empty())?;
         fcntl_setfl(&master, OFlags::NONBLOCK)?;
 
         // Linux moves queued pty output to the reader side asynchronously, so one EAGAIN does

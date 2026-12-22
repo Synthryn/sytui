@@ -1,7 +1,5 @@
 //! Bounded, revisioned values used by runtime style-parameter mutations.
 
-use alloc::string::String;
-
 use crate::{
     BoundedBytes, BoundedText, LimitError, LimitKind, ProtocolError, ValueError, ValueKind,
 };
@@ -17,7 +15,7 @@ pub const MAX_STYLE_PARAMETER_PERCENT_BASIS_POINTS: u32 = 100_000;
 /// Maximum flex weight accepted by the wire style length.
 pub const MAX_STYLE_PARAMETER_FLEX_WEIGHT: u32 = 1_000_000;
 
-/// Typed style-parameter value discriminants.
+/// Wire tag that marks a boolean parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_BOOL: u8 = 0;
 /// Wire tag that marks an integer parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_INTEGER: u8 = 1;
@@ -37,7 +35,7 @@ pub const STYLE_PARAMETER_VALUE_TAG_TEXT: u8 = 7;
 pub const STYLE_PARAMETER_VALUE_TAG_BYTES: u8 = 8;
 /// Wire tag that marks an enum parameter value.
 pub const STYLE_PARAMETER_VALUE_TAG_ENUM: u8 = 9;
-/// Canonical layout-length discriminants.
+/// Wire tag that marks an automatic length.
 pub const STYLE_PARAMETER_LENGTH_TAG_AUTO: u8 = 0;
 /// Wire tag that marks a fixed cell length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FIXED: u8 = 1;
@@ -45,7 +43,7 @@ pub const STYLE_PARAMETER_LENGTH_TAG_FIXED: u8 = 1;
 pub const STYLE_PARAMETER_LENGTH_TAG_PERCENT: u8 = 2;
 /// Wire tag that marks a flex length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FLEX: u8 = 3;
-/// Semantic-color discriminants.
+/// Semantic-color tag of the terminal default.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT: u8 = 0;
 /// Semantic-color tag of a theme token.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN: u8 = 1;
@@ -334,15 +332,4 @@ impl StyleParameterId {
     pub const fn slot_index(self) -> u32 {
         self.slot_index
     }
-}
-
-/// Build a bounded text value for a runtime style parameter.
-///
-/// # Errors
-///
-/// Returns an error when the value exceeds the protocol's bounded parameter
-/// text limit.
-pub fn parameter_text(value: impl Into<String>) -> Result<BoundedText, ProtocolError> {
-    BoundedText::try_from_str(&value.into(), MAX_STYLE_PARAMETER_VALUE_BYTES)
-        .map_err(ProtocolError::from)
 }

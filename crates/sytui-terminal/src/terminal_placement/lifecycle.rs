@@ -1,4 +1,4 @@
-use crate::{PlacementOffset, TerminalImageResidencyLedger};
+use crate::TerminalImageResidencyLedger;
 
 use super::ledger::{PlacementEntry, TerminalPlacementLedger};
 use super::validation::{validate_crop, validate_geometry, validate_image};
@@ -7,9 +7,8 @@ use super::{TerminalPlacement, TerminalPlacementError, TerminalPlacementUpdate};
 impl TerminalPlacementLedger {
     /// Update one placement while preserving its stable placement id.
     ///
-    /// The placement's image token is checked against the live image ledger on
-    /// every update. If that image was lost, replaced, or evicted, the stale
-    /// placement is removed and the image-ledger error is returned.
+    /// A placement whose image was lost, replaced or evicted is removed and the image-ledger
+    /// error is returned.
     ///
     /// # Errors
     ///
@@ -29,10 +28,7 @@ impl TerminalPlacementLedger {
             .ok_or(TerminalPlacementError::Missing { placement_id: token.id })?;
         let image_validation = validate_image(images, self.session_generation, current.image);
         self.invalidate_stale(images);
-        if let Err(error) = image_validation {
-            self.entries.remove(&token.id);
-            return Err(error);
-        }
+        image_validation?;
         let mut geometry = update.geometry.unwrap_or(current.geometry);
         if let Some(position) = update.position {
             geometry = geometry.with_position(position);
@@ -48,20 +44,6 @@ impl TerminalPlacementLedger {
         };
         self.entries.insert(token.id, entry);
         Ok(self.snapshot(token.id, entry))
-    }
-
-    /// Move one placement without changing its size, crop, image, or z-index.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::update`].
-    pub fn move_placement(
-        &mut self,
-        images: &TerminalImageResidencyLedger,
-        token: TerminalPlacement,
-        position: PlacementOffset,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.update(images, token, TerminalPlacementUpdate::move_to(position))
     }
 
     /// Delete one placement without affecting its image residency.
@@ -93,26 +75,6 @@ impl TerminalPlacementLedger {
             self.next_id = self.limits.first_id;
             self.id_exhausted = false;
         }
-    }
-
-    /// Reset placements for an explicitly supplied, strictly newer session.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalPlacementError::SessionGenerationRollback`] when the
-    /// requested generation is not newer than the current one.
-    pub fn reset_for(&mut self, session_generation: u64) -> Result<(), TerminalPlacementError> {
-        if session_generation <= self.session_generation {
-            return Err(TerminalPlacementError::SessionGenerationRollback {
-                current: self.session_generation,
-                requested: session_generation,
-            });
-        }
-        self.entries.clear();
-        self.session_generation = session_generation;
-        self.next_id = self.limits.first_id;
-        self.id_exhausted = false;
-        Ok(())
     }
 
     pub(super) fn check_token(

@@ -43,56 +43,6 @@ impl KittyCellBackgroundContext {
         }
         Ok(Self { generation, terminal_profile, cell_dimensions, window_pixels })
     }
-
-    /// Construct a context from current observed terminal geometry.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyCellBackgroundProfileError::InvalidContext`] when the
-    /// geometry capability set has no complete current observation.
-    pub fn from_geometry(
-        generation: ProbeGeneration,
-        terminal_profile: impl Into<String>,
-        geometry: &crate::TerminalTextGeometryCapabilities,
-    ) -> Result<Self, KittyCellBackgroundProfileError> {
-        if !geometry.supports_compositing() || geometry.session_generation() != generation.session()
-        {
-            return Err(KittyCellBackgroundProfileError::InvalidContext);
-        }
-        let cell_dimensions = geometry
-            .observed
-            .cell_dimensions
-            .ok_or(KittyCellBackgroundProfileError::InvalidContext)?;
-        let window_pixels = geometry
-            .observed
-            .window_pixels
-            .ok_or(KittyCellBackgroundProfileError::InvalidContext)?;
-        Self::new(generation, terminal_profile, cell_dimensions, window_pixels)
-    }
-
-    /// Return the session and route generation.
-    #[must_use]
-    pub const fn generation(&self) -> &ProbeGeneration {
-        &self.generation
-    }
-
-    /// Return the terminal profile label supplied by the host.
-    #[must_use]
-    pub fn terminal_profile(&self) -> &str {
-        &self.terminal_profile
-    }
-
-    /// Return observed cell dimensions.
-    #[must_use]
-    pub const fn cell_dimensions(&self) -> CellDimensions {
-        self.cell_dimensions
-    }
-
-    /// Return observed terminal-window dimensions.
-    #[must_use]
-    pub const fn window_pixels(&self) -> WindowPixels {
-        self.window_pixels
-    }
 }
 
 /// Evidence that one terminal profile preserves Kitty cell-background rules.
@@ -168,24 +118,6 @@ impl KittyCellBackgroundProfile {
         }
     }
 
-    /// Return the bound terminal context, if one exists.
-    #[must_use]
-    pub const fn context(&self) -> Option<&KittyCellBackgroundContext> {
-        self.context.as_ref()
-    }
-
-    /// Return the session generation attached to this profile.
-    #[must_use]
-    pub const fn session_generation(&self) -> u64 {
-        self.session_generation
-    }
-
-    /// Return the latest profile evidence revision.
-    #[must_use]
-    pub const fn revision(&self) -> u64 {
-        self.revision
-    }
-
     /// Return evidence for one authored cell-background intent.
     #[must_use]
     pub const fn evidence(&self, intent: KittyCellBackgroundIntent) -> CapabilityEvidenceRecord {
@@ -197,24 +129,6 @@ impl KittyCellBackgroundProfile {
                 CapabilityEvidenceRecord::unknown(self.session_generation)
             }
         }
-    }
-
-    /// Return evidence for an unstyled/default cell background.
-    #[must_use]
-    pub const fn default_background(&self) -> CapabilityEvidenceRecord {
-        self.evidence[0]
-    }
-
-    /// Return evidence for an explicitly transparent surface.
-    #[must_use]
-    pub const fn transparent_intent(&self) -> CapabilityEvidenceRecord {
-        self.evidence[1]
-    }
-
-    /// Return evidence for an authored non-default background.
-    #[must_use]
-    pub const fn non_default_background(&self) -> CapabilityEvidenceRecord {
-        self.evidence[2]
     }
 
     /// Return whether one intent's behavior is confirmed by a valid probe or
@@ -239,30 +153,6 @@ impl KittyCellBackgroundProfile {
             )
     }
 
-    /// Return whether one intent has validated probe/capture confirmation.
-    #[must_use]
-    pub fn is_confirmed(&self, intent: KittyCellBackgroundIntent) -> bool {
-        self.supports(intent)
-    }
-
-    /// Return whether default-background ordering is proven.
-    #[must_use]
-    pub fn supports_default(&self) -> bool {
-        self.supports(KittyCellBackgroundIntent::Default)
-    }
-
-    /// Return whether transparent-intent ordering is proven.
-    #[must_use]
-    pub fn supports_transparent(&self) -> bool {
-        self.supports(KittyCellBackgroundIntent::Transparent)
-    }
-
-    /// Return whether non-default ordering is proven.
-    #[must_use]
-    pub fn supports_non_default(&self) -> bool {
-        self.supports(KittyCellBackgroundIntent::NonDefault)
-    }
-
     /// Return whether one intent is enabled by confirmation or user override.
     #[must_use]
     pub fn is_enabled(&self, intent: KittyCellBackgroundIntent) -> bool {
@@ -280,26 +170,6 @@ impl KittyCellBackgroundProfile {
                 Some(KittyCellBackgroundIntent::Absent | KittyCellBackgroundIntent::Mixed)
                 | None => false,
             }
-    }
-
-    /// Return whether one intent is enabled only by an explicit user override.
-    #[must_use]
-    pub fn is_user_overridden(&self, intent: KittyCellBackgroundIntent) -> bool {
-        match intent.profile_intent() {
-            Some(KittyCellBackgroundIntent::Default) => self.user_overrides[0],
-            Some(KittyCellBackgroundIntent::Transparent) => self.user_overrides[1],
-            Some(KittyCellBackgroundIntent::NonDefault) => self.user_overrides[2],
-            Some(KittyCellBackgroundIntent::Absent | KittyCellBackgroundIntent::Mixed) | None => {
-                false
-            }
-        }
-    }
-
-    /// Return a copy with a user override set without changing evidence.
-    #[must_use]
-    pub fn with_user_override(mut self, intent: KittyCellBackgroundIntent, enabled: bool) -> Self {
-        self.set_user_override(intent, enabled);
-        self
     }
 
     /// Set one explicit user override without upgrading confirmation evidence.
@@ -390,19 +260,6 @@ impl KittyCellBackgroundProfile {
         Ok(self.merge_record(intent, evidence))
     }
 
-    /// Apply a pre-built generation-scoped observation.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same stale-evidence error as [`Self::merge`].
-    pub fn observe_evidence(
-        &mut self,
-        intent: KittyCellBackgroundIntent,
-        evidence: CapabilityEvidenceRecord,
-    ) -> Result<CapabilityEvidenceRecord, KittyCellBackgroundProfileError> {
-        self.merge(intent, evidence)
-    }
-
     fn merge_record(
         &mut self,
         intent: KittyCellBackgroundIntent,
@@ -431,11 +288,5 @@ fn profile_index(intent: KittyCellBackgroundIntent) -> Option<usize> {
         Some(KittyCellBackgroundIntent::Transparent) => Some(1),
         Some(KittyCellBackgroundIntent::NonDefault) => Some(2),
         Some(KittyCellBackgroundIntent::Absent | KittyCellBackgroundIntent::Mixed) | None => None,
-    }
-}
-
-impl Default for KittyCellBackgroundProfile {
-    fn default() -> Self {
-        Self::unknown(0)
     }
 }

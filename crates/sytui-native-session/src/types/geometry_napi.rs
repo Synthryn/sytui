@@ -1,5 +1,3 @@
-//! Node-API projection of [`NativeGeometryPacked`]: each record table is one typed array.
-
 use napi::bindgen_prelude::{
     FromNapiValue, Object, ToNapiValue, TypeName, Uint8Array, Uint32Array, ValidateNapiValue,
 };

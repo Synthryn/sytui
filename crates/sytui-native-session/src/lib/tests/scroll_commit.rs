@@ -6,22 +6,8 @@ const PROGRAMS: u64 = 6;
 /// `p-4` and `data-[state=open]:flex`.
 const PROGRAM_IDS: [u32; 2] = [6, 22];
 
-fn text(value: &str) -> BoundedText {
-    BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("bounded text")
-}
-
-fn batch(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("encoded batch")
-}
-
 fn property(node: u64, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetProperty { handle: handle(node), name: text(name), value }
+    Mutation::SetProperty { handle: handle(node), name: bounded_text(name), value }
 }
 
 fn offset_row(row: i64) -> Mutation {
@@ -29,7 +15,7 @@ fn offset_row(row: i64) -> Mutation {
 }
 
 fn role(node: u64) -> Mutation {
-    property(node, "semanticRole", PropertyValue::Text(text("button")))
+    property(node, "semanticRole", PropertyValue::Text(bounded_text("button")))
 }
 
 fn attach(program_ids: &[u32]) -> Mutation {
@@ -59,24 +45,29 @@ fn program_fixture(index: u32) -> Vec<u8> {
 /// button that is focusable while opened (3), a focusable button that is disabled while
 /// opened (4), a view that takes programs (6) and a text (7).
 fn scene() -> Vec<u8> {
-    let style =
-        |node, name, value| Mutation::SetStyle { handle: handle(node), name: text(name), value };
-    let classes =
-        |node, source| Mutation::SetStyleClasses { handle: handle(node), source: text(source) };
+    let style = |node, name, value| Mutation::SetStyle {
+        handle: handle(node),
+        name: bounded_text(name),
+        value,
+    };
+    let classes = |node, source| Mutation::SetStyleClasses {
+        handle: handle(node),
+        source: bounded_text(source),
+    };
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         style(1, "width", PropertyValue::Integer(12)),
         style(1, "height", PropertyValue::Integer(2)),
-        style(1, "direction", PropertyValue::Text(text("column"))),
-        style(1, "overflow", PropertyValue::Text(text("scroll"))),
+        style(1, "direction", PropertyValue::Text(bounded_text("column"))),
+        style(1, "overflow", PropertyValue::Text(bounded_text("scroll"))),
     ];
     for child in [2, OPEN_FOCUSABLE, OPEN_DISABLED, PROGRAMS] {
         operations.push(Mutation::CreateView { handle: handle(child), parent: handle(1) });
         operations.push(style(child, "height", PropertyValue::Integer(1)));
     }
     operations.extend([
-        Mutation::CreateText { handle: handle(5), parent: handle(2), text: text("a") },
-        Mutation::CreateText { handle: handle(7), parent: handle(1), text: text("b") },
+        Mutation::CreateText { handle: handle(5), parent: handle(2), text: bounded_text("a") },
+        Mutation::CreateText { handle: handle(7), parent: handle(1), text: bounded_text("b") },
         style(2, "focusable", PropertyValue::Bool(true)),
         classes(OPEN_FOCUSABLE, r"data-\[state\=open\]:focusable"),
         classes(OPEN_DISABLED, r"focusable data-\[state\=open\]:disabled"),
@@ -85,7 +76,7 @@ fn scene() -> Vec<u8> {
         role(OPEN_DISABLED),
         Mutation::RegisterPrograms { packets: vec![program_fixture(6), program_fixture(20)] },
     ]);
-    batch(1, operations)
+    wire(1, operations)
 }
 
 fn context(opened: Option<u64>) -> crate::NativeCommitContext {
@@ -113,36 +104,10 @@ fn context(opened: Option<u64>) -> crate::NativeCommitContext {
             dir: None,
         }]
     });
-    crate::NativeCommitContext {
-        session_generation: String::from("1"),
-        scene_revision: String::from("1"),
-        root_epoch: String::from("1"),
-        columns: 12,
-        rows: 2,
-        frame: None,
-        target_bindings: None,
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        unicode_profile: None,
-        capability_snapshot: None,
-        style_states,
-        selection: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        delta: None,
-    }
+    crate::NativeCommitContext { style_states, ..commit_context("1", "1", 12, 2) }
 }
 
 struct Applied {
-    /// Whether the observables were patched from the previous commit's.
     patched: bool,
     geometry_hash: String,
     native: crate::NativeAuthoritySnapshot,
@@ -179,9 +144,9 @@ fn commit_checked(
     operations: Vec<Mutation>,
     opened: Option<u64>,
 ) -> Applied {
-    let applied = commit(session, &batch(transaction, operations), opened);
+    let applied = commit(session, &wire(transaction, operations), opened);
     let touch = property(1, "offsetColumn", PropertyValue::Integer(0));
-    let mut rebuilt = commit(session, &batch(transaction + 1, vec![touch]), opened);
+    let mut rebuilt = commit(session, &wire(transaction + 1, vec![touch]), opened);
     assert!(!rebuilt.patched, "an unlisted property rebuilds the observables");
     rebuilt
         .native
@@ -266,7 +231,7 @@ fn state_evidence_that_flips_focusable_reaches_text_only_and_empty_commits() {
     let gained = commit_checked(&session, 2, vec![], Some(OPEN_FOCUSABLE));
     assert_eq!(gained.native.focus.order, ["2", "3", "4"]);
 
-    let edit = Mutation::SetText { handle: handle(5), text: text("edited") };
+    let edit = Mutation::SetText { handle: handle(5), text: bounded_text("edited") };
     let lost = commit_checked(&session, 4, vec![edit], Some(OPEN_DISABLED));
     assert_eq!(lost.native.focus.order, ["2"]);
     assert_eq!(lost.native.semantic_snapshot.revision, "4");
@@ -303,15 +268,19 @@ fn generated_batches_patch_to_exactly_the_rebuilt_snapshot() {
                 operations.push(match random.below(6) {
                     0 => Mutation::SetText {
                         handle: handle(if random.below(2) == 0 { 5 } else { 7 }),
-                        text: text(["", "a", "wider text"][random.below(3) as usize]),
+                        text: bounded_text(["", "a", "wider text"][random.below(3) as usize]),
                     },
-                    1 => Mutation::InsertText { handle: handle(7), offset: 0, text: text("+") },
+                    1 => Mutation::InsertText {
+                        handle: handle(7),
+                        offset: 0,
+                        text: bounded_text("+"),
+                    },
                     2 => offset_row(i64::from(random.below(4))),
                     3 => attach(&PROGRAM_IDS[..random.below(3) as usize]),
                     4 => Mutation::RegisterPrograms { packets: vec![program_fixture(20)] },
                     _ => {
                         patchable = false;
-                        property(2, "semanticName", PropertyValue::Text(text("named")))
+                        property(2, "semanticName", PropertyValue::Text(bounded_text("named")))
                     }
                 });
             }

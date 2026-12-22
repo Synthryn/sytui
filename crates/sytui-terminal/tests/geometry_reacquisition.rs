@@ -27,12 +27,11 @@ fn probe_spec(name: &str, command: &str) -> ProbeSpec {
     let Ok(matcher) = ProbeMatcher::new(InputReplyKind::Csi, command) else {
         unreachable!("test matcher is bounded")
     };
-    let request =
-        ProbeRequest { query_bytes: 32, deadline_ms: 30, max_retries: 0, image_query_bytes: 0 };
-    match ProbeSpec::new(name, request, matcher.clone()) {
-        Ok(spec) => spec,
-        Err(_) => ProbeSpec { name: name.to_owned(), request, matcher },
-    }
+    let request = ProbeRequest { query_bytes: 32, deadline_ms: 30 };
+    let Ok(spec) = ProbeSpec::new(name, request, matcher) else {
+        unreachable!("test probe names are bounded")
+    };
+    spec
 }
 
 fn start(

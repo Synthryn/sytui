@@ -1,10 +1,4 @@
-//! Operating-system terminal adapters.
-//!
-//! The lifecycle crate keeps terminal operations injectable, while this module
-//! supplies the concrete process-stdio implementation used by native hosts.
-//! The adapter observes the controlling terminal before acquiring any modes;
-//! unknown or unavailable capabilities remain disabled instead of being
-//! inferred from a framework default.
+//! Process-stdio terminal adapters. A capability the adapter cannot prove stays disabled.
 
 use core::fmt;
 use std::io;
@@ -150,8 +144,6 @@ pub enum TerminalAdapterError {
     OwnershipEpochExhausted,
     /// The target has no native adapter implementation.
     UnsupportedPlatform,
-    /// A required platform capability query failed.
-    CapabilityProbe,
     /// The terminal reported no usable dimensions.
     SizeUnavailable,
     /// A platform operation returned an operating-system error.
@@ -161,8 +153,6 @@ pub enum TerminalAdapterError {
         /// Stable error category without leaking a platform-specific message.
         kind: io::ErrorKind,
     },
-    /// A requested mode cannot be acquired on this terminal.
-    UnsupportedMode,
 }
 
 impl fmt::Display for TerminalAdapterError {
@@ -178,10 +168,8 @@ impl fmt::Display for TerminalAdapterError {
                 f.write_str("native terminal ownership epoch namespace is exhausted")
             }
             Self::UnsupportedPlatform => f.write_str("native terminal is unsupported on this platform"),
-            Self::CapabilityProbe => f.write_str("native terminal capability probe failed"),
             Self::SizeUnavailable => f.write_str("native terminal size is unavailable"),
             Self::Io { operation, kind } => write!(f, "native terminal {operation} failed: {kind:?}"),
-            Self::UnsupportedMode => f.write_str("native terminal mode is unsupported"),
         }
     }
 }
@@ -332,7 +320,7 @@ fn prepare_terminfo_reaper() -> Option<TerminfoReaper> {
 fn prepare_terminfo_reaper_with(
     before_reaper: impl FnOnce() + Send + 'static,
 ) -> Option<TerminfoReaper> {
-    // ponytail: one outstanding probe bounds stalled children and waiters; raise only if concurrent physical opens matter.
+    // One outstanding probe bounds stalled children and waiter threads.
     let token = TERMINFO_REAPER_EPOCH
         .try_update(Ordering::AcqRel, Ordering::Acquire, |epoch| epoch.checked_add(1))
         .ok()?

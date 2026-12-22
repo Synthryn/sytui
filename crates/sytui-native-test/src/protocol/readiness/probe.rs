@@ -1,9 +1,9 @@
 //! Probe that waits for readiness evidence from a session.
 
 use super::super::{
-    MAX_READINESS_RECEIPTS, MAX_READINESS_RESIDENT_BYTES, NativeEvent, NativeSession,
-    NativeWorkerCompletionReceipt, READINESS_RECEIPT_RESIDENT_BYTES, ReadinessClock,
-    ReadinessProbe, ReadinessProbeReceipt, RequestError, map_binding,
+    MAX_READINESS_RECEIPTS, MAX_READINESS_RESIDENT_BYTES, NativeEvent, NativeReadyPublicationClock,
+    NativeSession, NativeWorkerCompletionReceipt, READINESS_RECEIPT_RESIDENT_BYTES, ReadinessProbe,
+    ReadinessProbeReceipt, RequestError, map_binding,
 };
 
 impl ReadinessProbe {
@@ -14,8 +14,8 @@ impl ReadinessProbe {
                     "completion probe cannot start while native commits are pending",
                 ));
             }
-            let clock = session.enable_ready_publication_probe_handle().map_err(map_binding)?;
-            self.clock = Some(ReadinessClock::new(clock));
+            self.clock =
+                Some(session.enable_ready_publication_probe_handle().map_err(map_binding)?);
             self.enabled = true;
         }
         Ok(())
@@ -26,7 +26,7 @@ impl ReadinessProbe {
     }
 
     pub(crate) fn now_micros(&self) -> u64 {
-        self.clock.as_ref().map_or(0, ReadinessClock::now_micros)
+        self.clock.as_ref().map_or(0, NativeReadyPublicationClock::now_micros)
     }
 
     pub(crate) fn preflight_admit(&self) -> Result<(), RequestError> {
@@ -99,16 +99,12 @@ impl ReadinessProbe {
             else {
                 continue;
             };
-            if let Some(elapsed) =
-                ReadinessClock::interval_micros(receipt.submitted_at_micros, publication_micros)
-            {
+            if let Some(elapsed) = publication_micros.checked_sub(receipt.submitted_at_micros) {
                 receipt.worker_ready_publication_micros = Some(elapsed);
                 receipt.worker_completion = Some(worker_completion);
                 if receipt.first_ready_edge_micros.is_none() {
-                    receipt.first_ready_edge_micros = ReadinessClock::interval_micros(
-                        receipt.submitted_at_micros,
-                        clock.now_micros(),
-                    );
+                    receipt.first_ready_edge_micros =
+                        clock.now_micros().checked_sub(receipt.submitted_at_micros);
                 }
             }
         }
@@ -171,10 +167,8 @@ impl ReadinessProbe {
                     .iter()
                     .find(|(transaction, _)| transaction == &event.transaction)
             {
-                receipt.worker_ready_publication_micros = ReadinessClock::interval_micros(
-                    receipt.submitted_at_micros,
-                    *publication_micros,
-                );
+                receipt.worker_ready_publication_micros =
+                    publication_micros.checked_sub(receipt.submitted_at_micros);
             }
             if receipt.worker_completion.is_none() {
                 receipt.worker_completion = worker_completions
@@ -183,10 +177,8 @@ impl ReadinessProbe {
                     .map(|(_, completion)| *completion);
             }
             if receipt.first_ready_edge_micros.is_none() {
-                receipt.first_ready_edge_micros = ReadinessClock::interval_micros(
-                    receipt.submitted_at_micros,
-                    clock.now_micros(),
-                );
+                receipt.first_ready_edge_micros =
+                    clock.now_micros().checked_sub(receipt.submitted_at_micros);
             }
         }
     }

@@ -1,16 +1,5 @@
-//! Generation-scoped proof of absolute cursor addressing.
-//!
-//! The probe moves the cursor to a challenge position that depends on the
-//! probe generation, asks the terminal where the cursor is (`CSI 6n`), and then
-//! restores the cursor it saved before the move. The reply is accepted only
-//! when it names the exact challenge position. A terminal that ignores `CUP`
-//! reports its unmoved cursor, a stale reply from another generation carries a
-//! different challenge, and an unanswered query stays unproven. None of these
-//! admit positioned output.
-//!
-//! The probe owns no IO and no coordinator state: a shared
-//! [`crate::AsyncProbeCoordinator`] correlates the reply, exactly as for the
-//! synchronized-output and geometry probes.
+//! Proof of absolute cursor addressing: move to a generation-dependent position, request `CSI 6n`
+//! and accept only that exact reply, so an ignored `CUP` or a stale reply proves nothing.
 
 use core::fmt;
 
@@ -221,8 +210,6 @@ impl CursorPositionProbe {
         let request = ProbeRequest {
             query_bytes: query.len(),
             deadline_ms: CURSOR_POSITION_PROBE_DEADLINE_MS,
-            max_retries: 0,
-            image_query_bytes: 0,
         };
         let spec = ProbeSpec::new(CURSOR_POSITION_PROBE_NAME, request, matcher)?;
         Ok(ProbeSubmission::new(spec, query))

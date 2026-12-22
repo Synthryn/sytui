@@ -84,30 +84,16 @@ impl TerminalIo for FakeTerminalPeer {
             scheduled: 0,
             delivered: 0,
         };
-        if !expected_matches {
-            exchange.error = Some(TerminalIoError::Failed);
-            self.push_exchange(exchange, exchange_bytes);
-            return Err(TerminalIoError::Failed);
-        }
-        if let Some(error) = write_error {
+        let failure = (!expected_matches)
+            .then_some(TerminalIoError::Failed)
+            .or(write_error)
+            .or(explicit_error)
+            .or_else(|| (!output_fits).then_some(TerminalIoError::Failed));
+        let (None, Ok(plan)) = (failure, plan) else {
+            let error = failure.unwrap_or(TerminalIoError::Failed);
             exchange.error = Some(error);
             self.push_exchange(exchange, exchange_bytes);
             return Err(error);
-        }
-        if let Some(error) = explicit_error {
-            exchange.error = Some(error);
-            self.push_exchange(exchange, exchange_bytes);
-            return Err(error);
-        }
-        if !output_fits {
-            exchange.error = Some(TerminalIoError::Failed);
-            self.push_exchange(exchange, exchange_bytes);
-            return Err(TerminalIoError::Failed);
-        }
-        let Ok(plan) = plan else {
-            exchange.error = Some(TerminalIoError::Failed);
-            self.push_exchange(exchange, exchange_bytes);
-            return Err(TerminalIoError::Failed);
         };
         let session_generation = self.parser.session_generation();
         let route_generation = self.parser.route_generation().to_owned();

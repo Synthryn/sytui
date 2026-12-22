@@ -192,10 +192,8 @@ fn resolve_cell_background_intent(
     image: &KittyStackingEntry,
     cells: &[KittyStackingEntry],
 ) -> CellBackgroundResolution {
-    // Precedence is explicit image intent, then a uniform set of overlapping
-    // native-cell intents, then the profile's default intent. A mixed overlap
-    // is promoted rather than collapsed to whichever cell happens to iterate
-    // first.
+    // Explicit image intent wins, then a uniform intent of the overlapping cells, then the
+    // profile's default. A mixed overlap is promoted, not collapsed to the first cell seen.
     if !image.cell_background.is_absent() {
         return if image.cell_background.is_mixed() {
             CellBackgroundResolution::Mixed
@@ -228,9 +226,8 @@ fn resolve_cell_background_intent(
     if overlaps_cell {
         CellBackgroundResolution::Intent(inherited.unwrap_or(KittyCellBackgroundIntent::Default))
     } else {
-        // An absent intent still needs the profile's default-background
-        // behavior. The legacy lowerer supplies an unknown profile and thus
-        // fails closed even when no native-cell entry was retained.
+        // An absent intent still takes the profile's default-background behavior, so an unknown
+        // profile fails closed even without an overlapping native cell.
         CellBackgroundResolution::Intent(KittyCellBackgroundIntent::Absent)
     }
 }

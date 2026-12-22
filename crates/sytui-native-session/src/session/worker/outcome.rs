@@ -17,17 +17,15 @@ pub(crate) fn release_reserved_completed_event(
     signal: &Arc<Condvar>,
     resident_bytes: usize,
 ) {
-    {
-        let mut guard = crate::lock::lock(state);
-        if guard.disposed {
-            signal.notify_all();
-            return;
-        }
-        if let Err(error) = guard.release_completed_event(resident_bytes) {
-            guard.worker_failure = Some(error);
-        }
+    let mut guard = crate::lock::lock(state);
+    if guard.disposed {
         signal.notify_all();
+        return;
     }
+    if let Err(error) = guard.release_completed_event(resident_bytes) {
+        guard.worker_failure = Some(error);
+    }
+    signal.notify_all();
 }
 
 pub(crate) fn finish_in_flight(
@@ -119,48 +117,15 @@ pub(crate) fn take_terminal_failure_outcomes(
     state: &mut SessionState,
     error: &BindingError,
 ) -> BindingResult<(Vec<CompletedCommit>, Vec<CompletedInput>)> {
-    let mut canceled_commits = Vec::new();
-    let mut canceled_input = Vec::new();
-    for completed in std::mem::take(&mut state.completed_input) {
-        match completed {
-            CompletedInput::Event(pending) => {
-                canceled_input.push(CompletedInput::Unavailable(pending));
-            }
-            other => canceled_input.push(other),
-        }
-    }
-    let rich_bytes = super::super::types::queued_rich_bytes(&state.work)?;
-    let work = std::mem::take(&mut state.work);
-    let canceled_commit_bytes = work
-        .iter()
-        .filter_map(|work| match work {
-            PendingWork::Commit(pending) => Some(pending.resident_bytes),
-            PendingWork::HostRouteBinding { resident_bytes, .. }
-            | PendingWork::TerminalControl { resident_bytes, .. } => Some(*resident_bytes),
-            PendingWork::Input(_) | PendingWork::Resize { .. } => None,
+    let (canceled_commits, queued_input) = take_queued_work_outcomes(state, error)?;
+    let canceled_input = std::mem::take(&mut state.completed_input)
+        .into_iter()
+        .map(|completed| match completed {
+            CompletedInput::Event(pending) => CompletedInput::Unavailable(pending),
+            other => other,
         })
-        .try_fold(0usize, |total, resident_bytes| {
-            total.checked_add(resident_bytes).ok_or_else(|| {
-                BindingError::internal("native pending work resident-byte accounting overflowed")
-            })
-        })?;
-    for work in work {
-        match work {
-            PendingWork::Commit(pending) => {
-                canceled_commits.push(CompletedCommit::Error(CommitFailure {
-                    error: error.clone(),
-                    transaction: Some(pending.transaction),
-                    recovery_required: false,
-                }));
-            }
-            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
-            }
-            PendingWork::HostRouteBinding { .. } | PendingWork::TerminalControl { .. } => {}
-        }
-    }
-    state.release_pending_work(canceled_commit_bytes)?;
-    state.release_rich_queued(rich_bytes)?;
+        .chain(queued_input)
+        .collect();
     Ok((canceled_commits, canceled_input))
 }
 
@@ -182,14 +147,9 @@ pub(crate) fn commit_is_stale(
     transaction: u64,
     context: &CommitContext,
 ) -> bool {
-    {
-        let guard = crate::lock::lock(state);
-        {
-            guard.last_applied_commit.as_ref().is_some_and(|applied| {
-                commit_is_stale_order(transaction, context, applied.transaction, &applied.context)
-            })
-        }
-    }
+    crate::lock::lock(state).last_applied_commit.as_ref().is_some_and(|applied| {
+        commit_is_stale_order(transaction, context, applied.transaction, &applied.context)
+    })
 }
 
 pub(crate) fn commit_is_stale_order(
@@ -485,7 +445,7 @@ pub(crate) fn publish_worker_panic(
         };
         guard.worker_failure = Some(error.clone());
         let (canceled_commits, canceled_input) =
-            take_queued_worker_panic_outcomes(&mut guard, &error).unwrap_or_default();
+            take_queued_work_outcomes(&mut guard, &error).unwrap_or_default();
         if let Some(transaction) = active_commit {
             guard.completed.push_back(CompletedCommit::Error(CommitFailure {
                 error,
@@ -498,7 +458,7 @@ pub(crate) fn publish_worker_panic(
         }
         guard.completed.extend(canceled_commits);
         guard.completed_input.extend(canceled_input);
-    };
+    }
     signal.notify_all();
     // A panic can interrupt the original ready-edge notification after the
     // completion was published. Retry the wake so ready work remains observable.
@@ -509,7 +469,7 @@ pub(crate) fn publish_worker_panic(
     let _ = notifier.dispatch_held();
 }
 
-fn take_queued_worker_panic_outcomes(
+fn take_queued_work_outcomes(
     state: &mut SessionState,
     error: &BindingError,
 ) -> BindingResult<(Vec<CompletedCommit>, Vec<CompletedInput>)> {

@@ -86,7 +86,6 @@ pub struct FakeTerminalPeer {
     pending: Vec<ScheduledInput>,
     exchanges: Vec<FakeTerminalExchange>,
     output: Vec<u8>,
-    maximum_script_steps: usize,
     maximum_script_bytes: usize,
     maximum_pending_inputs: usize,
     maximum_pending_bytes: usize,
@@ -113,7 +112,6 @@ impl Default for FakeTerminalPeer {
             pending: Vec::new(),
             exchanges: Vec::new(),
             output: Vec::new(),
-            maximum_script_steps: DEFAULT_FAKE_TERMINAL_MAX_SCRIPT_STEPS,
             maximum_script_bytes: DEFAULT_FAKE_TERMINAL_MAX_SCRIPT_BYTES,
             maximum_pending_inputs: DEFAULT_FAKE_TERMINAL_MAX_PENDING_INPUTS,
             maximum_pending_bytes: DEFAULT_FAKE_TERMINAL_MAX_PENDING_BYTES,
@@ -161,7 +159,7 @@ impl FakeTerminalPeer {
     ///
     /// Returns [`FakeTerminalError::ScriptFull`] when the script bound is exhausted.
     pub fn push_script(&mut self, action: FakeTerminalAction) -> Result<(), FakeTerminalError> {
-        if self.script.len() >= self.maximum_script_steps {
+        if self.script.len() >= DEFAULT_FAKE_TERMINAL_MAX_SCRIPT_STEPS {
             return Err(FakeTerminalError::ScriptFull);
         }
         let bytes = action_resident_bytes(&action);
@@ -171,19 +169,6 @@ impl FakeTerminalPeer {
         }
         self.script.push_back(action);
         self.script_bytes = total;
-        Ok(())
-    }
-
-    /// Set the maximum number of scripted actions.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FakeTerminalError::InvalidLimit`] for zero or a bound below current residency.
-    pub fn set_maximum_script_steps(&mut self, maximum: usize) -> Result<(), FakeTerminalError> {
-        if maximum == 0 || maximum < self.script.len() {
-            return Err(FakeTerminalError::InvalidLimit);
-        }
-        self.maximum_script_steps = maximum;
         Ok(())
     }
 
@@ -317,12 +302,6 @@ impl FakeTerminalPeer {
         self.now_ms = self.now_ms.saturating_add(milliseconds);
     }
 
-    /// Return the current logical time.
-    #[must_use]
-    pub const fn now_ms(&self) -> u64 {
-        self.now_ms
-    }
-
     /// Return the active route generation.
     #[must_use]
     pub fn route_generation(&self) -> &str {
@@ -333,12 +312,6 @@ impl FakeTerminalPeer {
     #[must_use]
     pub const fn session_generation(&self) -> u64 {
         self.parser.session_generation()
-    }
-
-    /// Return the parser used to interpret scheduled input.
-    #[must_use]
-    pub const fn parser(&self) -> &InputParser {
-        &self.parser
     }
 
     /// Return the number of delayed inputs still resident.
@@ -383,11 +356,6 @@ impl FakeTerminalPeer {
         &self.output
     }
 
-    /// Remove and return all captured output bytes.
-    pub fn drain_output(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.output)
-    }
-
     /// Decode accepted output into bounded, distinguishable envelopes.
     #[must_use]
     pub fn output_envelopes(&self) -> Vec<FakeTerminalOutputEnvelope> {
@@ -397,11 +365,6 @@ impl FakeTerminalPeer {
     /// Fail the next output write.
     pub fn fail_next_write(&mut self, error: TerminalIoError) {
         self.write_error = Some(error);
-    }
-
-    /// Make the next flush return `error`.
-    pub fn fail_next_flush(&mut self, error: TerminalIoError) {
-        self.flush_error = Some(error);
     }
 
     /// Return whether the peer has closed.

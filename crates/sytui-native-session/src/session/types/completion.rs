@@ -49,13 +49,9 @@ pub enum NativeMouseModeLeaseCommand {
 /// A terminal control write serialized with frames on the native worker.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum NativeTerminalControl {
-    /// Acquire or release native mouse reporting.
     MouseModeLease(NativeMouseModeLeaseCommand),
-    /// Write one complete control sequence for this terminal generation.
     SequenceWrite { generation: ProbeGeneration, payload: Vec<u8> },
-    /// Change a split footer: its height, the rows above it, or the scrollback.
     SplitFooter { generation: ProbeGeneration, operation: SplitFooterOp },
-    /// Release the terminal for job-control suspend, or take it back on continue.
     Suspend { generation: ProbeGeneration, suspended: bool },
 }
 
@@ -71,7 +67,6 @@ pub enum SplitFooterOp {
 }
 
 impl SplitFooterOp {
-    /// Bytes this operation queues, never zero.
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::SetRows(_) | Self::ClearScrollback => 1,
@@ -193,7 +188,6 @@ pub(crate) enum PendingWork {
         generation: ProbeGeneration,
         resident_bytes: usize,
     },
-    /// A generation-fenced control write on the frame worker.
     TerminalControl {
         command: NativeTerminalControl,
         completion: std::sync::mpsc::SyncSender<BindingResult<()>>,
@@ -241,9 +235,7 @@ impl CompletedCommit {
 pub(crate) enum CompletedInput {
     Event(Box<PendingInput>),
     Error(BindingError),
-    /// An admission that could not be routed after a terminal recovery
-    /// failure. Keep its sequence and admission witness so the host can
-    /// settle the originating input operation instead of losing it.
+    /// Could not be routed after a failed terminal recovery; kept so the host can still settle it.
     Unavailable(Box<PendingInput>),
 }
 

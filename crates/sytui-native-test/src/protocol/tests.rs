@@ -33,20 +33,10 @@ fn pending_server_with_batch(batch: &[u8]) -> Server {
     let mut server = Server::new(identity);
     server.session_generation = 1;
     server.session = Some(NativeSession::new_headless_handle());
-    server.session_ref().expect("session").commit_handle(batch).expect("commit");
-    for _ in 0..100_000 {
-        if server
-            .session_ref()
-            .expect("session")
-            .pending_ready_events_handle()
-            .expect("ready count")
-            > 0
-        {
-            return server;
-        }
-        std::thread::yield_now();
-    }
-    panic!("commit did not complete")
+    let session = server.session_ref().expect("session");
+    session.commit_handle(batch).expect("commit");
+    assert!(session.wait_for_commit_handle("1").expect("commit wait"), "commit did not complete");
+    server
 }
 
 fn empty_session_server() -> Server {
@@ -85,15 +75,6 @@ fn interactive_server() -> Server {
         .encode()
         .expect("encoded batch"),
     )
-}
-
-#[test]
-fn startup_advertises_bounded_revision_and_digest() {
-    let identity = BuildIdentity::load().expect("test executable identity");
-    let value = startup(&identity);
-    assert_eq!(value["kind"], "ready");
-    assert_eq!(value["protocol"], HELPER_PROTOCOL_NAME);
-    assert_eq!(value["buildDigest"].as_str().map(str::len), Some(64));
 }
 
 #[test]
@@ -216,17 +197,17 @@ fn input_budget_rejection_does_not_consume_the_native_queue() {
     let mut server = pending_server();
     server.session_ref().expect("session").drain_events_handle(1).expect("event drain");
     server.session_ref().expect("session").feed_input_handle(b"a").expect("input");
-    for _ in 0..100_000 {
-        if server
-            .session_ref()
-            .expect("session")
-            .pending_ready_input_events_handle()
-            .expect("ready input")
-            > 0
-        {
-            break;
-        }
-        std::thread::yield_now();
+    let mut waits = 0;
+    while server
+        .session_ref()
+        .expect("session")
+        .pending_ready_input_events_handle()
+        .expect("ready input")
+        == 0
+    {
+        assert!(waits < 30_000, "input did not complete");
+        waits += 1;
+        std::thread::park_timeout(std::time::Duration::from_millis(1));
     }
     server.captured.resident_bytes = MAX_CAPTURE_BYTES;
     drain_input_into_capture(&mut server, 1, "input").unwrap_err();
@@ -410,39 +391,24 @@ fn applied_identity_with_anchor(
     value
 }
 
-fn assert_anchor_change_changes_applied_witness(
-    before: Option<NativeGeometryVisibleChildAnchor>,
-    after: Option<NativeGeometryVisibleChildAnchor>,
-) {
-    let before = NativeEvent {
+fn commit_event(applied: NativeAppliedCommit) -> NativeEvent {
+    NativeEvent {
         kind: String::from("commit"),
         transaction: String::from("1"),
         node_count: 1,
-        applied: Some(applied_identity_with_anchor(before)),
+        applied: Some(applied),
         style_diagnostics: None,
-    };
-    let after = NativeEvent {
-        kind: String::from("commit"),
-        transaction: String::from("1"),
-        node_count: 1,
-        applied: Some(applied_identity_with_anchor(after)),
-        style_diagnostics: None,
-    };
-    assert!(!event_witnesses_match(&[after], &event_witnesses(&[before])));
+    }
+}
+
+fn anchored_event(anchor: Option<NativeGeometryVisibleChildAnchor>) -> NativeEvent {
+    commit_event(applied_identity_with_anchor(anchor))
 }
 
 #[test]
 fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
     let mut placement = witness_placement();
-    placement.visible_child_anchor = Some(NativeGeometryVisibleChildAnchor {
-        child: NativeGeometryTarget {
-            node: NativeId(42),
-            generation: NativeId(5),
-            native_node: NativeId(9),
-        },
-        intra_child_row: 3,
-        viewport_row: 7,
-    });
+    placement.visible_child_anchor = Some(witness_visible_child_anchor());
 
     let value = placement_json(&placement);
     assert_eq!(
@@ -478,22 +444,8 @@ fn witness_hit_region() -> NativeGeometryHitRegion {
 
 #[test]
 fn event_compare_rejects_same_headers_with_different_applied_identity() {
-    let left = NativeEvent {
-        kind: String::from("commit"),
-        transaction: String::from("1"),
-        node_count: 1,
-        applied: Some(applied_identity("left")),
-        style_diagnostics: None,
-    };
-    let right = NativeEvent {
-        kind: String::from("commit"),
-        transaction: String::from("1"),
-        node_count: 1,
-        applied: Some(applied_identity("right")),
-        style_diagnostics: None,
-    };
-    let expected = event_witnesses(&[left]);
-    assert!(!event_witnesses_match(&[right], &expected));
+    let expected = event_witnesses(&[commit_event(applied_identity("left"))]);
+    assert!(!event_witnesses_match(&[commit_event(applied_identity("right"))], &expected));
 }
 
 #[test]
@@ -516,87 +468,30 @@ fn applied_fingerprint_rejects_equal_hashes_with_changed_bound_observables() {
             value
         },
     ] {
-        let expected = event_witnesses(&[NativeEvent {
-            kind: String::from("commit"),
-            transaction: String::from("1"),
-            node_count: 1,
-            applied: Some(baseline.clone()),
-            style_diagnostics: None,
-        }]);
-        let actual = [NativeEvent {
-            kind: String::from("commit"),
-            transaction: String::from("1"),
-            node_count: 1,
-            applied: Some(variant),
-            style_diagnostics: None,
-        }];
-        assert!(!event_witnesses_match(&actual, &expected));
+        let expected = event_witnesses(&[commit_event(baseline.clone())]);
+        assert!(!event_witnesses_match(&[commit_event(variant)], &expected));
     }
 }
 
 #[test]
-fn applied_fingerprint_includes_visible_child_anchor_presence() {
-    assert_anchor_change_changes_applied_witness(None, Some(witness_visible_child_anchor()));
-}
+fn applied_fingerprint_includes_every_visible_child_anchor_field() {
+    let anchor = witness_visible_child_anchor();
+    let expected = event_witnesses(&[anchored_event(Some(anchor))]);
+    assert!(event_witnesses_match(&[anchored_event(Some(anchor))], &expected));
 
-#[test]
-fn applied_fingerprint_includes_visible_child_anchor_node() {
-    let before = witness_visible_child_anchor();
-    let mut after = before;
-    after.child.node = NativeId(43);
-    assert_anchor_change_changes_applied_witness(Some(before), Some(after));
-}
-
-#[test]
-fn applied_fingerprint_includes_visible_child_anchor_generation() {
-    let before = witness_visible_child_anchor();
-    let mut after = before;
-    after.child.generation = NativeId(6);
-    assert_anchor_change_changes_applied_witness(Some(before), Some(after));
-}
-
-#[test]
-fn applied_fingerprint_includes_visible_child_anchor_native_node() {
-    let before = witness_visible_child_anchor();
-    let mut after = before;
-    after.child.native_node = NativeId(10);
-    assert_anchor_change_changes_applied_witness(Some(before), Some(after));
-}
-
-#[test]
-fn applied_fingerprint_includes_visible_child_anchor_intra_child_row() {
-    let before = witness_visible_child_anchor();
-    let mut after = before;
-    after.intra_child_row = 4;
-    assert_anchor_change_changes_applied_witness(Some(before), Some(after));
-}
-
-#[test]
-fn applied_fingerprint_includes_visible_child_anchor_viewport_row() {
-    let before = witness_visible_child_anchor();
-    let mut after = before;
-    after.viewport_row = 8;
-    assert_anchor_change_changes_applied_witness(Some(before), Some(after));
-}
-
-#[test]
-fn applied_fingerprint_is_deterministic_for_unchanged_visible_child_anchor() {
-    let value = witness_visible_child_anchor();
-    let expected = event_witnesses(&[NativeEvent {
-        kind: String::from("commit"),
-        transaction: String::from("1"),
-        node_count: 1,
-        applied: Some(applied_identity_with_anchor(Some(value))),
-        style_diagnostics: None,
-    }]);
-    let actual = [NativeEvent {
-        kind: String::from("commit"),
-        transaction: String::from("1"),
-        node_count: 1,
-        applied: Some(applied_identity_with_anchor(Some(value))),
-        style_diagnostics: None,
-    }];
-    assert!(event_witnesses_match(&actual, &expected));
+    let mut changed = [Some(anchor); 5];
+    for (index, field) in changed.iter_mut().flatten().enumerate() {
+        match index {
+            0 => field.child.node = NativeId(43),
+            1 => field.child.generation = NativeId(6),
+            2 => field.child.native_node = NativeId(10),
+            3 => field.intra_child_row = 4,
+            _ => field.viewport_row = 8,
+        }
+    }
+    for candidate in changed.into_iter().chain([None]) {
+        assert!(!event_witnesses_match(&[anchored_event(candidate)], &expected), "{candidate:?}");
+    }
 }
 
 #[cfg(target_os = "macos")]

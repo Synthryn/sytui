@@ -1,5 +1,3 @@
-//! Validation of mutation operations, including the revision each operation requires.
-
 use alloc::vec::Vec;
 
 use super::model::{

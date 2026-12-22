@@ -6,8 +6,7 @@ use crate::{CropRect, KittyQueryId, TerminalImageResidency, TerminalImageResiden
 
 use super::validation::validate_image;
 use super::{
-    TerminalPlacement, TerminalPlacementError, TerminalPlacementGeometry,
-    TerminalPlacementLedgerStats, TerminalPlacementLimits,
+    TerminalPlacement, TerminalPlacementError, TerminalPlacementGeometry, TerminalPlacementLimits,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -58,20 +57,6 @@ impl TerminalPlacementLedger {
         Ok(Self::with_limits_and_session(limits, 0))
     }
 
-    /// Construct an empty ledger with explicit bounds and session generation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalPlacementError::InvalidLimit`] when `limits` is
-    /// invalid.
-    pub fn with_limits_for_session(
-        limits: TerminalPlacementLimits,
-        session_generation: u64,
-    ) -> Result<Self, TerminalPlacementError> {
-        limits.validate()?;
-        Ok(Self::with_limits_and_session(limits, session_generation))
-    }
-
     fn with_limits_and_session(limits: TerminalPlacementLimits, session_generation: u64) -> Self {
         Self {
             limits,
@@ -80,12 +65,6 @@ impl TerminalPlacementLedger {
             next_id: limits.first_id,
             id_exhausted: false,
         }
-    }
-
-    /// Return the configured placement and id bounds.
-    #[must_use]
-    pub const fn limits(&self) -> TerminalPlacementLimits {
-        self.limits
     }
 
     /// Return the current terminal session generation.
@@ -132,26 +111,14 @@ impl TerminalPlacementLedger {
     ) -> impl Iterator<Item = TerminalPlacement> + 'a {
         self.invalidate_stale(images);
         let session_generation = self.session_generation;
-        self.entries.iter().map(move |(id, entry)| {
-            // Keep the live image ledger borrowed for the whole observation.
-            #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
-            let _ = images.session_generation();
-            TerminalPlacement {
-                id: *id,
-                image: entry.image,
-                geometry: entry.geometry,
-                crop: entry.crop,
-                z_index: entry.z_index,
-                session_generation,
-            }
+        self.entries.iter().map(move |(id, entry)| TerminalPlacement {
+            id: *id,
+            image: entry.image,
+            geometry: entry.geometry,
+            crop: entry.crop,
+            z_index: entry.z_index,
+            session_generation,
         })
-    }
-
-    /// Return bounded placement accounting.
-    #[must_use]
-    pub fn stats(&mut self, images: &TerminalImageResidencyLedger) -> TerminalPlacementLedgerStats {
-        self.invalidate_stale(images);
-        TerminalPlacementLedgerStats { placements: self.entries.len() }
     }
 
     /// Return the number of current placements.

@@ -110,7 +110,6 @@ pub(crate) fn parse_target(value: &Value) -> Result<NativeGeometryTarget, Reques
     })
 }
 
-/// A geometry identity: the decimal text of an unsigned 64-bit integer.
 fn geometry_id(text: &str, name: &str) -> Result<NativeId, RequestError> {
     text.parse::<u64>().map(NativeId).map_err(|error| {
         RequestError::invalid(format!("{name} must be an unsigned 64-bit integer string: {error}"))

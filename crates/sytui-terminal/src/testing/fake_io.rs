@@ -25,7 +25,6 @@ pub enum FakePlatformOperation {
 pub struct FakeTerminalIo {
     pub(super) input: VecDeque<u8>,
     pub(super) output: Vec<u8>,
-    pub(super) read_error: Option<TerminalIoError>,
     pub(super) write_error: Option<TerminalIoError>,
     pub(super) write_results: VecDeque<Result<usize, TerminalIoError>>,
     pub(super) flush_error: Option<TerminalIoError>,
@@ -46,11 +45,6 @@ impl FakeTerminalIo {
     #[must_use]
     pub fn output(&self) -> &[u8] {
         &self.output
-    }
-
-    /// Configures the next read to fail.
-    pub fn fail_read(&mut self, error: TerminalIoError) {
-        self.read_error = Some(error);
     }
 
     /// Configures the next write to fail.
@@ -98,9 +92,6 @@ impl FakeTerminalIo {
 
 impl TerminalIo for FakeTerminalIo {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
-        if let Some(error) = self.read_error.take() {
-            return Err(error);
-        }
         let count = buffer.len().min(self.input.len());
         for slot in buffer.iter_mut().take(count) {
             if let Some(byte) = self.input.pop_front() {
@@ -199,10 +190,7 @@ impl FakeTerminalPlatform {
         else {
             return Ok(());
         };
-        match self.failures.remove(index) {
-            Some((_, error)) => Err(error),
-            None => Ok(()),
-        }
+        self.failures.remove(index).map_or(Ok(()), |(_, error)| Err(error))
     }
 }
 

@@ -103,9 +103,6 @@ fn path_command_size(command: CustomPaintPathCommand) -> usize {
     }
 }
 
-// The wire helpers below stay private to the protocol crate. MutationBatch
-// owns operation framing; this module owns the bounded value payload.
-
 pub(crate) fn encode_value(
     bytes: &mut Vec<u8>,
     value: &CustomPaintNodeValue,

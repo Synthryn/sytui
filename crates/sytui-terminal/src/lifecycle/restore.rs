@@ -603,13 +603,12 @@ where
         self.control_retry_deadline_ms = milliseconds;
     }
 
-    /// Makes release and restore controls wait like setup controls, with the window of
-    /// [`Self::set_control_retry_deadline_ms`] renewed by every drained byte and not cut short by
-    /// the flag from [`Self::set_control_cancel`], so a terminal that is slow but draining is
-    /// always restored. The platform's mode controls get the same window. Set the window first.
-    /// A cleanup control that sees no progress for the whole window, or
-    /// [`Self::report_output_stalled`], returns every later control to the short bound: a run
-    /// whose terminal stopped draining must still end promptly.
+    /// Makes release and restore controls wait like setup controls: every drained byte renews the
+    /// window of [`Self::set_control_retry_deadline_ms`], and [`Self::set_control_cancel`] does not
+    /// cut it short, so a slow terminal is still restored. The platform's mode controls get the
+    /// same window. Set the window first. A cleanup control with no progress for the whole window,
+    /// or [`Self::report_output_stalled`], returns later controls to the short bound so a run
+    /// whose terminal stopped draining still ends promptly.
     pub fn set_cleanup_patient(&mut self, patient: bool) {
         self.cleanup_patient = patient;
         let window =

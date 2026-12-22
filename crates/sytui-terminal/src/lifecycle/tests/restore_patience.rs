@@ -1,5 +1,3 @@
-//! Restoring waits for a terminal that is slow but draining, and stays short for one that stopped.
-
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 

@@ -1,135 +1,41 @@
-//! Bounded Kitty placement and image deletion.
-//!
-//! Deletion is terminal state management, not application-resource ownership.
-//! The builders below therefore emit only Kitty commands and, after a
-//! successful write is acknowledged, retire terminal-side residency and
-//! placement tokens.  Application resources are never touched.
-
-#![expect(
-    dead_code,
-    reason = "The predeclared lowering module is consumed by sibling terminal lowerers after integration."
-)]
+//! Kitty placement and image deletion commands.
 
 use core::fmt;
 use std::collections::BTreeMap;
 
 use crate::{
-    GraphicsResourceKey, KittyAction, KittyCommand, KittyCommandError, KittyDeleteTarget,
-    KittyField, KittyQueryId, SessionError, TerminalImageResidency, TerminalImageResidencyError,
-    TerminalImageResidencyLedger, TerminalIo, TerminalPlacement, TerminalPlacementError,
-    TerminalPlacementLedger, TerminalPlatform, TerminalSession, WritePolicy, WriteReceipt,
+    KittyAction, KittyCommand, KittyCommandError, KittyDeleteTarget, KittyField, KittyQueryId,
+    TerminalImageResidency, TerminalPlacement, TerminalPlacementError,
 };
 
-/// Maximum cleanup steps in one bounded deletion plan.
+/// Maximum commands in one bounded deletion plan.
 pub(crate) const MAX_KITTY_DELETE_STEPS: usize =
     crate::MAX_TERMINAL_PLACEMENTS + crate::MAX_TERMINAL_IMAGE_RESIDENCIES;
 
-/// Fields understood by a deletion selector.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum KittyDeleteField {
-    /// Terminal image id (`i`).
-    ImageId,
-    /// Terminal placement id (`p`).
-    PlacementId,
-}
-
-impl KittyDeleteField {
-    const fn key(self) -> u8 {
-        match self {
-            Self::ImageId => b'i',
-            Self::PlacementId => b'p',
-        }
-    }
-}
-
-/// Stable classification of deletion failures.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum KittyDeleteErrorKind {
-    /// A selector is missing a required field.
-    MissingField,
-    /// A selector was given a field it cannot use.
-    UnexpectedField,
-    /// A plan exceeded its bounded step count.
-    PlanLimitExceeded,
-    /// A plan was used with a different terminal session generation.
-    StaleSession,
-    /// A replacement was not newer than the current generation.
-    StaleReplacement,
-    /// The typed Kitty command rejected the encoded request.
-    Command,
-    /// Local placement state rejected acknowledgement.
-    Placement,
-    /// Local image-residency state rejected acknowledgement.
-    Residency,
-    /// The terminal session rejected a write.
-    Session,
-}
-
-/// Errors returned while building or applying a Kitty deletion.
+/// Errors returned while building a Kitty deletion.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum KittyDeleteError {
-    /// A selector requires a field that was not supplied.
-    MissingField { target: KittyDeleteTarget, field: KittyDeleteField },
-    /// A selector cannot use a supplied field.
-    UnexpectedField { target: KittyDeleteTarget, field: KittyDeleteField },
     /// A deletion plan exceeded its hard step bound.
     PlanLimitExceeded { steps: usize, maximum: usize },
-    /// A plan or token belongs to another terminal session generation.
+    /// A placement belongs to another terminal session generation than its image.
     StaleSession { expected: u64, actual: u64 },
-    /// A replacement generation is not newer than the current residency.
-    StaleReplacement { current: u64, replacement: u64 },
     /// The typed Kitty command rejected the request.
     Command(KittyCommandError),
-    /// Local placement state rejected cleanup acknowledgement.
+    /// Two placements share one id.
     Placement(TerminalPlacementError),
-    /// Local image-residency state rejected acknowledgement.
-    Residency(TerminalImageResidencyError),
-    /// The terminal session rejected a cleanup write.
-    Session(SessionError),
-}
-
-impl KittyDeleteError {
-    /// Return the stable failure classification.
-    #[must_use]
-    pub(crate) const fn kind(self) -> KittyDeleteErrorKind {
-        match self {
-            Self::MissingField { .. } => KittyDeleteErrorKind::MissingField,
-            Self::UnexpectedField { .. } => KittyDeleteErrorKind::UnexpectedField,
-            Self::PlanLimitExceeded { .. } => KittyDeleteErrorKind::PlanLimitExceeded,
-            Self::StaleSession { .. } => KittyDeleteErrorKind::StaleSession,
-            Self::StaleReplacement { .. } => KittyDeleteErrorKind::StaleReplacement,
-            Self::Command(_) => KittyDeleteErrorKind::Command,
-            Self::Placement(_) => KittyDeleteErrorKind::Placement,
-            Self::Residency(_) => KittyDeleteErrorKind::Residency,
-            Self::Session(_) => KittyDeleteErrorKind::Session,
-        }
-    }
 }
 
 impl fmt::Display for KittyDeleteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MissingField { target, field } => {
-                write!(f, "Kitty delete selector {target:?} requires {:?}", field.key() as char)
-            }
-            Self::UnexpectedField { target, field } => write!(
-                f,
-                "Kitty delete selector {target:?} does not accept {:?}",
-                field.key() as char
-            ),
             Self::PlanLimitExceeded { steps, maximum } => {
                 write!(f, "Kitty delete plan has too many steps: {steps} > {maximum}")
             }
             Self::StaleSession { expected, actual } => {
                 write!(f, "Kitty delete session generation {actual} is stale; expected {expected}")
             }
-            Self::StaleReplacement { current, replacement } => {
-                write!(f, "Kitty replacement generation {replacement} is not newer than {current}")
-            }
             Self::Command(error) => error.fmt(f),
             Self::Placement(error) => error.fmt(f),
-            Self::Residency(error) => error.fmt(f),
-            Self::Session(error) => error.fmt(f),
         }
     }
 }
@@ -142,231 +48,35 @@ impl From<KittyCommandError> for KittyDeleteError {
     }
 }
 
-impl From<TerminalPlacementError> for KittyDeleteError {
-    fn from(error: TerminalPlacementError) -> Self {
-        Self::Placement(error)
-    }
-}
-
-impl From<TerminalImageResidencyError> for KittyDeleteError {
-    fn from(error: TerminalImageResidencyError) -> Self {
-        Self::Residency(error)
-    }
-}
-
-impl From<SessionError> for KittyDeleteError {
-    fn from(error: SessionError) -> Self {
-        Self::Session(error)
-    }
-}
-
-/// A checked KGP deletion request.
-///
-/// Lowercase selectors remove placements while retaining image data when the
-/// terminal can do so.  Uppercase selectors request image-data reclamation.
-/// Selector-specific fields are validated before a command is encoded.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct KittyDeleteRequest {
+/// `d=i` removes placements and keeps the image data; `d=I` frees the data too.
+fn delete_command(
     target: KittyDeleteTarget,
-    image_id: Option<KittyQueryId>,
+    image_id: KittyQueryId,
     placement_id: Option<KittyQueryId>,
+) -> Result<KittyCommand, KittyDeleteError> {
+    let mut fields = vec![KittyField::Delete(target), KittyField::ImageId(image_id)];
+    fields.extend(placement_id.map(KittyField::PlacementId));
+    Ok(KittyCommand::new(KittyAction::Delete).with_fields(fields)?)
 }
 
-impl KittyDeleteRequest {
-    /// Construct an empty selector request.
-    #[must_use]
-    pub(crate) const fn new(target: KittyDeleteTarget) -> Self {
-        Self { target, image_id: None, placement_id: None }
-    }
-
-    /// Construct a soft delete for one image id (`d=i`).
-    #[must_use]
-    pub(crate) const fn image(image_id: KittyQueryId) -> Self {
-        Self::new(KittyDeleteTarget::Image).with_image_id(image_id)
-    }
-
-    /// Construct a placement-only delete for an image/placement pair.
-    #[must_use]
-    pub(crate) const fn placement(image_id: KittyQueryId, placement_id: KittyQueryId) -> Self {
-        Self::image(image_id).with_placement_id(placement_id)
-    }
-
-    /// Construct a hard delete for one image id (`d=I`).
-    #[must_use]
-    pub(crate) const fn free_image(image_id: KittyQueryId) -> Self {
-        Self::new(KittyDeleteTarget::FreeImage).with_image_id(image_id)
-    }
-
-    /// Return the requested selector.
-    #[must_use]
-    pub(crate) const fn target(self) -> KittyDeleteTarget {
-        self.target
-    }
-
-    /// Add an image id field.
-    #[must_use]
-    pub(crate) const fn with_image_id(mut self, image_id: KittyQueryId) -> Self {
-        self.image_id = Some(image_id);
-        self
-    }
-
-    /// Add a placement-id field.
-    #[must_use]
-    pub(crate) const fn with_placement_id(mut self, placement_id: KittyQueryId) -> Self {
-        self.placement_id = Some(placement_id);
-        self
-    }
-
-    /// Build a typed, payload-free KGP command.
-    pub(crate) fn command(self) -> Result<KittyCommand, KittyDeleteError> {
-        KittyCommand::new(KittyAction::Delete)
-            .with_fields(self.fields()?)
-            .map_err(KittyDeleteError::Command)
-    }
-
-    /// Validate and encode this request as one complete APC envelope.
-    pub(crate) fn encode(self) -> Result<Vec<u8>, KittyDeleteError> {
-        self.command()?.encode().map_err(KittyDeleteError::Command)
-    }
-
-    /// Write this request as one complete terminal frame.
-    pub(crate) fn write_to<IO, PLATFORM>(
-        self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-    ) -> Result<WriteReceipt, KittyDeleteError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-    {
-        let bytes = self.encode()?;
-        session
-            .write_frame_with_policy(&bytes, WritePolicy::new(bytes.len(), bytes.len().max(1)))
-            .map_err(KittyDeleteError::Session)
-    }
-
-    fn fields(self) -> Result<Vec<KittyField>, KittyDeleteError> {
-        let mut fields = Vec::with_capacity(4);
-        fields.push(KittyField::Delete(self.target));
-
-        match self.target {
-            KittyDeleteTarget::Image | KittyDeleteTarget::FreeImage => {
-                let image_id = self.required_image_id()?;
-                fields.push(KittyField::ImageId(image_id));
-                if let Some(placement_id) = self.placement_id {
-                    fields.push(KittyField::PlacementId(placement_id));
-                }
-                self.reject_unused(&[KittyDeleteField::ImageId, KittyDeleteField::PlacementId])?;
-            }
-        }
-        Ok(fields)
-    }
-
-    fn required_image_id(self) -> Result<KittyQueryId, KittyDeleteError> {
-        self.image_id.ok_or(KittyDeleteError::MissingField {
-            target: self.target,
-            field: KittyDeleteField::ImageId,
-        })
-    }
-
-    fn reject_unused(self, allowed: &[KittyDeleteField]) -> Result<(), KittyDeleteError> {
-        let supplied = [
-            (self.image_id.is_some(), KittyDeleteField::ImageId),
-            (self.placement_id.is_some(), KittyDeleteField::PlacementId),
-        ];
-        if let Some((true, field)) =
-            supplied.into_iter().find(|(present, field)| *present && !allowed.contains(field))
-        {
-            return Err(KittyDeleteError::UnexpectedField { target: self.target, field });
-        }
-        Ok(())
-    }
-}
-
-/// Encode one checked Kitty deletion request.
-pub(crate) fn encode_kitty_delete(
-    request: KittyDeleteRequest,
-) -> Result<Vec<u8>, KittyDeleteError> {
-    request.encode()
-}
-
-/// One state transition in a deterministic cleanup plan.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum KittyDeleteStep {
-    /// Remove one placement while retaining image data.
-    Placement {
-        /// Image residency owning the placement.
-        image: TerminalImageResidency,
-        /// Placement to remove.
-        placement: TerminalPlacement,
-        /// Prevalidated command for this step.
-        command: KittyCommand,
-    },
-    /// Remove all placements and free image data for one image residency.
-    Image {
-        /// Image residency to retire.
-        image: TerminalImageResidency,
-        /// Prevalidated command for this step.
-        command: KittyCommand,
-    },
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum KittyDeleteStepKind {
-    Placement { image: TerminalImageResidency, placement: TerminalPlacement },
-    Image { image: TerminalImageResidency },
-}
-
-impl KittyDeleteStep {
-    /// Return the prevalidated command for this cleanup step.
-    #[must_use]
-    pub(crate) fn command(&self) -> &KittyCommand {
-        match self {
-            Self::Placement { command, .. } | Self::Image { command, .. } => command,
-        }
-    }
-
-    /// Return the placement or image state transition represented by this step.
-    fn kind(&self) -> KittyDeleteStepKind {
-        match self {
-            Self::Placement { image, placement, .. } => {
-                KittyDeleteStepKind::Placement { image: *image, placement: *placement }
-            }
-            Self::Image { image, .. } => KittyDeleteStepKind::Image { image: *image },
-        }
-    }
-}
-
-/// A deterministic, resumable cleanup sequence.
-///
-/// Placement deletes always precede image-data frees.  A caller should send
-/// [`Self::current`] and call [`Self::acknowledge_current`] only after that
-/// complete APC frame was accepted.  If a write is interrupted, leaving the
-/// current step unacknowledged makes retry safe: each selector is idempotent
-/// and the local ledgers treat already-removed entries as complete.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// Delete commands in the order to send them: placements before the image data.
+#[derive(Debug)]
 pub(crate) struct KittyDeletePlan {
-    session_generation: u64,
-    steps: Vec<KittyDeleteStep>,
-    next: usize,
+    commands: Vec<KittyCommand>,
 }
 
 impl KittyDeletePlan {
-    /// Construct an empty plan for one terminal session generation.
-    #[must_use]
-    pub(crate) const fn new(session_generation: u64) -> Self {
-        Self { session_generation, steps: Vec::new(), next: 0 }
-    }
-
-    /// Build a placement-only delete plan.
+    /// Delete one placement and keep its image.
     pub(crate) fn for_placement(placement: TerminalPlacement) -> Result<Self, KittyDeleteError> {
-        let image = placement.image();
-        let command = KittyDeleteRequest::placement(image.image_id(), placement.id()).command()?;
-        let mut plan = Self::new(image.session_generation());
-        plan.push(KittyDeleteStep::Placement { image, placement, command })?;
-        Ok(plan)
+        let command = delete_command(
+            KittyDeleteTarget::Image,
+            placement.image().image_id(),
+            Some(placement.id()),
+        )?;
+        Ok(Self { commands: vec![command] })
     }
 
-    /// Build a plan that deletes one image's placements before freeing data.
+    /// Delete those of `placements` that show `image`, then free the image.
     pub(crate) fn for_image(
         image: TerminalImageResidency,
         placements: impl IntoIterator<Item = TerminalPlacement>,
@@ -397,239 +107,18 @@ impl KittyDeletePlan {
             }
         }
 
-        let mut plan = Self::new(image.session_generation());
-        for placement in selected.into_values() {
-            let command =
-                KittyDeleteRequest::placement(image.image_id(), placement.id()).command()?;
-            plan.push(KittyDeleteStep::Placement { image, placement, command })?;
+        let mut commands = Vec::with_capacity(selected.len() + 1);
+        for id in selected.into_keys() {
+            commands.push(delete_command(KittyDeleteTarget::Image, image.image_id(), Some(id))?);
         }
-        let command = KittyDeleteRequest::free_image(image.image_id()).command()?;
-        plan.push(KittyDeleteStep::Image { image, command })?;
-        Ok(plan)
+        commands.push(delete_command(KittyDeleteTarget::FreeImage, image.image_id(), None)?);
+        Ok(Self { commands })
     }
 
-    /// Build cleanup for every older residency of an application resource.
-    ///
-    /// Call this before [`TerminalImageResidencyLedger::upload`] admits the
-    /// replacement.  The old snapshots remain valid cleanup identities even
-    /// after upload removes them from the live residency ledger.
-    pub(crate) fn for_replacement(
-        images: &TerminalImageResidencyLedger,
-        placements: &mut TerminalPlacementLedger,
-        replacement: GraphicsResourceKey,
-    ) -> Result<Self, KittyDeleteError> {
-        if images.session_generation() != placements.session_generation() {
-            return Err(KittyDeleteError::StaleSession {
-                expected: images.session_generation(),
-                actual: placements.session_generation(),
-            });
-        }
-
-        let current_generation = images
-            .residencies()
-            .filter(|image| image.resource_id() == replacement.id())
-            .map(TerminalImageResidency::generation)
-            .max();
-        if let Some(current) = current_generation
-            && replacement.generation() < current
-        {
-            return Err(KittyDeleteError::StaleReplacement {
-                current,
-                replacement: replacement.generation(),
-            });
-        }
-
-        let mut old_images = images
-            .residencies()
-            .filter(|image| {
-                image.resource_id() == replacement.id()
-                    && image.generation() < replacement.generation()
-            })
-            .collect::<Vec<_>>();
-        old_images.sort_by_key(|image| image.image_id());
-        let current_placements = placements.placements(images).collect::<Vec<_>>();
-
-        let mut plan = Self::new(images.session_generation());
-        for image in old_images {
-            plan.extend(Self::for_image(image, current_placements.iter().copied())?)?;
-        }
-        Ok(plan)
-    }
-
-    /// Return the session generation captured by this plan.
-    #[must_use]
-    pub(crate) const fn session_generation(&self) -> u64 {
-        self.session_generation
-    }
-
-    /// Return all commands in deterministic cleanup order.
+    /// Return all commands in cleanup order.
     pub(crate) fn commands(&self) -> impl Iterator<Item = &KittyCommand> {
-        self.steps.iter().map(KittyDeleteStep::command)
+        self.commands.iter()
     }
-
-    /// Return the current command, or `None` after all steps are acknowledged.
-    #[must_use]
-    pub(crate) fn current(&self) -> Option<&KittyCommand> {
-        self.steps.get(self.next).map(KittyDeleteStep::command)
-    }
-
-    /// Return the current state transition, or `None` after completion.
-    #[must_use]
-    pub(crate) fn current_step(&self) -> Option<&KittyDeleteStep> {
-        self.steps.get(self.next)
-    }
-
-    /// Return the number of planned steps.
-    #[must_use]
-    pub(crate) fn len(&self) -> usize {
-        self.steps.len()
-    }
-
-    /// Return the number of steps not yet acknowledged.
-    #[must_use]
-    pub(crate) fn remaining(&self) -> usize {
-        self.steps.len().saturating_sub(self.next)
-    }
-
-    /// Return whether all planned cleanup steps were acknowledged.
-    #[must_use]
-    pub(crate) fn is_complete(&self) -> bool {
-        self.next == self.steps.len()
-    }
-
-    /// Acknowledge the current command and retire its local token.
-    ///
-    /// Missing local entries are treated as already cleaned, which makes a
-    /// plan safe to resume after an interrupted write or lost acknowledgement.
-    pub(crate) fn acknowledge_current(
-        &mut self,
-        images: &mut TerminalImageResidencyLedger,
-        placements: &mut TerminalPlacementLedger,
-    ) -> Result<bool, KittyDeleteError> {
-        let Some(kind) = self.steps.get(self.next).map(KittyDeleteStep::kind) else {
-            return Ok(false);
-        };
-        self.check_session(images, placements)?;
-        match kind {
-            KittyDeleteStepKind::Placement { placement, .. } => {
-                match placements.delete(placement) {
-                    Ok(_) | Err(TerminalPlacementError::Missing { .. }) => {}
-                    Err(error) => return Err(KittyDeleteError::Placement(error)),
-                }
-            }
-            KittyDeleteStepKind::Image { image } => match images.mark_lost(image) {
-                Ok(_)
-                | Err(
-                    TerminalImageResidencyError::Missing { .. }
-                    | TerminalImageResidencyError::MissingId { .. }
-                    | TerminalImageResidencyError::StaleGeneration { .. },
-                ) => {}
-                Err(error) => return Err(KittyDeleteError::Residency(error)),
-            },
-        }
-        self.next += 1;
-        Ok(true)
-    }
-
-    /// Write and acknowledge one cleanup command.
-    ///
-    /// A failed or interrupted write leaves the current step pending.  The
-    /// session owns APC cleanup; retrying this method emits the same
-    /// idempotent command after that cleanup succeeds.
-    pub(crate) fn write_current<IO, PLATFORM>(
-        &mut self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-        images: &mut TerminalImageResidencyLedger,
-        placements: &mut TerminalPlacementLedger,
-    ) -> Result<bool, KittyDeleteError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-    {
-        let Some(command) = self.current().cloned() else {
-            return Ok(false);
-        };
-        let bytes = command.encode().map_err(KittyDeleteError::Command)?;
-        session.write_frame(&bytes).map_err(KittyDeleteError::Session)?;
-        self.acknowledge_current(images, placements)
-    }
-
-    /// Write and acknowledge all pending cleanup commands.
-    pub(crate) fn write_pending<IO, PLATFORM>(
-        &mut self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-        images: &mut TerminalImageResidencyLedger,
-        placements: &mut TerminalPlacementLedger,
-    ) -> Result<usize, KittyDeleteError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-    {
-        let mut written = 0;
-        while self.write_current(session, images, placements)? {
-            written += 1;
-        }
-        Ok(written)
-    }
-
-    fn push(&mut self, step: KittyDeleteStep) -> Result<(), KittyDeleteError> {
-        let steps = self.steps.len().saturating_add(1);
-        if steps > MAX_KITTY_DELETE_STEPS {
-            return Err(KittyDeleteError::PlanLimitExceeded {
-                steps,
-                maximum: MAX_KITTY_DELETE_STEPS,
-            });
-        }
-        self.steps.push(step);
-        Ok(())
-    }
-
-    fn extend(&mut self, other: Self) -> Result<(), KittyDeleteError> {
-        let steps = self.steps.len().saturating_add(other.steps.len());
-        if steps > MAX_KITTY_DELETE_STEPS {
-            return Err(KittyDeleteError::PlanLimitExceeded {
-                steps,
-                maximum: MAX_KITTY_DELETE_STEPS,
-            });
-        }
-        self.steps.extend(other.steps);
-        Ok(())
-    }
-
-    fn check_session(
-        &self,
-        images: &TerminalImageResidencyLedger,
-        placements: &TerminalPlacementLedger,
-    ) -> Result<(), KittyDeleteError> {
-        if images.session_generation() != self.session_generation {
-            return Err(KittyDeleteError::StaleSession {
-                expected: self.session_generation,
-                actual: images.session_generation(),
-            });
-        }
-        if placements.session_generation() != self.session_generation {
-            return Err(KittyDeleteError::StaleSession {
-                expected: self.session_generation,
-                actual: placements.session_generation(),
-            });
-        }
-        Ok(())
-    }
-}
-
-/// Build a deterministic placement cleanup plan from a placement token.
-pub(crate) fn delete_placement(
-    placement: TerminalPlacement,
-) -> Result<KittyDeletePlan, KittyDeleteError> {
-    KittyDeletePlan::for_placement(placement)
-}
-
-/// Build a deterministic image cleanup plan from one image residency.
-pub(crate) fn delete_image(
-    image: TerminalImageResidency,
-    placements: impl IntoIterator<Item = TerminalPlacement>,
-) -> Result<KittyDeletePlan, KittyDeleteError> {
-    KittyDeletePlan::for_image(image, placements)
 }
 
 #[cfg(test)]

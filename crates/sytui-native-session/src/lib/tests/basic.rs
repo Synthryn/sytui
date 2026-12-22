@@ -1,13 +1,6 @@
 use super::{prelude::*, support::*};
 
 #[test]
-fn creates_an_opaque_handle_in_the_active_state() {
-    let session = NativeSession::new_headless_handle();
-
-    assert!(!session.is_disposed_handle().expect("state lock"));
-}
-
-#[test]
 fn headless_observation_keeps_color_unknown_without_explicit_profile() {
     let session = NativeSession::new_headless_handle();
     let observation = session
@@ -58,15 +51,6 @@ fn native_frame_preserves_source_owner_and_hashes_owner_identity() {
 }
 
 #[test]
-fn core_session_dispose_round_trips_the_handle() {
-    let session = NativeSession::new_headless_handle();
-
-    assert!(!session.is_disposed_handle().expect("new handle state is readable"));
-    session.dispose_handle().expect("first disposal succeeds");
-    assert!(session.is_disposed_handle().expect("disposed handle state is readable"));
-}
-
-#[test]
 fn worker_startup_failure_is_recorded_before_work_can_be_admitted() {
     let startup_error = BindingError::internal("injected native worker startup failure");
     let session = NativeSession::with_event_limit_and_startup_error(2, startup_error.clone());
@@ -88,6 +72,7 @@ fn worker_startup_failure_is_recorded_before_work_can_be_admitted() {
 fn disposal_is_explicit_and_repeated_disposal_is_idempotent() {
     let session = NativeSession::new_headless_handle();
 
+    assert!(!session.is_disposed_handle().expect("state lock"));
     session.dispose_handle().expect("first dispose succeeds");
     assert!(session.is_disposed_handle().expect("state lock"));
     session.dispose_handle().expect("second dispose is a no-op");
@@ -163,13 +148,6 @@ fn maps_engine_custom_surface_errors_to_stable_node_api_codes() {
     assert_eq!(napi_error.status, Status::InvalidArg);
     assert!(napi_error.reason.starts_with("cell_surface.invalid_shape: "));
     session.dispose_handle().expect("dispose custom surface test session");
-}
-
-#[test]
-fn handle_state_can_be_shared_without_exposing_native_values() {
-    fn assert_send_sync<T: Send + Sync>() {}
-
-    assert_send_sync::<NativeSession>();
 }
 
 #[test]

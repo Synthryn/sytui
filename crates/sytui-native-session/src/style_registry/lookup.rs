@@ -16,15 +16,19 @@ use super::model::{
     NativeStyleSemanticColor, NativeStyleShadow, NativeStyleUtility, NativeStyleValueType,
     NativeStyleVariant, NativeStyleVariantSource, PropertyRecord, RegistryState,
 };
-use super::validation::{admit_state, extension_binding_error, extension_error, registry_error};
+use super::validation::{admit_state, extension_binding_error, registry_binding_error};
 use crate::{BindingError, BindingResult};
 
 const STYLE_REGISTRY_CONTRACT_ID: &str = "sytui.style-registry";
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 pub(super) fn build_snapshot(state: &RegistryState) -> napi::Result<NativeStyleRegistrySnapshot> {
     let (registry, catalog, extensions) = admit_state(state)?;
-    let registry_bytes = registry.canonical_bytes().map_err(|error| registry_error(&error))?;
-    let extension_bytes = extensions.canonical_bytes().map_err(|error| extension_error(&error))?;
+    let registry_bytes =
+        registry.canonical_bytes().map_err(|error| registry_binding_error(&error))?;
+    let extension_bytes =
+        extensions.canonical_bytes().map_err(|error| extension_binding_error(&error))?;
     if registry_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES {
         return Err(
             BindingError::invalid_input("style registry payload exceeds its byte limit").into()
@@ -304,41 +308,34 @@ fn native_color(value: PaintColor) -> NativeStyleColor {
 }
 
 fn native_semantic_color(value: &StyleSemanticColor) -> NativeStyleSemanticColor {
+    let empty = NativeStyleSemanticColor {
+        kind: String::new(),
+        name: None,
+        index: None,
+        red: None,
+        green: None,
+        blue: None,
+        alpha: None,
+    };
     match value {
-        StyleSemanticColor::TerminalDefault => NativeStyleSemanticColor {
-            kind: String::from("terminal-default"),
-            name: None,
-            index: None,
-            red: None,
-            green: None,
-            blue: None,
-            alpha: None,
-        },
+        StyleSemanticColor::TerminalDefault => {
+            NativeStyleSemanticColor { kind: String::from("terminal-default"), ..empty }
+        }
         StyleSemanticColor::Token(name) => NativeStyleSemanticColor {
             kind: String::from("token"),
             name: Some(name.clone()),
-            index: None,
-            red: None,
-            green: None,
-            blue: None,
-            alpha: None,
+            ..empty
         },
-        StyleSemanticColor::Ansi16(index) | StyleSemanticColor::Ansi256(index) => {
-            NativeStyleSemanticColor {
-                kind: if matches!(value, StyleSemanticColor::Ansi16(_)) {
-                    "ansi16"
-                } else {
-                    "ansi256"
-                }
-                .to_owned(),
-                name: None,
-                index: Some(u32::from(*index)),
-                red: None,
-                green: None,
-                blue: None,
-                alpha: None,
-            }
-        }
+        StyleSemanticColor::Ansi16(index) => NativeStyleSemanticColor {
+            kind: String::from("ansi16"),
+            index: Some(u32::from(*index)),
+            ..empty
+        },
+        StyleSemanticColor::Ansi256(index) => NativeStyleSemanticColor {
+            kind: String::from("ansi256"),
+            index: Some(u32::from(*index)),
+            ..empty
+        },
     }
 }
 
@@ -439,10 +436,10 @@ fn value_type_for_value(value: &StyleValue) -> StyleValueType {
 }
 
 fn digest(bytes: &[u8]) -> u64 {
-    let mut hash = 14_695_981_039_346_656_037_u64;
+    let mut hash = FNV_OFFSET_BASIS;
     for byte in bytes {
         hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(1_099_511_628_211);
+        hash = hash.wrapping_mul(FNV_PRIME);
     }
     hash
 }

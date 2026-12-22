@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn worker_panic_session(
+fn worker_panic_session(
     operation: crate::WorkerOperationKind,
     point: crate::WorkerPanicPoint,
 ) -> (NativeSession, Arc<crate::WorkerPanicHook>) {
@@ -14,7 +14,7 @@ pub(super) fn worker_panic_session(
     (NativeSession::with_event_limit_and_wake_hook(8, wake_hook), worker_panic)
 }
 
-pub(super) fn assert_worker_panic_settlement(
+fn assert_worker_panic_settlement(
     operation: crate::WorkerOperationKind,
     point: crate::WorkerPanicPoint,
 ) {
@@ -269,8 +269,7 @@ fn assert_later_work_rejected_and_state_settled(session: &NativeSession) {
 }
 
 #[test]
-pub(super) fn worker_panics_at_each_publication_phase_settle_exact_commit_input_and_resize_identity()
- {
+fn worker_panics_at_each_publication_phase_settle_exact_commit_input_and_resize_identity() {
     for operation in [
         crate::WorkerOperationKind::Commit,
         crate::WorkerOperationKind::Input,
@@ -293,7 +292,7 @@ pub(super) fn worker_panics_at_each_publication_phase_settle_exact_commit_input_
 }
 
 #[test]
-pub(super) fn disposal_reports_incomplete_while_worker_is_waiting_on_render() {
+fn disposal_reports_incomplete_while_worker_is_waiting_on_render() {
     let hook = crate::RenderDelayHook::new();
     let session = Arc::new(NativeSession::with_event_limit_and_render_hook(2, Arc::clone(&hook)));
     session.commit_handle(&interactive_root_batch(1)).expect("commit accepted");

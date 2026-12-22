@@ -18,16 +18,12 @@ use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
 
 pub(super) enum CursorGate {
-    /// Run the front of the queue.
     Run,
     /// Run the queued work at this index ahead of the gated commit.
     Prefer(usize),
-    /// Nothing can advance the challenge; wait for a reply or its deadline.
     Wait,
 }
 
-/// Decide whether the commit at the front of `work` must yield to work that
-/// advances the cursor challenge (route bind, resize, cursor report).
 pub(super) fn gate_commit_on_cursor_proof(
     work: &VecDeque<PendingWork>,
     terminal: &NativeTerminal,

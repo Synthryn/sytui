@@ -2,7 +2,10 @@
 
 use super::input::native_hit_test_receipt;
 use super::types::{AppliedCommit, NativeHitTestWitness, parse_binding_id};
-use super::{BindingError, BindingResult, NativeHitTestReceipt, NativeInputTarget, NativeSession};
+use super::{
+    BindingError, BindingResult, NativeHitTestReceipt, NativeInputTarget, NativeSession,
+    TargetBinding,
+};
 use crate::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
 fn input_caret_receipt_witness(
@@ -150,20 +153,14 @@ fn native_geometry_rect_contains_cell(
 
 fn input_caret_point_is_visible_content(
     applied: &AppliedCommit,
-    native_node: &str,
-    target: &NativeInputTarget,
+    binding: &TargetBinding,
     column: u32,
     row: u32,
 ) -> bool {
-    let (Some(native_node), Some(node), Some(generation)) =
-        (canonical_id(native_node), canonical_id(&target.node), canonical_id(&target.generation))
-    else {
-        return false;
-    };
     let Some(placement) = applied.applied.geometry.placements.iter().find(|placement| {
-        placement.native_node.get() == native_node
-            && placement.node.get() == node
-            && placement.generation.get() == generation
+        placement.native_node.get() == binding.native_node
+            && placement.node.get() == binding.public_node
+            && placement.generation.get() == binding.generation
     }) else {
         return false;
     };
@@ -174,12 +171,6 @@ fn input_caret_point_is_visible_content(
     // These same-commit rectangles already include ancestor scroll translation.
     native_geometry_rect_contains_cell(&placement.content_rect, column, row)
         && native_geometry_rect_contains_cell(clipped_rect, column, row)
-}
-
-/// The identity `text` spells in the one form native code writes: decimal digits, no sign or
-/// padding. Anything else names no placement.
-fn canonical_id(text: &str) -> Option<u64> {
-    text.parse::<u64>().ok().filter(|id| id.to_string() == text)
 }
 
 fn validate_input_caret_receipt(
@@ -252,16 +243,15 @@ impl NativeSession {
         else {
             return Ok(None);
         };
-        let native_node = binding.native_node.to_string();
         if !input_caret_point_is_visible_content(
             applied,
-            &native_node,
-            &query.expected_target,
+            binding,
             query.hit_test.column,
             query.hit_test.row,
         ) {
             return Ok(None);
         }
+        let native_node = binding.native_node.to_string();
         if !input_caret_displayed_value_matches(
             applied,
             &native_node,

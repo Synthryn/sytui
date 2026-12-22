@@ -116,7 +116,6 @@ fn apply_hit_slop(
 }
 
 /// The hit region of `region` and the `hitSlop` pixels its node asks for, if any.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_hit_region(
     facts: &mut HitNodeFacts,
     region: &NativeGeometryHitRegion,
@@ -151,40 +150,11 @@ fn native_hit_region(
         .flatten()
         .map(|scope| native_geometry_handle(scope, "native modal scope"))
         .transpose()?;
-    if let Some(mask) = region.rounded_mask.as_ref() {
-        let shape_generation = mask.shape_generation.parse::<u64>().map_err(|cause| {
-            BindingError::invalid_input("native rounded hit mask shape generation is invalid")
-                .with_source(&cause)
-        })?;
-        if shape_generation == 0 {
-            return Err(BindingError::invalid_input(
-                "native rounded hit mask shape generation must be non-zero",
-            ));
-        }
-        let bounds = PaintRect::new(
-            mask.bounds.column,
-            mask.bounds.row,
-            mask.bounds.width,
-            mask.bounds.height,
-        );
-        if region.clip_rect.as_ref().is_some_and(|clip| {
-            native_interaction_rect(clip) != native_interaction_rect(&mask.bounds)
-        }) {
-            return Err(BindingError::invalid_input(
-                "native rounded hit mask bounds do not match its clip bounds",
-            ));
-        }
-        let depth = usize::try_from(mask.depth)
-            .map_err(|_| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
-        hit.rounded_mask = Some(
-            CrossPlaneClipMask::from_binary_data(bounds, depth, shape_generation, &mask.data)
-                .map_err(|error| {
-                    BindingError::invalid_input(format!(
-                        "native rounded hit mask was rejected: {error}"
-                    ))
-                })?,
-        );
-    }
+    hit.rounded_mask = region
+        .rounded_mask
+        .as_ref()
+        .map(|mask| native_rounded_mask(mask, region.clip_rect.as_ref()))
+        .transpose()?;
     Ok((hit, slop_pixels))
 }
 

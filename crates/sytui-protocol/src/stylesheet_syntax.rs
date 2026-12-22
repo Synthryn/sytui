@@ -1,4 +1,4 @@
-//! Lossless stylesheet syntax transport, independent of session mutation capabilities.
+//! Borrowing decoder for lossless stylesheet syntax packets.
 mod generated;
 mod reader;
 mod validation;

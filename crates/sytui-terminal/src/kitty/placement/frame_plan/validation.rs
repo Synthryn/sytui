@@ -186,10 +186,8 @@ pub(super) fn preflight_output_budget(
     maximum_output: usize,
 ) -> Result<(), KittyFramePlanError> {
     let maximum_output = bounded_output_budget(maximum_output);
-    // Uploads are measured exactly once they are compressed and framed on the
-    // candidate bridge; a raw-size estimate here rejected surfaces that
-    // compress to a small fraction of their pixels. Only cells and command
-    // framing are bounded up front.
+    // Uploads are measured once compressed and framed on the candidate bridge; only cells and
+    // command framing can be bounded up front.
     let mut estimate =
         if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
     let resident_resource_keys = plan.resident_resource_keys();
@@ -203,17 +201,9 @@ pub(super) fn preflight_output_budget(
         .generation
         .as_ref()
         .is_some_and(|generation| same_route && plan.geometry.session_generation > generation.0);
-    let placement_cleanup = if stale_session {
-        bridge.placement_tokens.len()
-    } else if same_route {
-        // Count the retained placement set as cleanup work. A same-id
-        // geometry or image change may require delete-then-create lowering;
-        // overestimating here keeps the candidate within its output budget
-        // before any bridge state is mutated.
-        bridge.placement_tokens.len()
-    } else {
-        0
-    };
+    // The whole retained set counts as cleanup: a same-id geometry or image change may need
+    // delete-then-create lowering.
+    let placement_cleanup = if same_route { bridge.placement_tokens.len() } else { 0 };
     let image_cleanup = if stale_session {
         bridge.images.len()
     } else if same_route {
@@ -282,8 +272,7 @@ pub(super) fn check_encoded_budget(
     Ok(())
 }
 
-/// Keep one cell of overscan around the terminal viewport. This admits the
-/// next virtualized item without retaining an unbounded offscreen list.
+/// The overscan admits the next virtualized item without retaining an unbounded offscreen list.
 pub(super) fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
     let window = ClipRect::new(0, 0, plan.geometry.window_width, plan.geometry.window_height);
     plan.placements

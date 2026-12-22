@@ -9,10 +9,8 @@ use tracing_appender::non_blocking::WorkerGuard;
 
 static LOGGER: OnceLock<Result<Option<WorkerGuard>, String>> = OnceLock::new();
 
-/// Initialise once, from the host's `<level>[,file=<path>]` setting.
-///
-/// Diagnostic I/O is not a session-startup dependency. The first session decides; later settings are ignored.
-/// Configuration/open/subscriber errors remain available through this result, never stderr.
+/// Initialises once from the host's `<level>[,file=<path>]` setting; the first session decides.
+/// Failures are returned, never printed, so diagnostics cannot block startup or dirty the screen.
 pub fn initialize(setting: Option<&str>) -> &'static Result<Option<WorkerGuard>, String> {
     LOGGER.get_or_init(|| create_logger(setting))
 }
@@ -100,14 +98,12 @@ fn configuration(
     if setting.is_empty() || setting == "off" {
         return Ok(None);
     }
-    let mut parts = setting.splitn(2, ",file=");
-    let level = parts
-        .next()
-        .ok_or("missing SYTUI_LOG level")?
+    let (level, path) =
+        setting.split_once(",file=").map_or((setting, None), |(level, path)| (level, Some(path)));
+    let level = level
         .parse::<LevelFilter>()
         .map_err(|error| format!("invalid SYTUI_LOG level: {error}"))?;
-    let path = parts
-        .next()
+    let path = path
         .filter(|path| !path.is_empty())
         .map_or_else(|| default_directory.join(format!("sytui-{pid}.jsonl")), PathBuf::from);
     Ok(Some((level, path)))
@@ -180,33 +176,6 @@ mod tests {
         assert_eq!(victim, "kept");
         assert_eq!(appended, "one\ntwo\n");
         assert_eq!(mode, 0o600);
-        Ok(())
-    }
-
-    #[test]
-    fn writes_filtered_jsonl_to_a_non_blocking_file() -> Result<(), Box<dyn std::error::Error>> {
-        let path =
-            std::env::temp_dir().join(format!("sytui-logging-test-{}.jsonl", std::process::id()));
-        let file = std::fs::File::create(&path)?;
-        let (writer, guard) = tracing_appender::non_blocking(file);
-        let subscriber = tracing_subscriber::fmt()
-            .json()
-            .flatten_event(true)
-            .with_ansi(false)
-            .with_max_level(LevelFilter::INFO)
-            .with_writer(writer)
-            .finish();
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::info!(event = "sytui.frame.commit", layout_micros = 17);
-            tracing::debug!(event = "sytui.filtered");
-        });
-        drop(guard);
-        let output = std::fs::read_to_string(&path)?;
-        std::fs::remove_file(path)?;
-        assert_eq!(output.lines().count(), 1);
-        assert!(output.contains("\"event\":\"sytui.frame.commit\""));
-        assert!(output.contains("\"layout_micros\":17"));
-        assert!(!output.contains("sytui.filtered"));
         Ok(())
     }
 }

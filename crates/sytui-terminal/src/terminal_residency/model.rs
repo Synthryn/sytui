@@ -148,19 +148,6 @@ impl TerminalImageResidency {
     }
 }
 
-/// Snapshot of bounded residency accounting.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct TerminalImageResidencyLedgerStats {
-    /// Number of active residencies.
-    pub residencies: usize,
-    /// Number of unknown residencies.
-    pub unknown: usize,
-    /// Number of confirmed residencies.
-    pub confirmed: usize,
-    /// Number of lost residencies retained in the ledger.
-    pub lost: usize,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ResidencyEntry {
     pub(super) image_id: KittyQueryId,
@@ -191,14 +178,5 @@ impl TerminalImageResidencyLedger {
             state: entry.state,
             session_generation: self.session_generation,
         }
-    }
-
-    pub(super) const fn token(
-        key: TerminalImageResidencyKey,
-        image_id: KittyQueryId,
-        state: TerminalImageResidencyState,
-        session_generation: u64,
-    ) -> TerminalImageResidency {
-        TerminalImageResidency { key, image_id, state, session_generation }
     }
 }

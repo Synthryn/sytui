@@ -1,18 +1,14 @@
-//! Session-owned playback for compiled style transitions.
-//!
-//! The owner is deliberately separate from scene mutation. It samples the
-//! Rust motion contract, holds one in-flight frame per generation, and waits
-//! for the owning commit to be accepted before arming another wake.
+//! Playback of compiled style transitions. A timeline has at most one frame in flight, and the
+//! next wake is armed only once that frame's commit is accepted.
 
 use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CompiledMotionProperty, DirtyFlags, MotionPolicy, MotionSampleKind, MotionSampledValue,
-    MotionTiming, MotionTimingSample, StyleValue, sample_compiled_transition_value,
-    sample_motion_timing,
+    CompiledMotionProperty, MotionPolicy, MotionSampledValue, MotionTiming, MotionTimingSample,
+    StyleValue, sample_compiled_transition_value, sample_motion_timing,
 };
 
-use crate::clock::{DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
+use crate::clock::{DeadlineError, DeadlineScheduler, MonotonicClock};
 
 /// Maximum transition properties retained by one native motion owner.
 pub const MAX_MOTION_TRANSITION_PROPERTIES: usize = sytui_engine::MAX_MOTION_PROPERTIES;
@@ -55,12 +51,6 @@ impl MotionHandle {
     pub const fn generation(self) -> u64 {
         self.generation
     }
-
-    /// Return the native session epoch that issued this transition.
-    #[must_use]
-    pub const fn session_epoch(self) -> u64 {
-        self.session_epoch
-    }
 }
 
 /// A pair of values sampled for one compiled transition property.
@@ -76,24 +66,6 @@ impl MotionTransitionValue {
     #[must_use]
     pub fn new(property: CompiledMotionProperty, from: StyleValue, to: StyleValue) -> Self {
         Self { property, from, to }
-    }
-
-    /// Return the compiled property contract.
-    #[must_use]
-    pub const fn property(&self) -> &CompiledMotionProperty {
-        &self.property
-    }
-
-    /// Return the initial value.
-    #[must_use]
-    pub const fn from(&self) -> &StyleValue {
-        &self.from
-    }
-
-    /// Return the target value.
-    #[must_use]
-    pub const fn to(&self) -> &StyleValue {
-        &self.to
     }
 }
 
@@ -123,30 +95,6 @@ impl MotionStartRequest {
             return Err(MotionOwnerError::InvalidRequest);
         }
         Ok(Self { id, properties, timing, policy })
-    }
-
-    /// Return the caller-owned identity.
-    #[must_use]
-    pub const fn id(&self) -> u64 {
-        self.id
-    }
-
-    /// Return transition tracks in declaration order.
-    #[must_use]
-    pub fn properties(&self) -> &[MotionTransitionValue] {
-        &self.properties
-    }
-
-    /// Return the compiled timing contract.
-    #[must_use]
-    pub const fn timing(&self) -> MotionTiming {
-        self.timing
-    }
-
-    /// Return the host-selected motion policy.
-    #[must_use]
-    pub const fn policy(&self) -> MotionPolicy {
-        self.policy
     }
 }
 
@@ -196,18 +144,6 @@ impl MotionFrame {
     #[must_use]
     pub const fn is_final(&self) -> bool {
         self.final_frame
-    }
-
-    /// Return the invalidation closure for this frame.
-    #[must_use]
-    pub fn invalidation(&self) -> DirtyFlags {
-        self.values.iter().fold(DirtyFlags::NONE, |flags, value| flags | value.dirty_flags())
-    }
-
-    /// Return whether every value was sampled continuously.
-    #[must_use]
-    pub fn is_interpolated(&self) -> bool {
-        self.values.iter().all(|value| value.kind() == MotionSampleKind::Interpolated)
     }
 }
 
@@ -456,7 +392,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
                 if timeline.handle != handle {
                     return Err(MotionOwnerError::StaleHandle);
                 }
-                self.deadlines.rearm(deadline.token, 0, DeadlineKind::Animation)?;
+                self.deadlines.rearm(deadline.token, 0)?;
                 timeline.token = Some(deadline.token);
                 self.tokens.insert(deadline.token, handle);
                 continue;
@@ -587,7 +523,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
         }
         let now = self.now_micros();
         let delay = next_delay_micros(timing, started_at_micros, now, self.frame_interval_ms)?;
-        let token = self.deadlines.schedule(delay, DeadlineKind::Animation)?;
+        let token = self.deadlines.schedule(delay)?;
         let Some(timeline) = self.timelines.get_mut(&handle.id) else {
             self.deadlines.cancel(token);
             return Err(MotionOwnerError::StaleHandle);
@@ -627,24 +563,6 @@ impl<C: MonotonicClock> MotionOwner<C> {
     pub fn close(&mut self) {
         self.cancel_all();
         self.closed = true;
-    }
-
-    /// Reset the session epoch without reviving old transitions.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MotionOwnerError::SessionEpochOverflow`] when the epoch
-    /// cannot advance.
-    pub fn reset_session(&mut self) -> Result<(), MotionOwnerError> {
-        let next_epoch =
-            self.session_epoch.checked_add(1).ok_or(MotionOwnerError::SessionEpochOverflow)?;
-        self.cancel_all();
-        self.tokens.clear();
-        self.session_epoch = next_epoch;
-        self.next_generation = 1;
-        self.next_sequence = 1;
-        self.closed = false;
-        Ok(())
     }
 
     fn next_sequence(&mut self) -> Result<u64, MotionOwnerError> {

@@ -166,9 +166,9 @@ pub enum CodecError {
         /// Record index.
         index: usize,
     },
-    /// A record is not valid at its position.
+    /// A record has invalid fields.
     InvalidOperation {
-        /// The unrecognized tag.
+        /// The operation tag.
         tag: u8,
     },
     /// A length does not fit the address space.
@@ -296,11 +296,9 @@ impl fmt::Display for ValueError {
 
 impl core::error::Error for ValueError {}
 
-/// The stable category for a raw cell-surface admission failure.
+/// The stable category of a raw cell-surface admission failure.
 ///
-/// These categories are deliberately independent of the native language and
-/// of the diagnostic text attached by an engine.  Bindings can use the code
-/// when they need to branch on an error without parsing human-readable text.
+/// Bindings branch on its code instead of parsing diagnostic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CellSurfaceErrorKind {
@@ -484,6 +482,3 @@ impl From<crate::StyleAuthoringError> for ProtocolError {
         Self::StyleAuthoring(error)
     }
 }
-
-/// A result returned by a protocol value constructor or validator.
-pub type ProtocolResult<T> = Result<T, ProtocolError>;

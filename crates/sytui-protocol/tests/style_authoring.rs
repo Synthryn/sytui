@@ -72,7 +72,6 @@ fn independent_packets_retain_raw_channels_and_utf16_key_order() {
     assert_eq!(cases.len(), 3);
     let empty = decode_style_authoring(&cases[0].1).expect("empty node");
     assert_eq!(empty.kind(), StyleAuthoringKind::Node);
-    assert_eq!(empty.value_count(), 1);
     assert_eq!(empty.root().count(), 0);
     let node = decode_style_authoring(&cases[1].1).expect("node");
     let fields = node.root().collect::<Result<Vec<_>, _>>().expect("fields");
@@ -225,7 +224,7 @@ fn aggregate_values_and_mixed_container_depth_are_bounded() {
         let bytes = packet(header, &root);
         let result = decode_style_authoring(&bytes);
         if accepted {
-            assert_eq!(result.expect("exact value boundary").value_count(), 8192);
+            result.expect("exact value boundary");
         } else {
             assert_eq!(result.expect_err("aggregate value limit").kind, Kind::Limit);
         }
@@ -240,7 +239,7 @@ fn aggregate_values_and_mixed_container_depth_are_bounded() {
         let bytes = packet(header, &root);
         let result = decode_style_authoring(&bytes);
         if accepted {
-            assert_eq!(result.expect("depth boundary").value_count(), 33);
+            result.expect("depth boundary");
         } else {
             assert_eq!(result.expect_err("depth limit").kind, Kind::Limit);
         }

@@ -10,13 +10,12 @@ use super::{
 #[cfg(target_os = "macos")]
 use super::{Command, MetadataExt};
 
-pub(crate) fn run<R: BufRead, W: Write>(reader: R, mut writer: W) -> Result<(), ProtocolError> {
+pub(crate) fn run<R: BufRead, W: Write>(mut reader: R, mut writer: W) -> Result<(), ProtocolError> {
     let identity = BuildIdentity::load()?;
     write_json(&mut writer, &startup(&identity))?;
     let mut server = Server::new(identity);
     let mut line = Vec::new();
     let mut request_count = 0_usize;
-    let mut reader = reader;
     loop {
         line.clear();
         let read = read_bounded_line(&mut reader, &mut line)?;
@@ -82,10 +81,7 @@ pub(crate) fn read_bounded_line<R: BufRead>(
                 "native test request exceeds byte limit",
             ));
         }
-        {
-            let chunk = reader.fill_buf()?;
-            line.extend_from_slice(&chunk[..take]);
-        };
+        line.extend_from_slice(&reader.fill_buf()?[..take]);
         reader.consume(take);
         if has_newline {
             return Ok(read);
@@ -274,10 +270,8 @@ pub(crate) fn embedded_digest<'a>(value: &'a str, label: &str) -> io::Result<&'a
 }
 
 pub(crate) fn trim_line(line: &[u8]) -> &[u8] {
-    line.strip_suffix(b"\n")
-        .unwrap_or(line)
-        .strip_suffix(b"\r")
-        .unwrap_or(line.strip_suffix(b"\n").unwrap_or(line))
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    line.strip_suffix(b"\r").unwrap_or(line)
 }
 
 pub(crate) fn sha256(value: &[u8]) -> String {

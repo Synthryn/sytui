@@ -146,44 +146,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
     session
         .commit_with_context_handle(
             &child_batch(3),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("3"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: Some(crate::NativeOutputProfile {
-                    kind: String::from("ansi"),
-                    name: None,
-                    color_depth: None,
-                    no_color: None,
-                    osc8: None,
-                    text_sizing: None,
-                }),
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: Some(crate::NativeTerminalModes {
-                    alternate_screen: false,
-                    bracketed_paste: false,
-                    cursor: true,
-                    mouse: false,
-                }),
-                full_frame: Some(true),
-                recovery_of_transaction: Some(String::from("2")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
+            with_ansi_output(full_frame_context("3", "0", 80, 24)),
         )
         .expect("full-frame recovery commit accepted");
     let recovered = drain_ready_events(&session, 1);

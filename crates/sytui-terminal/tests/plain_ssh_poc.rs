@@ -2,7 +2,6 @@ use std::collections::{BTreeSet, VecDeque};
 use std::error::Error;
 #[cfg(unix)]
 use std::fmt::Display;
-use std::ops::Range;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -84,14 +83,6 @@ impl RemoteLinkProfile {
             function_bytes: 16 * 1024,
             function_deadline_ms: 100,
         }
-    }
-
-    fn is_valid(self) -> bool {
-        self.bytes_per_write > 0
-            && self.delay_ms > 0
-            && self.decorative_bytes > 0
-            && self.function_bytes >= self.decorative_bytes
-            && self.function_deadline_ms > 0
     }
 
     const fn budget(self, kind: RemoteFrameKind) -> usize {

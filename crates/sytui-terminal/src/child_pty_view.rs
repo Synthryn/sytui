@@ -74,7 +74,6 @@ impl ChildScreenView {
         let cursor = frame.cursor();
         let cursor = cursor.visible.then_some((cursor.row, cursor.column));
         let mut styles: Vec<ChildScreenStyle> = frame.styles().iter().map(resolve_style).collect();
-        // The cursor is its cell with colours swapped, in one extra style derived from the cell's own.
         let mut lines = Vec::with_capacity(frame.rows());
         for row in 0..frame.rows() {
             let mut runs: Vec<ChildScreenRun> = Vec::new();
@@ -87,6 +86,7 @@ impl ChildScreenView {
                     ChildVtCellRole::Continuation { .. } => continue,
                 };
                 let mut style = cell.style().value();
+                // The cursor is its cell with colours swapped, in one extra style.
                 if cursor == Some((row, column)) {
                     let mut derived = styles[style].clone();
                     derived.inverse = !derived.inverse;
@@ -110,10 +110,10 @@ impl ChildScreenView {
             modes: ChildInputModes {
                 application_cursor: model.mode(true, 1),
                 bracketed_paste: model.mode(true, 2004),
-                mouse: [1003, 1002, 1000]
+                mouse: [1003_u16, 1002, 1000]
                     .into_iter()
-                    .find(|mode| model.mode(true, *mode))
-                    .map_or(0, |mode| u16::try_from(mode).unwrap_or(0)),
+                    .find(|mode| model.mode(true, u32::from(*mode)))
+                    .unwrap_or(0),
                 mouse_sgr: model.mode(true, 1006),
             },
         }

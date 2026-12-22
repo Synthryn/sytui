@@ -52,13 +52,6 @@ impl KittyFrameEnvelope {
         self
     }
 
-    /// Append already encoded graphics or placement bytes.
-    #[must_use]
-    pub fn with_graphics(mut self, bytes: impl AsRef<[u8]>) -> Self {
-        self.push_graphics(bytes);
-        self
-    }
-
     /// Append one complete, already framed Kitty transfer.
     #[must_use]
     pub fn with_transfer(mut self, transfer: &KittyTransferFrame) -> Self {
@@ -83,16 +76,6 @@ impl KittyFrameEnvelope {
     ///
     /// Validation happens before the frame is changed, so a rejected command
     /// cannot leave a partial APC in the envelope.
-    ///
-    /// # Errors
-    ///
-    /// Returns the command validation error before any bytes are appended.
-    pub fn with_command(mut self, command: &KittyCommand) -> Result<Self, KittyCommandError> {
-        self.push_command(command)?;
-        Ok(self)
-    }
-
-    /// Append one checked Kitty placement or graphics command.
     ///
     /// # Errors
     ///
@@ -442,7 +425,8 @@ mod tests {
 
     #[test]
     fn stale_or_missing_proof_downgrades_without_mode_controls() {
-        let frame = KittyFrameEnvelope::new(b"cell".as_slice()).with_graphics(b"\x1b_Gg\x1b\\");
+        let mut frame = KittyFrameEnvelope::new(b"cell".as_slice());
+        frame.push_graphics(b"\x1b_Gg\x1b\\");
         let mut session = TerminalSession::open_headless(
             FakeTerminalIo::default(),
             FakeTerminalPlatform::default(),
@@ -473,9 +457,8 @@ mod tests {
             crate::KittyQueryId::new(1).unwrap_or_else(|_| panic!("image id")),
         )]);
         let command = command.unwrap_or_else(|_| panic!("command"));
-        let frame = KittyFrameEnvelope::new(b"cell".as_slice())
-            .with_command(&command)
-            .unwrap_or_else(|_| panic!("frame"));
+        let mut frame = KittyFrameEnvelope::new(b"cell".as_slice());
+        frame.push_command(&command).unwrap_or_else(|_| panic!("frame"));
         assert_eq!(
             frame.as_bytes(),
             b"cell\x1b_Ga=p,i=1\x1b\\",
@@ -486,7 +469,8 @@ mod tests {
 
     #[test]
     fn failed_synchronized_frame_is_cleaned_before_downgraded_next_frame() {
-        let frame = KittyFrameEnvelope::new(b"cell".as_slice()).with_graphics(b"\x1b_Ggraphic");
+        let mut frame = KittyFrameEnvelope::new(b"cell".as_slice());
+        frame.push_graphics(b"\x1b_Ggraphic");
         let mut io = FakeTerminalIo::default();
         io.fail_after_bytes(SYNCHRONIZED_OUTPUT_START.len() + 2, crate::TerminalIoError::Failed);
         let mut session = TerminalSession::open_headless(io, FakeTerminalPlatform::default())

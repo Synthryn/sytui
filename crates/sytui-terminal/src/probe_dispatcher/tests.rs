@@ -34,17 +34,9 @@ fn submission(name: &str, command: &str, query: &[u8]) -> ProbeSubmission {
     let matcher = ProbeMatcher::new(InputReplyKind::Csi, command).unwrap_or_else(|_| {
         ProbeMatcher::new(InputReplyKind::Csi, "fallback").unwrap_or_else(|_| unreachable!())
     });
-    let spec = ProbeSpec::new(
-        name,
-        ProbeRequest {
-            query_bytes: query.len(),
-            deadline_ms: 10,
-            max_retries: 0,
-            image_query_bytes: 0,
-        },
-        matcher,
-    )
-    .unwrap_or_else(|_| unreachable!());
+    let spec =
+        ProbeSpec::new(name, ProbeRequest { query_bytes: query.len(), deadline_ms: 10 }, matcher)
+            .unwrap_or_else(|_| unreachable!());
     ProbeSubmission::new(spec, query)
 }
 
@@ -68,13 +60,8 @@ fn one_dispatcher_fans_out_global_capacity_and_out_of_order_replies() {
     let mut second = RecordingSink::default();
     let starts = {
         let mut sinks: [&mut dyn ProbeEventSink; 2] = [&mut first, &mut second];
-        dispatcher
-            .start_many(
-                [submission("first", "c", b"first"), submission("second", "n", b"second")],
-                0,
-                &mut sinks,
-            )
-            .expect("starts")
+        [submission("first", "c", b"first"), submission("second", "n", b"second")]
+            .map(|submission| dispatcher.start(submission, 0, &mut sinks).expect("start"))
     };
     assert_eq!(starts.len(), 2);
     assert_eq!(dispatcher.outstanding(), 2);
@@ -162,8 +149,10 @@ fn one_dispatcher_owns_geometry_sync_and_kitty_capacity_and_generation() {
     {
         let mut sinks: [&mut dyn ProbeEventSink; 3] =
             [&mut geometry, &mut synchronized, &mut kitty];
-        let geometry_starts =
-            dispatcher.start_many(geometry_submissions, 0, &mut sinks).expect("geometry starts");
+        let geometry_starts = geometry_submissions
+            .into_iter()
+            .map(|submission| dispatcher.start(submission, 0, &mut sinks).expect("geometry start"))
+            .collect::<Vec<_>>();
         assert_eq!(geometry_starts.len(), 2);
         dispatcher
             .start(

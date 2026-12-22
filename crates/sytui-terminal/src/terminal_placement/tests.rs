@@ -46,7 +46,7 @@ fn second_image(fixture: &mut Fixture) -> TerminalImageResidency {
 }
 
 #[test]
-fn create_update_move_and_delete_preserve_identity() {
+fn create_update_and_delete_preserve_identity() {
     let fixture = fixture();
     let mut ledger = TerminalPlacementLedger::new();
     let created = ledger
@@ -61,19 +61,18 @@ fn create_update_move_and_delete_preserve_identity() {
         .update(
             &fixture.images,
             created,
-            TerminalPlacementUpdate::empty()
-                .with_position(PlacementOffset::new(5, 6))
-                .with_z_index(9),
+            TerminalPlacementUpdate {
+                position: Some(PlacementOffset::new(5, 6)),
+                z_index: Some(9),
+                ..TerminalPlacementUpdate::default()
+            },
         )
         .expect("update");
     assert_eq!(updated.id(), created.id());
     assert_eq!(updated.position(), PlacementOffset::new(5, 6));
     assert_eq!(updated.z_index(), 9);
-    let moved =
-        ledger.move_placement(&fixture.images, updated, PlacementOffset::new(-3, 4)).expect("move");
-    assert_eq!(moved.id(), created.id());
-    assert_eq!(moved.geometry().size(), PlacementSize::new(3, 4));
-    assert_eq!(ledger.delete(moved), Ok(moved));
+    assert_eq!(updated.geometry().size(), PlacementSize::new(3, 4));
+    assert_eq!(ledger.delete(updated), Ok(updated));
     assert!(ledger.is_empty(&fixture.images));
 }
 
@@ -218,7 +217,7 @@ fn lost_image_invalidates_existing_placement_on_update() {
         .expect("placement");
     fixture.images.mark_lost(fixture.image).expect("loss");
     assert_eq!(
-        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::default()),
         Err(TerminalPlacementError::ImageLost { image_id: fixture.image.image_id() })
     );
     assert!(!ledger.contains(&fixture.images, placement.id()));
@@ -247,7 +246,7 @@ fn replaced_image_invalidates_existing_placement_on_update() {
         .expect("replacement");
     fixture.images.upload(replacement, crate::KittyFormat::Rgba).expect("replacement image");
     assert!(matches!(
-        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::default()),
         Err(TerminalPlacementError::ImageResidency(
             TerminalImageResidencyError::StaleGeneration { .. }
         ))
@@ -267,7 +266,7 @@ fn evicted_image_invalidates_existing_placement_on_update() {
         .expect("placement");
     fixture.images.reset();
     assert!(matches!(
-        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+        ledger.update(&fixture.images, placement, TerminalPlacementUpdate::default()),
         Err(TerminalPlacementError::StaleSession { .. })
     ));
     assert!(!ledger.contains(&fixture.images, placement.id()));
@@ -291,7 +290,6 @@ fn observations_remove_all_placements_for_a_lost_image() {
         .expect("second");
     fixture.images.mark_lost(fixture.image).expect("loss");
 
-    assert_eq!(ledger.stats(&fixture.images).placements, 0);
     assert_eq!(ledger.len(&fixture.images), 0);
     assert!(!ledger.contains(&fixture.images, first.id()));
     assert!(ledger.placements(&fixture.images).next().is_none());
@@ -352,7 +350,6 @@ fn observations_keep_unrelated_placements_when_an_image_is_replaced() {
     assert!(!ledger.contains(&fixture.images, first.id()));
     assert!(!ledger.contains(&fixture.images, second.id()));
     assert_eq!(ledger.len(&fixture.images), 1);
-    assert_eq!(ledger.stats(&fixture.images).placements, 1);
     assert_eq!(ledger.lookup(&fixture.images, unrelated.id()), Ok(unrelated));
     let fresh_image = fixture
         .images
@@ -385,7 +382,6 @@ fn reset_observation_invalidates_all_and_allows_fenced_id_reuse() {
         .expect("second");
     fixture.images.reset();
     assert_eq!(ledger.len(&fixture.images), 0);
-    assert_eq!(ledger.stats(&fixture.images).placements, 0);
     assert!(ledger.placements(&fixture.images).next().is_none());
     assert!(matches!(
         ledger.lookup(&fixture.images, first.id()),

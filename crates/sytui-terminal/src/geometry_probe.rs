@@ -7,8 +7,6 @@
 use core::fmt;
 use std::collections::VecDeque;
 
-#[cfg(test)]
-use crate::TerminalInputEvent;
 use crate::{
     CapabilityEvidenceRecord, CellDimensions, GeometryConfidence, InputReplyKind,
     ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeLimits, ProbeMatcher,
@@ -329,12 +327,6 @@ impl GeometryProbe {
         self.state.capabilities.observe_native_text_alignment(capture_id, evidence)
     }
 
-    /// Invalidate alignment after a layout reflow without discarding cell or
-    /// window pixel observations.
-    pub fn clear_native_text_alignment(&mut self) {
-        self.state.capabilities.clear_native_text_alignment();
-    }
-
     /// Return a copy of the current geometry snapshot.
     #[must_use]
     pub fn snapshot(&self) -> GeometrySnapshot {
@@ -366,8 +358,11 @@ impl GeometryProbe {
 
     /// Return the dispatcher token for a currently admitted query.
     #[must_use]
-    pub fn token(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
-        self.token_for_kind(kind)
+    pub const fn token(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
+        match kind {
+            GeometryProbeKind::CellDimensions => self.state.cell_token,
+            GeometryProbeKind::WindowPixels => self.state.window_token,
+        }
     }
 
     /// Return pending query submissions in deterministic order.
@@ -383,74 +378,6 @@ impl GeometryProbe {
             .filter(|kind| self.token(*kind).is_none())
             .map(|kind| self.submission(kind))
             .collect()
-    }
-
-    /// Start pending queries through the shared dispatcher.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the coordinator rejects the timestamp or query.
-    #[cfg(test)]
-    fn start(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeStart>, GeometryProbeError> {
-        self.start_pending(dispatcher, at_ms)
-    }
-
-    /// Start pending queries through the shared dispatcher.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the dispatcher rejects a non-capacity operation.
-    #[cfg(test)]
-    fn start_pending(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeStart>, GeometryProbeError> {
-        let submissions = self.submissions()?;
-        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
-        dispatcher.start_available(submissions, at_ms, &mut sinks).map_err(GeometryProbeError::from)
-    }
-
-    /// Poll deadlines and consume correlated geometry reports.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a timestamp, generation, or coordinator operation
-    /// is invalid.
-    #[cfg(test)]
-    fn poll(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        records: impl IntoIterator<Item = TerminalInputEvent>,
-        at_ms: u64,
-    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
-        dispatcher.poll(records, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
-        Ok(self.drain_events())
-    }
-
-    /// Invalidate geometry and acquire a fresh generation after a resize.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the new size or generation cannot be admitted.
-    #[cfg(test)]
-    fn resize(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        size: TerminalSize,
-        at_ms: u64,
-    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        if !size.is_valid() {
-            return Err(GeometryProbeError::InvalidSize(size));
-        }
-        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
-        dispatcher.resize(size, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
-        Ok(self.drain_events())
     }
 
     /// Reset the adapter for a new generation without taking ownership of the
@@ -501,26 +428,21 @@ impl GeometryProbe {
         }
         let height = parse_dimension(fields[1])?;
         let width = parse_dimension(fields[2])?;
-        let dimensions = match kind {
+        Ok(match kind {
             GeometryProbeKind::CellDimensions => {
                 GeometryReport::CellDimensions(CellDimensions::new(width, height))
             }
             GeometryProbeKind::WindowPixels => {
                 GeometryReport::WindowPixels(WindowPixels::new(width, height))
             }
-        };
-        Ok(dimensions)
+        })
     }
 
     fn submission(&self, kind: GeometryProbeKind) -> Result<ProbeSubmission, GeometryProbeError> {
         let matcher = ProbeMatcher::new(InputReplyKind::Csi, "t")?
             .with_payload_prefix(format!("{};", kind.report_marker()))?;
-        let request = ProbeRequest {
-            query_bytes: kind.query().len(),
-            deadline_ms: self.state.deadline_ms,
-            max_retries: 0,
-            image_query_bytes: 0,
-        };
+        let request =
+            ProbeRequest { query_bytes: kind.query().len(), deadline_ms: self.state.deadline_ms };
         let spec = ProbeSpec::new(kind.name(), request, matcher)?;
         Ok(ProbeSubmission::new(spec, kind.query()))
     }
@@ -588,13 +510,6 @@ impl GeometryProbe {
         )]
         let _ = self.state.capabilities.reconcile_with_size(self.state.size);
         self.snapshot()
-    }
-
-    fn token_for_kind(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
-        match kind {
-            GeometryProbeKind::CellDimensions => self.state.cell_token,
-            GeometryProbeKind::WindowPixels => self.state.window_token,
-        }
     }
 
     fn set_token(&mut self, kind: GeometryProbeKind, token: Option<ProbeToken>) {

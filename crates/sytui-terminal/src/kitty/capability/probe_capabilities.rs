@@ -18,9 +18,6 @@ pub struct KittyProbeCapabilities {
     pub generation: ProbeGeneration,
 }
 
-
-
-
 impl KittyProbeCapabilities {
     /// Build the conservative disabled result for a generation and route.
     #[must_use]
@@ -75,7 +72,10 @@ impl KittyProbeCapabilities {
             session_generation,
             1,
         );
-        #[expect(clippy::let_underscore_must_use, reason = "the test asserts the resulting state, not the call result")]
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = capabilities.encoding.merge_encoding(GraphicsEncoding::RawRgba, record);
         capabilities.transfer = TransferCapabilities::from_observations(
             TransferRouteEvidence::new(
@@ -145,7 +145,6 @@ impl KittyProbeCapabilities {
         self.encoding.supports_encoding(GraphicsEncoding::RawRgba)
     }
 
-
     /// Return whether the exact direct transfer was proven.
     #[must_use]
     pub const fn supports_direct_transfer(&self) -> bool {
@@ -164,9 +163,7 @@ impl KittyProbeCapabilities {
         state: CapabilityEvidence,
         encoding_kind: GraphicsEncoding,
     ) -> Self {
-        // This query only carries raw RGB/RGBA bytes. Keep the infallible
-        // compatibility helpers fail-closed for unrelated encodings instead
-        // of manufacturing evidence for a different graphics protocol.
+        // Only raw RGB/RGBA bytes are queried, so no other encoding can be proven here.
         if !matches!(encoding_kind, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba) {
             return Self::disabled(generation, route);
         }
@@ -180,11 +177,17 @@ impl KittyProbeCapabilities {
             1,
         );
         let mut encoding = GraphicsCapabilityProfile::unknown(session_generation);
-        #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = encoding.merge_encoding(encoding_kind, record);
         if encoding_kind == GraphicsEncoding::RawRgba {
             // The RGBA query payload is zlib compressed.
-            #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+            )]
             let _ = encoding.merge_compression(crate::GraphicsCompression::Zlib, record);
         }
         let transfer_observation = TransferCapabilityObservation::new(
@@ -209,8 +212,7 @@ impl KittyProbeCapabilities {
             } else {
                 CompositionCapabilities::unknown(session_generation)
             };
-        // Keep generic route graphics evidence untouched: this query proves
-        // Kitty only, not Sixel or another graphics protocol.
+        // A Kitty query says nothing about Sixel or other route graphics.
         let route_capabilities = TerminalRouteCapabilities::unavailable_for(session_generation);
         Self {
             encoding,
@@ -251,12 +253,6 @@ impl KittyProbeStatus {
         matches!(self, Self::Supported(_))
     }
 
-    /// Return whether the query finished without a KGP acknowledgement.
-    #[must_use]
-    pub const fn is_quiet(&self) -> bool {
-        matches!(self, Self::Quiet(_))
-    }
-
     /// Return the conservative capability projection, when the query settled.
     #[must_use]
     pub const fn capabilities(&self) -> Option<&KittyProbeCapabilities> {
@@ -287,14 +283,6 @@ pub struct KittyProbeRequest {
     pub encoding: GraphicsEncoding,
 }
 
-impl KittyProbeRequest {
-    /// Return the query bytes without transferring ownership.
-    #[must_use]
-    pub fn query_bytes(&self) -> &[u8] {
-        &self.query
-    }
-}
-
 /// Start information for a Kitty probe, including its wire id.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyProbeStart {
@@ -308,17 +296,4 @@ pub struct KittyProbeStart {
     pub query: Vec<u8>,
     /// Raw encoding tested by this request.
     pub encoding: GraphicsEncoding,
-}
-
-impl KittyProbeStart {
-    /// Return the generic coordinator start record.
-    #[must_use]
-    pub fn as_probe_start(&self) -> ProbeStart {
-        ProbeStart {
-            token: self.token,
-            name: String::from(KITTY_PROBE_NAME),
-            generation: self.generation.clone(),
-            query: self.query.clone(),
-        }
-    }
 }

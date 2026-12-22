@@ -268,16 +268,6 @@ impl InputParser {
         self.mouse_encoding = encoding;
     }
 
-    /// Return the parser's current mouse coordinate unit.
-    #[must_use]
-    pub const fn mouse_coordinate_unit(&self) -> crate::MouseCoordinateUnit {
-        match self.mouse_encoding {
-            MouseEncoding::X10 | MouseEncoding::Sgr => crate::MouseCoordinateUnit::Cell,
-            MouseEncoding::SgrPixels => crate::MouseCoordinateUnit::Pixel,
-            MouseEncoding::Unknown => crate::MouseCoordinateUnit::Unknown,
-        }
-    }
-
     /// Return the active route generation.
     #[must_use]
     pub fn route_generation(&self) -> &str {

@@ -13,7 +13,6 @@ use crate::{BindingError, BindingResult};
 
 #[derive(Debug)]
 pub(super) struct InjectedTerminalBuffer {
-    input: VecDeque<u8>,
     output: VecDeque<u8>,
     maximum_output: usize,
     closed: bool,
@@ -32,7 +31,6 @@ impl InjectedTerminalIo {
     pub(super) fn new(maximum_output: usize) -> Self {
         Self {
             buffer: Arc::new(Mutex::new(InjectedTerminalBuffer {
-                input: VecDeque::new(),
                 output: VecDeque::new(),
                 maximum_output,
                 closed: false,
@@ -46,10 +44,7 @@ impl InjectedTerminalIo {
 
     #[cfg(test)]
     pub(super) fn set_output_delay_hook(&self, hook: Arc<OutputDelayHook>) {
-        {
-            let mut buffer = crate::lock::lock(&self.buffer);
-            buffer.output_delay_hook = Some(hook);
-        }
+        crate::lock::lock(&self.buffer).output_delay_hook = Some(hook);
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -63,10 +58,7 @@ impl InjectedTerminalIo {
 
     #[cfg(test)]
     pub(super) fn queue_write_result(&self, result: Result<usize, TerminalIoError>) {
-        {
-            let mut buffer = crate::lock::lock(&self.buffer);
-            buffer.write_results.push_back(result);
-        }
+        crate::lock::lock(&self.buffer).write_results.push_back(result);
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -89,28 +81,15 @@ impl InjectedTerminalIo {
             .lock()
             .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         buffer.closed = true;
-        buffer.input.clear();
         Ok(())
     }
 }
 
 impl TerminalIo for InjectedTerminalIo {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
-        let count = buffer.len().min(state.input.len());
-        if count == 0 {
-            return Err(TerminalIoError::WouldBlock);
-        }
-        for slot in buffer.iter_mut().take(count) {
-            if let Some(value) = state.input.pop_front() {
-                *slot = value;
-            }
-        }
-        Ok(count)
+    fn read(&mut self, _bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
+        let state = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
+        if state.closed { Err(TerminalIoError::Closed) } else { Err(TerminalIoError::WouldBlock) }
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -153,7 +132,6 @@ impl TerminalIo for InjectedTerminalIo {
 
 #[derive(Debug)]
 pub(super) struct InjectedTerminalPlatformState {
-    capabilities: TerminalCapabilities,
     size: TerminalSize,
     closed: bool,
 }
@@ -167,10 +145,6 @@ impl InjectedTerminalPlatform {
     pub(super) fn new(columns: u16, rows: u16) -> Self {
         Self {
             state: Arc::new(Mutex::new(InjectedTerminalPlatformState {
-                // The injected stream has no terminal probe. A host may
-                // explicitly supply output evidence per commit, but this
-                // boundary must never claim physical terminal support.
-                capabilities: TerminalCapabilities::unavailable(),
                 size: TerminalSize::new(columns, rows),
                 closed: false,
             })),
@@ -200,9 +174,8 @@ impl InjectedTerminalPlatform {
 
 impl TerminalPlatform for InjectedTerminalPlatform {
     fn capabilities(&self) -> TerminalCapabilities {
-        self.state
-            .lock()
-            .map_or_else(|_| TerminalCapabilities::unavailable(), |state| state.capabilities)
+        // An injected stream is never probed, so it must not claim physical terminal support.
+        TerminalCapabilities::unavailable()
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -230,12 +203,8 @@ impl TerminalPlatform for InjectedTerminalPlatform {
 
 // Frame writes use a separate descriptor so a stalled write cannot hold the
 // platform adapter's mode/restoration mutex.
-pub(super) enum DirectPhysicalOutput {
-    File(std::fs::File),
-}
-
 pub(super) struct DirectPhysicalIo {
-    output: DirectPhysicalOutput,
+    output: std::fs::File,
     #[cfg(test)]
     output_delay_hook: Arc<Mutex<Option<Arc<OutputDelayHook>>>>,
 }
@@ -243,10 +212,9 @@ pub(super) struct DirectPhysicalIo {
 impl DirectPhysicalIo {
     pub(super) fn new() -> Result<Self, io::Error> {
         #[cfg(unix)]
-        let output = DirectPhysicalOutput::File(open_physical_tty_output()?);
+        let output = open_physical_tty_output()?;
         #[cfg(windows)]
-        let output =
-            DirectPhysicalOutput::File(std::fs::OpenOptions::new().write(true).open("CONOUT$")?);
+        let output = std::fs::OpenOptions::new().write(true).open("CONOUT$")?;
         #[cfg(not(any(unix, windows)))]
         let output = {
             return Err(io::Error::new(
@@ -263,18 +231,12 @@ impl DirectPhysicalIo {
 
     #[cfg(test)]
     pub(super) fn set_output_delay_hook(&self, hook: Arc<OutputDelayHook>) {
-        {
-            let mut output_delay_hook = crate::lock::lock(&self.output_delay_hook);
-            *output_delay_hook = Some(hook);
-        }
+        *crate::lock::lock(&self.output_delay_hook) = Some(hook);
     }
 
     #[cfg(test)]
     fn wait_for_output_release(&self, bytes: &[u8]) {
-        let hook = {
-            let hook = crate::lock::lock(&self.output_delay_hook);
-            hook.clone()
-        };
+        let hook = crate::lock::lock(&self.output_delay_hook).clone();
         if let Some(hook) = hook {
             hook.record(bytes);
             hook.wait_if_armed();
@@ -408,6 +370,14 @@ fn open_nonblocking_tty_output(stdout: &impl rustix::fd::AsFd) -> io::Result<std
     Ok(std::fs::File::from(output))
 }
 
+fn terminal_io_error(error: &io::Error) -> TerminalIoError {
+    if error.kind() == io::ErrorKind::WouldBlock {
+        TerminalIoError::WouldBlock
+    } else {
+        TerminalIoError::Failed
+    }
+}
+
 impl TerminalIo for DirectPhysicalIo {
     fn read(&mut self, _bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
         Err(TerminalIoError::WouldBlock)
@@ -416,39 +386,22 @@ impl TerminalIo for DirectPhysicalIo {
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         #[cfg(test)]
         self.wait_for_output_release(bytes);
-        match &mut self.output {
-            DirectPhysicalOutput::File(output) => output.write(bytes).map_err(|error| {
-                if error.kind() == io::ErrorKind::WouldBlock {
-                    TerminalIoError::WouldBlock
-                } else {
-                    TerminalIoError::Failed
-                }
-            }),
-        }
+        self.output.write(bytes).map_err(|error| terminal_io_error(&error))
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        match &mut self.output {
-            DirectPhysicalOutput::File(output) => output.flush().map_err(|error| {
-                if error.kind() == io::ErrorKind::WouldBlock {
-                    TerminalIoError::WouldBlock
-                } else {
-                    TerminalIoError::Failed
-                }
-            }),
-        }
+        self.output.flush().map_err(|error| terminal_io_error(&error))
     }
 
     #[cfg(unix)]
     fn wait_writable(&mut self, timeout: std::time::Duration) -> bool {
         use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-        let DirectPhysicalOutput::File(output) = &self.output;
         let timeout = Timespec {
             tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: timeout.subsec_nanos().into(),
         };
-        let mut descriptors = [PollFd::new(output, PollFlags::OUT)];
+        let mut descriptors = [PollFd::new(&self.output, PollFlags::OUT)];
         // A descriptor poll cannot watch, an interrupted wait, and any other failure fall back
         // to the caller's fixed pause; a hang-up is left for the next write to report.
         match poll(&mut descriptors, Some(&timeout)) {
@@ -472,10 +425,7 @@ impl PhysicalSessionPlatform {
     pub(super) fn release(&self) {
         // The worker is quiescent and the restoration owner returned modes to
         // baseline, so the writer no longer needs the lease handle.
-        {
-            let mut platform = crate::lock::lock(&self.platform);
-            let _ = platform.take();
-        }
+        *crate::lock::lock(&self.platform) = None;
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -564,10 +514,7 @@ impl OutputDelayHook {
     }
 
     fn record(&self, bytes: &[u8]) {
-        {
-            let mut transcript = crate::lock::lock(&self.transcript);
-            transcript.push(bytes.to_vec());
-        }
+        crate::lock::lock(&self.transcript).push(bytes.to_vec());
     }
 
     pub(crate) fn transcript(&self) -> Vec<Vec<u8>> {

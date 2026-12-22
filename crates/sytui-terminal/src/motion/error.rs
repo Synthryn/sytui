@@ -22,8 +22,6 @@ pub enum MotionOwnerError {
     StaleFrame,
     /// The owner could not represent a new issue generation.
     GenerationOverflow,
-    /// The owner could not represent a new session epoch.
-    SessionEpochOverflow,
     /// A deadline queue operation failed.
     Deadline(DeadlineError),
     /// Engine sampling rejected a typed value or timing contract.
@@ -40,7 +38,6 @@ impl fmt::Display for MotionOwnerError {
             Self::StaleHandle => f.write_str("motion handle is stale"),
             Self::StaleFrame => f.write_str("motion frame is stale"),
             Self::GenerationOverflow => f.write_str("motion generation overflowed"),
-            Self::SessionEpochOverflow => f.write_str("motion session epoch overflowed"),
             Self::Deadline(error) => error.fmt(f),
             Self::Sampling(error) => error.fmt(f),
         }

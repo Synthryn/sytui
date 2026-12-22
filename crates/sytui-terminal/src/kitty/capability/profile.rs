@@ -80,22 +80,10 @@ impl KittyStaticProfile {
         Self { generation, features: [unknown; KittyStaticFeature::ALL.len()] }
     }
 
-    /// Return the complete session and route generation.
-    #[must_use]
-    pub const fn generation(&self) -> &ProbeGeneration {
-        &self.generation
-    }
-
-    /// Return the session generation carried by the profile.
-    #[must_use]
-    pub const fn session_generation(&self) -> u64 {
-        self.generation.session()
-    }
-
     /// Return evidence for one independent static operation.
     #[must_use]
     pub const fn evidence(&self, feature: KittyStaticFeature) -> CapabilityEvidenceRecord {
-        self.features[feature.index()]
+        self.features[feature as usize]
     }
 
     /// Return whether one feature is currently proven for `generation`.
@@ -113,7 +101,7 @@ impl KittyStaticProfile {
         feature: KittyStaticFeature,
         evidence: CapabilityEvidenceRecord,
     ) -> Self {
-        self.features[feature.index()] = evidence;
+        self.features[feature as usize] = evidence;
         self
     }
 
@@ -141,23 +129,5 @@ impl KittyStaticProfile {
         ]
         .into_iter()
         .all(|feature| self.supports(feature, generation))
-    }
-}
-
-impl KittyStaticFeature {
-    /// Return the feature's fixed vector index.
-    const fn index(self) -> usize {
-        match self {
-            Self::RgbaFormat => 0,
-            Self::Transfer => 1,
-            Self::Resource => 2,
-            Self::Placement => 3,
-            Self::StaticComposition => 4,
-            Self::Crop => 5,
-            Self::Offset => 6,
-            Self::ZOrder => 7,
-            Self::TextCoexistence => 8,
-            Self::Cleanup => 9,
-        }
     }
 }

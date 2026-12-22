@@ -2,7 +2,6 @@
 
 use alloc::{borrow::ToOwned, collections::BTreeMap, string::String};
 
-use super::SemanticRole;
 use crate::mutation::PropertyValue;
 
 /// Return the first text-valued property among names in precedence order.
@@ -37,16 +36,4 @@ pub fn semantic_property_optional_bool(
         Some(PropertyValue::Bool(value)) => Some(*value),
         _ => None,
     }
-}
-
-/// Parse the first text-valued semantic role from primary and alias names.
-///
-/// Text precedence is resolved before parsing. Therefore a malformed primary
-/// text value returns `None` instead of falling through to a valid alias;
-/// non-text primary values still allow the alias to be considered.
-#[must_use]
-pub fn semantic_role(properties: &BTreeMap<String, PropertyValue>) -> Option<SemanticRole> {
-    semantic_property_text(properties, &["semanticRole", "role"])
-        .as_deref()
-        .and_then(SemanticRole::parse)
 }

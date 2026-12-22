@@ -15,11 +15,11 @@ use crate::{BindingError, BindingResult};
 use super::NativeMotionTimeline;
 use super::lowering::project_timeline;
 use super::validation::{
-    array_object, bounded_count, ensure_record, motion_binding_error, motion_error, motion_invalid,
-    motion_limit, number_i16, number_u16, number_u32_from_object, number_u32_from_unknown,
-    optional_array, optional_number, optional_object, optional_raw, optional_string,
-    parse_direction, parse_fill, parse_play_state, required_array, required_bool, required_object,
-    required_raw_property, string_value, value_string,
+    array_object, bounded_count, ensure_record, motion_binding_error, motion_invalid, motion_limit,
+    number_i16, number_u16, number_u32_from_object, number_u32_from_unknown, optional_array,
+    optional_number, optional_object, optional_raw, optional_string, parse_direction, parse_fill,
+    parse_play_state, required_array, required_bool, required_object, required_raw_property,
+    string_value, value_string,
 };
 
 /// A clock-free, canonical motion authoring handle.
@@ -45,20 +45,15 @@ impl NativeMotionAuthoring {
     /// Returns a binding error when the declaration record is malformed, over
     /// budget, or rejected by the canonical motion compiler.
     pub fn compile(&self, declarations: Object<'_>) -> napi::Result<NativeMotionTimeline> {
-        compile_declarations(&declarations).map_err(napi::Error::from).and_then(
-            |(input, policy)| {
-                let catalog = canonical_style_catalog().map_err(|error| {
-                    napi::Error::from(BindingError::internal(format!(
-                        "motion catalog admission failed: {error}"
-                    )))
-                })?;
-                let timeline = sytui_engine::MotionCompiler::new(catalog)
-                    .with_policy(policy)
-                    .compile(&input)
-                    .map_err(motion_error)?;
-                project_timeline(&timeline).map_err(napi::Error::from)
-            },
-        )
+        let (input, policy) = parse_declarations(&declarations)?;
+        let catalog = canonical_style_catalog().map_err(|error| {
+            BindingError::internal(format!("motion catalog admission failed: {error}"))
+        })?;
+        let timeline = sytui_engine::MotionCompiler::new(catalog)
+            .with_policy(policy)
+            .compile(&input)
+            .map_err(motion_binding_error)?;
+        Ok(project_timeline(&timeline)?)
     }
 }
 
@@ -68,7 +63,7 @@ impl Default for NativeMotionAuthoring {
     }
 }
 
-fn compile_declarations(object: &Object<'_>) -> BindingResult<(MotionDeclarations, MotionPolicy)> {
+fn parse_declarations(object: &Object<'_>) -> BindingResult<(MotionDeclarations, MotionPolicy)> {
     ensure_record(object, "motion declarations")?;
     let policy = parse_policy(object)?;
     let mut declarations = MotionDeclarations::new();
@@ -171,7 +166,8 @@ fn parse_keyframe(object: &Object<'_>) -> BindingResult<MotionKeyframe> {
 
 fn parse_value_declaration(object: &Object<'_>) -> BindingResult<MotionValueDeclaration> {
     ensure_record(object, "motion value declaration")?;
-    let property = parse_property(object, &["property"])?;
+    let property =
+        parse_property_value(&required_raw_property(object, &["property"], "motion property")?)?;
     let value = parse_style_value(&required_object(object, &["value"], "motion value")?)?;
     Ok(MotionValueDeclaration::new(property, value))
 }
@@ -274,11 +270,6 @@ fn parse_repeat(value: &Unknown<'_>) -> BindingResult<MotionRepeat> {
         }
         _ => Err(motion_invalid("motion repeat is malformed")),
     }
-}
-
-fn parse_property(object: &Object<'_>, keys: &[&str]) -> BindingResult<MotionPropertyRef> {
-    let value = required_raw_property(object, keys, "motion property")?;
-    parse_property_value(&value)
 }
 
 fn parse_property_array_item(

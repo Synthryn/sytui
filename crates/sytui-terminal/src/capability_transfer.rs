@@ -1,9 +1,5 @@
-//! Route-qualified graphics transfer capabilities.
-//!
-//! A transfer is usable only when both the route and the medium have positive
-//! evidence.  This keeps a local-only transport from being enabled merely
-//! because a route happens to be known, and keeps uncertain route changes
-//! fail-closed.
+//! Graphics transfer capabilities. A medium is usable only when both the route and the medium have
+//! positive evidence, so an unknown or changed route disables it.
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -116,14 +112,6 @@ pub enum TransferReplyExpectation {
     Release,
 }
 
-impl TransferReplyExpectation {
-    /// Returns whether a reply is required.
-    #[must_use]
-    pub const fn is_required(self) -> bool {
-        !matches!(self, Self::None)
-    }
-}
-
 /// Bounds applied before a graphics transfer reaches a backend.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct TransferLimits {
@@ -154,18 +142,6 @@ impl TransferLimits {
             && self.max_payload_bytes > 0
             && self.max_payload_bytes <= MAX_TRANSFER_PAYLOAD_BYTES
             && self.max_chunk_bytes <= self.max_payload_bytes
-    }
-
-    /// Returns whether a payload can be sent under these bounds.
-    #[must_use]
-    pub const fn accepts(self, payload_bytes: usize) -> bool {
-        self.is_valid() && payload_bytes > 0 && payload_bytes <= self.max_payload_bytes
-    }
-
-    /// Returns whether a chunk can be sent under these bounds.
-    #[must_use]
-    pub const fn accepts_chunk(self, chunk_bytes: usize) -> bool {
-        self.is_valid() && chunk_bytes > 0 && chunk_bytes <= self.max_chunk_bytes
     }
 }
 
@@ -238,18 +214,6 @@ impl TransferCapability {
             && self.route_evidence.session_generation == self.evidence.session_generation
             && self.limits.is_valid()
     }
-
-    /// Returns whether the medium accepts this complete payload size.
-    #[must_use]
-    pub const fn accepts_payload(self, payload_bytes: usize) -> bool {
-        self.is_enabled() && self.limits.accepts(payload_bytes)
-    }
-
-    /// Returns whether the medium accepts this chunk size.
-    #[must_use]
-    pub const fn accepts_chunk(self, chunk_bytes: usize) -> bool {
-        self.is_enabled() && self.limits.accepts_chunk(chunk_bytes)
-    }
 }
 
 /// Resolved graphics transfer capabilities for one route.
@@ -261,8 +225,6 @@ pub struct TransferCapabilities {
     pub route_evidence: CapabilityEvidenceRecord,
     /// Authoritative session generation for this capability set.
     pub session_generation: u64,
-    /// Whether every supplied observation belonged to that generation.
-    generation_consistent: bool,
     /// Capabilities in [`TransferMedia::ALL`] order.
     pub media: [TransferCapability; 5],
 }
@@ -280,77 +242,21 @@ impl TransferCapabilities {
         Self::with_route(TransferRoute::Unknown, CapabilityEvidenceRecord::unknown(0), 0)
     }
 
-    /// Capabilities for an unsupported route.
-    #[must_use]
-    pub const fn unsupported() -> Self {
-        Self::with_route(
-            TransferRoute::Unsupported,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Unsupported,
-                CapabilityEvidenceSource::RouteObservation,
-                CapabilityConfidence::Confirmed,
-                0,
-                0,
-            ),
-            0,
-        )
-    }
-
-    /// Conservative local fixture; every medium still needs positive evidence.
-    #[must_use]
-    pub const fn local() -> Self {
-        Self::with_route(TransferRoute::Local, CapabilityEvidenceRecord::unknown(0), 0)
-    }
-
-    /// Conservative multiplexer fixture; every medium still needs positive evidence.
-    #[must_use]
-    pub const fn multiplexer() -> Self {
-        Self::with_route(TransferRoute::Multiplexer, CapabilityEvidenceRecord::unknown(0), 0)
-    }
-
-    /// Plain SSH permits only direct and chunked in-band transfers for generation zero.
-    #[must_use]
-    pub const fn plain_ssh() -> Self {
-        Self::plain_ssh_for(0)
-    }
-
-    /// Construct plain-SSH capabilities for a specific session generation.
+    /// Plain SSH permits only direct and chunked in-band transfers.
     #[must_use]
     pub const fn plain_ssh_for(session_generation: u64) -> Self {
-        let limits = TransferLimits::new(MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES);
-        let direct = Self::supported_fixture(
-            TransferRoute::Ssh,
-            TransferMedia::Direct,
-            TransferReplyExpectation::None,
-            limits,
-            session_generation,
-        );
-        let chunked = Self::supported_fixture(
-            TransferRoute::Ssh,
-            TransferMedia::Chunked,
-            TransferReplyExpectation::Ack,
-            limits,
-            session_generation,
-        );
+        use CapabilityEvidence::{Supported, Unsupported};
+        let direct = ssh_capability(TransferMedia::Direct, Supported, session_generation);
         Self {
             route: TransferRoute::Ssh,
             route_evidence: direct.route_evidence,
             session_generation: direct.route_evidence.session_generation,
-            generation_consistent: true,
             media: [
                 direct,
-                chunked,
-                Self::rejected_fixture(TransferRoute::Ssh, TransferMedia::File, session_generation),
-                Self::rejected_fixture(
-                    TransferRoute::Ssh,
-                    TransferMedia::TemporaryFile,
-                    session_generation,
-                ),
-                Self::rejected_fixture(
-                    TransferRoute::Ssh,
-                    TransferMedia::SharedMemory,
-                    session_generation,
-                ),
+                ssh_capability(TransferMedia::Chunked, Supported, session_generation),
+                ssh_capability(TransferMedia::File, Unsupported, session_generation),
+                ssh_capability(TransferMedia::TemporaryFile, Unsupported, session_generation),
+                ssh_capability(TransferMedia::SharedMemory, Unsupported, session_generation),
             ],
         }
     }
@@ -381,7 +287,6 @@ impl TransferCapabilities {
             && observations
                 .iter()
                 .all(|observation| observation.evidence.is_current(session_generation));
-        capabilities.generation_consistent = generation_consistent;
         if generation_consistent {
             for media in TransferMedia::ALL {
                 let Some(capability) =
@@ -437,7 +342,6 @@ impl TransferCapabilities {
             route,
             route_evidence,
             session_generation,
-            generation_consistent: true,
             media: [
                 TransferCapability::disabled(route, route_evidence, TransferMedia::Direct),
                 TransferCapability::disabled(route, route_evidence, TransferMedia::Chunked),
@@ -447,62 +351,34 @@ impl TransferCapabilities {
             ],
         }
     }
+}
 
-    const fn supported_fixture(
-        route: TransferRoute,
-        media: TransferMedia,
-        reply_expectation: TransferReplyExpectation,
-        limits: TransferLimits,
-        session_generation: u64,
-    ) -> TransferCapability {
-        TransferCapability {
-            route,
-            media,
-            route_evidence: CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::RouteObservation,
-                CapabilityConfidence::Confirmed,
-                session_generation,
-                0,
-            ),
-            evidence: CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::RouteObservation,
-                CapabilityConfidence::Confirmed,
-                session_generation,
-                0,
-            ),
-            reply_expectation,
-            limits,
-        }
+const fn ssh_capability(
+    media: TransferMedia,
+    state: CapabilityEvidence,
+    session_generation: u64,
+) -> TransferCapability {
+    TransferCapability {
+        route: TransferRoute::Ssh,
+        media,
+        route_evidence: route_observation(CapabilityEvidence::Supported, session_generation),
+        evidence: route_observation(state, session_generation),
+        reply_expectation: media.default_reply(),
+        limits: TransferLimits::new(MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES),
     }
+}
 
-    const fn rejected_fixture(
-        route: TransferRoute,
-        media: TransferMedia,
-        session_generation: u64,
-    ) -> TransferCapability {
-        TransferCapability {
-            route,
-            media,
-            route_evidence: CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::RouteObservation,
-                CapabilityConfidence::Confirmed,
-                session_generation,
-                0,
-            ),
-            evidence: CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Unsupported,
-                CapabilityEvidenceSource::RouteObservation,
-                CapabilityConfidence::Confirmed,
-                session_generation,
-                0,
-            ),
-            reply_expectation: media.default_reply(),
-            limits: TransferLimits::new(MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES),
-        }
-    }
+const fn route_observation(
+    state: CapabilityEvidence,
+    session_generation: u64,
+) -> CapabilityEvidenceRecord {
+    CapabilityEvidenceRecord::new(
+        state,
+        CapabilityEvidenceSource::RouteObservation,
+        CapabilityConfidence::Confirmed,
+        session_generation,
+        0,
+    )
 }
 
 fn resolve_route(

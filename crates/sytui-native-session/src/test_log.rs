@@ -21,7 +21,6 @@ pub(crate) fn records(emit: impl FnOnce()) -> std::io::Result<Vec<String>> {
     records_at(tracing::Level::INFO, emit)
 }
 
-/// Run `emit` and return the JSON log lines it wrote at `level` and above.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn records_at(
     level: tracing::Level,

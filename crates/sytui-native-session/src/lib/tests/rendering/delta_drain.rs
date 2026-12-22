@@ -1,8 +1,7 @@
 use super::*;
 
 #[test]
-pub(super) fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advancing_them()
-{
+fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advancing_them() {
     let session = NativeSession::with_event_limit(2);
     let before = session.last_applied_commit_epoch_handle().expect("initial epoch");
     assert_eq!(session.last_applied_commit_transaction_handle().expect("initial tx"), None);
@@ -20,7 +19,7 @@ pub(super) fn applied_commit_epoch_and_transaction_follow_the_witness_without_re
     assert_eq!(session.last_applied_commit_epoch_handle().expect("epoch after read"), after);
 }
 
-pub(super) fn last_applied_geometry(
+fn last_applied_geometry(
     session: &NativeSession,
 ) -> std::sync::Arc<crate::NativeInteractionGeometry> {
     let state = session.state.lock().assert_value("state lock");
@@ -30,8 +29,7 @@ pub(super) fn last_applied_geometry(
 }
 
 #[test]
-pub(super) fn text_only_commit_that_solves_nothing_shares_the_previous_geometry_and_restamps_the_witness()
- {
+fn text_only_commit_that_solves_nothing_shares_the_previous_geometry_and_restamps_the_witness() {
     let session = NativeSession::with_event_limit(4);
     let mut events = Vec::new();
     let mut shared = Vec::new();
@@ -54,7 +52,6 @@ pub(super) fn text_only_commit_that_solves_nothing_shares_the_previous_geometry_
         "an unchanged-size text rewrite reuses the geometry",
     );
     assert!(!std::sync::Arc::ptr_eq(&shared[3], &shared[4]), "a resized text rebuilds it");
-    // The reused snapshot equals the one a full assembly produced, under this commit's witness.
     let full = &events[1].applied.as_ref().expect("full applied").geometry;
     for (index, transaction) in [(2, "3"), (3, "4")] {
         let reused = &events[index].applied.as_ref().expect("reused applied").geometry;
@@ -68,7 +65,7 @@ pub(super) fn text_only_commit_that_solves_nothing_shares_the_previous_geometry_
 }
 
 #[test]
-pub(super) fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
+fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
     let session = NativeSession::with_event_limit(4);
     let mut deltas = Vec::new();
     for bytes in [
@@ -107,7 +104,7 @@ pub(super) fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witn
 }
 
 #[test]
-pub(super) fn delta_drain_delivers_the_frame_header_and_the_tables_on_demand() {
+fn delta_drain_delivers_the_frame_header_and_the_tables_on_demand() {
     let session = NativeSession::with_event_limit(4);
     session.commit_handle(&root_batch(1)).expect("commit accepted");
     session.commit_handle(&child_batch(2)).expect("commit accepted");
@@ -130,8 +127,7 @@ pub(super) fn delta_drain_delivers_the_frame_header_and_the_tables_on_demand() {
 }
 
 #[test]
-pub(super) fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_host_without_a_baseline()
- {
+fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_host_without_a_baseline() {
     use crate::session::CompletedCommit;
 
     let session = NativeSession::with_event_limit(4);

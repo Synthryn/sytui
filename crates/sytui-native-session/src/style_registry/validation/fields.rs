@@ -12,6 +12,23 @@ pub(in crate::style_registry) fn number_value(
     label: &str,
 ) -> BindingResult<u32> {
     let value = required_raw_property(object, keys, label)?;
+    to_u32(object, keys, &value, label)
+}
+
+pub(in crate::style_registry) fn optional_number(
+    object: &Object<'_>,
+    keys: &[&str],
+) -> BindingResult<Option<u32>> {
+    let Some(value) = optional_raw(object, keys)? else { return Ok(None) };
+    to_u32(object, keys, &value, "style number").map(Some)
+}
+
+fn to_u32(
+    object: &Object<'_>,
+    keys: &[&str],
+    value: &Unknown<'_>,
+    label: &str,
+) -> BindingResult<u32> {
     if value.get_type().map_err(|cause| raw_error(label).with_source(&cause))? != ValueType::Number
     {
         return Err(raw_error(label));
@@ -25,31 +42,6 @@ pub(in crate::style_registry) fn number_value(
         return Err(raw_error(label));
     }
     value.to_string().parse::<u32>().map_err(|cause| raw_error(label).with_source(&cause))
-}
-
-pub(in crate::style_registry) fn optional_number(
-    object: &Object<'_>,
-    keys: &[&str],
-) -> BindingResult<Option<u32>> {
-    let Some(value) = optional_raw(object, keys)? else { return Ok(None) };
-    if value.get_type().map_err(|cause| raw_error("style number").with_source(&cause))?
-        != ValueType::Number
-    {
-        return Err(raw_error("style number"));
-    }
-    let key = present_key(object, keys)?.ok_or_else(|| raw_error("style number"))?;
-    let value = object
-        .get::<f64>(key)
-        .map_err(|cause| raw_error("style number").with_source(&cause))?
-        .ok_or_else(|| raw_error("style number"))?;
-    if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
-        return Err(raw_error("style number"));
-    }
-    value
-        .to_string()
-        .parse::<u32>()
-        .map(Some)
-        .map_err(|cause| raw_error("style number").with_source(&cause))
 }
 
 pub(in crate::style_registry) fn required_bool(
@@ -77,7 +69,7 @@ pub(super) fn channel(value: u32, label: &str) -> BindingResult<u8> {
 }
 
 pub(in crate::style_registry) fn signed_decimal(value: &str, label: &str) -> BindingResult<i64> {
-    if value.is_empty() || value.len() > 64 || (value.starts_with('+')) {
+    if value.is_empty() || value.len() > 64 || value.starts_with('+') {
         return Err(BindingError::invalid_input(format!("{label} must be a decimal string")));
     }
     let negative = value.starts_with('-');
@@ -91,7 +83,7 @@ pub(in crate::style_registry) fn signed_decimal(value: &str, label: &str) -> Bin
         )));
     }
     let parsed = value.parse::<i64>().map_err(|cause| {
-        ({ BindingError::invalid_input(format!("{label} is outside the signed 64-bit range")) })
+        BindingError::invalid_input(format!("{label} is outside the signed 64-bit range"))
             .with_source(&cause)
     })?;
     if parsed.to_string() != value {
@@ -112,16 +104,10 @@ pub(in crate::style_registry) fn unsigned_decimal(value: &str, label: &str) -> B
             "{label} must be a canonical decimal string"
         )));
     }
-    let parsed = value.parse::<u64>().map_err(|cause| {
-        ({ BindingError::invalid_input(format!("{label} is outside the unsigned 64-bit range")) })
+    value.parse::<u64>().map_err(|cause| {
+        BindingError::invalid_input(format!("{label} is outside the unsigned 64-bit range"))
             .with_source(&cause)
-    })?;
-    if parsed.to_string() != value {
-        return Err(BindingError::invalid_input(format!(
-            "{label} must be a canonical decimal string"
-        )));
-    }
-    Ok(parsed)
+    })
 }
 
 pub(in crate::style_registry) fn ensure_record(

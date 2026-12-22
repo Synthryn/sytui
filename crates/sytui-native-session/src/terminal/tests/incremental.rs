@@ -1,6 +1,3 @@
-//! Engine-to-terminal counting proofs: bytes cross the wire only for content
-//! the terminal has not been sent.
-
 use std::sync::atomic::AtomicBool;
 
 use sytui_engine::{
@@ -35,9 +32,8 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
     engine.apply_batch(&batch).expect("batch applies");
 }
 
-/// Five scrolling cards, three visible, each with its own corner radius. They are
-/// translucent, so each is one whole surface: an opaque rounded box is pixels only at
-/// its corners.
+/// The cards are translucent so each is one whole surface: an opaque rounded box is pixels
+/// only at its corners.
 fn scene() -> Engine {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -89,7 +85,6 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
         .expect("frame")
 }
 
-/// Write `frame` to the terminal and count the image uploads it caused.
 fn uploads(terminal: &mut NativeTerminal, frame: &CommittedFrame) -> usize {
     terminal
         .write_committed_graphics_frame(

@@ -1,5 +1,3 @@
-//! A real nonblocking socket whose reader stalls: setup writes wait for it and deliver.
-
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{RecvTimeoutError, channel};

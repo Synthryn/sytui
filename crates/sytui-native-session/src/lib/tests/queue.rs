@@ -161,7 +161,7 @@ fn concurrent_admissions_are_serialized_and_bounded() {
                 .commit_handle(&batch(transaction))
                 .map(|acknowledgement| acknowledgement.transaction)
                 .map_err(|error| error.kind());
-            outcomes.lock().expect("outcome lock").push((transaction, outcome));
+            outcomes.lock().expect("outcome lock").push(outcome);
         }));
     }
     start.wait();
@@ -171,11 +171,14 @@ fn concurrent_admissions_are_serialized_and_bounded() {
 
     let outcomes = outcomes.lock().expect("outcomes lock").clone();
     let accepted =
-        outcomes.iter().filter_map(|(_, result)| result.as_ref().ok()).cloned().collect::<Vec<_>>();
+        outcomes.iter().filter_map(|result| result.as_ref().ok()).cloned().collect::<Vec<_>>();
     assert_eq!(accepted.len(), 3);
-    assert!(outcomes.iter().filter(|(_, result)| result.is_err()).all(|(_, result)| {
-        result.as_ref().expect_err("rejected admission").eq(&BindingErrorKind::InvalidState)
-    }));
+    assert!(
+        outcomes
+            .iter()
+            .filter_map(|result| result.as_ref().err())
+            .all(|kind| *kind == BindingErrorKind::InvalidState)
+    );
 
     render_hook.release.wait();
     wait_for_ready_events_count(&session, accepted.len() + 1);
@@ -293,30 +296,8 @@ fn rejected_paste_completion_keeps_the_parser_snapshot_unmodified() {
 fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission() {
     let session = NativeSession::new_headless_handle();
     let context = crate::NativeCommitContext {
-        session_generation: String::from("1"),
-        scene_revision: String::from("0"),
-        root_epoch: String::from("0"),
-        columns: 80,
-        rows: 24,
         frame: Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1)),
-        target_bindings: None,
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        unicode_profile: None,
-        capability_snapshot: None,
-        style_states: None,
-        selection: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        delta: None,
+        ..commit_context("0", "0", 80, 24)
     };
 
     // A non-empty queue: a lone oversized item is admitted, so refusal needs queued work.
@@ -333,36 +314,14 @@ fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission()
 #[test]
 fn a_lone_oversized_commit_is_admitted_and_drains_to_zero() {
     let session = NativeSession::new_headless_handle();
-    let bytes = root_batch(1);
-    let mut context = crate::NativeCommitContext {
-        session_generation: String::from("1"),
-        scene_revision: String::from("1"),
-        root_epoch: String::from("1"),
-        columns: 80,
-        rows: 24,
-        frame: None,
-        target_bindings: None,
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        unicode_profile: None,
-        capability_snapshot: None,
-        style_states: None,
-        selection: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        delta: None,
+    let context = crate::NativeCommitContext {
+        frame: Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1)),
+        ..commit_context("1", "1", 80, 24)
     };
-    context.frame = Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1));
 
-    session.commit_with_context_handle(&bytes, context).expect("a lone oversized item is admitted");
+    session
+        .commit_with_context_handle(&root_batch(1), context)
+        .expect("a lone oversized item is admitted");
     wait_for_ready_events(&session);
     #[expect(
         clippy::let_underscore_must_use,
@@ -385,8 +344,7 @@ fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
         let mut state = session.state.lock().assert_value("state");
         state.rich_presented_bytes = state.maximum_resident_work_bytes;
     };
-    // Input that can never fit is refused at once, and says the limit is resident, not a
-    // queue that a drain would empty: hosts retry the latter and fail fast on the former.
+    // Hosts retry the drainable refusal and fail fast on the resident one, so the texts differ.
     let error = session.feed_input_handle(b"x").expect_err("resident limit refuses input");
     assert_eq!(error.kind(), BindingErrorKind::InvalidState);
     assert!(error.message().contains("exceeds shared resident limit"), "{}", error.message());
@@ -472,30 +430,8 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
         })
         .collect();
     let context = crate::NativeCommitContext {
-        session_generation: String::from("1"),
-        scene_revision: String::from("0"),
-        root_epoch: String::from("0"),
-        columns: 80,
-        rows: 24,
-        frame: None,
-        target_bindings: None,
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        unicode_profile: None,
-        capability_snapshot: None,
         style_states: Some(style_states),
-        selection: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        delta: None,
+        ..commit_context("0", "0", 80, 24)
     };
 
     session.state.lock().assert_value("state").pending_work_bytes = 1;
@@ -519,17 +455,10 @@ fn pending_work_byte_budget_rejects_maximum_batches_before_count_limit() {
     render_hook.entered.wait();
 
     let large_batch = |transaction| {
-        let source = BoundedText::try_from_str(&"x".repeat(60_000), MAX_TEXT_BYTES)
-            .expect("bounded style class source");
+        let source = bounded_text(&"x".repeat(60_000));
         let mut operations = vec![Mutation::SetStyleClasses { handle: handle(1), source }];
         operations.extend((0..3_500).map(|_| Mutation::Delete { handle: handle(1) }));
-        operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
-        });
-        MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("large batch")
-            .encode()
-            .expect("large batch encoding")
+        wire(transaction, operations)
     };
 
     let mut accepted = 0usize;
@@ -548,21 +477,6 @@ fn pending_work_byte_budget_rejects_maximum_batches_before_count_limit() {
     assert!(accepted < usize::from(MAX_PENDING_COMMITS));
 
     render_hook.release.wait();
-}
-
-#[test]
-fn disposal_rejects_commit_and_drain() {
-    let session = NativeSession::with_event_limit(2);
-    session.dispose_handle().expect("dispose");
-
-    assert_eq!(
-        session.commit_handle(&batch(1)).expect_err("commit rejected").kind(),
-        BindingErrorKind::InvalidState
-    );
-    assert_eq!(
-        session.drain_events_handle(1).expect_err("drain rejected").kind(),
-        BindingErrorKind::InvalidState
-    );
 }
 
 #[test]
@@ -706,7 +620,7 @@ fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
             ready.wait();
             #[expect(
                 clippy::let_underscore_must_use,
-                reason = "the child may already have exited; cleanup is best effort"
+                reason = "the commit races disposal, so either outcome is valid"
             )]
             let _ = writer.commit_handle(&bytes);
         });

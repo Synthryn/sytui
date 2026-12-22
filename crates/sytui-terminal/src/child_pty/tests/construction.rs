@@ -13,7 +13,8 @@ fn local_posix_child_output_enters_only_the_child_model() {
     assert!(!snapshot.reader_active);
     assert!(!snapshot.cleanup_pending);
     assert!(child.model().text().contains("child"));
-    assert!(child.parser().is_empty());
+    assert_eq!(snapshot.parser_state, crate::ChildVtParserState::Ground);
+    assert_eq!(snapshot.parser_pending_bytes, 0);
 }
 
 #[cfg(unix)]
@@ -75,13 +76,7 @@ fn first_task_spawn_failure_keeps_ineffectively_killed_process_owned() {
     assert!(!process.reaped());
 
     process.release.store(true, Ordering::Release);
-    for _ in 0..128 {
-        if process.reaped() {
-            break;
-        }
-        thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
-    }
-    assert!(process.reaped());
+    wait_for_pending_construction_cleanup(std::slice::from_ref(&process));
 }
 
 #[test]
@@ -97,13 +92,7 @@ fn second_task_spawn_failure_bounds_cleanup_without_dropping_the_waiter() {
     assert!(!process.reaped());
 
     process.release.store(true, Ordering::Release);
-    for _ in 0..128 {
-        if process.reaped() {
-            break;
-        }
-        thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
-    }
-    assert!(process.reaped());
+    wait_for_pending_construction_cleanup(std::slice::from_ref(&process));
 }
 
 #[test]

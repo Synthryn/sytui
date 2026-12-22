@@ -165,10 +165,8 @@ fn scan_mutation_header(
     if count == 0 {
         return Err(CodecError::EmptyBatch.into());
     }
-    let minimum_records = count
-        .checked_mul(1)
-        .and_then(|value| MUTATION_HEADER_BYTES.checked_add(value))
-        .ok_or(CodecError::LengthOverflow)?;
+    let minimum_records =
+        MUTATION_HEADER_BYTES.checked_add(count).ok_or(CodecError::LengthOverflow)?;
     if bytes.len() < minimum_records {
         return Err(CodecError::Truncated {
             offset: cursor,
@@ -193,7 +191,7 @@ pub struct ScannedMutationBatch<'a> {
 }
 
 impl ScannedMutationBatch<'_> {
-    /// Typed rich and original-source backing, separate from the wire proxy.
+    /// Owned bytes that rich style and authoring values hold once decoded.
     #[must_use]
     pub const fn rich_queue_bytes(&self) -> usize {
         self.rich_queue_bytes
@@ -203,7 +201,7 @@ impl ScannedMutationBatch<'_> {
     pub const fn transaction(&self) -> TransactionId {
         self.transaction
     }
-    /// Existing conservative operation-storage plus encoded-payload charge.
+    /// Conservative queue charge: operation storage plus encoded payload, excluding rich values.
     #[must_use]
     pub const fn legacy_queue_bytes(&self) -> usize {
         self.legacy_queue_bytes
@@ -337,7 +335,7 @@ fn decode_operation(
     }
 }
 
-pub(super) struct ScannedOperation {
+struct ScannedOperation {
     text_bytes: usize,
     media_bytes: usize,
     rich_queue_bytes: usize,
@@ -350,7 +348,7 @@ pub(super) struct ScannedOperation {
 /// The decoder runs this pass before reserving the operation vector. Besides
 /// making malformed frames fail atomically, it keeps attacker-controlled
 /// length prefixes away from `Vec` and `String` allocation.
-pub(super) fn scan_operation(
+fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
     limits: &Limits,

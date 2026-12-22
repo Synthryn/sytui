@@ -24,11 +24,8 @@ impl NativeStyleRegistry {
         Self { state: Mutex::new(None) }
     }
 
-    /// Admit one or more typed property, utility, range, or variant records.
-    ///
-    /// A successful call replaces no existing declarations; the input is
-    /// appended to this handle's immutable native snapshot. Failed calls leave
-    /// the previous snapshot untouched.
+    /// Append property, utility, range, or variant records. A failed call leaves the registry
+    /// unchanged.
     ///
     /// # Errors
     ///

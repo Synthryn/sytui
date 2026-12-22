@@ -6,7 +6,7 @@ use crate::{
     StylePaintColor, StyleShadowValue,
 };
 
-pub(super) fn color_size(color: StylePaintColor) -> usize {
+fn color_size(color: StylePaintColor) -> usize {
     match color {
         StylePaintColor::TerminalDefault => 1,
         StylePaintColor::Ansi16(_) | StylePaintColor::Ansi256(_) => 2,
@@ -62,7 +62,7 @@ fn read_count(bytes: &[u8], cursor: &mut usize) -> Result<usize, ProtocolError> 
         return Err(crate::LimitError::Exceeded {
             kind: crate::LimitKind::StylePaint,
             actual: u64::from(count),
-            maximum: 256,
+            maximum: u64::try_from(MAX_STYLE_PAINT_STOPS).unwrap_or(u64::MAX),
         }
         .into());
     }
@@ -156,11 +156,9 @@ pub(super) fn read_shadow(
     if !read_present(bytes, cursor)? {
         return Ok(None);
     }
-    let x = read_u32(bytes, cursor)?.to_le_bytes();
-    let y = read_u32(bytes, cursor)?.to_le_bytes();
     Ok(Some(StyleShadowValue::new(
-        i32::from_le_bytes(x),
-        i32::from_le_bytes(y),
+        read_u32(bytes, cursor)?.cast_signed(),
+        read_u32(bytes, cursor)?.cast_signed(),
         read_u32(bytes, cursor)?,
         read_u32(bytes, cursor)?,
         read_color(bytes, cursor)?,

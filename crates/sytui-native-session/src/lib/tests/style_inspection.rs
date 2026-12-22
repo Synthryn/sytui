@@ -1,16 +1,6 @@
 use super::{prelude::*, support::*};
 use crate::{NativeInputTarget, NativeStyleInspectionQuery, NativeStyleInspectionRead};
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn classes(node: u64, source: &str) -> Mutation {
     Mutation::SetStyleClasses {
         handle: handle(node),
@@ -139,7 +129,6 @@ fn inline_only_commits_advance_the_witness_but_keep_the_inner_producer_identity(
             ),
         }],
     );
-    // The old publication witness is stale; the new one is current.
     let stale = session.read_style_inspection_handle(&first_query).assert_value("stale read");
     assert_eq!(refusal(&stale), "stale-witness");
     let second = read(&session, 2);

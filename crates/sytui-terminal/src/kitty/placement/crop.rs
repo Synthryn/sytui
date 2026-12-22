@@ -1,9 +1,5 @@
-//! Source-crop and cell-footprint lowering for Kitty placements.
-//!
-//! This module deliberately consumes measured pixel rectangles instead of
-//! guessing from terminal names or declared capabilities.  A placement is
-//! omitted when its destination or its effective clip is empty.
-#![expect(dead_code, reason = "the lowering module is consumed by the Kitty frame integrator")]
+//! Source-crop and cell-footprint lowering for Kitty placements, from measured pixel rectangles
+//! rather than terminal names. A placement with an empty destination or clip is omitted.
 
 use core::fmt;
 
@@ -57,6 +53,7 @@ impl KittyPixelGeometry {
     ///
     /// A zero-area clip clears visibility; otherwise the clip is intersected
     /// with the already retained destination visibility.
+    #[cfg(test)]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn with_clip(mut self, clip: KittyPixelRect) -> Result<Self, KittyCropError> {
         if !clip.is_non_empty() {
@@ -82,17 +79,6 @@ impl KittyPixelGeometry {
         } else {
             None
         };
-        Ok(self)
-    }
-
-    /// Append a complete destination-space clip chain.
-    pub(crate) fn with_clips<I>(mut self, clips: I) -> Result<Self, KittyCropError>
-    where
-        I: IntoIterator<Item = KittyPixelRect>,
-    {
-        for clip in clips {
-            self = self.with_clip(clip)?;
-        }
         Ok(self)
     }
 }
@@ -126,12 +112,8 @@ impl KittyCropRequest {
     }
 }
 
-/// Result shared by Kitty crop and geometry lowerers.
-///
-/// `destination` is the full observed destination while
-/// `visible_destination` is its effective clip-chain intersection.  Keeping
-/// both boxes lets the sub-cell geometry lowerer calculate offsets without
-/// re-running crop or clip arithmetic.
+/// Result shared by Kitty crop and geometry lowerers. Both destinations are kept so sub-cell
+/// offsets need no second clip pass.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct KittyCropResult {
     /// Clamped source rectangle to transmit.
@@ -170,21 +152,6 @@ impl KittyCropResult {
     }
 }
 
-/// The stable failure classification for Kitty crop lowering.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum KittyCropErrorKind {
-    /// A source, destination, or clip rectangle is malformed.
-    InvalidRectangle,
-    /// Cell metrics are missing or stale.
-    InvalidMetrics,
-    /// Checked geometry arithmetic failed.
-    ArithmeticOverflow,
-    /// The placement and observed geometry belong to different generations.
-    StaleGeometry,
-    /// The checked Kitty command could not be assembled.
-    Command,
-}
-
 /// Error returned when a crop or footprint cannot be lowered safely.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum KittyCropError {
@@ -199,21 +166,6 @@ pub(crate) enum KittyCropError {
     /// Kitty command admission rejected a generated field.
     Command(KittyCommandError),
 }
-
-impl KittyCropError {
-    /// Return the stable failure classification.
-    #[must_use]
-    pub(crate) const fn kind(&self) -> KittyCropErrorKind {
-        match self {
-            Self::InvalidRectangle => KittyCropErrorKind::InvalidRectangle,
-            Self::InvalidMetrics => KittyCropErrorKind::InvalidMetrics,
-            Self::ArithmeticOverflow => KittyCropErrorKind::ArithmeticOverflow,
-            Self::StaleGeometry { .. } => KittyCropErrorKind::StaleGeometry,
-            Self::Command(_) => KittyCropErrorKind::Command,
-        }
-    }
-}
-
 impl fmt::Display for KittyCropError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -237,39 +189,17 @@ impl From<KittyCommandError> for KittyCropError {
     }
 }
 
-/// Resolve a placement's visible source rectangle.
+/// Resolve one source crop and visible cell footprint in one pass.
 ///
-/// The optional placement crop is first intersected with the resource.  The
-/// effective destination is then intersected with every destination-space
-/// clip.  The visible destination is mapped back into source pixels using
-/// floor on the leading edge and ceil on the trailing edge, preserving every
-/// source pixel touched by a partially visible destination cell.
-pub(crate) fn resolve_source_crop(
-    resource: crate::GraphicsDimensions,
-    crop: Option<CropRect>,
-    geometry: &KittyPixelGeometry,
-) -> Result<Option<CropRect>, KittyCropError> {
-    lower_crop_parts(resource, crop, geometry).map(|result| result.map(|result| result.source))
-}
-
-/// Resolve one source crop and visible target footprint in one pass.
-///
-/// This is the sole crop/clip contract.  Consumers must retain the returned
-/// [`KittyCropResult`] and pass it to [`assemble_kitty_placement`] rather than
-/// calculating source or destination fields again.
+/// The crop is intersected with the resource, the destination with its clip, and the visible
+/// destination mapped back into source pixels: floor on the leading edge and ceil on the
+/// trailing edge, so every source pixel a partially visible cell touches is kept.
 pub(crate) fn lower_crop(
     request: &KittyCropRequest,
 ) -> Result<Option<KittyCropResult>, KittyCropError> {
-    lower_crop_inner(request.resource, request.crop, &request.geometry)
-}
-
-fn lower_crop_inner(
-    resource: crate::GraphicsDimensions,
-    crop: Option<CropRect>,
-    geometry: &KittyPixelGeometry,
-) -> Result<Option<KittyCropResult>, KittyCropError> {
+    let geometry = &request.geometry;
     validate_cell_dimensions(geometry.cell)?;
-    let Some(source) = clamp_source_crop(resource, crop)? else {
+    let Some(source) = clamp_source_crop(request.resource, request.crop)? else {
         return Ok(None);
     };
     let Some(visible_destination) = geometry.visible_destination else { return Ok(None) };
@@ -291,36 +221,9 @@ fn lower_crop_inner(
     }))
 }
 
-fn lower_crop_parts(
-    resource: crate::GraphicsDimensions,
-    crop: Option<CropRect>,
-    geometry: &KittyPixelGeometry,
-) -> Result<Option<KittyCropResult>, KittyCropError> {
-    lower_crop_inner(resource, crop, geometry)
-}
-
-/// Derive the target cell footprint from an observed destination rectangle.
-///
-/// Origins use mathematical floor and trailing edges use mathematical ceil;
-/// therefore a one-pixel sliver still occupies one cell and negative origins
-/// do not truncate toward zero.  The result is deterministic for unchanged
-/// measured geometry and naturally changes after resize observations.
-pub(crate) fn target_cell_footprint(
-    geometry: &KittyPixelGeometry,
-) -> Result<Option<TerminalPlacementGeometry>, KittyCropError> {
-    validate_cell_dimensions(geometry.cell)?;
-    let Some(visible) = geometry.visible_destination else { return Ok(None) };
-    if !visible.is_non_empty() {
-        return Ok(None);
-    }
-    Ok(Some(cell_footprint(visible, geometry.cell)?))
-}
-
 /// Assemble one Kitty placement command from an already lowered crop result.
 ///
-/// `extra_fields` is the extension point for sub-cell offsets and future
-/// placement fields. Base crop/footprint/z fields are emitted exactly once;
-/// duplicate keys from an extension are rejected before command construction.
+/// `extra_fields` adds sub-cell offsets; a key the base fields already hold is rejected.
 pub(crate) fn assemble_kitty_placement(
     placement: TerminalPlacement,
     result: KittyCropResult,
@@ -342,9 +245,7 @@ pub(crate) fn assemble_kitty_placement(
         KittyField::Columns(u64::from(result.footprint.columns)),
         KittyField::Rows(u64::from(result.footprint.rows)),
     ];
-    // A non-zero z-index is part of the placement's retained identity.  Keep
-    // the neutral value implicit, matching Kitty's default while preserving
-    // negative values used for under-text and under-cell-background output.
+    // Zero is Kitty's default; negative values draw under text or cell backgrounds.
     if placement.z_index() != 0 {
         fields.push(KittyField::ZIndex(i64::from(placement.z_index())));
     }
@@ -467,10 +368,6 @@ fn scaled_ceil(offset: i64, extent: i64, source_extent: u32) -> Result<u64, Kitt
     u64::try_from(rounded / extent).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
 
-fn floor_div(value: i64, divisor: i64) -> i64 {
-    value.div_euclid(divisor)
-}
-
 fn ceil_div(value: i64, divisor: i64) -> Result<i64, KittyCropError> {
     let negated = value.checked_neg().ok_or(KittyCropError::ArithmeticOverflow)?;
     Ok(-negated.div_euclid(divisor))
@@ -484,9 +381,9 @@ fn cell_footprint(
     let (left, top, right, bottom) = edges(visible)?;
     let columns = cell_span(left, right, cell.width)?;
     let rows = cell_span(top, bottom, cell.height)?;
-    let x = i32::try_from(floor_div(left, i64::from(cell.width)))
+    let x = i32::try_from(left.div_euclid(i64::from(cell.width)))
         .map_err(|_| KittyCropError::ArithmeticOverflow)?;
-    let y = i32::try_from(floor_div(top, i64::from(cell.height)))
+    let y = i32::try_from(top.div_euclid(i64::from(cell.height)))
         .map_err(|_| KittyCropError::ArithmeticOverflow)?;
     Ok(TerminalPlacementGeometry::new(x, y, columns, rows))
 }
@@ -494,7 +391,7 @@ fn cell_footprint(
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn cell_span(start: i64, end: i64, cell: u32) -> Result<u32, KittyCropError> {
     let end_cell = ceil_div(end, i64::from(cell))?;
-    let start_cell = floor_div(start, i64::from(cell));
+    let start_cell = start.div_euclid(i64::from(cell));
     let span = end_cell.checked_sub(start_cell).ok_or(KittyCropError::ArithmeticOverflow)?;
     u32::try_from(span).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
@@ -510,6 +407,15 @@ mod tests {
             cell: CellDimensions::new(8, 16),
             generation: 1,
         }
+    }
+
+    fn resolve_source_crop(
+        resource: crate::GraphicsDimensions,
+        crop: Option<CropRect>,
+        geometry: &KittyPixelGeometry,
+    ) -> Result<Option<CropRect>, KittyCropError> {
+        let request = KittyCropRequest { resource, crop, geometry: geometry.clone() };
+        lower_crop(&request).map(|result| result.map(|result| result.source))
     }
 
     #[test]
@@ -530,8 +436,7 @@ mod tests {
         let geometry = geometry(KittyPixelRect::new(0, 0, 16, 32))
             .with_clip(KittyPixelRect::new(4, 8, 8, 16))
             .and_then(|geometry| geometry.with_clip(KittyPixelRect::new(8, 16, 16, 16)))
-            .ok()
-            .unwrap_or_else(|| geometry(KittyPixelRect::new(0, 0, 16, 32)));
+            .expect("overlapping clips");
         assert_eq!(
             resolve_source_crop(
                 crate::GraphicsDimensions { width: 16, height: 32 },
@@ -618,11 +523,13 @@ mod tests {
     }
 
     #[test]
-    fn footprint_uses_ceil_for_partial_cells_and_is_stable() {
-        let geometry = geometry(KittyPixelRect::new(1, 1, 8, 16));
-        let expected = Some(TerminalPlacementGeometry::new(0, 0, 2, 2));
-        assert_eq!(target_cell_footprint(&geometry), Ok(expected));
-        assert_eq!(target_cell_footprint(&geometry), Ok(expected));
+    fn footprint_uses_ceil_for_partial_cells() {
+        let request = KittyCropRequest::new(
+            crate::GraphicsDimensions { width: 8, height: 16 },
+            geometry(KittyPixelRect::new(1, 1, 8, 16)),
+        );
+        let result = lower_crop(&request).expect("crop").expect("visible");
+        assert_eq!(result.footprint, TerminalPlacementGeometry::new(0, 0, 2, 2));
     }
 
     #[test]
@@ -636,7 +543,7 @@ mod tests {
                 generation: 1,
             };
             let resource = crate::GraphicsDimensions { width: resource.0, height: resource.1 };
-            lower_crop_parts(resource, None, &geometry).expect("crop").expect("visible")
+            lower_crop(&KittyCropRequest::new(resource, geometry)).expect("crop").expect("visible")
         };
         let moved = lowered((90, 44), KittyPixelRect::new(220, 72, 90, 22));
         assert_eq!(moved.source, CropRect::new(0, 6, 90, 22));
@@ -649,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_metrics_and_stale_generation_fail_closed() {
+    fn zero_cell_metrics_are_rejected() {
         assert_eq!(
             KittyPixelGeometry::new(KittyPixelRect::new(0, 0, 8, 16), CellDimensions::new(0, 16))
                 .map(|_| ()),

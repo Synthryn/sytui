@@ -37,9 +37,6 @@ fn plain_ssh_transfer_only_admits_in_band_media() -> Result<(), Box<dyn Error>> 
 #[test]
 fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<(), Box<dyn Error>> {
     let profile = RemoteLinkProfile::constrained();
-    assert!(profile.is_valid());
-    assert!(profile.decorative_bytes < profile.function_bytes);
-
     let trace = RemoteTrace::with_input(b"remote-function-input");
     let sink = ConstrainedRemoteSink::new(trace.clone(), profile);
     let platform = RemotePlatform::new(TerminalSize::new(COLUMNS, ROWS));

@@ -1,5 +1,3 @@
-//! Explicit fail-closed adapter for unsupported operating systems.
-
 use super::{TerminalAdapterError, TerminalObservation};
 use crate::{
     PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
@@ -30,8 +28,7 @@ impl PhysicalTerminal {
         0
     }
 
-    /// Return the unsupported observation. This method is unreachable after a
-    /// successful open and exists to keep the platform API uniform.
+    /// Unreachable, since `open` never succeeds; keeps the API uniform across platforms.
     #[must_use]
     pub const fn observation(&self) -> TerminalObservation {
         TerminalObservation {

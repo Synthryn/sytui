@@ -1,5 +1,3 @@
-//! DCS passthrough for control sequences that cross tmux.
-
 /// Wrap a control sequence in the DCS passthrough tmux forwards to its outer
 /// terminal: `ESC P tmux ;`, the sequence with every ESC doubled, then `ESC \`.
 ///

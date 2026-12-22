@@ -67,18 +67,18 @@ impl KittyFrameBridge {
             {
                 return Ok(current);
             }
-            if current.image().key() != image.key() {
-                // Application placement ids may be recycled by a virtualized
-                // list. Retire the old terminal placement before binding the
-                // id to its new image instead of leaving a stale placement.
-                self.delete_current(placement.id, envelope)?;
-                let token = self
+            if current.image().key() == image.key() && allow_in_place_update {
+                let updated = self
                     .placements
-                    .create(
+                    .update(
                         &self.images,
-                        TerminalPlacementSpec::new(image, geometry)
-                            .with_crop(result.source)
-                            .with_z_index(z_index),
+                        current,
+                        crate::TerminalPlacementUpdate {
+                            geometry: Some(geometry),
+                            crop: Some(Some(result.source)),
+                            z_index: Some(z_index),
+                            ..crate::TerminalPlacementUpdate::default()
+                        },
                     )
                     .map_err(|error| {
                         KittyFramePlanError::new(
@@ -86,48 +86,13 @@ impl KittyFrameBridge {
                             error.to_string(),
                         )
                     })?;
-                self.placement_tokens.insert(placement.id, token);
+                self.placement_tokens.insert(placement.id, updated);
                 self.placement_geometry.insert(placement.id, result);
-                return Ok(token);
+                return Ok(updated);
             }
-            if !allow_in_place_update {
-                self.delete_current(placement.id, envelope)?;
-                let token = self
-                    .placements
-                    .create(
-                        &self.images,
-                        TerminalPlacementSpec::new(image, geometry)
-                            .with_crop(result.source)
-                            .with_z_index(z_index),
-                    )
-                    .map_err(|error| {
-                        KittyFramePlanError::new(
-                            KittyFramePlanErrorKind::Geometry,
-                            error.to_string(),
-                        )
-                    })?;
-                self.placement_tokens.insert(placement.id, token);
-                self.placement_geometry.insert(placement.id, result);
-                return Ok(token);
-            }
-            let updated = self
-                .placements
-                .update(
-                    &self.images,
-                    current,
-                    crate::TerminalPlacementUpdate {
-                        geometry: Some(geometry),
-                        crop: Some(Some(result.source)),
-                        z_index: Some(z_index),
-                        ..crate::TerminalPlacementUpdate::default()
-                    },
-                )
-                .map_err(|error| {
-                    KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-                })?;
-            self.placement_tokens.insert(placement.id, updated);
-            self.placement_geometry.insert(placement.id, result);
-            return Ok(updated);
+            // A virtualized list may recycle a placement id for another image, so the old
+            // terminal placement is retired before the id is bound again.
+            self.delete_current(placement.id, envelope)?;
         }
         let token = self
             .placements
@@ -267,7 +232,7 @@ impl KittyFrameBridge {
             .placement_tokens
             .values()
             .map(|placement| placement.image().key())
-            .collect::<std::collections::BTreeSet<_>>();
+            .collect::<BTreeSet<_>>();
         let stale = self
             .images
             .residencies()
@@ -278,31 +243,8 @@ impl KittyFrameBridge {
             .collect::<Vec<_>>();
         for image in stale {
             if image.is_confirmed() {
-                let plan = KittyDeletePlan::for_image(image, []).map_err(|error| {
-                    KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-                })?;
-                for command in plan.commands() {
-                    envelope.push_command(command).map_err(|error| {
-                        KittyFramePlanError::new(
-                            KittyFramePlanErrorKind::Geometry,
-                            error.to_string(),
-                        )
-                    })?;
-                }
-                let lost = self.images.mark_lost(image).map_err(|error| {
-                    KittyFramePlanError::new(
-                        KittyFramePlanErrorKind::StaleGeneration,
-                        error.to_string(),
-                    )
-                })?;
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-                )]
-                let _ = self.images.remove(lost);
-                continue;
-            }
-            if let Ok(lost) = self.images.mark_lost(image) {
+                self.retire_image(image, envelope)?;
+            } else if let Ok(lost) = self.images.mark_lost(image) {
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
@@ -319,29 +261,7 @@ impl KittyFrameBridge {
     ) -> Result<(), KittyFramePlanError> {
         let images = self.images.residencies().collect::<Vec<_>>();
         for image in images {
-            let plan = KittyDeletePlan::for_image(image, []).map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?;
-            for command in plan.commands() {
-                envelope.push_command(command).map_err(|error| {
-                    KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-                })?;
-            }
-            let lost = if image.is_lost() {
-                image
-            } else {
-                self.images.mark_lost(image).map_err(|error| {
-                    KittyFramePlanError::new(
-                        KittyFramePlanErrorKind::StaleGeneration,
-                        error.to_string(),
-                    )
-                })?
-            };
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-            )]
-            let _ = self.images.remove(lost);
+            self.retire_image(image, envelope)?;
         }
         Ok(())
     }
@@ -359,30 +279,40 @@ impl KittyFrameBridge {
             .filter(|image| resource_ids.contains(&resource_identity(image.resource())))
             .collect::<Vec<_>>();
         for image in images {
-            let plan = KittyDeletePlan::for_image(image, []).map_err(|error| {
+            self.retire_image(image, envelope)?;
+        }
+        Ok(())
+    }
+
+    /// Free one image on the terminal and forget it.
+    fn retire_image(
+        &mut self,
+        image: TerminalImageResidency,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<(), KittyFramePlanError> {
+        let plan = KittyDeletePlan::for_image(image, []).map_err(|error| {
+            KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+        })?;
+        for command in plan.commands() {
+            envelope.push_command(command).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
             })?;
-            for command in plan.commands() {
-                envelope.push_command(command).map_err(|error| {
-                    KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-                })?;
-            }
-            let lost = if image.is_lost() {
-                image
-            } else {
-                self.images.mark_lost(image).map_err(|error| {
-                    KittyFramePlanError::new(
-                        KittyFramePlanErrorKind::StaleGeneration,
-                        error.to_string(),
-                    )
-                })?
-            };
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-            )]
-            let _ = self.images.remove(lost);
         }
+        let lost = if image.is_lost() {
+            image
+        } else {
+            self.images.mark_lost(image).map_err(|error| {
+                KittyFramePlanError::new(
+                    KittyFramePlanErrorKind::StaleGeneration,
+                    error.to_string(),
+                )
+            })?
+        };
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
+        let _ = self.images.remove(lost);
         Ok(())
     }
 }

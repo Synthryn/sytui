@@ -256,7 +256,7 @@ pub(crate) fn input(server: &mut Server, request: &Request) -> Result<Value, Req
         .strip_prefix("input.")
         .ok_or_else(|| RequestError::internal("input operation was not normalized"))?;
     match action {
-        "feed" | "inject" => {
+        "feed" => {
             let bytes = decode_bytes(
                 request
                     .value
@@ -386,22 +386,22 @@ pub(crate) fn evidence(server: &mut Server, request: &Request) -> Result<Value, 
         .strip_prefix("evidence.")
         .ok_or_else(|| RequestError::internal("evidence operation was not normalized"))?;
     match action {
-        "snapshot" | "authority" => Ok(server
+        "snapshot" => Ok(server
             .session_ref()?
             .authority_snapshot_handle()
             .map_err(map_binding)?
             .map_or(Value::Null, |value| authority_json(&value))),
-        "frame" | "lastApplied" => Ok(server
+        "frame" => Ok(server
             .session_ref()?
             .last_applied_commit_handle()
             .map_err(map_binding)?
             .map_or(Ok(Value::Null), |value| applied_json(&value))?),
-        "events" | "commits" => {
+        "events" => {
             let maximum =
                 drain_limit(request.value.get("maximum").or_else(|| request.value.get("max")))?;
             drain_events_into_capture(server, maximum, &request.id)
         }
-        "hit" | "hitTest" => {
+        "hit" => {
             let column = u32_field(&request.value, "column")?;
             let row = u32_field(&request.value, "row")?;
             let pointer = request.value.get("pointerId").and_then(Value::as_str);
@@ -442,7 +442,7 @@ pub(crate) fn mask(server: &mut Server, request: &Request) -> Result<Value, Requ
     enforce_frame_bounds(&applied.native_frame)?;
     enforce_geometry_bounds(&applied.geometry)?;
     match action {
-        "list" | "get" => {
+        "list" => {
             if applied.geometry.hit_regions.len() > MAX_MASKS {
                 return Err(RequestError::internal("native mask count exceeds response limit"));
             }

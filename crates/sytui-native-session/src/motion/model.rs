@@ -128,7 +128,7 @@ pub struct NativeMotionValue {
 pub struct NativeMotionLength {
     /// Kind of length; selects the populated field.
     pub kind: String,
-    /// Scalar value of a fixed, percent or pixel length.
+    /// Scalar value of a fixed or percent length.
     pub value: Option<u32>,
     /// Flex grow factor.
     pub grow: Option<u32>,

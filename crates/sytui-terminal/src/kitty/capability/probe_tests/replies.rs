@@ -53,7 +53,7 @@ pub(super) fn dispatch(
 }
 
 #[test]
-pub(super) fn query_is_exact_and_request_supplies_its_matcher_spec() {
+fn query_is_exact_and_request_supplies_its_matcher_spec() {
     let mut probe = KittyGraphicsProbe::new(route(0));
     let generation = ProbeGeneration::default();
     let request = probe.start(generation.clone()).expect("query request");
@@ -63,19 +63,18 @@ pub(super) fn query_is_exact_and_request_supplies_its_matcher_spec() {
     assert_eq!(request.spec.matcher.command(), "Gi=31");
     assert_eq!(request.spec.request.query_bytes, request.query.len());
     assert_eq!(KittyGraphicsProbe::query(), KITTY_PROBE_QUERY);
-    assert_eq!(kitty_graphics_query(KittyQueryId::default()), KITTY_GRAPHICS_QUERY);
     assert!(request.query.len() <= MAX_KITTY_QUERY_BYTES);
     assert_eq!(probe.start(generation), Err(KittyProbeError::AlreadyPending));
 }
 
 #[test]
-pub(super) fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
+fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
     let generation = ProbeGeneration::default();
-    let mut probe = KittyGraphicsProbe::raw_rgba(route(0)).expect("raw RGBA probe");
+    let mut probe = KittyGraphicsProbe::with_encoding(route(0), GraphicsEncoding::RawRgba)
+        .expect("raw RGBA probe");
     let request = probe.start(generation).expect("raw RGBA request");
     assert_eq!(request.encoding, GraphicsEncoding::RawRgba);
     assert_eq!(request.query, KITTY_RGBA_PROBE_QUERY);
-    assert_eq!(request.spec.request.image_query_bytes, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len());
     assert_eq!(
         KittyGraphicsProbe::encode_query_for_encoding(
             KittyQueryId::new(42).expect("query id"),
@@ -101,19 +100,17 @@ pub(super) fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success
 }
 
 #[test]
-pub(super) fn reply_policy_is_explicit_and_query_mode_stays_bounded() {
+fn reply_policy_is_explicit_and_query_mode_stays_bounded() {
     let generation = ProbeGeneration::default();
     let mut probe = KittyGraphicsProbe::new(route(0));
     let request =
         probe.start_with_reply_policy(generation, KittyReplyPolicy::Query).expect("query policy");
     assert_eq!(request.reply_policy, KittyReplyPolicy::Query);
     assert_eq!(request.query, b"\x1b_Gi=31,q=1,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
-    assert_eq!(probe.reply_policy(), KittyReplyPolicy::Query);
-    assert!(KittyReplyPolicy::Query.preserves_errors());
 }
 
 #[test]
-pub(super) fn strict_parser_rejects_stripped_and_malformed_apc_replies() {
+fn strict_parser_rejects_stripped_and_malformed_apc_replies() {
     assert_eq!(
         parse_kitty_reply(&apc(0, "0", 31, "OK")),
         Ok(KittyProbeReply::Success { id: KittyQueryId::default() })
@@ -150,16 +147,14 @@ pub(super) fn strict_parser_rejects_stripped_and_malformed_apc_replies() {
 }
 
 #[test]
-pub(super) fn query_id_allocator_exhausts_without_wrapping_or_retaining_history() {
+fn query_id_allocator_exhausts_without_wrapping_or_retaining_history() {
     let mut allocator = KittyQueryIdAllocator::new(u32::MAX).expect("max id is valid");
     assert_eq!(allocator.allocate(), KittyQueryId::new(u32::MAX));
-    assert_eq!(allocator.allocated(), 1);
     assert_eq!(allocator.allocate(), Err(KittyProbeError::IdExhausted));
-    assert_eq!(allocator.allocated(), 1);
 }
 
 #[test]
-pub(super) fn concurrent_process_probe_ids_are_unique_and_bounded() {
+fn concurrent_process_probe_ids_are_unique_and_bounded() {
     let ids = Arc::new(Mutex::new(Vec::new()));
     std::thread::scope(|scope| {
         for _ in 0..32 {
@@ -186,7 +181,7 @@ pub(super) fn concurrent_process_probe_ids_are_unique_and_bounded() {
 }
 
 #[test]
-pub(super) fn success_projects_only_rgb_direct_static_media_and_no_generic_route_bit() {
+fn success_projects_only_rgb_direct_static_media_and_no_generic_route_bit() {
     let capabilities = KittyProbeCapabilities::supported(ProbeGeneration::default(), route(0));
     assert!(capabilities.supports_rgb());
     assert!(capabilities.supports_direct_transfer());
@@ -201,7 +196,7 @@ pub(super) fn success_projects_only_rgb_direct_static_media_and_no_generic_route
 }
 
 #[test]
-pub(super) fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
+fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
     let generation = ProbeGeneration::new(7, "kitty").expect("generation");
     let route = route(7);
     let expected = KittyProbeCapabilities::disabled(generation.clone(), route);
@@ -220,11 +215,11 @@ pub(super) fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
 }
 
 #[test]
-pub(super) fn passive_dispatch_applies_success_error_da_and_duplicate_without_draining() {
+fn passive_dispatch_applies_success_error_da_and_duplicate_without_draining() {
     let mut peer = FakeTerminalPeer::with_script([
         FakeTerminalAction::reply_for(KITTY_PROBE_QUERY, b"\x1b[?1;2;4c\x1b_Gi=31;OK\x1b\\", 0, 1),
         FakeTerminalAction::reply_for(
-            kitty_probe_query(KittyQueryId::new(32).expect("id")),
+            KittyGraphicsProbe::encode_query(KittyQueryId::new(32).expect("id")),
             b"\x1b_Gi=32;EINVAL\x1b\\\x1b[?1;2c",
             0,
             0,
@@ -249,10 +244,11 @@ pub(super) fn passive_dispatch_applies_success_error_da_and_duplicate_without_dr
     }
     assert!(first.status().is_supported());
     assert!(first.saw_device_attributes());
-    assert!(first.device_attributes().is_some());
     assert_eq!(coordinator.outstanding(), 0);
 
-    let mut second = KittyGraphicsProbe::with_id(route(0), 32).expect("second probe");
+    let mut second =
+        KittyGraphicsProbe::with_id_and_encoding(route(0), 32, GraphicsEncoding::RawRgb)
+            .expect("second probe");
     let second_start = dispatch(&mut second, &mut coordinator, generation, 1);
     peer.write(&second_start.query).expect("second query");
     for record in peer.poll_events() {
@@ -271,10 +267,10 @@ pub(super) fn passive_dispatch_applies_success_error_da_and_duplicate_without_dr
 }
 
 #[test]
-pub(super) fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect() {
-    let first_query = kitty_probe_query(KittyQueryId::default());
+fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect() {
+    let first_query = KittyGraphicsProbe::encode_query(KittyQueryId::default());
     let second_id = KittyQueryId::new(32).expect("id");
-    let second_query = kitty_probe_query(second_id);
+    let second_query = KittyGraphicsProbe::encode_query(second_id);
     let mut peer = FakeTerminalPeer::with_script([
         FakeTerminalAction::reply_for(first_query, b"\x1b_Gi=31;OK\x1b\\", 20, 0),
         FakeTerminalAction::reply_for(second_query, b"\x1b_Gi=32;OK\x1b\\", 5, 0),
@@ -288,7 +284,9 @@ pub(super) fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect()
     let mut coordinator = AsyncProbeCoordinator::new(limits).expect("coordinator");
     let generation = ProbeGeneration::default();
     let mut first = KittyGraphicsProbe::new(route(0));
-    let mut second = KittyGraphicsProbe::with_id(route(0), 32).expect("second probe");
+    let mut second =
+        KittyGraphicsProbe::with_id_and_encoding(route(0), 32, GraphicsEncoding::RawRgb)
+            .expect("second probe");
     let first_start = dispatch(&mut first, &mut coordinator, generation.clone(), 0);
     let second_start = dispatch(&mut second, &mut coordinator, generation, 0);
     peer.write(&first_start.query).expect("first query");
@@ -308,16 +306,18 @@ pub(super) fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect()
     }
     assert!(first.status().is_supported());
 
-    let mut quiet = KittyGraphicsProbe::with_id(route(0), 33).expect("quiet probe");
+    let mut quiet =
+        KittyGraphicsProbe::with_id_and_encoding(route(0), 33, GraphicsEncoding::RawRgb)
+            .expect("quiet probe");
     let quiet_start = dispatch(&mut quiet, &mut coordinator, ProbeGeneration::default(), 20);
     let timeout = coordinator.poll(DEFAULT_KITTY_PROBE_DEADLINE_MS + 21).expect("timeout");
     quiet.apply_events(&timeout);
-    assert!(quiet.status().is_quiet());
+    assert!(matches!(quiet.status(), KittyProbeStatus::Quiet(_)));
     let late = coordinator
         .receive(apc(0, "0", quiet_start.id.get(), "OK"), DEFAULT_KITTY_PROBE_DEADLINE_MS + 22)
         .expect("late reply");
     quiet.apply_events(&late);
-    assert!(quiet.status().is_quiet());
+    assert!(matches!(quiet.status(), KittyProbeStatus::Quiet(_)));
 
     let cancelled = coordinator
         .reconnect(ProbeGeneration::new(1, "route-2").expect("generation"), 10_000)

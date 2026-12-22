@@ -1,11 +1,5 @@
-//! Mutex access that survives poisoning.
-//!
-//! Every mutex in this crate guards plain session data that is only ever
-//! mutated through short, non-panicking critical sections (`panic = "deny"`).
-//! A poisoned lock therefore means some thread panicked elsewhere, and the
-//! worker, restoration and output paths must still run so the terminal is
-//! restored and the failure is reported. Recovering the guard keeps them
-//! alive where skipping would leave the terminal in raw mode.
+//! Poison-recovering mutex access: the worker, restoration and output paths must keep running
+//! after a panic elsewhere, or the terminal is left in raw mode.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

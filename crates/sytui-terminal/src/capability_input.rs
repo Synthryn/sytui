@@ -1,12 +1,8 @@
-//! Typed input capability projections.
-//!
-//! The parser can always keep the classic keyboard path available.  Enhanced
-//! protocols and richer event phases are opt-in, and are enabled only by
-//! evidence from a probe/observation or an explicitly trusted route.
+//! Typed input capability projections. The classic keyboard path is always available; enhanced
+//! protocols and repeat/release phases need evidence.
 
 mod evidence;
 mod model;
-mod parsing;
 mod selection;
 mod validation;
 
@@ -21,14 +17,4 @@ pub use model::{
 };
 
 #[cfg(test)]
-use crate::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger,
-};
-#[cfg(test)]
-use evidence::evidence;
-#[cfg(test)]
-use sytui_protocol::KeyPhase;
-
-#[cfg(test)]
-include!("capability_input/tests.rs");
+mod tests;

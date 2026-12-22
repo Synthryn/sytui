@@ -86,20 +86,15 @@ impl TerminalImageResidencyLedger {
             }
             // Probe ids are process-retained because delayed replies can outlive
             // this session. Skip them while preserving session-local image ids.
-            if !reserve_kitty_runtime_image_id(image_id) {
-                if self.next_id == self.limits.max_id {
-                    self.id_exhausted = true;
-                    return Err(TerminalImageResidencyError::IdExhausted);
-                }
-                self.next_id += 1;
-                continue;
-            }
+            let reserved = reserve_kitty_runtime_image_id(image_id);
             if self.next_id == self.limits.max_id {
                 self.id_exhausted = true;
             } else {
                 self.next_id += 1;
             }
-            return Ok(image_id);
+            if reserved {
+                return Ok(image_id);
+            }
         }
     }
 

@@ -1,8 +1,5 @@
-//! Route-preserved terminal capabilities and screen ownership.
-//!
-//! A capability is usable only when the route preserves it. Names, process
-//! metadata and environment declarations never grant a capability; callers
-//! provide explicit evidence. Native sessions choose the route itself.
+//! Route-preserved terminal capabilities and screen ownership. Names, process metadata and
+//! environment declarations never grant a capability; callers provide explicit evidence.
 
 mod lowering;
 mod model;

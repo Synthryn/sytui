@@ -1,5 +1,4 @@
-//! The only module of this crate that reads the process environment: the terminal standards
-//! (`TERM`, `COLORTERM`, `NO_COLOR`, `LC_ALL`, `LC_CTYPE`, `LANG`) the capability probe starts from.
+//! The only module of this crate that reads the process environment.
 #![expect(
     clippy::disallowed_methods,
     reason = "The terminal capability boundary is the sole owner of ambient process environment evidence."

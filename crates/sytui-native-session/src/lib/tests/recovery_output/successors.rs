@@ -74,7 +74,7 @@ fn stale_successor_is_cancelled_before_output_engine_or_input_target_mutation() 
     let render_delay_hook = crate::RenderDelayHook::new();
     render_delay_hook.armed.store(false, Ordering::Release);
     let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
-    let session = NativeSession::with_event_limit_and_headless_render_and_output_failure_hooks(
+    let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
         8,
         Arc::clone(&render_delay_hook),
         Arc::clone(&output_failure_hook),

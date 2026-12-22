@@ -144,7 +144,7 @@ fn style_ids_are_interned_and_resets_are_independent() {
 }
 
 #[test]
-fn scrollback_and_total_limits_reject_before_mutation() {
+fn the_byte_limit_rejects_an_operation_before_mutating() {
     let limits = ChildVtModelLimits {
         max_cells: 16,
         max_scrollback: 1,
@@ -179,7 +179,7 @@ fn disabled_scrollback_does_not_consume_the_byte_budget() {
 }
 
 #[test]
-fn resize_rejects_without_clipping_a_grapheme_head() {
+fn resizing_through_a_wide_grapheme_blanks_it() {
     let mut model = model(3, 1);
     model
         .apply(ChildVtOperation::Cursor(ChildVtCursor::Position { row: 1, column: 2 }))

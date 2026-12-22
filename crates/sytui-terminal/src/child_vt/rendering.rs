@@ -2,33 +2,30 @@
 
 use super::validation::{one_param, sgr_supported};
 use super::{
-    ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind, ChildVtEdit,
-    ChildVtErase, ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtReport,
-    ChildVtStyle, FLAG_DIAGNOSTIC_LIMIT_REPORTED, FLAG_OPERATION_LIMIT_REPORTED,
-    FLAG_TEXT_LIMIT_REPORTED, MAX_DIAGNOSTICS_PER_FEED,
+    ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtEdit, ChildVtErase,
+    ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtReport, ChildVtStyle,
+    FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
 };
 
 impl ChildVtParser {
     pub(super) fn dispatch_csi(
         &mut self,
         private: Option<u8>,
-        intermediates: &[u8],
+        has_intermediates: bool,
         params: &[u32],
         final_byte: u8,
         result: &mut ChildVtFeed,
     ) {
         if private.is_some_and(|marker| marker != b'?') {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::UnsupportedPrivate,
                 ChildVtControlFamily::Csi,
                 Some(final_byte),
             );
             return;
         }
-        if !intermediates.is_empty() {
-            self.diagnostic(
-                result,
+        if has_intermediates {
+            result.diagnose(
                 ChildVtDiagnosticKind::Unsupported,
                 ChildVtControlFamily::Csi,
                 Some(final_byte),
@@ -41,8 +38,7 @@ impl ChildVtParser {
             return;
         }
         if is_private && !matches!(final_byte, b'h' | b'l') {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 ChildVtDiagnosticKind::UnsupportedPrivate,
                 ChildVtControlFamily::Csi,
                 Some(final_byte),
@@ -90,8 +86,7 @@ impl ChildVtParser {
             b'u' if !is_private && params.is_empty() => {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Restore), result);
             }
-            _ => self.diagnostic(
-                result,
+            _ => result.diagnose(
                 if is_private {
                     ChildVtDiagnosticKind::UnsupportedPrivate
                 } else {
@@ -112,7 +107,7 @@ impl ChildVtParser {
         if let Some(value) = one_param(params, 1) {
             self.operation(ChildVtOperation::Cursor(constructor(value)), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -125,7 +120,7 @@ impl ChildVtParser {
         if let Some(value) = one_param(params, 1) {
             self.operation(ChildVtOperation::Edit(constructor(value)), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -135,7 +130,7 @@ impl ChildVtParser {
                 if column { ChildVtCursor::Column(value) } else { ChildVtCursor::Row(value) };
             self.operation(ChildVtOperation::Cursor(cursor), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -148,7 +143,7 @@ impl ChildVtParser {
                 result,
             );
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -163,7 +158,7 @@ impl ChildVtParser {
         } else if params.is_empty() {
             self.operation(ChildVtOperation::Erase(ChildVtErase::Display(0)), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -176,7 +171,7 @@ impl ChildVtParser {
         } else if params.is_empty() {
             self.operation(ChildVtOperation::Erase(ChildVtErase::Line(0)), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -184,7 +179,7 @@ impl ChildVtParser {
         if let Some(value) = one_param(params, 1) {
             self.operation(ChildVtOperation::Erase(ChildVtErase::Characters(value)), result);
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
@@ -195,13 +190,13 @@ impl ChildVtParser {
                 result,
             );
         } else {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
         }
     }
 
     fn mode(&mut self, private: bool, params: &[u32], enabled: bool, result: &mut ChildVtFeed) {
         if params.len() != 1 {
-            self.unsupported_csi(result, None);
+            unsupported_csi(result);
             return;
         }
         let mode = params[0];
@@ -213,8 +208,7 @@ impl ChildVtParser {
         {
             self.operation(ChildVtOperation::Mode(ChildVtMode { private, mode, enabled }), result);
         } else {
-            self.diagnostic(
-                result,
+            result.diagnose(
                 if private {
                     ChildVtDiagnosticKind::UnsupportedPrivate
                 } else {
@@ -226,21 +220,11 @@ impl ChildVtParser {
         }
     }
 
-    fn unsupported_csi(&mut self, result: &mut ChildVtFeed, byte: Option<u8>) {
-        self.diagnostic(
-            result,
-            ChildVtDiagnosticKind::Unsupported,
-            ChildVtControlFamily::Csi,
-            byte,
-        );
-    }
-
     pub(super) fn operation(&mut self, operation: ChildVtOperation, result: &mut ChildVtFeed) {
         if result.operations.len() >= self.limits.max_operations {
             if self.flags & FLAG_OPERATION_LIMIT_REPORTED == 0 {
                 self.flags |= FLAG_OPERATION_LIMIT_REPORTED;
-                self.diagnostic(
-                    result,
+                result.diagnose(
                     ChildVtDiagnosticKind::OperationLimit,
                     ChildVtControlFamily::Csi,
                     None,
@@ -257,12 +241,7 @@ impl ChildVtParser {
             self.flush_text(result);
             if self.flags & FLAG_TEXT_LIMIT_REPORTED == 0 {
                 self.flags |= FLAG_TEXT_LIMIT_REPORTED;
-                self.diagnostic(
-                    result,
-                    ChildVtDiagnosticKind::TextLimit,
-                    ChildVtControlFamily::Utf8,
-                    None,
-                );
+                result.diagnose(ChildVtDiagnosticKind::TextLimit, ChildVtControlFamily::Utf8, None);
             }
             return;
         }
@@ -276,20 +255,8 @@ impl ChildVtParser {
             self.operation(ChildVtOperation::Text(text), result);
         }
     }
+}
 
-    pub(super) fn diagnostic(
-        &mut self,
-        result: &mut ChildVtFeed,
-        kind: ChildVtDiagnosticKind,
-        family: ChildVtControlFamily,
-        byte: Option<u8>,
-    ) {
-        if result.diagnostics.len() >= MAX_DIAGNOSTICS_PER_FEED {
-            if self.flags & FLAG_DIAGNOSTIC_LIMIT_REPORTED == 0 {
-                self.flags |= FLAG_DIAGNOSTIC_LIMIT_REPORTED;
-            }
-            return;
-        }
-        result.diagnostics.push(ChildVtDiagnostic { kind, family, byte });
-    }
+fn unsupported_csi(result: &mut ChildVtFeed) {
+    result.diagnose(ChildVtDiagnosticKind::Unsupported, ChildVtControlFamily::Csi, None);
 }

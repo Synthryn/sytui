@@ -1,4 +1,4 @@
-//! An append-only list whose clones share their storage in fixed-size chunks.
+//! A list whose clones share their storage in fixed-size chunks.
 //!
 //! Geometry tables hold thousands of entries and every commit derives the next table from the
 //! previous one by changing a few of them. Cloning a plain `Vec` copies, and later drops, every
@@ -66,13 +66,6 @@ impl<T> ChunkedList<T> {
     /// The chunks in order, each a slice of entries.
     pub fn chunks(&self) -> impl Iterator<Item = &[T]> {
         self.chunks.iter().map(|chunk| chunk.as_slice())
-    }
-
-    /// Whether both lists share every chunk, so they hold the same entries.
-    #[must_use]
-    pub fn shares_all_with(&self, other: &Self) -> bool {
-        self.len == other.len
-            && self.chunks.iter().zip(&other.chunks).all(|(left, right)| Arc::ptr_eq(left, right))
     }
 }
 
@@ -190,11 +183,9 @@ mod tests {
     fn clones_share_and_edits_copy_one_chunk() {
         let base = (0..CHUNK * 3 + 5).collect::<ChunkedList<usize>>();
         let mut edited = base.clone();
-        assert!(edited.shares_all_with(&base));
         *edited.get_mut(CHUNK + 1).expect("entry") = 7;
         assert_eq!(base[CHUNK + 1], CHUNK + 1);
         assert_eq!(edited[CHUNK + 1], 7);
-        assert!(!edited.shares_all_with(&base));
         let shared = edited
             .chunks
             .iter()

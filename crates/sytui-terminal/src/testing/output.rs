@@ -35,28 +35,22 @@ pub(super) fn decode_output(bytes: &[u8]) -> Vec<FakeTerminalOutputEnvelope> {
         }
         let kind = bytes[offset + 1];
         if kind == b'[' {
-            let end = bytes[offset + 2..]
-                .iter()
-                .position(|byte| (0x40..=0x7e).contains(byte))
-                .map_or(bytes.len(), |position| offset + 3 + position);
-            if end == bytes.len()
-                && !bytes[offset + 2..].iter().any(|byte| (0x40..=0x7e).contains(byte))
-            {
+            let Some(position) =
+                bytes[offset + 2..].iter().position(|byte| (0x40..=0x7e).contains(byte))
+            else {
                 envelopes.push(FakeTerminalOutputEnvelope::Raw(bytes[offset..].to_vec()));
                 break;
-            }
+            };
+            let end = offset + 3 + position;
             envelopes.push(FakeTerminalOutputEnvelope::Csi(bytes[offset..end].to_vec()));
             offset = end;
             continue;
         }
-        let Some(string_kind) = (match kind {
-            b']' | b'P' | b'_' => Some(kind),
-            _ => None,
-        }) else {
+        if !matches!(kind, b']' | b'P' | b'_') {
             envelopes.push(FakeTerminalOutputEnvelope::Raw(vec![ESC, kind]));
             offset += 2;
             continue;
-        };
+        }
         let mut end = None;
         let mut cursor = offset + 2;
         while cursor < bytes.len() {
@@ -73,11 +67,10 @@ pub(super) fn decode_output(bytes: &[u8]) -> Vec<FakeTerminalOutputEnvelope> {
             break;
         };
         let raw = bytes[offset..end].to_vec();
-        envelopes.push(match string_kind {
+        envelopes.push(match kind {
             b']' => FakeTerminalOutputEnvelope::Osc(raw),
             b'P' => FakeTerminalOutputEnvelope::Dcs(raw),
-            b'_' => FakeTerminalOutputEnvelope::Apc(raw),
-            _ => FakeTerminalOutputEnvelope::Raw(raw),
+            _ => FakeTerminalOutputEnvelope::Apc(raw),
         });
         offset = end;
     }

@@ -1,8 +1,5 @@
-//! Pollable coordination for independent terminal capability probes.
-//!
-//! Probe admission and resource accounting remain owned by [`ProbeCoordinator`].
-//! This module only adds the small amount of correlation and lifecycle state
-//! needed to consume replies from a non-blocking input queue.
+//! Reply correlation and lifecycle for probes consumed from a non-blocking input queue.
+//! Admission and resource accounting stay in [`ProbeCoordinator`].
 
 use core::fmt;
 use std::collections::VecDeque;
@@ -103,7 +100,6 @@ struct ActiveProbe {
     name: String,
     matcher: Option<ProbeMatcher>,
     generation: ProbeGeneration,
-    query: Vec<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -174,12 +170,6 @@ impl AsyncProbeCoordinator {
         self.bounded.outstanding()
     }
 
-    /// Return whether no probe is active.
-    #[must_use]
-    pub fn is_idle(&self) -> bool {
-        self.bounded.is_idle()
-    }
-
     pub(crate) const fn last_at_ms(&self) -> u64 {
         self.last_at_ms
     }
@@ -243,43 +233,15 @@ impl AsyncProbeCoordinator {
             token,
             name: spec.name.clone(),
             generation: self.generation.clone(),
-            query: query.clone(),
+            query,
         };
         self.active.push(ActiveProbe {
             token,
             name: spec.name,
             matcher: Some(spec.matcher),
             generation: self.generation.clone(),
-            query,
         });
         Ok(start)
-    }
-
-    /// Return a retry query after consuming one bounded retry allowance.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the token is stale, the timestamp is invalid, or
-    /// the bounded retry/startup policy is exhausted.
-    pub fn retry(
-        &mut self,
-        token: ProbeToken,
-        at_ms: u64,
-    ) -> Result<ProbeStart, ProbeCoordinationError> {
-        self.ensure_time(at_ms)?;
-        if !self.active.iter().any(|probe| probe.token == token) {
-            return Err(ProbeCoordinationError::UnknownProbe);
-        }
-        self.bounded.retry(token, at_ms).map_err(ProbeCoordinationError::from)?;
-        let Some(probe) = self.active.iter().find(|probe| probe.token == token) else {
-            return Err(ProbeCoordinationError::UnknownProbe);
-        };
-        Ok(ProbeStart {
-            token,
-            name: probe.name.clone(),
-            generation: probe.generation.clone(),
-            query: probe.query.clone(),
-        })
     }
 
     /// Poll deadlines and return timeout events. This method never sleeps.
@@ -404,37 +366,6 @@ impl AsyncProbeCoordinator {
         Ok(events)
     }
 
-    /// Complete one probe from an input observation rather than a reply.
-    ///
-    /// Input capability probes are enabled temporarily and settle when the
-    /// parser accepts the corresponding focus, paste, or mouse record. The
-    /// observation itself is delivered to the passive adapter separately, so
-    /// the completion carries an empty payload and cannot retain user text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the timestamp is invalid or `token` is not an
-    /// active probe.
-    pub fn complete_observation(
-        &mut self,
-        token: ProbeToken,
-        at_ms: u64,
-    ) -> Result<ProbeEvent, ProbeCoordinationError> {
-        self.ensure_time(at_ms)?;
-        let Some(index) = self.active.iter().position(|probe| probe.token == token) else {
-            return Err(ProbeCoordinationError::UnknownProbe);
-        };
-        self.bounded.complete(token).map_err(ProbeCoordinationError::from)?;
-        let probe = self.active.swap_remove(index);
-        self.retire(&probe, RetiredKind::Completed);
-        Ok(ProbeEvent::Completed {
-            token,
-            name: probe.name,
-            generation: probe.generation,
-            payload: String::new(),
-        })
-    }
-
     /// Cancel one active probe.
     ///
     /// # Errors
@@ -513,8 +444,7 @@ impl AsyncProbeCoordinator {
         count
     }
 
-    // Synchronous admission used by TerminalSession's bounded probe
-    // methods. These remain synchronous and do not enter correlation history.
+    // Admission for TerminalSession's synchronous probes, which have no reply matcher.
     pub(crate) fn admit(
         &mut self,
         request: ProbeRequest,
@@ -526,7 +456,6 @@ impl AsyncProbeCoordinator {
             name: String::from("legacy"),
             matcher: None,
             generation: self.generation.clone(),
-            query: Vec::new(),
         });
         Ok(token)
     }
@@ -539,44 +468,6 @@ impl AsyncProbeCoordinator {
         self.bounded.admit_query(token, payload)
     }
 
-    pub(crate) fn admit_image_query(
-        &mut self,
-        token: ProbeToken,
-        payload: &[u8],
-    ) -> Result<(), ProbeLimitError> {
-        self.bounded.admit_image_query(token, payload)
-    }
-
-    pub(crate) fn admit_reply(
-        &mut self,
-        token: ProbeToken,
-        reply_bytes: usize,
-        reply_fields: usize,
-        at_ms: u64,
-    ) -> Result<(), ProbeLimitError> {
-        self.bounded.admit_reply(token, reply_bytes, reply_fields, at_ms)
-    }
-
-    pub(crate) fn admit_reply_field(
-        &mut self,
-        token: ProbeToken,
-        field_bytes: usize,
-        at_ms: u64,
-    ) -> Result<(), ProbeLimitError> {
-        self.bounded.admit_reply_field(token, field_bytes, at_ms)
-    }
-
-    pub(crate) fn retry_bounded(
-        &mut self,
-        token: ProbeToken,
-        at_ms: u64,
-    ) -> Result<(), ProbeLimitError> {
-        if !self.active.iter().any(|probe| probe.token == token) {
-            return Err(ProbeLimitError::UnknownProbe);
-        }
-        self.bounded.retry(token, at_ms)
-    }
-
     pub(crate) fn complete_bounded(&mut self, token: ProbeToken) -> Result<(), ProbeLimitError> {
         let Some(index) = self.active.iter().position(|probe| probe.token == token) else {
             return Err(ProbeLimitError::UnknownProbe);
@@ -585,37 +476,6 @@ impl AsyncProbeCoordinator {
         let probe = self.active.swap_remove(index);
         self.retire(&probe, RetiredKind::Completed);
         Ok(())
-    }
-
-    pub(crate) fn cancel_bounded(&mut self, token: ProbeToken) -> Result<(), ProbeLimitError> {
-        let Some(index) = self.active.iter().position(|probe| probe.token == token) else {
-            return Err(ProbeLimitError::UnknownProbe);
-        };
-        self.bounded.cancel(token)?;
-        let probe = self.active.swap_remove(index);
-        self.retire(&probe, RetiredKind::Cancelled);
-        Ok(())
-    }
-
-    pub(crate) fn expire_bounded(
-        &mut self,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeToken>, ProbeLimitError> {
-        let expired = self.bounded.expire(at_ms)?;
-        for token in &expired {
-            if let Some(probe) = self.remove_active(*token) {
-                self.retire(&probe, RetiredKind::TimedOut);
-            }
-        }
-        Ok(expired)
-    }
-
-    pub(crate) fn retain_diagnostic(&mut self, diagnostic: &[u8]) -> Result<(), ProbeLimitError> {
-        self.bounded.retain_diagnostic(diagnostic)
-    }
-
-    pub(crate) fn drain_diagnostics(&mut self) -> Vec<Vec<u8>> {
-        self.bounded.drain_diagnostics()
     }
 
     fn ensure_time(&mut self, at_ms: u64) -> Result<(), ProbeCoordinationError> {

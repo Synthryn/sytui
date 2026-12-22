@@ -1,6 +1,4 @@
-use super::model::{
-    EVENT_HEADER_BYTES, MAX_POINTER_COORDINATE, MAX_POINTER_DELTA, Modifiers, SemanticEvent,
-};
+use super::model::{EVENT_HEADER_BYTES, MAX_POINTER_COORDINATE, MAX_POINTER_DELTA, SemanticEvent};
 use crate::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CodecError, LimitKind, Limits, MAX_RECORDS,
     ProtocolError, ProtocolRevision, ValueError, ValueKind,
@@ -9,19 +7,17 @@ use crate::{
 impl SemanticEvent {
     fn validate(&self, limits: Limits) -> Result<(), ProtocolError> {
         match self {
-            Self::Key { key, text, modifiers, .. } => {
+            Self::Key { key, text, .. } => {
                 non_empty(key, ValueKind::Text)?;
                 if let Some(text) = text {
                     limits.validate_batch(0, 0, 0, text.len(), 0)?;
                 }
-                Modifiers::new(modifiers.bits())?;
             }
-            Self::Pointer { column, row, delta_column, delta_row, modifiers, .. } => {
+            Self::Pointer { column, row, delta_column, delta_row, .. } => {
                 coordinate(*column)?;
                 coordinate(*row)?;
                 delta(*delta_column)?;
                 delta(*delta_row)?;
-                Modifiers::new(modifiers.bits())?;
             }
             Self::Resize { columns, rows, .. } => {
                 if *columns == 0 || *rows == 0 {

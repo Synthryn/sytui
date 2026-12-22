@@ -165,35 +165,6 @@ where
         Ok(events)
     }
 
-    /// Consumes one terminal reply record without waiting for any other probe.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
-    /// inactive session.
-    pub fn receive_probe_event(
-        &mut self,
-        record: crate::TerminalInputEvent,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeEvent>, SessionError> {
-        self.poll_async_probes([record], at_ms)
-    }
-
-    /// Retries one active correlated probe and returns its bounded query.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::ProbeCoordination`] when the token is stale or
-    /// retry policy is exhausted.
-    pub fn retry_async_probe(
-        &mut self,
-        token: ProbeToken,
-        at_ms: u64,
-    ) -> Result<ProbeStart, SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.retry(token, at_ms).map_err(SessionError::ProbeCoordination)
-    }
-
     /// Changes route/session generation, cancelling work from the old route.
     ///
     /// # Errors
@@ -229,22 +200,6 @@ where
         self.probes.admit_query(token, payload).map_err(|error| self.probe_error(error))
     }
 
-    /// Validates an image query for an active probe before retaining or
-    /// encoding its payload.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when the token is stale or the payload
-    /// is too large.
-    pub fn admit_probe_image_query(
-        &mut self,
-        token: ProbeToken,
-        payload: &[u8],
-    ) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.admit_image_query(token, payload).map_err(|error| self.probe_error(error))
-    }
-
     /// Admits and writes one query for an active probe.
     ///
     /// The query is checked before the output adapter can copy or encode it.
@@ -275,91 +230,6 @@ where
         result
     }
 
-    /// Admits and writes one image query for an active probe.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when image admission fails or the
-    /// corresponding output error when the terminal write fails.
-    pub fn write_probe_image_query(
-        &mut self,
-        token: ProbeToken,
-        payload: &[u8],
-    ) -> Result<WriteReceipt, SessionError> {
-        self.admit_probe_image_query(token, payload)?;
-        let result = self.write_frame_with_policy(
-            payload,
-            WritePolicy::new(payload.len(), payload.len().max(1)),
-        );
-        if result.is_err() {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-            )]
-            let _ = self.probes.cancel(token);
-            self.probes.use_cell_mode();
-        }
-        result
-    }
-
-    /// Accounts for one bounded parser reply before parsing or copying it.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when the token, reply, fields, deadline,
-    /// or startup budget is invalid.
-    pub fn admit_probe_reply(
-        &mut self,
-        token: ProbeToken,
-        reply_bytes: usize,
-        reply_fields: usize,
-        at_ms: u64,
-    ) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes
-            .admit_reply(token, reply_bytes, reply_fields, at_ms)
-            .map_err(|error| self.probe_error(error))
-    }
-
-    /// Accounts for one parsed reply field before appending it to a reply.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when the field or its probe token is
-    /// outside the configured limits.
-    pub fn admit_probe_reply_field(
-        &mut self,
-        token: ProbeToken,
-        field_bytes: usize,
-        at_ms: u64,
-    ) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes
-            .admit_reply_field(token, field_bytes, at_ms)
-            .map_err(|error| self.probe_error(error))
-    }
-
-    /// Consumes one finite retry allowance for an active probe.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when retry or startup limits are spent.
-    pub fn retry_probe(&mut self, token: ProbeToken, at_ms: u64) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.retry_bounded(token, at_ms).map_err(|error| self.probe_error(error))
-    }
-
-    /// Expires probes whose deadlines have passed.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when time moves backwards or the probe
-    /// coordinator is closed.
-    pub fn expire_probes(&mut self, at_ms: u64) -> Result<Vec<ProbeToken>, SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.expire_bounded(at_ms).map_err(|error| self.probe_error(error))
-    }
-
     /// Completes one active probe and releases its slot.
     ///
     /// # Errors
@@ -368,32 +238,6 @@ where
     pub fn complete_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
         self.ensure_probe_active()?;
         self.probes.complete_bounded(token).map_err(|error| self.probe_error(error))
-    }
-
-    /// Cancels one active probe and releases its slot.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] for a stale token.
-    pub fn cancel_probe(&mut self, token: ProbeToken) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.cancel_bounded(token).map_err(|error| self.probe_error(error))
-    }
-
-    /// Retains one bounded diagnostic from the probe parser.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Probe`] when diagnostic retention is full.
-    pub fn retain_probe_diagnostic(&mut self, diagnostic: &[u8]) -> Result<(), SessionError> {
-        self.ensure_probe_active()?;
-        self.probes.retain_diagnostic(diagnostic).map_err(|error| self.probe_error(error))
-    }
-
-    /// Drains diagnostics retained by the probe parser.
-    #[must_use]
-    pub fn drain_probe_diagnostics(&mut self) -> Vec<Vec<u8>> {
-        self.probes.drain_diagnostics()
     }
 
     /// Reads one bounded terminal record and maps it to a semantic key.

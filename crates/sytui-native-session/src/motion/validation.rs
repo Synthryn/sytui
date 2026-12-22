@@ -10,22 +10,12 @@ use sytui_engine::{
 
 use crate::{BindingError, BindingResult};
 
-use super::{NativeMotionProperty, NativeMotionTiming, NativeMotionValue};
+use super::{
+    NativeMotionProperty, NativeMotionSemanticColor, NativeMotionTiming, NativeMotionValue,
+};
 
 pub(crate) fn parse_motion_identity(value: &str) -> BindingResult<u64> {
-    if value.is_empty()
-        || (value.len() > 1 && value.starts_with('0'))
-        || !value.chars().all(|character| character.is_ascii_digit())
-    {
-        return Err(motion_invalid("native motion identity must be a decimal integer"));
-    }
-    let value = value.parse::<u64>().map_err(|cause| {
-        motion_invalid("native motion identity is out of range").with_source(&cause)
-    })?;
-    if value == 0 {
-        return Err(motion_invalid("native motion identity must be non-zero"));
-    }
-    Ok(value)
+    parse_non_zero(value, "native motion identity")
 }
 
 pub(crate) fn parse_motion_generation(value: &str, label: &str) -> BindingResult<u64> {
@@ -41,11 +31,15 @@ pub(crate) fn parse_motion_generation(value: &str, label: &str) -> BindingResult
 }
 
 pub(crate) fn parse_motion_transaction(value: &str) -> BindingResult<u64> {
-    let transaction = parse_motion_generation(value, "native motion transaction")?;
-    if transaction == 0 {
-        return Err(motion_invalid("native motion transaction must be non-zero"));
+    parse_non_zero(value, "native motion transaction")
+}
+
+fn parse_non_zero(value: &str, label: &str) -> BindingResult<u64> {
+    let parsed = parse_motion_generation(value, label)?;
+    if parsed == 0 {
+        return Err(motion_invalid(format!("{label} must be non-zero")));
     }
-    Ok(transaction)
+    Ok(parsed)
 }
 
 pub(super) fn parse_motion_policy(value: Option<&str>) -> BindingResult<MotionPolicy> {
@@ -219,23 +213,22 @@ fn native_semantic_color(value: &NativeMotionValue) -> BindingResult<StyleValue>
                 .ok_or_else(|| motion_invalid("native semantic color token is missing"))?,
         )
         .map_err(|error| motion_invalid(error.to_string()))?,
-        "ansi16" | "ansi256" => {
-            let index = channel_u8(
-                color.index.ok_or_else(|| motion_invalid("native palette index is missing"))?,
-                "palette index",
-            )?;
-            if color.kind == "ansi16" && index > 15 {
+        "ansi16" => {
+            let index = palette_index(color)?;
+            if index > 15 {
                 return Err(motion_invalid("ansi16 color index is outside 0..=15"));
             }
-            if color.kind == "ansi16" {
-                StyleSemanticColor::Ansi16(index)
-            } else {
-                StyleSemanticColor::Ansi256(index)
-            }
+            StyleSemanticColor::Ansi16(index)
         }
+        "ansi256" => StyleSemanticColor::Ansi256(palette_index(color)?),
         _ => return Err(motion_invalid("native semantic color kind is unsupported")),
     };
     Ok(StyleValue::SemanticColor(semantic))
+}
+
+fn palette_index(color: &NativeMotionSemanticColor) -> BindingResult<u8> {
+    let index = color.index.ok_or_else(|| motion_invalid("native palette index is missing"))?;
+    channel_u8(index, "palette index")
 }
 
 fn parse_signed_decimal(value: Option<&str>, label: &str) -> BindingResult<i64> {
@@ -290,19 +283,7 @@ pub(super) fn number_u32_from_object(
     keys: &[&str],
     label: &str,
 ) -> BindingResult<u32> {
-    let value = required_raw_property(object, keys, label)?;
-    if value.get_type().map_err(|cause| motion_invalid(label).with_source(&cause))?
-        != ValueType::Number
-    {
-        return Err(motion_invalid(label));
-    }
-    let value =
-        value.coerce_to_number().map_err(|cause| motion_invalid(label).with_source(&cause))?;
-    let value = value.get_double().map_err(|cause| motion_invalid(label).with_source(&cause))?;
-    if !value.is_finite() || value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
-        return Err(motion_invalid(label));
-    }
-    Ok(u32::saturating_from(value))
+    number_u32_from_unknown(&required_raw_property(object, keys, label)?, label)
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -311,20 +292,8 @@ pub(super) fn number_u16(object: &Object<'_>, keys: &[&str], label: &str) -> Bin
 }
 
 pub(super) fn number_i16(object: &Object<'_>, keys: &[&str], label: &str) -> BindingResult<i16> {
-    let value = required_raw_property(object, keys, label)?;
-    if value.get_type().map_err(|cause| motion_invalid(label).with_source(&cause))?
-        != ValueType::Number
-    {
-        return Err(motion_invalid(label));
-    }
-    let value =
-        value.coerce_to_number().map_err(|cause| motion_invalid(label).with_source(&cause))?;
-    let value = value.get_double().map_err(|cause| motion_invalid(label).with_source(&cause))?;
-    if !value.is_finite()
-        || value.fract() != 0.0
-        || value < f64::from(i16::MIN)
-        || value > f64::from(i16::MAX)
-    {
+    let value = integral_number(&required_raw_property(object, keys, label)?, label)?;
+    if value < f64::from(i16::MIN) || value > f64::from(i16::MAX) {
         return Err(motion_invalid(label));
     }
     Ok(i16::saturating_from(value))
@@ -336,6 +305,14 @@ pub(super) fn optional_number(object: &Object<'_>, keys: &[&str]) -> BindingResu
 }
 
 pub(super) fn number_u32_from_unknown(value: &Unknown<'_>, label: &str) -> BindingResult<u32> {
+    let value = integral_number(value, label)?;
+    if !(0.0..=f64::from(u32::MAX)).contains(&value) {
+        return Err(motion_invalid(label));
+    }
+    Ok(u32::saturating_from(value))
+}
+
+fn integral_number(value: &Unknown<'_>, label: &str) -> BindingResult<f64> {
     if value.get_type().map_err(|cause| motion_invalid(label).with_source(&cause))?
         != ValueType::Number
     {
@@ -344,10 +321,10 @@ pub(super) fn number_u32_from_unknown(value: &Unknown<'_>, label: &str) -> Bindi
     let value =
         value.coerce_to_number().map_err(|cause| motion_invalid(label).with_source(&cause))?;
     let value = value.get_double().map_err(|cause| motion_invalid(label).with_source(&cause))?;
-    if !value.is_finite() || value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
+    if !value.is_finite() || value.fract() != 0.0 {
         return Err(motion_invalid(label));
     }
-    Ok(u32::saturating_from(value))
+    Ok(value)
 }
 
 pub(super) fn required_bool(object: &Object<'_>, keys: &[&str]) -> BindingResult<bool> {
@@ -541,8 +518,4 @@ pub(super) fn motion_limit(message: impl Into<String>) -> BindingError {
 #[expect(clippy::needless_pass_by_value, reason = "used as a `map_err` function item")]
 pub(super) fn motion_binding_error(error: MotionCompileError) -> BindingError {
     BindingError::invalid_input(format!("{}: {}", error.code(), error.message()))
-}
-
-pub(super) fn motion_error(error: MotionCompileError) -> napi::Error {
-    napi::Error::from(motion_binding_error(error))
 }

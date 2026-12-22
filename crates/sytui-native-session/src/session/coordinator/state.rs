@@ -28,7 +28,6 @@ impl NativeSession {
     /// host instead of the environment.
     #[must_use]
     pub fn new_handle_with_settings(settings: &SessionSettings) -> Self {
-        // Diagnostic setup failures remain inspectable without preventing terminal restoration.
         crate::logging::initialize(settings.log.as_deref());
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
@@ -244,17 +243,11 @@ impl NativeSession {
             NativeTerminalMode::Headless,
             event_limit,
             Some(wake_dispatch_hook),
-            #[cfg(test)]
             None,
-            #[cfg(test)]
             None,
-            #[cfg(test)]
             None,
-            #[cfg(test)]
             None,
-            #[cfg(test)]
             None,
-            #[cfg(test)]
             false,
         )
     }
@@ -297,25 +290,6 @@ impl NativeSession {
 
     #[cfg(test)]
     pub(crate) fn with_event_limit_and_render_and_output_failure_hooks(
-        event_limit: usize,
-        render_delay_hook: Arc<RenderDelayHook>,
-        output_failure_hook: Arc<OutputFailureHook>,
-    ) -> Self {
-        Self::with_event_limit_and_hook(
-            NativeTerminalMode::Headless,
-            event_limit,
-            None,
-            Some(render_delay_hook),
-            Some(output_failure_hook),
-            None,
-            None,
-            None,
-            false,
-        )
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_event_limit_and_headless_render_and_output_failure_hooks(
         event_limit: usize,
         render_delay_hook: Arc<RenderDelayHook>,
         output_failure_hook: Arc<OutputFailureHook>,

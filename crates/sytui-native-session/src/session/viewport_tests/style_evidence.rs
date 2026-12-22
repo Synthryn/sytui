@@ -499,7 +499,6 @@ pub(super) fn node_local_data_state_admission_is_bounded_and_unique() {
     assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
 }
 
-/// A truecolor mouse-mode commit context whose node 2 is hovered or not and carries a `state` value.
 fn relationship_context(transaction: u64, hover: bool, state: &str) -> crate::NativeCommitContext {
     let mut context = context(transaction);
     context.color_depth = Some(String::from("truecolor"));
@@ -509,31 +508,11 @@ fn relationship_context(transaction: u64, hover: bool, state: &str) -> crate::Na
         cursor: false,
         mouse: true,
     });
-    context.style_states = Some(vec![
-        NativeStyleStateEvidence {
-            node: String::from("2"),
-            generation: String::from("1"),
-            hover: Some(hover),
-            focus: None,
-            focus_visible: None,
-            focus_within: None,
-            active: None,
-            selected: None,
-            disabled: None,
-            checked: None,
-            expanded: None,
-            aria: None,
-            groups: None,
-            peers: None,
-            container: None,
-            dir: None,
-            data_states: Some(vec![NativeStyleDataState {
-                key: String::from("state"),
-                value: String::from(state),
-            }]),
-        },
-        style_state(3, 1, Some(hover)),
-    ]);
+    let mut target = style_state(2, 1, None);
+    target.hover = Some(hover);
+    target.data_states =
+        Some(vec![NativeStyleDataState { key: String::from("state"), value: String::from(state) }]);
+    context.style_states = Some(vec![target, style_state(3, 1, Some(hover))]);
     context
 }
 

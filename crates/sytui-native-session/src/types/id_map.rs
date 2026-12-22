@@ -1,5 +1,3 @@
-//! Hash collections keyed by node identities.
-
 use std::{
     collections::{HashMap, HashSet},
     hash::{BuildHasherDefault, Hasher},

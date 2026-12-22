@@ -41,9 +41,7 @@ impl NativeTerminal {
         self.lower_committed_graphics(graphics)
             .map_or(0, |lowered| self.graphics.deferred_placement_count(&lowered))
     }
-}
 
-impl NativeTerminal {
     /// The Kitty plan of `graphics` under the current terminal evidence. A plan lowered from
     /// the same graphics for the same geometry is shared until a write consumes it.
     pub(crate) fn lower_committed_graphics(
@@ -73,11 +71,11 @@ impl NativeTerminal {
             return None;
         }
         // The checks above pin every input of the lowering other than `graphics` to its identity.
+        if let Some((_, plan)) = crate::lock::lock(&self.lowered_graphics)
+            .as_ref()
+            .filter(|(source, _)| source == graphics)
         {
-            let lowered = crate::lock::lock(&self.lowered_graphics);
-            if let Some((_, plan)) = lowered.as_ref().filter(|(source, _)| source == graphics) {
-                return Some(Arc::clone(plan));
-            }
+            return Some(Arc::clone(plan));
         }
         let mut plan = KittyFramePlan {
             geometry: KittyFrameGeometry {
@@ -138,10 +136,7 @@ impl NativeTerminal {
         plan.resources = resident_graphics_resources(graphics, &plan);
         plan.split_oversized_resources();
         let plan = Arc::new(plan);
-        {
-            let mut lowered = crate::lock::lock(&self.lowered_graphics);
-            *lowered = Some((graphics.clone(), Arc::clone(&plan)));
-        };
+        *crate::lock::lock(&self.lowered_graphics) = Some((graphics.clone(), Arc::clone(&plan)));
         Some(plan)
     }
 

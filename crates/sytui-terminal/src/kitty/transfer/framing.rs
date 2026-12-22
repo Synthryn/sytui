@@ -1,8 +1,5 @@
-//! Bounded Kitty graphics base64 framing.
-//!
-//! The framer consumes a checked [`KittyTransferPayload`] and produces one
-//! serialized output frame.  Building the complete frame before writing keeps
-//! unrelated terminal output from landing between image chunks.
+//! Bounded Kitty graphics base64 framing. The complete frame is built before writing, so
+//! unrelated terminal output cannot land between image chunks.
 
 use core::fmt;
 use std::ops::Range;
@@ -113,80 +110,6 @@ impl From<SessionError> for KittyFramingError {
 pub struct KittyTransferFrame {
     bytes: Vec<u8>,
     chunks: Vec<Range<usize>>,
-}
-
-/// Reusable bounded framer for one transfer route's limits.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct KittyTransferFramer {
-    limits: TransferLimits,
-    quiet: Option<KittyQuiet>,
-}
-
-impl KittyTransferFramer {
-    /// Construct a framer. Limits are checked when a payload is framed.
-    #[must_use]
-    pub const fn new(limits: TransferLimits) -> Self {
-        Self { limits, quiet: None }
-    }
-
-    /// Return the limits used by this framer.
-    #[must_use]
-    pub const fn limits(self) -> TransferLimits {
-        self.limits
-    }
-
-    /// Retain a reply-suppression field on continuation commands.
-    #[must_use]
-    pub const fn with_quiet(mut self, quiet: KittyQuiet) -> Self {
-        self.quiet = Some(quiet);
-        self
-    }
-
-    /// Frame one validated payload into a complete serialized transfer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the configured limits or bounded output contract
-    /// is violated.
-    pub fn frame(
-        self,
-        payload: &KittyTransferPayload,
-    ) -> Result<KittyTransferFrame, KittyFramingError> {
-        KittyTransferFrame::new_with_quiet(
-            payload,
-            self.limits,
-            self.quiet,
-            KittyAction::Transmit,
-            Vec::new(),
-        )
-    }
-
-    /// Encode one validated payload into one serialized byte sequence.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the configured limits or bounded output contract
-    /// is violated.
-    pub fn encode(self, payload: &KittyTransferPayload) -> Result<Vec<u8>, KittyFramingError> {
-        self.frame(payload).map(KittyTransferFrame::into_bytes)
-    }
-
-    /// Write one validated payload as one serialized session frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when framing fails or the session rejects the write.
-    pub fn write_to<IO, PLATFORM>(
-        self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-        payload: &KittyTransferPayload,
-    ) -> Result<WriteReceipt, KittyFramingError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-    {
-        self.frame(payload)?.write_to(session)
-    }
 }
 
 impl KittyTransferFrame {
@@ -462,50 +385,6 @@ impl KittyTransferFrame {
     }
 }
 
-/// Build all APC chunks for one validated payload.
-///
-/// # Errors
-///
-/// Returns an error when the transfer limits or bounded output contract is
-/// violated.
-pub fn frame_kitty_payload(
-    payload: &KittyTransferPayload,
-    limits: TransferLimits,
-) -> Result<Vec<Vec<u8>>, KittyFramingError> {
-    let frame = KittyTransferFrame::new(payload, limits)?;
-    Ok(frame.chunks().map(ToOwned::to_owned).collect())
-}
-
-/// Encode all APC chunks into one serialized output frame.
-///
-/// # Errors
-///
-/// Returns an error when the transfer limits or bounded output contract is
-/// violated.
-pub fn encode_kitty_transfer(
-    payload: &KittyTransferPayload,
-    limits: TransferLimits,
-) -> Result<Vec<u8>, KittyFramingError> {
-    KittyTransferFrame::new(payload, limits).map(KittyTransferFrame::into_bytes)
-}
-
-/// Write all APC chunks as one serialized session frame.
-///
-/// # Errors
-///
-/// Returns an error when framing fails or the session rejects the write.
-pub fn write_kitty_transfer<IO, PLATFORM>(
-    session: &mut TerminalSession<IO, PLATFORM>,
-    payload: &KittyTransferPayload,
-    limits: TransferLimits,
-) -> Result<WriteReceipt, KittyFramingError>
-where
-    IO: TerminalIo,
-    PLATFORM: TerminalPlatform,
-{
-    KittyTransferFrame::new(payload, limits)?.write_to(session)
-}
-
 fn command(
     action: KittyAction,
     mut fields: Vec<KittyField>,
@@ -681,10 +560,14 @@ mod tests {
     fn continuation_can_retain_quiet_without_repeating_action() {
         let payload =
             KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
-        let frame = KittyTransferFramer::new(limits(4))
-            .with_quiet(KittyQuiet::SuppressSuccess)
-            .frame(&payload)
-            .unwrap_or_else(|_| panic!("frame"));
+        let frame = KittyTransferFrame::new_with_quiet(
+            &payload,
+            limits(4),
+            Some(KittyQuiet::SuppressSuccess),
+            KittyAction::Transmit,
+            Vec::new(),
+        )
+        .unwrap_or_else(|_| panic!("frame"));
         assert_eq!(frame.chunks().nth(1), Some(b"\x1b_Gq=1,m=0;Yg==\x1b\\".as_slice()));
     }
 

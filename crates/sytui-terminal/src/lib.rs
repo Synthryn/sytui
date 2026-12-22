@@ -15,7 +15,6 @@ mod capability_input;
 mod capability_text_geometry;
 mod capability_transfer;
 mod child_pty;
-mod child_pty_input;
 mod child_pty_view;
 mod child_vt;
 mod child_vt_model;
@@ -23,11 +22,9 @@ mod child_vt_surface;
 mod clock;
 mod config;
 mod cursor_position_probe;
-mod enhanced_keyboard_probe;
 mod events;
 mod geometry_probe;
 mod graphics_resource;
-mod input_probe;
 mod io;
 mod key;
 mod kitty;
@@ -68,9 +65,9 @@ pub use capabilities::{
 };
 pub use capability_composition::{
     COMPOSITION_INTERACTIVE_PLACEMENT, COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA,
-    CompositionCapabilities, CompositionCapabilityError, CompositionError, CompositionFeature,
-    CropRect, GraphicsResourceId, GraphicsResourceKind, MAX_COMPOSITION_RESOURCES, PlacementOffset,
-    PlacementSize, PlacementTextLayer,
+    CompositionCapabilities, CompositionError, CompositionFeature, CropRect, GraphicsResourceId,
+    GraphicsResourceKind, MAX_COMPOSITION_RESOURCES, PlacementOffset, PlacementSize,
+    PlacementTextLayer,
 };
 pub use capability_encoding::{
     DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
@@ -110,15 +107,10 @@ pub use child_pty::{
     MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_INTERRUPTED_WRITES, MAX_CHILD_PTY_OUTPUT_BYTES,
     MAX_CHILD_PTY_READ_BYTES,
 };
-pub use child_pty_input::{
-    CHILD_PTY_PRIMARY_POINTER_ID, ChildPtyInputBridge, ChildPtyInputError, ChildPtyInputRecord,
-    DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,
-    MAX_CHILD_PTY_POINTER_CAPTURES,
-};
 pub use child_pty_view::{ChildInputModes, ChildScreenRun, ChildScreenStyle, ChildScreenView};
 pub use child_vt::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
-    ChildVtEdit, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits, ChildVtMode,
+    ChildVtEdit, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimits, ChildVtMode,
     ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle,
     DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
     DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,
@@ -140,21 +132,11 @@ pub use child_vt_surface::{
     DEFAULT_CHILD_VT_SURFACE_REGION_CELLS, MAX_CHILD_VT_SURFACE_INPUT_BYTES,
     MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
-pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
+pub use clock::{Deadline, DeadlineError, DeadlineScheduler, MonotonicClock};
 pub use cursor_position_probe::{
     CURSOR_POSITION_MINIMUM_SIZE, CURSOR_POSITION_PROBE_DEADLINE_MS, CURSOR_POSITION_PROBE_NAME,
     CURSOR_POSITION_REPLY_COMMAND, CursorChallenge, CursorPositionProbe, CursorPositionStatus,
     CursorProbeError, parse_cursor_position_report,
-};
-pub use enhanced_keyboard_probe::{
-    DEFAULT_KEYBOARD_PROBE_DEADLINE_MS, EnhancedKeyboardProbe, KEYBOARD_PROBE_NAME,
-    KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_CANCEL, KITTY_KEYBOARD_DISABLE, KITTY_KEYBOARD_ENABLE,
-    KITTY_KEYBOARD_POP, KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET, KeyboardModeRestoration,
-    KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeReply, KeyboardProbeRequest,
-    KeyboardProbeStart, KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES,
-    MAX_KEYBOARD_PROBE_REPLY_BYTES, MAX_KEYBOARD_RESTORATION_QUERIES, encode_keyboard_flags,
-    keyboard_probe_query, kitty_keyboard_disable, kitty_keyboard_enable, kitty_keyboard_reset,
-    parse_keyboard_probe_payload, parse_keyboard_probe_reply,
 };
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
 pub use geometry_probe::{
@@ -165,18 +147,10 @@ pub use geometry_probe::{
 pub use graphics_resource::{
     GRAPHICS_CONTENT_HASH_BYTES, GraphicsContentHash, GraphicsResourceArithmetic,
     GraphicsResourceError, GraphicsResourceErrorKind, GraphicsResourceGeneration,
-    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceLedger,
-    GraphicsResourceLedgerStats, GraphicsResourceLimit, GraphicsResourceLimits,
-    GraphicsResourceMetadata, MAX_GRAPHICS_RESOURCE_BYTES, MAX_GRAPHICS_RESOURCE_COUNT,
-    MAX_GRAPHICS_RESOURCE_DIMENSION, MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES,
-    MAX_GRAPHICS_RESOURCE_PIXELS,
-};
-pub use input_probe::{
-    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, DEFAULT_INPUT_PROBE_DEADLINE_MS,
-    FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, InputModePriorState, InputModeRestoration, InputProbe,
-    InputProbeError, InputProbeEvent, InputProbeKind, MOUSE_CELL_MODE_DISABLE,
-    MOUSE_CELL_MODE_ENABLE, MOUSE_MOTION_MODE_DISABLE, MOUSE_MOTION_MODE_ENABLE,
-    MOUSE_PIXEL_MODE_CONTROL, MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE,
+    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceLedger, GraphicsResourceLimit,
+    GraphicsResourceLimits, GraphicsResourceMetadata, MAX_GRAPHICS_RESOURCE_BYTES,
+    MAX_GRAPHICS_RESOURCE_COUNT, MAX_GRAPHICS_RESOURCE_DIMENSION,
+    MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, MAX_GRAPHICS_RESOURCE_PIXELS,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
@@ -190,7 +164,7 @@ pub use kitty_command::{
     KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandError,
     KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyQuiet, KittyReplyPolicy,
     KittyTransmission, MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_ENVELOPE_BYTES,
-    MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES, encode_kitty_command,
+    MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES,
 };
 pub use kitty_frame::{KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START};
 pub use kitty_frame_plan::{
@@ -199,13 +173,10 @@ pub use kitty_frame_plan::{
     KittyPreparedUploads, MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES,
     MAX_KITTY_IN_FLIGHT_UPLOADS,
 };
-pub use kitty_framing::{
-    KittyFramingError, KittyTransferFrame, KittyTransferFramer, MAX_KITTY_BASE64_CHUNK_BYTES,
-    encode_kitty_transfer, frame_kitty_payload, write_kitty_transfer,
-};
+pub use kitty_framing::{KittyFramingError, KittyTransferFrame, MAX_KITTY_BASE64_CHUNK_BYTES};
 pub use kitty_payload::{
-    KittyPayloadArithmetic, KittyPayloadError, KittyPayloadErrorKind, KittyPayloadMetadata,
-    KittyTransferPayload, MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
+    KittyPayloadArithmetic, KittyPayloadError, KittyPayloadMetadata, KittyTransferPayload,
+    MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
 };
 pub use kitty_placeholder::{
     KITTY_PLACEHOLDER, KITTY_PLACEHOLDER_DIACRITICS, KittyPlaceholderBackdrop,
@@ -219,9 +190,8 @@ pub use kitty_probe::{
     KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart, KittyProbeStatus,
     KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
     MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes,
-    kitty_graphics_query, kitty_probe_query, kitty_probe_query_for_encoding,
-    kitty_probe_query_with_reply_policy, kitty_static_probe_deadline_ms, parse_device_attributes,
-    parse_kitty_reply, parse_kitty_reply_payload,
+    kitty_static_probe_deadline_ms, parse_device_attributes, parse_kitty_reply,
+    parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{
@@ -230,7 +200,7 @@ pub use kitty_stacking::{
     KittyCellBackgroundProfileError, KittyCellBackgroundPromotion,
     KittyCellBackgroundPromotionReason, KittyCellBackgroundSafeAction, KittyRasterPromotion,
     KittyRasterPromotionReason, KittyStackingBounds, KittyStackingEntry, KittyStackingError,
-    KittyStackingErrorKind, KittyStackingKey, KittyStackingKind, KittyStackingPlan,
+    KittyStackingKey, KittyStackingKind, KittyStackingPlan,
     MAX_KITTY_CELL_BACKGROUND_PROFILE_BYTES, MAX_KITTY_STACKING_COMPARISONS,
     MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES, lower_cell_background,
     lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
@@ -258,49 +228,41 @@ pub use probe_coordination::{
     AsyncProbeCoordinator, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
     ProbeSpec, ProbeStart,
 };
-pub use probe_dispatcher::{
-    ProbeDispatcher, ProbeEventSink, ProbeObservationKind, ProbeOwnershipSnapshot, ProbeSubmission,
-};
+pub use probe_dispatcher::{ProbeDispatcher, ProbeEventSink, ProbeSubmission};
 pub use probe_limits::{
-    DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
-    DEFAULT_MAX_IMAGE_QUERY_BYTES, DEFAULT_MAX_OUTSTANDING_PROBES, DEFAULT_MAX_QUERY_BYTES,
-    DEFAULT_MAX_REPLY_BYTES, DEFAULT_MAX_REPLY_FIELDS, DEFAULT_MAX_RETRIES,
-    DEFAULT_MAX_STARTUP_BUDGET_MS, DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES,
-    DiagnosticRetention, ProbeCoordinator, ProbeLimitError, ProbeLimitKind, ProbeLimits, ProbeMode,
-    ProbeRequest, ProbeToken, StartupBudget,
+    DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_OUTSTANDING_PROBES, DEFAULT_MAX_QUERY_BYTES,
+    DEFAULT_MAX_REPLY_BYTES, DEFAULT_MAX_REPLY_FIELDS, DEFAULT_MAX_STARTUP_BUDGET_MS,
+    DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES, ProbeCoordinator, ProbeLimitError,
+    ProbeLimitKind, ProbeLimits, ProbeMode, ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
     MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, RecordParseError,
-    parse_mouse, parse_mouse_with_encoding, parse_resize,
+    parse_mouse, parse_mouse_with_encoding,
 };
 pub use route::{
     CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, TerminalGraphicsCapabilities,
     TerminalRouteCapabilities, TerminalScreenGeometry, TerminalScreenMode,
 };
 pub use sha256::sha256_hex;
-pub use signals::{
-    SignalController, SignalError, SignalPlan, SignalState, SignalTransition, TerminalSignal,
-};
+pub use signals::TerminalSignal;
 pub use synchronized_output_probe::{
-    ProbeEventApplier, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,
+    SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,
     SYNCHRONIZED_OUTPUT_PROBE_REQUEST, SYNCHRONIZED_OUTPUT_QUERY,
     SYNCHRONIZED_OUTPUT_REPLY_COMMAND, SYNCHRONIZED_OUTPUT_REPLY_PREFIX,
-    SYNCHRONIZED_OUTPUT_ROUTE_FEATURE, SynchronizedOutputCapability, SynchronizedOutputProbe,
-    parse_synchronized_output_reply,
+    SynchronizedOutputCapability, SynchronizedOutputProbe, parse_synchronized_output_reply,
 };
 pub use sytui_protocol::KeyPhase;
 pub use terminal_placement::{
     DEFAULT_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENTS,
     TerminalPlacement, TerminalPlacementError, TerminalPlacementErrorKind,
-    TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementLedgerStats,
-    TerminalPlacementLimit, TerminalPlacementLimits, TerminalPlacementSpec,
-    TerminalPlacementUpdate,
+    TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementLimit,
+    TerminalPlacementLimits, TerminalPlacementSpec, TerminalPlacementUpdate,
 };
 pub use terminal_residency::{
     DEFAULT_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_RESIDENCIES,
     TerminalImageResidency, TerminalImageResidencyError, TerminalImageResidencyErrorKind,
-    TerminalImageResidencyKey, TerminalImageResidencyLedger, TerminalImageResidencyLedgerStats,
-    TerminalImageResidencyLimit, TerminalImageResidencyLimits, TerminalImageResidencyState,
+    TerminalImageResidencyKey, TerminalImageResidencyLedger, TerminalImageResidencyLimit,
+    TerminalImageResidencyLimits, TerminalImageResidencyState,
 };
 
 /// Bytes read from a terminal input stream before parser interpretation.
@@ -318,47 +280,6 @@ impl ByteInput {
     #[must_use]
     pub fn as_slice(&self) -> &[u8] {
         &self.0
-    }
-
-    /// Transfers ownership of the input bytes to the caller.
-    #[must_use]
-    pub fn into_inner(self) -> Vec<u8> {
-        self.0
-    }
-
-    /// Returns whether this record contains no bytes.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// Returns the number of bytes in this record.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-}
-
-/// A typed terminal resize record.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Resize {
-    /// Number of columns in the terminal viewport.
-    pub columns: u16,
-    /// Number of rows in the terminal viewport.
-    pub rows: u16,
-}
-
-impl Resize {
-    /// Creates a resize record.
-    #[must_use]
-    pub const fn new(columns: u16, rows: u16) -> Self {
-        Self { columns, rows }
-    }
-
-    /// Converts this record to the platform-independent terminal size type.
-    #[must_use]
-    pub const fn size(self) -> TerminalSize {
-        TerminalSize::new(self.columns, self.rows)
     }
 }
 

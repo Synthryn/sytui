@@ -36,14 +36,10 @@ pub enum CapabilityEvidence {
 }
 
 impl CapabilityEvidence {
-    const fn supported(self) -> bool {
-        matches!(self, Self::Supported)
-    }
-
     /// Returns whether this state proves support.
     #[must_use]
     pub const fn is_supported(self) -> bool {
-        self.supported()
+        matches!(self, Self::Supported)
     }
 
     /// Returns whether this state explicitly rejects support.
@@ -316,13 +312,10 @@ impl CapabilityEvidenceRecord {
     }
 
     const fn normalized(self) -> Self {
-        if self.state.is_supported()
-            && (!self.source.proves_support()
-                || matches!(self.confidence, CapabilityConfidence::Unknown))
+        if self.state.is_unknown()
+            || matches!(self.confidence, CapabilityConfidence::Unknown)
+            || (self.state.is_supported() && !self.source.proves_support())
         {
-            return Self { state: CapabilityEvidence::Unknown, ..self };
-        }
-        if self.state.is_unknown() || matches!(self.confidence, CapabilityConfidence::Unknown) {
             return Self { state: CapabilityEvidence::Unknown, ..self };
         }
         self
@@ -580,16 +573,16 @@ impl TerminalCapabilities {
             None => TerminalColorDepth::Monochrome,
         };
         Self {
-            raw_mode: probe.raw_mode.supported(),
-            alternate_screen: probe.alternate_screen.supported(),
+            raw_mode: probe.raw_mode.is_supported(),
+            alternate_screen: probe.alternate_screen.is_supported(),
             color: !matches!(color_depth, TerminalColorDepth::Monochrome),
             color_depth,
-            unicode: probe.unicode.supported(),
-            keyboard: probe.keyboard.supported(),
-            cursor: probe.cursor.supported(),
-            synchronized_output: probe.synchronized_output.supported(),
-            mouse: probe.mouse.supported(),
-            bracketed_paste: probe.bracketed_paste.supported(),
+            unicode: probe.unicode.is_supported(),
+            keyboard: probe.keyboard.is_supported(),
+            cursor: probe.cursor.is_supported(),
+            synchronized_output: probe.synchronized_output.is_supported(),
+            mouse: probe.mouse.is_supported(),
+            bracketed_paste: probe.bracketed_paste.is_supported(),
         }
     }
 

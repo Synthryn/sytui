@@ -2,11 +2,8 @@
 
 use std::fmt;
 
-use super::{
-    decisions::{KittyCellBackgroundDecision, KittyCellBackgroundPromotion, lower_cell_background},
-    evidence::KittyCellBackgroundProfile,
-};
-use crate::{KittyField, capability_composition::PlacementTextLayer};
+use super::decisions::KittyCellBackgroundPromotion;
+use crate::capability_composition::PlacementTextLayer;
 
 /// Maximum entries admitted by one Kitty stacking lowering.
 pub const MAX_KITTY_STACKING_ENTRIES: usize = 65_536;
@@ -52,18 +49,6 @@ impl KittyCellBackgroundIntent {
     #[must_use]
     pub const fn is_non_default(self) -> bool {
         matches!(self, Self::NonDefault)
-    }
-
-    /// Return whether this is an explicit default intent.
-    #[must_use]
-    pub const fn is_default(self) -> bool {
-        matches!(self, Self::Default)
-    }
-
-    /// Return whether the intent deliberately reveals an underlay.
-    #[must_use]
-    pub const fn is_transparent(self) -> bool {
-        matches!(self, Self::Transparent)
     }
 
     /// Return whether the intent contains incompatible footprint state.
@@ -313,24 +298,6 @@ impl KittyStackingEntry {
         }
     }
 
-    /// Return the signed z value as a typed Kitty field.
-    #[must_use]
-    pub fn z_field(self) -> KittyField {
-        KittyField::ZIndex(i64::from(self.effective_z_index()))
-    }
-
-    /// Return whether Kitty draws this image under native text.
-    #[must_use]
-    pub const fn is_below_text(self) -> bool {
-        self.kind.is_image() && self.effective_z_index() < 0
-    }
-
-    /// Return whether this image can be drawn above native text.
-    #[must_use]
-    pub const fn is_above_text(self) -> bool {
-        self.kind.is_image() && self.effective_z_index() >= 0
-    }
-
     /// Return whether Kitty's signed z value preserves this image's explicit
     /// below/above-text relation.
     #[must_use]
@@ -348,35 +315,6 @@ impl KittyStackingEntry {
     #[must_use]
     pub const fn has_text_layer_mismatch(self) -> bool {
         !self.preserves_text_layer()
-    }
-
-    /// Return the cell-background intent attached to this entry.
-    #[must_use]
-    pub const fn cell_background_intent(self) -> KittyCellBackgroundIntent {
-        self.cell_background
-    }
-
-    /// Resolve native versus raster lowering for this image entry.
-    #[must_use]
-    pub fn cell_background_decision(
-        self,
-        profile: &KittyCellBackgroundProfile,
-    ) -> KittyCellBackgroundDecision {
-        lower_cell_background(self.z_index, self.alpha, self.cell_background, profile)
-    }
-
-    /// Return whether this image is below non-default native cell backgrounds.
-    #[must_use]
-    pub const fn is_below_cell_background(self) -> bool {
-        self.kind.is_image() && self.effective_z_index() < KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
-    }
-
-    /// Return whether non-zero alpha can reveal a native cell background.
-    #[must_use]
-    pub const fn alpha_blends_with_native_cells(self) -> bool {
-        self.kind.is_image()
-            && self.alpha != 0
-            && self.effective_z_index() >= KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
     }
 
     pub(in crate::kitty::placement::stacking) const fn with_effective_z_index(
@@ -397,16 +335,7 @@ impl KittyStackingEntry {
     }
 }
 
-/// Lower one image z-index against an authored native cell background.
-///
-/// A zero-alpha image has no visible interaction with cells. Positive z
-/// values are already above both text and cell backgrounds. For a visible
-/// negative-z image, the profile must prove the relevant behavior; otherwise
-/// callers receive an explicit raster-promotion decision instead of relying on
-/// a terminal identity or an assumed palette. A bound profile may explicitly
-/// opt into a user override; that override is not reported as confirmation.
-/// Bulk lowering uses a monotonic injective mapping for multiple under-cell
-/// images.
+/// Why native text must be raster-promoted before Kitty placement.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyRasterPromotionReason {
     /// Graphics and native text cannot retain their requested paint relation.
@@ -429,26 +358,6 @@ pub struct KittyRasterPromotion {
     pub reason: KittyRasterPromotionReason,
 }
 
-impl KittyRasterPromotion {
-    /// Return the promoted text identity.
-    #[must_use]
-    pub const fn text_id(&self) -> u64 {
-        self.text_identity
-    }
-
-    /// Return whether this promotion was caused by text interleaving.
-    #[must_use]
-    pub const fn is_text_interleaving(&self) -> bool {
-        matches!(self.reason, KittyRasterPromotionReason::InterleavedStacking)
-    }
-
-    /// Return whether signed z disagrees with the explicit text layer.
-    #[must_use]
-    pub const fn is_text_layer_mismatch(&self) -> bool {
-        matches!(self.reason, KittyRasterPromotionReason::TextLayerMismatch)
-    }
-}
-
 /// Proven-native Kitty placements and explicit fallback diagnostics.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyStackingPlan {
@@ -465,25 +374,9 @@ impl KittyStackingPlan {
         &self.entries
     }
 
-    /// Iterate entries in deterministic order.
-    pub fn iter(&self) -> std::slice::Iter<'_, KittyStackingEntry> {
-        self.entries.iter()
-    }
-
     /// Return proven-native image entries in deterministic authored-key order.
     pub fn images(&self) -> impl Iterator<Item = &KittyStackingEntry> {
         self.entries.iter().filter(|entry| entry.kind.is_image())
-    }
-
-    /// Return proven-native image entries in authored-key order.
-    pub fn native_images(&self) -> impl Iterator<Item = &KittyStackingEntry> {
-        self.entries.iter().filter(|entry| entry.kind.is_image())
-    }
-
-    /// Return signed z fields for image placements in placement order.
-    #[must_use]
-    pub fn z_fields(&self) -> Vec<KittyField> {
-        self.images().map(|entry| entry.z_field()).collect()
     }
 
     /// Return proven-native cell entries in deterministic authored-key order.
@@ -513,17 +406,11 @@ impl KittyStackingPlan {
         self.cell_background_promotions.iter().map(|promotion| promotion.identity)
     }
 
-    /// Return whether any image requires a cell-background fallback.
-    #[must_use]
-    pub fn requires_cell_background_promotion(&self) -> bool {
-        !self.cell_background_promotions.is_empty()
-    }
-
     /// Return whether the caller must retain the native cell fallback for one
     /// or more image entries.
     #[must_use]
     pub fn requires_cell_fallback(&self) -> bool {
-        self.requires_cell_background_promotion()
+        !self.cell_background_promotions.is_empty()
     }
 
     /// Return the identities of all text entries requiring raster promotion.
@@ -541,26 +428,5 @@ impl KittyStackingPlan {
     #[must_use]
     pub fn is_representable(&self) -> bool {
         self.promotions.is_empty() && self.cell_background_promotions.is_empty()
-    }
-
-    /// Return the number of ordered entries.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// Return whether no entries were admitted.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-}
-
-impl<'a> IntoIterator for &'a KittyStackingPlan {
-    type Item = &'a KittyStackingEntry;
-    type IntoIter = std::slice::Iter<'a, KittyStackingEntry>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
     }
 }

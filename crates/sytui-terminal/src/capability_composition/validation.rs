@@ -36,8 +36,6 @@ pub enum GraphicsResourceKind {
     Composition,
 }
 
-impl GraphicsResourceKind {}
-
 /// Signed placement translation in terminal-cell coordinates.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PlacementOffset {
@@ -65,7 +63,7 @@ pub struct PlacementSize {
 }
 
 impl PlacementSize {
-    /// Construct a non-empty size.
+    /// Construct a size.
     #[must_use]
     pub const fn new(width: u32, height: u32) -> Self {
         Self { width, height }
@@ -102,8 +100,6 @@ pub enum PlacementTextLayer {
     /// Paint the graphics placement above text.
     AboveText,
 }
-
-impl PlacementTextLayer {}
 
 /// Error returned when a graphics resource identity is zero.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

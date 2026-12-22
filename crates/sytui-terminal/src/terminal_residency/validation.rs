@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{GraphicsEncoding, GraphicsResourceId, KittyQueryId};
+use crate::{GraphicsResourceId, KittyQueryId};
 
 use super::{
     ids::{
@@ -35,16 +35,6 @@ pub struct TerminalImageResidencyLimits {
 }
 
 impl TerminalImageResidencyLimits {
-    /// Construct limits with the default image-id range.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalImageResidencyError::InvalidLimit`] for a zero or
-    /// overlarge residency bound.
-    pub const fn new(max_residencies: usize) -> Result<Self, TerminalImageResidencyError> {
-        Self::with_bounds(max_residencies, DEFAULT_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_ID)
-    }
-
     /// Construct limits with an explicit inclusive image-id range.
     ///
     /// # Errors
@@ -115,14 +105,10 @@ pub enum TerminalImageResidencyErrorKind {
     StaleGeneration,
     /// The supplied terminal session generation is stale.
     StaleSession,
-    /// A reset attempted to reuse or roll back a terminal session generation.
-    SessionGenerationRollback,
     /// An identifier does not match the retained residency.
     IdentityCollision,
     /// A requested state transition is not valid.
     InvalidTransition,
-    /// The requested graphics encoding has no Kitty format.
-    UnsupportedFormat,
 }
 
 /// Error returned by bounded terminal image residency operations.
@@ -148,11 +134,6 @@ pub enum TerminalImageResidencyError {
         /// Requested residency key.
         key: TerminalImageResidencyKey,
     },
-    /// No residency currently owns this terminal image id.
-    MissingId {
-        /// Requested terminal image id.
-        image_id: KittyQueryId,
-    },
     /// The application resource generation is not current.
     StaleGeneration {
         /// Stable application identity.
@@ -168,13 +149,6 @@ pub enum TerminalImageResidencyError {
         expected: u64,
         /// Supplied token generation.
         actual: u64,
-    },
-    /// A reset attempted to reuse or roll back a terminal session generation.
-    SessionGenerationRollback {
-        /// Current terminal session generation.
-        current: u64,
-        /// Requested reset generation.
-        requested: u64,
     },
     /// A token id does not match the current key's terminal id.
     IdentityCollision {
@@ -193,11 +167,6 @@ pub enum TerminalImageResidencyError {
         /// Requested state.
         to: TerminalImageResidencyState,
     },
-    /// A graphics encoding cannot be represented by Kitty.
-    UnsupportedFormat {
-        /// Encoding that was requested.
-        encoding: GraphicsEncoding,
-    },
 }
 
 impl TerminalImageResidencyError {
@@ -210,19 +179,13 @@ impl TerminalImageResidencyError {
             Self::ResidencyLimitExceeded { .. } => {
                 TerminalImageResidencyErrorKind::ResidencyLimitExceeded
             }
-            Self::Missing { .. } | Self::MissingId { .. } => {
-                TerminalImageResidencyErrorKind::Missing
-            }
+            Self::Missing { .. } => TerminalImageResidencyErrorKind::Missing,
             Self::StaleGeneration { .. } => TerminalImageResidencyErrorKind::StaleGeneration,
             Self::StaleSession { .. } => TerminalImageResidencyErrorKind::StaleSession,
-            Self::SessionGenerationRollback { .. } => {
-                TerminalImageResidencyErrorKind::SessionGenerationRollback
-            }
             Self::IdentityCollision { .. } | Self::IdCollision { .. } => {
                 TerminalImageResidencyErrorKind::IdentityCollision
             }
             Self::InvalidTransition { .. } => TerminalImageResidencyErrorKind::InvalidTransition,
-            Self::UnsupportedFormat { .. } => TerminalImageResidencyErrorKind::UnsupportedFormat,
         }
     }
 }
@@ -240,9 +203,6 @@ impl fmt::Display for TerminalImageResidencyError {
             Self::Missing { key } => {
                 write!(f, "terminal image residency {key:?} is missing")
             }
-            Self::MissingId { image_id } => {
-                write!(f, "terminal image id {image_id:?} is missing")
-            }
             Self::StaleGeneration { id, expected, actual } => write!(
                 f,
                 "terminal image resource {id:?} generation {actual} is stale; expected {expected}"
@@ -250,10 +210,6 @@ impl fmt::Display for TerminalImageResidencyError {
             Self::StaleSession { expected, actual } => write!(
                 f,
                 "terminal image session generation {actual} is stale; expected {expected}"
-            ),
-            Self::SessionGenerationRollback { current, requested } => write!(
-                f,
-                "terminal image reset generation {requested} must be greater than current {current}"
             ),
             Self::IdentityCollision { id } => {
                 write!(f, "terminal image identity for resource {id:?} collides")
@@ -263,9 +219,6 @@ impl fmt::Display for TerminalImageResidencyError {
             }
             Self::InvalidTransition { from, to } => {
                 write!(f, "terminal image residency cannot transition {from} -> {to}")
-            }
-            Self::UnsupportedFormat { encoding } => {
-                write!(f, "graphics encoding {encoding:?} has no Kitty format")
             }
         }
     }

@@ -1,23 +1,14 @@
-//! Load-robust waiting for background-worker conditions in tests.
-//!
-//! A bounded spin of `yield_now` calls finishes in microseconds on an idle
-//! machine and is exhausted before a descheduled worker runs on a loaded one.
-//! After a short yield phase the wait parks for a fixed interval per
-//! iteration: a park never returns early by more than a spurious wakeup and a
-//! loaded machine only lengthens it, so the total wall-clock time is at least
-//! [`WORKER_WAIT`] before a hang is declared.
+//! A bounded spin of `yield_now` is exhausted before a descheduled worker runs on a loaded
+//! machine, so after a short yield phase the wait parks.
 
 use std::time::Duration;
 
 const PARK_INTERVAL: Duration = Duration::from_micros(100);
 const YIELDS: u32 = 2_000;
-/// Lower bound on the wall-clock wait for a worker to reach an expected state.
-/// Generous: a satisfied wait returns immediately, only a real hang pays it.
+/// Lower bound on the wait; only a real hang pays it.
 pub(crate) const WORKER_WAIT: Duration = Duration::from_mins(1);
 const PARKS: u32 = 600_000;
 
-/// Polls `ready` until it returns true or the bounded wait is exhausted;
-/// returns whether it became true.
 pub(crate) fn wait_until(mut ready: impl FnMut() -> bool) -> bool {
     for _ in 0..YIELDS {
         if ready() {

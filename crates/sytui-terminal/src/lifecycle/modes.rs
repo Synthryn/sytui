@@ -32,80 +32,21 @@ where
         )
     }
 
-    /// Opens a session with explicit screen ownership.
+    /// Opens a session with explicit screen ownership and footer height.
     ///
     /// Main-screen and split-footer sessions keep the primary screen and do
     /// not acquire alternate-screen ownership.
     ///
     /// # Errors
     ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
-    pub fn open_with_screen_mode(
-        io: IO,
-        platform: PLATFORM,
-        screen_mode: TerminalScreenMode,
-    ) -> Result<Self, OpenError> {
-        Self::open_with_screen_mode_and_footer_height(
-            io,
-            platform,
-            screen_mode,
-            DEFAULT_SCREEN_FOOTER_HEIGHT,
-        )
-    }
-
-    /// Opens a session with explicit screen ownership and footer height.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
+    /// As [`Self::open`].
     pub fn open_with_screen_mode_and_footer_height(
         io: IO,
-        platform: PLATFORM,
-        screen_mode: TerminalScreenMode,
-        footer_height: u16,
-    ) -> Result<Self, OpenError> {
-        Self::open_with_probe_limits_and_screen_mode(
-            io,
-            platform,
-            ProbeLimits::DEFAULT,
-            screen_mode,
-            footer_height,
-        )
-    }
-
-    /// Opens a session with an explicitly validated asynchronous probe policy.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`OpenError::ProbeCoordination`] before acquiring terminal modes
-    /// when the supplied probe limits are invalid.
-    pub fn open_with_probe_limits(
-        io: IO,
-        platform: PLATFORM,
-        limits: ProbeLimits,
-    ) -> Result<Self, OpenError> {
-        Self::open_with_probe_limits_and_screen_mode(
-            io,
-            platform,
-            limits,
-            TerminalScreenMode::AlternateScreen,
-            DEFAULT_SCREEN_FOOTER_HEIGHT,
-        )
-    }
-
-    /// Opens a session with explicit probe and screen policies.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
-    pub fn open_with_probe_limits_and_screen_mode(
-        io: IO,
         mut platform: PLATFORM,
-        limits: ProbeLimits,
         screen_mode: TerminalScreenMode,
         footer_height: u16,
     ) -> Result<Self, OpenError> {
-        let probes = AsyncProbeCoordinator::new(limits)
+        let probes = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT)
             .map(Box::new)
             .map_err(OpenError::ProbeCoordination)?;
         let capabilities = platform.capabilities();
@@ -196,30 +137,12 @@ where
         )
     }
 
-    /// Opens a headless session with explicit screen ownership metadata.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
-    pub fn open_headless_with_screen_mode(
-        io: IO,
-        platform: PLATFORM,
-        screen_mode: TerminalScreenMode,
-    ) -> Result<Self, OpenError> {
-        Self::open_headless_with_screen_mode_and_footer_height(
-            io,
-            platform,
-            screen_mode,
-            DEFAULT_SCREEN_FOOTER_HEIGHT,
-        )
-    }
-
     /// Opens a headless session with explicit screen ownership metadata and
     /// footer height.
     ///
     /// # Errors
     ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
+    /// As [`Self::open_headless`].
     pub fn open_headless_with_screen_mode_and_footer_height(
         io: IO,
         platform: PLATFORM,
@@ -258,7 +181,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`OpenError`] when the input or the current state is rejected.
+    /// As [`Self::open_headless`], plus [`OpenError::ProbeCoordination`] when `limits` is invalid.
     pub fn open_headless_with_probe_limits_and_screen_mode(
         io: IO,
         platform: PLATFORM,
@@ -606,31 +529,6 @@ where
     /// Returns [`SessionError::InvalidState`] unless the session is restored,
     /// or a platform/IO error when a mode cannot be reacquired.
     pub fn reacquire(&mut self) -> Result<(), SessionError> {
-        self.reacquire_inner(false)
-    }
-
-    /// Reacquires terminal modes while retaining the suspended snapshot until
-    /// the owner commits the surrounding continuation turn.
-    ///
-    /// The owner must call [`Self::commit_reacquire`] after dispatch and output
-    /// both succeed. On a later failure, [`Self::suspend`] can then restore the
-    /// exact snapshot that preceded this reacquisition.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::reacquire`].
-    pub fn reacquire_transactional(&mut self) -> Result<(), SessionError> {
-        self.reacquire_inner(true)
-    }
-
-    /// Commits a successful [`Self::reacquire_transactional`] turn.
-    pub fn commit_reacquire(&mut self) {
-        if self.state == LifecycleState::Active {
-            self.suspend_snapshot = None;
-        }
-    }
-
-    fn reacquire_inner(&mut self, retain_snapshot: bool) -> Result<(), SessionError> {
         if self.state == LifecycleState::RestorePending && self.suspend_snapshot.is_some() {
             self.restore_modes(true).map_err(restore_error_to_session_error)?;
         }
@@ -699,9 +597,7 @@ where
             );
         }
         self.output_fenced = snapshot.output_fenced;
-        if !retain_snapshot {
-            self.suspend_snapshot = None;
-        }
+        self.suspend_snapshot = None;
         Ok(())
     }
 

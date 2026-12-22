@@ -150,9 +150,6 @@ use crate::{
 use sytui_terminal::{MotionHandle, MotionOwner};
 
 /// Opaque native session handle exposed to Node-API.
-///
-/// The state is intentionally private. JavaScript receives only the handle's
-/// methods and cannot inspect or retain native implementation state.
 #[expect(
     missing_debug_implementations,
     reason = "a field holds a trait object or foreign handle without Debug"

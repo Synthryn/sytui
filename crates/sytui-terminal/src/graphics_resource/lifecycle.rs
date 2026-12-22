@@ -7,7 +7,7 @@ use super::{
     ids::{GraphicsContentHash, GraphicsResourceGeneration, GraphicsResourceKey},
     model::{
         ContentBlob, GraphicsResourceArithmetic, GraphicsResourceError, GraphicsResourceLedger,
-        GraphicsResourceLedgerStats, GraphicsResourceMetadata, ResourceEntry, metadata,
+        GraphicsResourceMetadata, ResourceEntry, metadata,
     },
     validation::entry_matches,
 };
@@ -39,12 +39,6 @@ impl GraphicsResourceLedger {
     pub fn with_limits(limits: GraphicsResourceLimits) -> Result<Self, GraphicsResourceError> {
         limits.validate()?;
         Ok(Self { limits, ..Self::new() })
-    }
-
-    /// Return the configured bounds.
-    #[must_use]
-    pub const fn limits(&self) -> GraphicsResourceLimits {
-        self.limits
     }
 
     /// Admit a resource, copying bytes only after all bounds pass.
@@ -104,10 +98,7 @@ impl GraphicsResourceLedger {
             input.dimensions,
             hash,
         );
-        self.resources.insert(
-            input.id,
-            ResourceEntry { key, byte_len: input.bytes.len(), references: 1, visible: false },
-        );
+        self.resources.insert(input.id, ResourceEntry { key, references: 1 });
         self.commit_generation(generation);
         Ok(key)
     }
@@ -115,8 +106,8 @@ impl GraphicsResourceLedger {
     /// Replace the current generation for an application identity.
     ///
     /// Replacing with identical content is idempotent. A changed resource
-    /// receives a fresh generation while preserving its owner and visibility
-    /// counts; every previous key becomes stale.
+    /// receives a fresh generation while preserving its owner count; every
+    /// previous key becomes stale.
     ///
     /// # Errors
     ///
@@ -141,7 +132,6 @@ impl GraphicsResourceLedger {
         };
         let current_key = current.key;
         let current_references = current.references;
-        let current_visible = current.visible;
         if entry_matches(current_key, input, hash, &self.content) {
             return Ok(current_key);
         }
@@ -168,13 +158,11 @@ impl GraphicsResourceLedger {
         let generation = self.peek_generation()?;
         if content_reused {
             self.retain_content(hash, input)?;
+            self.remove_content(current_key);
         } else {
             let bytes = Self::allocate_bytes(input.bytes)?;
             self.remove_content(current_key);
             self.add_content(hash, input, bytes);
-        }
-        if content_reused {
-            self.remove_content(current_key);
         }
         let key = GraphicsResourceKey::new(
             input.id,
@@ -184,15 +172,7 @@ impl GraphicsResourceLedger {
             input.dimensions,
             hash,
         );
-        self.resources.insert(
-            input.id,
-            ResourceEntry {
-                key,
-                byte_len: input.bytes.len(),
-                references: current_references,
-                visible: current_visible,
-            },
-        );
+        self.resources.insert(input.id, ResourceEntry { key, references: current_references });
         self.resident_bytes = projected;
         self.commit_generation(generation);
         Ok(key)
@@ -262,32 +242,6 @@ impl GraphicsResourceLedger {
         Ok(())
     }
 
-    /// Mark a current resource visible or hidden without changing ownership.
-    ///
-    /// # Errors
-    ///
-    /// Returns a lookup error when `key` is stale or missing.
-    pub fn set_visible(
-        &mut self,
-        key: GraphicsResourceKey,
-        visible: bool,
-    ) -> Result<(), GraphicsResourceError> {
-        let id = self.lookup_entry(key)?.key.id();
-        let entry = self.resources.get_mut(&id).ok_or(GraphicsResourceError::Missing { id })?;
-        entry.visible = visible;
-        Ok(())
-    }
-
-    /// Iterate metadata in stable application identity order.
-    pub fn resources(&self) -> impl Iterator<Item = GraphicsResourceMetadata> + '_ {
-        self.resources.values().map(metadata)
-    }
-
-    /// Iterate visible metadata in stable application identity order.
-    pub fn visible_resources(&self) -> impl Iterator<Item = GraphicsResourceMetadata> + '_ {
-        self.resources.values().filter(|entry| entry.visible).map(metadata)
-    }
-
     /// Return the number of active application identities.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -304,24 +258,6 @@ impl GraphicsResourceLedger {
     #[must_use]
     pub const fn resident_bytes(&self) -> usize {
         self.resident_bytes
-    }
-
-    /// Return bounded ledger accounting.
-    #[must_use]
-    pub fn stats(&self) -> GraphicsResourceLedgerStats {
-        let mut stats = GraphicsResourceLedgerStats {
-            resources: self.resources.len(),
-            unique_content: self.content.values().map(Vec::len).sum(),
-            bytes: self.resident_bytes,
-            ..GraphicsResourceLedgerStats::default()
-        };
-        for entry in self.resources.values() {
-            stats.references = stats.references.saturating_add(entry.references);
-            if entry.visible {
-                stats.visible = stats.visible.saturating_add(1);
-            }
-        }
-        stats
     }
 
     /// Remove all active resources while retaining the generation namespace.

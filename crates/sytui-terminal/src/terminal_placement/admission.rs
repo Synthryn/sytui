@@ -30,8 +30,7 @@ impl TerminalPlacementLedger {
             });
         }
 
-        // Admission checks happen before id allocation, so a rejected create
-        // cannot consume an id or mutate an existing placement.
+        // Allocate the id last, so a rejected create consumes none.
         let id = self.allocate_id()?;
         let entry = PlacementEntry {
             image: spec.image,

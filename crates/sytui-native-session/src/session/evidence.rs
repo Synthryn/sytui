@@ -232,16 +232,14 @@ impl NativeSession {
                 mask.geometry_hash.as_str(),
                 applied,
             )?;
-            let index = geometry
+            let (index, region) = geometry
                 .hit_regions
                 .iter()
-                .position(|region| same_geometry_target(&region.target, &mask.region))
+                .enumerate()
+                .find(|(_, region)| same_geometry_target(&region.target, &mask.region))
                 .ok_or_else(|| {
                     BindingError::invalid_input("native rounded hit mask region is absent or stale")
                 })?;
-            let region = geometry.hit_regions.get(index).ok_or_else(|| {
-                BindingError::internal("native rounded hit mask region index is stale")
-            })?;
             if !same_geometry_target(&region.target, &mask.target) {
                 return Err(BindingError::invalid_input(
                     "native rounded hit mask target is absent or stale",
@@ -273,10 +271,8 @@ impl NativeSession {
             .ok_or_else(|| {
                 BindingError::internal("native applied resident-byte accounting overflowed")
             })?;
-        // `Arc::make_mut` splits the retained snapshot from an undrained
-        // completion. Keep the queued snapshot charged and add the new copy;
-        // after the completion drains, `take_completed_front` leaves exactly
-        // the new retained charge.
+        // `Arc::make_mut` splits the snapshot from an undrained completion, so the queued copy
+        // stays charged beside the new one until it drains.
         let next_completed_bytes = next_completed_event_bytes(
             completed_event_bytes,
             applied.applied_resident_bytes,
@@ -338,16 +334,11 @@ impl NativeSession {
                 "native pointer capture placement does not bind its target",
             ));
         }
-        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
-            placement.node == request.placement.node
-                && placement.generation == request.placement.generation
-                && placement.native_node == request.placement.native_node
-        });
-        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
-            same_geometry_target(&region.target, &request.target)
-                || same_geometry_target(&region.owner, &request.target)
-        });
-        if !placement_matches || !target_matches {
+        if !is_current_pointer_binding(
+            &applied.applied.geometry,
+            &request.placement,
+            &request.target,
+        ) {
             return Err(BindingError::invalid_input(
                 "native pointer capture placement or target is absent or stale",
             ));
@@ -403,16 +394,11 @@ impl NativeSession {
                 "pointer capture release target does not match the retained capture",
             ));
         }
-        let placement_matches = applied.applied.geometry.placements.iter().any(|placement| {
-            placement.node == request.placement.node
-                && placement.generation == request.placement.generation
-                && placement.native_node == request.placement.native_node
-        });
-        let target_matches = applied.applied.geometry.hit_regions.iter().any(|region| {
-            same_geometry_target(&region.target, &request.target)
-                || same_geometry_target(&region.owner, &request.target)
-        });
-        if !placement_matches || !target_matches {
+        if !is_current_pointer_binding(
+            &applied.applied.geometry,
+            &request.placement,
+            &request.target,
+        ) {
             return Err(BindingError::invalid_input(
                 "native pointer capture release placement or target is absent or stale",
             ));
@@ -660,10 +646,7 @@ impl NativeSession {
 
     #[cfg(test)]
     pub(crate) fn enqueue_input_error_for_test(&self, error: BindingError) {
-        {
-            let mut state = crate::lock::lock(&self.state);
-            state.completed_input.push_back(CompletedInput::Error(error));
-        }
+        crate::lock::lock(&self.state).completed_input.push_back(CompletedInput::Error(error));
     }
 
     #[cfg(test)]
@@ -686,6 +669,20 @@ enum CommitWaitDecision {
     Ready,
     Pending,
     TimedOut,
+}
+
+fn is_current_pointer_binding(
+    geometry: &NativeInteractionGeometry,
+    placement: &NativeGeometryTarget,
+    target: &NativeGeometryTarget,
+) -> bool {
+    geometry.placements.iter().any(|candidate| {
+        candidate.node == placement.node
+            && candidate.generation == placement.generation
+            && candidate.native_node == placement.native_node
+    }) && geometry.hit_regions.iter().any(|region| {
+        same_geometry_target(&region.target, target) || same_geometry_target(&region.owner, target)
+    })
 }
 
 fn validate_hit_mask_evidence_bounds(masks: &[NativeHitTestMask]) -> BindingResult<()> {

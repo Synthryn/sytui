@@ -3,7 +3,7 @@
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 
 #[cfg(test)]
@@ -42,20 +42,12 @@ impl Drop for ConstructionPermit {
         let Some(slot_id) = self.slot_id.take() else {
             return;
         };
-        let Some(pending) = PENDING_CONSTRUCTION_CLEANUP.get() else {
-            return;
-        };
-        let mut pending = match pending.lock() {
-            Ok(pending) => pending,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some(index) = pending.entries.iter().position(|(id, cleanup)| {
-            *id == slot_id && matches!(cleanup, PendingConstructionCleanup::Reserved)
-        }) {
-            pending.entries.remove(index);
-        }
+        lock_registry().entries.retain(|(id, cleanup)| {
+            *id != slot_id || !matches!(cleanup, PendingConstructionCleanup::Reserved)
+        });
     }
 }
+
 fn spawn_construction_cleanup_task<F>(task: F) -> io::Result<JoinHandle<()>>
 where
     F: FnOnce() + Send + 'static,
@@ -75,9 +67,11 @@ where
     thread::Builder::new().name("sytui-child-pty-construction-cleanup".into()).spawn(task)
 }
 
-fn construction_registry() -> &'static Mutex<ConstructionRegistry> {
+fn lock_registry() -> MutexGuard<'static, ConstructionRegistry> {
     PENDING_CONSTRUCTION_CLEANUP
         .get_or_init(|| Mutex::new(ConstructionRegistry { next_id: 1, entries: Vec::new() }))
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 fn next_construction_slot_id(registry: &mut ConstructionRegistry) -> u64 {
@@ -94,11 +88,7 @@ fn next_construction_slot_id(registry: &mut ConstructionRegistry) -> u64 {
 }
 
 fn take_finished_construction_task() -> Option<JoinHandle<()>> {
-    let registry = construction_registry();
-    let mut registry = match registry.lock() {
-        Ok(registry) => registry,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut registry = lock_registry();
     let index = registry.entries.iter().position(|(_, cleanup)| {
         matches!(cleanup, PendingConstructionCleanup::Task(task) if task.is_finished())
     })?;
@@ -109,34 +99,20 @@ fn take_finished_construction_task() -> Option<JoinHandle<()>> {
 }
 
 fn take_process_for_reaping() -> Option<(u64, ConstructionProcessSlot)> {
-    let registry = construction_registry();
-    let mut registry = match registry.lock() {
-        Ok(registry) => registry,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    let index = registry
-        .entries
-        .iter()
-        .position(|(_, cleanup)| matches!(cleanup, PendingConstructionCleanup::Process(_)))?;
-    let slot_id = registry.entries[index].0;
-    let cleanup = &mut registry.entries[index].1;
-    let cleanup = std::mem::replace(cleanup, PendingConstructionCleanup::Reserved);
-    let PendingConstructionCleanup::Process(process_slot) = cleanup else {
-        return None;
-    };
-    registry.entries[index].1 = PendingConstructionCleanup::Reaping;
-    Some((slot_id, process_slot))
+    let mut registry = lock_registry();
+    registry.entries.iter_mut().find_map(|(slot_id, cleanup)| {
+        if !matches!(cleanup, PendingConstructionCleanup::Process(_)) {
+            return None;
+        }
+        match std::mem::replace(cleanup, PendingConstructionCleanup::Reaping) {
+            PendingConstructionCleanup::Process(process_slot) => Some((*slot_id, process_slot)),
+            _ => None,
+        }
+    })
 }
 
-pub(super) fn finish_process_reaping(
-    slot_id: u64,
-    task: Result<JoinHandle<()>, ConstructionProcessSlot>,
-) {
-    let registry = construction_registry();
-    let mut registry = match registry.lock() {
-        Ok(registry) => registry,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+fn finish_process_reaping(slot_id: u64, task: Result<JoinHandle<()>, ConstructionProcessSlot>) {
+    let mut registry = lock_registry();
     let Some((_, cleanup)) = registry.entries.iter_mut().find(|(id, _)| *id == slot_id) else {
         return;
     };
@@ -159,10 +135,11 @@ pub(super) fn prune_pending_construction_cleanup() {
         let Some((slot_id, process_slot)) = take_process_for_reaping() else {
             break;
         };
-        let killer = match process_slot.lock() {
-            Ok(slot) => slot.as_ref().map(|process| process.killer()),
-            Err(poisoned) => poisoned.into_inner().as_ref().map(|process| process.killer()),
-        };
+        let killer = process_slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|process| process.killer());
         if let Some(killer) = killer {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -181,21 +158,12 @@ pub(super) fn prune_pending_construction_cleanup() {
 
 #[cfg(test)]
 pub(super) fn pending_construction_cleanup_len() -> usize {
-    let registry = construction_registry();
-    let pending = match registry.lock() {
-        Ok(pending) => pending,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    pending.entries.len()
+    lock_registry().entries.len()
 }
 
 pub(super) fn acquire_construction_permit() -> Result<ConstructionPermit, ChildPtyError> {
     prune_pending_construction_cleanup();
-    let registry = construction_registry();
-    let mut registry = match registry.lock() {
-        Ok(registry) => registry,
-        Err(poisoned) => poisoned.into_inner(),
-    };
+    let mut registry = lock_registry();
     if registry.entries.len() >= MAX_PENDING_CONSTRUCTION_CLEANUP {
         return Err(ChildPtyError::Cleanup("construction-cleanup-capacity"));
     }
@@ -212,12 +180,7 @@ fn remember_construction_cleanup(
         debug_assert!(false, "construction cleanup slot already consumed");
         return;
     };
-    let registry = construction_registry();
-    let mut registry = match registry.lock() {
-        Ok(registry) => registry,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    if let Some((_, slot)) = registry.entries.iter_mut().find(|(id, _)| *id == slot_id) {
+    if let Some((_, slot)) = lock_registry().entries.iter_mut().find(|(id, _)| *id == slot_id) {
         debug_assert!(matches!(slot, PendingConstructionCleanup::Reserved));
         *slot = cleanup;
     }
@@ -325,13 +288,8 @@ impl ChildPty {
                 self.killer = None;
                 self.child_active.store(false, Ordering::Release);
                 if self.exit.is_none() {
-                    {
-                        let mut slot = self
-                            .exit_slot
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        self.exit = slot.take();
-                    }
+                    self.exit =
+                        self.exit_slot.lock().unwrap_or_else(PoisonError::into_inner).take();
                 }
             }
         } else {
@@ -340,9 +298,7 @@ impl ChildPty {
         }
         cleanup_error.map_or(Ok(()), Err)
     }
-}
 
-impl ChildPty {
     pub(super) fn terminate_resources(&mut self, kill: bool) -> Result<(), ChildPtyError> {
         self.cancelled.store(true, Ordering::Release);
         let reader_wake = self.reader_wake.take();
@@ -421,11 +377,7 @@ impl ChildPty {
             self.killer = None;
         }
         if self.exit.is_none() && self.waiter_task.is_none() {
-            {
-                let mut slot =
-                    self.exit_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                self.exit = slot.take();
-            }
+            self.exit = self.exit_slot.lock().unwrap_or_else(PoisonError::into_inner).take();
         }
         if self.reader_task.is_none() {
             self.reader_active.store(false, Ordering::Release);
@@ -433,7 +385,7 @@ impl ChildPty {
         if self.waiter_task.is_none() {
             self.child_active.store(false, Ordering::Release);
         }
-        if let Some(error) = cleanup_error { Err(error) } else { Ok(()) }
+        cleanup_error.map_or(Ok(()), Err)
     }
 }
 

@@ -7,9 +7,9 @@ use sytui_engine::{
     MAX_STYLE_ENUM_VALUES, MAX_STYLE_INITIAL_BYTES, MAX_STYLE_INITIAL_VALUE_BYTES,
     MAX_STYLE_PROPERTY_NAME_BYTES, PaintColor, StyleCapabilityRequirement, StyleCatalog,
     StyleCatalogAccess, StyleCatalogDependency, StyleCatalogEntry, StyleContextGeneration,
-    StyleContextUnknownPolicy, StyleExtensionError, StyleExtensionRegistry, StyleFallbackCategory,
-    StyleInheritance, StyleInvalidation, StylePropertyFamily, StyleRegistry, StyleSemanticColor,
-    StyleSupport, StyleValue, StyleValueType,
+    StyleContextUnknownPolicy, StyleExtensionRegistry, StyleFallbackCategory, StyleInheritance,
+    StyleInvalidation, StylePropertyFamily, StyleRegistry, StyleSemanticColor, StyleSupport,
+    StyleValue, StyleValueType,
 };
 use sytui_protocol::Revision;
 
@@ -46,8 +46,9 @@ pub(super) fn admit_state(
         state.properties.iter().map(|property| property.metadata.clone()),
         state.ranges.iter().cloned(),
     )
-    .map_err(|error| registry_error(&error))?;
-    let canonical = canonical_catalog().map_err(|error| registry_error(&error))?;
+    .map_err(|error| registry_binding_error(&error))?;
+    let canonical =
+        StyleCatalog::canonical().map_err(|error| registry_binding_error(&error))?.clone();
     let custom_entries = state.properties.iter().map(|property| {
         StyleCatalogEntry::new(
             property.metadata.clone(),
@@ -58,37 +59,19 @@ pub(super) fn admit_state(
     });
     let catalog = canonical
         .with_extensions(custom_entries, state.ranges.iter().cloned())
-        .map_err(|error| registry_error(&error))?;
+        .map_err(|error| registry_binding_error(&error))?;
     let mut extensions = StyleExtensionRegistry::new(&state.namespace, state.extension_revision)
-        .map_err(|error| extension_error(&error))?;
+        .map_err(|error| extension_binding_error(&error))?;
     for utility in state.utilities.iter().cloned() {
-        extensions.register_utility(utility).map_err(|error| extension_error(&error))?;
+        extensions.register_utility(utility).map_err(|error| extension_binding_error(&error))?;
     }
     for variant in state.variants.iter().cloned() {
-        extensions.register_variant(variant).map_err(|error| extension_error(&error))?;
+        extensions.register_variant(variant).map_err(|error| extension_binding_error(&error))?;
     }
-    extensions.validate_against(&catalog).map_err(|error| extension_error(&error))?;
+    extensions.validate_against(&catalog).map_err(|error| extension_binding_error(&error))?;
     Ok((registry, catalog, extensions))
 }
 
-fn canonical_catalog() -> Result<StyleCatalog, sytui_engine::StyleRegistryError> {
-    StyleCatalog::canonical().cloned()
-}
-
-pub(super) fn registry_error(error: &sytui_engine::StyleRegistryError) -> napi::Error {
-    napi::Error::from(BindingError::invalid_input(format!(
-        "style registry admission failed: {error}"
-    )))
-}
-
-pub(super) fn extension_error(error: &StyleExtensionError) -> napi::Error {
-    napi::Error::from(BindingError::invalid_input(format!(
-        "style extension admission failed: {}",
-        error.message()
-    )))
-}
-
-/// Parse the bounds of an integer schema.
 fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::integer(
         signed_decimal(
@@ -103,7 +86,6 @@ fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     .map_err(|error| registry_binding_error(&error))
 }
 
-/// Parse the scale and raw bounds of a fixed-point schema.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::fixed_point(
@@ -121,7 +103,6 @@ fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> 
     .map_err(|error| registry_binding_error(&error))
 }
 
-/// Parse the denominator and numerator bounds of a fraction schema.
 fn parse_fraction_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::fraction(
         unsigned_decimal(

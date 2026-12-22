@@ -20,16 +20,6 @@ fn style(node: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     }
 }
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn root_gradient() -> Vec<u8> {
     wire(
         1,
@@ -98,8 +88,7 @@ fn live_presented_and_internal_clone_overlap_refuses_then_fits_under_the_default
     settled(&session);
     let expected = 300 * map_charge(256);
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, expected);
-    // The shared limit is tightened to the presented state plus half again, so the
-    // candidate clone cannot coexist with it.
+    // Room for the presented state plus half again, so the candidate clone cannot coexist.
     session.state.lock().assert_value("state").maximum_resident_work_bytes =
         expected + expected / 2;
     session.commit_handle(&batch(2)).assert_value("queue admission fits");
@@ -414,7 +403,7 @@ fn rounded_shadow_and_gradient_residency_charges_only_the_style_maps() {
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
     settled(&session);
     let shadow_maps = 2 * (1024 + core::mem::size_of::<(String, PropertyValue)>() + 6);
-    // Frame paint is no longer retained, so only the style maps are resident.
+    // Frame paint is not retained, so only the style maps are resident.
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
         map_charge(2) + shadow_maps

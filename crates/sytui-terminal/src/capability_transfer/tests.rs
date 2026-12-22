@@ -49,7 +49,7 @@ fn route_for_generation(
 
 #[test]
 fn plain_ssh_allows_in_band_media_only() {
-    let capabilities = TransferCapabilities::plain_ssh();
+    let capabilities = TransferCapabilities::plain_ssh_for(0);
 
     assert!(capabilities.supports(TransferMedia::Direct));
     assert!(capabilities.supports(TransferMedia::Chunked));
@@ -124,8 +124,12 @@ fn local_media_require_positive_evidence_and_valid_limits() {
 }
 
 #[test]
-fn route_fixtures_fail_closed_for_unsupported_or_uncertain_routes() {
-    assert!(!TransferCapabilities::unsupported().supports(TransferMedia::Direct));
+fn routes_fail_closed_for_unsupported_or_uncertain_routes() {
+    let unsupported = TransferCapabilities::from_observations(
+        route(TransferRoute::Unsupported, CapabilityEvidence::Supported),
+        &[observation(TransferMedia::Direct, CapabilityEvidence::Supported)],
+    );
+    assert!(!unsupported.supports(TransferMedia::Direct));
     assert!(!TransferCapabilities::unknown().supports(TransferMedia::Direct));
 
     let multiplexer = TransferCapabilities::from_observations(
@@ -215,14 +219,4 @@ fn mixed_generation_observations_disable_the_complete_set() {
         assert!(!capabilities.supports(media));
         assert!(!capabilities.get(media).is_enabled());
     }
-}
-
-#[test]
-fn payload_and_chunk_limits_are_enforced() {
-    let capability = TransferCapabilities::plain_ssh().get(TransferMedia::Chunked);
-
-    assert!(capability.accepts_chunk(MAX_TRANSFER_CHUNK_BYTES));
-    assert!(!capability.accepts_chunk(MAX_TRANSFER_CHUNK_BYTES + 1));
-    assert!(capability.accepts_payload(MAX_TRANSFER_PAYLOAD_BYTES));
-    assert!(!capability.accepts_payload(MAX_TRANSFER_PAYLOAD_BYTES + 1));
 }

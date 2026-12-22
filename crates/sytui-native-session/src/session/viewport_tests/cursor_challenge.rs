@@ -1,10 +1,7 @@
 use super::*;
 
-/// A terminal that withholds cursor authority needs the CSI 6n / CUP
-/// challenge to settle before its first commit. The host reads terminal
-/// input before that frame, so a late reply admits the commit and the
-/// graphics probes proceed; an unanswered challenge expires and the commit
-/// fails closed.
+/// Without cursor authority the first commit waits for the CSI 6n challenge: a late reply
+/// admits it, silence expires it and the commit fails closed.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_expires()
@@ -75,22 +72,13 @@ pub(super) fn last_cup_before(bytes: &[u8], end: usize) -> (u32, u32) {
 pub(super) fn run_cursor_challenge_child(
     late: bool,
 ) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
-    use rustix::fs::{Mode, OFlags, open};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-    use rustix::termios::{Winsize, tcsetwinsize};
+    use super::mouse_mode::open_pty;
     use std::io::{Read, Write};
     use std::process::{Command, Stdio};
 
     const CHILD_TEST: &str = "session::viewport_tests::cursor_challenge::cursor_challenge_child";
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
-    grantpt(&master)?;
-    unlockpt(&master)?;
-    let slave_name = ptsname(&master, Vec::new())?;
-    let slave =
-        std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
-    tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+    let (master, slave) = open_pty()?;
     let child_stdout = slave.try_clone()?;
     let mut master_file = std::fs::File::from(master);
     let mut reply_master = master_file.try_clone()?;

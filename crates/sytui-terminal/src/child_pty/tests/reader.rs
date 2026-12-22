@@ -162,7 +162,7 @@ fn dropping_an_active_owner_requests_child_cleanup() {
 }
 
 #[test]
-fn unsupported_platform_error_has_no_partial_owner() {
+fn unsupported_platform_error_names_the_platform_and_capability() {
     let error = ChildPtyError::UnsupportedPlatform { platform: "windows", capability: "ConPTY" };
     assert_eq!(error.to_string(), "child PTY is unsupported on windows: ConPTY unavailable");
 }

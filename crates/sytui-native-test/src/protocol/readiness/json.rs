@@ -36,10 +36,9 @@ pub(crate) fn worker_completion_json(receipt: &NativeWorkerCompletionReceipt) ->
         ("receipt", receipt.receipt_micros),
         ("scheduling", receipt.scheduling_micros),
     ];
-    let dominant = candidates
-        .into_iter()
-        .reduce(|current, candidate| if candidate.1 > current.1 { candidate } else { current })
-        .unwrap_or(("apply", 0));
+    let dominant = candidates.into_iter().fold(("apply", 0), |current, candidate| {
+        if candidate.1 > current.1 { candidate } else { current }
+    });
     json!({
         "applyMicros": receipt.apply_micros,
         "styleMicros": receipt.style_micros,
@@ -136,7 +135,7 @@ pub(crate) fn is_sha256_hex(value: &str) -> bool {
 }
 
 pub(crate) fn readiness_receipt_hash(receipts: &[Value]) -> Result<String, RequestError> {
-    // Polling counts and edge latency remain per-receipt evidence, not stream identity.
+    // Polling counts and edge latency vary per receipt, so they are not part of stream identity.
     let structural = receipts.iter().map(readiness_receipt_structural_json).collect::<Vec<_>>();
     let bytes = serialize_json_capped(
         &Value::Array(structural),

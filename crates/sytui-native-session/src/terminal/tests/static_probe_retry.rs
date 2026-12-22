@@ -1,5 +1,3 @@
-//! A static proof that went quiet starts over instead of leaving the route on cells.
-
 use sytui_terminal::{
     CapabilityEvidence, GeometryProbeKind, InputEvent, InputReplyKind, KittyStaticFeature,
     TerminalInputEvent,
@@ -26,7 +24,7 @@ fn observe(terminal: &mut NativeTerminal, kind: InputReplyKind, command: &str, p
     terminal.observe_probe_record(&record).expect("reply");
 }
 
-/// The command a Kitty terminal answers the newest graphics query in `output` under: the image
+/// The key a Kitty terminal replies under to the newest graphics query in `output`: the image
 /// and the last placement, or the frame number of a frame edit.
 fn kitty_reply_command(output: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(output);
@@ -37,8 +35,7 @@ fn kitty_reply_command(output: &[u8]) -> Option<String> {
     Some(["G", pick("i=")?, last.map_or("", |_| ","), last.unwrap_or("")].concat())
 }
 
-/// Answer the terminal-side queries up to the first static stage, which stays unanswered; the
-/// display query it wrote comes back with the terminal.
+/// Leaves the first static stage unanswered and returns the display query it wrote.
 fn terminal_at_first_static_stage() -> (NativeTerminal, Vec<u8>) {
     let mut terminal = NativeTerminal::new_probing_for_test();
     observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");

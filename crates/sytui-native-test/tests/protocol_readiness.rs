@@ -1,4 +1,4 @@
-//! Part of the `protocol` contract, group `readiness`; shared fixtures live in `protocol_common`.
+//! Readiness cases of the `protocol` contract.
 
 mod protocol_common;
 use protocol_common::*;
@@ -26,30 +26,46 @@ fn submit_commit(helper: &mut Helper, transaction: u64, bytes: &[u8]) -> TestRes
     Ok(())
 }
 
+/// Wait until both pending receipts have published their readiness edge.
+fn wait_for_ready_receipts(helper: &mut Helper, request_prefix: &str) -> TestResult {
+    poll(
+        helper,
+        request_prefix,
+        "evidence.receipt",
+        &json!({ "maximum": 2, "cursor": "0" }),
+        |response| {
+            response["result"]["receipts"].as_array().is_some_and(|receipts| {
+                receipts.len() == 2
+                    && receipts.iter().all(|receipt| {
+                        receipt["firstReadyEdgeCount"] == 1
+                            && receipt["workerReadyPublicationCount"] == 1
+                    })
+            })
+        },
+    )?;
+    Ok(())
+}
+
 /// Commit 3 is pending behind commit 2; an injected acknowledgement failure is retried exactly.
 fn retry_after_injected_failure(helper: &mut Helper) -> TestResult {
     submit_commit(helper, 3, &commit_batch(3)?)?;
-    let mut pending = None;
-    for attempt in 0..256 {
-        let response = helper.request(
-            &format!("pending-{attempt}"),
-            "evidence.receipt",
-            json!({ "maximum": 2, "cursor": "0" }),
-        )?;
-        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2
-                && receipts.iter().all(|receipt| receipt["workerPhases"].is_object())
-        }) {
-            pending = Some(helper.request(
-                "pending-prefix",
-                "evidence.receipt",
-                json!({ "maximum": 1, "cursor": "0" }),
-            )?);
-            break;
-        }
-        std::thread::yield_now();
-    }
-    let pending = pending.ok_or_else(|| io::Error::other("readiness did not finalize commit 3"))?;
+    poll(
+        helper,
+        "pending",
+        "evidence.receipt",
+        &json!({ "maximum": 2, "cursor": "0" }),
+        |response| {
+            response["result"]["receipts"].as_array().is_some_and(|receipts| {
+                receipts.len() == 2
+                    && receipts.iter().all(|receipt| receipt["workerPhases"].is_object())
+            })
+        },
+    )?;
+    let pending = helper.request(
+        "pending-prefix",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "0" }),
+    )?;
     assert_eq!(pending["result"]["page"]["total"], 2);
     let page_hash = pending["result"]["page"]["pageHash"].clone();
     let stream_hash = pending["result"]["page"]["streamHash"].clone();
@@ -96,26 +112,7 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
     assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
     submit_commit(&mut helper, 1, &interactive_batch()?)?;
     submit_commit(&mut helper, 2, &commit_batch(2)?)?;
-    let mut page = None;
-    for attempt in 0..256 {
-        let response = helper.request(
-            &format!("page-{attempt}"),
-            "evidence.receipt",
-            json!({ "maximum": 2, "cursor": "0" }),
-        )?;
-        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2
-                && receipts.iter().all(|receipt| {
-                    receipt["firstReadyEdgeCount"] == 1
-                        && receipt["workerReadyPublicationCount"] == 1
-                })
-        }) {
-            page = Some(response);
-            break;
-        }
-        std::thread::yield_now();
-    }
-    page.ok_or_else(|| io::Error::other("readiness did not become ready"))?;
+    wait_for_ready_receipts(&mut helper, "page")?;
     let page = helper.request(
         "page-prefix",
         "evidence.receipt",
@@ -186,23 +183,7 @@ fn readiness_ack_preflights_tail_and_rejects_oversized_ranges_without_mutation()
             true
         );
     }
-    for attempt in 0..256 {
-        let settled = helper.request(
-            &format!("settled-{attempt}"),
-            "evidence.receipt",
-            json!({ "maximum": 2, "cursor": "0" }),
-        )?;
-        if settled["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2
-                && receipts.iter().all(|receipt| {
-                    receipt["firstReadyEdgeCount"] == 1
-                        && receipt["workerReadyPublicationCount"] == 1
-                })
-        }) {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    wait_for_ready_receipts(&mut helper, "settled")?;
     let settled = helper.request("settled-final", "evidence.receipt", json!({ "maximum": 1 }))?;
     let page_hash = settled["result"]["page"]["pageHash"].clone();
     let stream_hash = settled["result"]["page"]["streamHash"].clone();

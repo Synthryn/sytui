@@ -10,7 +10,7 @@ use crate::{
 };
 
 mod resolution;
-use resolution::{bool_state, color_state, mismatched, resolved, resolved_geometry, set_value};
+use resolution::{bool_state, color_state, mismatched, resolved, set_value};
 
 /// Ledger feature key for the resolved color-depth capability.
 pub const COLOR_DEPTH_FEATURE: &str = "text.color-depth";
@@ -195,38 +195,6 @@ impl TerminalTextGeometryCapabilities {
         &self.ledger
     }
 
-    /// Records any present declaration fields without erasing prior fields.
-    pub fn declare(&mut self, declaration: TerminalTextGeometryDeclaration) {
-        if let Some(value) = declaration.color_depth {
-            self.declare_color_depth(value);
-        }
-        if let Some(value) = declaration.synchronized_output {
-            self.declare_synchronized_output(value);
-        }
-        if let Some(value) = declaration.cell_dimensions {
-            self.declare_cell_dimensions(value);
-        }
-        if let Some(value) = declaration.window_pixels {
-            self.declare_window_pixels(value);
-        }
-    }
-
-    /// Records any present observation fields without erasing prior fields.
-    pub fn observe(&mut self, observation: TerminalTextGeometryObservation) {
-        if let Some(value) = observation.color_depth {
-            self.observe_color_depth(value);
-        }
-        if let Some(value) = observation.synchronized_output {
-            self.observe_synchronized_output(value);
-        }
-        if let Some(value) = observation.cell_dimensions {
-            self.observe_cell_dimensions(value);
-        }
-        if let Some(value) = observation.window_pixels {
-            self.observe_window_pixels(value);
-        }
-    }
-
     /// Records a declared color depth.
     pub fn declare_color_depth(&mut self, value: TerminalColorDepth) {
         set_value(
@@ -402,7 +370,7 @@ impl TerminalTextGeometryCapabilities {
     /// Returns consistent cell dimensions, preferring an observation.
     #[must_use]
     pub fn cell_dimensions(&self) -> Option<CellDimensions> {
-        resolved_geometry(
+        resolved(
             self.declared.cell_dimensions,
             self.observed.cell_dimensions,
             self.conflicts.contains(CONFLICT_DECLARED_CELL_DIMENSIONS)
@@ -473,7 +441,7 @@ impl TerminalTextGeometryCapabilities {
     /// Returns consistent window pixel dimensions, preferring an observation.
     #[must_use]
     pub fn window_pixels(&self) -> Option<WindowPixels> {
-        resolved_geometry(
+        resolved(
             self.declared.window_pixels,
             self.observed.window_pixels,
             self.conflicts.contains(CONFLICT_DECLARED_WINDOW_PIXELS)
@@ -650,12 +618,6 @@ impl TerminalTextGeometryCapabilities {
             && self.observed.window_pixels.is_some_and(WindowPixels::is_valid)
             && self.cell_dimensions() == self.observed.cell_dimensions
             && self.window_pixels() == self.observed.window_pixels
-    }
-
-    /// Returns whether current pixel geometry is observed and complete.
-    #[must_use]
-    pub fn has_observed_pixel_geometry(&self) -> bool {
-        self.supports_compositing()
     }
 
     /// Invalidates geometry evidence after a resize while preserving text,

@@ -1,10 +1,8 @@
 use crate::ChildVtStyle;
 
-use super::validation::default_style;
-
 pub(super) fn merge_style(current: &ChildVtStyle, params: &[u32]) -> ChildVtStyle {
     if params.is_empty() {
-        return default_style();
+        return ChildVtStyle::default();
     }
     let mut active = current.params.clone();
     let mut index = 0;

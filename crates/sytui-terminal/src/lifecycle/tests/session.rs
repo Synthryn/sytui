@@ -265,12 +265,7 @@ fn failed_restore_is_explicit_and_retryable() {
     platform.fail_next(FakePlatformOperation::LeaveAlternateScreen, PlatformError::Failed);
 
     let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
-    session
-        .start_probe(
-            ProbeRequest { query_bytes: 1, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
-        .expect("probe starts");
+    session.start_probe(ProbeRequest { query_bytes: 1, deadline_ms: 10 }, 0).expect("probe starts");
     let error = session.restore().expect_err("restore failure is visible");
     assert!(error.remaining().alternate_screen);
     assert_eq!(session.state(), LifecycleState::RestorePending);
@@ -303,10 +298,7 @@ fn public_probe_boundary_rejects_hostile_query_before_output() {
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
     let token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 4, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 4, deadline_ms: 10 }, 0)
         .expect("probe starts");
     session.mark_probe_enhanced();
     let hostile = vec![0; 4_097];
@@ -314,44 +306,22 @@ fn public_probe_boundary_rejects_hostile_query_before_output() {
     assert_eq!(session.probe_mode(), ProbeMode::Cell);
     assert_eq!(session.io().output(), []);
     assert_eq!(session.outstanding_probes(), 1);
-    session.mark_probe_enhanced();
-    assert!(matches!(
-        session.admit_probe_reply(token, usize::MAX, 0, 1),
-        Err(SessionError::Probe(_))
-    ));
-    assert_eq!(session.probe_mode(), ProbeMode::Cell);
-    session.cancel_probe(token).expect("probe cancellation");
+    session.complete_probe(token).expect("the probe is still admitted");
 }
 
 #[test]
-fn session_admits_bounded_probe_lifecycle_operations_once() {
+fn session_rejects_an_over_budget_query_and_completes_a_probe_once() {
     let io = FakeTerminalIo::default();
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
     let token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 4, deadline_ms: 10, max_retries: 1, image_query_bytes: 4 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 4, deadline_ms: 10 }, 0)
         .expect("probe starts");
     session.admit_probe_query(token, b"query").expect_err("query exceeds its probe budget");
-    session.cancel_probe(token).expect("failed query remains cancellable");
-
-    let token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 4, deadline_ms: 10, max_retries: 1, image_query_bytes: 4 },
-            1,
-        )
-        .expect("second probe starts");
     session.admit_probe_query(token, b"q").expect("query admitted");
-    session.admit_probe_image_query(token, b"img").expect("image query admitted");
-    session.admit_probe_reply_field(token, 1, 2).expect("parser field admitted");
-    session.admit_probe_reply(token, 1, 1, 3).expect("reply admitted");
-    session.retry_probe(token, 4).expect("bounded retry admitted");
-    session.retain_probe_diagnostic(b"diagnostic").expect("diagnostic admitted");
-    assert_eq!(session.drain_probe_diagnostics(), vec![b"diagnostic".to_vec()]);
     session.complete_probe(token).expect("probe completion");
     assert_eq!(session.outstanding_probes(), 0);
+    session.complete_probe(token).expect_err("a completed probe is gone");
 }
 
 #[test]
@@ -360,10 +330,7 @@ fn restoring_session_closes_probes_and_keeps_cell_mode() {
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
     let _token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 1, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 1, deadline_ms: 10 }, 0)
         .expect("probe starts");
     session.mark_probe_enhanced();
     session.restore().expect("restore closes probes");

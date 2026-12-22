@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::{
-    accounting::{DiagnosticRetention, StartupBudget},
+    accounting::StartupBudget,
     model::{ProbeLimitError, ProbeLimitKind, ProbeLimits, ProbeMode, ProbeRequest, ProbeToken},
     validation::{as_u64, check},
 };
@@ -14,11 +14,7 @@ static NEXT_COORDINATOR_ID: AtomicU64 = AtomicU64::new(1);
 struct ActiveProbe {
     token: ProbeToken,
     max_query_bytes: usize,
-    max_image_query_bytes: usize,
-    timeout_ms: u64,
     deadline_ms: u64,
-    max_retries: usize,
-    retries: usize,
     reply_bytes: usize,
     reply_fields: usize,
 }
@@ -29,7 +25,6 @@ pub struct ProbeCoordinator {
     owner: u64,
     limits: ProbeLimits,
     startup: StartupBudget,
-    diagnostics: DiagnosticRetention,
     active: Vec<ActiveProbe>,
     next_token: u64,
     last_at_ms: u64,
@@ -49,7 +44,6 @@ impl ProbeCoordinator {
         Ok(Self {
             owner: NEXT_COORDINATOR_ID.fetch_add(1, Ordering::Relaxed),
             startup: StartupBudget::from_limits(limits)?,
-            diagnostics: DiagnosticRetention::from_limits(limits)?,
             limits,
             active: Vec::new(),
             next_token: 1,
@@ -75,12 +69,6 @@ impl ProbeCoordinator {
     #[must_use]
     pub fn outstanding(&self) -> usize {
         self.active.len()
-    }
-
-    /// Return whether no probe is active.
-    #[must_use]
-    pub fn is_idle(&self) -> bool {
-        self.active.is_empty()
     }
 
     /// Return whether no further work can be admitted.
@@ -163,11 +151,7 @@ impl ProbeCoordinator {
         self.active.push(ActiveProbe {
             token,
             max_query_bytes: request.query_bytes,
-            max_image_query_bytes: request.image_query_bytes,
-            timeout_ms: request.deadline_ms,
             deadline_ms,
-            max_retries: request.max_retries,
-            retries: 0,
             reply_bytes: 0,
             reply_fields: 0,
         });
@@ -234,21 +218,6 @@ impl ProbeCoordinator {
         Ok(())
     }
 
-    /// Admit one parsed reply field before the parser appends it to a reply.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the token is stale, the field exceeds a reply
-    /// or startup bound, the deadline passed, or time moved backwards.
-    pub fn admit_reply_field(
-        &mut self,
-        token: ProbeToken,
-        field_bytes: usize,
-        at_ms: u64,
-    ) -> Result<(), ProbeLimitError> {
-        self.admit_reply(token, field_bytes, 1, at_ms)
-    }
-
     /// Validate a query for an active probe before encoding its payload.
     ///
     /// # Errors
@@ -277,90 +246,6 @@ impl ProbeCoordinator {
         let active = self.active.iter().find(|active| active.token == token);
         let maximum = active.map_or(0, |active| active.max_query_bytes);
         check(ProbeLimitKind::QueryBytes, payload.len(), maximum)
-    }
-
-    /// Validate an image query for an active probe before retaining or
-    /// encoding its payload.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the token is stale, the coordinator is closed, or
-    /// the payload exceeds the image-query bound.
-    pub fn admit_image_query(
-        &mut self,
-        token: ProbeToken,
-        payload: &[u8],
-    ) -> Result<(), ProbeLimitError> {
-        let result = self.admit_image_query_checked(token, payload);
-        self.fail_to_cell(result)
-    }
-
-    fn admit_image_query_checked(
-        &self,
-        token: ProbeToken,
-        payload: &[u8],
-    ) -> Result<(), ProbeLimitError> {
-        if self.closed {
-            return Err(ProbeLimitError::Closed);
-        }
-        self.ensure_token(token)?;
-        self.limits.validate_image_query(payload)?;
-        let active = self.active.iter().find(|active| active.token == token);
-        let maximum = active.map_or(0, |active| active.max_image_query_bytes);
-        check(ProbeLimitKind::ImageQueryBytes, payload.len(), maximum)
-    }
-
-    /// Retain a bounded diagnostic; rejected diagnostics are never copied.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the coordinator is closed or retention is full.
-    pub fn retain_diagnostic(&mut self, diagnostic: &[u8]) -> Result<(), ProbeLimitError> {
-        let result = self.retain_diagnostic_checked(diagnostic);
-        self.fail_to_cell(result)
-    }
-
-    fn retain_diagnostic_checked(&mut self, diagnostic: &[u8]) -> Result<(), ProbeLimitError> {
-        if self.closed {
-            return Err(ProbeLimitError::Closed);
-        }
-        self.limits.validate_diagnostic(diagnostic)?;
-        self.diagnostics.retain(diagnostic)
-    }
-
-    /// Retry an active probe once, consuming one finite retry allowance.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the coordinator is closed, the token is stale,
-    /// time overflows, retries are exhausted, or startup accounting is full.
-    pub fn retry(&mut self, token: ProbeToken, at_ms: u64) -> Result<(), ProbeLimitError> {
-        let result = self.retry_checked(token, at_ms);
-        self.fail_to_cell(result)
-    }
-
-    fn retry_checked(&mut self, token: ProbeToken, at_ms: u64) -> Result<(), ProbeLimitError> {
-        if self.closed {
-            return Err(ProbeLimitError::Closed);
-        }
-        self.limits.validate()?;
-        let Some(index) = self.active.iter().position(|active| active.token == token) else {
-            return Err(ProbeLimitError::UnknownProbe);
-        };
-        let active = self.active[index];
-        if active.retries >= active.max_retries {
-            return Err(ProbeLimitError::RetryExhausted);
-        }
-        if at_ms < self.last_at_ms {
-            return Err(ProbeLimitError::InvalidTimestamp);
-        }
-        let deadline_ms =
-            at_ms.checked_add(active.timeout_ms).ok_or(ProbeLimitError::TimeOverflow)?;
-        self.startup.admit_attempt(at_ms, active.timeout_ms)?;
-        self.active[index].deadline_ms = deadline_ms;
-        self.active[index].retries += 1;
-        self.last_at_ms = at_ms;
-        Ok(())
     }
 
     /// Complete an active probe and release its outstanding slot.
@@ -423,25 +308,7 @@ impl ProbeCoordinator {
         self.closed = true;
         self.startup.close();
         self.mode = ProbeMode::Cell;
-        self.diagnostics.clear();
         self.active.drain(..).count()
-    }
-
-    /// Drain retained diagnostics after a caller has persisted or displayed them.
-    pub fn drain_diagnostics(&mut self) -> Vec<Vec<u8>> {
-        self.diagnostics.drain()
-    }
-
-    /// Return diagnostic retention state without exposing its buffers.
-    #[must_use]
-    pub fn diagnostic_count(&self) -> usize {
-        self.diagnostics.len()
-    }
-
-    /// Return retained diagnostic bytes.
-    #[must_use]
-    pub const fn diagnostic_bytes(&self) -> usize {
-        self.diagnostics.bytes()
     }
 
     fn check_time(&self, at_ms: u64) -> Result<(), ProbeLimitError> {
@@ -484,7 +351,6 @@ impl Default for ProbeCoordinator {
             limits: ProbeLimits::DEFAULT,
             owner: NEXT_COORDINATOR_ID.fetch_add(1, Ordering::Relaxed),
             startup: StartupBudget::default(),
-            diagnostics: DiagnosticRetention::default(),
             active: Vec::new(),
             next_token: 1,
             last_at_ms: 0,

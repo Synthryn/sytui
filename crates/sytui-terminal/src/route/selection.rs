@@ -48,12 +48,6 @@ impl TerminalRouteCapabilities {
         self.record("synchronized-output")
     }
 
-    /// Return whether synchronized output is explicitly preserved by this route.
-    #[must_use]
-    pub fn supports_synchronized_output(&self) -> bool {
-        self.supports("synchronized-output")
-    }
-
     /// Return whether one capability is explicitly enabled for this generation.
     #[must_use]
     pub fn supports(&self, capability: &str) -> bool {

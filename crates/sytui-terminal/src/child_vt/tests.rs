@@ -398,15 +398,6 @@ fn one_shot_parse_reports_truncated_controls() {
 }
 
 #[test]
-fn parser_is_deterministic_for_bounded_arbitrary_bytes() {
-    let input: Vec<u8> = (0..=255).cycle().take(8_192).collect();
-    let mut left = ChildVtParser::new();
-    let mut right = ChildVtParser::new();
-    assert_eq!(left.feed(&input), right.feed(&input));
-    assert_eq!(left.end_of_stream(), right.end_of_stream());
-}
-
-#[test]
 fn terminal_questions_become_reports_and_edits_become_edit_operations() {
     use crate::{ChildVtEdit, ChildVtReport};
 

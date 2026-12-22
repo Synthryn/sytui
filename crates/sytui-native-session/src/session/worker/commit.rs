@@ -1,5 +1,3 @@
-//! Worker-side execution of a commit: apply the batch, render the frame and write its output.
-
 use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use sytui_engine::{AnsiColorDepth, Engine, FramePhase, FramePhaseTrace};
@@ -35,11 +33,9 @@ pub(crate) fn execute_commit(
     let rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
     runtime.deferred_uploads = None;
-    // A frame at another color depth than the last one written repaints everything: the cells
-    // the earlier depth could not show (a monochrome route that later proves truecolor) do not
-    // differ in the model, so a sparse diff would leave them unpainted. A drop to monochrome
-    // keeps the colors on screen: a route that fails its color proof for a moment would
-    // otherwise blank the screen until the proof returns.
+    // A new color depth repaints everything, since cells the old depth could not show do not
+    // differ in the model. A drop to monochrome does not: a momentary failed color proof would
+    // blank the screen.
     let depth = frame_color_depth(&runtime.terminal, &pending.context);
     let depth_changed = depth != AnsiColorDepth::Monochrome
         && runtime.encoded_color_depth.is_some_and(|encoded| encoded != depth);

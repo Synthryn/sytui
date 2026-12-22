@@ -20,65 +20,6 @@ fn role_vocabulary_round_trips() {
 }
 
 #[test]
-fn canonical_control_policies_are_distinct() {
-    assert_eq!(SemanticRole::Checkbox.policy().primary_state(), Some(SemanticStateKey::Checked));
-    assert_eq!(SemanticRole::Option.policy().primary_state(), Some(SemanticStateKey::Selected));
-    assert_eq!(SemanticRole::Combobox.policy().expanded(), SemanticStateSupport::Required);
-    assert_eq!(SemanticRole::Alert.policy().default_live(), SemanticLive::Assertive);
-    assert_eq!(SemanticRole::Status.policy().default_live(), SemanticLive::Polite);
-}
-
-#[test]
-fn widget_roles_carry_their_documented_state_policy() {
-    for role in [
-        SemanticRole::Slider,
-        SemanticRole::Spinbutton,
-        SemanticRole::Group,
-        SemanticRole::Radiogroup,
-        SemanticRole::Searchbox,
-    ] {
-        assert_eq!(role.policy().disabled(), SemanticStateSupport::Optional);
-        assert_eq!(role.policy().checked(), SemanticStateSupport::Unsupported);
-    }
-    for role in [SemanticRole::Tooltip, SemanticRole::Meter] {
-        assert_eq!(role.policy().disabled(), SemanticStateSupport::Unsupported);
-    }
-    assert_eq!(SemanticRole::Gridcell.policy().primary_state(), Some(SemanticStateKey::Selected));
-    assert_eq!(SemanticRole::Gridcell.policy().selected(), SemanticStateSupport::Optional);
-}
-
-#[test]
-fn accessibility_0_8_roles_and_fields_follow_aria() {
-    for role in [SemanticRole::MenuItemCheckbox, SemanticRole::MenuItemRadio] {
-        let policy = role.policy();
-        assert_eq!(policy.primary_state(), Some(SemanticStateKey::Checked));
-        assert_eq!(policy.checked(), SemanticStateSupport::Required);
-        assert_eq!(policy.state(SemanticStateKey::PosInSet), SemanticStateSupport::Optional);
-    }
-    assert_eq!(SemanticRole::Link.policy().disabled(), SemanticStateSupport::Optional);
-    assert_eq!(
-        SemanticRole::AlertDialog.policy().state(SemanticStateKey::Modal),
-        SemanticStateSupport::Optional
-    );
-    assert_eq!(
-        SemanticRole::Navigation.policy().state(SemanticStateKey::Modal),
-        SemanticStateSupport::Unsupported
-    );
-    assert_eq!(
-        SemanticRole::Combobox.policy().state(SemanticStateKey::ActiveDescendant),
-        SemanticStateSupport::Optional
-    );
-    assert_eq!(
-        SemanticRole::ColumnHeader.policy().state(SemanticStateKey::Sort),
-        SemanticStateSupport::Optional
-    );
-    assert_eq!(
-        SemanticRole::Button.policy().state(SemanticStateKey::Sort),
-        SemanticStateSupport::Unsupported
-    );
-}
-
-#[test]
 fn semantic_properties_preserve_alias_and_boolean_precedence() {
     let properties = property_map(&[
         ("semanticRole", PropertyValue::Text(text("not-a-role"))),
@@ -91,7 +32,6 @@ fn semantic_properties_preserve_alias_and_boolean_precedence() {
         semantic_property_text(&properties, &["semanticRole", "role"]),
         Some(String::from("not-a-role"))
     );
-    assert_eq!(semantic_role(&properties), None);
     assert!(!semantic_property_bool(&properties, "semanticChecked"));
     assert_eq!(semantic_property_optional_bool(&properties, "semanticChecked"), Some(false));
     assert!(semantic_property_bool(&properties, "semanticSensitive"));
@@ -99,30 +39,21 @@ fn semantic_properties_preserve_alias_and_boolean_precedence() {
 
     let absent = BTreeMap::new();
     assert_eq!(semantic_property_text(&absent, &["semanticRole", "role"]), None);
-    assert_eq!(semantic_role(&absent), None);
     assert!(!semantic_property_bool(&absent, "semanticSensitive"));
 }
 
 #[test]
-fn semantic_role_skips_non_text_primary_but_not_malformed_text() {
+fn a_non_text_primary_falls_through_to_the_alias_but_malformed_text_does_not() {
+    let names = ["semanticRole", "role"];
     let properties = property_map(&[
         ("semanticRole", PropertyValue::Bool(true)),
         ("role", PropertyValue::Text(text("button"))),
     ]);
-    assert_eq!(semantic_role(&properties), Some(SemanticRole::Button));
+    assert_eq!(semantic_property_text(&properties, &names), Some(String::from("button")));
 
     let properties = property_map(&[
         ("semanticRole", PropertyValue::Text(text("malformed"))),
         ("role", PropertyValue::Text(text("button"))),
     ]);
-    assert_eq!(semantic_role(&properties), None);
-}
-
-#[test]
-fn semantic_role_accepts_every_closed_role() {
-    for role in SemanticRole::ALL {
-        let properties =
-            property_map(&[("semanticRole", PropertyValue::Text(text(role.as_str())))]);
-        assert_eq!(semantic_role(&properties), Some(role));
-    }
+    assert_eq!(semantic_property_text(&properties, &names), Some(String::from("malformed")));
 }

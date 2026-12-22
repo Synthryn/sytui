@@ -77,7 +77,6 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        #[cfg(feature = "standalone")]
         if let Ok(transaction) = transaction.parse::<u64>()
             && let Some(timestamp) = state
                 .worker_completion_receipts

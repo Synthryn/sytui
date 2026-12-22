@@ -6,10 +6,7 @@ fn suspend_resume_preserves_probe_and_output_ownership() {
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
     let token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 1, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 1, deadline_ms: 10 }, 0)
         .expect("probe starts");
     session.mark_probe_enhanced();
     session.set_synchronized_output(true).expect("sync output");
@@ -28,7 +25,7 @@ fn suspend_resume_preserves_probe_and_output_ownership() {
     assert_eq!(session.probe_mode(), ProbeMode::Enhanced);
     assert!(session.restore_intent().synchronized_output);
     assert!(session.restore_intent().cursor_hidden);
-    session.cancel_probe(token).expect("probe remains cancellable");
+    session.complete_probe(token).expect("probe survives resume");
     session.close().expect("close succeeds");
 }
 
@@ -122,10 +119,7 @@ fn suspend_and_resume_failures_are_retryable_without_losing_probe_state() {
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
     let _token = session
-        .start_probe(
-            ProbeRequest { query_bytes: 1, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 1, deadline_ms: 10 }, 0)
         .expect("probe starts");
     session
         .platform_mut_for_test()

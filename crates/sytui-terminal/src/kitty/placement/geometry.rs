@@ -1,11 +1,6 @@
-//! Sub-cell offset lowering for Kitty placements.
-//!
-//! Source crops and destination footprints belong to [`crate::kitty_crop`].
-//! This module only derives `X`/`Y` from the already clipped destination and
-//! sends those fields through the canonical command assembler.  Missing or
-//! contradictory capability evidence downgrades to the cell path; a stale
-//! crop/capability/placement generation is rejected instead.
-#![expect(dead_code, reason = "the lowering module is consumed by the Kitty frame integrator")]
+//! Sub-cell offset (`X`/`Y`) lowering for Kitty placements. Source crops and footprints belong
+//! to [`crate::kitty_crop`]. Missing capability evidence downgrades to the cell path; a stale
+//! generation is rejected.
 
 use core::fmt;
 
@@ -14,15 +9,6 @@ use crate::{
     CellDimensions, KittyField, KittyProbeCapabilities, TerminalPlacement,
     TerminalTextGeometryCapabilities,
 };
-
-/// Stable classifications for sub-cell geometry failures.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum KittyGeometryErrorKind {
-    /// A result, capability, or placement has a stale generation.
-    StalePair,
-    /// The crop result contains unusable geometry or metrics.
-    InvalidGeometry,
-}
 
 /// Error returned when sub-cell placement geometry cannot be admitted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,17 +22,6 @@ pub(crate) enum KittyGeometryError {
     },
     /// The crop result contains an empty destination or invalid cell metrics.
     InvalidGeometry,
-}
-
-impl KittyGeometryError {
-    /// Return the stable failure classification.
-    #[must_use]
-    pub(crate) const fn kind(self) -> KittyGeometryErrorKind {
-        match self {
-            Self::StalePair { .. } => KittyGeometryErrorKind::StalePair,
-            Self::InvalidGeometry => KittyGeometryErrorKind::InvalidGeometry,
-        }
-    }
 }
 
 impl fmt::Display for KittyGeometryError {
@@ -115,10 +90,6 @@ pub(crate) fn lower_geometry(
 }
 
 /// Assemble a complete Kitty placement after lowering sub-cell offsets.
-///
-/// Crop, source, footprint, and z-index fields are emitted exactly once by
-/// [`crate::kitty_crop::assemble_kitty_placement`].  This wrapper contributes
-/// only the geometry fields returned by [`lower_geometry`].
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn assemble_kitty_geometry(
     placement: TerminalPlacement,
@@ -230,8 +201,6 @@ mod tests {
             .expect("geometry")
             .expect("supported geometry");
         assert_eq!(fields, vec![KittyField::OffsetX(3), KittyField::OffsetY(2)]);
-        assert!(matches!(fields[0], KittyField::OffsetX(value) if value < 8));
-        assert!(matches!(fields[1], KittyField::OffsetY(value) if value < 16));
     }
 
     #[test]

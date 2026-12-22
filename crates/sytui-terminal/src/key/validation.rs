@@ -17,6 +17,9 @@ impl fmt::Display for KeyParseError {
 
 impl std::error::Error for KeyParseError {}
 
+/// The longest record [`parse_key`] accepts: one key sequence, not a stream.
+const MAX_KEY_RECORD_BYTES: usize = 8;
+
 /// Parse one bounded key record from raw terminal bytes.
 ///
 /// # Errors
@@ -27,7 +30,7 @@ pub fn parse_key(bytes: &[u8]) -> Result<Key, KeyParseError> {
     if bytes.is_empty() {
         return Err(KeyParseError::Empty);
     }
-    if bytes.len() > 8 {
+    if bytes.len() > MAX_KEY_RECORD_BYTES {
         return Err(KeyParseError::TooLong);
     }
     if bytes == [0x1b] {
@@ -116,7 +119,7 @@ pub(super) fn valid_utf16_offset(text: &str, offset: usize) -> bool {
             return false;
         }
     }
-    utf16 == offset
+    false
 }
 
 pub(super) fn safe_payload(bytes: &[u8]) -> String {

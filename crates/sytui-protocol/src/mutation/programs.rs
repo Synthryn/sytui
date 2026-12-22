@@ -1,11 +1,12 @@
-//! Codec of the official-program mutations (`register-programs` .. `remove-theme-scope`).
+//! Codec of the program and theme-scope mutations (`register-programs` .. `remove-theme-scope`).
 //!
 //! Every length and count is checked against its bound before any owned storage is reserved.
 //! A program record packet is opaque here beyond its magic and size: the engine decodes the
-//! frozen `sytui.tailwind.records` layout and refuses malformed records atomically.
+//! `sytui.tailwind.records` layout and refuses malformed records atomically.
 use alloc::vec::Vec;
 
 use super::decoding::scan_text;
+use super::encoding::{U32_BYTES, handle_size, put_handle, put_text, put_u32};
 use super::model::{
     MAX_PROGRAM_OPERATION_ITEMS, MAX_PROGRAM_PACKET_BYTES, MAX_THEME_SCOPE_OPERATION_VARIABLES,
     MUTATION_TAG_ATTACH_PROGRAMS, MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE_THEME_SCOPE,
@@ -13,7 +14,7 @@ use super::model::{
 };
 use super::validation::usize_from_u32;
 use super::wire_read::{read_handle, read_text, read_u32, take};
-use crate::{BoundedText, CodecError, LimitError, LimitKind, ProtocolError};
+use crate::{CodecError, LimitError, LimitKind, ProtocolError};
 
 fn invalid(tag: u8) -> ProtocolError {
     CodecError::InvalidOperation { tag }.into()
@@ -233,23 +234,22 @@ pub(super) fn validate(operation: &Mutation) -> Result<(), ProtocolError> {
 
 /// Encoded size of one program operation, tag included.
 pub(super) fn encoded_size(operation: &Mutation) -> usize {
-    const U32: usize = 4;
     match operation {
         Mutation::RegisterPrograms { packets } => {
-            1 + U32 + packets.iter().map(|packet| U32 + packet.len()).sum::<usize>()
+            1 + U32_BYTES + packets.iter().map(|packet| U32_BYTES + packet.len()).sum::<usize>()
         }
         Mutation::AttachPrograms { program_ids, .. } => {
-            1 + 3 * super::model::U64_BYTES + U32 + U32 * program_ids.len() + U32
+            1 + handle_size() + U32_BYTES + U32_BYTES * program_ids.len() + U32_BYTES
         }
-        Mutation::RetirePrograms { program_ids } => 1 + U32 + U32 * program_ids.len(),
+        Mutation::RetirePrograms { program_ids } => 1 + U32_BYTES + U32_BYTES * program_ids.len(),
         Mutation::SetThemeScope { variables, .. } => {
-            1 + 3 * U32
+            1 + 3 * U32_BYTES
                 + variables
                     .iter()
-                    .map(|(name, value)| 2 * U32 + name.len() + value.len())
+                    .map(|(name, value)| 2 * U32_BYTES + name.len() + value.len())
                     .sum::<usize>()
         }
-        Mutation::RemoveThemeScope { .. } => 1 + U32,
+        Mutation::RemoveThemeScope { .. } => 1 + U32_BYTES,
         _ => 0,
     }
 }
@@ -264,19 +264,9 @@ pub(super) fn text_bytes(operation: &Mutation) -> usize {
     }
 }
 
-fn put_u32(bytes: &mut Vec<u8>, value: u32) {
-    bytes.extend_from_slice(&value.to_le_bytes());
-}
-
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_len(bytes: &mut Vec<u8>, length: usize) -> Result<(), ProtocolError> {
     put_u32(bytes, u32::try_from(length).map_err(|_| CodecError::LengthOverflow)?);
-    Ok(())
-}
-
-fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
-    put_len(bytes, text.len())?;
-    bytes.extend_from_slice(text.as_str().as_bytes());
     Ok(())
 }
 
@@ -293,7 +283,7 @@ pub(super) fn encode(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pr
         }
         Mutation::AttachPrograms { handle, program_ids, theme_scope_id } => {
             bytes.push(MUTATION_TAG_ATTACH_PROGRAMS);
-            super::encoding::put_handle(bytes, *handle);
+            put_handle(bytes, *handle);
             put_len(bytes, program_ids.len())?;
             for id in program_ids {
                 put_u32(bytes, *id);

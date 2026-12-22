@@ -8,40 +8,8 @@ fn session_hit_test_query_returns_the_rust_receipt() {
             &interactive_root_batch(1),
             crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                target_bindings: Some(vec![
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9001"),
-                        native_node: String::from("1"),
-                        generation: String::from("1"),
-                    },
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9002"),
-                        native_node: String::from("2"),
-                        generation: String::from("1"),
-                    },
-                ]),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                unicode_profile: None,
-                capability_snapshot: None,
-                style_states: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
+                target_bindings: Some(vec![target_binding(9001, 1, 1), target_binding(9002, 2, 1)]),
+                ..commit_context("4", "2", 80, 24)
             },
         )
         .expect("interactive root accepted");
@@ -65,40 +33,8 @@ fn native_pointer_miss_keeps_the_hit_authority_presence_witness() {
             &interactive_root_batch(1),
             crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: Some(vec![
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9001"),
-                        native_node: String::from("1"),
-                        generation: String::from("1"),
-                    },
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9002"),
-                        native_node: String::from("2"),
-                        generation: String::from("1"),
-                    },
-                ]),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
+                target_bindings: Some(vec![target_binding(9001, 1, 1), target_binding(9002, 2, 1)]),
+                ..commit_context("4", "2", 80, 24)
             },
         )
         .expect("interactive root accepted");
@@ -113,42 +49,15 @@ fn native_pointer_miss_keeps_the_hit_authority_presence_witness() {
 #[test]
 fn applied_geometry_tracks_replacement_generation() {
     let session = NativeSession::with_event_limit(2);
-    let context = |generation: &str| crate::NativeCommitContext {
+    let context = |generation| crate::NativeCommitContext {
         session_generation: String::from("9"),
-        scene_revision: String::from("4"),
-        root_epoch: String::from("2"),
-        columns: 80,
-        rows: 24,
-        frame: None,
-        unicode_profile: None,
-        style_states: None,
-        target_bindings: Some(vec![crate::NativeTargetBinding {
-            public_node: String::from("9001"),
-            native_node: String::from("1"),
-            generation: String::from(generation),
-        }]),
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        capability_snapshot: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        reveal_focus: None,
-        scroll: None,
-        dark: None,
-        hover_capable: None,
-        selection: None,
-        delta: None,
+        target_bindings: Some(vec![target_binding(9001, 1, generation)]),
+        ..commit_context("4", "2", 80, 24)
     };
-    session
-        .commit_with_context_handle(&root_batch(1), context("1"))
-        .expect("initial root accepted");
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("initial root accepted");
     drain_ready_events(&session, 1);
     session
-        .commit_with_context_handle(&replacement_root_batch(2, 2), context("2"))
+        .commit_with_context_handle(&replacement_root_batch(2, 2), context(2))
         .expect("replacement root accepted");
     let events = drain_ready_events(&session, 1);
     let applied = events[0].applied.as_ref().expect("replacement witness");
@@ -229,11 +138,9 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
 
 #[test]
 fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
-    let text =
-        |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
     let style = |node: u64, name: &str, value: PropertyValue| Mutation::SetStyle {
         handle: handle(node),
-        name: text(name),
+        name: bounded_text(name),
         value,
     };
     let batch = MutationBatch::new(
@@ -250,12 +157,16 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
                 handle: handle(2),
                 token: sytui_protocol::CallbackToken::new(7).expect("callback token"),
             },
-            Mutation::CreateText { handle: handle(3), parent: handle(2), text: text("OK") },
+            Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded_text("OK") },
             // 4: plain, selectable text outside every actionable.
-            Mutation::CreateText { handle: handle(4), parent: handle(1), text: text("plain") },
+            Mutation::CreateText {
+                handle: handle(4),
+                parent: handle(1),
+                text: bounded_text("plain"),
+            },
             // 5: decorative overlay painted above the button, no callback.
             Mutation::CreateView { handle: handle(5), parent: handle(1) },
-            style(5, "position", PropertyValue::Text(text("absolute"))),
+            style(5, "position", PropertyValue::Text(bounded_text("absolute"))),
             style(5, "left", PropertyValue::Integer(0)),
             style(5, "top", PropertyValue::Integer(0)),
             style(5, "width", PropertyValue::Integer(4)),
@@ -272,37 +183,10 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
             &batch,
             crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 8,
-                rows: 4,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
                 target_bindings: Some(
-                    (1..=5)
-                        .map(|node: u64| crate::NativeTargetBinding {
-                            public_node: (9000 + node).to_string(),
-                            native_node: node.to_string(),
-                            generation: String::from("1"),
-                        })
-                        .collect(),
+                    (1..=5).map(|node| target_binding(9000 + node, node, 1)).collect(),
                 ),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                selection: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                delta: None,
+                ..commit_context("4", "2", 8, 4)
             },
         )
         .expect("hit policy commit accepted");
@@ -324,28 +208,34 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
 
 #[test]
 fn pointer_press_receipt_allows_selection_start_only_on_selectable_text() {
-    let text =
-        |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: handle(1) },
             Mutation::SetStyle {
                 handle: handle(1),
-                name: text("width"),
+                name: bounded_text("width"),
                 value: PropertyValue::Integer(8),
             },
             Mutation::SetStyle {
                 handle: handle(1),
-                name: text("height"),
+                name: bounded_text("height"),
                 value: PropertyValue::Integer(4),
             },
             // Row 0: text no author marked selectable. Row 1: text that is.
-            Mutation::CreateText { handle: handle(2), parent: handle(1), text: text("plain") },
-            Mutation::CreateText { handle: handle(3), parent: handle(1), text: text("chosen") },
+            Mutation::CreateText {
+                handle: handle(2),
+                parent: handle(1),
+                text: bounded_text("plain"),
+            },
+            Mutation::CreateText {
+                handle: handle(3),
+                parent: handle(1),
+                text: bounded_text("chosen"),
+            },
             Mutation::SetProperty {
                 handle: handle(3),
-                name: text("selectable"),
+                name: bounded_text("selectable"),
                 value: PropertyValue::Bool(true),
             },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -360,44 +250,15 @@ fn pointer_press_receipt_allows_selection_start_only_on_selectable_text() {
             &batch,
             crate::NativeCommitContext {
                 session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 8,
-                rows: 4,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
                 target_bindings: Some(
-                    (1..=3)
-                        .map(|node: u64| crate::NativeTargetBinding {
-                            public_node: (9000 + node).to_string(),
-                            native_node: node.to_string(),
-                            generation: String::from("1"),
-                        })
-                        .collect(),
+                    (1..=3).map(|node| target_binding(9000 + node, node, 1)).collect(),
                 ),
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                selection: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                delta: None,
+                ..commit_context("4", "2", 8, 4)
             },
         )
         .expect("selection commit accepted");
     drain_ready_events(&session, 1);
 
-    // The host reads the whole frame to learn whether a press lands on selectable text; the
-    // receipt carries the answer so a press elsewhere costs it nothing.
     let press_allowed = |sequence: &[u8]| {
         assert_eq!(session.feed_input_handle(sequence).expect("pointer input"), 1);
         let drain = drain_ready_input(&session, 1);

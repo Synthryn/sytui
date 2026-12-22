@@ -8,12 +8,9 @@ pub(crate) trait TestValueExt<T> {
 impl<T, E: std::fmt::Debug> TestValueExt<T> for Result<T, E> {
     #[track_caller]
     fn assert_value(self, message: &str) -> T {
-        if let Err(error) = &self {
-            assert!(self.is_ok(), "{message}: {error:?}");
-        }
         match self {
             Ok(value) => value,
-            Err(_) => unreachable!(),
+            Err(error) => unreachable!("{message}: {error:?}"),
         }
     }
 }
@@ -21,12 +18,9 @@ impl<T, E: std::fmt::Debug> TestValueExt<T> for Result<T, E> {
 impl<T> TestValueExt<T> for Option<T> {
     #[track_caller]
     fn assert_value(self, message: &str) -> T {
-        if self.is_none() {
-            assert!(self.is_some(), "{message}");
-        }
         match self {
             Some(value) => value,
-            None => unreachable!(),
+            None => unreachable!("{message}"),
         }
     }
 }
@@ -39,32 +33,34 @@ pub(crate) trait TestErrorExt<E> {
 impl<T: std::fmt::Debug, E> TestErrorExt<E> for Result<T, E> {
     #[track_caller]
     fn assert_error(self, message: &str) -> E {
-        if let Ok(value) = &self {
-            assert!(self.is_err(), "{message}: {value:?}");
-        }
         match self {
             Err(error) => error,
-            Ok(_) => unreachable!(),
+            Ok(value) => unreachable!("{message}: {value:?}"),
         }
     }
 }
 
-pub(super) fn batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![Mutation::Commit {
-            transaction: TransactionId::new(transaction).assert_value("transaction"),
-        }],
-    )
-    .assert_value("valid batch")
-    .encode()
-    .assert_value("encoded batch")
+pub(super) fn bounded_text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("bounded text")
 }
 
-/// Wall-clock bound for the worker to publish an observable state under load.
-///
-/// Instrumented builds (`AddressSanitizer`) run the worker several times slower
-/// than a yield-count budget assumes, so settlement is bounded by time instead.
+/// Encodes `operations` as one batch committed by `transaction`.
+pub(super) fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
+    operations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).assert_value("transaction"),
+    });
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+        .assert_value("batch")
+        .encode()
+        .assert_value("encoded batch")
+}
+
+pub(super) fn batch(transaction: u64) -> Vec<u8> {
+    wire(transaction, Vec::new())
+}
+
+/// Settlement is bounded by time, not by yield count: instrumented builds
+/// (`AddressSanitizer`) run the worker several times slower.
 const WORKER_SETTLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[expect(
@@ -84,9 +80,7 @@ fn worker_settles(mut condition: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// Dispose through the documented retry contract: a session whose worker has
-/// not quiesced inside the shutdown deadline reports that incomplete state and
-/// is not marked disposed, and a later dispose completes it.
+/// A session whose worker misses the shutdown deadline stays undisposed until a later dispose.
 #[track_caller]
 #[expect(
     clippy::disallowed_methods,
@@ -188,90 +182,45 @@ pub(super) fn handle_with_generation(node: u64, generation: u64) -> HostHandle {
 }
 
 pub(super) fn root_batch(transaction: u64) -> Vec<u8> {
-    root_batch_with_generation(transaction, 1)
-}
-
-pub(super) fn root_batch_with_generation(transaction: u64, generation: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
-        ],
-    )
-    .assert_value("valid root batch")
-    .encode()
-    .assert_value("encoded root batch")
+    wire(transaction, vec![Mutation::CreateRoot { handle: handle(1) }])
 }
 
 pub(super) fn replacement_root_batch(transaction: u64, generation: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::Delete { handle: handle_with_generation(1, generation - 1) },
             Mutation::CreateRoot { handle: handle_with_generation(1, generation) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("valid replacement root batch")
-    .encode()
-    .assert_value("encoded replacement root batch")
 }
 
 pub(super) fn invalid_batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::CreateView { handle: handle(2), parent: handle(1) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
-        ],
-    )
-    .assert_value("valid protocol batch")
-    .encode()
-    .assert_value("encoded batch")
+    wire(transaction, vec![Mutation::CreateView { handle: handle(2), parent: handle(1) }])
 }
 
 pub(super) fn invalid_after_root_batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::CreateView { handle: handle(2), parent: handle(99) },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("valid protocol batch")
-    .encode()
-    .assert_value("encoded batch")
 }
 
 pub(super) fn child_batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::CreateText {
                 handle: handle(2),
                 parent: handle(1),
-                text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("text"),
+                text: bounded_text("ready"),
             },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("valid child batch")
-    .encode()
-    .assert_value("encoded child batch")
 }
 
 pub(super) fn update_child_batch(transaction: u64) -> Vec<u8> {
@@ -279,68 +228,40 @@ pub(super) fn update_child_batch(transaction: u64) -> Vec<u8> {
 }
 
 pub(super) fn set_child_text_batch(transaction: u64, text: &str) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::SetText {
-                handle: handle(2),
-                text: BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("child text"),
-            },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
-        ],
-    )
-    .assert_value("valid update batch")
-    .encode()
-    .assert_value("encoded update batch")
+    wire(transaction, vec![Mutation::SetText { handle: handle(2), text: bounded_text(text) }])
 }
 
 pub(super) fn replacement_child_batch(transaction: u64, generation: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::Delete { handle: handle_with_generation(2, generation - 1) },
             Mutation::CreateText {
                 handle: handle_with_generation(2, generation),
                 parent: handle(1),
-                text: BoundedText::try_from_str("replacement", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("replacement text"),
+                text: bounded_text("replacement"),
             },
             Mutation::Append { parent: handle(1), child: handle_with_generation(2, generation) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("replacement child batch")
-    .encode()
-    .assert_value("encoded replacement child batch")
 }
 
 pub(super) fn recovery_child_batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::CreateText {
                 handle: handle_with_generation(3, 2),
                 parent: handle(1),
-                text: BoundedText::try_from_str("recovered", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("recovery text"),
+                text: bounded_text("recovered"),
             },
             Mutation::Append { parent: handle(1), child: handle_with_generation(3, 2) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("recovery child batch")
-    .encode()
-    .assert_value("encoded recovery child batch")
 }
 
-pub(super) fn full_frame_context(
+/// Session 1 at the given geometry with every optional field unset.
+pub(super) fn commit_context(
     scene_revision: &str,
     root_epoch: &str,
     columns: u32,
@@ -363,14 +284,61 @@ pub(super) fn full_frame_context(
         capability_snapshot: None,
         reduced_motion: None,
         modes: None,
-        full_frame: Some(true),
-        recovery_of_transaction: Some(String::from("2")),
+        full_frame: None,
+        recovery_of_transaction: None,
         selection: None,
         reveal_focus: None,
         scroll: None,
         dark: None,
         hover_capable: None,
         delta: None,
+    }
+}
+
+/// A full-frame recovery of transaction 2.
+pub(super) fn full_frame_context(
+    scene_revision: &str,
+    root_epoch: &str,
+    columns: u32,
+    rows: u32,
+) -> crate::NativeCommitContext {
+    crate::NativeCommitContext {
+        full_frame: Some(true),
+        recovery_of_transaction: Some(String::from("2")),
+        ..commit_context(scene_revision, root_epoch, columns, rows)
+    }
+}
+
+/// `context` with an ANSI output profile and a plain cursor.
+pub(super) fn with_ansi_output(context: crate::NativeCommitContext) -> crate::NativeCommitContext {
+    crate::NativeCommitContext {
+        profile: Some(crate::NativeOutputProfile {
+            kind: String::from("ansi"),
+            name: None,
+            color_depth: None,
+            no_color: None,
+            osc8: None,
+            text_sizing: None,
+        }),
+        modes: Some(crate::NativeTerminalModes {
+            alternate_screen: false,
+            bracketed_paste: false,
+            cursor: true,
+            mouse: false,
+        }),
+        ..context
+    }
+}
+
+pub(super) fn target_binding(
+    public_node: u64,
+    native_node: u64,
+    generation: u64,
+) -> crate::NativeTargetBinding {
+    crate::NativeTargetBinding {
+        public_node: public_node.to_string(),
+        native_node: native_node.to_string(),
+        generation: generation.to_string(),
     }
 }
 
@@ -394,44 +362,32 @@ pub(super) fn assert_recovery_rejects_input_and_controls(session: &NativeSession
 }
 
 pub(super) fn interactive_root_batch(transaction: u64) -> Vec<u8> {
-    MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+    wire(
+        transaction,
         vec![
             Mutation::CreateRoot { handle: handle(1) },
             Mutation::SetStyle {
                 handle: handle(1),
-                name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("width style"),
-                value: PropertyValue::Text(
-                    BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
-                        .assert_value("width value"),
-                ),
+                name: bounded_text("width"),
+                value: PropertyValue::Text(bounded_text("cells:8")),
             },
             Mutation::SetStyle {
                 handle: handle(1),
-                name: BoundedText::try_from_str("height", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("height style"),
+                name: bounded_text("height"),
                 value: PropertyValue::Integer(4),
             },
             Mutation::CreateText {
                 handle: handle(2),
                 parent: handle(1),
-                text: BoundedText::try_from_str("ready", sytui_protocol::MAX_TEXT_BYTES)
-                    .assert_value("text"),
+                text: bounded_text("ready"),
             },
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit {
-                transaction: TransactionId::new(transaction).assert_value("transaction"),
-            },
         ],
     )
-    .assert_value("valid interactive root batch")
-    .encode()
-    .assert_value("encoded interactive root batch")
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum InterleavingOperation {
+enum InterleavingOperation {
     Commit,
     Drain,
     ReplaceA,
@@ -439,7 +395,7 @@ pub(super) enum InterleavingOperation {
     Dispose,
 }
 
-pub(super) fn bounded_interleaving(sequence: usize) -> [InterleavingOperation; 5] {
+fn bounded_interleaving(sequence: usize) -> [InterleavingOperation; 5] {
     let mut value = sequence;
     std::array::from_fn(|_| {
         let operation = value % 5;
@@ -610,73 +566,4 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
         }
         oracle.check_state();
     }
-}
-
-#[test]
-fn assertion_failure_reports_the_call_site() {
-    use std::{
-        panic::{self},
-        sync::{Arc, Mutex},
-        thread,
-    };
-
-    type PanicHook = Box<dyn Fn(&panic::PanicHookInfo<'_>) + Send + Sync + 'static>;
-    static PANIC_HOOK_LOCK: Mutex<()> = Mutex::new(());
-
-    let _hook_guard = PANIC_HOOK_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let previous_hook: Arc<Mutex<Option<PanicHook>>> =
-        Arc::new(Mutex::new(Some(panic::take_hook())));
-    let hook_for_other_threads = Arc::clone(&previous_hook);
-    let panic_record = Arc::new(Mutex::new(None));
-    let record_for_hook = Arc::clone(&panic_record);
-    let test_thread = thread::current().id();
-
-    panic::set_hook(Box::new(move |info| {
-        if thread::current().id() == test_thread {
-            if let Some(location) = info.location() {
-                let payload = info
-                    .payload()
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| {
-                        info.payload().downcast_ref::<&str>().map(|message| (*message).to_owned())
-                    })
-                    .unwrap_or_else(|| "<non-string panic payload>".to_owned());
-                *record_for_hook.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
-                    Some((location.file().to_owned(), location.line(), payload));
-            }
-        } else if let Some(previous_hook) = hook_for_other_threads
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            previous_hook(info);
-        }
-    }));
-
-    let expected_file = file!();
-    let expected_line = line!() + 2;
-    let outcome = panic::catch_unwind(|| {
-        Result::<(), &str>::Err("forced debug value").assert_value("forced assertion failure");
-    });
-
-    drop(panic::take_hook());
-    let previous_hook =
-        previous_hook.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    let hook_restored = if let Some(previous_hook) = previous_hook {
-        panic::set_hook(previous_hook);
-        true
-    } else {
-        false
-    };
-
-    assert!(outcome.is_err(), "forced assertion should panic");
-    assert!(hook_restored, "previous panic hook should be restored");
-    let record = panic_record.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    assert!(record.is_some(), "assertion panic should report a source location");
-    let (file, line, message) = record.unwrap_or_default();
-    assert!(file.ends_with(expected_file), "unexpected panic file: {file}");
-    assert_eq!(line, expected_line, "panic should point to the assertion call");
-    assert!(message.contains("forced assertion failure"));
-    assert!(message.contains("forced debug value"));
 }

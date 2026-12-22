@@ -36,7 +36,6 @@ pub(crate) struct WorkerHandle {
     pub(crate) join: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// Publish a startup failure, answer the waiting starter and mark the worker finished.
 fn fail_startup(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -61,7 +60,6 @@ fn fail_startup(
     mark_worker_finished(finished);
 }
 
-/// Publish that the worker thread could not be spawned and mark it finished.
 fn publish_spawn_failure(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -73,8 +71,6 @@ fn publish_spawn_failure(
     mark_worker_finished(finished);
 }
 
-/// Serve a worker whose runtime started: publish its terminal, answer the starter, run the loop
-/// and release terminal restoration once the loop has quiesced.
 fn run_started_worker(
     mut runtime: WorkerRuntime,
     state: &Arc<Mutex<SessionState>>,
@@ -90,7 +86,7 @@ fn run_started_worker(
         let mut guard = crate::lock::lock(state);
         guard.terminal_observation = Some(runtime.terminal.observation());
         guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
-    };
+    }
     if let Err(error) = initialize_physical_input_parser(state, &runtime.terminal) {
         #[expect(
             clippy::let_underscore_must_use,
@@ -230,7 +226,6 @@ impl WorkerHandle {
         Ok(())
     }
 
-    /// Request worker cancellation and wait for terminal IO to quiesce.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn stop_and_join(&self) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
@@ -387,11 +382,9 @@ pub(crate) fn initialize_physical_input_parser(
 }
 
 pub(crate) fn mark_worker_finished(finished: &Arc<(Mutex<bool>, Condvar)>) {
-    {
-        let mut done = crate::lock::lock(&finished.0);
-        *done = true;
-        finished.1.notify_all();
-    }
+    let mut done = crate::lock::lock(&finished.0);
+    *done = true;
+    finished.1.notify_all();
 }
 
 impl Drop for WorkerHandle {
@@ -409,7 +402,7 @@ impl Drop for WorkerHandle {
             state.last_applied_commit = None;
             state.retained_observable_text_bytes = 0;
             state.clear_completed();
-        };
+        }
         drop(dispatch_guard);
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();

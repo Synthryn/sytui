@@ -1,11 +1,5 @@
-//! Opt-in, bounded, stale-safe publication of selected-node style inspection.
-//!
-//! The host selects at most one node. The worker applies that selection to the
-//! candidate engine before each pending batch; after the batch publishes, the
-//! engine's borrowed producer records are copied into one session record that
-//! is bound to the publication witness of the same commit. Optional bytes are
-//! charged against the existing completed-event byte limit *before* any
-//! projection is allocated, and they yield to mandatory publication.
+//! Opt-in publication of selected-node style inspection, bound to the witness of one commit.
+//! Its bytes are charged before any projection is allocated and yield to mandatory publication.
 
 use sytui_engine::{
     ResolvedStyleInspection, StyleAssignmentInspection, StyleClassCapture, StyleMergeInspection,
@@ -109,7 +103,6 @@ struct Selection {
     native: HostHandle,
 }
 
-/// Selection, published record, and eviction bookkeeping for one session.
 #[derive(Debug, Default)]
 pub(crate) struct InspectionState {
     selection: Option<Selection>,
@@ -120,8 +113,7 @@ pub(crate) struct InspectionState {
 }
 
 impl InspectionState {
-    /// Resident bytes of the optional record, charged against the completed
-    /// event limit.
+    /// Charged against the completed-event limit.
     pub(crate) const fn resident_bytes(&self) -> usize {
         self.bytes
     }
@@ -184,8 +176,6 @@ fn parse_target(target: &NativeInputTarget) -> BindingResult<(u64, u64, u64)> {
 }
 
 impl SessionState {
-    /// Apply the optional budget policy: admit, build, and install the record
-    /// for the commit that was just published.
     pub(crate) fn install_style_inspection(
         &mut self,
         candidate: &Engine,
@@ -375,7 +365,6 @@ impl Measured for VariantInspectionSnapshot {
     }
 }
 
-/// Reasons a read is refused before any component is considered.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ReadRefusal {
     Closed,
@@ -435,11 +424,11 @@ fn component<T, W>(
 impl SessionState {
     fn read_style_inspection(
         &self,
-        query: &NativeStyleInspectionQuery,
+        target: &NativeInputTarget,
+        requested: (u64, u64, u64),
+        asked: InspectionWitness,
     ) -> NativeStyleInspectionRead {
-        let target = &query.target;
-        let refusal = self.style_inspection_refusal(query);
-        match refusal {
+        match self.style_inspection_record(requested, asked) {
             Err(refusal) => refused(target, refusal),
             Ok(record) => {
                 let (classes, classes_refusal) = component(&record.class, class_wire);
@@ -466,10 +455,10 @@ impl SessionState {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    fn style_inspection_refusal(
+    fn style_inspection_record(
         &self,
-        query: &NativeStyleInspectionQuery,
+        requested: (u64, u64, u64),
+        asked: InspectionWitness,
     ) -> Result<&InspectionRecord, ReadRefusal> {
         if self.disposed {
             return Err(ReadRefusal::Closed);
@@ -480,7 +469,6 @@ impl SessionState {
         let Some(selection) = self.inspection.selection else {
             return Err(ReadRefusal::Unselected);
         };
-        let requested = parse_target(&query.target).map_err(|_| ReadRefusal::UnknownTarget)?;
         let (session, node, generation) = selection.public;
         if requested.0 != session {
             return Err(ReadRefusal::ForeignTarget);
@@ -498,23 +486,6 @@ impl SessionState {
                 ReadRefusal::Unpublished
             });
         };
-        let expected = (
-            parse_binding_id(&query.transaction, "style inspection transaction", false),
-            parse_binding_id(
-                &query.session_generation,
-                "style inspection session generation",
-                true,
-            ),
-            parse_binding_id(&query.scene_revision, "style inspection scene revision", true),
-            parse_binding_id(&query.root_epoch, "style inspection root epoch", true),
-        );
-        let (Ok(transaction), Ok(session_generation), Ok(scene_revision), Ok(root_epoch)) =
-            expected
-        else {
-            return Err(ReadRefusal::StaleWitness);
-        };
-        let asked =
-            InspectionWitness { transaction, session_generation, scene_revision, root_epoch };
         let current = self.last_applied_commit.as_ref().map(applied_witness);
         if asked != record.witness || current != Some(record.witness) {
             return Err(ReadRefusal::StaleWitness);
@@ -754,16 +725,30 @@ impl NativeSession {
         &self,
         query: &NativeStyleInspectionQuery,
     ) -> BindingResult<NativeStyleInspectionRead> {
-        parse_target(&query.target)?;
-        parse_binding_id(&query.transaction, "style inspection transaction", false)?;
-        parse_binding_id(&query.session_generation, "style inspection session generation", true)?;
-        parse_binding_id(&query.scene_revision, "style inspection scene revision", true)?;
-        parse_binding_id(&query.root_epoch, "style inspection root epoch", true)?;
+        let requested = parse_target(&query.target)?;
+        let asked = InspectionWitness {
+            transaction: parse_binding_id(
+                &query.transaction,
+                "style inspection transaction",
+                false,
+            )?,
+            session_generation: parse_binding_id(
+                &query.session_generation,
+                "style inspection session generation",
+                true,
+            )?,
+            scene_revision: parse_binding_id(
+                &query.scene_revision,
+                "style inspection scene revision",
+                true,
+            )?,
+            root_epoch: parse_binding_id(&query.root_epoch, "style inspection root epoch", true)?,
+        };
         let state = self
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        Ok(state.read_style_inspection(query))
+        Ok(state.read_style_inspection(&query.target, requested, asked))
     }
 }
 

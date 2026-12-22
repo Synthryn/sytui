@@ -4,7 +4,7 @@ use protocol_common::*;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::io::{self};
+use std::io;
 
 #[test]
 fn executable_protocol_emits_ready_handshake_and_request_ids() -> TestResult {
@@ -12,6 +12,7 @@ fn executable_protocol_emits_ready_handshake_and_request_ids() -> TestResult {
     let create = helper.request("create-1", "create", json!({}))?;
     let status = helper.request("status-1", "status", json!({}))?;
     assert_eq!(handshake["kind"], "ready");
+    assert_eq!(handshake["protocol"], "sytui-native-test");
     assert_eq!(create["requestId"], "create-1");
     assert_eq!(status["requestId"], "status-1");
     Ok(())
@@ -211,18 +212,11 @@ fn conflicting_actions_cannot_route_destructive_operations() -> TestResult {
         )?["ok"],
         true
     );
-    let mut before = None;
-    for attempt in 0..256 {
-        let status = helper.request(&format!("before-{attempt}"), "status", json!({}))?;
-        if status["result"]["pendingEvents"].as_u64().is_some_and(|count| count > 0)
+    let before = poll(&mut helper, "before", "status", &json!({}), |status| {
+        status["result"]["pendingEvents"].as_u64().is_some_and(|count| count > 0)
             && status["result"]["pendingOutputBytes"].as_u64().is_some_and(|count| count > 0)
-        {
-            before = Some(status["result"].clone());
-            break;
-        }
-        std::thread::yield_now();
-    }
-    let before = before.ok_or_else(|| io::Error::other("commit did not become ready"))?;
+    })?["result"]
+        .clone();
     let conflicts = [
         ("output.drain", json!({ "action": "peek", "maximum": 1 })),
         ("input.drain", json!({ "action": "feed", "maximum": 1 })),
@@ -334,18 +328,9 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         true
     );
 
-    let mut receipt = Value::Null;
-    for attempt in 0..256 {
-        receipt = helper.request(&format!("receipt-{attempt}"), "evidence.receipt", json!({}))?;
-        let ready = receipt["result"]["receipts"]
-            .as_array()
-            .and_then(|receipts| receipts.first())
-            .and_then(|value| value["workerReadyPublicationMicros"].as_u64());
-        if ready.is_some() {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let receipt = poll(&mut helper, "receipt", "evidence.receipt", &json!({}), |receipt| {
+        receipt["result"]["receipts"][0]["workerReadyPublicationMicros"].as_u64().is_some()
+    })?;
     assert_eq!(receipt["ok"], true);
     assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.4");
     assert_eq!(receipt["result"]["artifactHash"], handshake["artifact"]["digest"]);
@@ -382,20 +367,16 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         }),
     )?;
     assert_eq!(second["ok"], true);
-    for attempt in 0..256 {
-        let receipt =
-            helper.request(&format!("page-ready-{attempt}"), "evidence.receipt", json!({}))?;
-        let all_ready = receipt["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2
-                && receipts.iter().all(|value| {
-                    value["firstReadyEdgeCount"] == 1 && value["workerReadyPublicationCount"] == 1
-                })
-        });
-        if receipt["result"]["page"]["total"] == 2 && all_ready {
-            break;
-        }
-        std::thread::yield_now();
-    }
+    poll(&mut helper, "page-ready", "evidence.receipt", &json!({}), |receipt| {
+        receipt["result"]["page"]["total"] == 2
+            && receipt["result"]["receipts"].as_array().is_some_and(|receipts| {
+                receipts.len() == 2
+                    && receipts.iter().all(|value| {
+                        value["firstReadyEdgeCount"] == 1
+                            && value["workerReadyPublicationCount"] == 1
+                    })
+            })
+    })?;
     assert_receipt_pages(&mut helper)?;
     Ok(())
 }

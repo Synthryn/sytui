@@ -1,9 +1,5 @@
-//! Bounded Kitty placement identities over terminal image residencies.
-//!
-//! A placement is a terminal-session object, not an application resource.
-//! The ledger stores a copyable image-residency token and the geometry needed
-//! by a later Kitty lowering pass. Multiple placements can therefore share one
-//! image without sharing placement identity or lifecycle.
+//! Kitty placement identities. A placement holds a copyable image-residency token, so several
+//! placements share one image without sharing identity or lifecycle.
 
 mod admission;
 mod ledger;
@@ -18,6 +14,6 @@ pub use ledger::TerminalPlacementLedger;
 pub use model::{
     DEFAULT_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENTS,
     TerminalPlacement, TerminalPlacementError, TerminalPlacementErrorKind,
-    TerminalPlacementGeometry, TerminalPlacementLedgerStats, TerminalPlacementLimit,
-    TerminalPlacementLimits, TerminalPlacementSpec, TerminalPlacementUpdate,
+    TerminalPlacementGeometry, TerminalPlacementLimit, TerminalPlacementLimits,
+    TerminalPlacementSpec, TerminalPlacementUpdate,
 };

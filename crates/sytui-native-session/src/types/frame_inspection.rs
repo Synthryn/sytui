@@ -1,5 +1,3 @@
-//! Wire records for opt-in frame-producer inspection.
-//!
 //! Every record is a fixed-size copy of engine producer counts: no text,
 //! style values, paths, or frame bytes. Counts saturate at `u32::MAX`; decimal
 //! strings carry unsigned 64-bit identities.

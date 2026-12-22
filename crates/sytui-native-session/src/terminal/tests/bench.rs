@@ -3,8 +3,8 @@
 //! Dashboard scrolling is not replayed: every scroll uploads new images and the
 //! injected terminal never answers Kitty queries, so the bridge's reply budget ends the run.
 //!
-//! Replays the shared engine workloads through the real native graphics bridge
-//! so the reported bytes are what would be written to the terminal.
+//! The shared engine workloads replay through the real graphics bridge, so the reported bytes are
+//! what would reach the terminal.
 
 #![expect(
     clippy::disallowed_methods,

@@ -60,7 +60,7 @@ pub struct NativeStyleValueType {
 pub struct NativeStyleLengthValue {
     /// Kind of length; selects the populated field.
     pub kind: String,
-    /// Scalar value of a fixed, percent or pixel length.
+    /// Value of a fixed or percent length.
     pub value: Option<u32>,
     /// Flex grow factor.
     pub grow: Option<u32>,
@@ -162,7 +162,7 @@ pub struct NativeStyleProperty {
     pub dependency: String,
     /// Policy for unknown values.
     pub unknown_policy: String,
-    /// Generation of the property, as decimal text.
+    /// When a context property is regenerated.
     pub generation: String,
     /// Property family.
     pub family: String,
@@ -234,7 +234,7 @@ pub struct NativeStyleVariant {
     pub required_capability: String,
     /// Policy for unknown values.
     pub unknown_policy: String,
-    /// Generation of the variant, as decimal text.
+    /// When the variant's condition is regenerated.
     pub generation: String,
     /// Whether the terminal host supports the variant.
     pub supported: bool,

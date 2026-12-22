@@ -114,12 +114,6 @@ impl KeyEvent {
     pub const fn is_enhanced(&self) -> bool {
         matches!(self.protocol, KeyboardProtocol::Kitty)
     }
-
-    /// Return the parser encoding provenance for this event.
-    #[must_use]
-    pub const fn encoding(&self) -> KeyboardProtocol {
-        self.protocol
-    }
 }
 
 /// Stable parser state exposed for diagnostics and deterministic timeout tests.

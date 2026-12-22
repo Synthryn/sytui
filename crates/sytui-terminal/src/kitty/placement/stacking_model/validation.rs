@@ -39,22 +39,6 @@ impl fmt::Display for KittyCellBackgroundProfileError {
 
 impl std::error::Error for KittyCellBackgroundProfileError {}
 
-/// Classification for Kitty stacking admission failures.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum KittyStackingErrorKind {
-    /// More than [`crate::MAX_KITTY_STACKING_ENTRIES`] entries were supplied.
-    EntryLimitExceeded,
-    /// Two entries use the same caller identity.
-    DuplicateIdentity,
-    /// Two entries use the same source-order tie breaker.
-    DuplicateSourceOrder,
-    /// Promotion analysis would inspect too many candidate pairs.
-    ComparisonLimitExceeded,
-    /// Promotion analysis would retain too many image identity references.
-    PromotionReferenceLimitExceeded,
-}
-
 /// Error returned when stacking metadata cannot be represented safely.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -90,22 +74,6 @@ pub enum KittyStackingError {
         /// Reference bound.
         maximum: usize,
     },
-}
-
-impl KittyStackingError {
-    /// Return the stable error classification.
-    #[must_use]
-    pub const fn kind(self) -> KittyStackingErrorKind {
-        match self {
-            Self::EntryLimitExceeded { .. } => KittyStackingErrorKind::EntryLimitExceeded,
-            Self::DuplicateIdentity { .. } => KittyStackingErrorKind::DuplicateIdentity,
-            Self::DuplicateSourceOrder { .. } => KittyStackingErrorKind::DuplicateSourceOrder,
-            Self::ComparisonLimitExceeded { .. } => KittyStackingErrorKind::ComparisonLimitExceeded,
-            Self::PromotionReferenceLimitExceeded { .. } => {
-                KittyStackingErrorKind::PromotionReferenceLimitExceeded
-            }
-        }
-    }
 }
 
 impl fmt::Display for KittyStackingError {

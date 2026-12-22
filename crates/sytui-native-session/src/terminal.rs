@@ -1,10 +1,7 @@
 //! Native terminal construction and ownership.
 //!
-//! A native session first attempts to open the process terminal through the
-//! operating-system adapter supplied by `sytui-terminal`. Non-interactive
-//! consumers use an explicit headless injected boundary instead; this keeps
-//! packed tests deterministic without pretending that a pipe supports raw
-//! mode, alternate screen, or terminal capabilities.
+//! Non-interactive consumers get an injected headless boundary, because a pipe supports no raw
+//! mode, alternate screen or capability probing.
 
 mod backend;
 mod commit;
@@ -45,9 +42,7 @@ pub(super) const DEFAULT_COLUMNS: u16 = 80;
 pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
-/// Bounded reply window for runtime Kitty uploads and placements.
 const RUNTIME_KITTY_REPLY_DEADLINE_MS: u64 = 5_000;
-/// Maximum runtime Kitty replies retained across frames.
 const MAX_RUNTIME_KITTY_REPLIES: usize = 4_096;
 /// Maximum bytes retained while parsing one runtime Kitty reply command.
 const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
@@ -252,7 +247,6 @@ pub(super) enum PendingFrame {
 /// How long after the first frame the proof may still arrive before the fallbacks draw.
 const PENDING_FRAME_WINDOW_MS: u64 = 100;
 
-/// Concrete terminal owner used by one native session.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the flags vary independently; an enum would add states that cannot occur"

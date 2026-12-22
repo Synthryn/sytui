@@ -1,5 +1,3 @@
-//! Job-control suspend of a physical terminal, observed from the PTY master.
-
 use super::mouse_mode::{open_pty, spawn_stderr_reader};
 use super::*;
 
@@ -13,7 +11,6 @@ const SUSPENDED_MARKER: &[u8] = b"SYTUI_TEST_SUSPENDED";
 const DONE_MARKER: &[u8] = b"SYTUI_TEST_DONE";
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Whether the PTY the child owns is in canonical mode (raw mode off).
 fn stdin_is_canonical() -> Result<bool, String> {
     use rustix::termios::{LocalModes, tcgetattr};
 

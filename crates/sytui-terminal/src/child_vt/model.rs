@@ -3,7 +3,7 @@
 use super::{
     DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
     DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,
-    DEFAULT_CHILD_VT_MAX_TEXT_BYTES, MAX_INTERMEDIATES,
+    DEFAULT_CHILD_VT_MAX_TEXT_BYTES, MAX_DIAGNOSTICS_PER_FEED, MAX_INTERMEDIATES,
 };
 
 /// Limits applied before child output can become retained parser state or
@@ -229,14 +229,6 @@ pub struct ChildVtStyle {
     pub params: Vec<u32>,
 }
 
-impl ChildVtStyle {
-    /// Return whether this operation resets all style attributes.
-    #[must_use]
-    pub fn is_reset(&self) -> bool {
-        self.params.is_empty() || self.params == [0]
-    }
-}
-
 /// One accepted child mode transition.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChildVtMode {
@@ -310,10 +302,16 @@ impl ChildVtFeed {
         &self.diagnostics
     }
 
-    /// Return whether no operation or diagnostic was produced.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.operations.is_empty() && self.diagnostics.is_empty()
+    /// Records a diagnostic, dropping it once the per-feed bound is reached.
+    pub(super) fn diagnose(
+        &mut self,
+        kind: ChildVtDiagnosticKind,
+        family: ChildVtControlFamily,
+        byte: Option<u8>,
+    ) {
+        if self.diagnostics.len() < MAX_DIAGNOSTICS_PER_FEED {
+            self.diagnostics.push(ChildVtDiagnostic { kind, family, byte });
+        }
     }
 }
 

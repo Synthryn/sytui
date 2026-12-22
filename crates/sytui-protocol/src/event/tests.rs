@@ -3,9 +3,9 @@ use alloc::{vec, vec::Vec};
 use crate::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, CommandOutcome,
     DiagnosticSeverity, EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE,
-    EVENT_TAG_RESIZE, EventBatch, EventKind, EventSequence, HostHandle, KeyPhase, LifecycleOutcome,
-    LimitKind, Limits, Modifiers, NodeId, PointerButton, PointerId, PointerPhase, ProtocolError,
-    Revision, SemanticEvent, SessionId, ValueError, ValueKind,
+    EVENT_TAG_RESIZE, EventBatch, EventSequence, HostHandle, KeyPhase, LifecycleOutcome, LimitKind,
+    Limits, Modifiers, NodeId, PointerButton, PointerId, PointerPhase, ProtocolError, Revision,
+    SemanticEvent, SessionId, ValueError, ValueKind,
 };
 
 fn handle(node: u64) -> HostHandle {
@@ -156,14 +156,10 @@ fn event_codec_rejects_unknown_tags_lengths_and_revisions() {
 }
 
 #[test]
-fn future_revision_and_unknown_event_tag_fail_closed() {
+fn batch_construction_rejects_a_future_revision() {
     assert!(matches!(
         EventBatch::new(Revision::new(0, CURRENT_PROTOCOL_REVISION.minor() + 1), Vec::new()),
         Err(ProtocolError::Revision(_))
-    ));
-    assert!(matches!(
-        EventKind::from_tag(0xff),
-        Err(ProtocolError::Codec(CodecError::UnknownEvent { tag: 0xff }))
     ));
 }
 
@@ -238,7 +234,7 @@ fn modifiers_reject_unknown_bits() {
 }
 
 #[test]
-fn extended_modifier_bits_are_current_revision_only() {
+fn extended_modifiers_round_trip_and_older_revisions_are_rejected() {
     let modifiers = Modifiers::new(Modifiers::SUPER | Modifiers::HYPER).expect("modifiers");
     let key = SemanticEvent::Key {
         sequence: sequence(1),

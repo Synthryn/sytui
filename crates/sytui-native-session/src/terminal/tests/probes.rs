@@ -1,5 +1,3 @@
-//! Startup probe chain on a terminal that never answers.
-
 use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
 
 use super::super::{NativeGraphicsRoute, NativeTerminal};
@@ -16,7 +14,6 @@ fn kitty_in_flight(terminal: &NativeTerminal) -> bool {
     terminal.kitty_probe.as_ref().is_some_and(|probe| probe.token().is_some())
 }
 
-/// Advance the fake clock to the armed deadline and poll it, as the idle worker does.
 fn expire_armed_probe(terminal: &mut NativeTerminal) {
     let wait = terminal.next_probe_deadline().expect("an in-flight probe arms a deadline");
     let now = terminal.runtime_kitty_clock.now_ms();
@@ -24,8 +21,6 @@ fn expire_armed_probe(terminal: &mut NativeTerminal) {
     terminal.poll_overdue_probe_deadline();
 }
 
-/// Expire every armed deadline of a terminal that never answers: the chain must end, with no
-/// probe in flight and no deadline left armed.
 fn expire_until_silent_chain_ends(terminal: &mut NativeTerminal) {
     for _ in 0..32 {
         if terminal.next_probe_deadline().is_none() {
@@ -116,7 +111,7 @@ fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
     assert!(!sync_in_flight(&terminal));
     assert!(terminal.synchronized_output_capability().is_none());
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
-    // The regression: without an armed deadline the idle worker never polled again.
+    // Without an armed deadline the idle worker never polls again.
     assert!(terminal.next_probe_deadline().is_some());
 
     terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
@@ -124,8 +119,8 @@ fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
     assert!(!kitty_in_flight(&terminal));
     assert!(terminal.next_probe_deadline().is_some());
 
-    // The 16t query never answers: its deadline expires it and the Kitty query follows, which
-    // the startup budget still funds; a terminal that stays silent ends the chain by deadlines.
+    // The 16t query never answers; its deadline expires it and the startup budget still funds
+    // the Kitty query.
     expire_armed_probe(&mut terminal);
     assert!(kitty_in_flight(&terminal));
     expire_until_silent_chain_ends(&mut terminal);
@@ -138,7 +133,6 @@ fn silent_terminal_ends_its_startup_probes_cleanly() {
     expire_armed_probe(&mut terminal);
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 
-    // Nothing answers any query: each deadline expires its probe and the chain ends.
     expire_until_silent_chain_ends(&mut terminal);
 }
 
@@ -172,7 +166,6 @@ fn device_attributes_after_each_unanswered_query_end_the_chain_without_a_deadlin
     assert!(!sync_in_flight(&terminal));
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 
-    // Same for 14t, then 16t, then the Kitty query's own DA1.
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("14t DA1");
     assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("16t DA1");
@@ -251,7 +244,6 @@ fn a_mode_reply_after_the_deadline_still_turns_synchronized_output_on() {
     terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;2")).expect("late reply");
     assert!(terminal.capabilities().synchronized_output);
     assert!(terminal.synchronized_output_capability().is_some());
-    // The chain was not restarted by the upgrade.
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 }
 
@@ -318,8 +310,6 @@ fn a_resize_to_another_size_restarts_the_chain_under_a_new_generation() {
     assert!(terminal.cursor_probe_in_flight(), "a reply from before the resize settles nothing");
 }
 
-/// The worker spent half a minute on earlier input while the terminal answered every query at
-/// once: each reply is judged by when it arrived, so the chain runs on instead of timing out.
 #[test]
 fn replies_that_waited_in_a_busy_queue_are_judged_by_when_they_arrived() {
     let mut terminal = NativeTerminal::new_probing_for_test();
@@ -352,9 +342,6 @@ fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) 
     terminal.observe_probe_record(&device_attributes(terminal)).expect("kitty DA1");
 }
 
-/// A terminal that draws no Kitty graphics answers each query with DA1 alone. The Kitty query
-/// ends on that DA1 at once, at startup and after a resize alike, and no RGBA query waits out
-/// a second deadline behind it.
 #[test]
 fn a_device_attributes_reply_settles_the_kitty_query_at_startup_and_after_a_resize() {
     let mut terminal = NativeTerminal::new_probing_for_test();
@@ -371,7 +358,6 @@ fn a_device_attributes_reply_settles_the_kitty_query_at_startup_and_after_a_resi
     }
 }
 
-/// An RGB reply that did arrive keeps the RGBA stage, even though a DA1 follows it.
 #[test]
 fn a_kitty_reply_before_the_device_attributes_still_leads_to_the_rgba_query() {
     let mut terminal = NativeTerminal::new_probing_for_test();

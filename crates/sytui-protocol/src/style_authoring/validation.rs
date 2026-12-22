@@ -7,7 +7,7 @@ use super::{
 };
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>) -> Result<usize> {
+pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>) -> Result<()> {
     let (fields, required) = match kind {
         StyleAuthoringKind::Node => (NODE_FIELDS, NODE_REQUIRED),
         StyleAuthoringKind::Theme => (THEME_FIELDS, THEME_REQUIRED),
@@ -53,7 +53,7 @@ pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>)
             return Err(root.reader.error(Kind::RootField));
         }
     }
-    Ok(count)
+    Ok(())
 }
 
 fn value(

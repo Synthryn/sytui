@@ -1,38 +1,3 @@
-/// Encode one checked KGP command into a complete APC envelope.
-///
-/// # Errors
-///
-/// Returns the command's validation error before any bytes are allocated for
-/// the envelope.
-pub fn encode_kitty_command(command: &KittyCommand) -> Result<Vec<u8>, KittyCommandError> {
-    command.encode()
-}
-
-fn collect_fields(
-    fields: impl IntoIterator<Item = KittyField>,
-) -> Result<Vec<KittyField>, KittyCommandError> {
-    let mut collected = Vec::new();
-    for field in fields {
-        if collected.len() >= MAX_KITTY_COMMAND_FIELDS {
-            return Err(KittyCommandError::TooManyFields {
-                fields: collected.len().saturating_add(1),
-                maximum: MAX_KITTY_COMMAND_FIELDS,
-            });
-        }
-        validate_field(&field)?;
-        collected.push(field);
-    }
-    Ok(collected)
-}
-
-fn validate_field(field: &KittyField) -> Result<(), KittyCommandError> {
-    let key = field.key();
-    if key == b'a' || !is_known_key(key) {
-        return Err(KittyCommandError::InvalidField { key });
-    }
-    field.value_len().map(|_| ())
-}
-
 fn control_bytes(fields: &[KittyField]) -> Result<usize, KittyCommandError> {
     if fields.len() > MAX_KITTY_COMMAND_FIELDS {
         return Err(KittyCommandError::TooManyFields {
@@ -43,21 +8,17 @@ fn control_bytes(fields: &[KittyField]) -> Result<usize, KittyCommandError> {
     let mut keys = BTreeSet::new();
     let mut bytes = 3usize;
     for field in fields {
-        validate_field(field)?;
+        let field_bytes = field.value_len()?;
         let key = field.key();
         if !keys.insert(key) {
             return Err(KittyCommandError::DuplicateField { key });
         }
-        let field_bytes = field.value_len()?;
         bytes = bytes.checked_add(1).and_then(|length| length.checked_add(field_bytes)).ok_or(
             KittyCommandError::ControlTooLarge {
                 bytes: usize::MAX,
                 maximum: MAX_KITTY_CONTROL_BYTES,
             },
         )?;
-    }
-    if keys.contains(&b'i') && keys.contains(&b'I') {
-        return Err(KittyCommandError::ConflictingIds);
     }
     if bytes > MAX_KITTY_CONTROL_BYTES {
         return Err(KittyCommandError::ControlTooLarge { bytes, maximum: MAX_KITTY_CONTROL_BYTES });
@@ -125,109 +86,12 @@ fn validate_u32(key: u8, value: u64) -> Result<(), KittyCommandError> {
     }
 }
 
-fn validate_nonnegative(key: u8, value: u64) -> Result<(), KittyCommandError> {
-    validate_u32(key, value)
-}
-
 fn validate_i32(key: u8, value: i64) -> Result<(), KittyCommandError> {
     if i32::try_from(value).is_ok() {
         Ok(())
     } else {
         Err(KittyCommandError::SignedIntegerOverflow { key, value })
     }
-}
-
-fn is_known_key(key: u8) -> bool {
-    matches!(
-        key,
-        b'q' | b'f'
-            | b't'
-            | b'o'
-            | b'm'
-            | b's'
-            | b'v'
-            | b'i'
-            | b'I'
-            | b'p'
-            | b'N'
-            | b'S'
-            | b'x'
-            | b'y'
-            | b'w'
-            | b'h'
-            | b'X'
-            | b'Y'
-            | b'c'
-            | b'r'
-            | b'C'
-            | b'z'
-            | b'd'
-            | b'U'
-    )
-}
-
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
-    // Format and compression are typed fields.  Keeping their custom spellings
-    // out prevents typed/custom mixtures from bypassing cross-field checks; the
-    // virtual-placement flag is likewise typed only.
-    if matches!(key, b'f' | b'o' | b'U')
-        || !is_known_key(key)
-        || value.is_empty()
-        || !value
-            .iter()
-            .all(|byte| (0x20..=0x7e).contains(byte) && !matches!(*byte, b',' | b'=' | b';'))
-    {
-        return Err(KittyCommandError::InvalidField { key });
-    }
-    let text = core::str::from_utf8(value).map_err(|_| KittyCommandError::InvalidField { key })?;
-    match key {
-        b'q' => match text {
-            "0" | "1" | "2" => Ok(()),
-            _ => Err(KittyCommandError::InvalidField { key }),
-        },
-        b'o' if text == "z" => Ok(()),
-        b'f' => match text {
-            "24" | "32" | "100" => Ok(()),
-            _ => Err(KittyCommandError::InvalidField { key }),
-        },
-        b't' => match text {
-            "d" => Ok(()),
-            _ => Err(KittyCommandError::InvalidField { key }),
-        },
-        b'm' => match text {
-            "0" | "1" => Ok(()),
-            _ => Err(KittyCommandError::InvalidField { key }),
-        },
-        b'i' | b'I' | b'p' => validate_custom_id(key, text),
-        b's' | b'v' | b'w' | b'h' | b'c' | b'r' => text
-            .parse::<u64>()
-            .map_err(|_| KittyCommandError::InvalidField { key })
-            .and_then(|number| validate_positive(key, number)),
-        b'x' | b'y' | b'X' | b'Y' | b'N' => text
-            .parse::<u64>()
-            .map_err(|_| KittyCommandError::InvalidField { key })
-            .and_then(|number| validate_u32(key, number)),
-        b'C' => match text {
-            "0" | "1" => Ok(()),
-            _ => Err(KittyCommandError::InvalidField { key }),
-        },
-        b'z' => text
-            .parse::<i64>()
-            .map_err(|_| KittyCommandError::InvalidField { key })
-            .and_then(|number| validate_i32(key, number)),
-        b'd' if matches!(text, "i" | "I") => Ok(()),
-        _ => Err(KittyCommandError::InvalidField { key }),
-    }
-}
-
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn validate_custom_id(key: u8, text: &str) -> Result<(), KittyCommandError> {
-    let value = text.parse::<u64>().map_err(|_| KittyCommandError::InvalidField { key })?;
-    if value == 0 {
-        return Err(KittyCommandError::InvalidId);
-    }
-    validate_u32(key, value)
 }
 
 fn decimal_len(value: u64) -> usize {

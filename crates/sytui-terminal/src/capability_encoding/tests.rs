@@ -55,7 +55,7 @@ fn contradictory_equal_strength_observations_resolve_to_unknown() {
 }
 
 #[test]
-fn malformed_dimensions_payload_and_combinations_fail_closed() {
+fn malformed_dimensions_payload_and_encoding_fail_closed() {
     assert!(matches!(
         GraphicsPayloadDeclaration::new(
             GraphicsEncoding::RawRgb,

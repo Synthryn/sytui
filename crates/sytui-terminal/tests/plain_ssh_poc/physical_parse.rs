@@ -19,7 +19,6 @@ pub(super) const MAX_KITTY_APC_COMMAND_BYTES: usize = 16 * 1024;
 pub(super) struct ParsedKittyApc {
     pub(super) control: Vec<u8>,
     pub(super) payload: Vec<u8>,
-    pub(super) payload_range: Option<Range<usize>>,
 }
 
 impl ParsedKittyApc {
@@ -67,18 +66,14 @@ pub(super) fn parse_kitty_apc_commands(stream: &[u8]) -> Result<Vec<ParsedKittyA
             return Err(format!("more than {MAX_KITTY_APC_COMMANDS} Kitty APC commands"));
         }
         let body = &stream[body_start..body_end];
-        let (control, payload, payload_range) = match body.iter().position(|byte| *byte == b';') {
-            Some(separator) => (
-                body[..separator].to_vec(),
-                body[separator + 1..].to_vec(),
-                Some(body_start.saturating_add(separator).saturating_add(1)..body_end),
-            ),
-            None => (body.to_vec(), Vec::new(), None),
+        let (control, payload) = match body.iter().position(|byte| *byte == b';') {
+            Some(separator) => (body[..separator].to_vec(), body[separator + 1..].to_vec()),
+            None => (body.to_vec(), Vec::new()),
         };
         if control.is_empty() {
             return Err(format!("Kitty APC has no control data at byte {offset}"));
         }
-        let command = ParsedKittyApc { control, payload, payload_range };
+        let command = ParsedKittyApc { control, payload };
         command.field(b"a")?;
         commands.push(command);
         offset = body_end.saturating_add(2);

@@ -15,45 +15,20 @@ pub enum KittyProbeReply {
     },
 }
 
-
 impl KittyProbeReply {
-    /// Return the response id.
-    #[must_use]
-    pub const fn id(&self) -> KittyQueryId {
-        match self {
-            Self::Success { id } | Self::Error { id, .. } => *id,
-        }
-    }
-
     /// Return whether the response is an exact `OK` acknowledgement.
     #[must_use]
     pub const fn is_success(&self) -> bool {
         matches!(self, Self::Success { .. })
-    }
-
-    /// Return an error message when the terminal rejected the query.
-    #[must_use]
-    pub fn error_message(&self) -> Option<&str> {
-        match self {
-            Self::Success { .. } => None,
-            Self::Error { message, .. } => Some(message),
-        }
     }
 }
 
 /// Parsed primary device-attributes response.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyDeviceAttributes {
-    /// Numeric DA1 parameters, with the private marker removed by the input
-    /// parser before this value reaches the probe.
+    /// Numeric DA1 parameters, without the private marker.
     pub parameters: Vec<u32>,
 }
-
-
-
-impl KittyDeviceAttributes {
-}
-
 const KITTY_PROBE_NAME: &str = "graphics.kitty";
 const DEFAULT_KITTY_QUERY_BYTES: usize = 64;
 
@@ -65,7 +40,10 @@ impl AsRef<ProbeEvent> for ProbeEvent {
 
 /// Passive token-tracking adapter for one KGP query.
 #[derive(Debug)]
-#[expect(clippy::struct_excessive_bools, reason = "the flags vary independently; an enum would add states that cannot occur")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub struct KittyGraphicsProbe {
     route: TransferRouteEvidence,
     id: KittyQueryId,
@@ -79,10 +57,8 @@ pub struct KittyGraphicsProbe {
     reply_policy: KittyReplyPolicy,
     encoding: GraphicsEncoding,
     saw_device_attributes: bool,
-    device_attributes: Option<KittyDeviceAttributes>,
     status: KittyProbeStatus,
 }
-
 
 impl Drop for KittyGraphicsProbe {
     fn drop(&mut self) {
@@ -100,6 +76,11 @@ impl Default for KittyGraphicsProbe {
 }
 
 impl KittyGraphicsProbe {
+    #[cfg(test)]
+    pub(crate) fn generation(&self) -> Option<&ProbeGeneration> {
+        self.generation.as_ref()
+    }
+
     /// Construct a probe with explicit route evidence.
     #[must_use]
     pub fn new(route: TransferRouteEvidence) -> Self {
@@ -120,15 +101,6 @@ impl KittyGraphicsProbe {
         Ok(Self::with_encoding_unchecked(route, encoding))
     }
 
-    /// Construct a raw-RGBA probe for a native physical graphics route.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyProbeError`] when the input or the current state is rejected.
-    pub fn raw_rgba(route: TransferRouteEvidence) -> Result<Self, KittyProbeError> {
-        Self::with_encoding(route, GraphicsEncoding::RawRgba)
-    }
-
     fn with_encoding_unchecked(route: TransferRouteEvidence, encoding: GraphicsEncoding) -> Self {
         let first_id = match encoding {
             GraphicsEncoding::RawRgba => KITTY_RGBA_GRAPHICS_QUERY_ID,
@@ -138,7 +110,7 @@ impl KittyGraphicsProbe {
         Self {
             route,
             id,
-            allocator: KittyQueryIdAllocator { next: first_id, allocated: 0, exhausted: false },
+            allocator: KittyQueryIdAllocator { next: first_id, exhausted: false },
             process_unique_ids: false,
             process_id_ready: false,
             generation: None,
@@ -148,18 +120,8 @@ impl KittyGraphicsProbe {
             reply_policy: KittyReplyPolicy::Normal,
             encoding,
             saw_device_attributes: false,
-            device_attributes: None,
             status: KittyProbeStatus::Pending,
         }
-    }
-
-    /// Construct a probe with explicit route evidence and first wire id.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyProbeError::InvalidId`] when `id` is zero.
-    pub fn with_id(route: TransferRouteEvidence, id: u32) -> Result<Self, KittyProbeError> {
-        Self::with_id_and_encoding(route, id, GraphicsEncoding::RawRgb)
     }
 
     /// Construct a probe with an explicit first wire id and raw encoding.
@@ -192,7 +154,6 @@ impl KittyGraphicsProbe {
             reply_policy: KittyReplyPolicy::Normal,
             encoding,
             saw_device_attributes: false,
-            device_attributes: None,
             status: KittyProbeStatus::Pending,
         })
     }
@@ -229,30 +190,15 @@ impl KittyGraphicsProbe {
     /// Encode a complete query using an explicit positive wire id.
     ///
     /// The output is bounded by [`MAX_KITTY_QUERY_BYTES`].
-    #[must_use] pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
+    #[must_use]
+    pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
         Self::encode_query_for_encoding(id, GraphicsEncoding::RawRgb)
     }
 
     /// Encode an exact raw RGB or raw RGBA query using normal replies.
-    #[must_use] pub fn encode_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
-        Self::encode_query_for_encoding_with_reply_policy(id, encoding, KittyReplyPolicy::Normal)
-    }
-
-    /// Encode a complete query with an explicit bounded reply policy.
-    ///
-    /// The normal form remains byte-for-byte compatible with the fixed query
-    /// fixture. Non-normal policies add the KGP `q` field while retaining the
-    /// same matcher and bounded payload.
     #[must_use]
-    pub fn encode_query_with_reply_policy(
-        id: KittyQueryId,
-        reply_policy: KittyReplyPolicy,
-    ) -> Vec<u8> {
-        Self::encode_query_for_encoding_with_reply_policy(
-            id,
-            GraphicsEncoding::RawRgb,
-            reply_policy,
-        )
+    pub fn encode_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
+        Self::encode_query_for_encoding_with_reply_policy(id, encoding, KittyReplyPolicy::Normal)
     }
 
     /// Encode an exact raw RGB or raw RGBA query with a bounded reply policy.
@@ -292,12 +238,6 @@ impl KittyGraphicsProbe {
         Self::encode_query_for_encoding_with_reply_policy(self.id, self.encoding, self.reply_policy)
     }
 
-    /// Return the reply verbosity used by the next query.
-    #[must_use]
-    pub const fn reply_policy(&self) -> KittyReplyPolicy {
-        self.reply_policy
-    }
-
     /// Return the current wire id.
     #[must_use]
     pub const fn id(&self) -> KittyQueryId {
@@ -316,12 +256,6 @@ impl KittyGraphicsProbe {
         self.route
     }
 
-    /// Return the currently captured coordinator generation, if started.
-    #[must_use]
-    pub fn generation(&self) -> Option<&ProbeGeneration> {
-        self.generation.as_ref()
-    }
-
     /// Return the current probe token, if started.
     #[must_use]
     pub const fn token(&self) -> Option<ProbeToken> {
@@ -332,12 +266,6 @@ impl KittyGraphicsProbe {
     #[must_use]
     pub const fn saw_device_attributes(&self) -> bool {
         self.saw_device_attributes
-    }
-
-    /// Return the first valid DA1 response observed for this query.
-    #[must_use]
-    pub const fn device_attributes(&self) -> Option<&KittyDeviceAttributes> {
-        self.device_attributes.as_ref()
     }
 
     /// Return the latest high-level status.
@@ -428,16 +356,8 @@ impl KittyGraphicsProbe {
                 return Err(error.into());
             }
         };
-        let request = ProbeRequest {
-            query_bytes: query.len(),
-            deadline_ms: DEFAULT_KITTY_PROBE_DEADLINE_MS,
-            max_retries: 0,
-            image_query_bytes: match self.encoding {
-                GraphicsEncoding::RawRgb => KITTY_GRAPHICS_QUERY_PAYLOAD.len(),
-                GraphicsEncoding::RawRgba => KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len(),
-                GraphicsEncoding::Unknown => 0,
-            },
-        };
+        let request =
+            ProbeRequest { query_bytes: query.len(), deadline_ms: DEFAULT_KITTY_PROBE_DEADLINE_MS };
         let spec = ProbeSpec::new(KITTY_PROBE_NAME, request, matcher)?;
         let prepared = KittyProbeRequest {
             id: self.id,
@@ -449,11 +369,9 @@ impl KittyGraphicsProbe {
         };
         self.request = Some(prepared.clone());
         self.saw_device_attributes = false;
-        self.device_attributes = None;
         self.status = KittyProbeStatus::Pending;
         Ok(prepared)
     }
-
 
     /// Associate a dispatcher-issued start with the prepared query.
     ///
@@ -494,9 +412,10 @@ impl KittyGraphicsProbe {
         if (self.request.is_none() && self.token.is_none()) || !self.is_current_generation(record) {
             return false;
         }
-        let Ok(attributes) = parse_device_attributes(record) else { return false };
+        if !is_device_attributes(record) {
+            return false;
+        }
         self.saw_device_attributes = true;
-        self.device_attributes.get_or_insert(attributes);
         true
     }
 
@@ -536,7 +455,6 @@ impl KittyGraphicsProbe {
 
     fn clear_evidence(&mut self) {
         self.saw_device_attributes = false;
-        self.device_attributes = None;
         self.status = KittyProbeStatus::Pending;
     }
 
@@ -630,7 +548,10 @@ impl KittyGraphicsProbe {
 
 impl ProbeEventSink for KittyGraphicsProbe {
     fn probe_started(&mut self, start: &ProbeStart) {
-        #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.bind(start.clone());
     }
 
@@ -650,4 +571,3 @@ impl ProbeEventSink for KittyGraphicsProbe {
         self.clear_evidence();
     }
 }
-

@@ -2,12 +2,11 @@
 
 use std::sync::Arc;
 
-use crate::{ChildVtMode, ChildVtStyle};
+use crate::ChildVtStyle;
 
 use super::{
     ChildVtCell, ChildVtCellFrame, ChildVtCellRole, ChildVtCursorState, ChildVtModel,
-    ChildVtModelError, ChildVtModelLimits, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId,
-    state::normalize_row,
+    ChildVtModelError, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId, state::normalize_row,
 };
 
 impl ChildVtScreen {
@@ -21,12 +20,6 @@ impl ChildVtScreen {
     #[must_use]
     pub const fn rows(&self) -> usize {
         self.rows
-    }
-
-    /// Return the number of resident cells in this visible screen.
-    #[must_use]
-    pub fn cell_count(&self) -> usize {
-        self.cells.len()
     }
 
     /// Return cells in row-major order.
@@ -127,24 +120,6 @@ impl ChildVtCellFrame {
         self.cell(row, column).and_then(ChildVtCell::text)
     }
 
-    /// Return display text for one frame row.
-    pub fn line_text(&self, row: usize) -> Option<String> {
-        if row >= self.rows {
-            return None;
-        }
-        let start = row * self.columns;
-        Some(self.cells[start..start + self.columns].iter().filter_map(ChildVtCell::text).collect())
-    }
-
-    /// Return all display rows joined with newline characters.
-    #[must_use]
-    pub fn text(&self) -> String {
-        (0..self.rows)
-            .map(|row| self.line_text(row).unwrap_or_default())
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
     /// Return the active cursor.
     #[must_use]
     pub const fn cursor(&self) -> ChildVtCursorState {
@@ -161,19 +136,6 @@ impl ChildVtCellFrame {
     #[must_use]
     pub fn scrollback(&self) -> &[Vec<ChildVtCell>] {
         self.scrollback.as_slice()
-    }
-
-    /// Resolve an interned style identity.
-    #[must_use]
-    pub fn style(&self, id: ChildVtStyleId) -> Option<&ChildVtStyle> {
-        self.styles.get(id.0)
-    }
-
-    /// Resolve the style at one frame coordinate.
-    #[must_use]
-    pub fn style_at(&self, row: usize, column: usize) -> Option<&ChildVtStyle> {
-        let id = self.cell(row, column)?.style();
-        self.style(id)
     }
 
     /// Return all styles in stable insertion order.
@@ -199,17 +161,13 @@ impl ChildVtCellFrame {
         width: usize,
         height: usize,
     ) -> Result<Self, ChildVtModelError> {
-        let Some(right) = column.checked_add(width) else {
-            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        let out_of_frame = ChildVtModelError::InvalidDimensions { columns: width, rows: height };
+        let (Some(right), Some(bottom)) = (column.checked_add(width), row.checked_add(height))
+        else {
+            return Err(out_of_frame);
         };
-        let Some(bottom) = row.checked_add(height) else {
-            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
-        };
-        if width == 0 || height == 0 || column >= self.columns || row >= self.rows {
-            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
-        }
-        if right > self.columns || bottom > self.rows {
-            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        if width == 0 || height == 0 || right > self.columns || bottom > self.rows {
+            return Err(out_of_frame);
         }
 
         let mut cells = Vec::with_capacity(width.saturating_mul(height));
@@ -277,22 +235,10 @@ impl ChildVtCellFrame {
 }
 
 impl ChildVtModel {
-    /// Return the active model limits.
-    #[must_use]
-    pub const fn limits(&self) -> ChildVtModelLimits {
-        self.limits
-    }
-
     /// Return the active screen kind.
     #[must_use]
     pub const fn screen_kind(&self) -> ChildVtScreenKind {
         self.active
-    }
-
-    /// Return whether the alternate screen is active.
-    #[must_use]
-    pub const fn is_alternate_screen(&self) -> bool {
-        matches!(self.active, ChildVtScreenKind::Alternate)
     }
 
     /// Return the screen currently shown, primary or alternate.
@@ -326,12 +272,6 @@ impl ChildVtModel {
     #[must_use]
     pub const fn rows(&self) -> usize {
         self.primary.rows
-    }
-
-    /// Return total retained cells across visible screens and scrollback.
-    #[must_use]
-    pub const fn retained_cell_count(&self) -> usize {
-        self.retained_cells
     }
 
     /// Return total retained UTF-8 cell payload bytes.
@@ -413,12 +353,6 @@ impl ChildVtModel {
         self.styles.as_slice()
     }
 
-    /// Return the number of retained distinct styles.
-    #[must_use]
-    pub fn style_count(&self) -> usize {
-        self.styles.len()
-    }
-
     /// Return a mode's current enabled state.
     #[must_use]
     pub fn mode(&self, private: bool, mode: u32) -> bool {
@@ -426,12 +360,6 @@ impl ChildVtModel {
             .iter()
             .find(|entry| entry.private == private && entry.mode == mode)
             .is_some_and(|entry| entry.enabled)
-    }
-
-    /// Return all explicitly tracked modes.
-    #[must_use]
-    pub fn modes(&self) -> &[ChildVtMode] {
-        &self.modes
     }
 
     /// Return a detached frame of the active screen.

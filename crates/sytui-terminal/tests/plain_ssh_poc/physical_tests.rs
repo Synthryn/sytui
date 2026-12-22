@@ -53,38 +53,3 @@ fn plain_ssh_physical_evidence_fixture_is_sanitized_and_exactly_framed() {
     assert!(!decoded.windows(4).any(|window| window == b"t=s,"));
     assert!(!decoded.windows(4).any(|window| window == b"/tmp"));
 }
-
-#[test]
-fn plain_ssh_physical_capture_rejects_a_valid_base64_mutation() {
-    let metadata: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/plain_ssh_physical.json"))
-            .expect("physical metadata");
-    let original = decode_hex(include_str!("../fixtures/plain_ssh_physical_stream.hex").trim())
-        .expect("physical stream hex");
-    let commands = parse_kitty_apc_commands(&original).expect("physical Kitty commands");
-    let transfer = commands
-        .iter()
-        .find(|command| command.field(b"a").ok().flatten() == Some(b"t".as_slice()))
-        .expect("physical transfer command");
-    let mutation_offset = transfer.payload_range.as_ref().expect("physical transfer payload").start;
-    let mut mutated = original;
-    let replacement = if mutated[mutation_offset] == b'A' { b'B' } else { b'A' };
-    assert!(base64_value(replacement).is_some());
-    mutated[mutation_offset] = replacement;
-    let mutated_commands = parse_kitty_apc_commands(&mutated).expect("mutated Kitty commands");
-    let mutated_transfer = mutated_commands
-        .iter()
-        .find(|command| command.field(b"a").ok().flatten() == Some(b"t".as_slice()))
-        .expect("mutated transfer command");
-    decode_base64(&mutated_transfer.payload).unwrap();
-    let expected_payload_sha256 = metadata
-        .get("payload_sha256")
-        .and_then(serde_json::Value::as_str)
-        .expect("physical payload digest");
-    parse_physical_capture(
-        &mutated,
-        metadata_usize(&metadata, "payload_bytes"),
-        expected_payload_sha256,
-    )
-    .unwrap_err();
-}

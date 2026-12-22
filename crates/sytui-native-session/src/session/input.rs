@@ -142,17 +142,17 @@ impl NativeSession {
             .wake_dispatch
             .lock()
             .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
-        let should_wake = self.admit_resize(columns, rows)?;
+        let (should_wake, sequence) = self.admit_resize(columns, rows)?;
         self.worker.notify();
-        if should_wake.0 {
+        if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
         }
         Ok(NativeResizeAck {
             columns: u32::from(columns),
             rows: u32::from(rows),
-            sequence: should_wake.1.to_string(),
-            woke: should_wake.0,
+            sequence: sequence.to_string(),
+            woke: should_wake,
         })
     }
 
@@ -204,7 +204,6 @@ impl NativeSession {
         }
         coalesce_pointer_motion(&mut parsed_events, &mut offsets);
         let events = assemble_input(parsed_events, offsets, &mut assembler)?;
-        let terminal_input_invalidates_graphics = !events.is_empty();
         let next_deadline_generation = state
             .input_deadline_generation
             .checked_add(1)
@@ -242,11 +241,9 @@ impl NativeSession {
         state.assembler = Some(assembler);
         state.next_input_timestamp = next_timestamp;
         state.input_deadline_generation = next_deadline_generation;
-        if terminal_input_invalidates_graphics {
+        if let Some(admission_id) = admission_id {
             // Input may carry a correlated negative probe reply; republish after worker correlation.
             state.native_graphics_evidence = None;
-        }
-        if let Some(admission_id) = admission_id {
             for pending in &mut pending_inputs {
                 pending.admission_id = admission_id;
             }

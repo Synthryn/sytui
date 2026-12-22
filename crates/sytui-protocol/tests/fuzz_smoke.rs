@@ -1,9 +1,4 @@
-#![expect(
-    clippy::expect_used,
-    reason = "This fuzz corpus uses immediate-failure setup assertions in actual test helpers."
-)]
-
-use std::panic::{AssertUnwindSafe, catch_unwind};
+#![expect(clippy::expect_used, reason = "a broken seed must fail the test immediately")]
 
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, EventSequence, Mutation, MutationBatch, SemanticEvent,
@@ -44,75 +39,31 @@ fn generated_bytes(seed: u64, length: usize) -> Vec<u8> {
     bytes
 }
 
-fn assert_no_panic<F>(decode: F)
-where
-    F: FnOnce(),
-{
-    assert!(matches!(catch_unwind(AssertUnwindSafe(decode)), Ok(())), "decoder panicked");
-}
-
 #[test]
-fn mutation_and_event_corpus_is_fail_closed_without_panics() {
+fn decoders_never_panic_on_generated_or_corrupted_bytes() {
     let mutation = mutation_seed();
     let event = event_seed();
-
-    assert_no_panic(|| {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the fuzz smoke accepts any outcome except a panic"
-        )]
-        let _ = MutationBatch::decode(&mutation);
-    });
-    assert_no_panic(|| {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the fuzz smoke accepts any outcome except a panic"
-        )]
-        let _ = EventBatch::decode(&event);
-    });
+    MutationBatch::decode(&mutation).expect("seed decodes");
+    EventBatch::decode(&event).expect("seed decodes");
 
     for round in 0..256_u64 {
         let round_index = usize::try_from(round).unwrap_or(usize::MAX);
-        let mutation_length = (round_index * 17) % 257;
-        let event_length = (round_index * 31) % 257;
-        let mutation_bytes = generated_bytes(0x51_59_54_4d ^ round, mutation_length);
-        let event_bytes = generated_bytes(0x51_59_54_45 ^ round, event_length);
-        assert_no_panic(|| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the fuzz smoke accepts any outcome except a panic"
-            )]
-            let _ = MutationBatch::decode(&mutation_bytes);
-        });
-        assert_no_panic(|| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the fuzz smoke accepts any outcome except a panic"
-            )]
-            let _ = EventBatch::decode(&event_bytes);
-        });
-
-        let mut mutated_mutation = mutation.clone();
-        let mutation_index = (round_index * 7) % mutated_mutation.len();
         let round_byte = u8::try_from(round).unwrap_or(u8::MAX);
-        mutated_mutation[mutation_index] ^= round_byte.wrapping_add(1);
-        assert_no_panic(|| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the fuzz smoke accepts any outcome except a panic"
-            )]
-            let _ = MutationBatch::decode(&mutated_mutation);
-        });
 
-        let mut mutated_event = event.clone();
-        let event_index = (round_index * 11) % mutated_event.len();
-        mutated_event[event_index] ^= round_byte.wrapping_mul(3).wrapping_add(1);
-        assert_no_panic(|| {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the fuzz smoke accepts any outcome except a panic"
-            )]
-            let _ = EventBatch::decode(&mutated_event);
-        });
+        drop(MutationBatch::decode(&generated_bytes(
+            0x51_59_54_4d ^ round,
+            round_index * 17 % 257,
+        )));
+        drop(EventBatch::decode(&generated_bytes(0x51_59_54_45 ^ round, round_index * 31 % 257)));
+
+        let mut corrupted = mutation.clone();
+        let index = round_index * 7 % corrupted.len();
+        corrupted[index] ^= round_byte.wrapping_add(1);
+        drop(MutationBatch::decode(&corrupted));
+
+        let mut corrupted = event.clone();
+        let index = round_index * 11 % corrupted.len();
+        corrupted[index] ^= round_byte.wrapping_mul(3).wrapping_add(1);
+        drop(EventBatch::decode(&corrupted));
     }
 }

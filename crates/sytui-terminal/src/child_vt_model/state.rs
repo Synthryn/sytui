@@ -199,7 +199,7 @@ impl ChildVtModel {
     fn write_text(&mut self, text: &str) {
         let mut printable = String::new();
         for character in text.chars() {
-            if matches!(character, '\n' | '\r' | '\t' | '\u{8}') || character.is_control() {
+            if character.is_control() {
                 self.write_graphemes(&printable);
                 printable.clear();
                 match character {
@@ -223,7 +223,7 @@ impl ChildVtModel {
     }
 
     fn write_grapheme(&mut self, grapheme: &str) {
-        let mut width = grapheme.width();
+        let width = grapheme.width();
         if width == 0 {
             self.append_combining(grapheme);
             return;
@@ -237,20 +237,21 @@ impl ChildVtModel {
         if self.active_screen().cursor_column.saturating_add(width) > self.columns() {
             self.line_feed(true);
         }
-        width = width.min(self.columns());
         let row = self.active_screen().cursor_row;
         let column = self.active_screen().cursor_column;
         let style = self.active_screen().style;
         if self.mode(false, 4) {
             self.insert_cells(row, column, width, style);
         }
-        self.clear_intersecting(row, column, width, style);
-        let text = grapheme.to_owned();
+        self.clear_span_range(row, column, column.saturating_add(width), style);
         let screen = self.active_mut();
         let head = row * screen.columns + column;
         let cells = Arc::make_mut(&mut screen.cells);
-        cells[head] =
-            ChildVtCell { text: Some(text), style, role: ChildVtCellRole::Head { width } };
+        cells[head] = ChildVtCell {
+            text: Some(grapheme.to_owned()),
+            style,
+            role: ChildVtCellRole::Head { width },
+        };
         for offset in 1..width {
             cells[head + offset] = ChildVtCell {
                 text: None,
@@ -369,8 +370,6 @@ impl ChildVtModel {
             if max_scrollback != 0 {
                 let scrollback = Arc::make_mut(&mut screen.scrollback);
                 if scrollback.len() == max_scrollback {
-                    // ponytail: bounded row storage keeps the simple model; use a
-                    // ring only if profiling makes oldest-row removal hot.
                     scrollback.remove(0);
                 }
                 scrollback.push(outgoing);
@@ -380,10 +379,6 @@ impl ChildVtModel {
         let screen = self.active_mut();
         screen.cursor_row = screen.scroll_bottom;
         screen.wrap_pending = false;
-    }
-
-    fn scroll_down(&mut self) {
-        self.shift_region_rows(false, 1);
     }
 
     fn apply_cursor(&mut self, cursor: ChildVtCursor) {
@@ -454,7 +449,7 @@ impl ChildVtModel {
             ChildVtCursor::Index => self.line_feed(false),
             ChildVtCursor::ReverseIndex => {
                 if self.active_screen().cursor_row == self.active_screen().scroll_top {
-                    self.scroll_down();
+                    self.shift_region_rows(false, 1);
                 } else {
                     self.active_mut().cursor_row -= 1;
                 }
@@ -555,16 +550,6 @@ impl ChildVtModel {
         }
     }
 
-    fn clear_intersecting(
-        &mut self,
-        row: usize,
-        start: usize,
-        width: usize,
-        style: ChildVtStyleId,
-    ) {
-        self.clear_span_range(row, start, start.saturating_add(width), style);
-    }
-
     fn span_start(&self, row: usize, column: usize) -> Option<usize> {
         let cell = self.active_screen().cell(row, column)?;
         match cell.role {
@@ -577,8 +562,7 @@ impl ChildVtModel {
     }
 
     fn apply_style_unchecked(&mut self, style: &ChildVtStyle) {
-        let current = self.current_style().clone();
-        let next = merge_style(&current, &style.params);
+        let next = merge_style(self.current_style(), &style.params);
         let id = if let Some((index, _)) =
             self.styles.iter().enumerate().find(|(_, candidate)| **candidate == next)
         {

@@ -1,10 +1,5 @@
-//! Opt-in, bounded, stale-safe publication of frame-producer observations.
-//!
-//! The host arms the session; the worker arms the candidate engine before each
-//! pending batch. After the batch publishes, the engine's fixed-size record is
-//! copied into one session record bound to that commit's publication witness.
-//! The record owns no heap, is charged against the completed-event byte limit,
-//! and yields to mandatory publication like the selected-node record.
+//! Opt-in publication of frame-producer observations, bound to the witness of one commit.
+//! The record is charged against the completed-event limit and yields to mandatory publication.
 
 use sytui_engine::FrameProducerInspection;
 
@@ -19,7 +14,6 @@ use crate::{
 
 type Record = (InspectionWitness, FrameProducerInspection);
 
-/// Arming flag, published record, and eviction bookkeeping for one session.
 #[derive(Debug, Default)]
 pub(crate) struct FrameInspectionState {
     enabled: bool,
@@ -63,8 +57,6 @@ impl FrameInspectionState {
 }
 
 impl SessionState {
-    /// Install the record for the commit that was just published, when armed
-    /// and when the optional bytes fit beside mandatory publication.
     pub(crate) fn install_frame_inspection(
         &mut self,
         candidate: &Engine,
@@ -90,11 +82,8 @@ impl SessionState {
         }
     }
 
-    fn read_frame_inspection(
-        &self,
-        query: &NativeFrameInspectionQuery,
-    ) -> NativeFrameInspectionRead {
-        match self.frame_inspection_record(query) {
+    fn read_frame_inspection(&self, asked: InspectionWitness) -> NativeFrameInspectionRead {
+        match self.frame_inspection_record(asked) {
             Err(refusal) => NativeFrameInspectionRead {
                 status: String::from("refused"),
                 refusal: Some(String::from(refusal)),
@@ -115,10 +104,7 @@ impl SessionState {
         }
     }
 
-    fn frame_inspection_record(
-        &self,
-        query: &NativeFrameInspectionQuery,
-    ) -> Result<&Record, &'static str> {
+    fn frame_inspection_record(&self, asked: InspectionWitness) -> Result<&Record, &'static str> {
         if self.disposed {
             return Err("closed");
         }
@@ -137,22 +123,6 @@ impl SessionState {
                 },
             );
         };
-        let asked = (
-            parse_binding_id(&query.transaction, "frame inspection transaction", false),
-            parse_binding_id(
-                &query.session_generation,
-                "frame inspection session generation",
-                true,
-            ),
-            parse_binding_id(&query.scene_revision, "frame inspection scene revision", true),
-            parse_binding_id(&query.root_epoch, "frame inspection root epoch", true),
-        );
-        let (Ok(transaction), Ok(session_generation), Ok(scene_revision), Ok(root_epoch)) = asked
-        else {
-            return Err("stale-witness");
-        };
-        let asked =
-            InspectionWitness { transaction, session_generation, scene_revision, root_epoch };
         let current = self.last_applied_commit.as_ref().map(applied_witness);
         if asked != record.0 || current != Some(record.0) {
             return Err("stale-witness");
@@ -239,14 +209,28 @@ impl NativeSession {
         &self,
         query: &NativeFrameInspectionQuery,
     ) -> BindingResult<NativeFrameInspectionRead> {
-        parse_binding_id(&query.transaction, "frame inspection transaction", false)?;
-        parse_binding_id(&query.session_generation, "frame inspection session generation", true)?;
-        parse_binding_id(&query.scene_revision, "frame inspection scene revision", true)?;
-        parse_binding_id(&query.root_epoch, "frame inspection root epoch", true)?;
+        let asked = InspectionWitness {
+            transaction: parse_binding_id(
+                &query.transaction,
+                "frame inspection transaction",
+                false,
+            )?,
+            session_generation: parse_binding_id(
+                &query.session_generation,
+                "frame inspection session generation",
+                true,
+            )?,
+            scene_revision: parse_binding_id(
+                &query.scene_revision,
+                "frame inspection scene revision",
+                true,
+            )?,
+            root_epoch: parse_binding_id(&query.root_epoch, "frame inspection root epoch", true)?,
+        };
         let state = self
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        Ok(state.read_frame_inspection(query))
+        Ok(state.read_frame_inspection(asked))
     }
 }

@@ -33,7 +33,6 @@ const FLAG_CSI_CURRENT_STARTED: u8 = 1;
 const FLAG_CSI_SAW_SEPARATOR: u8 = 1 << 1;
 const FLAG_OPERATION_LIMIT_REPORTED: u8 = 1 << 2;
 const FLAG_TEXT_LIMIT_REPORTED: u8 = 1 << 3;
-const FLAG_DIAGNOSTIC_LIMIT_REPORTED: u8 = 1 << 4;
 
 mod io;
 mod lifecycle;
@@ -48,7 +47,7 @@ pub use model::{
     ChildVtEdit, ChildVtErase, ChildVtFeed, ChildVtLimits, ChildVtMode, ChildVtOperation,
     ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle,
 };
-pub use validation::{ChildVtError, ChildVtLimit};
+pub use validation::ChildVtError;
 
 /// Parse one bounded child VT byte slice with default limits.
 #[must_use]

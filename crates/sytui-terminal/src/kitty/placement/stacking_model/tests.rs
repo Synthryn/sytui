@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CellDimensions, KittyCommand, KittyField, ProbeGeneration, WindowPixels,
+    CellDimensions, ProbeGeneration, WindowPixels,
 };
 use sytui_engine::SaturatingFrom;
 
@@ -9,12 +9,6 @@ const FOOTPRINT: KittyStackingBounds = KittyStackingBounds::new(0, 0, 2, 1);
 
 fn entry(identity: u64, z_index: i32, source_order: u64) -> KittyStackingEntry {
     KittyStackingEntry::new(identity, KittyStackingKind::Image, z_index, 0, source_order, FOOTPRINT)
-}
-
-#[test]
-fn signed_z_is_preserved_in_kitty_field() {
-    assert_eq!(entry(1, -7, 0).z_field(), KittyField::ZIndex(-7));
-    assert_eq!(entry(2, 9, 1).z_field(), KittyField::ZIndex(9));
 }
 
 #[test]
@@ -46,7 +40,7 @@ fn alpha_images_preserve_text_and_native_cell_background_layers() -> Result<(), 
 }
 
 #[test]
-fn legacy_lowering_suppresses_unknown_negative_z_images_but_retains_cells()
+fn lowering_without_a_profile_suppresses_unknown_negative_z_images_but_retains_cells()
 -> Result<(), KittyStackingError> {
     let plan = lower_kitty_stacking([
         entry(1, -1, 0),
@@ -56,7 +50,7 @@ fn legacy_lowering_suppresses_unknown_negative_z_images_but_retains_cells()
     assert_eq!(plan.native_cells().map(|cell| cell.identity).collect::<Vec<_>>(), [2]);
     assert_eq!(plan.promoted_image_ids().collect::<Vec<_>>(), [1]);
     assert_eq!(
-        plan.cell_background_promotions()[0].safe_action(),
+        plan.cell_background_promotions()[0].action,
         KittyCellBackgroundSafeAction::SuppressImageRetainNativeCells
     );
     Ok(())
@@ -106,15 +100,6 @@ fn image_only_below_text_remap_emits_negative_z_in_image_order() -> Result<(), K
         plan.entries().iter().map(|entry| entry.effective_z_index()).collect::<Vec<_>>(),
         [-4, -3, -2, -1]
     );
-    assert_eq!(
-        plan.z_fields(),
-        vec![
-            KittyField::ZIndex(-4),
-            KittyField::ZIndex(-3),
-            KittyField::ZIndex(-2),
-            KittyField::ZIndex(-1),
-        ]
-    );
     assert!(plan.is_representable());
     Ok(())
 }
@@ -151,8 +136,8 @@ fn image_only_mixed_layers_emit_strictly_ordered_below_and_above_text_z_planes()
     let z_by_id: Vec<(u64, i32)> =
         plan.images().map(|image| (image.identity, image.effective_z_index())).collect();
     assert_eq!(z_by_id, [(3, 0), (1, -2), (4, 1), (5, 2), (2, -1)]);
-    // Every BelowText image is strictly ordered negative; every AboveText image is strictly
-    // ordered non-negative above all BelowText planes.
+    // BelowText images are strictly ordered negative, AboveText images strictly ordered
+    // non-negative above them.
     let below: Vec<i32> = plan
         .images()
         .filter(|entry| entry.text_layer == PlacementTextLayer::BelowText)
@@ -200,7 +185,7 @@ fn transparent_images_do_not_trigger_promotion() -> Result<(), KittyStackingErro
         KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT),
         entry(3, 1, 2).with_alpha(0),
     ])?;
-    assert!(!plan.requires_text_promotion());
+    assert_eq!(plan.promotions(), []);
     Ok(())
 }
 
@@ -251,13 +236,11 @@ fn profile_support_requires_bound_capture_and_keeps_user_override_distinct() {
         .observe_for(KittyCellBackgroundIntent::NonDefault, &context, capture_record(7, 1))
         .unwrap();
     assert!(profile.supports(KittyCellBackgroundIntent::NonDefault));
-    assert!(!profile.is_user_overridden(KittyCellBackgroundIntent::NonDefault));
 
     let mut overridden = KittyCellBackgroundProfile::new(context);
     overridden.set_user_override(KittyCellBackgroundIntent::NonDefault, true);
     assert!(!overridden.supports(KittyCellBackgroundIntent::NonDefault));
     assert!(overridden.is_enabled(KittyCellBackgroundIntent::NonDefault));
-    assert!(overridden.is_user_overridden(KittyCellBackgroundIntent::NonDefault));
 }
 
 #[test]
@@ -292,7 +275,7 @@ fn explicit_intent_wins_over_overlapping_inherited_cells() -> Result<(), KittySt
         &profile,
     )?;
     let image = plan.images().next().expect("explicit image");
-    assert_eq!(image.cell_background_intent(), KittyCellBackgroundIntent::Default);
+    assert_eq!(image.cell_background, KittyCellBackgroundIntent::Default);
     assert_eq!(image.effective_z_index(), -1);
     assert_eq!(plan.cell_background_promotions(), []);
     Ok(())
@@ -337,7 +320,6 @@ fn profile_aware_lowering_places_non_default_background_below_cell_threshold()
         i32::MIN,
         "the first under-cell image receives the lowest bounded z slot"
     );
-    assert!(image.is_below_cell_background());
     assert_eq!(plan.cell_background_promotions(), []);
     assert_eq!(plan.promotions(), []);
     Ok(())
@@ -357,7 +339,7 @@ fn profile_aware_lowering_inherits_native_cell_background_intent() -> Result<(),
         &profile,
     )?;
     let image = plan.images().next().expect("image entry");
-    assert_eq!(image.cell_background_intent(), KittyCellBackgroundIntent::NonDefault);
+    assert_eq!(image.cell_background, KittyCellBackgroundIntent::NonDefault);
     assert_eq!(image.effective_z_index(), i32::MIN);
     Ok(())
 }
@@ -383,10 +365,6 @@ fn under_cell_mapping_is_monotonic_injective_and_keeps_authored_keys()
     assert_eq!(images[1].effective_z_index(), i32::MIN + 1);
     assert!(images[0].effective_z_index() < images[1].effective_z_index());
     assert_ne!(images[0].effective_z_index(), images[1].effective_z_index());
-    assert_eq!(
-        plan.z_fields(),
-        vec![KittyField::ZIndex(i64::from(i32::MIN)), KittyField::ZIndex(i64::from(i32::MIN + 1))]
-    );
     Ok(())
 }
 
@@ -428,7 +406,7 @@ fn mixed_inherited_footprint_suppresses_only_the_overlapping_image()
         KittyCellBackgroundPromotionReason::MixedFootprint
     );
     assert_eq!(
-        plan.cell_background_promotions()[0].safe_action(),
+        plan.cell_background_promotions()[0].action,
         KittyCellBackgroundSafeAction::SuppressImageRetainNativeCells
     );
     Ok(())
@@ -452,7 +430,6 @@ fn unknown_profile_promotes_visible_negative_images_without_contrast_claims()
         KittyCellBackgroundPromotionReason::UnknownProfile
     );
     assert!(plan.images().next().is_none());
-    assert!(plan.native_images().next().is_none());
     assert_eq!(plan.promotions(), []);
     assert!(!plan.is_representable());
     Ok(())
@@ -487,19 +464,6 @@ fn unsupported_intent_and_stale_profile_evidence_fail_closed() {
         )
         .unwrap_err();
     assert!(!profile.supports(KittyCellBackgroundIntent::NonDefault));
-}
-
-#[test]
-fn alpha_and_cell_background_threshold_are_preserved_in_golden_field() {
-    let below_cells = entry(1, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD - 1, 0);
-    assert!(below_cells.is_below_cell_background());
-    assert!(!below_cells.alpha_blends_with_native_cells());
-
-    let blended = entry(2, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, 1).with_alpha(127);
-    assert!(!blended.is_below_cell_background());
-    assert!(blended.alpha_blends_with_native_cells());
-    let command = KittyCommand::new(crate::KittyAction::Put).with_field(blended.z_field());
-    assert_eq!(command.encode(), Ok(b"\x1b_Ga=p,z=-1073741824\x1b\\".to_vec()));
 }
 
 #[test]

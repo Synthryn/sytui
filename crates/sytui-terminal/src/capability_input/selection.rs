@@ -1,4 +1,4 @@
-//! Selection of the protocol that evidence enables for keyboard phases and mouse reports.
+//! Which keyboard phases and mouse reports the recorded evidence enables.
 
 use crate::{CapabilityConfidence, CapabilityEvidenceRecord, CapabilityEvidenceSource};
 use sytui_protocol::KeyPhase;
@@ -8,6 +8,7 @@ use super::{
     MouseCapabilities, MouseProtocol,
 };
 
+/// Repeat and release need proof of behavior; configuration alone is not enough.
 fn phase_evidence_enables(record: CapabilityEvidenceRecord) -> bool {
     record.enables()
         && matches!(
@@ -75,24 +76,6 @@ impl KeyboardCapabilities {
             && self.phases.supports(phase)
     }
 
-    /// Returns whether press reports are available.
-    #[must_use]
-    pub fn supports_press(self) -> bool {
-        self.supports_phase(KeyPhase::Press)
-    }
-
-    /// Returns whether repeat reports have direct or trusted-route evidence.
-    #[must_use]
-    pub fn supports_repeat(self) -> bool {
-        self.supports_phase(KeyPhase::Repeat)
-    }
-
-    /// Returns whether release reports have direct or trusted-route evidence.
-    #[must_use]
-    pub fn supports_release(self) -> bool {
-        self.supports_phase(KeyPhase::Release)
-    }
-
     /// Returns whether modifier fields are current and enabled.
     #[must_use]
     pub fn supports_modifiers(self) -> bool {
@@ -100,39 +83,19 @@ impl KeyboardCapabilities {
             && self.modifiers.enables()
     }
 
-    /// Returns whether Kitty super-modifier evidence is current and enabled.
-    #[must_use]
-    pub fn supports_super(self) -> bool {
-        self.super_modifier.is_current(self.protocol_evidence.session_generation)
-            && self.super_modifier.enables()
-    }
-
-    /// Returns whether Kitty hyper-modifier evidence is current and enabled.
-    #[must_use]
-    pub fn supports_hyper(self) -> bool {
-        self.hyper_modifier.is_current(self.protocol_evidence.session_generation)
-            && self.hyper_modifier.enables()
-    }
-
-    /// Returns whether alternate physical keys are current and enabled.
-    #[must_use]
-    pub fn supports_alternate_keys(self) -> bool {
-        self.alternate_keys.is_current(self.protocol_evidence.session_generation)
-            && self.alternate_keys.enables()
-    }
-
-    /// Returns whether a Kitty base-layout key code is current and enabled.
-    #[must_use]
-    pub fn supports_base_layout_key(self) -> bool {
-        self.base_layout_key.is_current(self.protocol_evidence.session_generation)
-            && self.base_layout_key.enables()
-    }
-
-    /// Returns whether associated committed text is current and enabled.
-    #[must_use]
-    pub fn supports_associated_text(self) -> bool {
-        self.associated_text.is_current(self.protocol_evidence.session_generation)
-            && self.associated_text.enables()
+    pub(super) const fn records(self) -> [CapabilityEvidenceRecord; 10] {
+        [
+            self.protocol_evidence,
+            self.phases.press,
+            self.phases.repeat,
+            self.phases.release,
+            self.modifiers,
+            self.super_modifier,
+            self.hyper_modifier,
+            self.alternate_keys,
+            self.base_layout_key,
+            self.associated_text,
+        ]
     }
 }
 
@@ -171,48 +134,26 @@ impl MouseCapabilities {
         self.current(self.pixel)
     }
 
-    /// Selects the richest available protocol, falling back to classic.
-    #[must_use]
-    pub fn protocol(self) -> Option<MouseProtocol> {
-        if self.supports_pixel() {
-            Some(MouseProtocol::Pixel)
-        } else if self.supports_cell() {
-            Some(MouseProtocol::Cell)
-        } else if self.supports_classic() {
-            Some(MouseProtocol::Classic)
-        } else {
-            None
-        }
-    }
-
     fn current(self, record: CapabilityEvidenceRecord) -> bool {
         record.session_generation == self.classic.session_generation && record.enables()
+    }
+
+    pub(super) const fn records(self) -> [CapabilityEvidenceRecord; 4] {
+        [self.classic, self.cell, self.motion, self.pixel]
     }
 }
 
 impl InputCapabilities {
-    pub(super) fn accepts(&self, record: CapabilityEvidenceRecord) -> bool {
+    fn accepts(&self, record: CapabilityEvidenceRecord) -> bool {
         record.session_generation == self.session_generation
     }
 
-    pub(super) fn accepts_keyboard(&self, keyboard: KeyboardCapabilities) -> bool {
-        self.accepts(keyboard.protocol_evidence)
-            && self.accepts(keyboard.phases.press)
-            && self.accepts(keyboard.phases.repeat)
-            && self.accepts(keyboard.phases.release)
-            && self.accepts(keyboard.modifiers)
-            && self.accepts(keyboard.super_modifier)
-            && self.accepts(keyboard.hyper_modifier)
-            && self.accepts(keyboard.alternate_keys)
-            && self.accepts(keyboard.base_layout_key)
-            && self.accepts(keyboard.associated_text)
+    fn accepts_keyboard(&self, keyboard: KeyboardCapabilities) -> bool {
+        keyboard.records().into_iter().all(|record| self.accepts(record))
     }
 
-    pub(super) fn accepts_mouse(&self, mouse: MouseCapabilities) -> bool {
-        self.accepts(mouse.classic)
-            && self.accepts(mouse.cell)
-            && self.accepts(mouse.motion)
-            && self.accepts(mouse.pixel)
+    fn accepts_mouse(&self, mouse: MouseCapabilities) -> bool {
+        mouse.records().into_iter().all(|record| self.accepts(record))
     }
 
     /// Returns whether keyboard input remains available through classic input.
@@ -237,36 +178,6 @@ impl InputCapabilities {
     #[must_use]
     pub fn supports_keyboard_modifiers(self) -> bool {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_modifiers()
-    }
-
-    /// Returns whether current Kitty super-modifier evidence is enabled.
-    #[must_use]
-    pub fn supports_keyboard_super(self) -> bool {
-        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_super()
-    }
-
-    /// Returns whether current Kitty hyper-modifier evidence is enabled.
-    #[must_use]
-    pub fn supports_keyboard_hyper(self) -> bool {
-        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_hyper()
-    }
-
-    /// Returns whether current alternate-key evidence is enabled.
-    #[must_use]
-    pub fn supports_keyboard_alternates(self) -> bool {
-        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_alternate_keys()
-    }
-
-    /// Returns whether current Kitty base-layout key-code evidence is enabled.
-    #[must_use]
-    pub fn supports_keyboard_base_layout(self) -> bool {
-        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_base_layout_key()
-    }
-
-    /// Returns whether current associated-text evidence is enabled.
-    #[must_use]
-    pub fn supports_keyboard_associated_text(self) -> bool {
-        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_associated_text()
     }
 
     /// Returns whether focus reports are available.

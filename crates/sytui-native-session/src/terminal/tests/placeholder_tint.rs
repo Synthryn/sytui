@@ -29,9 +29,8 @@ fn write_behind_tmux(terminal: &mut NativeTerminal, frame: &CommittedFrame) -> S
 fn text_over_a_focus_ring_is_written_over_the_ring_colour_and_put_back_when_the_ring_leaves() {
     let (root, halo, row, label) = (handle(1), handle(2), handle(3), handle(4));
     let mut engine = Engine::new();
-    // A ring is a shadow with spread and no blur: an opaque band around its own box, one row
-    // wide here, which paints behind the text of the row below. The row's cells do not repeat
-    // it as their background, and the halo box itself draws no cells.
+    // A spread-only shadow is an opaque band that paints behind the text of the row below; that
+    // row's cells do not repeat it as their background.
     let ring = StyleShadowValue::new(0, 0, 0, 16, StylePaintColor::Ansi16(4)).expect("ring");
     let focused = commit_title_frame(
         &mut engine,

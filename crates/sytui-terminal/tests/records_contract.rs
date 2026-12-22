@@ -1,7 +1,7 @@
 use sytui_protocol::Modifiers;
 use sytui_terminal::{
-    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, RecordParseError, TerminalSize,
-    parse_mouse, parse_mouse_with_encoding, parse_resize,
+    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, RecordParseError, parse_mouse,
+    parse_mouse_with_encoding,
 };
 
 #[test]
@@ -66,18 +66,15 @@ fn sgr_mouse_preserves_report_modifiers() {
 }
 
 #[test]
-fn legacy_mouse_and_resize_records_are_bounded() {
+fn legacy_mouse_records_are_bounded() {
     let legacy = parse_mouse(&[0x1b, b'[', b'M', 32, 33, 34]).expect("legacy");
     assert_eq!(legacy.button, MouseButton::Primary);
     assert_eq!((legacy.column, legacy.row), (0, 1));
-    assert_eq!(parse_resize(b"\x1b[8;24;80t"), Ok(TerminalSize::new(80, 24)));
-    assert_eq!(parse_resize(b"\x1b[8;0;80t"), Err(RecordParseError::InvalidValue));
 }
 
 #[test]
 fn malformed_records_fail_closed_without_panicking() {
     assert_eq!(parse_mouse(b"\x1b[<0;1"), Err(RecordParseError::Unsupported));
-    assert_eq!(parse_resize(b"\x1b[8;24t"), Err(RecordParseError::InvalidValue));
     assert_eq!(parse_mouse(&[b'x'; 65]), Err(RecordParseError::TooLong));
 }
 

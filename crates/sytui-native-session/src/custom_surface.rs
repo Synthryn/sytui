@@ -209,7 +209,7 @@ pub struct NativeCustomSurfaceRenderOutput {
 impl NativeCustomSurfaceRenderRequest {
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when a limit does not fit in `usize`.
     pub fn into_engine(self) -> BindingResult<CustomSurfaceRenderInput> {
         Ok(CustomSurfaceRenderInput {
             columns: self.columns,
@@ -254,7 +254,7 @@ fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
 
 /// # Errors
 ///
-/// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+/// Returns a `BindingError` when the malformed cluster count does not fit in `u32`.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn native_custom_surface_output(
     output: CustomSurfaceRenderOutput,
@@ -406,19 +406,12 @@ mod tests {
         })
     }
 
-    fn invalid(result: BindingResult<CustomSurfaceRenderOutput>) -> BindingError {
-        match result {
-            Ok(_) => BindingError::internal("test expected custom surface input rejection"),
-            Err(error) => error,
-        }
-    }
-
     #[test]
     fn native_render_rejects_contradictory_text_and_raw_units() {
         let mut input = request();
         input.cells.push(cell("x", vec![u16::from(b'y')]));
 
-        let error = invalid(render(input));
+        let error = render(input).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.invalid_continuation");
         assert!(error.message().contains("raw UTF-16"));
@@ -429,12 +422,9 @@ mod tests {
         let mut input = request();
         input.runs.push(run("�", vec![0xd800]));
 
-        let result = render(input).map_err(|error| error.message().to_owned());
-        assert!(result.is_ok());
-        if let Ok(CustomSurfaceRenderOutput { runs, malformed_text_clusters, .. }) = result {
-            assert_eq!(runs.first().map(|value| value.text.as_str()), Some("�"));
-            assert_eq!(malformed_text_clusters, 1);
-        }
+        let output = render(input).unwrap();
+        assert_eq!(output.runs.first().map(|value| value.text.as_str()), Some("�"));
+        assert_eq!(output.malformed_text_clusters, 1);
     }
 
     #[test]
@@ -442,7 +432,7 @@ mod tests {
         let mut input = request();
         input.cells.push(cell("x", vec![0; 1_000_001]));
 
-        let error = invalid(render(input));
+        let error = render(input).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.limit_exceeded");
         assert!(error.message().contains("text units"));
@@ -464,7 +454,7 @@ mod tests {
             semantic_owner: None,
             hit_owner: None,
         });
-        let error = invalid(render(color));
+        let error = render(color).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.invalid_style");
         assert!(error.message().contains("color reference"));
@@ -489,7 +479,7 @@ mod tests {
                 hit_owner: None,
             })
             .collect();
-        let error = invalid(render(metadata));
+        let error = render(metadata).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.limit_exceeded");
         assert!(error.message().contains("metadata"));
@@ -502,7 +492,7 @@ mod tests {
         text_units
             .cells
             .extend([cell("x", vec![u16::from(b'x')]), cell("x", vec![u16::from(b'x')])]);
-        let error = invalid(render(text_units));
+        let error = render(text_units).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.limit_exceeded");
 
@@ -511,7 +501,7 @@ mod tests {
         text_bytes
             .cells
             .extend([cell("x", vec![u16::from(b'x')]), cell("x", vec![u16::from(b'x')])]);
-        let error = invalid(render(text_bytes));
+        let error = render(text_bytes).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.limit_exceeded");
 
@@ -519,7 +509,7 @@ mod tests {
         entries.limits.max_output_spans = 1;
         entries.cells.push(cell("x", vec![u16::from(b'x')]));
         entries.runs.push(run("x", vec![u16::from(b'x')]));
-        let error = invalid(render(entries));
+        let error = render(entries).unwrap_err();
         assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
         assert_eq!(error.code(), "cell_surface.limit_exceeded");
     }
@@ -541,7 +531,7 @@ mod tests {
             hit_owner: None,
         });
 
-        let error = invalid(render(input));
+        let error = render(input).unwrap_err();
         assert_eq!(error.code(), "cell_surface.invalid_style");
         let napi_error: napi::Error = error.into();
         assert!(napi_error.reason.starts_with("cell_surface.invalid_style: "));
@@ -552,7 +542,7 @@ mod tests {
         let mut input = request();
         input.limits.max_cells = 0;
 
-        let error = invalid(render(input));
+        let error = render(input).unwrap_err();
         assert_eq!(error.code(), "cell_surface.invalid_limit");
         let napi_error: napi::Error = error.into();
         assert!(napi_error.reason.starts_with("cell_surface.invalid_limit: "));

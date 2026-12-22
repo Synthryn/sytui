@@ -1,10 +1,7 @@
 use core::fmt;
 use std::collections::BTreeSet;
 
-use crate::{
-    GraphicsCompression, GraphicsEncoding, GraphicsPayloadDeclaration, GraphicsPayloadError,
-    KittyQueryId,
-};
+use crate::{GraphicsCompression, KittyQueryId};
 
 /// The APC introducer used by the Kitty graphics protocol.
 pub const KITTY_APC_PREFIX: &[u8] = b"\x1b_G";
@@ -55,7 +52,6 @@ impl KittyAction {
         }
     }
 
-
     /// Return the protocol action as a one-character string.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -104,20 +100,9 @@ impl KittyReplyPolicy {
             Self::Quiet => KittyQuiet::SuppressFailure,
         }
     }
-
-    /// Return whether terminal errors remain visible under this policy.
-    #[must_use]
-    pub const fn preserves_errors(self) -> bool {
-        !matches!(self, Self::Quiet)
-    }
 }
 
 impl KittyQuiet {
-    /// Suppress successful replies while retaining terminal errors.
-    pub const QUERY: Self = Self::SuppressSuccess;
-    /// Suppress successful and failure replies.
-    pub const QUIET: Self = Self::SuppressFailure;
-
     /// Convert a wire quiet value to its canonical suppression mode.
     #[must_use]
     pub const fn from_wire(value: u8) -> Option<Self> {
@@ -150,7 +135,6 @@ impl KittyQuiet {
             Self::SuppressFailure => 2,
         }
     }
-
 }
 
 /// Image format values accepted by KGP.
@@ -163,26 +147,12 @@ pub enum KittyFormat {
 }
 
 impl KittyFormat {
-
     /// Return the protocol format integer.
     #[must_use]
     pub const fn wire(self) -> u32 {
         match self {
             Self::Rgb => 24,
             Self::Rgba => 32,
-        }
-    }
-
-}
-
-impl TryFrom<GraphicsEncoding> for KittyFormat {
-    type Error = KittyCommandError;
-
-    fn try_from(encoding: GraphicsEncoding) -> Result<Self, Self::Error> {
-        match encoding {
-            GraphicsEncoding::RawRgb => Ok(Self::Rgb),
-            GraphicsEncoding::RawRgba => Ok(Self::Rgba),
-            other @ GraphicsEncoding::Unknown => Err(KittyCommandError::UnsupportedEncoding { encoding: other }),
         }
     }
 }
@@ -198,7 +168,6 @@ pub enum KittyTransmission {
 }
 
 impl KittyTransmission {
-
     /// Return the protocol selector byte.
     #[must_use]
     pub const fn wire(self) -> u8 {
@@ -207,7 +176,6 @@ impl KittyTransmission {
             Self::TemporaryFile => b't',
         }
     }
-
 }
 
 /// Cursor movement policy for a placement command.
@@ -229,7 +197,6 @@ impl KittyCursorMovement {
             Self::Stay => 1,
         }
     }
-
 }
 
 /// Selector used by a KGP delete command.
@@ -250,7 +217,6 @@ impl KittyDeleteTarget {
             Self::FreeImage => b'I',
         }
     }
-
 }
 
 /// Checked KGP APC command.
@@ -270,23 +236,6 @@ impl KittyCommand {
     #[must_use]
     pub const fn new(action: KittyAction) -> Self {
         Self { action, fields: Vec::new(), payload: Vec::new() }
-    }
-
-    /// Construct a command from fields and an already encoded payload.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error as soon as the field iterator exceeds the bound, when
-    /// a field is invalid, or when the payload/envelope is oversized.
-    pub fn from_parts(
-        action: KittyAction,
-        fields: impl IntoIterator<Item = KittyField>,
-        payload: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyCommandError> {
-        let fields = collect_fields(fields)?;
-        let payload = payload.as_ref();
-        validate_complete(action, &fields, payload)?;
-        Ok(Self { action, fields, payload: payload.to_vec() })
     }
 
     /// Add one field. Duplicate or invalid fields are rejected by [`Self::encode`].
@@ -316,7 +265,7 @@ impl KittyCommand {
                     maximum: MAX_KITTY_COMMAND_FIELDS,
                 });
             }
-            validate_field(&field)?;
+            field.value_len()?;
             self.fields.push(field);
         }
         Ok(self)
@@ -334,120 +283,6 @@ impl KittyCommand {
         self.payload = payload.to_vec();
         Ok(self)
     }
-
-    /// Add or replace the quiet field.
-    #[must_use]
-    pub fn with_quiet(mut self, quiet: KittyQuiet) -> Self {
-        self.fields.retain(|field| field.key() != b'q');
-        self.fields.push(KittyField::Quiet(quiet));
-        self
-    }
-
-    /// Set the reply verbosity policy, replacing any existing `q` field.
-    #[must_use]
-    pub fn with_reply_policy(self, policy: KittyReplyPolicy) -> Self {
-        self.with_quiet(policy.quiet())
-    }
-
-    /// Add or replace a zlib compression field.
-    ///
-    /// `None` removes compression. PNG callers should leave compression off;
-    /// the payload policy rejects attempts to wrap an already-compressed PNG.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyCommandError::InvalidCompression`] for unknown modes.
-    pub fn with_compression(
-        mut self,
-        compression: GraphicsCompression,
-    ) -> Result<Self, KittyCommandError> {
-        self.fields.retain(|field| field.key() != b'o');
-        if matches!(compression, GraphicsCompression::Zlib) {
-            self.fields.push(KittyField::Compression(compression));
-        } else if matches!(compression, GraphicsCompression::Unknown) {
-            return Err(KittyCommandError::InvalidCompression);
-        }
-        Ok(self)
-    }
-
-    /// Add an image id field.
-    #[must_use]
-    pub fn with_image_id(self, id: KittyQueryId) -> Self {
-        self.with_field(KittyField::ImageId(id))
-    }
-
-    /// Add an image number field.
-    #[must_use]
-    pub fn with_image_number(self, id: KittyQueryId) -> Self {
-        self.with_field(KittyField::ImageNumber(id))
-    }
-
-    /// Add a placement id field.
-    #[must_use]
-    pub fn with_placement_id(self, id: KittyQueryId) -> Self {
-        self.with_field(KittyField::PlacementId(id))
-    }
-
-    /// Add a format field.
-    #[must_use]
-    pub fn with_format(self, format: KittyFormat) -> Self {
-        self.with_field(KittyField::Format(format))
-    }
-
-    /// Add a transmission-medium field.
-    #[must_use]
-    pub fn with_transmission(self, transmission: KittyTransmission) -> Self {
-        self.with_field(KittyField::Transmission(transmission))
-    }
-
-    /// Add the KGP continuation marker.
-    #[must_use]
-    pub fn with_more(self, more: bool) -> Self {
-        self.with_field(KittyField::More(more))
-    }
-
-    /// Add a width field.
-    #[must_use]
-    pub fn with_width(self, value: impl Into<u64>) -> Self {
-        self.with_field(KittyField::width(value))
-    }
-
-    /// Add a height field.
-    #[must_use]
-    pub fn with_height(self, value: impl Into<u64>) -> Self {
-        self.with_field(KittyField::height(value))
-    }
-
-    /// Add format and raw-image dimensions from a checked graphics declaration.
-    ///
-    /// PNG dimensions remain terminal-owned and are intentionally not emitted;
-    /// KGP reads them from the PNG bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the declaration is malformed, too large for a
-    /// KGP integer, or uses a format outside KGP's direct formats.
-    pub fn with_payload_declaration(
-        mut self,
-        declaration: GraphicsPayloadDeclaration,
-    ) -> Result<Self, KittyCommandError> {
-        declaration.validate().map_err(KittyCommandError::PayloadDeclaration)?;
-        if declaration.payload_bytes > u64::from(u32::MAX) {
-            return Err(KittyCommandError::IntegerOverflow {
-                key: b'S',
-                value: declaration.payload_bytes,
-            });
-        }
-        let format = KittyFormat::try_from(declaration.encoding)?;
-        self.fields.retain(|field| !matches!(field.key(), b'f' | b's' | b'v'));
-        self = self.with_fields([
-            KittyField::Format(format),
-            KittyField::Width(u64::from(declaration.dimensions.width)),
-            KittyField::Height(u64::from(declaration.dimensions.height)),
-        ])?;
-        self.with_compression(declaration.compression)
-    }
-
 
     /// Validate all fields and the complete envelope without allocating output bytes.
     ///
@@ -501,7 +336,6 @@ impl KittyCommand {
         Ok(())
     }
 
-
     fn write_validated(&self, output: &mut Vec<u8>) {
         output.extend_from_slice(KITTY_APC_PREFIX);
         output.extend_from_slice(b"a=");
@@ -520,4 +354,3 @@ impl KittyCommand {
         output.extend_from_slice(KITTY_APC_TERMINATOR);
     }
 }
-

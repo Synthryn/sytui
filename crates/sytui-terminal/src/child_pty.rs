@@ -1,8 +1,6 @@
-//! Bounded ownership of one child process attached to a POSIX PTY.
-//!
-//! The reader task is the only task that reads the PTY. It sends bounded raw
-//! chunks to the owner, which is the only code that advances the child VT
-//! parser and model. No child bytes are ever written to the parent terminal.
+//! Bounded ownership of one child process attached to a POSIX PTY. A reader thread hands bounded
+//! chunks to the owner, which alone advances the child VT model. No child bytes are ever written
+//! to the parent terminal.
 
 use std::time::Duration;
 

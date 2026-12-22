@@ -2,12 +2,16 @@ use serde_json::{Map, Value, json};
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 pub(crate) type TestResult<T = ()> = Result<T, Box<dyn Error>>;
+
+/// Upper bound on any one wait for the helper's worker; only a hung helper reaches it.
+pub(crate) const SETTLE_ATTEMPTS: u64 = 30_000;
 
 pub(crate) struct Helper {
     child: std::process::Child,
@@ -176,18 +180,32 @@ pub(crate) fn target(value: &Value) -> Value {
     })
 }
 
+/// Repeat a request until `ready` accepts its response. Each attempt gets its own request ID.
+pub(crate) fn poll(
+    helper: &mut Helper,
+    request_prefix: &str,
+    op: &str,
+    payload: &Value,
+    ready: impl Fn(&Value) -> bool,
+) -> TestResult<Value> {
+    for attempt in 0..SETTLE_ATTEMPTS {
+        let response =
+            helper.request(&format!("{request_prefix}-{attempt}"), op, payload.clone())?;
+        if ready(&response) {
+            return Ok(response);
+        }
+        std::thread::park_timeout(Duration::from_millis(1));
+    }
+    Err(io::Error::other(format!("`{op}` did not settle for {request_prefix}")).into())
+}
+
 pub(crate) fn wait_for_applied(
     helper: &mut Helper,
     request_prefix: &str,
     transaction: &str,
 ) -> TestResult<Value> {
-    for attempt in 0..256 {
-        let response =
-            helper.request(&format!("{request_prefix}-{attempt}"), "evidence.frame", json!({}))?;
-        if response["ok"] == true && response["result"]["transaction"] == transaction {
-            return Ok(response["result"].clone());
-        }
-        std::thread::yield_now();
-    }
-    Err(io::Error::other(format!("commit {transaction} did not become applied")).into())
+    let response = poll(helper, request_prefix, "evidence.frame", &json!({}), |response| {
+        response["ok"] == true && response["result"]["transaction"] == transaction
+    })?;
+    Ok(response["result"].clone())
 }

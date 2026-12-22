@@ -99,9 +99,8 @@ pub(crate) struct ParsedScroll {
     pub(crate) commands: Vec<sytui_engine::ScrollCommand>,
 }
 
-/// Dimensions captured when a commit is admitted. The native layout and
-/// frame encoder must consume this same immutable snapshot even if a resize
-/// is admitted before the deferred commit is drained.
+/// Dimensions captured at admission. Layout and encoding must use these even if a resize is
+/// admitted before the deferred commit is drained.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ViewportSnapshot {
     pub(crate) columns: u16,
@@ -173,12 +172,8 @@ impl CommitContext {
         let delta = context.delta;
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|cause| {
-                ({
-                    BindingError::invalid_input(format!(
-                        "{label} must be an unsigned 64-bit integer"
-                    ))
-                })
-                .with_source(&cause)
+                BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
+                    .with_source(&cause)
             })
         };
         let (columns, rows) = parse_context_dimensions(context.columns, context.rows)?;

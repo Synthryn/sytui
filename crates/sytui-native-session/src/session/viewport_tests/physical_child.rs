@@ -28,7 +28,6 @@ fn physical_mouse_mode_write_failure_child() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// How many SGR mouse-mode disable sequences were written as their own chunk.
 fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
     transcript
         .iter()
@@ -36,13 +35,8 @@ fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
         .count()
 }
 
-/// Printed once the first mouse acquire is flushed; the parent orders its transcript by it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Verify the child is bound to a physical terminal without graphics evidence; returns the input
-/// route generation.
+/// Returns the input route generation.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn check_physical_terminal(session: &NativeSession) -> Result<String, String> {
     let route_generation = session
@@ -75,8 +69,6 @@ fn check_physical_terminal(session: &NativeSession) -> Result<String, String> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// Acquire the mouse mode, take one input event, release it and acquire it again while the
-/// output write is held.
 #[expect(
     clippy::disallowed_methods,
     reason = "The PTY child observes its real stdio and bounds cross-process test waits."
@@ -85,6 +77,7 @@ fn acquire_then_release_then_reacquire(
     session: &NativeSession,
     output_hook: &OutputDelayHook,
 ) -> Result<(), String> {
+    use super::mouse_mode::MOUSE_ACK_MARKER;
     use std::io::Write;
     use std::time::{Duration, Instant};
 
@@ -94,7 +87,7 @@ fn acquire_then_release_then_reacquire(
         .wait_handle()
         .map_err(|error| error.message().to_owned())?;
     let mut stdout_lock = std::io::stdout().lock();
-    stdout_lock.write_all(ACK_MARKER).map_err(|error| error.to_string())?;
+    stdout_lock.write_all(MOUSE_ACK_MARKER).map_err(|error| error.to_string())?;
     stdout_lock.flush().map_err(|error| error.to_string())?;
     drop(stdout_lock);
 
@@ -136,8 +129,6 @@ fn acquire_then_release_then_reacquire(
     clippy::disallowed_methods,
     reason = "The PTY child observes its real stdio and bounds cross-process test waits."
 )]
-/// After the failed release: the route error, the settled input, the published failure state and
-/// a bounded dispose that retries nothing.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn check_failure_is_fatal(
     session: &NativeSession,

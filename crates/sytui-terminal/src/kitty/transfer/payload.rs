@@ -1,7 +1,4 @@
 //! Bounded direct payloads for the Kitty graphics protocol.
-//!
-//! Raw pixels are packed before they reach the transfer layer; base64 framing
-//! belongs to a later layer.
 
 use core::fmt;
 
@@ -25,36 +22,6 @@ pub enum KittyPayloadArithmetic {
     SourceBytes,
     /// Packed row bytes multiplied by height.
     PayloadBytes,
-}
-
-/// Stable classification for direct payload failures.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum KittyPayloadErrorKind {
-    /// The format is not a direct Kitty format.
-    UnsupportedFormat,
-    /// Dimensions are zero or outside the hard bounds.
-    InvalidDimensions,
-    /// The row stride cannot represent the requested pixels.
-    InvalidStride,
-    /// Source bytes do not describe the declared rows.
-    LengthMismatch,
-    /// The payload exceeds the hard byte bound.
-    PayloadLimitExceeded,
-    /// No payload bytes were supplied.
-    EmptyPayload,
-    /// Checked arithmetic overflowed.
-    ArithmeticOverflow,
-    /// The payload backing allocation was rejected by the allocator.
-    AllocationFailed,
-    /// Capability evidence did not prove the requested format.
-    EncodingUnavailable,
-    /// Compression was not valid for the payload format.
-    InvalidCompression,
-    /// Compression capability evidence was unavailable.
-    CompressionUnavailable,
-    /// Compressed bytes were malformed or exceeded the decoded bound.
-    CompressionMalformed,
 }
 
 /// Error returned while constructing or admitting a direct Kitty payload.
@@ -148,31 +115,6 @@ pub enum KittyPayloadError {
     CompressionMalformed,
 }
 
-impl KittyPayloadError {
-    /// Return the stable failure classification.
-    #[must_use]
-    pub const fn kind(self) -> KittyPayloadErrorKind {
-        match self {
-            Self::UnsupportedFormat { .. } => KittyPayloadErrorKind::UnsupportedFormat,
-            Self::ZeroDimension { .. }
-            | Self::DimensionLimitExceeded { .. }
-            | Self::PixelLimitExceeded { .. } => KittyPayloadErrorKind::InvalidDimensions,
-            Self::StrideTooSmall { .. } | Self::StrideLimitExceeded { .. } => {
-                KittyPayloadErrorKind::InvalidStride
-            }
-            Self::ArithmeticOverflow { .. } => KittyPayloadErrorKind::ArithmeticOverflow,
-            Self::PayloadLengthMismatch { .. } => KittyPayloadErrorKind::LengthMismatch,
-            Self::EmptyPayload => KittyPayloadErrorKind::EmptyPayload,
-            Self::PayloadLimitExceeded { .. } => KittyPayloadErrorKind::PayloadLimitExceeded,
-            Self::AllocationFailed { .. } => KittyPayloadErrorKind::AllocationFailed,
-            Self::EncodingUnavailable { .. } => KittyPayloadErrorKind::EncodingUnavailable,
-            Self::InvalidCompression { .. } => KittyPayloadErrorKind::InvalidCompression,
-            Self::CompressionUnavailable { .. } => KittyPayloadErrorKind::CompressionUnavailable,
-            Self::CompressionMalformed => KittyPayloadErrorKind::CompressionMalformed,
-        }
-    }
-}
-
 impl fmt::Display for KittyPayloadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -242,12 +184,6 @@ pub struct KittyPayloadMetadata {
 }
 
 impl KittyPayloadMetadata {
-    /// Return the pixel dimensions.
-    #[must_use]
-    pub const fn dimensions(self) -> GraphicsDimensions {
-        GraphicsDimensions { width: self.width, height: self.height }
-    }
-
     /// Return the exact typed KGP fields for a direct transmission.
     #[must_use]
     pub fn fields(self) -> Vec<KittyField> {
@@ -265,22 +201,7 @@ impl KittyPayloadMetadata {
         fields
     }
 
-    /// Return the encoded payload byte count.
-    #[must_use]
-    pub const fn byte_len(self) -> usize {
-        self.payload_bytes
-    }
-
-    /// Return the compression applied to the payload bytes.
-    #[must_use]
-    pub const fn compression(self) -> GraphicsCompression {
-        self.compression
-    }
-
     /// Build a payload-free command containing only this transmission metadata.
-    ///
-    /// Payload bytes are intentionally left to the later base64/chunking layer.
-    /// No placement fields are added.
     ///
     /// # Errors
     ///
@@ -452,18 +373,6 @@ impl KittyTransferPayload {
         })
     }
 
-    /// Return the typed payload metadata.
-    #[must_use]
-    pub const fn metadata(&self) -> KittyPayloadMetadata {
-        self.metadata
-    }
-
-    /// Return the image dimensions.
-    #[must_use]
-    pub const fn dimensions(&self) -> GraphicsDimensions {
-        self.metadata.dimensions()
-    }
-
     /// Return the Kitty format.
     #[must_use]
     pub const fn format(&self) -> KittyFormat {
@@ -506,12 +415,6 @@ impl KittyTransferPayload {
         self.metadata.payload_bytes
     }
 
-    /// Return the exact packed or opaque payload length.
-    #[must_use]
-    pub const fn payload_bytes(&self) -> usize {
-        self.len()
-    }
-
     /// Return whether the payload contains no bytes.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -522,12 +425,6 @@ impl KittyTransferPayload {
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
-    }
-
-    /// Transfer ownership of the payload bytes.
-    #[must_use]
-    pub fn into_bytes(self) -> Vec<u8> {
-        self.bytes
     }
 
     /// Select zlib only when it is valid and makes the payload smaller.

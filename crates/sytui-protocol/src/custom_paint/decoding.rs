@@ -313,7 +313,7 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
 
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let text = read_borrowed_text(bytes, cursor, maximum)?;
-    validate_text(text, false)?;
+    validate_text(text)?;
     Ok(text.len())
 }
 

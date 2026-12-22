@@ -21,7 +21,6 @@ use super::super::runtime::WorkerRuntime;
 use super::apply_inspection_selection;
 use crate::BindingError;
 
-/// What every failure outcome of one commit carries, plus the handles to publish it.
 #[derive(Clone, Copy)]
 pub(super) struct CommitReporter<'a> {
     pub(super) state: &'a Arc<Mutex<SessionState>>,
@@ -47,7 +46,6 @@ impl CommitReporter<'_> {
         );
     }
 
-    /// Publishes the failure and yields `None`, or yields the value.
     fn report<T>(&self, result: Result<T, BindingError>) -> Option<T> {
         match result {
             Ok(value) => Some(value),
@@ -59,7 +57,6 @@ impl CommitReporter<'_> {
     }
 }
 
-/// How the host's presentation decision resolved for one frame.
 pub(super) enum PresentationStep {
     /// The session ended or failed while waiting.
     Aborted,
@@ -68,7 +65,6 @@ pub(super) enum PresentationStep {
     Decided(PresentationDecision),
 }
 
-/// A commit applied to its candidate engine and waiting for room, a decision and a write.
 pub(super) struct CommitExecution<'a> {
     pub(super) reporter: CommitReporter<'a>,
     pub(super) pending: PendingCommit,
@@ -91,8 +87,7 @@ pub(super) struct CommitExecution<'a> {
 }
 
 impl<'a> CommitExecution<'a> {
-    /// Applies the batch to a candidate engine and compacts its event; `None` after a failure
-    /// outcome was published.
+    /// `None` after a failure outcome was published.
     pub(super) fn render(
         reporter: CommitReporter<'a>,
         runtime: &mut WorkerRuntime,
@@ -130,10 +125,7 @@ impl<'a> CommitExecution<'a> {
                 .as_ref()
                 .map(|(context, geometry)| (context.as_ref(), geometry)),
         };
-        {
-            let guard = crate::lock::lock(reporter.state);
-            candidate.set_motion_clock(guard.motion_clock.now_micros());
-        };
+        candidate.set_motion_clock(crate::lock::lock(reporter.state).motion_clock.now_micros());
         let applied = apply_pending_commit(
             &mut candidate,
             &pending,
@@ -181,8 +173,7 @@ impl<'a> CommitExecution<'a> {
         })
     }
 
-    /// Waits until the completed-event queue has room and reserves it; `false` when the commit
-    /// was refused or the session ended.
+    /// `false` when the commit was refused or the session ended.
     pub(super) fn reserve_event_room(&mut self) -> bool {
         let reporter = self.reporter;
         let bytes = self.completed_event_bytes;
@@ -230,7 +221,6 @@ impl<'a> CommitExecution<'a> {
         }
     }
 
-    /// Hands the frame to the host for its decision.
     pub(super) fn await_presentation(&mut self, runtime: &mut WorkerRuntime) -> PresentationStep {
         let reporter = self.reporter;
         let Ok(deferred) = publish_prepared_presentation(

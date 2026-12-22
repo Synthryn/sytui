@@ -1,14 +1,11 @@
 //! Confirmation, loss and release of terminal-resident images.
 
+use crate::GraphicsResourceKey;
 use crate::kitty_probe::{release_kitty_runtime_image_id, retain_kitty_runtime_image_id};
-use crate::{GraphicsResourceKey, KittyQueryId};
 
 use super::{
     ids::TerminalImageResidencyKey,
-    model::{
-        TerminalImageResidency, TerminalImageResidencyLedger, TerminalImageResidencyLedgerStats,
-        TerminalImageResidencyState,
-    },
+    model::{TerminalImageResidency, TerminalImageResidencyLedger, TerminalImageResidencyState},
     validation::TerminalImageResidencyError,
 };
 
@@ -58,30 +55,6 @@ impl TerminalImageResidencyLedger {
         token: TerminalImageResidency,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
         self.transition(token, TerminalImageResidencyState::Confirmed)
-    }
-
-    /// Confirm a residency by key, terminal id, and correlated session
-    /// generation.
-    ///
-    /// A reply parser must pass the generation captured when the request was
-    /// sent. Reading the ledger's current generation here would allow a
-    /// delayed reply from before reset to confirm a reused image id.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::confirm`].
-    pub fn confirm_id(
-        &mut self,
-        key: TerminalImageResidencyKey,
-        image_id: KittyQueryId,
-        session_generation: u64,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.confirm(Self::token(
-            key,
-            image_id,
-            TerminalImageResidencyState::Unknown,
-            session_generation,
-        ))
     }
 
     /// Mark a matching current-generation terminal upload as lost.
@@ -140,26 +113,6 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(token.key, current))
     }
 
-    /// Mark a residency lost by key, terminal id, and correlated session
-    /// generation.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::mark_lost`].
-    pub fn mark_lost_id(
-        &mut self,
-        key: TerminalImageResidencyKey,
-        image_id: KittyQueryId,
-        session_generation: u64,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.mark_lost(Self::token(
-            key,
-            image_id,
-            TerminalImageResidencyState::Unknown,
-            session_generation,
-        ))
-    }
-
     /// Return a current residency by its complete key.
     ///
     /// # Errors
@@ -177,23 +130,6 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(key, entry))
     }
 
-    /// Return a residency by its terminal image id.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Missing` when the id is not currently retained.
-    pub fn lookup_id(
-        &self,
-        image_id: KittyQueryId,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        let key = self
-            .by_id
-            .get(&image_id)
-            .copied()
-            .ok_or(TerminalImageResidencyError::MissingId { image_id })?;
-        self.lookup(key)
-    }
-
     /// Return whether a complete residency key is currently retained.
     #[must_use]
     pub fn contains(&self, key: TerminalImageResidencyKey) -> bool {
@@ -203,23 +139,6 @@ impl TerminalImageResidencyLedger {
     /// Iterate current residencies in stable resource/format order.
     pub fn residencies(&self) -> impl Iterator<Item = TerminalImageResidency> + '_ {
         self.entries.iter().map(move |(key, entry)| self.snapshot(*key, *entry))
-    }
-
-    /// Return bounded residency accounting.
-    #[must_use]
-    pub fn stats(&self) -> TerminalImageResidencyLedgerStats {
-        let mut stats = TerminalImageResidencyLedgerStats {
-            residencies: self.entries.len(),
-            ..TerminalImageResidencyLedgerStats::default()
-        };
-        for entry in self.entries.values() {
-            match entry.state {
-                TerminalImageResidencyState::Unknown => stats.unknown += 1,
-                TerminalImageResidencyState::Confirmed => stats.confirmed += 1,
-                TerminalImageResidencyState::Lost => stats.lost += 1,
-            }
-        }
-        stats
     }
 
     /// Return the number of current residencies.
@@ -251,39 +170,6 @@ impl TerminalImageResidencyLedger {
             self.next_id = self.limits.first_id;
             self.id_exhausted = false;
         }
-    }
-
-    /// Reset terminal residency for an explicitly supplied, strictly newer
-    /// session generation.
-    ///
-    /// A changed session generation permits the image-id namespace to restart.
-    /// Reusing or rolling back a generation is rejected so old tokens cannot
-    /// become valid again after id reuse.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalImageResidencyError::SessionGenerationRollback`] when
-    /// `session_generation` is not greater than the current generation.
-    pub fn reset_for(
-        &mut self,
-        session_generation: u64,
-    ) -> Result<(), TerminalImageResidencyError> {
-        if session_generation <= self.session_generation {
-            return Err(TerminalImageResidencyError::SessionGenerationRollback {
-                current: self.session_generation,
-                requested: session_generation,
-            });
-        }
-        for entry in self.entries.values() {
-            release_kitty_runtime_image_id(entry.image_id);
-        }
-        self.entries.clear();
-        self.by_id.clear();
-        self.active_resources.clear();
-        self.session_generation = session_generation;
-        self.next_id = self.limits.first_id;
-        self.id_exhausted = false;
-        Ok(())
     }
 
     fn transition(

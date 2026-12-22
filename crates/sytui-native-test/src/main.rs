@@ -1,9 +1,5 @@
-//! Executable-only native test helper.
-//!
-//! The helper is deliberately a process boundary rather than a Node-API
-//! artifact.  Rust owns the session and all retained evidence; callers send
-//! bounded, versioned JSON requests over stdin and receive one response per
-//! request on stdout.
+//! Native test helper: a separate process, not a Node-API artifact, so Rust owns the session and
+//! its evidence. It answers one bounded, versioned JSON response per request line.
 
 mod protocol;
 

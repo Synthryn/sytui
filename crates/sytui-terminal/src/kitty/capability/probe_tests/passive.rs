@@ -214,7 +214,9 @@ fn da1_requires_an_active_current_generation_operation_and_survives_stale_events
 #[test]
 fn max_id_probe_reports_exhaustion_when_reprobe_needs_another_generation() {
     let mut coordinator = AsyncProbeCoordinator::default();
-    let mut probe = KittyGraphicsProbe::with_id(route(0), u32::MAX).expect("max id probe");
+    let mut probe =
+        KittyGraphicsProbe::with_id_and_encoding(route(0), u32::MAX, GraphicsEncoding::RawRgb)
+            .expect("max id probe");
     let request = probe.start(ProbeGeneration::default()).expect("first max-id query");
     let start = coordinator.start(request.spec, &request.query, 0).expect("admit max-id query");
     probe.bind(start).expect("bind max-id query");

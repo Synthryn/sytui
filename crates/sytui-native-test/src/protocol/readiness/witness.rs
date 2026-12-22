@@ -33,21 +33,15 @@ pub(crate) fn fingerprint_len(hasher: &mut Sha256, value: usize) {
     hasher.update((value as u64).to_be_bytes());
 }
 
-pub(crate) fn fingerprint_optional_string(hasher: &mut Sha256, value: Option<&String>) {
+pub(crate) fn fingerprint_option<T>(
+    hasher: &mut Sha256,
+    value: Option<T>,
+    fingerprint: impl FnOnce(&mut Sha256, T),
+) {
     match value {
         Some(value) => {
             hasher.update([1]);
-            fingerprint_string(hasher, value);
-        }
-        None => hasher.update([0]),
-    }
-}
-
-pub(crate) fn fingerprint_optional_u32(hasher: &mut Sha256, value: Option<u32>) {
-    match value {
-        Some(value) => {
-            hasher.update([1]);
-            fingerprint_u32(hasher, value);
+            fingerprint(hasher, value);
         }
         None => hasher.update([0]),
     }
@@ -60,33 +54,10 @@ pub(crate) fn fingerprint_rect(hasher: &mut Sha256, value: &NativeGeometryRect) 
     fingerprint_u32(hasher, value.height);
 }
 
-pub(crate) fn fingerprint_optional_rect(hasher: &mut Sha256, value: Option<&NativeGeometryRect>) {
-    match value {
-        Some(value) => {
-            hasher.update([1]);
-            fingerprint_rect(hasher, value);
-        }
-        None => hasher.update([0]),
-    }
-}
-
 pub(crate) fn fingerprint_target(hasher: &mut Sha256, value: &NativeGeometryTarget) {
     fingerprint_string(hasher, &value.node.to_string());
     fingerprint_string(hasher, &value.generation.to_string());
     fingerprint_string(hasher, &value.native_node.to_string());
-}
-
-pub(crate) fn fingerprint_optional_target(
-    hasher: &mut Sha256,
-    value: Option<&NativeGeometryTarget>,
-) {
-    match value {
-        Some(value) => {
-            hasher.update([1]);
-            fingerprint_target(hasher, value);
-        }
-        None => hasher.update([0]),
-    }
 }
 
 pub(crate) fn fingerprint_mask(hasher: &mut Sha256, value: &NativeGeometryMask) {
@@ -94,16 +65,6 @@ pub(crate) fn fingerprint_mask(hasher: &mut Sha256, value: &NativeGeometryMask) 
     fingerprint_u32(hasher, value.depth);
     fingerprint_string(hasher, &value.shape_generation);
     fingerprint_bytes(hasher, &value.data);
-}
-
-pub(crate) fn fingerprint_optional_mask(hasher: &mut Sha256, value: Option<&NativeGeometryMask>) {
-    match value {
-        Some(value) => {
-            hasher.update([1]);
-            fingerprint_mask(hasher, value);
-        }
-        None => hasher.update([0]),
-    }
 }
 
 pub(crate) fn fingerprint_geometry(
@@ -125,18 +86,20 @@ pub(crate) fn fingerprint_geometry(
     for placement in &value.placements {
         fingerprint_string(hasher, &placement.node.to_string());
         fingerprint_string(hasher, &placement.generation.to_string());
-        fingerprint_optional_string(
+        fingerprint_option(
             hasher,
-            placement.owner.map(|owner| owner.to_string()).as_ref(),
+            placement.owner.map(|owner| owner.to_string()).as_deref(),
+            fingerprint_string,
         );
         fingerprint_string(hasher, &placement.native_node.to_string());
-        fingerprint_optional_string(
+        fingerprint_option(
             hasher,
-            placement.native_owner.map(|owner| owner.to_string()).as_ref(),
+            placement.native_owner.map(|owner| owner.to_string()).as_deref(),
+            fingerprint_string,
         );
         fingerprint_rect(hasher, &placement.rect);
         fingerprint_rect(hasher, &placement.content_rect);
-        fingerprint_optional_rect(hasher, placement.clipped_rect.as_ref());
+        fingerprint_option(hasher, placement.clipped_rect.as_ref(), fingerprint_rect);
         fingerprint_u32(hasher, placement.scroll_extent.width);
         fingerprint_u32(hasher, placement.scroll_extent.height);
         fingerprint_u32(hasher, placement.scroll_offset.columns);
@@ -146,10 +109,11 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_i32(hasher, placement.z_index);
         fingerprint_u32(hasher, placement.source_order);
         fingerprint_bool(hasher, placement.backdrop);
-        fingerprint_optional_target(hasher, placement.modal_scope.as_ref());
-        fingerprint_optional_target(
+        fingerprint_option(hasher, placement.modal_scope.as_ref(), fingerprint_target);
+        fingerprint_option(
             hasher,
             placement.visible_child_anchor.as_ref().map(|anchor| &anchor.child),
+            fingerprint_target,
         );
         if let Some(anchor) = placement.visible_child_anchor.as_ref() {
             fingerprint_u32(hasher, anchor.intra_child_row);
@@ -161,17 +125,17 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_target(hasher, &region.target);
         fingerprint_target(hasher, &region.owner);
         fingerprint_rect(hasher, &region.rect);
-        fingerprint_optional_rect(hasher, region.clip_rect.as_ref());
-        fingerprint_optional_rect(hasher, region.owner_span.as_ref());
+        fingerprint_option(hasher, region.clip_rect.as_ref(), fingerprint_rect);
+        fingerprint_option(hasher, region.owner_span.as_ref(), fingerprint_rect);
         fingerprint_u32(hasher, region.scroll_offset.columns);
         fingerprint_u32(hasher, region.scroll_offset.rows);
         fingerprint_bool(hasher, region.visible);
         fingerprint_u32(hasher, region.paint_order);
         fingerprint_bool(hasher, region.backdrop);
-        fingerprint_optional_target(hasher, region.modal_scope.as_ref());
+        fingerprint_option(hasher, region.modal_scope.as_ref(), fingerprint_target);
         fingerprint_string(hasher, region.pointer_events.as_str());
         fingerprint_bool(hasher, region.disabled);
-        fingerprint_optional_mask(hasher, region.rounded_mask.as_ref());
+        fingerprint_option(hasher, region.rounded_mask.as_ref(), fingerprint_mask);
     }
 }
 
@@ -188,9 +152,9 @@ pub(crate) fn fingerprint_frame(hasher: &mut Sha256, value: &NativeFrameSnapshot
         fingerprint_u32(hasher, span.width);
         fingerprint_string(hasher, &span.text);
         fingerprint_string(hasher, &span.style_id);
-        fingerprint_optional_u32(hasher, span.source_start);
-        fingerprint_optional_u32(hasher, span.source_end);
-        fingerprint_optional_string(hasher, span.source_node.as_ref());
+        fingerprint_option(hasher, span.source_start, fingerprint_u32);
+        fingerprint_option(hasher, span.source_end, fingerprint_u32);
+        fingerprint_option(hasher, span.source_node.as_deref(), fingerprint_string);
         fingerprint_bool(hasher, span.selectable);
         fingerprint_bool(hasher, span.selected);
         fingerprint_bool(hasher, span.renderer_selected);
@@ -198,23 +162,19 @@ pub(crate) fn fingerprint_frame(hasher: &mut Sha256, value: &NativeFrameSnapshot
     fingerprint_len(hasher, value.cells.len());
     for cell in &value.cells {
         fingerprint_string(hasher, &cell.kind);
-        fingerprint_optional_string(hasher, cell.span_id.as_ref());
-        fingerprint_optional_u32(hasher, cell.head_offset);
+        fingerprint_option(hasher, cell.span_id.as_deref(), fingerprint_string);
+        fingerprint_option(hasher, cell.head_offset, fingerprint_u32);
         fingerprint_string(hasher, &cell.style_id);
         fingerprint_bool(hasher, cell.selectable);
         fingerprint_bool(hasher, cell.selected);
         fingerprint_bool(hasher, cell.renderer_selected);
     }
-    match value.cursor.as_ref() {
-        Some(cursor) => {
-            hasher.update([1]);
-            fingerprint_u32(hasher, cursor.column);
-            fingerprint_u32(hasher, cursor.row);
-            fingerprint_bool(hasher, cursor.visible);
-            fingerprint_string(hasher, &cursor.shape);
-        }
-        None => hasher.update([0]),
-    }
+    fingerprint_option(hasher, value.cursor.as_ref(), |hasher, cursor| {
+        fingerprint_u32(hasher, cursor.column);
+        fingerprint_u32(hasher, cursor.row);
+        fingerprint_bool(hasher, cursor.visible);
+        fingerprint_string(hasher, &cursor.shape);
+    });
 }
 
 pub(crate) fn applied_witness(value: &NativeAppliedCommit) -> ReadinessAppliedWitness {
@@ -354,13 +314,6 @@ pub(crate) fn event_witnesses_match(
     events: &[NativeEvent],
     witnesses: &[ReadinessEventWitness],
 ) -> bool {
-    if events.len() != witnesses.len() {
-        return false;
-    }
-    for (event, witness) in events.iter().zip(witnesses) {
-        if event_witness(event) != *witness {
-            return false;
-        }
-    }
-    true
+    events.len() == witnesses.len()
+        && events.iter().zip(witnesses).all(|(event, witness)| event_witness(event) == *witness)
 }

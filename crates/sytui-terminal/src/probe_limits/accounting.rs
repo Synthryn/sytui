@@ -1,15 +1,12 @@
-//! Global startup accounting and diagnostic retention shared by probe attempts.
-
-use std::collections::VecDeque;
+//! Global startup accounting shared by probe attempts.
 
 use super::{
     model::{
-        DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS, DEFAULT_MAX_STARTUP_BUDGET_MS,
-        DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES, HARD_MAX_DIAGNOSTIC_BYTES,
-        HARD_MAX_DIAGNOSTICS, HARD_MAX_STARTUP_BUDGET_MS, HARD_MAX_STARTUP_PROBES,
-        HARD_MAX_STARTUP_REPLY_BYTES, ProbeLimitError, ProbeLimitKind, ProbeLimits,
+        DEFAULT_MAX_STARTUP_BUDGET_MS, DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES,
+        HARD_MAX_STARTUP_BUDGET_MS, HARD_MAX_STARTUP_PROBES, HARD_MAX_STARTUP_REPLY_BYTES,
+        ProbeLimitError, ProbeLimitKind, ProbeLimits,
     },
-    validation::{as_u64, check, validate_nonzero_bounded_u64, validate_nonzero_bounded_usize},
+    validation::{as_u64, validate_nonzero_bounded_u64, validate_nonzero_bounded_usize},
 };
 
 /// Bounded global startup accounting shared by all probe attempts.
@@ -22,7 +19,6 @@ pub struct StartupBudget {
     last_at_ms: u64,
     probes: usize,
     reply_bytes: usize,
-    cancelled: bool,
     closed: bool,
 }
 
@@ -61,7 +57,6 @@ impl StartupBudget {
             last_at_ms: 0,
             probes: 0,
             reply_bytes: 0,
-            cancelled: false,
             closed: false,
         })
     }
@@ -83,18 +78,6 @@ impl StartupBudget {
         }
     }
 
-    /// Return the configured startup duration.
-    #[must_use]
-    pub const fn maximum_ms(self) -> u64 {
-        self.maximum_ms
-    }
-
-    /// Return the configured startup attempt limit.
-    #[must_use]
-    pub const fn maximum_probes(self) -> usize {
-        self.maximum_probes
-    }
-
     /// Return the number of attempts consumed so far.
     #[must_use]
     pub const fn probes(self) -> usize {
@@ -105,12 +88,6 @@ impl StartupBudget {
     #[must_use]
     pub const fn reply_bytes(self) -> usize {
         self.reply_bytes
-    }
-
-    /// Return whether cancellation was requested.
-    #[must_use]
-    pub const fn is_cancelled(self) -> bool {
-        self.cancelled
     }
 
     /// Return whether the startup budget is closed.
@@ -174,19 +151,13 @@ impl StartupBudget {
         Ok(())
     }
 
-    /// Cancel future startup work without making a failed probe retry forever.
-    pub fn cancel(&mut self) {
-        self.cancelled = true;
-    }
-
     /// Close the budget permanently.
     pub fn close(&mut self) {
         self.closed = true;
-        self.cancelled = true;
     }
 
     fn ensure_open(&self) -> Result<(), ProbeLimitError> {
-        if self.closed || self.cancelled { Err(ProbeLimitError::Closed) } else { Ok(()) }
+        if self.closed { Err(ProbeLimitError::Closed) } else { Ok(()) }
     }
 }
 
@@ -205,124 +176,7 @@ impl Default for StartupBudget {
             last_at_ms: 0,
             probes: 0,
             reply_bytes: 0,
-            cancelled: false,
             closed: false,
-        })
-    }
-}
-
-/// Bounded diagnostic retention for repeated malformed or stale replies.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DiagnosticRetention {
-    maximum_entries: usize,
-    maximum_bytes: usize,
-    entries: VecDeque<Vec<u8>>,
-    bytes: usize,
-}
-
-impl DiagnosticRetention {
-    /// Construct validated diagnostic retention.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeLimitError::InvalidConfiguration`] for zero or
-    /// over-sized retention limits.
-    pub fn new(maximum_entries: usize, maximum_bytes: usize) -> Result<Self, ProbeLimitError> {
-        validate_nonzero_bounded_usize(
-            ProbeLimitKind::Diagnostics,
-            maximum_entries,
-            HARD_MAX_DIAGNOSTICS,
-        )?;
-        validate_nonzero_bounded_usize(
-            ProbeLimitKind::DiagnosticBytes,
-            maximum_bytes,
-            HARD_MAX_DIAGNOSTIC_BYTES,
-        )?;
-        Ok(Self { maximum_entries, maximum_bytes, entries: VecDeque::new(), bytes: 0 })
-    }
-
-    /// Construct retention from a complete probe policy.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeLimitError::InvalidConfiguration`] when `limits` is not
-    /// valid.
-    pub fn from_limits(limits: ProbeLimits) -> Result<Self, ProbeLimitError> {
-        match limits.validate() {
-            Ok(()) => Self::new(limits.max_diagnostics, limits.max_diagnostic_bytes),
-            Err(error) => Err(error),
-        }
-    }
-
-    /// Return the number of retained diagnostics.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// Return retained diagnostic bytes.
-    #[must_use]
-    pub const fn bytes(&self) -> usize {
-        self.bytes
-    }
-
-    /// Return whether no diagnostics are retained.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    /// Copy one diagnostic only after count and byte bounds pass.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeLimitError::Exceeded`] when the diagnostic cannot fit in
-    /// the bounded retention store.
-    pub fn retain(&mut self, diagnostic: &[u8]) -> Result<(), ProbeLimitError> {
-        check(ProbeLimitKind::DiagnosticBytes, diagnostic.len(), self.maximum_bytes)?;
-        if self.entries.len() >= self.maximum_entries {
-            return Err(ProbeLimitError::Exceeded {
-                kind: ProbeLimitKind::Diagnostics,
-                actual: self.entries.len().saturating_add(1) as u64,
-                maximum: self.maximum_entries as u64,
-            });
-        }
-        let total = self.bytes.checked_add(diagnostic.len()).ok_or(ProbeLimitError::Exceeded {
-            kind: ProbeLimitKind::DiagnosticBytes,
-            actual: u64::MAX,
-            maximum: as_u64(self.maximum_bytes),
-        })?;
-        if total > self.maximum_bytes {
-            return Err(ProbeLimitError::Exceeded {
-                kind: ProbeLimitKind::DiagnosticBytes,
-                actual: as_u64(total),
-                maximum: as_u64(self.maximum_bytes),
-            });
-        }
-        self.entries.push_back(diagnostic.to_vec());
-        self.bytes = total;
-        Ok(())
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.entries.clear();
-        self.bytes = 0;
-    }
-
-    /// Remove all retained diagnostics and release their bounded storage.
-    pub fn drain(&mut self) -> Vec<Vec<u8>> {
-        self.bytes = 0;
-        self.entries.drain(..).collect()
-    }
-}
-
-impl Default for DiagnosticRetention {
-    fn default() -> Self {
-        Self::new(DEFAULT_MAX_DIAGNOSTICS, DEFAULT_MAX_DIAGNOSTIC_BYTES).unwrap_or_else(|_| Self {
-            maximum_entries: DEFAULT_MAX_DIAGNOSTICS,
-            maximum_bytes: DEFAULT_MAX_DIAGNOSTIC_BYTES,
-            entries: VecDeque::new(),
-            bytes: 0,
         })
     }
 }

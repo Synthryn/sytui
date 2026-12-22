@@ -1,4 +1,3 @@
-//! Bounded original authoring data, before native style semantic admission.
 mod generated;
 mod owned;
 mod reader;
@@ -141,7 +140,6 @@ source_list!(StyleAuthoringRecord, StyleAuthoringEntry, entry);
 pub struct StyleAuthoring<'a> {
     kind: StyleAuthoringKind,
     root: StyleAuthoringRecord<'a>,
-    values: usize,
 }
 impl<'a> StyleAuthoring<'a> {
     /// Whether the packet styles a node or a theme.
@@ -153,11 +151,6 @@ impl<'a> StyleAuthoring<'a> {
     #[must_use]
     pub fn root(&self) -> StyleAuthoringRecord<'a> {
         self.root.clone()
-    }
-    /// The number of values in the packet.
-    #[must_use]
-    pub const fn value_count(&self) -> usize {
-        self.values
     }
 }
 
@@ -192,6 +185,6 @@ pub fn decode_style_authoring(packet: &[u8]) -> Result<StyleAuthoring<'_>> {
     let StyleAuthoringValue::Record(root) = value else {
         return Err(reader.error(Kind::RootField));
     };
-    let values = validation::root(kind, root.clone())?;
-    Ok(StyleAuthoring { kind, root, values })
+    validation::root(kind, root.clone())?;
+    Ok(StyleAuthoring { kind, root })
 }

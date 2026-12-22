@@ -147,7 +147,7 @@ pub struct NativeEvent {
     pub style_diagnostics: Option<Vec<super::NativeStyleDiagnostic>>,
 }
 
-/// A bounded input drain with one admission watermark per semantic event.
+/// The admission watermark of one semantic input event.
 #[derive(Debug)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeInputAdmission {

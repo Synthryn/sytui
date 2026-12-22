@@ -1,8 +1,5 @@
-//! Capability evidence and bounded declarations for terminal image encodings.
-//!
-//! This module describes image bytes only.  Placement, composition, and the
-//! medium used to transfer bytes are separate capabilities and are not implied
-//! by an encoding observation.
+//! Capability evidence and bounded declarations for terminal image encodings. Placement,
+//! composition and the transfer medium are separate capabilities.
 
 use core::fmt;
 
@@ -64,12 +61,6 @@ impl GraphicsCompression {
     #[must_use]
     pub const fn is_known(self) -> bool {
         !matches!(self, Self::Unknown)
-    }
-
-    /// Return whether this mode needs independent capability evidence.
-    #[must_use]
-    pub const fn requires_capability(self) -> bool {
-        matches!(self, Self::Zlib)
     }
 }
 
@@ -175,17 +166,11 @@ impl GraphicsPayloadDeclaration {
     /// encoding/compression combination is not admitted.
     pub fn validate(self) -> Result<(), GraphicsPayloadError> {
         let Self { encoding, compression, dimensions, payload_bytes } = self;
-        if !encoding.is_known() {
+        let Some(bytes_per_pixel) = encoding.bytes_per_pixel() else {
             return Err(GraphicsPayloadError::UnknownEncoding);
-        }
+        };
         if !compression.is_known() {
             return Err(GraphicsPayloadError::UnknownCompression);
-        }
-        if !valid_compression(encoding, compression) {
-            return Err(GraphicsPayloadError::InvalidCompressionCombination {
-                encoding,
-                compression,
-            });
         }
         let dimensions = GraphicsDimensions::new(dimensions.width, dimensions.height)?;
         if payload_bytes == 0 {
@@ -198,29 +183,20 @@ impl GraphicsPayloadDeclaration {
             });
         }
 
-        let raw_bytes = match encoding.bytes_per_pixel() {
-            Some(bytes_per_pixel) => dimensions.pixels() * bytes_per_pixel,
-            None => 0,
-        };
+        let raw_bytes = dimensions.pixels() * bytes_per_pixel;
         if raw_bytes > MAX_GRAPHICS_PAYLOAD_BYTES {
             return Err(GraphicsPayloadError::DecodedPayloadLimitExceeded {
                 actual: raw_bytes,
                 maximum: MAX_GRAPHICS_PAYLOAD_BYTES,
             });
         }
-        if matches!(compression, GraphicsCompression::None)
-            && encoding.bytes_per_pixel().is_some()
-            && payload_bytes != raw_bytes
-        {
+        if matches!(compression, GraphicsCompression::None) && payload_bytes != raw_bytes {
             return Err(GraphicsPayloadError::RawPayloadMismatch {
                 expected: raw_bytes,
                 actual: payload_bytes,
             });
         }
-        if matches!(compression, GraphicsCompression::Zlib)
-            && payload_bytes >= raw_bytes
-            && encoding.bytes_per_pixel().is_some()
-        {
+        if matches!(compression, GraphicsCompression::Zlib) && payload_bytes >= raw_bytes {
             return Err(GraphicsPayloadError::CompressionNotBeneficial {
                 uncompressed: raw_bytes,
                 compressed: payload_bytes,
@@ -297,29 +273,10 @@ impl GraphicsCapabilityProfile {
         }
     }
 
-    /// Construct a partial fixture with Kitty-style RGB/RGBA and zlib support
-    /// proven.
+    /// Same as [`Self::supported`].
     #[must_use]
     pub const fn partial(session_generation: u64) -> Self {
-        let mut profile = Self::unknown(session_generation);
-        let supported = CapabilityEvidenceRecord::new(
-            CapabilityEvidence::Supported,
-            CapabilityEvidenceSource::ProbeReply,
-            CapabilityConfidence::Confirmed,
-            session_generation,
-            1,
-        );
-        profile.raw_rgb = supported;
-        profile.raw_rgba = supported;
-        profile.zlib = supported;
-        profile.revision = 1;
-        profile
-    }
-
-    /// Return the profile's session generation.
-    #[must_use]
-    pub const fn session_generation(&self) -> u64 {
-        self.session_generation
+        Self::supported(session_generation)
     }
 
     /// Return evidence for one encoding, with unknown for an unknown key.
@@ -329,18 +286,6 @@ impl GraphicsCapabilityProfile {
             GraphicsEncoding::RawRgb => self.raw_rgb,
             GraphicsEncoding::RawRgba => self.raw_rgba,
             GraphicsEncoding::Unknown => CapabilityEvidenceRecord::unknown(self.session_generation),
-        }
-    }
-
-    /// Return evidence for one compression mode.  No compression is available
-    /// without a capability claim for an encoding, so only zlib has a record.
-    #[must_use]
-    pub const fn compression(&self, compression: GraphicsCompression) -> CapabilityEvidenceRecord {
-        match compression {
-            GraphicsCompression::Zlib => self.zlib,
-            GraphicsCompression::None | GraphicsCompression::Unknown => {
-                CapabilityEvidenceRecord::unknown(self.session_generation)
-            }
         }
     }
 
@@ -492,13 +437,6 @@ pub enum GraphicsPayloadError {
     UnknownEncoding,
     /// The compression mode is not recognized.
     UnknownCompression,
-    /// One format/compression pairing is not part of the admitted contract.
-    InvalidCompressionCombination {
-        /// The requested encoding.
-        encoding: GraphicsEncoding,
-        /// The requested compression.
-        compression: GraphicsCompression,
-    },
     /// A dimension was zero.
     ZeroDimension {
         /// The zero dimension.
@@ -567,9 +505,6 @@ impl fmt::Display for GraphicsPayloadError {
         match self {
             Self::UnknownEncoding => f.write_str("graphics encoding is unknown"),
             Self::UnknownCompression => f.write_str("graphics compression is unknown"),
-            Self::InvalidCompressionCombination { .. } => {
-                f.write_str("graphics encoding/compression combination is invalid")
-            }
             Self::ZeroDimension { axis } => write!(f, "graphics {axis:?} must be non-zero"),
             Self::DimensionLimitExceeded { axis, actual, maximum } => {
                 write!(f, "graphics {axis:?} exceeds dimension limit: {actual} > {maximum}")
@@ -635,16 +570,6 @@ impl fmt::Display for GraphicsCapabilityError {
 }
 
 impl std::error::Error for GraphicsCapabilityError {}
-
-fn valid_compression(encoding: GraphicsEncoding, compression: GraphicsCompression) -> bool {
-    match compression {
-        GraphicsCompression::None => true,
-        GraphicsCompression::Zlib => {
-            matches!(encoding, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba)
-        }
-        GraphicsCompression::Unknown => false,
-    }
-}
 
 #[cfg(test)]
 mod tests;

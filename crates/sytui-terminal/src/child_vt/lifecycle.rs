@@ -2,8 +2,7 @@ use super::model::DiscardKind;
 use super::{
     ChildVtControlFamily, ChildVtDiagnosticKind, ChildVtError, ChildVtFeed, ChildVtLimits,
     ChildVtParser, ChildVtParserState, FLAG_CSI_CURRENT_STARTED, FLAG_CSI_SAW_SEPARATOR,
-    FLAG_DIAGNOSTIC_LIMIT_REPORTED, FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
-    MAX_INTERMEDIATES,
+    FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED, MAX_INTERMEDIATES,
 };
 
 impl Default for ChildVtParser {
@@ -95,9 +94,7 @@ impl ChildVtParser {
     pub fn feed(&mut self, bytes: &[u8]) -> ChildVtFeed {
         let mut result = ChildVtFeed::default();
         self.feed_text_bytes = 0;
-        self.flags &= !(FLAG_OPERATION_LIMIT_REPORTED
-            | FLAG_TEXT_LIMIT_REPORTED
-            | FLAG_DIAGNOSTIC_LIMIT_REPORTED);
+        self.flags &= !(FLAG_OPERATION_LIMIT_REPORTED | FLAG_TEXT_LIMIT_REPORTED);
 
         let admitted = bytes.len().min(self.limits.max_input_bytes);
         for &byte in &bytes[..admitted] {
@@ -106,12 +103,7 @@ impl ChildVtParser {
         result.accepted_bytes = admitted;
         result.dropped_bytes = bytes.len() - admitted;
         if result.dropped_bytes != 0 {
-            self.diagnostic(
-                &mut result,
-                ChildVtDiagnosticKind::InputLimit,
-                ChildVtControlFamily::Utf8,
-                None,
-            );
+            result.diagnose(ChildVtDiagnosticKind::InputLimit, ChildVtControlFamily::Utf8, None);
             self.reset_state();
         }
         self.flush_text(&mut result);
@@ -122,9 +114,7 @@ impl ChildVtParser {
     pub fn end_of_stream(&mut self) -> ChildVtFeed {
         let mut result = ChildVtFeed::default();
         self.feed_text_bytes = 0;
-        self.flags &= !(FLAG_OPERATION_LIMIT_REPORTED
-            | FLAG_TEXT_LIMIT_REPORTED
-            | FLAG_DIAGNOSTIC_LIMIT_REPORTED);
+        self.flags &= !(FLAG_OPERATION_LIMIT_REPORTED | FLAG_TEXT_LIMIT_REPORTED);
         if self.state != ChildVtParserState::Ground || self.utf8_len != 0 {
             let family = self.pending_family();
             let kind = if self.state == ChildVtParserState::Csi {
@@ -132,7 +122,7 @@ impl ChildVtParser {
             } else {
                 ChildVtDiagnosticKind::Truncated
             };
-            self.diagnostic(&mut result, kind, family, None);
+            result.diagnose(kind, family, None);
             self.reset_state();
         }
         self.flush_text(&mut result);

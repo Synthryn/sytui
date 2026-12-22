@@ -1,15 +1,12 @@
 //! Validation of probe limits against their hard bounds.
 
 use super::model::{
-    DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
-    DEFAULT_MAX_IMAGE_QUERY_BYTES, DEFAULT_MAX_OUTSTANDING_PROBES, DEFAULT_MAX_QUERY_BYTES,
-    DEFAULT_MAX_REPLY_BYTES, DEFAULT_MAX_REPLY_FIELDS, DEFAULT_MAX_RETRIES,
-    DEFAULT_MAX_STARTUP_BUDGET_MS, DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES,
-    HARD_MAX_DEADLINE_MS, HARD_MAX_DIAGNOSTIC_BYTES, HARD_MAX_DIAGNOSTICS,
-    HARD_MAX_IMAGE_QUERY_BYTES, HARD_MAX_OUTSTANDING_PROBES, HARD_MAX_QUERY_BYTES,
-    HARD_MAX_REPLY_BYTES, HARD_MAX_REPLY_FIELDS, HARD_MAX_RETRIES, HARD_MAX_STARTUP_BUDGET_MS,
-    HARD_MAX_STARTUP_PROBES, HARD_MAX_STARTUP_REPLY_BYTES, ProbeLimitError, ProbeLimitKind,
-    ProbeLimits, ProbeRequest,
+    DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_OUTSTANDING_PROBES, DEFAULT_MAX_QUERY_BYTES,
+    DEFAULT_MAX_REPLY_BYTES, DEFAULT_MAX_REPLY_FIELDS, DEFAULT_MAX_STARTUP_BUDGET_MS,
+    DEFAULT_MAX_STARTUP_PROBES, DEFAULT_MAX_STARTUP_REPLY_BYTES, HARD_MAX_DEADLINE_MS,
+    HARD_MAX_OUTSTANDING_PROBES, HARD_MAX_QUERY_BYTES, HARD_MAX_REPLY_BYTES, HARD_MAX_REPLY_FIELDS,
+    HARD_MAX_STARTUP_BUDGET_MS, HARD_MAX_STARTUP_PROBES, HARD_MAX_STARTUP_REPLY_BYTES,
+    ProbeLimitError, ProbeLimitKind, ProbeLimits, ProbeRequest,
 };
 
 impl ProbeLimits {
@@ -20,10 +17,6 @@ impl ProbeLimits {
         max_reply_bytes: DEFAULT_MAX_REPLY_BYTES,
         max_reply_fields: DEFAULT_MAX_REPLY_FIELDS,
         max_deadline_ms: DEFAULT_MAX_DEADLINE_MS,
-        max_retries: DEFAULT_MAX_RETRIES,
-        max_image_query_bytes: DEFAULT_MAX_IMAGE_QUERY_BYTES,
-        max_diagnostic_bytes: DEFAULT_MAX_DIAGNOSTIC_BYTES,
-        max_diagnostics: DEFAULT_MAX_DIAGNOSTICS,
         max_startup_budget_ms: DEFAULT_MAX_STARTUP_BUDGET_MS,
         max_startup_probes: DEFAULT_MAX_STARTUP_PROBES,
         max_startup_reply_bytes: DEFAULT_MAX_STARTUP_REPLY_BYTES,
@@ -61,22 +54,6 @@ impl ProbeLimits {
             self.max_deadline_ms,
             HARD_MAX_DEADLINE_MS,
         )?;
-        validate_bounded(ProbeLimitKind::Retries, self.max_retries, HARD_MAX_RETRIES)?;
-        validate_nonzero_bounded_usize(
-            ProbeLimitKind::ImageQueryBytes,
-            self.max_image_query_bytes,
-            HARD_MAX_IMAGE_QUERY_BYTES,
-        )?;
-        validate_nonzero_bounded_usize(
-            ProbeLimitKind::DiagnosticBytes,
-            self.max_diagnostic_bytes,
-            HARD_MAX_DIAGNOSTIC_BYTES,
-        )?;
-        validate_nonzero_bounded_usize(
-            ProbeLimitKind::Diagnostics,
-            self.max_diagnostics,
-            HARD_MAX_DIAGNOSTICS,
-        )?;
         validate_nonzero_bounded_u64(
             ProbeLimitKind::StartupBudget,
             self.max_startup_budget_ms,
@@ -105,16 +82,6 @@ impl ProbeLimits {
         check(ProbeLimitKind::QueryBytes, bytes.len(), self.max_query_bytes)
     }
 
-    /// Validate an image capability query before its payload is retained.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeLimitError::Exceeded`] when the payload is too large.
-    pub fn validate_image_query(&self, bytes: &[u8]) -> Result<(), ProbeLimitError> {
-        self.validate()?;
-        check(ProbeLimitKind::ImageQueryBytes, bytes.len(), self.max_image_query_bytes)
-    }
-
     /// Validate one untrusted reply using parser-provided field counts.
     ///
     /// # Errors
@@ -125,16 +92,6 @@ impl ProbeLimits {
         self.validate()?;
         check(ProbeLimitKind::ReplyBytes, bytes, self.max_reply_bytes)?;
         check(ProbeLimitKind::ReplyFields, fields, self.max_reply_fields)
-    }
-
-    /// Validate one diagnostic before it is copied into retention.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeLimitError::Exceeded`] when the diagnostic is too large.
-    pub fn validate_diagnostic(&self, bytes: &[u8]) -> Result<(), ProbeLimitError> {
-        self.validate()?;
-        check(ProbeLimitKind::DiagnosticBytes, bytes.len(), self.max_diagnostic_bytes)
     }
 
     /// Validate a probe request's scalar limits without allocating.
@@ -153,29 +110,8 @@ impl ProbeLimits {
                 maximum: self.max_deadline_ms,
             });
         }
-        check_u64(ProbeLimitKind::Deadline, request.deadline_ms, self.max_deadline_ms)?;
-        check(ProbeLimitKind::Retries, request.max_retries, self.max_retries)?;
-        check(
-            ProbeLimitKind::ImageQueryBytes,
-            request.image_query_bytes,
-            self.max_image_query_bytes,
-        )
+        check_u64(ProbeLimitKind::Deadline, request.deadline_ms, self.max_deadline_ms)
     }
-}
-
-fn validate_bounded(
-    kind: ProbeLimitKind,
-    value: usize,
-    maximum: usize,
-) -> Result<(), ProbeLimitError> {
-    if value > maximum {
-        return Err(ProbeLimitError::InvalidConfiguration {
-            kind,
-            value: as_u64(value),
-            maximum: as_u64(maximum),
-        });
-    }
-    Ok(())
 }
 
 pub(super) fn validate_nonzero_bounded_u64(

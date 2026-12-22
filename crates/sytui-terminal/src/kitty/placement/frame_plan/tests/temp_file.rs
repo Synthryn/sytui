@@ -94,10 +94,9 @@ fn a_terminal_with_unread_files_gets_the_next_image_in_band() {
     }
     let unread = bridge.temp_files.lock().expect("ledger").paths();
     let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
-    let (bridge, envelope) =
+    let (_bridge, envelope) =
         bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("prepared frame");
     let bytes = envelope.as_bytes();
     assert!(contains(bytes, b"t=d") && !contains(bytes, b"t=t"));
     assert!(unread.iter().all(|path| path.exists()), "no unread file was removed to make room");
-    drop(bridge);
 }

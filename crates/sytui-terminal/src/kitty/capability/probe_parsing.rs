@@ -19,7 +19,6 @@ pub fn parse_kitty_reply(record: &TerminalInputEvent) -> Result<KittyProbeReply,
     parse_payload(id, payload)
 }
 
-
 /// Parse the bounded payload from an already-correlated KGP reply.
 ///
 /// This is useful when [`crate::AsyncProbeCoordinator`] has already validated the

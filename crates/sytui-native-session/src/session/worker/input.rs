@@ -87,11 +87,8 @@ pub(crate) fn execute_input(
         } else {
             runtime.focused_node = None;
         }
-        {
-            let mut guard = crate::lock::lock(state);
-            if let Some(applied) = guard.last_applied_commit.as_mut() {
-                applied.observables.set_focus(runtime.focused_node);
-            }
+        if let Some(applied) = crate::lock::lock(state).last_applied_commit.as_mut() {
+            applied.observables.set_focus(runtime.focused_node);
         }
     }
     let dispatch = match native_input_dispatch(state, &runtime.input_dispatcher, &pending) {
@@ -112,11 +109,9 @@ pub(crate) fn execute_input(
         && let Some((input, events)) =
             native_input_observation(&runtime.input_dispatcher, &pending, &dispatch)
     {
-        {
-            let mut guard = crate::lock::lock(state);
-            guard.last_input_observation = Some(input);
-            guard.last_event_observations = events;
-        }
+        let mut guard = crate::lock::lock(state);
+        guard.last_input_observation = Some(input);
+        guard.last_event_observations = events;
     }
     publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Input);
 }
@@ -161,11 +156,9 @@ pub(crate) fn publish_terminal_observation(
     runtime: &WorkerRuntime,
 ) {
     let observation = runtime.terminal.observation();
-    {
-        let mut guard = crate::lock::lock(state);
-        if !guard.disposed {
-            guard.terminal_observation = Some(observation);
-        }
+    let mut guard = crate::lock::lock(state);
+    if !guard.disposed {
+        guard.terminal_observation = Some(observation);
     }
 }
 
@@ -184,13 +177,11 @@ pub(crate) fn refresh_native_graphics_evidence(
     runtime: &WorkerRuntime,
 ) {
     let native_evidence = runtime.terminal.vector_graphics_evidence();
-    {
-        let mut guard = crate::lock::lock(state);
-        let current = native_evidence
-            .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
-        guard.native_graphics_evidence = current;
-        guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
-    }
+    let mut guard = crate::lock::lock(state);
+    let current = native_evidence
+        .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
+    guard.native_graphics_evidence = current;
+    guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
 }
 
 pub(crate) fn resolve_input_target(

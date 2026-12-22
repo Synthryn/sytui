@@ -156,12 +156,7 @@ impl ChildVtModel {
             &mut state.potential_scroll_rows,
             state.newline_mode,
         );
-        if matches!(
-            control,
-            ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed
-        ) {
-            state.add_potential(cells, bytes);
-        }
+        state.add_potential(cells, bytes);
     }
 
     fn admit_style(
@@ -176,12 +171,8 @@ impl ChildVtModel {
             });
         }
         let primary = matches!(state.active, ChildVtScreenKind::Primary);
-        let current = if primary {
-            state.styles[state.primary_style.0].clone()
-        } else {
-            state.styles[state.alternate_style.0].clone()
-        };
-        let next = merge_style(&current, &style.params);
+        let id = if primary { state.primary_style } else { state.alternate_style };
+        let next = merge_style(&state.styles[id.0], &style.params);
         if next.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
             return Err(ChildVtModelError::StyleParametersExceeded {
                 actual: next.params.len(),
@@ -199,7 +190,7 @@ impl ChildVtModel {
 
     fn admit_reset(&self, state: &mut Admission) {
         state.styles.clear();
-        state.styles.push(default_style());
+        state.styles.push(ChildVtStyle::default());
         state.primary_style = ChildVtStyleId(0);
         state.alternate_style = ChildVtStyleId(0);
         state.potential_scroll_rows = [0, 0];
@@ -226,7 +217,7 @@ impl ChildVtModel {
         let mut cells: usize = 0;
         let mut bytes: usize = 0;
         for character in text.chars() {
-            if matches!(character, '\n' | '\r' | '\t' | '\u{8}') || character.is_control() {
+            if character.is_control() {
                 let (added_cells, added_bytes) =
                     self.potential_graphemes(&printable, active, cursor, scrollback_rows);
                 cells = cells.saturating_add(added_cells);
@@ -368,13 +359,7 @@ impl ChildVtModel {
             ChildVtCursor::Index => {
                 result = self.potential_line_feed(active, cursor, scrollback_rows, false);
             }
-            ChildVtCursor::ReverseIndex => {
-                if cursor.row == 0 {
-                    cursor.wrap_pending = false;
-                } else {
-                    cursor.row -= 1;
-                }
-            }
+            ChildVtCursor::ReverseIndex => cursor.row = cursor.row.saturating_sub(1),
         }
         cursor.wrap_pending = false;
         result
@@ -411,13 +396,11 @@ impl ChildVtModel {
             return (0, 0);
         }
         let index = screen_index(active);
-        let rows = 1;
         let available = self.limits.max_scrollback.saturating_sub(scrollback_rows[index]);
-        let added = rows.min(available).saturating_mul(self.columns());
+        let added = available.min(1).saturating_mul(self.columns());
         scrollback_rows[index] =
-            scrollback_rows[index].saturating_add(rows).min(self.limits.max_scrollback);
-        let row_bytes = self.max_row_bytes(active);
-        (added, rows.saturating_mul(row_bytes))
+            scrollback_rows[index].saturating_add(1).min(self.limits.max_scrollback);
+        (added, self.max_row_bytes(active))
     }
 
     fn max_row_bytes(&self, active: ChildVtScreenKind) -> usize {
@@ -464,10 +447,6 @@ pub(super) fn checked_dimensions(
         });
     }
     Ok(())
-}
-
-pub(super) fn default_style() -> ChildVtStyle {
-    ChildVtStyle::default()
 }
 
 pub(super) fn as_usize(value: u32) -> usize {

@@ -29,15 +29,13 @@ use super::output::{CommitOutputContext, frame_warnings, log_frame_commit, write
 use crate::{BindingError, BindingResult};
 use std::sync::atomic::AtomicBool;
 
-/// A frame written to the terminal, with the bytes still reserved for its queued event.
 pub(super) struct WrittenFrame {
     output: Vec<u8>,
     deferred_cells: usize,
     reserved_bytes: usize,
 }
 
-/// What publication needs from the written frame and the commit's context, resolved before the
-/// session lock is taken.
+/// Resolved before the session lock is taken.
 struct PublicationPlan {
     output_len: usize,
     record: Option<OutputRecord>,
@@ -49,7 +47,6 @@ struct PublicationPlan {
     recovering: bool,
 }
 
-/// Records published under the session lock for one commit.
 struct FrameOutcome {
     transaction: u64,
     record: Option<OutputRecord>,
@@ -61,7 +58,7 @@ struct FrameOutcome {
 }
 
 impl CommitExecution<'_> {
-    /// Writes the frame; `None` after the failure was published to every waiter.
+    /// `None` after the failure was published to every waiter.
     pub(super) fn write_output(
         &mut self,
         runtime: &mut WorkerRuntime,
@@ -109,8 +106,6 @@ impl CommitExecution<'_> {
         }
     }
 
-    /// Publishes the written frame and its commit under the dispatch and state locks, then
-    /// wakes the host.
     pub(super) fn publish(
         mut self,
         runtime: &mut WorkerRuntime,

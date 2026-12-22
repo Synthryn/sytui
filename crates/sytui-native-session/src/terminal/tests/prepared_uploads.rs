@@ -1,6 +1,3 @@
-//! The pure work of a graphics write done before the write is decided: it changes no byte
-//! of the frame that is written and leaves no trace of one that is not.
-
 use std::sync::atomic::AtomicBool;
 
 use super::super::NativeTerminal;

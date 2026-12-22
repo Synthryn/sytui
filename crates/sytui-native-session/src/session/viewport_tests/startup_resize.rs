@@ -9,7 +9,14 @@ use super::*;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const COMMIT_SETTLED: &[u8] = b"FIRST_COMMIT_SETTLED";
 
-/// What the PTY child wrote, in order: the probe queries and the settled marker.
+/// The emulated terminal's only answer: device attributes.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const DEVICE_ATTRIBUTES_REPLY: &[u8] = b"\x1b[?62;22c";
+
+/// The parent's signal that it has read everything it asserts on, so the child may exit.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const RELEASE: u8 = 0x04;
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 struct StartupRun {
     master: Vec<u8>,
@@ -31,7 +38,6 @@ impl StartupRun {
         position.unwrap_or_default()
     }
 
-    /// The chain's probes ran in order, and the first commit settled whenever it was ready.
     fn assert_chain_ran_in_order(&self) {
         let cursor = self.at(b"\x1b[6n");
         let window = self.at(b"\x1b[14t");
@@ -42,31 +48,78 @@ impl StartupRun {
     }
 }
 
+/// An emulated terminal that knows no cursor report, window size or graphics: it answers every
+/// query's trailing device-attributes request, which settles each probe as negative. When the
+/// child will resize, the window changes size as the first query arrives. Returns what it read.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn emulate_terminal(mut master: std::fs::File, resize_to: (u16, u16)) -> Vec<u8> {
+    use rustix::termios::{Winsize, tcsetwinsize};
+    use std::io::{Read, Write};
+
+    const DEVICE_ATTRIBUTES: &[u8] = b"\x1b[c";
+
+    let mut seen = Vec::new();
+    let mut answered = 0;
+    let mut resized = false;
+    let mut released = false;
+    let mut chunk = [0_u8; 4096];
+    loop {
+        match master.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => seen.extend_from_slice(&chunk[..count]),
+        }
+        if !resized && find_bytes(&seen, b"\x1b[6n").is_some() {
+            resized = true;
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "an unchanged size needs no resize; a failure shows in the assertions"
+            )]
+            let _ = tcsetwinsize(
+                &master,
+                Winsize { ws_row: resize_to.1, ws_col: resize_to.0, ws_xpixel: 0, ws_ypixel: 0 },
+            );
+        }
+        let queries = seen
+            .windows(DEVICE_ATTRIBUTES.len())
+            .filter(|window| *window == DEVICE_ATTRIBUTES)
+            .count();
+        for _ in answered..queries {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the outcome is asserted separately; this only drains pending state"
+            )]
+            let _ = master.write_all(DEVICE_ATTRIBUTES_REPLY);
+        }
+        answered = queries;
+        if !released
+            && find_bytes(&seen, COMMIT_SETTLED).is_some()
+            && find_bytes(&seen, b"\x1b_G").is_some()
+        {
+            released = true;
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a child that never gets the signal reports it itself"
+            )]
+            let _ = master.write_all(&[RELEASE]);
+        }
+    }
+    seen
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn run_startup_resize_child(
     resize_to: (u16, u16),
 ) -> Result<StartupRun, Box<dyn std::error::Error>> {
-    use rustix::fs::{Mode, OFlags, open};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
-    use rustix::termios::{Winsize, tcsetwinsize};
-    use std::io::{Read, Write};
+    use super::mouse_mode::open_pty;
+    use std::io::Read;
     use std::process::{Command, Stdio};
 
     const CHILD_TEST: &str = "session::viewport_tests::startup_resize::startup_resize_child";
-    const DEVICE_ATTRIBUTES: &[u8] = b"\x1b[c";
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
-    grantpt(&master)?;
-    unlockpt(&master)?;
-    let slave_name = ptsname(&master, Vec::new())?;
-    let slave =
-        std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
-    tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+    let (master, slave) = open_pty()?;
     let child_stdout = slave.try_clone()?;
-    let mut master_file = std::fs::File::from(master);
-    let mut reply_master = master_file.try_clone()?;
+    let master_file = std::fs::File::from(master);
 
     let mut child = Command::new(std::env::current_exe()?)
         .args(["--exact", CHILD_TEST, "--quiet"])
@@ -98,50 +151,7 @@ fn run_startup_resize_child(
         let _ = child_stderr.read_to_string(&mut text);
         text
     });
-    // An emulated terminal that knows no cursor report, window size or graphics: it answers
-    // every query's trailing device-attributes request, which settles each probe as negative.
-    // When the child will resize, the window changes size as the first query arrives.
-    let responder = std::thread::spawn(move || {
-        let mut seen = Vec::new();
-        let mut answered = 0;
-        let mut resized = false;
-        let mut chunk = [0_u8; 4096];
-        loop {
-            match master_file.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(count) => seen.extend_from_slice(&chunk[..count]),
-            }
-            if !resized && find_bytes(&seen, b"\x1b[6n").is_some() {
-                resized = true;
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "an unchanged size needs no resize; a failure shows in the assertions"
-                )]
-                let _ = tcsetwinsize(
-                    &master_file,
-                    Winsize {
-                        ws_row: resize_to.1,
-                        ws_col: resize_to.0,
-                        ws_xpixel: 0,
-                        ws_ypixel: 0,
-                    },
-                );
-            }
-            let queries = seen
-                .windows(DEVICE_ATTRIBUTES.len())
-                .filter(|window| *window == DEVICE_ATTRIBUTES)
-                .count();
-            for _ in answered..queries {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the outcome is asserted separately; this only drains pending state"
-                )]
-                let _ = reply_master.write_all(b"\x1b[?62;22c");
-            }
-            answered = queries;
-        }
-        seen
-    });
+    let responder = std::thread::spawn(move || emulate_terminal(master_file, resize_to));
     let mut stderr_text = String::new();
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let status = wait_for_pty_child(&mut child, &receiver, &mut stderr_text)?;
@@ -198,10 +208,7 @@ pub(super) fn startup_resize_child() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY child polls its nonblocking terminal and gives the probe chain real time."
-)]
+#[expect(clippy::disallowed_methods, reason = "The PTY child polls its nonblocking terminal.")]
 fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
     use rustix::termios::{OptionalActions, tcgetattr, tcsetattr};
     use std::io::Read;
@@ -216,21 +223,39 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(8));
     // The host is busy rendering: the terminal's reply to the first query waits unread while it
-    // sends the size, exactly as a warm start does. Kept as sleeps: the replies are bytes in the
-    // PTY, which this child has no event to wait on.
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    // sends the size, exactly as a warm start does.
     session.resize_handle(columns, rows).map_err(|error| error.message().to_owned())?;
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    // Each size the chain was armed with asked for the cursor once. The probe clock stands still
+    // in this child, so only those replies release the first commit: they are queued ahead of it.
+    let cursor_queries = if (columns, rows) == (80, 24) { 1 } else { 2 };
+    let (progress, reached) = std::sync::mpsc::channel();
     let input = Arc::clone(&session);
     std::thread::spawn(move || {
         let mut chunk = [0_u8; 256];
         let mut stdin = std::io::stdin();
+        let mut received = Vec::new();
+        let mut replies_queued = false;
         loop {
             match stdin.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(count) => {
-                    if input.feed_input_handle(&chunk[..count]).is_err() {
-                        break;
+                    let bytes = &chunk[..count];
+                    let released = bytes.contains(&RELEASE);
+                    if !released {
+                        if input.feed_input_handle(bytes).is_err() {
+                            break;
+                        }
+                        received.extend_from_slice(bytes);
+                    }
+                    let replies = received
+                        .windows(DEVICE_ATTRIBUTES_REPLY.len())
+                        .filter(|window| *window == DEVICE_ATTRIBUTES_REPLY)
+                        .count();
+                    if released || (!replies_queued && replies >= cursor_queries) {
+                        replies_queued = true;
+                        if progress.send(()).is_err() || released {
+                            break;
+                        }
                     }
                 }
                 // The terminal owner makes the shared descriptor nonblocking.
@@ -243,6 +268,9 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
             }
         }
     });
+    reached
+        .recv_timeout(crate::test_wait::WORKER_WAIT)
+        .map_err(|error| format!("the cursor queries were never answered: {error}"))?;
     session
         .commit_with_context_handle(&root_batch(1), context(1))
         .map_err(|error| error.message().to_owned())?;
@@ -253,7 +281,8 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
     }
     rustix::io::write(rustix::stdio::stdout(), COMMIT_SETTLED)
         .map_err(|error| error.to_string())?;
-    // Let the output reach the terminal. Kept as a sleep: the writes raise no event to wait on.
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    reached
+        .recv_timeout(crate::test_wait::WORKER_WAIT)
+        .map_err(|error| format!("the probe chain never reached its graphics query: {error}"))?;
     Ok(())
 }

@@ -20,86 +20,34 @@ pub(crate) fn refresh_pending_input_witness(
     let mut first_error = None;
     for work in work {
         match work {
-            PendingWork::Commit(commit) => retained.push_back(PendingWork::Commit(commit)),
-            PendingWork::HostRouteBinding { witness, generation, resident_bytes } => {
-                retained.push_back(PendingWork::HostRouteBinding {
-                    witness,
-                    generation,
-                    resident_bytes,
-                });
-            }
-            PendingWork::TerminalControl { command, completion, resident_bytes } => {
-                retained.push_back(PendingWork::TerminalControl {
-                    command,
-                    completion,
-                    resident_bytes,
-                });
-            }
+            work @ (PendingWork::Commit(_)
+            | PendingWork::HostRouteBinding { .. }
+            | PendingWork::TerminalControl { .. }) => retained.push_back(work),
             PendingWork::Input(mut pending) => {
-                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
                 pending.transaction = transaction;
-                match pending.protocol_event.as_mut() {
-                    Some(event) => {
-                        match refresh_input_target(
-                            engine,
-                            event,
-                            &pending.context.target_bindings,
-                            focused_node,
-                        ) {
-                            Ok(target) => {
-                                pending.target = target;
-                                match resolve_hit_test(engine, event) {
-                                    Ok(hit_test) => {
-                                        pending.hit_test = hit_test;
-                                        retained.push_back(PendingWork::Input(pending));
-                                    }
-                                    Err(error) => {
-                                        state.release_pending_work(pending.resident_bytes)?;
-                                        first_error.get_or_insert(error);
-                                    }
-                                }
-                            }
-                            Err(error) => {
-                                state.release_pending_work(pending.resident_bytes)?;
-                                first_error.get_or_insert(error);
-                            }
-                        }
+                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
+                match refresh_target_and_hit(engine, &mut pending, focused_node) {
+                    Ok(()) => retained.push_back(PendingWork::Input(pending)),
+                    Err(error) => {
+                        state.release_pending_work(pending.resident_bytes)?;
+                        first_error.get_or_insert(error);
                     }
-                    None => retained.push_back(PendingWork::Input(pending)),
                 }
             }
             PendingWork::Resize { mut pending, columns, rows, unchanged } => {
-                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
                 pending.transaction = transaction;
-                match pending.protocol_event.as_mut() {
-                    Some(event) => {
-                        match refresh_input_target(
-                            engine,
-                            event,
-                            &pending.context.target_bindings,
-                            focused_node,
-                        ) {
-                            Ok(target) => {
-                                pending.target = target;
-                                retained.push_back(PendingWork::Resize {
-                                    pending,
-                                    columns,
-                                    rows,
-                                    unchanged,
-                                });
-                            }
-                            Err(error) => {
-                                state.release_pending_work(pending.resident_bytes)?;
-                                first_error.get_or_insert(error);
-                            }
-                        }
-                    }
-                    None => retained.push_back(PendingWork::Resize {
+                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
+                match refresh_target(engine, &mut pending, focused_node) {
+                    Ok(()) => retained.push_back(PendingWork::Resize {
                         pending,
                         columns,
                         rows,
                         unchanged,
                     }),
+                    Err(error) => {
+                        state.release_pending_work(pending.resident_bytes)?;
+                        first_error.get_or_insert(error);
+                    }
                 }
             }
         }
@@ -110,13 +58,37 @@ pub(crate) fn refresh_pending_input_witness(
 
 /// Points a queued input at the newest commit context. The shared context is charged once by
 /// the session state, so the input's own bytes do not change.
-pub(crate) fn bind_pending_input_context(
+fn bind_pending_input_context(
     pending: &mut PendingInput,
     context: &Arc<CommitContext>,
     context_allocated_bytes: usize,
 ) {
     pending.context = Arc::clone(context);
     pending.context_bytes = context_allocated_bytes;
+}
+
+fn refresh_target(
+    engine: &Engine,
+    pending: &mut PendingInput,
+    focused_node: Option<HostHandle>,
+) -> BindingResult<()> {
+    if let Some(event) = pending.protocol_event.as_mut() {
+        pending.target =
+            refresh_input_target(engine, event, &pending.context.target_bindings, focused_node)?;
+    }
+    Ok(())
+}
+
+fn refresh_target_and_hit(
+    engine: &Engine,
+    pending: &mut PendingInput,
+    focused_node: Option<HostHandle>,
+) -> BindingResult<()> {
+    refresh_target(engine, pending, focused_node)?;
+    if let Some(event) = pending.protocol_event.as_ref() {
+        pending.hit_test = resolve_hit_test(engine, event)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
@@ -139,36 +111,14 @@ pub(crate) fn refresh_completed_input_witness(
             retained.push_back(completed);
             continue;
         };
-        bind_pending_input_context(&mut pending, context, context_allocated_bytes);
         pending.transaction = transaction;
-        match pending.protocol_event.as_mut() {
-            Some(event) => {
-                match refresh_input_target(
-                    engine,
-                    event,
-                    &pending.context.target_bindings,
-                    focused_node,
-                ) {
-                    Ok(target) => {
-                        pending.target = target;
-                        match resolve_hit_test(engine, event) {
-                            Ok(hit_test) => {
-                                pending.hit_test = hit_test;
-                                retained.push_back(CompletedInput::Event(pending));
-                            }
-                            Err(error) => {
-                                state.release_pending_work(pending.resident_bytes)?;
-                                first_error.get_or_insert(error);
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        state.release_pending_work(pending.resident_bytes)?;
-                        first_error.get_or_insert(error);
-                    }
-                }
+        bind_pending_input_context(&mut pending, context, context_allocated_bytes);
+        match refresh_target_and_hit(engine, &mut pending, focused_node) {
+            Ok(()) => retained.push_back(CompletedInput::Event(pending)),
+            Err(error) => {
+                state.release_pending_work(pending.resident_bytes)?;
+                first_error.get_or_insert(error);
             }
-            None => retained.push_back(CompletedInput::Event(pending)),
         }
     }
     state.completed_input = retained;

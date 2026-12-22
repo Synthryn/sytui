@@ -1,6 +1,3 @@
-//! SHA-256 for digests that must not depend on a crypto crate.
-
-/// The SHA-256 round constants.
 const K: [u32; 64] = [
     0x428a_2f98,
     0x7137_4491,
@@ -68,7 +65,7 @@ const K: [u32; 64] = [
     0xc671_78f2,
 ];
 
-/// Compute a lowercase SHA-256 digest without adding a crypto dependency.
+/// Lowercase hex SHA-256 digest, without a crypto dependency.
 #[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut state = [
@@ -81,21 +78,19 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         0x1f83_d9ab,
         0x5be0_cd19,
     ];
-    let mut offset = 0;
-    while bytes.len().saturating_sub(offset) >= 64 {
-        sha256_compress(&mut state, &bytes[offset..offset + 64], &K);
-        offset += 64;
+    let (blocks, remainder) = bytes.as_chunks::<64>();
+    for block in blocks {
+        sha256_compress(&mut state, block);
     }
-    let remainder = &bytes[offset..];
     let mut tail = [0_u8; 128];
     tail[..remainder.len()].copy_from_slice(remainder);
     tail[remainder.len()] = 0x80;
     let tail_bytes = if remainder.len() < 56 { 64 } else { 128 };
     let bit_length = (bytes.len() as u64).saturating_mul(8);
     tail[tail_bytes - 8..tail_bytes].copy_from_slice(&bit_length.to_be_bytes());
-    sha256_compress(&mut state, &tail[..64], &K);
+    sha256_compress(&mut state, &tail[..64]);
     if tail_bytes == 128 {
-        sha256_compress(&mut state, &tail[64..], &K);
+        sha256_compress(&mut state, &tail[64..]);
     }
     let mut output = String::with_capacity(64);
     for word in state {
@@ -109,7 +104,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     output
 }
 
-fn sha256_compress(state: &mut [u32; 8], block: &[u8], constants: &[u32; 64]) {
+fn sha256_compress(state: &mut [u32; 8], block: &[u8]) {
     let mut schedule = [0_u32; 64];
     for (index, word) in schedule.iter_mut().take(16).enumerate() {
         let start = index * 4;
@@ -130,7 +125,7 @@ fn sha256_compress(state: &mut [u32; 8], block: &[u8], constants: &[u32; 64]) {
             .wrapping_add(s1);
     }
     let mut working = *state;
-    for (index, constant) in constants.iter().enumerate() {
+    for (index, constant) in K.iter().enumerate() {
         let choice = (working[4] & working[5]) ^ ((!working[4]) & working[6]);
         let majority =
             (working[0] & working[1]) ^ (working[0] & working[2]) ^ (working[1] & working[2]);

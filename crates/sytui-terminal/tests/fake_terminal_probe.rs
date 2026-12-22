@@ -13,24 +13,11 @@ fn probe_spec(name: &str, command: &str) -> ProbeSpec {
     let Ok(matcher) = ProbeMatcher::new(InputReplyKind::Csi, command) else {
         unreachable!("test matcher is bounded")
     };
-    let request =
-        ProbeRequest { query_bytes: 32, deadline_ms: 30, max_retries: 0, image_query_bytes: 0 };
-    match ProbeSpec::new(name, request, matcher.clone()) {
-        Ok(spec) => spec,
-        Err(_) => ProbeSpec { name: name.to_owned(), request, matcher },
-    }
-}
-
-fn short_probe_spec(name: &str, command: &str) -> ProbeSpec {
-    let Ok(matcher) = ProbeMatcher::new(InputReplyKind::Csi, command) else {
-        unreachable!("test matcher is bounded")
+    let request = ProbeRequest { query_bytes: 32, deadline_ms: 30 };
+    let Ok(spec) = ProbeSpec::new(name, request, matcher) else {
+        unreachable!("test probe names are bounded")
     };
-    let request =
-        ProbeRequest { query_bytes: 32, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 };
-    match ProbeSpec::new(name, request, matcher.clone()) {
-        Ok(spec) => spec,
-        Err(_) => ProbeSpec { name: name.to_owned(), request, matcher },
-    }
+    spec
 }
 
 #[test]
@@ -379,7 +366,9 @@ fn async_probe_replies_are_correlated_without_delaying_first_cell_frame() {
 fn async_probe_timeout_cancel_close_and_reconnect_fence_late_routes() {
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
     let mut coordinator = AsyncProbeCoordinator::new(limits).expect("probe limits");
-    let timed = coordinator.start(short_probe_spec("timed", "c"), b"query", 0).expect("timed");
+    let mut timed_spec = probe_spec("timed", "c");
+    timed_spec.request.deadline_ms = 10;
+    let timed = coordinator.start(timed_spec, b"query", 0).expect("timed");
     assert!(matches!(
         coordinator.poll(11).expect("timeout").as_slice(),
         [sytui_terminal::ProbeEvent::TimedOut { token, .. }] if *token == timed.token
@@ -503,10 +492,7 @@ fn session_correlated_probes_share_legacy_ledger_and_reconnect_generation() {
     )
     .expect("headless session");
     let legacy = session
-        .start_probe(
-            ProbeRequest { query_bytes: 8, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 },
-            0,
-        )
+        .start_probe(ProbeRequest { query_bytes: 8, deadline_ms: 10 }, 0)
         .expect("legacy probe");
     let first = session.start_async_probe(probe_spec("first", "c"), b"one", 0).expect("first");
     assert_eq!(session.outstanding_probes(), 2);

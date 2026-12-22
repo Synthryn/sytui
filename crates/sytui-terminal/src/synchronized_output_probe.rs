@@ -1,8 +1,5 @@
-//! Passive synchronized-output capability detection.
-//!
-//! The probe describes a DECRQM query and consumes events dispatched by a
-//! shared [`AsyncProbeCoordinator`]. It owns no IO or coordinator state, so a
-//! query can be written beside the first cell frame and handled later.
+//! Passive synchronized-output detection: the caller owns IO and the shared probe coordinator,
+//! so the query can travel with the first cell frame.
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -11,8 +8,6 @@ use crate::{
     TerminalRouteCapabilities, TerminalTextGeometryCapabilities,
 };
 
-/// Route capability key used by [`TerminalRouteCapabilities`].
-pub const SYNCHRONIZED_OUTPUT_ROUTE_FEATURE: &str = "synchronized-output";
 /// Name retained in asynchronous probe completion metadata.
 pub const SYNCHRONIZED_OUTPUT_PROBE_NAME: &str = SYNCHRONIZED_OUTPUT_FEATURE;
 /// DECRQM query for DEC synchronized-output mode 2026.
@@ -23,26 +18,20 @@ pub const SYNCHRONIZED_OUTPUT_REPLY_COMMAND: &str = "y";
 pub const SYNCHRONIZED_OUTPUT_REPLY_PREFIX: &str = "2026;";
 /// Default lifetime for one synchronized-output probe.
 ///
-/// The query travels with a DA1 request, so a terminal without the mode settles the probe at
-/// once. The deadline only backs a terminal that answers neither and keeps later probes from
-/// waiting on it. A positive reply that misses it still counts: the probe keeps the retired
-/// token and applies the [`ProbeEvent::Late`] payload.
+/// The query travels with a DA1 request, so the deadline only backs a terminal that answers
+/// neither. A positive reply that misses it still counts, via [`ProbeEvent::Late`].
 pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 250;
 
 /// Resource request used by [`SynchronizedOutputProbe::specification`].
 pub const SYNCHRONIZED_OUTPUT_PROBE_REQUEST: ProbeRequest = ProbeRequest {
     query_bytes: SYNCHRONIZED_OUTPUT_QUERY.len(),
     deadline_ms: SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS,
-    max_retries: 0,
-    image_query_bytes: 0,
 };
 
-/// Parse a DECRQM mode-2026 payload into conservative capability evidence.
+/// Parse a DECRQM mode-2026 payload.
 ///
-/// Reports `1` and `3` mean that the mode is set, while `2` and `4` mean that
-/// it is reset or permanently reset. All four prove that the terminal knows
-/// the mode. `0`, malformed fields, and every other value are unsupported or
-/// unknown as required by the terminal contract.
+/// Status `1` to `4` (set, reset, permanently set or reset) proves the terminal knows the mode,
+/// `0` that it does not; anything else is unknown.
 #[must_use]
 pub fn parse_synchronized_output_reply(payload: &str) -> CapabilityEvidence {
     let Some(status) = payload.strip_prefix(SYNCHRONIZED_OUTPUT_REPLY_PREFIX) else {
@@ -72,12 +61,6 @@ impl SynchronizedOutputCapability {
     pub const fn is_supported(self) -> bool {
         self.effective_evidence.enables()
     }
-}
-
-/// A passive boundary for shared probe dispatch.
-pub trait ProbeEventApplier {
-    /// Apply one event emitted by a shared probe coordinator.
-    fn apply_probe_event(&mut self, event: ProbeEvent) -> bool;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -220,9 +203,8 @@ impl SynchronizedOutputProbe {
 
     /// Apply a correlated reply payload supplied alongside a dispatched event.
     ///
-    /// This method also accepts a duplicate completion so callers that retain
-    /// the raw payload can preserve contradictory-reply fail-closed behavior;
-    /// [`ProbeEvent::Duplicate`] itself intentionally carries no payload.
+    /// A second reply for a completed token is still applied, so contradictory replies fail
+    /// closed; [`ProbeEvent::Duplicate`] carries no payload.
     pub fn apply_reply(
         &mut self,
         token: ProbeToken,
@@ -230,12 +212,13 @@ impl SynchronizedOutputProbe {
         payload: &str,
     ) -> bool {
         let identity = ProbeIdentity { token, generation: generation.clone() };
-        let accepted =
-            self.active == Some(identity.clone()) || self.completed == Some(identity.clone());
-        if !accepted || generation != &self.generation {
+        let is_active = self.active.as_ref() == Some(&identity);
+        if (!is_active && self.completed.as_ref() != Some(&identity))
+            || generation != &self.generation
+        {
             return false;
         }
-        if self.active == Some(identity.clone()) {
+        if is_active {
             self.active = None;
             self.completed = Some(identity);
         }
@@ -243,11 +226,9 @@ impl SynchronizedOutputProbe {
         true
     }
 
-    /// Set a new route/session generation without coordinating the transition.
+    /// Move to a new route/session generation, fencing old tokens and resetting evidence.
     ///
-    /// The shared dispatcher must cancel or retire old tokens before or while
-    /// changing generation. This method only fences those tokens and resets
-    /// generation-scoped evidence.
+    /// The shared dispatcher must cancel or retire old tokens itself.
     pub fn set_generation(&mut self, generation: &ProbeGeneration) {
         if self.generation == *generation {
             return;
@@ -300,12 +281,6 @@ impl SynchronizedOutputProbe {
             0,
         );
         let _ = self.text.observe_synchronized_output_evidence(evidence);
-    }
-}
-
-impl ProbeEventApplier for SynchronizedOutputProbe {
-    fn apply_probe_event(&mut self, event: ProbeEvent) -> bool {
-        self.apply_event(event)
     }
 }
 

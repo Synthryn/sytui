@@ -31,14 +31,6 @@ pub(super) fn resolved<T: Copy + Eq>(
     }
 }
 
-pub(super) fn resolved_geometry<T: Copy + Eq>(
-    declared: Option<T>,
-    observed: Option<T>,
-    conflict: bool,
-) -> Option<T> {
-    resolved(declared, observed, conflict)
-}
-
 pub(super) fn mismatched<T: Eq>(declared: Option<T>, observed: Option<T>) -> bool {
     matches!((declared, observed), (Some(declared), Some(observed)) if declared != observed)
 }

@@ -1,11 +1,9 @@
-use std::sync::Mutex;
-
 use super::super::frame_conversion::CompactNativeEvent;
 use super::super::types::{CommitFailure, CompletedCommit, SessionState};
 use super::{CommitWaitDecision, commit_wait_decision};
 use crate::{BindingError, NativeEvent};
 
-fn state_with_event(transaction: &str) -> Mutex<SessionState> {
+fn state_with_event(transaction: &str) -> SessionState {
     let mut state = SessionState::default();
     let event = CompactNativeEvent::from_native(
         NativeEvent {
@@ -23,13 +21,12 @@ fn state_with_event(transaction: &str) -> Mutex<SessionState> {
         resident_bytes: 0,
         applied_resident_bytes: 0,
     });
-    Mutex::new(state)
+    state
 }
 
 #[test]
-fn timed_out_wait_prefers_the_matching_event_in_reacquired_state() {
+fn timed_out_wait_prefers_a_matching_event() {
     let state = state_with_event("2");
-    let state = state.lock().expect("state lock");
 
     assert_eq!(
         commit_wait_decision(&state, "2", true).expect("wait decision"),
@@ -49,8 +46,6 @@ fn timed_out_wait_keeps_completion_errors_drainable() {
         transaction: Some(2),
         recovery_required: false,
     }));
-    let state = Mutex::new(state);
-    let state = state.lock().expect("state lock");
 
     assert_eq!(
         commit_wait_decision(&state, "2", true).expect("failed completion wait decision"),
@@ -60,8 +55,7 @@ fn timed_out_wait_keeps_completion_errors_drainable() {
 
 #[test]
 fn timed_out_wait_expires_when_no_completion_exists() {
-    let state = Mutex::new(SessionState::default());
-    let state = state.lock().expect("state lock");
+    let state = SessionState::default();
 
     assert_eq!(
         commit_wait_decision(&state, "2", true).expect("wait decision"),

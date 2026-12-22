@@ -233,25 +233,15 @@ fn run_work(
         PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
         PendingWork::TerminalControl { command, .. } => control_kind(command),
     };
-    if let PendingWork::TerminalControl { command, completion, resident_bytes } = &work {
-        execute_terminal_control(
-            state,
-            signal,
-            notifier,
-            runtime,
-            cancel,
-            command,
-            completion,
-            *resident_bytes,
-        );
-        return true;
-    }
     let route_binding_bytes = match &work {
         PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
         _ => None,
     };
+    // A terminal control pauses itself, after its generation check.
     #[cfg(test)]
-    notifier.pause_worker_before_execution(operation_kind);
+    if !matches!(work, PendingWork::TerminalControl { .. }) {
+        notifier.pause_worker_before_execution(operation_kind);
+    }
     match work {
         PendingWork::Commit(pending) => {
             execute_commit(state, signal, notifier, runtime, pending, cancel);
@@ -273,8 +263,17 @@ fn run_work(
             }
             publish_terminal_observation(state, runtime);
         }
-        PendingWork::TerminalControl { completion, resident_bytes, .. } => {
-            fail_misrouted_terminal_control(state, &completion, resident_bytes);
+        PendingWork::TerminalControl { command, completion, resident_bytes } => {
+            execute_terminal_control(
+                state,
+                signal,
+                notifier,
+                runtime,
+                cancel,
+                &command,
+                &completion,
+                resident_bytes,
+            );
             return true;
         }
     }
@@ -294,26 +293,6 @@ fn finish_route_binding(state: &Arc<Mutex<SessionState>>, route_binding_bytes: O
         finish_host_route_binding(&mut guard, resident_bytes);
     }
     guard.in_flight_work = None;
-}
-
-fn fail_misrouted_terminal_control(
-    state: &Arc<Mutex<SessionState>>,
-    completion: &std::sync::mpsc::SyncSender<BindingResult<()>>,
-    resident_bytes: usize,
-) {
-    let error =
-        BindingError::internal("native mouse mode command entered the pixel authority path");
-    {
-        let mut guard = crate::lock::lock(state);
-        finish_terminal_control(&mut guard, resident_bytes);
-        guard.in_flight_work = None;
-        guard.worker_failure = Some(error.clone());
-    };
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "the receiver may already be gone; its side owns the outcome"
-    )]
-    let _ = completion.send(Err(error));
 }
 
 #[cfg(test)]

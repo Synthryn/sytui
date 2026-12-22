@@ -110,8 +110,8 @@ pub(crate) struct FakeSpawner {
     pub(crate) process: FakeProcess,
 }
 
-pub(crate) struct InputSpawner {
-    pub(crate) writer: RecordingWriter,
+pub(crate) struct InputSpawner<W> {
+    pub(crate) writer: W,
     pub(crate) process: FakeProcess,
 }
 
@@ -165,26 +165,7 @@ impl Write for ScriptedWriter {
     }
 }
 
-pub(crate) struct ScriptedSpawner {
-    pub(crate) writer: ScriptedWriter,
-    pub(crate) process: FakeProcess,
-}
-
-impl ChildPtySpawner for ScriptedSpawner {
-    fn spawn(
-        &self,
-        _command: &ChildPtyCommand,
-        _size: TerminalSize,
-    ) -> Result<ChildPtyParts, ChildPtyError> {
-        Ok(ChildPtyParts {
-            reader: ChildPtyReader::nonblocking(WouldBlockReader),
-            writer: Box::new(self.writer.clone()),
-            process: Box::new(self.process.clone()),
-        })
-    }
-}
-
-impl ChildPtySpawner for InputSpawner {
+impl<W: Write + Clone + Send + Sync + 'static> ChildPtySpawner for InputSpawner<W> {
     fn spawn(
         &self,
         _command: &ChildPtyCommand,
@@ -359,15 +340,6 @@ pub(crate) fn blocked_child() -> (ChildPty, Arc<Barrier>, Arc<Barrier>, FakeProc
     (child, entered, release, process)
 }
 
-pub(crate) fn spawn_with_injected_task_failure(
-    options: ChildPtyOptions,
-    spawner: WouldBlockSpawner,
-    failures: usize,
-    process: &FakeProcess,
-) -> ChildPtyError {
-    spawn_with_injected_task_failures(options, spawner, failures, 0, process)
-}
-
 #[expect(
     clippy::needless_pass_by_value,
     reason = "The injected spawner is borrowed by the construction call."
@@ -398,18 +370,16 @@ pub(crate) fn wait_for_pending_construction_cleanup(processes: &[FakeProcess]) {
     assert!(processes.iter().all(FakeProcess::reaped));
 }
 
-pub(crate) fn spawn_with_injected_task_failures(
+pub(crate) fn spawn_with_injected_task_failure(
     options: ChildPtyOptions,
     spawner: WouldBlockSpawner,
     failures: usize,
-    cleanup_failures: usize,
     process: &FakeProcess,
 ) -> ChildPtyError {
     let (sender, receiver) = mpsc::channel();
     let task = thread::spawn(move || {
         TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(true));
         fail_task_spawns_after(failures);
-        fail_cleanup_task_spawns_after(cleanup_failures);
         let result = ChildPty::spawn_with(options, &spawner).map(|_| ());
         #[expect(
             clippy::let_underscore_must_use,

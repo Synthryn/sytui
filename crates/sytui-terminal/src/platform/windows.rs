@@ -9,7 +9,6 @@
     reason = "The Windows terminal adapter owns process stdio acquisition at the native boundary."
 )]
 
-use std::collections::VecDeque;
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::sync::{Arc, Mutex};
 
@@ -36,7 +35,6 @@ type HandleValue = isize;
 #[derive(Debug)]
 struct WindowsState {
     input: Stdin,
-    injected_input: VecDeque<u8>,
     output: Stdout,
     input_handle: HandleValue,
     output_handle: HandleValue,
@@ -45,7 +43,6 @@ struct WindowsState {
     original_output_mode: ConsoleMode,
     raw_mode: bool,
     alternate_screen: bool,
-    closed: bool,
 }
 
 /// Byte IO backed by the process's Windows console streams.
@@ -99,7 +96,6 @@ impl PhysicalTerminal {
         let capabilities = capabilities_from_environment(true, true, CapabilityEvidence::Supported);
         let state = Arc::new(Mutex::new(WindowsState {
             input: io::stdin(),
-            injected_input: VecDeque::new(),
             output: io::stdout(),
             input_handle,
             output_handle,
@@ -108,7 +104,6 @@ impl PhysicalTerminal {
             original_output_mode,
             raw_mode: false,
             alternate_screen: false,
-            closed: false,
         }));
         let handles = TerminalHandleCount::new(2);
         let io = PhysicalTerminalIo {
@@ -184,67 +179,20 @@ impl Clone for PhysicalTerminalPlatform {
     }
 }
 
-impl PhysicalTerminalIo {
-    /// Queue bytes for deterministic host or test ingress before physical reads.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalAdapterError::NotTerminal`] when this adapter has
-    /// already been closed.
-    pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        if state.closed {
-            return Err(TerminalAdapterError::NotTerminal);
-        }
-        state.injected_input.extend(bytes.iter().copied());
-        Ok(())
-    }
-
-    /// Mark the shared stream closed without closing process handles.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalAdapterError::CapabilityProbe`] when adapter state
-    /// cannot be locked.
-    pub fn close(&self) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
-        state.closed = true;
-        Ok(())
-    }
-}
-
 impl TerminalIo for PhysicalTerminalIo {
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
-        if !state.injected_input.is_empty() {
-            let count = bytes.len().min(state.injected_input.len());
-            for slot in bytes.iter_mut().take(count) {
-                if let Some(value) = state.injected_input.pop_front() {
-                    *slot = value;
-                }
-            }
-            return Ok(count);
-        }
         let count = state.input.read(bytes).map_err(|error| map_io_error(&error))?;
         if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
         state.output.write(bytes).map_err(|error| map_io_error(&error))
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        if state.closed {
-            return Err(TerminalIoError::Closed);
-        }
         state.output.flush().map_err(|error| map_io_error(&error))
     }
 }
@@ -258,17 +206,11 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         query_size(state.output_handle).map_err(|_| PlatformError::Failed)
     }
 
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         if state.raw_mode {
             return Ok(());
         }
@@ -304,9 +246,6 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
 
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
-        if state.closed {
-            return Err(PlatformError::Failed);
-        }
         if state.alternate_screen {
             return Ok(());
         }

@@ -8,7 +8,7 @@ use crate::{
     TransactionId,
 };
 
-/// Magic bytes identifying a minimal mutation batch.
+/// Magic bytes identifying a mutation batch.
 pub const MUTATION_MAGIC: [u8; 4] = *b"SYTM";
 /// Bytes in the batch header before the first operation.
 pub const MUTATION_HEADER_BYTES: usize = 10;

@@ -1,55 +1,8 @@
-//! Run the engine's scroll feel inside a commit: gestures, then the steps of every glide.
-//!
-//! The host forwards gestures; the engine chooses the containers and rows
-//! (`sytui_engine::ScrollFeel`) and this module only turns its answers into offset mutations and
-//! solves again. A commit that neither carries a gesture nor has a glide in flight does nothing
-//! here.
-
 use sytui_engine::{Engine, LayoutResult, RichStyleBudget, ScrollRowRequest, ScrollThumbEdit};
-use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
-    TransactionId,
-};
+use sytui_protocol::{HostHandle, MutationBatch, NodeGeneration, NodeId};
 
 use super::super::{BindingError, BindingResult, PendingCommit};
-use super::reveal::solve_layout;
-
-use super::reveal::{OFFSET_COLUMN, OFFSET_ROW, set_offset};
-
-/// New offsets of one scroll container; an absent axis stays where it is.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct OffsetEdit {
-    pub(super) container: u64,
-    pub(super) generation: u64,
-    pub(super) rows: Option<u32>,
-    pub(super) columns: Option<u32>,
-}
-
-impl From<ScrollRowRequest> for OffsetEdit {
-    fn from(request: ScrollRowRequest) -> Self {
-        Self {
-            container: request.container,
-            generation: request.generation,
-            rows: Some(request.rows),
-            columns: None,
-        }
-    }
-}
-
-/// Sets the offsets and solves again, so the commit shows them.
-pub(super) fn apply_offsets(
-    candidate: &mut Engine,
-    pending: &PendingCommit,
-    transaction: u64,
-    edits: &[OffsetEdit],
-    rich_budget: &mut dyn RichStyleBudget,
-) -> BindingResult<LayoutResult> {
-    let batch = offset_batch(candidate, edits, transaction)?;
-    candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
-        BindingError::invalid_input(format!("native scroll offset was rejected: {error}"))
-    })?;
-    solve_layout(candidate, pending.viewport, &pending.context)
-}
+use super::reveal::{OFFSET_ROW, commit_batch, set_offset, solve_layout};
 
 /// Hands the commit's gestures to the engine and applies the rows it chose.
 pub(super) fn run_gestures(
@@ -71,7 +24,6 @@ pub(super) fn run_gestures(
     apply_requests(candidate, pending, transaction, layout, &requests, rich_budget)
 }
 
-/// One step of every glide the engine has in flight.
 pub(super) fn step_glides(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -95,45 +47,37 @@ fn apply_requests(
     if requests.is_empty() {
         return Ok(layout);
     }
-    let edits: Vec<OffsetEdit> = requests.iter().copied().map(OffsetEdit::from).collect();
-    apply_offsets(candidate, pending, transaction, &edits, rich_budget)
+    let batch = offset_batch(candidate, requests, transaction)?;
+    candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
+        BindingError::invalid_input(format!("native scroll offset was rejected: {error}"))
+    })?;
+    solve_layout(candidate, pending.viewport, &pending.context)
 }
 
 fn offset_batch(
     candidate: &Engine,
-    edits: &[OffsetEdit],
+    requests: &[ScrollRowRequest],
     transaction: u64,
 ) -> BindingResult<MutationBatch> {
     let session = candidate
         .session()
         .ok_or_else(|| BindingError::invalid_state("native scroll container has no session"))?;
-    let mut operations = Vec::with_capacity(edits.len() * 2 + 1);
-    for edit in edits {
-        let node = NodeId::new(edit.container).map_err(|cause| {
+    let mut operations = Vec::with_capacity(requests.len() + 1);
+    for request in requests {
+        let node = NodeId::new(request.container).map_err(|cause| {
             BindingError::internal("scroll container identity is invalid").with_source(&cause)
         })?;
-        let generation = NodeGeneration::new(edit.generation).map_err(|cause| {
+        let generation = NodeGeneration::new(request.generation).map_err(|cause| {
             BindingError::internal("scroll container generation is invalid").with_source(&cause)
         })?;
         let handle = HostHandle::new(session, node, generation);
-        if let Some(rows) = edit.rows {
-            operations.push(set_offset(handle, OFFSET_ROW, rows)?);
-        }
-        if let Some(columns) = edit.columns {
-            operations.push(set_offset(handle, OFFSET_COLUMN, columns)?);
-        }
+        operations.push(set_offset(handle, OFFSET_ROW, request.rows)?);
     }
-    let transaction = TransactionId::new(transaction).map_err(|cause| {
-        BindingError::internal("committed transaction identity is invalid").with_source(&cause)
-    })?;
-    operations.push(Mutation::Commit { transaction });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
-        BindingError::internal(format!("native scroll offset batch is invalid: {error}"))
-    })
+    commit_batch(operations, transaction, "scroll offset")
 }
 
-/// Brings every scrollbar thumb to the rows its container's solved scroll state asks for, so the
-/// frame that scrolls the content also moves the thumb.
+/// Moves scrollbar thumbs to their container's solved scroll state, so the frame that scrolls
+/// the content also moves the thumb.
 pub(super) fn link_thumbs(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -172,11 +116,5 @@ fn thumb_batch(
         operations.push(set_offset(handle, "thumbTop", edit.top)?);
         operations.push(set_offset(handle, "thumbSize", edit.size)?);
     }
-    let transaction = TransactionId::new(transaction).map_err(|cause| {
-        BindingError::internal("committed transaction identity is invalid").with_source(&cause)
-    })?;
-    operations.push(Mutation::Commit { transaction });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
-        BindingError::internal(format!("native scroll thumb batch is invalid: {error}"))
-    })
+    commit_batch(operations, transaction, "scroll thumb")
 }

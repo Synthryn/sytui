@@ -1,7 +1,17 @@
-//! Output access on the session: chunked records and their metadata.
-
 use super::types::{NativeOutputChunkData, output_chunk_metadata};
-use super::{BindingError, BindingResult, NativeSession};
+use super::{BindingError, BindingResult, NativeSession, SessionState};
+
+fn ensure_output_readable(state: &SessionState) -> BindingResult<()> {
+    if state.disposed {
+        return Err(BindingError::invalid_state("native session is already disposed"));
+    }
+    if state.output_desynchronized {
+        return Err(BindingError::invalid_state(
+            "native terminal output is desynchronized; full repaint recovery is required",
+        ));
+    }
+    Ok(())
+}
 
 impl NativeSession {
     /// # Errors
@@ -15,14 +25,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        if state.output_desynchronized {
-            return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is required",
-            ));
-        }
+        ensure_output_readable(&state)?;
         let output = if maximum == 0 {
             Vec::new()
         } else if let Some(record) = state.output.front_mut() {
@@ -53,14 +56,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        if state.output_desynchronized {
-            return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is required",
-            ));
-        }
+        ensure_output_readable(&state)?;
         state.output.front().map(output_chunk_metadata).transpose()
     }
 
@@ -77,14 +73,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        if state.output_desynchronized {
-            return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is required",
-            ));
-        }
+        ensure_output_readable(&state)?;
         let mut output = Vec::with_capacity(maximum.min(state.pending_output_bytes()));
         for record in &state.output {
             let remaining = maximum.saturating_sub(output.len());
@@ -99,9 +88,7 @@ impl NativeSession {
 
     /// Clones every pending output record with its provenance without consuming it.
     ///
-    /// This is only used by the standalone native-test protocol to preflight a
-    /// complete bounded acknowledgement plan. Production bindings retain the
-    /// single-record peek/drain surface.
+    /// Only the standalone native-test protocol uses this, to preflight a full acknowledgement plan.
     ///
     /// # Errors
     ///
@@ -118,14 +105,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        if state.output_desynchronized {
-            return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is required",
-            ));
-        }
+        ensure_output_readable(&state)?;
         let mut used = 0_usize;
         let mut records = Vec::with_capacity(state.output.len());
         for record in &state.output {
@@ -168,14 +148,7 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        if state.output_desynchronized {
-            return Err(BindingError::invalid_state(
-                "native terminal output is desynchronized; full repaint recovery is required",
-            ));
-        }
+        ensure_output_readable(&state)?;
         if maximum == 0 {
             return Ok(None);
         }

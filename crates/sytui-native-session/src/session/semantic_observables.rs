@@ -420,14 +420,7 @@ fn projected_node_text_bytes(
     semantic_handles.insert(node.handle().node().get());
     let text = node.text().unwrap_or_default();
     let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
-    let explicit_name = semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
-    let name = if redacted {
-        explicit_name.unwrap_or_else(|| role.as_str())
-    } else {
-        explicit_name
-            .or_else(|| (!text.is_empty()).then_some(text))
-            .unwrap_or_else(|| role.as_str())
-    };
+    let name = semantic_name(node.properties(), text, role, redacted);
     add_snapshot_text_len(total, name, maximum_bytes)?;
     if let Some(description) =
         semantic_property_text_ref(node.properties(), &["semanticDescription", "description"])
@@ -473,6 +466,18 @@ fn semantic_role_ref(
     semantic_property_text_ref(properties, &["semanticRole", "role"]).and_then(SemanticRole::parse)
 }
 
+/// An explicit name wins, then the node's own text unless redacted, then the role.
+fn semantic_name<'a>(
+    properties: &'a std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    text: &'a str,
+    role: SemanticRole,
+    redacted: bool,
+) -> &'a str {
+    semantic_property_text_ref(properties, &["semanticName", "label"])
+        .or_else(|| (!redacted && !text.is_empty()).then_some(text))
+        .unwrap_or_else(|| role.as_str())
+}
+
 fn semantic_parent_id(
     engine: &Engine,
     node: &NodeSnapshotRef<'_>,
@@ -510,10 +515,7 @@ pub(super) fn property_text(
     properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
     names: &[&str],
 ) -> Option<String> {
-    names.iter().find_map(|name| match properties.get(*name) {
-        Some(sytui_protocol::PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
-        _ => None,
-    })
+    semantic_property_text_ref(properties, names).map(str::to_owned)
 }
 
 pub(super) fn property_bounded_text(
@@ -542,14 +544,7 @@ fn semantic_node_content(
     let id = node.handle().node().get();
     let text = node.text().unwrap_or_default();
     let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
-    let explicit_name = semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
-    let name = if redacted {
-        explicit_name.map_or_else(|| role.as_str().to_owned(), ToOwned::to_owned)
-    } else {
-        explicit_name
-            .or_else(|| (!text.is_empty()).then_some(text))
-            .map_or_else(|| role.as_str().to_owned(), ToOwned::to_owned)
-    };
+    let name = semantic_name(node.properties(), text, role, redacted).to_owned();
     let value = if redacted {
         None
     } else {

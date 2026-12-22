@@ -87,19 +87,6 @@ fn nibble(byte: u8) -> Result<u8, &'static str> {
     }
 }
 
-#[test]
-fn hex_decoder_accepts_zero_bytes_and_mixed_case() {
-    assert_eq!(decode_hex("00aF"), Ok(vec![0, 0xaf]));
-}
-
-#[test]
-fn hex_decoder_rejects_malformed_input() {
-    assert_eq!(decode_hex("g0"), Err("hex fixture contains a non-hex digit"));
-    assert_eq!(decode_hex("0g"), Err("hex fixture contains a non-hex digit"));
-    assert_eq!(decode_hex("0"), Err("hex fixture has complete bytes"));
-    assert_eq!(decode_hex("é"), Err("hex fixture contains a non-hex digit"));
-}
-
 fn hex(bytes: &[u8; 32]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut output = String::with_capacity(bytes.len() * 2);

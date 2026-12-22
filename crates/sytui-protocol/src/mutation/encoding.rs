@@ -430,7 +430,7 @@ pub(super) fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
+pub(super) fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let text_bytes = text.as_bytes();
     let length = u32::try_from(text_bytes.len()).map_err(|_| CodecError::LengthOverflow)?;
     put_u32(bytes, length);
@@ -442,7 +442,7 @@ fn put_u16(bytes: &mut Vec<u8>, value: u16) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-fn put_u32(bytes: &mut Vec<u8>, value: u32) {
+pub(super) fn put_u32(bytes: &mut Vec<u8>, value: u32) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 

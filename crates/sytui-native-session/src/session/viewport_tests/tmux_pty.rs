@@ -38,21 +38,14 @@ pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
-    use rustix::fs::{Mode, OFlags, open};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use super::mouse_mode::open_pty;
     use rustix::termios::{Winsize, tcsetwinsize};
     use std::io::Read;
     use std::process::{Command, Stdio};
 
     const CHILD_TEST: &str = "session::viewport_tests::tmux_pty::tmux_opt_in_child";
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
-    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
-    grantpt(&master)?;
-    unlockpt(&master)?;
-    let slave_name = ptsname(&master, Vec::new())?;
-    let slave =
-        std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+    let (master, slave) = open_pty()?;
     tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 640, ws_ypixel: 384 })?;
     let child_stdout = slave.try_clone()?;
     let master_file = std::fs::File::from(master);
@@ -349,7 +342,7 @@ pub(super) fn wait_for_pty_child(
         if let Some(status) = child.try_wait()? {
             return Ok(status);
         }
-        if started.elapsed() >= Duration::from_secs(10) {
+        if started.elapsed() >= crate::test_wait::WORKER_WAIT {
             for line in stderr.try_iter() {
                 stderr_text.push_str(&line);
             }

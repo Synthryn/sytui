@@ -1,4 +1,4 @@
-//! Custom paint value model: payloads, fallbacks, semantics, bounds and the contract revision.
+//! Custom paint values, their bounds and the contract revision.
 
 use alloc::vec::Vec;
 
@@ -84,17 +84,6 @@ pub enum CustomPaintPathCommand {
     },
     /// Close the subpath.
     Close,
-}
-
-/// Typed payload schema discriminator.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CustomPaintPayloadKind {
-    /// A single-color fill.
-    Solid,
-    /// A text run.
-    Text,
-    /// A filled path.
-    Path,
 }
 
 /// Typed custom-paint payload.
@@ -234,65 +223,8 @@ impl CustomPaintSemanticRole {
     }
 }
 
-impl CustomPaintColor {
-    /// Construct an opaque RGB color.
-    #[must_use]
-    pub const fn rgb(red: u8, green: u8, blue: u8) -> Self {
-        Self { red, green, blue, alpha: u8::MAX }
-    }
-
-    /// Construct an RGBA color.
-    #[must_use]
-    pub const fn rgba(red: u8, green: u8, blue: u8, alpha: u8) -> Self {
-        Self { red, green, blue, alpha }
-    }
-}
-
-impl CustomPaintPoint {
-    /// Construct a signed point.
-    #[must_use]
-    pub const fn new(x: i32, y: i32) -> Self {
-        Self { x, y }
-    }
-}
-
-impl CustomPaintPayloadKind {
-    /// All payload schemas in deterministic order.
-    pub const ALL: [Self; 3] = [Self::Solid, Self::Text, Self::Path];
-
-    /// Return the stable wire discriminator.
-    #[must_use]
-    pub const fn tag(self) -> u8 {
-        match self {
-            Self::Solid => 0,
-            Self::Text => 1,
-            Self::Path => 2,
-        }
-    }
-
-    /// Return the stable schema spelling.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Solid => "solid",
-            Self::Text => "text",
-            Self::Path => "path",
-        }
-    }
-}
-
 impl CustomPaintPayload {
-    /// Return the payload schema discriminator.
-    #[must_use]
-    pub const fn kind(&self) -> CustomPaintPayloadKind {
-        match self {
-            Self::Solid { .. } => CustomPaintPayloadKind::Solid,
-            Self::Text { .. } => CustomPaintPayloadKind::Text,
-            Self::Path { .. } => CustomPaintPayloadKind::Path,
-        }
-    }
-
-    /// Return the payload discriminator.
+    /// Return the stable wire discriminator.
     #[must_use]
     pub const fn tag(&self) -> u8 {
         match self {
@@ -331,51 +263,6 @@ impl CustomPaintFallback {
 }
 
 impl CustomPaintSemantics {
-    /// Construct graphic semantics with a required label.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `label` is empty, malformed, or oversized.
-    pub fn new(label: BoundedText) -> Result<Self, ProtocolError> {
-        Self::with_role(CustomPaintSemanticRole::Graphic, label)
-    }
-
-    /// Construct semantics with an explicit role.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `label` is empty, malformed, or oversized.
-    pub fn with_role(
-        role: CustomPaintSemanticRole,
-        label: BoundedText,
-    ) -> Result<Self, ProtocolError> {
-        let semantics = Self { role, label, value: None, description: None };
-        semantics.validate()?;
-        Ok(semantics)
-    }
-
-    /// Set an optional semantic value.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the value is malformed or exceeds the aggregate bound.
-    pub fn with_value(mut self, value: BoundedText) -> Result<Self, ProtocolError> {
-        self.value = Some(value);
-        self.validate()?;
-        Ok(self)
-    }
-
-    /// Set an optional semantic description.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the description is malformed or exceeds the aggregate bound.
-    pub fn with_description(mut self, description: BoundedText) -> Result<Self, ProtocolError> {
-        self.description = Some(description);
-        self.validate()?;
-        Ok(self)
-    }
-
     fn text_bytes(&self) -> usize {
         self.label.len()
             + self.value.as_ref().map_or(0, BoundedText::len)
@@ -384,7 +271,7 @@ impl CustomPaintSemantics {
 }
 
 impl CustomPaintNodeValue {
-    /// Construct a value without bypassing validation.
+    /// Construct a validated value.
     ///
     /// # Errors
     ///

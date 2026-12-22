@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{GraphicsEncoding, GraphicsResourceKey, KittyFormat};
+use crate::{GraphicsResourceKey, KittyFormat};
 
 use super::{
     ids::TerminalImageResidencyKey,
@@ -106,12 +106,12 @@ impl TerminalImageResidencyLedger {
             return Ok(self.snapshot(key, entry));
         }
 
-        let stale_count = self.stale_key_count(resource);
+        let stale_keys = self.stale_keys(resource);
         let replaces_lost = self.entries.get(&key).is_some_and(|entry| entry.state.is_lost());
         let retained_after = self
             .entries
             .len()
-            .saturating_sub(stale_count)
+            .saturating_sub(stale_keys.len())
             .saturating_sub(usize::from(replaces_lost));
         let projected = retained_after.saturating_add(1);
         if projected > self.limits.max_residencies {
@@ -124,7 +124,7 @@ impl TerminalImageResidencyLedger {
         // Reserve the id before evicting stale records so a failed allocation
         // leaves the existing ledger contents intact.
         let image_id = self.allocate_id()?;
-        for stale_key in self.stale_keys(resource) {
+        for stale_key in stale_keys {
             self.remove_entry(stale_key);
         }
         if replaces_lost {
@@ -182,27 +182,6 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(key, entry))
     }
 
-    /// Admit or reuse a residency from an application graphics encoding.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalImageResidencyError::UnsupportedFormat`] for unknown
-    /// encodings, or the errors from [`Self::upload`].
-    pub fn upload_encoding(
-        &mut self,
-        resource: GraphicsResourceKey,
-        encoding: GraphicsEncoding,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        let format = match encoding {
-            GraphicsEncoding::RawRgb => KittyFormat::Rgb,
-            GraphicsEncoding::RawRgba => KittyFormat::Rgba,
-            GraphicsEncoding::Unknown => {
-                return Err(TerminalImageResidencyError::UnsupportedFormat { encoding });
-            }
-        };
-        self.upload(resource, format)
-    }
-
     fn check_upload_generation(
         &self,
         resource: GraphicsResourceKey,
@@ -230,14 +209,5 @@ impl TerminalImageResidencyLedger {
             })
             .copied()
             .collect()
-    }
-
-    fn stale_key_count(&self, resource: GraphicsResourceKey) -> usize {
-        self.entries
-            .keys()
-            .filter(|key| {
-                key.resource_id() == resource.id() && key.generation() != resource.generation()
-            })
-            .count()
     }
 }

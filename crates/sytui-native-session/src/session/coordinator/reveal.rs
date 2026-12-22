@@ -1,5 +1,3 @@
-//! Reveal the focused node through its scroll owners during a commit.
-
 use sytui_engine::{
     Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, MAX_FOCUS_DEPTH,
     RichStyleBudget, ScrollRevealMove, StyleLocalStateKey,
@@ -14,10 +12,9 @@ use super::super::{
     BindingError, BindingResult, CommitContext, PendingCommit, collect_scene_handles,
 };
 
-pub(super) const OFFSET_COLUMN: &str = "offsetColumn";
+const OFFSET_COLUMN: &str = "offsetColumn";
 pub(super) const OFFSET_ROW: &str = "offsetRow";
 
-/// Solve layout for the pending commit's viewport and overlays.
 pub(in crate::session) fn solve_layout(
     engine: &mut Engine,
     viewport: ViewportSnapshot,
@@ -32,14 +29,8 @@ pub(in crate::session) fn solve_layout(
     .map_err(|error| BindingError::invalid_input(format!("native layout assembly failed: {error}")))
 }
 
-/// Scroll the node carrying explicit focus evidence into view.
-///
-/// Every scroll owner on the way to the root moves just far enough to contain
-/// the target, nearest owner first, as a browser does for a programmatic
-/// focus. An owner that is itself hidden inside an outer owner only reveals
-/// its own offset once the outer owner has moved, so the solve repeats until
-/// no owner needs to move. A target the layout does not place, such as a
-/// collapsed or removed node, leaves the layout unchanged.
+/// Every scroll owner above the target moves just far enough to contain it, nearest first. An
+/// outer owner can hide an inner one, so the solve repeats until nothing needs to move.
 pub(super) fn reveal_focused_node(
     candidate: &mut Engine,
     pending: &PendingCommit,
@@ -71,8 +62,7 @@ pub(super) fn reveal_focused_node(
         })?;
         layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     }
-    // The engine turns the reveal it just made into glides from where the containers stood; the
-    // first step takes them back from the end of the reveal.
+    // The engine glides from where the containers stood, so the first step rewinds the reveal.
     if !moved.is_empty()
         && candidate.glide_scroll_reveal(&moved, pending.context.reduced_motion == Some(true))
     {
@@ -94,13 +84,8 @@ fn record_move(moved: &mut Vec<ScrollRevealMove>, adjustment: &FocusScrollAdjust
     }
 }
 
-/// The nodes from the root of the overlay that holds `target` down to it, or
-/// `None` when it is in the page.
-///
-/// A popup is laid out under its trigger and drawn against the viewport, so
-/// scrolling what lies above its root moves the page and reveals nothing. The
-/// node itself says it is an overlay; its projection may only arrive with a
-/// later commit, after the host has measured it.
+/// The path from the overlay root holding `target` down to it, or `None` in the page. A popup is
+/// drawn against the viewport, so scrolling above its root reveals nothing.
 fn overlay_scope(engine: &Engine, viewport: ViewportSnapshot, target: u64) -> Option<Vec<u64>> {
     fn descend(node: &LayoutNode, target: u64, path: &mut Vec<(u64, bool)>) -> bool {
         path.push((node.id, node.overlay));
@@ -148,13 +133,21 @@ fn reveal_batch(
             )?);
         }
     }
+    commit_batch(operations, transaction, "focus reveal")
+}
+
+/// Seals `operations` with the commit of `transaction`.
+pub(super) fn commit_batch(
+    mut operations: Vec<Mutation>,
+    transaction: u64,
+    what: &str,
+) -> BindingResult<MutationBatch> {
     let transaction = TransactionId::new(transaction).map_err(|cause| {
         BindingError::internal("committed transaction identity is invalid").with_source(&cause)
     })?;
     operations.push(Mutation::Commit { transaction });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
-        BindingError::internal(format!("native focus reveal batch is invalid: {error}"))
-    })
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+        .map_err(|error| BindingError::internal(format!("native {what} batch is invalid: {error}")))
 }
 
 fn owner_handle(

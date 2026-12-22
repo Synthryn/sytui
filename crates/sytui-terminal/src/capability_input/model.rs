@@ -1,4 +1,4 @@
-//! Keyboard and mouse protocol capability model and the flags each protocol exposes.
+//! Keyboard, mouse, focus and paste capability types and their ledger feature names.
 
 use core::fmt;
 
@@ -80,18 +80,6 @@ pub enum KeyboardProtocol {
     Kitty,
 }
 
-impl KeyboardProtocol {
-    /// Returns the conservative default protocol version.
-    #[must_use]
-    pub const fn version(self) -> KeyboardProtocolVersion {
-        match self {
-            Self::Classic => KeyboardProtocolVersion::CLASSIC,
-            Self::CsiU => KeyboardProtocolVersion::CSI_U,
-            Self::Kitty => KeyboardProtocolVersion::KITTY,
-        }
-    }
-}
-
 /// Version carried with an enhanced keyboard protocol declaration.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct KeyboardProtocolVersion {
@@ -104,16 +92,8 @@ pub struct KeyboardProtocolVersion {
 impl KeyboardProtocolVersion {
     /// Version used by the classic keyboard path.
     pub const CLASSIC: Self = Self { major: 1, minor: 0 };
-    /// Version used by CSI-u fixtures.
-    pub const CSI_U: Self = Self { major: 1, minor: 0 };
-    /// Version used by Kitty fixtures.
+    /// Version reported for the Kitty protocol.
     pub const KITTY: Self = Self { major: 1, minor: 0 };
-
-    /// Creates a protocol version.
-    #[must_use]
-    pub const fn new(major: u8, minor: u8) -> Self {
-        Self { major, minor }
-    }
 }
 
 /// Kitty keyboard protocol feature flags.
@@ -272,53 +252,21 @@ impl InputCapabilities {
         let unknown = CapabilityEvidenceRecord::unknown(session_generation);
         Self {
             session_generation,
-            keyboard: KeyboardCapabilities {
-                protocol: KeyboardProtocol::Classic,
-                version: KeyboardProtocolVersion::CLASSIC,
-                flags: KeyboardFlags::empty(),
-                protocol_evidence: unknown,
-                phases: KeyPhaseCapabilities::unknown(session_generation),
-                modifiers: unknown,
-                super_modifier: unknown,
-                hyper_modifier: unknown,
-                alternate_keys: unknown,
-                base_layout_key: unknown,
-                associated_text: unknown,
-            },
+            keyboard: KeyboardCapabilities::unknown(session_generation),
             focus: unknown,
             bracketed_paste: unknown,
             mouse: MouseCapabilities::unknown(session_generation),
         }
     }
 
-    /// Creates the classic input fixture.
-    #[must_use]
-    pub fn classic() -> Self {
-        Self::classic_for_session(0)
-    }
-
-    /// Creates a classic input fixture for `session_generation`.
+    /// Classic keyboard and mouse, with no focus or bracketed-paste reports.
     #[must_use]
     pub fn classic_for_session(session_generation: u64) -> Self {
         Self {
-            session_generation,
             keyboard: KeyboardCapabilities::classic_for_session(session_generation),
-            focus: CapabilityEvidenceRecord::unknown(session_generation),
-            bracketed_paste: CapabilityEvidenceRecord::unknown(session_generation),
             mouse: MouseCapabilities::classic_for_session(session_generation),
+            ..Self::new(session_generation)
         }
-    }
-
-    /// Creates a CSI-u keyboard input fixture with classic mouse fallback.
-    #[must_use]
-    pub fn csi_u() -> Self {
-        Self { keyboard: KeyboardCapabilities::csi_u(), ..Self::classic() }
-    }
-
-    /// Creates a Kitty keyboard input fixture with classic mouse fallback.
-    #[must_use]
-    pub fn kitty() -> Self {
-        Self { keyboard: KeyboardCapabilities::kitty(), ..Self::classic() }
     }
 
     /// Returns the session generation that owns this projection.

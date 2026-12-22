@@ -13,7 +13,7 @@ pub(super) fn host_route_witness(
 }
 
 #[test]
-pub(super) fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
+fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
     let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
@@ -25,7 +25,7 @@ pub(super) fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
 }
 
 #[test]
-pub(super) fn losing_graphics_evidence_keeps_positioned_output_proved_by_the_cursor_challenge() {
+fn losing_graphics_evidence_keeps_positioned_output_proved_by_the_cursor_challenge() {
     let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
     let committed = (terminal.probe_generation(), 0);
     terminal.cursor_proof = Some(terminal.probe_generation());
@@ -38,7 +38,7 @@ pub(super) fn losing_graphics_evidence_keeps_positioned_output_proved_by_the_cur
 }
 
 #[test]
-pub(super) fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
+fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
     let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
     let result = terminal.write_committed_graphics_frame_checked(
         b"\x1b[1;1Hcells",
@@ -124,7 +124,7 @@ pub(in super::super) fn shadowed_label_frame(label_text: &str) -> sytui_engine::
 }
 
 #[test]
-pub(super) fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
+fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     let frame = shadowed_label_frame("label");
     let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
     terminal
@@ -154,7 +154,7 @@ pub(super) fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
 }
 
 #[test]
-pub(super) fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
+fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
     let frame = shadowed_label_frame("a b");
     let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
     terminal
@@ -247,8 +247,7 @@ pub(super) fn placeholder_run(output: &str, row: u32, column: u32) -> usize {
 }
 
 #[test]
-pub(super) fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_removed()
-{
+fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_removed() {
     let (root, title, other) = (handle(1), handle(2), handle(3));
     let mut engine = Engine::new();
     // The surface draws "Hi": the cells hold the text for copy and show blanks.
@@ -312,7 +311,7 @@ pub(super) fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_pla
 /// tmux stays on cells unless the user opts in; the opt-in never reaches
 /// other multiplexers or Mosh, and never turns on probing.
 #[test]
-pub(super) fn tmux_selects_cells_unless_the_kitty_opt_in_is_declared() {
+fn tmux_selects_cells_unless_the_kitty_opt_in_is_declared() {
     let cases: [(&[&str], bool, NativeGraphicsRoute); 10] = [
         (&["TMUX"], false, NativeGraphicsRoute::Multiplexer),
         (&["TMUX"], true, NativeGraphicsRoute::TmuxKitty),

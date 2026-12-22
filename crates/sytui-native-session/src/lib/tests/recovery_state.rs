@@ -1,26 +1,5 @@
 use super::{prelude::*, support::*};
 
-/// A full-frame recovery of transaction 2 at 80x24 with an ANSI profile and a plain cursor.
-fn ansi_recovery_context(scene_revision: &str) -> crate::NativeCommitContext {
-    crate::NativeCommitContext {
-        profile: Some(crate::NativeOutputProfile {
-            kind: String::from("ansi"),
-            name: None,
-            color_depth: None,
-            no_color: None,
-            osc8: None,
-            text_sizing: None,
-        }),
-        modes: Some(crate::NativeTerminalModes {
-            alternate_screen: false,
-            bracketed_paste: false,
-            cursor: true,
-            mouse: false,
-        }),
-        ..full_frame_context(scene_revision, "0", 80, 24)
-    }
-}
-
 #[test]
 fn failed_full_repaint_keeps_the_native_session_failed_closed() {
     let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
@@ -39,7 +18,10 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
 
     output_failure_hook.armed.store(true, Ordering::Release);
     session
-        .commit_with_context_handle(&child_batch(3), ansi_recovery_context("3"))
+        .commit_with_context_handle(
+            &child_batch(3),
+            with_ansi_output(full_frame_context("3", "0", 80, 24)),
+        )
         .expect("full-frame recovery commit accepted");
     wait_for_ready_events(&session);
     let recovery_error =
@@ -54,7 +36,10 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
     assert_eq!(session.pending_events_handle().expect("failed recovery clears queued work"), 0);
     assert_eq!(
         session
-            .commit_with_context_handle(&child_batch(4), ansi_recovery_context("4"),)
+            .commit_with_context_handle(
+                &child_batch(4),
+                with_ansi_output(full_frame_context("4", "0", 80, 24)),
+            )
             .expect_err("failed recovery must fail closed"),
         recovery_error
     );
@@ -243,35 +228,7 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
     assert!(session.output_desynchronized_for_test());
 
     session
-        .commit_with_context_handle(
-            &child_batch(3),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("3"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: Some(true),
-                recovery_of_transaction: Some(String::from("2")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
-        )
+        .commit_with_context_handle(&child_batch(3), full_frame_context("3", "0", 80, 24))
         .expect("first recovery accepted");
     drain_ready_events(&session, 1);
     session.drain_output_handle(u32::MAX).expect("first recovery output");
@@ -287,30 +244,8 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
         .commit_with_context_handle(
             &update_child_batch(5),
             crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("5"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("4")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
+                ..full_frame_context("5", "0", 80, 24)
             },
         )
         .expect("second recovery accepted");
@@ -334,44 +269,10 @@ fn full_frame_recovery_repaints_an_empty_native_screen() {
     session
         .commit_with_context_handle(
             &root_batch(2),
-            crate::NativeCommitContext {
-                session_generation: String::from("1"),
-                scene_revision: String::from("2"),
-                root_epoch: String::from("0"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: None,
-                overlays: None,
-                color_depth: None,
-                no_color: None,
-                profile: Some(crate::NativeOutputProfile {
-                    kind: String::from("ansi"),
-                    name: None,
-                    color_depth: None,
-                    no_color: None,
-                    osc8: None,
-                    text_sizing: None,
-                }),
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: Some(crate::NativeTerminalModes {
-                    alternate_screen: false,
-                    bracketed_paste: false,
-                    cursor: true,
-                    mouse: false,
-                }),
-                full_frame: Some(true),
+            with_ansi_output(crate::NativeCommitContext {
                 recovery_of_transaction: Some(String::from("1")),
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
+                ..full_frame_context("2", "0", 80, 24)
+            }),
         )
         .expect("empty full-frame recovery accepted");
     let recovered = drain_ready_events(&session, 1);

@@ -26,7 +26,6 @@ const DEFERRED_UPLOAD_DELAY: Duration = Duration::from_millis(16);
 /// far more resident surfaces than the terminal budget can hold.
 const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 64;
 
-/// What the next follow-up frame continues: the last presented commit.
 pub(crate) struct DeferredUploads {
     context: CommitContext,
     viewport: ViewportSnapshot,
@@ -40,7 +39,7 @@ pub(crate) struct DeferredUploads {
 }
 
 impl DeferredUploads {
-    /// `Some` when the frame just presented painted `deferred` visible surfaces with cells for want of upload budget.
+    /// `deferred` counts visible surfaces painted with cells for want of upload budget.
     #[expect(
         clippy::disallowed_methods,
         reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
@@ -71,7 +70,6 @@ impl DeferredUploads {
         })
     }
 
-    /// Time left before the follow-up is due.
     #[expect(
         clippy::disallowed_methods,
         reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
@@ -95,7 +93,6 @@ enum Step {
 }
 
 impl DeferredUploads {
-    /// The follow-up that continues after `step`, if any is still owed.
     #[expect(
         clippy::disallowed_methods,
         reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
@@ -116,12 +113,8 @@ impl DeferredUploads {
     }
 }
 
-/// Render and publish one follow-up frame of the presented scene.
-///
-/// A frame that cannot be assembled or prepared wrote nothing, so the cell
-/// layer already on screen stays correct and the attempt is retried a frame
-/// later, within the bounded budget. A frame that fails while writing leaves
-/// the terminal uncertain and fails the session.
+/// A frame that fails before writing is retried, since the cells on screen stay correct. A
+/// failed write leaves the terminal uncertain and fails the session.
 pub(crate) fn execute_deferred_uploads(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -235,7 +228,7 @@ fn follow_up_frame(
     #[cfg(test)]
     {
         guard.last_graphics = Some(frame.graphics().clone());
-    };
+    }
     rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
     drop(guard);
     signal.notify_all();
@@ -247,11 +240,8 @@ fn follow_up_frame(
     Step::Wrote(composed_deferred)
 }
 
-/// The write below records its uploads in the terminal model, so a frame the session could
-/// not queue would leave the model ahead of the screen. The terminal never writes more than
-/// its own cap, so the frame always queues when that cap fits the session's output limit
-/// (both are `DEFAULT_OUTPUT_BYTES` in production; see `WorkerRuntime`). This best-effort
-/// frame never fails the session: when the cap is unknown or larger, end before writing.
+/// Writing records uploads in the terminal model, so a frame the session cannot queue would
+/// leave the model ahead of the screen. Only write when the terminal's cap fits the queue.
 fn terminal_output_fits_session(terminal_limit: Option<usize>, session_limit: usize) -> bool {
     terminal_limit.is_some_and(|limit| limit <= session_limit)
 }

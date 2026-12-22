@@ -31,8 +31,6 @@ pub const EVENT_TAG_LIFECYCLE: u8 = 7;
 pub const MAX_POINTER_COORDINATE: i32 = 1_000_000;
 /// Maximum absolute pointer movement accepted in one report.
 pub const MAX_POINTER_DELTA: i32 = 1_000_000;
-/// Maximum viewport dimension represented by a resize event.
-pub const MAX_VIEWPORT_DIMENSION: u16 = u16::MAX;
 
 /// The discriminant carried by an event record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,24 +64,6 @@ impl EventKind {
             Self::Command => EVENT_TAG_COMMAND,
             Self::Diagnostic => EVENT_TAG_DIAGNOSTIC,
             Self::Lifecycle => EVENT_TAG_LIFECYCLE,
-        }
-    }
-
-    /// Decode an event kind from its wire tag.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `tag` is not a known event kind.
-    pub fn from_tag(tag: u8) -> Result<Self, ProtocolError> {
-        match tag {
-            EVENT_TAG_KEY => Ok(Self::Key),
-            EVENT_TAG_POINTER => Ok(Self::Pointer),
-            EVENT_TAG_RESIZE => Ok(Self::Resize),
-            EVENT_TAG_FOCUS => Ok(Self::Focus),
-            EVENT_TAG_COMMAND => Ok(Self::Command),
-            EVENT_TAG_DIAGNOSTIC => Ok(Self::Diagnostic),
-            EVENT_TAG_LIFECYCLE => Ok(Self::Lifecycle),
-            _ => Err(CodecError::UnknownEvent { tag }.into()),
         }
     }
 }
@@ -493,7 +473,7 @@ impl SemanticEvent {
         }
     }
 
-    /// Return the conservative encoded size used for event queue admission.
+    /// The exact encoded size of this event record.
     #[must_use]
     pub fn encoded_size(&self) -> usize {
         let base = 1 + core::mem::size_of::<u64>();
