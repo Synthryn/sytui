@@ -14,8 +14,8 @@ use sytui_protocol::{
 
 const VIEWPORT_COLUMNS: u32 = 24;
 const VIEWPORT_ROWS: u32 = 8;
-const LOGICAL_ROWS: u32 = 48;
-const OFFSCREEN_LOGICAL_ROWS: u32 = 4_800;
+const LIST_HEIGHT: u32 = 48;
+const TALL_LIST_HEIGHT: u32 = 4_800;
 const VISIBLE_ROWS: usize = 8;
 const MAX_IDLE_OUTPUT_BYTES: usize = 0;
 const MAX_LOCALIZED_DIFF_OPERATIONS: usize = 4;
@@ -45,7 +45,7 @@ fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle, name: text(name), value }
 }
 
-fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> MutationBatch {
+fn scene_batch(session: SessionId, list_height: u32, transaction: u64) -> MutationBatch {
     let root = handle(session, 1);
     let list = handle(session, 2);
     let mut operations = vec![
@@ -71,7 +71,7 @@ fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> Mutat
         ),
         style(list, "direction", PropertyValue::Text(text("column"))),
         style(list, "width", PropertyValue::Integer(i64::from(VIEWPORT_COLUMNS))),
-        style(list, "height", PropertyValue::Integer(i64::from(logical_rows))),
+        style(list, "height", PropertyValue::Integer(i64::from(list_height))),
         style(list, "overflow", PropertyValue::Text(text("scroll"))),
     ];
     for index in 0..VISIBLE_ROWS {
@@ -88,10 +88,10 @@ fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> Mutat
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("scene batch")
 }
 
-fn materialized_scene_work(logical_rows: u32) -> SceneWork {
+fn materialized_scene_work(list_height: u32) -> SceneWork {
     let session = SessionId::new(1).expect("session");
     let mut engine = Engine::new();
-    engine.apply_batch(&scene_batch(session, logical_rows, 1)).expect("materialized scene");
+    engine.apply_batch(&scene_batch(session, list_height, 1)).expect("materialized scene");
     let viewport = LayoutViewport { columns: VIEWPORT_COLUMNS, rows: VIEWPORT_ROWS };
     let layout = engine.layout(viewport).expect("materialized layout");
     let materialized_rows = layout
@@ -131,10 +131,10 @@ fn geometry(layout: &sytui_engine::LayoutResult) -> PixelGeometry {
 }
 
 #[test]
-fn representative_scene_has_bounded_output_and_resources() {
+fn output_is_bounded_and_a_taller_list_with_the_same_rows_costs_no_more() {
     let mut engine = Engine::new();
     let engine_session = SessionId::new(1).expect("session");
-    engine.apply_batch(&scene_batch(engine_session, LOGICAL_ROWS, 1)).expect("initial scene");
+    engine.apply_batch(&scene_batch(engine_session, LIST_HEIGHT, 1)).expect("initial scene");
     let viewport = LayoutViewport { columns: VIEWPORT_COLUMNS, rows: VIEWPORT_ROWS };
     let layout = engine.layout(viewport).expect("initial layout");
     let first = engine
@@ -197,20 +197,20 @@ fn representative_scene_has_bounded_output_and_resources() {
     assert!(after_cached_layout.reused_nodes >= VISIBLE_ROWS - 1);
     assert!(after_cached_layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
 
-    let small_scene = materialized_scene_work(LOGICAL_ROWS);
-    let large_scene = materialized_scene_work(OFFSCREEN_LOGICAL_ROWS);
-    assert_eq!(small_scene.materialized_rows, VISIBLE_ROWS);
-    assert_eq!(large_scene.materialized_rows, VISIBLE_ROWS);
-    assert_eq!(small_scene.layout.visited_nodes, large_scene.layout.visited_nodes);
-    assert_eq!(small_scene.layout.solved_nodes, large_scene.layout.solved_nodes);
-    assert_eq!(small_scene.layout.snapshot_nodes, large_scene.layout.snapshot_nodes);
-    assert_eq!(small_scene.layout.mapped_nodes, large_scene.layout.mapped_nodes);
-    assert_eq!(small_scene.cache, large_scene.cache);
-    assert!(small_scene.layout.visited_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
-    assert!(small_scene.layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
-    assert!(small_scene.layout.snapshot_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
-    assert!(small_scene.layout.result_copy_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
-    assert_eq!(small_scene.cache.entries, 1);
-    assert!(small_scene.cache.hits <= 1);
-    assert!(small_scene.cache.misses <= 1);
+    let short_list = materialized_scene_work(LIST_HEIGHT);
+    let tall_list = materialized_scene_work(TALL_LIST_HEIGHT);
+    assert_eq!(short_list.materialized_rows, VISIBLE_ROWS);
+    assert_eq!(tall_list.materialized_rows, VISIBLE_ROWS);
+    assert_eq!(short_list.layout.visited_nodes, tall_list.layout.visited_nodes);
+    assert_eq!(short_list.layout.solved_nodes, tall_list.layout.solved_nodes);
+    assert_eq!(short_list.layout.snapshot_nodes, tall_list.layout.snapshot_nodes);
+    assert_eq!(short_list.layout.mapped_nodes, tall_list.layout.mapped_nodes);
+    assert_eq!(short_list.cache, tall_list.cache);
+    assert!(short_list.layout.visited_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(short_list.layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(short_list.layout.snapshot_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(short_list.layout.result_copy_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert_eq!(short_list.cache.entries, 1);
+    assert!(short_list.cache.hits <= 1);
+    assert!(short_list.cache.misses <= 1);
 }
