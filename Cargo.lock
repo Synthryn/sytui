@@ -983,6 +983,7 @@ dependencies = [
 name = "sytui-engine-style"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "sha2",
  "sytui-engine-core",
  "sytui-engine-layout",
  "sytui-engine-paint",
