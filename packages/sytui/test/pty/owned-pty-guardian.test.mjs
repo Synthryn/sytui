@@ -140,10 +140,12 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     });
     setInterval(() => {}, 1000);
   `;
-  // A SIGKILLed victim cannot remove its temporary directories; they live under this one.
-  const victimTemporary = createOwnedDirectory("sytui-guardian-victim-");
+  // A SIGKILLed victim cannot remove its temporary directories; they live under this one. It is
+  // under /tmp because a socket path below a long TMPDIR exceeds the macOS sun_path limit.
+  const victimTemporary = createOwnedDirectory("sytui-guardian-victim-", "/tmp");
+  let victim;
   try {
-    const victim = spawn(process.execPath, ["--input-type=module", "-e", victimSource], {
+    victim = spawn(process.execPath, ["--input-type=module", "-e", victimSource], {
       env: { ...process.env, TMPDIR: victimTemporary },
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -157,6 +159,8 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     victim.kill("SIGKILL");
     await until(() => !alive(app) && !alive(child) && !alive(guardian), "orphan cleanup");
   } finally {
+    // A victim left alive keeps the test process from ever exiting.
+    victim?.kill("SIGKILL");
     removeOwnedDirectory(victimTemporary);
   }
 });
