@@ -74,11 +74,21 @@ function plan(): NativeOverlayPlan {
   };
 }
 
+const witness = {
+  transaction: "1",
+  sessionGeneration: "1",
+  sceneRevision: "1",
+  rootEpoch: "1",
+  columns: 80,
+  rows: 24,
+};
+
 describe("native overlay geometry", () => {
   it("keeps a root modal hit-region owner on its semantic placement, not the synthetic root", () => {
     const normalized = normalizeNativeOverlayGeometry(
       {
         geometryHash: "root-modal",
+        witness,
         placements: [
           placement(syntheticRoot, 0, { generation: "1" }),
           placement("100", 1, { nativeOwner: syntheticRoot, zIndex: 2 }),
@@ -105,6 +115,7 @@ describe("native overlay geometry", () => {
     const normalized = normalizeNativeOverlayGeometry(
       {
         geometryHash: "z-index-beside-overlay",
+        witness,
         placements: [
           placement("1", 0),
           placement("2", 1),
@@ -138,6 +149,7 @@ describe("native overlay geometry", () => {
     const normalized = normalizeNativeOverlayGeometry(
       {
         geometryHash: "projection-twins",
+        witness,
         placements: [
           placement("7", 0),
           placement("100", 1, { nativeOwner: "7", zIndex: 2 }),

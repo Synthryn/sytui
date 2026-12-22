@@ -46,6 +46,7 @@ interface Api {
   virtual: VirtualCollection<Row>;
   /** The keys the last render mounted. */
   mounted: string[];
+  renders: number;
 }
 
 const renderRow = (item: Row): ReactElement =>
@@ -60,7 +61,11 @@ function List(props: { items: Row[]; api: { current: Api | null } }): ReactEleme
     collection: state.collection,
     persistedKeys: [focused],
   });
-  api.current = { virtual, mounted: virtual.views.map((view) => String(view.key)) };
+  api.current = {
+    virtual,
+    mounted: virtual.views.map((view) => String(view.key)),
+    renders: (api.current?.renders ?? 0) + 1,
+  };
   const move = (key: Key | null): void => {
     if (key === null) return;
     setFocused(key);
@@ -147,12 +152,12 @@ describe("virtualizer in cells", () => {
     expect(api.current?.virtual.model.positionOf("nope")).toBeNull();
   });
 
-  it("lands 200 wheel notches in one tick on the right row, fast, and back", async () => {
+  it("lands 200 wheel notches in one tick on the right row without rendering each, and back", async () => {
     const result = await mountList(10_000);
-    const began = performance.now();
+    const before = api.current?.renders ?? 0;
     await result.user.scroll(result.getByText("Row 3"), 200);
     await tick();
-    expect(performance.now() - began).toBeLessThan(1_000);
+    expect((api.current?.renders ?? 0) - before).toBeLessThanOrEqual(2);
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => 200 + i));
     await result.user.scroll(result.getByText("Row 205"), -57);
     await tick();

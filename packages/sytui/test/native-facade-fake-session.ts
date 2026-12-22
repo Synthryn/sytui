@@ -241,6 +241,19 @@ export class FakeNativeSession implements NativeSessionHandle {
       geometryHash: transaction,
       witness: { transaction, ...context },
       placements,
+      hitRegions: placements.map(({ node, generation, nativeNode, rect }, paintOrder) => {
+        const target = { node, generation, nativeNode };
+        return {
+          target,
+          owner: target,
+          rect,
+          clipRect: rect,
+          ownerSpan: rect,
+          scrollOffset: { columns: 0, rows: 0 },
+          visible: true,
+          paintOrder,
+        };
+      }),
     };
     return {
       transaction,

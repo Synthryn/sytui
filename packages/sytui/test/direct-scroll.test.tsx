@@ -60,15 +60,15 @@ describe("direct scrolling", () => {
 
   it("a flick of reports written at once moves every report's rows, then clamps", async () => {
     const result = await mount(
-      createElement("view", { className: "h-[64px] overflow-y-auto" }, lines(900)),
+      createElement("view", { className: "h-[64px] overflow-y-auto" }, lines(400)),
     );
     const { user, getByText } = result;
     await user.scroll(getByText("row00"), 120);
     expect(shown(result)[0]).toBe("row120");
-    // More reports than the native queue holds: the read is split, not stalled or dropped.
-    await user.scroll(getByText("row120"), 2000);
-    expect(shown(result)[0]).toBe("row896");
-    await user.scroll(getByText("row896"), -2000);
+    // More reports than the native queue's 256: the read is split, not stalled or dropped.
+    await user.scroll(getByText("row120"), 320);
+    expect(shown(result)[0]).toBe("row396");
+    await user.scroll(getByText("row396"), -400);
     expect(shown(result)[0]).toBe("row00");
   });
 

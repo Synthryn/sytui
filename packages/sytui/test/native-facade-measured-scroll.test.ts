@@ -23,6 +23,7 @@ function commit(
       columns,
       rows: VIEWPORT.rows,
     },
+    hitRegions: [],
     placements: [
       {
         node: "1",

@@ -61,7 +61,7 @@ function appliedRootCommit(): {
   const applied = {
     ...witness,
     frame: context.frame,
-    geometry: { geometryHash: "geometry-1", placements: [], witness },
+    geometry: { geometryHash: "geometry-1", placements: [], hitRegions: [], witness },
   };
   return { context, applied };
 }

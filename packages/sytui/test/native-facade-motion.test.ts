@@ -22,15 +22,30 @@ import {
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
 } from "../src/native-facade-commit.ts";
+import type { NativeGeometryHitRegion, NativeGeometryRect } from "../src/host/native-geometry.ts";
 import { nativeInputEvidence, nativeInteractionArtifacts } from "./native-facade-fixtures.ts";
 import { omitUndefined, omitUndefinedFor } from "../src/runtime/optional.ts";
+
+function hitRegion(nativeNode: string, rect: NativeGeometryRect): NativeGeometryHitRegion {
+  const target = { node: "1", generation: "1", nativeNode };
+  return {
+    target,
+    owner: target,
+    rect,
+    clipRect: rect,
+    ownerSpan: rect,
+    scrollOffset: { columns: 0, rows: 0 },
+    visible: true,
+    paintOrder: 0,
+  };
+}
 
 function appliedMotionCommit(
   transaction: string,
   context: NativeCommitContext,
   column: number,
   row: number,
-): NativeAppliedCommit {
+): NativeAppliedCommit & { readonly geometry: NativeInteractionGeometry } {
   const rect = { column, row, width: 4, height: 2 };
   const geometry: NativeInteractionGeometry = {
     geometryHash: transaction,
@@ -42,6 +57,7 @@ function appliedMotionCommit(
       columns: context.columns,
       rows: context.rows,
     },
+    hitRegions: [hitRegion("native-1", rect)],
     placements: [
       {
         node: "1",
@@ -277,6 +293,7 @@ describe("native facade motion integration", () => {
           geometry: {
             ...applied.geometry,
             geometryHash: "2",
+            hitRegions: [{ ...hitRegion("1", retained.rect), modalScope }],
             placements: [
               { ...retained, nativeNode: "1", modalScope, visible: false, clippedRect: null },
               {

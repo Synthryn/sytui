@@ -47,6 +47,14 @@ function random(seed: number): () => number {
 
 const rect = (column: number) => ({ column, row: 1, width: 4, height: 1 });
 
+const witnessFor = (commit: NativeCommitEvidence) => ({
+  transaction: commit.transaction,
+  sessionGeneration: String(commit.sessionGeneration),
+  sceneRevision: String(commit.sceneRevision),
+  rootEpoch: String(commit.rootEpoch),
+  ...commit.viewport,
+});
+
 function placement(node: number, generation: number, column: number): NativeGeometryPlacement {
   return {
     node: String(node),
@@ -173,6 +181,7 @@ function runSequences() {
         }));
       const geometry = {
         geometryHash: String(step),
+        witness: witnessFor(commit),
         placements: live.map(([, slot]) => slot.placement),
         hitRegions: live.map(([, slot]) => slot.hitRegion),
       };
@@ -226,7 +235,12 @@ function runEnvelopeSequence() {
       rootEpoch: "2",
       viewport: { columns: 80, rows: 24 },
     };
-    const geometry = { geometryHash: String(step), placements, hitRegions };
+    const geometry = {
+      geometryHash: String(step),
+      witness: witnessFor(commit),
+      placements,
+      hitRegions,
+    };
     inputs.push({ commit, artifacts: { ...base, targets }, geometry });
   }
   // The cache holds one entry, so the warm pass runs alone before the cold copies.
@@ -288,7 +302,12 @@ describe("native input boundary record reuse", () => {
       viewport: { columns: 80, rows: 24 },
     };
     const { placements, hitRegions, bindings, targets, focusScopes } = input;
-    const geometry = { geometryHash: String(step), placements, hitRegions };
+    const geometry = {
+      geometryHash: String(step),
+      witness: witnessFor(commit),
+      placements,
+      hitRegions,
+    };
     return nativeEvidence(commit, { ...baseArtifacts(), targets, focusScopes }, geometry, bindings);
   }
 
@@ -378,7 +397,7 @@ describe("native input boundary unrenamed records", () => {
     bindings: NativeTargetBinding[],
   ) => {
     const targets = [Object.freeze(artifactTarget(1n, "content"))];
-    const geometry = { geometryHash: "1", placements, hitRegions };
+    const geometry = { geometryHash: "1", witness: witnessFor(commit), placements, hitRegions };
     return nativeEvidence(commit, { ...baseArtifacts(), targets }, geometry, bindings).commit
       .geometry;
   };

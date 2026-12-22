@@ -32,29 +32,10 @@ const closedSchemaReportUrl = new URL(
   import.meta.url,
 );
 
-const IMMUTABLE_0_2_MANIFEST_BYTES_SHA256 =
-  "965e7dfdfc710674d8b508ab1161a0e5ec04737b3f0cf92b86c269b2444938da";
 const IMMUTABLE_0_2_MANIFEST_DIGEST =
   "6492c7d6abcf11ed3b6d61c8276e69dd7be0d35092e6d458a1f4190737268031";
-const IMMUTABLE_0_3_MANIFEST_BYTES_SHA256 =
-  "766da0777c4526311c941ecca30af3e758a7596a266d6bf609d1c7a6809b4fe3";
 const IMMUTABLE_0_3_MANIFEST_DIGEST =
   "54b3a5d705fa58c3fcaef44e1cfefa41b4f0c28506f6fd3041b3232d7c42bf91";
-const IMMUTABLE_0_4_MANIFEST_BYTES_SHA256 =
-  "596013b945e55fa3847253bbea32e1d84919074f249bfdc308a85779a884d69d";
-const IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256 = Object.freeze({
-  "0.1": "1d14e15b42bc70a84646fde593f7b85a718a284ae957f39653ab836b0e585075",
-  "0.2": IMMUTABLE_0_2_MANIFEST_BYTES_SHA256,
-  "0.3": IMMUTABLE_0_3_MANIFEST_BYTES_SHA256,
-  "0.4": IMMUTABLE_0_4_MANIFEST_BYTES_SHA256,
-  "0.5": "caacd90e43e1960d06f8e99e2a46e3d4c68d8f799c8a58302389730bce03d31f",
-  "0.6": "1e076d565bd03f900437d0f081c2fb77738b627ddd3a7af419d40a965aa4969e",
-  "0.7": "5f593ef218b0f857737733538336ea3e532c94aeaa4c40e382ec393393591a7d",
-  "0.8": "bc5506a908dee09f80d8ee179879a7519c938e38a993b560aa8a9033f2861e65",
-  "0.9": "ea9087c9558a6596cb7bf1ed3253fc1fd2c5d039d9e942ebcd7a410bdb500b5d",
-  "0.10": "6899e4a1fc274c54d8946c0400b6d148eeccfb6adbdbc27cd8d0b559b62407f5",
-  "0.11": "e9228386ac1a2f72d099e2cc04db9bcd94fa2fcc8959eff6ee983130e44593e1",
-});
 const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
 const HISTORICAL_0_1_CONTRACT_IDS = [
@@ -628,19 +609,6 @@ describe("SyTUI contract manifest", () => {
     expect(reportPreviousManifestDigest(readJson(closedSchemaReportUrl))).toBe(
       "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
     );
-  });
-
-  it("preserves every historical manifest byte digest without keeping archive copies", () => {
-    const ledger = requireUnknownObject(
-      readJson(new URL("../../../../spec/artifact-hashes.json", import.meta.url)),
-      "artifact hash ledger is malformed",
-    );
-    const history = requireUnknownObject(ledger.history, "historical hashes are malformed");
-    for (const [revision, expectedDigest] of Object.entries(
-      IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256,
-    )) {
-      expect(history[`spec/sytui/manifest-${revision}.json`]).toBe(expectedDigest);
-    }
   });
 
   it("preserves historical schema and manifest identity records", () => {

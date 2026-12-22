@@ -149,6 +149,15 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
     rows: 24,
     geometry: {
       geometryHash: "1",
+      witness: {
+        transaction: "1",
+        sessionGeneration: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+        columns: 80,
+        rows: 24,
+      },
+      hitRegions: [],
       placements: [placement(outer, null, 40), placement(inner, outer, rect.height)],
     },
   });

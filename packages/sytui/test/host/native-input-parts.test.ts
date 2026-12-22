@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { InputArrivalRange } from "../../src/host/host-node-contracts.ts";
 import { feedNativeInputInParts } from "../../src/host/native-input-parts.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
@@ -101,9 +101,16 @@ describe("a read the native queue cannot hold", () => {
     const fed: Uint8Array[] = [];
     const ingress = bounded(fed, full);
     const input = Uint8Array.from({ length: 6000 }, (_, index) => index % 251);
-    const started = performance.now();
-    await feedNativeInputInParts(ingress, input, undefined, () => true);
-    expect(performance.now() - started).toBeLessThan(500);
+    vi.useFakeTimers();
+    try {
+      const fedAll = feedNativeInputInParts(ingress, input, undefined, () => true);
+      await vi.advanceTimersByTimeAsync(0);
+      // A backpressure wait would sit on a timer.
+      expect(vi.getTimerCount()).toBe(0);
+      await fedAll;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(bytesOf(fed)).toEqual([...input]);
   });
 });

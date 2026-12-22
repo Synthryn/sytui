@@ -48,6 +48,15 @@ function target(nodeId: bigint, layer: InteractionTarget["layer"]): InteractionT
   });
 }
 
+const WITNESS = Object.freeze({
+  transaction: "1",
+  sessionGeneration: "1",
+  sceneRevision: "1",
+  rootEpoch: "1",
+  columns: 80,
+  rows: 24,
+});
+
 describe("native modal focus scope projection", () => {
   it("omits an invoker filtered out of its declared parent scope", () => {
     const scopes: readonly FocusScopeDefinition[] = [
@@ -63,6 +72,8 @@ describe("native modal focus scope projection", () => {
     ];
     const geometry: NativeInteractionGeometry = Object.freeze({
       geometryHash: "test",
+      witness: WITNESS,
+      hitRegions: Object.freeze([]),
       placements: Object.freeze([
         placement("11", null, 0),
         placement("23", "outer", 1),
@@ -88,6 +99,8 @@ describe("native modal focus scope projection", () => {
     const targets = [target(11n, "content"), target(23n, "modal"), target(44n, "modal")];
     const geometry: NativeInteractionGeometry = Object.freeze({
       geometryHash: "test",
+      witness: WITNESS,
+      hitRegions: Object.freeze([]),
       placements: Object.freeze([placement("11", null, 0), placement("23", "outer", 1)]),
     });
 
@@ -104,6 +117,8 @@ describe("native modal focus scope projection", () => {
     const targets = [target(11n, "content"), target(23n, "modal"), target(44n, "modal")];
     const geometry: NativeInteractionGeometry = Object.freeze({
       geometryHash: "test",
+      witness: WITNESS,
+      hitRegions: Object.freeze([]),
       placements: Object.freeze([placement("11", null, 0), placement("23", "outer", 1)]),
     });
 
