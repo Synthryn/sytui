@@ -31,12 +31,19 @@ It is reproducible, so it refuses anything that could change the binary:
   parent directory of the checkout, or `/etc/cargo/config.toml`;
 - `NODE_OPTIONS`, `NODE_PATH`, `RUSTFLAGS`, `RUSTC_WRAPPER`, `CC`, `SDKROOT` and the other compiler
   variables listed in `packages/sytui/scripts/build-native-environment.mjs`;
+- any other `CARGO_*` variable, such as `CARGO_BUILD_JOBS`, except the proxy, network and
+  terminal settings;
 - a `CARGO_HOME` or `RUSTUP_HOME` other than the default under `HOME`;
 - any extra component on the pinned toolchain, such as `rust-analyzer` or `llvm-tools`. Remove it
   with `rustup component remove --toolchain 1.100.1 <component>`.
 
 Move the Cargo config aside for the build, and run `env -u NODE_OPTIONS -u RUSTC_WRAPPER pnpm run
 build` if your shell sets either.
+
+The toolchain is always read from your account's home folder, even when `HOME` points elsewhere.
+
+On macOS the terminal tests need Python 3.13 or newer: run them with `PYTHON=python3.14` (or
+another 3.13+ interpreter) if `python3` is older.
 
 ## Checks
 
