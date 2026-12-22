@@ -92,8 +92,6 @@ pub struct KeyboardProtocolVersion {
 impl KeyboardProtocolVersion {
     /// Version used by the classic keyboard path.
     pub const CLASSIC: Self = Self { major: 1, minor: 0 };
-    /// Version reported for the Kitty protocol.
-    pub const KITTY: Self = Self { major: 1, minor: 0 };
 }
 
 /// Kitty keyboard protocol feature flags.

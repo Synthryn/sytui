@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::output::OutputState;
 use crate::{
-    AsyncProbeCoordinator, KeyParseError, PlatformError, ProbeCoordinationError, ProbeLimitError,
+    KeyParseError, PlatformError, ProbeCoordinationError, ProbeLimitError, ProbeReplyCoordinator,
     TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform, TerminalScreenGeometry,
     TerminalScreenMode, TerminalSize,
 };
@@ -459,7 +459,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) output_fenced: bool,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,
     pub(super) restore_on_drop: bool,
-    pub(super) probes: Box<AsyncProbeCoordinator>,
+    pub(super) probes: Box<ProbeReplyCoordinator>,
     pub(super) probe_input: VecDeque<crate::TerminalInputEvent>,
     pub(super) probe_input_bytes: usize,
 }

@@ -7,10 +7,12 @@
 //! red sibling, so a nonopaque fill (the underlay shows) and an opaque fill (the
 //! underlay is covered) are distinguishable on cells 2 and 3.
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{Engine, LayoutOverlay, LayoutRect, LayoutViewport, TextStyle};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    PropertyValue, TransactionId,
 };
 
 const INHERIT: &str = "css-inherit";
@@ -19,14 +21,6 @@ const OVERLAY: LayoutRect = LayoutRect { x: 2, y: 0, width: 4, height: 1 };
 
 fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text")
-}
-
-fn handle(value: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(value).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
 }
 
 fn set(target: HostHandle, name: &str, value: &str) -> Mutation {

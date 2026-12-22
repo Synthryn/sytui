@@ -3,14 +3,15 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
     PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, StyleShadowValue,
-    TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    StylePaintColor, StyleShadowValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -20,14 +21,6 @@ const ROOT: u64 = 1;
 const CARD: u64 = 2;
 const PILL: u64 = 3;
 const LABEL: u64 = 4;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 
 fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))

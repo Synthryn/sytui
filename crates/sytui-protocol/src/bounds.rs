@@ -381,16 +381,6 @@ impl BoundedBytes {
         Ok(Self { inner: bytes.to_vec() })
     }
 
-    /// Admit an owned byte vector without copying it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `bytes` exceeds `maximum`.
-    pub fn try_from_vec(bytes: Vec<u8>, maximum: u32) -> Result<Self, LimitError> {
-        check(LimitKind::Bytes, bytes.len(), u64::from(maximum))?;
-        Ok(Self { inner: bytes })
-    }
-
     /// The bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[u8] {

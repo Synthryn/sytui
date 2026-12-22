@@ -8,6 +8,8 @@
 //! typography. When the surface cannot draw it, the cells keep it and the
 //! context is not promoted. Copy text always comes from the source.
 
+mod handle_fixture;
+mod style_fixture;
 use sytui_engine::{
     AnsiStyleTable, CellRole, CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource,
     LayoutViewport, PixelDimensions,

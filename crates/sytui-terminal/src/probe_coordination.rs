@@ -118,9 +118,9 @@ struct RetiredProbe {
     kind: RetiredKind,
 }
 
-/// Synchronous, bounded, pollable coordination over terminal probe replies.
+/// Matches terminal replies to outstanding probes and expires them when polled.
 #[derive(Debug)]
-pub struct AsyncProbeCoordinator {
+pub struct ProbeReplyCoordinator {
     bounded: ProbeCoordinator,
     generation: ProbeGeneration,
     active: Vec<ActiveProbe>,
@@ -129,7 +129,7 @@ pub struct AsyncProbeCoordinator {
     last_at_ms: u64,
 }
 
-impl AsyncProbeCoordinator {
+impl ProbeReplyCoordinator {
     /// Construct a coordinator for the initial terminal generation.
     ///
     /// # Errors
@@ -453,7 +453,7 @@ impl AsyncProbeCoordinator {
         let token = self.bounded.admit(request, at_ms)?;
         self.active.push(ActiveProbe {
             token,
-            name: String::from("legacy"),
+            name: String::from("session"),
             matcher: None,
             generation: self.generation.clone(),
         });
@@ -528,7 +528,7 @@ impl AsyncProbeCoordinator {
     }
 }
 
-impl Default for AsyncProbeCoordinator {
+impl Default for ProbeReplyCoordinator {
     fn default() -> Self {
         match Self::new(ProbeLimits::DEFAULT) {
             Ok(coordinator) => coordinator,

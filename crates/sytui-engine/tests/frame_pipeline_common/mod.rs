@@ -3,17 +3,10 @@ use sytui_engine::{
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
-    BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
-    PropertyValue, SessionId,
+    BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
 };
 
-pub(crate) fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
+pub(crate) use crate::handle_fixture::handle;
 
 pub(crate) fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")

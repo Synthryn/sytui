@@ -10,15 +10,13 @@ use super::super::{
     motion_start_request, parse_motion_generation, parse_motion_identity, parse_motion_transaction,
     project_motion_commit, project_motion_frame, project_motion_start,
 };
+#[cfg(feature = "napi")]
+use crate::session::types::lock_state;
 
 impl NativeSession {
     #[cfg(feature = "napi")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn ensure_motion_available_handle(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

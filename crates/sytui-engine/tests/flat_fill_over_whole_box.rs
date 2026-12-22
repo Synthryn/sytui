@@ -6,15 +6,16 @@
 //! The terminal draws an image above every cell background, so flat fills painted over a box
 //! that is pixels as a whole cannot stay cells: they are part of its image.
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     AnsiColor, AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport,
     PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
     PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, StyleGradientStop, StyleGradientValue,
-    StylePaintColor, StyleShadowValue, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
+    StyleGradientStop, StyleGradientValue, StylePaintColor, StyleShadowValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -51,14 +52,6 @@ enum Whole {
 
 /// The card's own opacity in the `Opacity` scene.
 const CARD_ALPHA: u8 = 128;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 
 fn bounded(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")

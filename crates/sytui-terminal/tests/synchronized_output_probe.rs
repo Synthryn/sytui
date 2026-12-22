@@ -2,8 +2,8 @@
 
 use sytui_terminal::testing::{FakeTerminalAction, FakeTerminalPeer};
 use sytui_terminal::{
-    AsyncProbeCoordinator, CapabilityEvidence, InputEvent, InputReplyKind, ProbeEvent,
-    ProbeGeneration, ProbeLimits, ProbeStart, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS,
+    CapabilityEvidence, InputEvent, InputReplyKind, ProbeEvent, ProbeGeneration, ProbeLimits,
+    ProbeReplyCoordinator, ProbeStart, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS,
     SYNCHRONIZED_OUTPUT_QUERY, SynchronizedOutputProbe, TerminalInputEvent, TerminalIo,
     TerminalRouteCapabilities,
 };
@@ -21,11 +21,11 @@ fn reply(session_generation: u64, route_generation: &str, payload: &str) -> Term
 }
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-type Armed = (SynchronizedOutputProbe, AsyncProbeCoordinator, ProbeStart);
+type Armed = (SynchronizedOutputProbe, ProbeReplyCoordinator, ProbeStart);
 
 fn started() -> Result<Armed, Box<dyn std::error::Error>> {
     let mut probe = SynchronizedOutputProbe::new();
-    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT)?;
+    let mut coordinator = ProbeReplyCoordinator::new(ProbeLimits::DEFAULT)?;
     let start = coordinator.start(
         SynchronizedOutputProbe::specification()?,
         SynchronizedOutputProbe::query(),
@@ -37,7 +37,7 @@ fn started() -> Result<Armed, Box<dyn std::error::Error>> {
 
 fn expire(
     probe: &mut SynchronizedOutputProbe,
-    coordinator: &mut AsyncProbeCoordinator,
+    coordinator: &mut ProbeReplyCoordinator,
 ) -> TestResult {
     let events = coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1)?;
     assert!(matches!(events.as_slice(), [ProbeEvent::TimedOut { .. }]));

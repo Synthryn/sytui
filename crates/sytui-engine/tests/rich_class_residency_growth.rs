@@ -3,10 +3,11 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{Engine, EngineError, EngineResult, RichStyleBudget};
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, TransactionId,
 };
 
 #[derive(Default)]
@@ -26,14 +27,6 @@ impl RichStyleBudget for Ledger {
             self.held.checked_sub(bytes).ok_or_else(|| EngineError::internal("underflow"))?;
         Ok(())
     }
-}
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
 }
 
 fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {

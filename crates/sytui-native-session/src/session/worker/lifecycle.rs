@@ -1,5 +1,6 @@
 //! Worker thread lifecycle: spawn, startup failure, panic handling and shutdown.
 
+use crate::session::types::lock_state;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -356,7 +357,6 @@ fn supervise_worker_loop(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn initialize_physical_input_parser(
     state: &Arc<Mutex<SessionState>>,
     terminal: &NativeTerminal,
@@ -368,9 +368,7 @@ pub(crate) fn initialize_physical_input_parser(
         .map_err(|error| {
             BindingError::invalid_state(format!("native physical input generation failed: {error}"))
         })?;
-    let mut guard = state
-        .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    let mut guard = lock_state(state)?;
     parser
         .set_standalone_escape_timeout_ms(guard.input_parser.limits().standalone_escape_timeout_ms)
         .map_err(|cause| {

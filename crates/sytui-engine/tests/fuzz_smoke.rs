@@ -3,19 +3,12 @@
     reason = "This fuzz corpus uses immediate-failure setup assertions in actual test helpers."
 )]
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::Engine;
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId,
 };
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 
 fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {

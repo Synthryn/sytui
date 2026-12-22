@@ -225,7 +225,7 @@ pub use platform::{
     TerminalObservation, TerminalRoute,
 };
 pub use probe_coordination::{
-    AsyncProbeCoordinator, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
+    ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher, ProbeReplyCoordinator,
     ProbeSpec, ProbeStart,
 };
 pub use probe_dispatcher::{ProbeDispatcher, ProbeEventSink, ProbeSubmission};

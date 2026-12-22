@@ -3,6 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_program_paint_common;
 use style_program_paint_common::{engine_for, handle, record, size, style, word};

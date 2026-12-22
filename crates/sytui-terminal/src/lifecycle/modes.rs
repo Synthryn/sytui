@@ -6,8 +6,8 @@ use super::model::{
 };
 use crate::output::OutputState;
 use crate::{
-    AsyncProbeCoordinator, DEFAULT_SCREEN_FOOTER_HEIGHT, OpenError, PlatformError, ProbeLimits,
-    ProbeMode, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
+    DEFAULT_SCREEN_FOOTER_HEIGHT, OpenError, PlatformError, ProbeLimits, ProbeMode,
+    ProbeReplyCoordinator, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
     TerminalScreenGeometry, TerminalScreenMode, TerminalSize,
 };
 use std::collections::VecDeque;
@@ -46,7 +46,7 @@ where
         screen_mode: TerminalScreenMode,
         footer_height: u16,
     ) -> Result<Self, OpenError> {
-        let probes = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT)
+        let probes = ProbeReplyCoordinator::new(ProbeLimits::DEFAULT)
             .map(Box::new)
             .map_err(OpenError::ProbeCoordination)?;
         let capabilities = platform.capabilities();
@@ -189,7 +189,7 @@ where
         screen_mode: TerminalScreenMode,
         footer_height: u16,
     ) -> Result<Self, OpenError> {
-        let probes = AsyncProbeCoordinator::new(limits)
+        let probes = ProbeReplyCoordinator::new(limits)
             .map(Box::new)
             .map_err(OpenError::ProbeCoordination)?;
         let capabilities = platform.capabilities();

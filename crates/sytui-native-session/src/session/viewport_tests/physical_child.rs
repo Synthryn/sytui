@@ -182,6 +182,25 @@ fn check_failure_is_fatal(
     Ok(())
 }
 
+/// Another test's spawn holds a copy of every descriptor until it execs, so the parent closing
+/// its master does not yet mean the PTY is hung up and writes fail.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn wait_for_pty_hangup() -> Result<(), String> {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+    let stdout = rustix::stdio::stdout();
+    // macOS reports a hangup only to a poll that asks for some event; a live slave has no PRI.
+    let mut descriptors = [PollFd::new(&stdout, PollFlags::PRI)];
+    let bound = Timespec { tv_sec: 5, tv_nsec: 0 };
+    poll(&mut descriptors, Some(&bound))
+        .map_err(|error| format!("poll for PTY hangup: {error}"))?;
+    if descriptors[0].revents().contains(PollFlags::HUP) {
+        Ok(())
+    } else {
+        Err(String::from("PTY was not hung up after the parent closed its master"))
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
@@ -218,6 +237,8 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     control_stream
         .read_exact(&mut parent_signal)
         .map_err(|error| format!("wait for PTY parent signal: {error}"))?;
+
+    wait_for_pty_hangup()?;
 
     let route_session = Arc::clone(&session);
     let (started, started_rx) = sync_channel(1);

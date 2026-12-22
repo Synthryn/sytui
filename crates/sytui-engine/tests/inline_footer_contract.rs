@@ -5,6 +5,7 @@
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
+mod handle_fixture;
 
 use frame_pipeline_common::{handle, property, style, text};
 use sytui_engine::{

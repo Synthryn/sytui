@@ -597,7 +597,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub(super) fn stable_digest(bytes: &[u8]) -> u64 {
+pub(crate) fn stable_digest(bytes: &[u8]) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     for byte in bytes {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);

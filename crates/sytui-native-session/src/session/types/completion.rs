@@ -10,6 +10,7 @@ use super::{
     COMPLETION_WAIT_TIMEOUT, NativeHostRouteWitness, PendingCommit, PendingInput, SessionState,
     output_recovery_error,
 };
+use crate::session::types::lock_state;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 pub(crate) struct PreparedPresentation {
@@ -152,12 +153,8 @@ impl NativeTerminalControlCompletion {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn disconnected_error(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             Err(BindingError::invalid_state("native session is already disposed"))
         } else if let Some(error) = state.worker_failure.clone() {

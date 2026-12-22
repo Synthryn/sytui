@@ -2,6 +2,10 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, GraphicsFramePlacement, LayoutOverlay,
     LayoutRect, LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
@@ -9,8 +13,7 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, StyleShadowValue,
-    TransactionId,
+    PropertyValue, StylePaintColor, StyleShadowValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -19,24 +22,8 @@ const ROWS: u16 = 6;
 /// The overlay starts at column 8.
 const OVERLAY_LEFT_PX: i32 = 64;
 
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
 fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
 }
 
 fn label(handle: HostHandle, value: &str) -> Mutation {

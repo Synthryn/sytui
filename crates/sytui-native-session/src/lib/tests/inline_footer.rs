@@ -5,16 +5,6 @@ fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("text")
 }
 
-fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
-    operations.push(Mutation::Commit {
-        transaction: TransactionId::new(transaction).assert_value("transaction"),
-    });
-    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-        .assert_value("batch")
-        .encode()
-        .assert_value("wire")
-}
-
 fn property(node: u64, name: &str, value: bool) -> Mutation {
     Mutation::SetProperty {
         handle: handle(node),

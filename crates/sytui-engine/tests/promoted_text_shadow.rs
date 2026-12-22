@@ -3,7 +3,9 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
 mod promoted_text_common;
+mod style_fixture;
 use promoted_text_common::*;
 use sytui_engine::{Engine, PixelDimensions};
 use sytui_protocol::PropertyValue;

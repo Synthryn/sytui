@@ -3,6 +3,10 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use std::collections::BTreeSet;
 
 use sytui_engine::{
@@ -12,7 +16,7 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    PropertyValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -22,24 +26,8 @@ const CARD_ROWS: i64 = 2;
 /// A rounded card is pixels only at its corners: one surface per corner.
 const CORNERS: usize = 4;
 
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
 fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
 }
 
 fn property(handle: HostHandle, name: &str, value: i64) -> Mutation {

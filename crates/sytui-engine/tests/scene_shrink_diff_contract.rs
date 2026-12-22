@@ -7,22 +7,15 @@
 //! from an empty baseline: a terminal that retains images frees every one of
 //! them on a full clear.
 
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{CellRole, DiffOperation, Engine, FramePipelineOptions, LayoutViewport};
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, SessionId, TransactionId,
+    BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, TransactionId,
 };
 
 const COLUMNS: u16 = 12;
 const ROWS: u32 = 4;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
 
 fn row(node: u64, text: &str) -> [Mutation; 2] {
     [

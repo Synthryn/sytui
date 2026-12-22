@@ -11,8 +11,7 @@ use super::{
     MAX_TEXT_BUFFER_BYTES, MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS,
     measurement::{atom_text, atom_width},
     model::{
-        CellGrid, CellSpan, CursorLocation, SourceMapRange, TextCursor, TextFrame,
-        TextLayoutOptions, TextRun,
+        CellGrid, CellSpan, CursorLocation, TextCursor, TextFrame, TextLayoutOptions, TextRun,
     },
     segmentation::{TextAtom, TextStyleRange, materialize_atoms, source_units_for_run},
     validation::{TextRunError, validate_dimensions, validate_layout_options},
@@ -121,29 +120,6 @@ impl TextRunBuffer {
     #[must_use]
     pub const fn source_length(&self) -> usize {
         self.source_length
-    }
-
-    /// Return the estimated heap weight of the shaped runs, for cache budgeting.
-    #[must_use]
-    pub fn cache_weight(&self) -> usize {
-        let mut weight = std::mem::size_of::<Self>();
-        weight = weight
-            .saturating_add(self.runs.capacity().saturating_mul(std::mem::size_of::<TextRun>()));
-        weight = weight
-            .saturating_add(self.atoms.capacity().saturating_mul(std::mem::size_of::<TextAtom>()));
-        for run in &self.runs {
-            weight = weight.saturating_add(run.text.capacity());
-            if let Some(ranges) = run.source_map() {
-                weight = weight.saturating_add(run.source_bytes().len());
-                weight = weight.saturating_add(
-                    ranges.len().saturating_mul(std::mem::size_of::<SourceMapRange>()),
-                );
-            }
-        }
-        for atom in &self.atoms {
-            weight = weight.saturating_add(atom.text.capacity());
-        }
-        weight
     }
 
     /// Materialize spans and cells for a bounded viewport without reparsing.

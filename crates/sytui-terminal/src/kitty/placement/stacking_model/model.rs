@@ -418,12 +418,6 @@ impl KittyStackingPlan {
         self.promotions.iter().map(|promotion| promotion.text_identity)
     }
 
-    /// Return whether the plan contains a text-interleaving promotion.
-    #[must_use]
-    pub fn requires_text_promotion(&self) -> bool {
-        !self.promotions.is_empty()
-    }
-
     /// Return whether every admitted image preserves its text-layer relation.
     #[must_use]
     pub fn is_representable(&self) -> bool {

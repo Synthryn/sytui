@@ -61,7 +61,7 @@ fn replacement_rgba_probe_uses_a_fresh_id_after_delayed_old_reply() {
     assert_eq!(old_id.get(), 32);
     assert_eq!(replacement_id.get(), 33);
 
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let old_generation = ProbeGeneration::default();
     let old_route = route(0);
     let mut old = KittyGraphicsProbe::with_id_and_encoding(
@@ -120,7 +120,7 @@ fn replacement_rgba_probe_uses_a_fresh_id_after_delayed_old_reply() {
 
 #[test]
 fn close_reopen_process_ids_do_not_admit_delayed_old_replies() {
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let old_generation = ProbeGeneration::new(1, "kitty-old").expect("old generation");
     let new_generation = ProbeGeneration::new(2, "kitty-new").expect("new generation");
     let mut old = KittyGraphicsProbe::with_id_and_encoding(route(1), 32, GraphicsEncoding::RawRgba)
@@ -179,7 +179,7 @@ fn close_reopen_process_ids_do_not_admit_delayed_old_replies() {
 fn da1_requires_an_active_current_generation_operation_and_survives_stale_events() {
     let generation = ProbeGeneration::default();
     let stale_generation = ProbeGeneration::new(1, "0").expect("stale generation");
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let mut probe = KittyGraphicsProbe::new(route(0));
 
     assert!(!probe.observe_record(&da(0, "0")));
@@ -213,7 +213,7 @@ fn da1_requires_an_active_current_generation_operation_and_survives_stale_events
 
 #[test]
 fn max_id_probe_reports_exhaustion_when_reprobe_needs_another_generation() {
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let mut probe =
         KittyGraphicsProbe::with_id_and_encoding(route(0), u32::MAX, GraphicsEncoding::RawRgb)
             .expect("max id probe");
@@ -262,7 +262,7 @@ fn oversized_correlated_reply_is_malformed_and_releases_the_probe() {
 #[test]
 fn malformed_completed_event_stays_disabled_and_da_parser_is_bounded() {
     let mut probe = KittyGraphicsProbe::new(route(0));
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let start = dispatch(&mut probe, &mut coordinator, ProbeGeneration::default(), 0);
     probe.apply_event(&ProbeEvent::Completed {
         token: start.token,

@@ -275,7 +275,7 @@ pub struct KittyProbeRequest {
     pub generation: ProbeGeneration,
     /// Exact bounded query bytes, including the DA1 query.
     pub query: Vec<u8>,
-    /// Matcher/specification to pass to [`crate::AsyncProbeCoordinator::start`].
+    /// Matcher/specification to pass to [`crate::ProbeReplyCoordinator::start`].
     pub spec: ProbeSpec,
     /// Reply verbosity requested by the query.
     pub reply_policy: KittyReplyPolicy,

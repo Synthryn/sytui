@@ -6,6 +6,7 @@
 //! resident. The follow-up is bounded, yields to any queued work, waits for the
 //! host to drain the previous frame, and ends with the session.
 
+use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
@@ -127,7 +128,6 @@ pub(crate) fn execute_deferred_uploads(
     runtime.deferred_uploads = deferred.next(step);
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn follow_up_frame(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -171,10 +171,8 @@ fn follow_up_frame(
     ) else {
         return Step::Retry;
     };
-    let Ok(charge) = state
-        .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
-        .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
+    let Ok(charge) =
+        lock_state(state).and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
     else {
         return Step::Retry;
     };

@@ -12,19 +12,10 @@ use super::{
 use crate::RichStyleBudget;
 use crate::layout_mapping::PROPERTY_OFFSET_ROW;
 use crate::{RichStyleMeasure, release_rich};
-use sytui_protocol::TransactionId;
 
 mod operations;
 
 impl Engine {
-    /// Record a commit-only transaction on a runtime-owned, invariant-valid engine.
-    ///
-    /// The runtime calls this only after validating the complete batch and all
-    /// transaction and queue bounds.
-    pub fn apply_commit_only(&mut self, transaction: TransactionId) {
-        self.state.last_transaction = Some(transaction);
-    }
-
     /// Applies a validated mutation batch atomically.
     ///
     /// A failed operation is applied only to a cloned candidate state. The

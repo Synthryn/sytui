@@ -1,5 +1,6 @@
 //! The worker loop: picks the next unit of work and executes terminal controls.
 
+use crate::session::types::lock_state;
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -23,8 +24,7 @@ use super::input::{
     settle_pending_frame_after_deadline,
 };
 use super::outcome::{
-    WorkerOutcome, fail_terminal_control_held, finish_host_route_binding, finish_terminal_control,
-    publish_worker_outcome,
+    WorkerOutcome, fail_terminal_control_held, finish_control, publish_worker_outcome,
 };
 use super::runtime::WorkerRuntime;
 use crate::{BindingError, BindingResult};
@@ -290,7 +290,7 @@ fn run_work(
 fn finish_route_binding(state: &Arc<Mutex<SessionState>>, route_binding_bytes: Option<usize>) {
     let mut guard = crate::lock::lock(state);
     if let Some(resident_bytes) = route_binding_bytes {
-        finish_host_route_binding(&mut guard, resident_bytes);
+        finish_control(&mut guard, resident_bytes);
     }
     guard.in_flight_work = None;
 }
@@ -397,7 +397,7 @@ fn execute_terminal_control(
                 } else if let Some(error) = guard.worker_failure.clone() {
                     result = Err(error);
                 }
-                finish_terminal_control(&mut guard, resident_bytes);
+                finish_control(&mut guard, resident_bytes);
                 guard.in_flight_work = None;
                 result
             }
@@ -412,15 +412,12 @@ fn execute_terminal_control(
     let _ = completion.send(result);
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_terminal_control_generation(
     state: &Arc<Mutex<SessionState>>,
     command: &NativeTerminalControl,
 ) -> BindingResult<()> {
     let generation = command.generation();
-    let guard = state
-        .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    let guard = lock_state(state)?;
     if guard.disposed {
         return Err(BindingError::invalid_state("native session is already disposed"));
     }

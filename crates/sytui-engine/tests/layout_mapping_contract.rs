@@ -3,6 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+mod handle_fixture;
 mod layout_mapping_common;
 use layout_mapping_common::*;
 

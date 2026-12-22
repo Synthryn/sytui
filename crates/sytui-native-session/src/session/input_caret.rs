@@ -6,6 +6,7 @@ use super::{
     BindingError, BindingResult, NativeHitTestReceipt, NativeInputTarget, NativeSession,
     TargetBinding,
 };
+use crate::session::types::lock_state;
 use crate::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
 fn input_caret_receipt_witness(
@@ -215,15 +216,11 @@ impl NativeSession {
     ///
     /// Returns `InvalidState` for a stale receipt or disposed session and `InvalidInput` for an
     /// altered or malformed receipt.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn input_caret_at_handle(
         &self,
         query: &NativeInputCaretQuery,
     ) -> BindingResult<Option<NativeInputCaretCandidate>> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        let state = lock_state(&self.state)?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

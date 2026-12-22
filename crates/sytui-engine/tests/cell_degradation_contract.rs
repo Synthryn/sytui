@@ -5,6 +5,7 @@
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod cell_degradation_common;
+mod handle_fixture;
 use cell_degradation_common::*;
 
 use sytui_engine::{AnsiColor, AnsiColorDepth, AnsiStyleTable};

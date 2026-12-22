@@ -6,6 +6,7 @@ use super::{
     StyleCatalogDependency, StyleCatalogEntry, StyleContextUnknownPolicy, StyleFallbackCategory,
     StyleRegistry, StyleRegistryError, StyleSupport, paint_degradation_for,
 };
+use crate::style_extensions::stable_digest;
 
 pub(super) fn validate_catalog_support(
     entry: &StyleCatalogEntry,
@@ -214,12 +215,4 @@ pub(super) fn catalog_content_digest(
 fn push_field(bytes: &mut Vec<u8>, value: &str) {
     bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
     bytes.extend_from_slice(value.as_bytes());
-}
-
-fn stable_digest(bytes: &[u8]) -> u64 {
-    let mut hash = 14_695_981_039_346_656_037_u64;
-    for byte in bytes {
-        hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);
-    }
-    hash
 }

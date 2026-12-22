@@ -8,6 +8,7 @@ use sytui_engine_core::SaturatingFrom;
 
 use sytui_protocol::{BoundedText, NodeId, PropertyValue};
 
+use super::project::rgba_text;
 use crate::style_css::{LoweredValue, Rgba};
 use crate::{
     MOTION_PROGRESS_MAX, MotionEasing, MotionRepeat, MotionTimelinePhase, MotionTiming,
@@ -219,14 +220,6 @@ fn parse_color(text: &str) -> Option<Rgba> {
     Some(Rgba { r: byte(0)?, g: byte(2)?, b: byte(4)?, a: alpha })
 }
 
-fn color_text(color: Rgba) -> String {
-    match color.a {
-        0 => "transparent".to_owned(),
-        u8::MAX => format!("truecolor:{:02x}{:02x}{:02x}", color.r, color.g, color.b),
-        alpha => format!("truecolor:{:02x}{:02x}{:02x}{alpha:02x}", color.r, color.g, color.b),
-    }
-}
-
 /// A retained value as a track endpoint; an absent value is the property's initial value.
 fn endpoint(key: &str, value: Option<&PropertyValue>) -> Option<Value> {
     match (key, value) {
@@ -298,7 +291,7 @@ fn retained(value: &Value) -> Option<PropertyValue> {
     match value {
         Value::Alpha(alpha) => Some(PropertyValue::Integer(i64::from(*alpha))),
         Value::Color(color) => {
-            BoundedText::try_from_str(&color_text(*color), 64).ok().map(PropertyValue::Text)
+            BoundedText::try_from_str(&rgba_text(*color), 64).ok().map(PropertyValue::Text)
         }
         Value::Numbers(numbers) => {
             // Four decimals keep the retained text stable and well inside the bound.

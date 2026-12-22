@@ -27,13 +27,24 @@ fn dependencies() -> Vec<Value> {
 }
 
 #[test]
-fn terminal_crate_has_no_ui_backend_or_production_parser_dependency() {
+fn terminal_crate_depends_only_on_the_allowed_crates() {
+    const NORMAL: &[&str] = &[
+        "miniz_oxide",
+        "rustix",
+        "sytui-engine",
+        "sytui-protocol",
+        "unicode-segmentation",
+        "unicode-width",
+        "windows-sys",
+    ];
+    const DEV: &[&str] = &["proptest", "serde_json", "sha2", "vte"];
     for dependency in dependencies() {
         let name = dependency["name"].as_str().unwrap_or_default();
-        assert!(
-            !["crossterm", "parking_lot", "crossbeam"].contains(&name),
-            "forbidden dependency {name}"
-        );
-        assert!(name != "vte" || dependency["kind"] == "dev", "vte is a test-only dependency");
+        let allowed = match dependency["kind"].as_str() {
+            None => NORMAL,
+            Some("dev") => DEV,
+            Some(_) => &[],
+        };
+        assert!(allowed.contains(&name), "unexpected dependency {name}");
     }
 }

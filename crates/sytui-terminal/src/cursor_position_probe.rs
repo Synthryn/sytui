@@ -294,7 +294,7 @@ impl ProbeEventSink for CursorPositionProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AsyncProbeCoordinator, InputEvent, ProbeLimits, TerminalInputEvent};
+    use crate::{InputEvent, ProbeLimits, ProbeReplyCoordinator, TerminalInputEvent};
 
     fn generation(session: u64) -> ProbeGeneration {
         ProbeGeneration::new(session, "direct").expect("generation")
@@ -312,9 +312,9 @@ mod tests {
         }
     }
 
-    fn started(session: u64) -> (CursorPositionProbe, AsyncProbeCoordinator, ProbeStart) {
+    fn started(session: u64) -> (CursorPositionProbe, ProbeReplyCoordinator, ProbeStart) {
         let generation = generation(session);
-        let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coord");
+        let mut coordinator = ProbeReplyCoordinator::new(ProbeLimits::DEFAULT).expect("coord");
         coordinator.reconnect(generation.clone(), 0).expect("reconnect");
         let mut probe = CursorPositionProbe::with_generation(TerminalSize::new(80, 24), generation)
             .expect("probe");

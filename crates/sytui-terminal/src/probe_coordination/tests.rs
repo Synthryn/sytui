@@ -37,7 +37,7 @@ fn reply_with_generation(
 #[test]
 fn independent_replies_complete_out_of_order_and_duplicate_is_ignored() {
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("limits");
     let first = coordinator.start(spec("first", "c"), b"q1", 0).expect("first");
     let second = coordinator.start(spec("second", "n"), b"q2", 0).expect("second");
     let second_event = coordinator.receive(reply("0", "n", "two"), 1).expect("second reply");
@@ -58,7 +58,7 @@ fn independent_replies_complete_out_of_order_and_duplicate_is_ignored() {
 #[test]
 fn timeout_cancel_close_reconnect_and_stale_routes_never_complete_work() {
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("limits");
     let timed = coordinator.start(spec("timed", "c"), b"q", 0).expect("timed");
     assert!(
         matches!(coordinator.poll(11).expect("timeout").as_slice(), [ProbeEvent::TimedOut { token, .. }] if *token == timed.token)
@@ -104,7 +104,7 @@ fn timeout_cancel_close_reconnect_and_stale_routes_never_complete_work() {
 #[test]
 fn a_new_generation_gets_its_own_startup_window_but_close_is_permanent() {
     let limits = ProbeLimits { max_startup_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("limits");
     for (name, matcher) in [("a", "c"), ("b", "n")] {
         let probe = coordinator.start(spec(name, matcher), b"q", 0).expect("startup probe");
         coordinator.cancel(probe.token).expect("cancel");
@@ -130,7 +130,7 @@ fn a_new_generation_gets_its_own_startup_window_but_close_is_permanent() {
 #[test]
 fn overlapping_matcher_domains_and_reuse_are_rejected() {
     let limits = ProbeLimits { max_outstanding_probes: 3, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("limits");
     let wildcard = ProbeSpec::new(
         "wildcard",
         request(),
@@ -152,7 +152,7 @@ fn overlapping_matcher_domains_and_reuse_are_rejected() {
         Err(ProbeCoordinationError::DuplicateMatcher)
     );
 
-    let mut reverse = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut reverse = ProbeReplyCoordinator::new(limits).expect("limits");
     reverse.start(prefix, b"q", 0).expect("prefix");
     assert_eq!(
         reverse.start(
@@ -168,7 +168,7 @@ fn overlapping_matcher_domains_and_reuse_are_rejected() {
         Err(ProbeCoordinationError::DuplicateMatcher)
     );
 
-    let mut prefixes = AsyncProbeCoordinator::new(limits).expect("limits");
+    let mut prefixes = ProbeReplyCoordinator::new(limits).expect("limits");
     let short = ProbeSpec::new(
         "short",
         request(),

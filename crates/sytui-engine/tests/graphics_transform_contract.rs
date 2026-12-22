@@ -4,6 +4,8 @@
 )]
 
 mod graphics_transform_common;
+mod handle_fixture;
+mod style_fixture;
 use graphics_transform_common::*;
 
 use std::collections::BTreeSet;

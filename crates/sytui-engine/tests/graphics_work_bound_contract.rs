@@ -6,36 +6,23 @@
 //! A raster group costs its surface once plus each entry's own area, so many small shapes
 //! spread across the screen stay on the graphics route.
 
+mod style_fixture;
+use style_fixture::style;
+mod handle_fixture;
+use handle_fixture::handle;
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, StyleShadowValue,
-    TransactionId,
+    CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, StylePaintColor,
+    StyleShadowValue, TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 240;
 const ROWS: u16 = 68;
 const PANELS: u64 = 60;
-
-fn handle(node: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(node).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
-fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle {
-        handle,
-        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
-        value,
-    }
-}
 
 #[test]
 fn a_screen_wide_group_of_small_shapes_keeps_graphics() {

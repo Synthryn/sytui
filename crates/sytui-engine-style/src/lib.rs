@@ -17,6 +17,8 @@ mod style_units;
 mod style_utility;
 mod style_value_compiler;
 mod style_value_residency;
+#[cfg(test)]
+mod test_sha256;
 
 use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyKind, EngineError, EngineResult, RichStyleBudget,

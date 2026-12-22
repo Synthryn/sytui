@@ -48,16 +48,7 @@ pub(crate) fn finish_in_flight(
     }
 }
 
-pub(crate) fn finish_host_route_binding(state: &mut SessionState, resident_bytes: usize) {
-    state.in_flight = state.in_flight.saturating_sub(1);
-    if !state.disposed
-        && let Err(error) = state.release_pending_work(resident_bytes)
-    {
-        state.worker_failure = Some(error);
-    }
-}
-
-pub(crate) fn finish_terminal_control(state: &mut SessionState, resident_bytes: usize) {
+pub(crate) fn finish_control(state: &mut SessionState, resident_bytes: usize) {
     state.in_flight = state.in_flight.saturating_sub(1);
     if !state.disposed
         && let Err(error) = state.release_pending_work(resident_bytes)
@@ -75,12 +66,12 @@ pub(crate) fn fail_terminal_control_held(
     let ready_edge = {
         let mut guard = crate::lock::lock(state);
         if guard.disposed {
-            finish_terminal_control(&mut guard, resident_bytes);
+            finish_control(&mut guard, resident_bytes);
             guard.in_flight_work = None;
             return;
         }
         let ready_edge = !guard.has_ready_work();
-        finish_terminal_control(&mut guard, resident_bytes);
+        finish_control(&mut guard, resident_bytes);
         guard.in_flight_work = None;
         guard.worker_failure.get_or_insert_with(|| error.clone());
         match take_terminal_failure_outcomes(&mut guard, error) {
@@ -429,11 +420,11 @@ pub(crate) fn publish_worker_panic(
                 None
             }
             Some(InFlightWork::HostRouteBinding { resident_bytes }) => {
-                finish_host_route_binding(&mut guard, resident_bytes);
+                finish_control(&mut guard, resident_bytes);
                 None
             }
             Some(InFlightWork::TerminalControl { completion, resident_bytes }) => {
-                finish_terminal_control(&mut guard, resident_bytes);
+                finish_control(&mut guard, resident_bytes);
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "the receiver may already be gone; its side owns the outcome"

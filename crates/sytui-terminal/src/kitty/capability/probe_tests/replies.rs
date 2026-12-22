@@ -43,7 +43,7 @@ pub(super) fn da(generation: u64, route: &str) -> TerminalInputEvent {
 
 pub(super) fn dispatch(
     probe: &mut KittyGraphicsProbe,
-    coordinator: &mut AsyncProbeCoordinator,
+    coordinator: &mut ProbeReplyCoordinator,
     generation: ProbeGeneration,
     at_ms: u64,
 ) -> KittyProbeStart {
@@ -87,7 +87,7 @@ fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
         Err(KittyProbeError::UnsupportedEncoding { encoding: GraphicsEncoding::Unknown })
     ));
 
-    let mut coordinator = AsyncProbeCoordinator::default();
+    let mut coordinator = ProbeReplyCoordinator::default();
     let query_id = request.id;
     let start = coordinator.start(request.spec, &request.query, 0).expect("admit query");
     probe.bind(start).expect("bind query");
@@ -227,7 +227,7 @@ fn passive_dispatch_applies_success_error_da_and_duplicate_without_draining() {
     ])
     .expect("script");
     let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("coordinator");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("coordinator");
     let generation = ProbeGeneration::default();
     let mut first = KittyGraphicsProbe::new(route(0));
     let first_start = dispatch(&mut first, &mut coordinator, generation.clone(), 0);
@@ -281,7 +281,7 @@ fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect() {
         max_startup_budget_ms: 20_000,
         ..ProbeLimits::DEFAULT
     };
-    let mut coordinator = AsyncProbeCoordinator::new(limits).expect("coordinator");
+    let mut coordinator = ProbeReplyCoordinator::new(limits).expect("coordinator");
     let generation = ProbeGeneration::default();
     let mut first = KittyGraphicsProbe::new(route(0));
     let mut second =

@@ -71,6 +71,8 @@ use push_helpers::json_string;
 mod tests {
     use std::fmt::Write as _;
 
+    use crate::test_sha256::sha256_hex;
+
     const MANIFEST: &str = include_str!("../../../spec/sytui/styleir-layout-catalog.json");
 
     include!("style_catalog/tests/support.rs");

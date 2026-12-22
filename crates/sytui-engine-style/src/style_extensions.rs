@@ -8,6 +8,7 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use lowering::stable_digest;
 pub(crate) use model::ResolvedStyleUtility;
 pub use model::{
     CURRENT_STYLE_EXTENSION_REVISION, MAX_STYLE_EXTENSION_BYTES,
