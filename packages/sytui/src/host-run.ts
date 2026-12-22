@@ -55,8 +55,10 @@ export async function runSourceApp<State>(
     throw adaptPublicFailure(cause);
   }
   const ownedProcessHooks = processBoundary.owned;
-  const app = createSourceAppInternal(options, true, processBoundary.explicit);
-  logAppStart(options);
+  let app: SytuiApp<State> | null = null;
+  // Signal handlers go in before the app takes the terminal, or a signal in between would kill
+  // the process with the terminal still taken. A listener only runs once the app is assigned.
+  const closing = { close: async () => app?.close() };
   let removeSignals: (() => void) | null = null;
   let removeProcessFailures: (() => void) | null = null;
   let processSignal: SytuiProcessSignal | null = null;
@@ -66,7 +68,7 @@ export async function runSourceApp<State>(
     | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>;
   try {
     removeSignals = installInterruptHandlers(
-      app,
+      closing,
       options.advanced?.interrupts,
       (signal) => {
         processSignal = escalateProcessSignal(processSignal, signal);
@@ -74,20 +76,22 @@ export async function runSourceApp<State>(
       ownedProcessHooks ?? undefined,
     );
     removeProcessFailures = installProcessFailureHandlers(
-      app,
+      closing,
       options.advanced?.interrupts,
       (_event, cause): void => {
         processFailure ??= Object.freeze({ cause });
       },
       ownedProcessHooks ?? undefined,
     );
+    app = createSourceAppInternal(options, true, processBoundary.explicit);
+    logAppStart(options);
     onCreated?.(app);
     const running = app.run();
     outcome = Object.freeze({ kind: "fulfilled", value: await running });
   } catch (cause: unknown) {
     let failure: unknown = cause;
     try {
-      await app.dispose();
+      await app?.dispose();
     } catch (disposeCause: unknown) {
       failure = combineInterruptCleanupFailure(failure, disposeCause);
     }

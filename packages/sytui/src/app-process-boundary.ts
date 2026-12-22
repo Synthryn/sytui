@@ -1,7 +1,6 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
-  SytuiApp,
   SytuiOwnedProcessHooks,
   SytuiProcessFailureEvent,
   SytuiInterruptOptions,
@@ -48,8 +47,8 @@ const SHUTDOWN_WATCHDOG_SIGNALS: ReadonlySet<SytuiProcessSignal> = new Set([
   "SIGPIPE",
 ]);
 
-export function installInterruptHandlers<State>(
-  app: Pick<SytuiApp<State>, "close">,
+export function installInterruptHandlers(
+  app: Readonly<{ close: () => Promise<unknown> }>,
   options: SytuiInterruptOptions | undefined,
   onSignal?: (signal: SytuiProcessSignal) => void,
   ownedProcessHooks?: SytuiOwnedProcessHooks,
@@ -123,8 +122,8 @@ export function installInterruptHandlers<State>(
   };
 }
 
-export function installProcessFailureHandlers<State>(
-  app: SytuiApp<State>,
+export function installProcessFailureHandlers(
+  app: Readonly<{ close: () => Promise<unknown> }>,
   options: SytuiInterruptOptions | undefined,
   notifyFailure?: (event: SytuiProcessFailureEvent, cause: unknown) => void,
   ownedProcessHooks?: SytuiOwnedProcessHooks,
