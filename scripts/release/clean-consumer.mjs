@@ -22,6 +22,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { packedFilename } from "./offline-consumer-packages.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PTY_DRIVER = join(ROOT, "scripts/release/clean-consumer-pty.py");
@@ -127,7 +128,7 @@ function npmPack(directory, destination) {
       capture: true,
     },
   );
-  return join(destination, JSON.parse(output)[0].filename);
+  return join(destination, packedFilename(output));
 }
 
 export function packClosure(destination, root = ROOT) {

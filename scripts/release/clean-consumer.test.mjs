@@ -10,8 +10,15 @@ import {
   extractFence,
   nativeMatchesHost,
 } from "./clean-consumer.mjs";
+import { packedFilename } from "./offline-consumer-packages.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+void test("npm pack output is read in both the array and the keyed-object shape", () => {
+  const record = { filename: "synthryn-sytui-1.0.0.tgz" };
+  assert.equal(packedFilename(JSON.stringify([record])), record.filename);
+  assert.equal(packedFilename(JSON.stringify({ "@synthryn/sytui": record })), record.filename);
+});
 
 void test("extractFence returns the first block of a language after the heading", () => {
   const markdown = "```tsx\nwrong\n```\n## Here\n\n```sh\nno\n```\n```tsx\nyes\n```\n";
