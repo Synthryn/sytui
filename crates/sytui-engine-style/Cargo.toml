@@ -17,5 +17,8 @@ sytui-engine-paint = { workspace = true }
 sytui-engine-text = { workspace = true }
 sytui-protocol = { workspace = true }
 
+[dev-dependencies]
+sha2 = { version = "0.11.0", default-features = false }
+
 [lints]
 workspace = true
