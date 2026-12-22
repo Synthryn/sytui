@@ -198,7 +198,8 @@ export async function render(
     return closing;
   };
   try {
-    await Promise.race([listening(input), running]);
+    // Idle does not cover a session still opening: wait for `start`, which ends with the first frame.
+    await Promise.race([listening(input).then(() => app.start()), running]);
     await settled();
     // Freeze the motion clock at its current reading: from here only `user.advanceTime` moves it.
     advanceClock?.(0);
