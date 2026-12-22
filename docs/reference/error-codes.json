@@ -1,68 +1,5 @@
 [
   {
-    "code": "SYTUI_ACCESSIBILITY_BRIDGE_CLOSED",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_BRIDGE_INVALID_GENERATION",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_CLOSED",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host is closed",
-    "remedy": "create a fresh optional accessibility host"
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host revision is incompatible",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host line exceeded its configured boundary",
-    "remedy": "split the message or increase the explicitly configured line limit"
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_NEGOTIATION_REQUIRED",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host peer has not completed revision negotiation",
-    "remedy": "exchange the line protocol hello before sending accessibility actions"
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host protocol line was malformed",
-    "remedy": "send one canonical JSON hello, action, or resync line"
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host transport failed",
-    "remedy": "repair the injected transport or leave the optional feature unavailable"
-  },
-  {
-    "code": "SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE",
-    "area": "ACCESSIBILITY",
-    "file": "packages/sytui/src/host/accessibility-host-error.ts",
-    "message": "optional accessibility host is unavailable",
-    "remedy": "install a compatible cooperating host before enabling the optional feature"
-  },
-  {
     "code": "SYTUI_ADAPTER_INPUT_INVALID",
     "area": "ADAPTER",
     "file": "packages/sytui/src/adapters-internals.ts",
@@ -142,15 +79,15 @@
   {
     "code": "SYTUI_BASE_REVISION_MISMATCH",
     "area": "BASE",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "discard the stale action and request a full accessibility resync"
+    "file": "packages/sytui/src/spec/errors.ts",
+    "message": "",
+    "remedy": ""
   },
   {
     "code": "SYTUI_BOUNDARY_CYCLE",
     "area": "BOUNDARY",
-    "file": "packages/sytui/src/core/style-theme.ts",
-    "message": "an acyclic theme token alias graph",
+    "file": "packages/sytui/src/core/style-validation-primitives.ts",
+    "message": "",
     "remedy": ""
   },
   {
@@ -184,9 +121,9 @@
   {
     "code": "SYTUI_BOUNDARY_MALFORMED_VALUE",
     "area": "BOUNDARY",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "send one action, snapshot, or resync message for bridge revision 0.1"
+    "file": "packages/sytui/src/core/cell-surface.ts",
+    "message": "",
+    "remedy": ""
   },
   {
     "code": "SYTUI_BOUNDARY_UNSAFE_NUMBER",
@@ -224,20 +161,6 @@
     "remedy": "wait for the other clipboard request to finish, then read again"
   },
   {
-    "code": "SYTUI_CLIPBOARD_CANCELLED",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "clipboard operation cancelled",
-    "remedy": "retry the clipboard operation after cancellation has settled"
-  },
-  {
-    "code": "SYTUI_CLIPBOARD_CONTEXT_INVALID",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "malformed clipboard operation context",
-    "remedy": "invoke the provider with the context it supplied for this operation"
-  },
-  {
     "code": "SYTUI_CLIPBOARD_DENIED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
@@ -252,46 +175,11 @@
     "remedy": "copy an item of a requested type first, or request more MIME types"
   },
   {
-    "code": "SYTUI_CLIPBOARD_PAYLOAD_INVALID",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "malformed clipboard text",
-    "remedy": "retry with well-formed Unicode text"
-  },
-  {
-    "code": "SYTUI_CLIPBOARD_PAYLOAD_LIMIT",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "clipboard payload exceeds the route limit",
-    "remedy": "retry with a smaller clipboard payload"
-  },
-  {
-    "code": "SYTUI_CLIPBOARD_PERMISSION_DENIED",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "clipboard route policy denied the operation",
-    "remedy": "request explicit permission or use a trusted native provider"
-  },
-  {
     "code": "SYTUI_CLIPBOARD_READ_FAILED",
     "area": "CLIPBOARD",
     "file": "packages/sytui/src/terminal-services/clipboard-protocol.ts",
     "message": "the clipboard read failed",
     "remedy": "retry the read; if it keeps failing, paste with the terminal's paste key instead of reading the clipboard"
-  },
-  {
-    "code": "SYTUI_CLIPBOARD_ROUTE_INVALID",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "invalid terminal route",
-    "remedy": "construct the provider from current route evidence"
-  },
-  {
-    "code": "SYTUI_CLIPBOARD_ROUTE_STALE",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "stale or missing terminal route identity",
-    "remedy": "discard the operation and recreate the provider after the route changes"
   },
   {
     "code": "SYTUI_CLIPBOARD_TIMEOUT",
@@ -308,18 +196,11 @@
     "remedy": "copy less data, or raise maxBytes or maxItems in the read options"
   },
   {
-    "code": "SYTUI_CLIPBOARD_TRANSPORT_FAILED",
-    "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "clipboard transport failed",
-    "remedy": "repair the injected clipboard transport before retrying"
-  },
-  {
     "code": "SYTUI_CLIPBOARD_UNAVAILABLE",
     "area": "CLIPBOARD",
-    "file": "packages/sytui/src/host/clipboard.ts",
-    "message": "clipboard transport unavailable",
-    "remedy": "configure a native or explicitly enabled OSC 52 transport"
+    "file": "packages/sytui/src/terminal-services/clipboard.ts",
+    "message": "clipboard writes need a native physical terminal",
+    "remedy": ""
   },
   {
     "code": "SYTUI_CLIPBOARD_UNSUPPORTED",
@@ -401,9 +282,9 @@
   {
     "code": "SYTUI_CROSS_REFERENCE_INVALID",
     "area": "CROSS",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "use a node and action from the current accessibility projection"
+    "file": "packages/sytui/src/core/accessibility.ts",
+    "message": "",
+    "remedy": ""
   },
   {
     "code": "SYTUI_CSS_INVALID_VALUE",
@@ -416,7 +297,7 @@
     "code": "SYTUI_CSS_LIMIT_EXCEEDED",
     "area": "CSS",
     "file": "crates/sytui-engine-css/src/style_css/value.rs",
-    "message": "remove the utility or use a property in the C3.1 lowering set (layout, spacing, sizing, position, overflow, typography, colour, border, radius, shadow, gradient, opacity)",
+    "message": "remove the utility or use a supported property (layout, spacing, sizing, position, overflow, typography, colour, border, radius, shadow, gradient, opacity)",
     "remedy": ""
   },
   {
@@ -625,9 +506,9 @@
   {
     "code": "SYTUI_HOST_CLOCK_INVALID",
     "area": "HOST",
-    "file": "packages/sytui/src/host/host-node-construction.ts",
-    "message": "a finite non-negative injected monotonic clock value",
-    "remedy": ""
+    "file": "packages/sytui/src/host/host-node-contracts.ts",
+    "message": "invalid host clock value",
+    "remedy": "inject a finite monotonic clock"
   },
   {
     "code": "SYTUI_HOST_HANDLE_FAILURE",
@@ -646,9 +527,9 @@
   {
     "code": "SYTUI_HOST_INVALID_STATE",
     "area": "HOST",
-    "file": "packages/sytui/src/host/host-node-capabilities.ts",
-    "message": "a host before terminal teardown",
-    "remedy": ""
+    "file": "packages/sytui/src/host/host-node-contracts.ts",
+    "message": "terminal host state rejected the operation",
+    "remedy": "finish the current lifecycle and create a fresh host when required"
   },
   {
     "code": "SYTUI_HOST_OPEN_FAILURE",
@@ -688,9 +569,9 @@
   {
     "code": "SYTUI_HOST_TRANSACTION_INVALID",
     "area": "HOST",
-    "file": "packages/sytui/src/host/host-node-capabilities.ts",
-    "message": "an attached native output authority",
-    "remedy": ""
+    "file": "packages/sytui/src/host/host-node-contracts.ts",
+    "message": "invalid or stale terminal transaction",
+    "remedy": "re-encode the transaction from current terminal evidence"
   },
   {
     "code": "SYTUI_ICON_UNKNOWN",
@@ -940,8 +821,8 @@
   {
     "code": "SYTUI_MODE_CONTROLLER_FAILURE",
     "area": "MODE",
-    "file": "packages/sytui/src/host/mode-lease-acquisition.ts",
-    "message": "a tracked terminal mode",
+    "file": "packages/sytui/src/host/mode-lease-lifecycle.ts",
+    "message": "disabled, enabled, or unknown mode state",
     "remedy": ""
   },
   {
@@ -1214,7 +1095,7 @@
     "code": "SYTUI_NATIVE_STYLE_INSPECTION_UNAVAILABLE",
     "area": "NATIVE",
     "file": "packages/sytui/src/host/native-style-inspection-access.ts",
-    "message": "rebuild or reinstall the native artifact so it exports selectStyleInspection and readStyleInspection",
+    "message": ") {     super(`the loaded native artifact does not export …; …`);     this.name = ",
     "remedy": ""
   },
   {
@@ -1367,9 +1248,9 @@
   {
     "code": "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
     "area": "REQUIRED",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "enable a cooperating native host or continue without accessibility actions"
+    "file": "packages/sytui/src/core/style-validation-primitives.ts",
+    "message": "",
+    "remedy": ""
   },
   {
     "code": "SYTUI_REVISION_MALFORMED",
@@ -1381,9 +1262,9 @@
   {
     "code": "SYTUI_SCHEMA_VALIDATION_FAILED",
     "area": "SCHEMA",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "refresh the projection before sending the native action"
+    "file": "packages/sytui/src/core/accessibility.ts",
+    "message": "",
+    "remedy": ""
   },
   {
     "code": "SYTUI_SESSION_CLOSED",
@@ -1563,9 +1444,9 @@
   {
     "code": "SYTUI_STALE_GENERATION",
     "area": "STALE",
-    "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",     operation: ",
-    "remedy": "discard the stale message and request a full accessibility resync"
+    "file": "packages/sytui/src/spec/compatibility.ts",
+    "message": ",       operation: ",
+    "remedy": "discard stale work and negotiate again with the current generation"
   },
   {
     "code": "SYTUI_STYLE_AMBIGUOUS_VALUE",

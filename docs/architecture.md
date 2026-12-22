@@ -16,7 +16,7 @@ sytui                 one npm package: public facade (run, components, theme,
     |   jsx/          mutation and style-authoring encoders
     |   host/         Node loader, process streams, the single output writer
     |   core/ spec/ controllers/   style and semantic primitives, generated
-    |                 contract artifacts, headless controllers
+    |                 contract artifacts, text input and list state
     |  bounded, revisioned mutations; semantic input records
     |  private Node-API/session ABI
 sytui-napi            thin Node-API binding
@@ -51,11 +51,9 @@ importing `sytui_engine::Name`. A crate depends only on crates listed before it:
 | `sytui-engine-style`         | style IR, catalog, registry, cascade, theme, value compiler, motion             |
 | `sytui-engine-style-runtime` | style parameters, programs, relationship variants, cache, authoring             |
 | `sytui-engine-inspection`    | style, paint and graphics inspection snapshots                                  |
-| `sytui-engine-grid`          | grid track, placement and intrinsic planners                                    |
 | `sytui-engine-markup`        | `CommonMark` and GFM block parser, token-class syntax highlighter               |
 | `sytui-engine-frame`         | screen, compositor, frame diff, ANSI render, trace, raster canvas, hit testing  |
-| `sytui-engine-tree`          | retained tree and render, layout mapping, rich media, modal focus, cell backend |
-| `sytui-engine-runtime`       | commit scheduler and headless engine                                            |
+| `sytui-engine-tree`          | retained tree and render, layout mapping, rich media, cell backend              |
 
 The TypeScript side is never a second renderer. Rust does not evaluate
 components or call application callbacks.

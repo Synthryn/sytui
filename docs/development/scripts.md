@@ -74,14 +74,14 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 ## `build/`
 
-| Script                            | Purpose and caller                                                                |
-| --------------------------------- | --------------------------------------------------------------------------------- |
-| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `pnpm run build`                    |
-| `build-typescript-packages.mjs`   | TypeScript-only package build; `pnpm run build:typescript`                        |
-| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                       |
-| `clean.mjs` (+ test)              | Removes generated outputs; `pnpm run clean`                                       |
-| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs`  |
-| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `pnpm run bootstrap` |
+| Script                            | Purpose and caller                                                               |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `pnpm run build`                   |
+| `build-typescript-packages.mjs`   | TypeScript-only package build; `pnpm run build:typescript`                       |
+| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                      |
+| `clean.mjs` (+ test)              | Removes generated outputs; `pnpm run clean`                                      |
+| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs` |
+| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `pnpm run bootstrap`                  |
 
 ## `release/`
 

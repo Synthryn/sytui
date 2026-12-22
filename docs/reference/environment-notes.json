@@ -237,42 +237,6 @@
     }
   },
   "errorExplanations": {
-    "SYTUI_ACCESSIBILITY_BRIDGE_CLOSED": {
-      "cause": "The accessibility bridge was used after it was closed.",
-      "fix": "Create a new bridge for the next app instance; do not call it after close."
-    },
-    "SYTUI_ACCESSIBILITY_BRIDGE_INVALID_GENERATION": {
-      "cause": "An accessibility update carried a generation number the bridge does not accept (out of order or not a safe integer).",
-      "fix": "Publish updates with the generation the bridge handed out, in increasing order."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_CLOSED": {
-      "cause": "The accessibility host process connection was used after it closed.",
-      "fix": "Start a fresh accessibility host before sending more messages."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED": {
-      "cause": "The accessibility host speaks a contract revision this SyTUI build does not support.",
-      "fix": "Update the host and SyTUI to matching versions."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT": {
-      "cause": "The accessibility host sent a protocol line longer than the allowed limit.",
-      "fix": "Fix the host to emit shorter lines; do not raise the limit for untrusted hosts."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_NEGOTIATION_REQUIRED": {
-      "cause": "A message arrived before the accessibility host finished version negotiation.",
-      "fix": "Complete the negotiation handshake before sending requests."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED": {
-      "cause": "The accessibility host sent a line that is not valid protocol JSON.",
-      "fix": "Fix the host's output; it must emit one valid JSON object per line."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE": {
-      "cause": "Reading from or writing to the accessibility host failed.",
-      "fix": "Check that the host process is still running, then reconnect."
-    },
-    "SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE": {
-      "cause": "No accessibility host could be reached.",
-      "fix": "Install or start the accessibility host, or run without it."
-    },
     "SYTUI_ADAPTER_INPUT_INVALID": {
       "cause": "An adapter call received a malformed or oversized input object.",
       "fix": "Pass a complete, bounded input of the documented shape."
@@ -349,10 +313,6 @@
       "cause": "The terminal is serving another clipboard request, such as another window behind a multiplexer.",
       "fix": "Retry the read after the other request finishes."
     },
-    "SYTUI_CLIPBOARD_CONTEXT_INVALID": {
-      "cause": "A clipboard request was made from a context that cannot own the clipboard.",
-      "fix": "Request the clipboard from a user-input handler of the active app."
-    },
     "SYTUI_CLIPBOARD_DENIED": {
       "cause": "The user, the terminal or the application's consent callback refused a clipboard read.",
       "fix": "Allow clipboard access when the terminal asks, or ask again after the user agrees."
@@ -361,29 +321,9 @@
       "cause": "The clipboard holds none of the requested MIME types.",
       "fix": "Ask for other MIME types, or tell the user to copy the file or image first."
     },
-    "SYTUI_CLIPBOARD_PAYLOAD_INVALID": {
-      "cause": "The clipboard payload is not valid text.",
-      "fix": "Pass a well-formed string."
-    },
-    "SYTUI_CLIPBOARD_PAYLOAD_LIMIT": {
-      "cause": "The clipboard payload exceeds the size limit.",
-      "fix": "Shorten the text before copying."
-    },
-    "SYTUI_CLIPBOARD_PERMISSION_DENIED": {
-      "cause": "The terminal refused clipboard access.",
-      "fix": "Allow OSC 52 clipboard access in the terminal settings."
-    },
     "SYTUI_CLIPBOARD_READ_FAILED": {
       "cause": "The clipboard read could not be sent or the terminal's reply was malformed.",
       "fix": "Read the message; check the terminal supports the Kitty clipboard protocol and retry."
-    },
-    "SYTUI_CLIPBOARD_ROUTE_INVALID": {
-      "cause": "The clipboard route is not a valid terminal route.",
-      "fix": "Use the route of the current terminal session."
-    },
-    "SYTUI_CLIPBOARD_ROUTE_STALE": {
-      "cause": "The clipboard route belongs to an earlier terminal session.",
-      "fix": "Request the route again after reconnecting."
     },
     "SYTUI_CLIPBOARD_TIMEOUT": {
       "cause": "The terminal did not finish a clipboard read within timeoutMs.",
@@ -1256,6 +1196,26 @@
     "SYTUI_WRITER_TRANSACTION_LIMIT": {
       "cause": "A write transaction is larger than the limit.",
       "fix": "Split the output into smaller transactions."
+    },
+    "SYTUI_SCHEMA_VALIDATION_FAILED": {
+      "cause": "A value did not match its contract schema.",
+      "fix": "Correct the field named in the error and send the value again."
+    },
+    "SYTUI_BASE_REVISION_MISMATCH": {
+      "cause": "A change was built against a revision that is no longer current.",
+      "fix": "Read the current revision and build the change again."
+    },
+    "SYTUI_BOUNDARY_MALFORMED_VALUE": {
+      "cause": "A value crossing the public boundary has the wrong shape.",
+      "fix": "Pass a plain value of the documented type."
+    },
+    "SYTUI_CROSS_REFERENCE_INVALID": {
+      "cause": "A value refers to a node or item that does not exist, or refers to one twice.",
+      "fix": "Make every reference point to one existing item."
+    },
+    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE": {
+      "cause": "The value needs a terminal feature that this session does not have.",
+      "fix": "Provide a fallback, or run in a terminal that supports the feature."
     }
   }
 }

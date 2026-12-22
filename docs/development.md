@@ -410,8 +410,7 @@ manifest rules.
 
 ## Property tests
 
-The key parser (`crates/sytui-terminal`, `key::tests::property` and
-`child_pty_input::encoding`) and line breaking and width (`crates/sytui-engine-text`,
+The key parser (`crates/sytui-terminal`, `key::tests::property`) and line breaking and width (`crates/sytui-engine-text`,
 `line_layout::property_tests`) have `proptest` property tests. Each runs 256 cases by default, well
 under a second. Set `PROPTEST_CASES` for a longer search, for example
 `PROPTEST_CASES=20000 cargo test -p sytui-terminal -p sytui-engine-text property`. A failing case is
