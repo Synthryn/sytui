@@ -23,7 +23,8 @@ export const DEFAULT_NATIVE_TEST_VIEWPORT = Object.freeze({ columns: 80, rows: 2
 export const DEFAULT_NATIVE_TEST_MAX_DRAIN = 128;
 export const DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES = 4_194_304;
 export const MAX_NATIVE_TEST_INPUT_BYTES = 262_144;
-const MAX_NATIVE_READY_TURNS = 256;
+/** A bound for a worker that never answers; event-loop turns pass too quickly to count on. */
+const NATIVE_READY_MS = 2_000;
 
 export type NativeTestModifier = "shift" | "alt" | "ctrl" | "meta";
 
@@ -452,7 +453,8 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   async flush(): Promise<NativeTestDrain> {
     ensureActive(this.session);
     let latest = this.drain();
-    for (let turn = 0; turn < MAX_NATIVE_READY_TURNS; turn += 1) {
+    const deadline = performance.now() + NATIVE_READY_MS;
+    while (performance.now() < deadline) {
       if (!this.hasPendingWork()) return latest;
       await nextNativeTurn();
       latest = this.drain();
@@ -579,9 +581,9 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 function nativeReadinessTimeout(session: NativeSessionHandle): NativeTestHarnessError {
   return new NativeTestHarnessError(
     "SYTUI_NATIVE_TEST_READINESS_TIMEOUT",
-    "native worker completion within a bounded event-loop readiness budget",
+    `native worker completion within ${NATIVE_READY_MS} ms`,
     `commits=${session.pendingEvents()}, input=${session.pendingInputEvents()}, output=${session.pendingOutput()}`,
-    `inspect native diagnostics and resolve the worker failure before retrying (${MAX_NATIVE_READY_TURNS} event-loop turns)`,
+    `inspect native diagnostics and resolve the worker failure before retrying`,
   );
 }
 
