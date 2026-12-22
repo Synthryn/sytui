@@ -378,6 +378,85 @@ describe("native interaction route bridge", () => {
     await nativeHost.close();
   });
 
+  it("routes a key with nothing focused across a commit unless a global binding changed", async () => {
+    const keys: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKey: (event) => {
+        keys.push(event.key);
+        return true;
+      },
+    });
+    const unfocused = { ...artifacts(), focusOrder: [] };
+    expect(host.replaceArtifacts(unfocused)).toEqual({ ok: true, value: true });
+    expect(host.snapshot.focusedNodeId).toBeNull();
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    expect(bridge.publish(commit("2")).ok).toBe(true);
+    const [routed] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, arrow())],
+      [admitted(1, "1")],
+    );
+    expect(routed).toMatchObject({ ok: true });
+    expect(keys).toEqual(["ArrowRight"]);
+
+    const changed = unfocused;
+    expect(
+      host.replaceArtifacts({
+        ...changed,
+        sceneRevision: "2",
+        bindings: changed.bindings.map((binding) => ({ ...binding, id: "delete" })),
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("3", "2")).ok).toBe(true);
+    const [rebound] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(2, arrow())],
+      [admitted(2, "2")],
+    );
+    expect(rebound).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+
+    // A dialog that opened without taking the focus still changes what the key would do.
+    expect(
+      host.replaceArtifacts({
+        ...changed,
+        sceneRevision: "3",
+        focusScopes: [...changed.focusScopes, { id: "dialog", nodeIds: [2n], modal: true }],
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("4", "3")).ok).toBe(true);
+    const [covered] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(3, arrow())],
+      [admitted(3, "1")],
+    );
+    expect(covered).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(keys).toEqual(["ArrowRight"]);
+    await host.close();
+  });
+
+  it("delivers a queued key when a commit that changes nothing it acts on lands first", async () => {
+    const fixture = queuedNativeRouteFixture("records", "supersede", {
+      ...artifacts(),
+      focusOrder: [],
+    });
+    const blocker = fixture.host.dispatchAsync({
+      type: "key",
+      key: "blocker",
+      modifiers: [],
+      routeGeneration: "other-interaction",
+    });
+    await fixture.entered.promise;
+    const queued = fixture.enqueue();
+    fixture.changeAuthority();
+    fixture.release.resolve();
+    await blocker;
+    expect(await queued).toMatchObject([{ ok: true }]);
+    expect(fixture.seen).toEqual(["queued"]);
+    await fixture.host.close();
+  });
+
   it("routes typing that straddles a newer commit while focus is unchanged", async () => {
     const typed: string[] = [];
     const host = new InputInteractionHost({

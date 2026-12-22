@@ -551,9 +551,11 @@ function nativeInputRecordGuard(
   admission: NativeInputAdmission | undefined,
   dispatched: InputEvent,
 ): () => InteractionResult<boolean> {
-  // A pointer is hit-tested when it dispatches, so a commit published while it queued does not
-  // invalidate it; once the host starts it, the evidence it started under is fenced like any other.
+  // A pointer is hit-tested when it dispatches, and a focus-routed record is checked against the
+  // focus it finds then, so a commit published while either queued does not by itself invalidate
+  // it; once the host starts it, the evidence it started under is fenced like any other.
   const pointer = isNativePointerButtonRecord(record);
+  const revalidated = admission !== undefined && (pointer || routesByFocus(record));
   let started: NativeIdentityIndex | undefined;
   return () => {
     const current = contextForRecord();
@@ -563,7 +565,7 @@ function nativeInputRecordGuard(
         "an uncancelled input route",
         "route cancelled",
       );
-    const fenced = pointer && admission !== undefined ? started : context.evidence;
+    const fenced = revalidated ? started : context.evidence;
     if (
       current.routeGeneration !== context.routeGeneration ||
       (fenced !== undefined && current.evidence !== fenced)
@@ -575,7 +577,7 @@ function nativeInputRecordGuard(
       );
     const checked = prepareNativeInputRecordAuthority(current, record, admission);
     if (!checked.ok) return checked;
-    if (pointer) started ??= current.evidence ?? undefined;
+    if (revalidated) started ??= current.evidence ?? undefined;
     // The Rust target witness describes the frame the pointer was prepared under.
     if (pointer && current.evidence !== context.evidence) markNativeRecordSuperseded(record);
     if (pointer && dispatched.type === "mouse" && checked.value.event.type === "mouse")
