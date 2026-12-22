@@ -209,11 +209,16 @@ impl<'a> Utf16Offsets<'a> {
     }
 }
 
+// Walking or dropping a tree recurses once per level, so hostile nesting must not build one.
+const MAX_NESTING: usize = 64;
+
 #[derive(Default)]
 struct Builder {
     stack: Vec<Node>,
     blocks: Vec<Node>,
     in_link: usize,
+    /// Open containers past the nesting limit; their content stays in the deepest one kept.
+    dropped: usize,
 }
 
 impl Builder {
@@ -239,7 +244,11 @@ impl Builder {
             Event::HardBreak => self.push_inline(Node::new(Kind::HardBreak)),
             Event::Rule => self.push_block(Node::new(Kind::ThematicBreak)),
             Event::TaskListMarker(checked) => {
-                if let Some(item) = self.stack.iter_mut().rev().find(|n| n.kind == Kind::Item) {
+                if self.dropped > 0 {
+                    self.text(if checked { "[x] " } else { "[ ] " });
+                } else if let Some(item) =
+                    self.stack.iter_mut().rev().find(|n| n.kind == Kind::Item)
+                {
                     if checked { "checked" } else { "unchecked" }.clone_into(&mut item.info);
                 }
             }
@@ -248,6 +257,13 @@ impl Builder {
     }
 
     fn start(&mut self, tag: Tag<'_>) {
+        if self.past_nesting_limit(&tag) {
+            self.dropped += 1;
+            if matches!(tag, Tag::BlockQuote(_) | Tag::List(_) | Tag::Item) {
+                self.close_implicit_paragraph();
+            }
+            return;
+        }
         let node = match tag {
             Tag::Heading { level, .. } => {
                 let mut node = Node::new(Kind::Heading);
@@ -317,7 +333,43 @@ impl Builder {
         self.stack.push(node);
     }
 
+    fn past_nesting_limit(&mut self, tag: &Tag<'_>) -> bool {
+        match tag {
+            Tag::BlockQuote(_)
+            | Tag::Emphasis
+            | Tag::Strong
+            | Tag::Strikethrough
+            | Tag::Link { .. }
+            | Tag::Image { .. } => self.stack.len() >= MAX_NESTING,
+            // A list is kept only with room for its items.
+            Tag::List(_) => self.stack.len() + 1 >= MAX_NESTING,
+            Tag::Item => {
+                self.close_implicit_paragraph();
+                self.stack.last().is_none_or(|n| n.kind != Kind::List)
+            }
+            _ => false,
+        }
+    }
+
     fn end(&mut self, end: TagEnd) {
+        let nests = matches!(
+            end,
+            TagEnd::BlockQuote(_)
+                | TagEnd::List(_)
+                | TagEnd::Item
+                | TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Link
+                | TagEnd::Image
+        );
+        if nests && self.dropped > 0 {
+            self.dropped -= 1;
+            if matches!(end, TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::Item) {
+                self.close_implicit_paragraph();
+            }
+            return;
+        }
         if matches!(end, TagEnd::Link | TagEnd::Image) {
             self.in_link = self.in_link.saturating_sub(1);
         }
@@ -356,7 +408,8 @@ impl Builder {
     }
 
     fn open_implicit_paragraph(&mut self) {
-        if self.stack.last().is_some_and(|n| n.kind == Kind::Item) {
+        // A quote holds bare inline content only where the containers inside it were dropped.
+        if self.stack.last().is_some_and(|n| matches!(n.kind, Kind::Item | Kind::BlockQuote)) {
             let mut paragraph = Node::new(Kind::Paragraph);
             paragraph.flag = true;
             self.stack.push(paragraph);
