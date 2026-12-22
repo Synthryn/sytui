@@ -39,7 +39,6 @@ pub(super) fn validate_gradient_shape(value: &str) -> Result<(), String> {
 }
 
 /// `x y blur spread color`, in logical pixels; the color is a rich paint literal.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_shadow(value: &str) -> Result<StyleValue, String> {
     let fields = value.split_ascii_whitespace().collect::<Vec<_>>();
     let [x, y, blur, spread, color] = fields.as_slice() else {

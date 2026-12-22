@@ -47,7 +47,6 @@ impl InjectedTerminalIo {
         crate::lock::lock(&self.buffer).output_delay_hook = Some(hook);
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn maximum_output(&self) -> BindingResult<usize> {
         let buffer = self
             .buffer
@@ -61,7 +60,6 @@ impl InjectedTerminalIo {
         crate::lock::lock(&self.buffer).write_results.push_back(result);
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
         let mut buffer = self
             .buffer
@@ -74,7 +72,6 @@ impl InjectedTerminalIo {
         Ok(buffer.output.drain(..count).collect())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn close(&self) -> BindingResult<()> {
         let mut buffer = self
             .buffer
@@ -86,13 +83,11 @@ impl InjectedTerminalIo {
 }
 
 impl TerminalIo for InjectedTerminalIo {
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn read(&mut self, _bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
         let state = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if state.closed { Err(TerminalIoError::Closed) } else { Err(TerminalIoError::WouldBlock) }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed {
@@ -123,7 +118,6 @@ impl TerminalIo for InjectedTerminalIo {
         Ok(bytes.len())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed { Err(TerminalIoError::Closed) } else { Ok(()) }
@@ -151,7 +145,6 @@ impl InjectedTerminalPlatform {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn set_size(&self, size: TerminalSize) -> BindingResult<()> {
         let mut state = self
             .state
@@ -161,7 +154,6 @@ impl InjectedTerminalPlatform {
         Ok(())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn close(&self) -> BindingResult<()> {
         let mut state = self
             .state
@@ -178,7 +170,6 @@ impl TerminalPlatform for InjectedTerminalPlatform {
         TerminalCapabilities::unavailable()
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed { Err(PlatformError::Failed) } else { Ok(state.size) }
@@ -428,7 +419,6 @@ impl PhysicalSessionPlatform {
         *crate::lock::lock(&self.platform) = None;
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn with_platform<T>(
         &self,
         operation: impl FnOnce(&mut PhysicalTerminalPlatform) -> Result<T, PlatformError>,

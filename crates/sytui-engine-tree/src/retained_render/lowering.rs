@@ -293,7 +293,6 @@ pub(super) fn context_has_raster_output(
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_text_source(
     node: &crate::node::RetainedNode,
     text: &str,

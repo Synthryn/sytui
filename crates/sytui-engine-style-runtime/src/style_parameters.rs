@@ -68,7 +68,6 @@ impl StyleParameterId {
     ///
     /// Returns an error when the identity cannot satisfy the protocol's
     /// lifetime bounds.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn to_protocol(self) -> Result<sytui_protocol::StyleParameterId, StyleParameterError> {
         sytui_protocol::StyleParameterId::new(
             self.program.get(),

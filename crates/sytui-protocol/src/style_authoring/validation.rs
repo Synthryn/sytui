@@ -6,7 +6,6 @@ use super::{
     StyleAuthoringValue,
 };
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>) -> Result<()> {
     let (fields, required) = match kind {
         StyleAuthoringKind::Node => (NODE_FIELDS, NODE_REQUIRED),

@@ -90,7 +90,6 @@ pub(crate) fn lower_geometry(
 }
 
 /// Assemble a complete Kitty placement after lowering sub-cell offsets.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn assemble_kitty_geometry(
     placement: TerminalPlacement,
     result: KittyCropResult,
@@ -129,7 +128,6 @@ fn observed_cell(capabilities: &TerminalTextGeometryCapabilities) -> Option<Cell
     (cell.is_valid() && window.is_valid()).then_some(cell)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn checked_offset(origin: i32, cell_extent: u32) -> Result<u32, KittyGeometryError> {
     if cell_extent == 0 {
         return Err(KittyGeometryError::InvalidGeometry);

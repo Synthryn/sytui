@@ -45,7 +45,6 @@ impl<'a> Reader<'a> {
         let bytes = self.take(1)?;
         bytes.first().copied().ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Truncated))
     }
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn u16(&mut self) -> Result<u16> {
         let bytes = self
             .take(2)?
@@ -53,7 +52,6 @@ impl<'a> Reader<'a> {
             .map_err(|_| self.error(StylesheetSyntaxErrorKind::Truncated))?;
         Ok(u16::from_le_bytes(bytes))
     }
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn u32(&mut self) -> Result<u32> {
         let bytes = self
             .take(4)?
@@ -61,7 +59,6 @@ impl<'a> Reader<'a> {
             .map_err(|_| self.error(StylesheetSyntaxErrorKind::Truncated))?;
         Ok(u32::from_le_bytes(bytes))
     }
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn count(&mut self, limit: usize) -> Result<usize> {
         let value = usize::try_from(self.u32()?)
             .map_err(|_| self.error(StylesheetSyntaxErrorKind::Limit))?;
@@ -70,7 +67,6 @@ impl<'a> Reader<'a> {
         }
         Ok(value)
     }
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn text(&mut self, limit: usize) -> Result<&'a str> {
         let size = self.count(limit)?;
         core::str::from_utf8(self.take(size)?)
@@ -83,7 +79,6 @@ impl<'a> Reader<'a> {
             _ => Err(self.error(StylesheetSyntaxErrorKind::Value)),
         }
     }
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn span(&mut self) -> Result<SyntaxSpan> {
         let span = SyntaxSpan { start: self.u32()?, end: self.u32()? };
         let start =

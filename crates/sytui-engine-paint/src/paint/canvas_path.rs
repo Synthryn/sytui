@@ -116,7 +116,6 @@ pub fn decode(bytes: &[u8], bounds: PaintRect) -> Result<Vec<Path>, PaintError> 
 ///
 /// # Errors
 /// Rejects invalid geometry and payloads exceeding shape, command or byte bounds.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
     if paths.len() > MAX_CANVAS_SHAPES {
         return Err(PaintError::limit("too many canvas shapes"));

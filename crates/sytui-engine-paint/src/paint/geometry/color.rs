@@ -140,7 +140,6 @@ impl PaintTransform {
     /// # Errors
     ///
     /// Returns an error when the transformed point cannot be represented.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn apply(self, point: PaintPoint) -> Result<PaintPoint, PaintError> {
         let x = i64::from(self.m11)
             .checked_mul(i64::from(point.x))

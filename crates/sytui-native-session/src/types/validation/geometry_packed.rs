@@ -169,7 +169,6 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) {
     ]);
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn pack_hit_region(
     words: &mut Vec<u32>,
     masks: &mut Vec<u8>,

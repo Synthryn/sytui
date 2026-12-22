@@ -598,7 +598,6 @@ fn kind_from_name(name: &str) -> Option<GeometryProbeKind> {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_dimension(value: &str) -> Result<u32, GeometryReportError> {
     let parsed = value.parse::<u32>().map_err(|_| GeometryReportError::InvalidDimension)?;
     if parsed == 0 { Err(GeometryReportError::ZeroDimension) } else { Ok(parsed) }

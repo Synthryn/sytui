@@ -10,7 +10,6 @@ pub(super) fn encoded_size(source: Option<&OwnedStyleAuthoring>) -> usize {
     1 + source.map_or(0, |source| 4 + source.as_bytes().len())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn encode(
     bytes: &mut Vec<u8>,
     source: Option<&OwnedStyleAuthoring>,

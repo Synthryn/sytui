@@ -170,7 +170,6 @@ fn owner_handle(
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn set_offset(handle: HostHandle, name: &str, offset: u32) -> BindingResult<Mutation> {
     let name = BoundedText::try_from_str(name, MAX_TEXT_BYTES)
         .map_err(|_| BindingError::internal("scroll offset property name is invalid"))?;

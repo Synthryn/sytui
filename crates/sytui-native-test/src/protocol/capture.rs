@@ -130,7 +130,6 @@ pub(crate) fn capture_pointer(
     Ok(result)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn preview_output(server: &Server, pending: usize) -> Result<Vec<u8>, RequestError> {
     if pending == 0 {
         return Ok(Vec::new());
@@ -148,7 +147,6 @@ fn preview_output(server: &Server, pending: usize) -> Result<Vec<u8>, RequestErr
     Ok(output)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn drain_input_checked(server: &Server, preview: &InputDrain) -> Result<(), RequestError> {
     let count = u32::try_from(preview.events.len())
         .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
@@ -164,7 +162,6 @@ fn drain_input_checked(server: &Server, preview: &InputDrain) -> Result<(), Requ
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
     for _ in 0..256 {
         let pending = diagnostics_counts(server.session_ref()?)?;
@@ -282,7 +279,6 @@ pub(crate) fn retain_flushed_capture(
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_output_exact(server: &Server, length: usize) -> Result<Vec<u8>, RequestError> {
     let mut output = Vec::with_capacity(length);
     while output.len() < length {
@@ -396,7 +392,6 @@ pub(crate) fn append_output(server: &mut Server, bytes: &[u8]) -> Result<(), Req
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_input_into_capture(
     server: &mut Server,
     maximum: u32,

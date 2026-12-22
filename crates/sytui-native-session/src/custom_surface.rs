@@ -242,7 +242,6 @@ fn native_limits(limits: &NativeCustomSurfaceLimits) -> BindingResult<CustomSurf
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
     usize::try_from(value).map_err(|_| {
         BindingError::cell_surface(
@@ -255,7 +254,6 @@ fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
 /// # Errors
 ///
 /// Returns a `BindingError` when the malformed cluster count does not fit in `u32`.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn native_custom_surface_output(
     output: CustomSurfaceRenderOutput,
 ) -> BindingResult<NativeCustomSurfaceRenderOutput> {

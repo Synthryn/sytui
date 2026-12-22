@@ -59,7 +59,6 @@ pub struct NativeInputParser {
     sequence: u64,
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn timestamp(at_ms: i64) -> BindingResult<u64> {
     u64::try_from(at_ms)
         .map_err(|_| BindingError::invalid_input("native input timestamp must not be negative"))
@@ -71,7 +70,6 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an invalid-input error for zero or unsafe limits or a malformed route.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn new(options: NativeInputParserOptions) -> BindingResult<Self> {
         let mut limits = InputParserLimits::default();
         let size = |value: u32| {
@@ -122,7 +120,6 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an internal error when the deadline exceeds the Node-API range.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_deadline_at_ms(&self) -> BindingResult<Option<i64>> {
         self.parser
             .pending_deadline_at_ms()
@@ -138,7 +135,6 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an error for a negative timestamp or an event beyond the Node-API range.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn feed(
         &mut self,
         bytes: &[u8],

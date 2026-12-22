@@ -168,7 +168,6 @@ impl KittyTransferFrame {
     ///
     /// Returns a framing error when the first chunk does not contain the
     /// required continuation marker or the bounded copy cannot be allocated.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn with_image_id(&self, image_id: KittyQueryId) -> Result<Self, KittyFramingError> {
         if self.is_empty() || image_id.get() == 0 {
             return Err(KittyFramingError::Command(KittyCommandError::InvalidId));
@@ -207,7 +206,6 @@ impl KittyTransferFrame {
         Ok(Self { bytes, chunks: ranges })
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn new_with_quiet(
         payload: &KittyTransferPayload,
         limits: TransferLimits,
@@ -283,7 +281,6 @@ impl KittyTransferFrame {
     ///
     /// Returns an error when the file does not hold exactly `width * height`
     /// RGBA pixels or the command envelope rejects its fields.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn temp_file(
         object: &KittyTempFile,
         width: u32,
@@ -394,7 +391,6 @@ fn command(
     KittyCommand::new(action).with_fields(fields).map_err(KittyFramingError::Command)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn chunk_ranges(
     payload_len: usize,
     limits: TransferLimits,

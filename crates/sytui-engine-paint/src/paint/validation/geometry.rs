@@ -100,7 +100,6 @@ pub(super) fn transform_rect_optional(
     rect_from_edges(min_x, min_y, max_x, max_y, dimension, label).map(Some)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn transform_rect_edges(
     bounds: PaintRect,
     transform: PaintTransform,

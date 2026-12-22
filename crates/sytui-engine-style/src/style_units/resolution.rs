@@ -58,7 +58,6 @@ pub(super) fn resolve_layout_length(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_basis(
     basis_axis: StyleUnitAxis,
     basis_points: u32,
@@ -93,7 +92,6 @@ pub(super) fn resolve_basis(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_cells(
     cells: u32,
     context: &StyleResolutionContext,
@@ -116,7 +114,6 @@ pub(super) fn resolve_cells(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_pixel_logical(
     pixels: u32,
     context: &StyleResolutionContext,

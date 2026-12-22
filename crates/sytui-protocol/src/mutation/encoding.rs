@@ -34,7 +34,6 @@ impl MutationBatch {
     /// # Errors
     ///
     /// Returns an error when the batch exceeds `limits` or cannot be encoded.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
         validate_operations(&self.operations)?;
@@ -319,7 +318,6 @@ fn put_custom_paint(
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), ProtocolError> {
     match value {
         PropertyValue::Bool(value) => {
@@ -359,7 +357,6 @@ fn put_style_parameter_id(bytes: &mut Vec<u8>, parameter: StyleParameterId) {
     put_u32(bytes, parameter.slot_index());
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_style_parameter_value(
     bytes: &mut Vec<u8>,
     value: &StyleParameterValue,
@@ -429,7 +426,6 @@ pub(super) fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
     put_u64(bytes, handle.generation().get());
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let text_bytes = text.as_bytes();
     let length = u32::try_from(text_bytes.len()).map_err(|_| CodecError::LengthOverflow)?;

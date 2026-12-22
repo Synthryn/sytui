@@ -68,7 +68,6 @@ pub(super) fn last_cup_before(bytes: &[u8], end: usize) -> (u32, u32) {
     clippy::disallowed_methods,
     reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
 )]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn run_cursor_challenge_child(
     late: bool,
 ) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {

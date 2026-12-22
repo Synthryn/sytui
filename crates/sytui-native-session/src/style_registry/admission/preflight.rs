@@ -687,7 +687,6 @@ fn preflight_array_text(
     budget.add(bytes + 4, target, label)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn preflight_bytes_field(
     object: &Object<'_>,
     keys: &[&str],

@@ -186,7 +186,6 @@ fn remember_construction_cleanup(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn finish_construction_cleanup(
     task: JoinHandle<()>,
     operation: &'static str,

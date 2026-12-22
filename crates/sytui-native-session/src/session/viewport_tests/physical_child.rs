@@ -37,7 +37,6 @@ fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 /// Returns the input route generation.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn check_physical_terminal(session: &NativeSession) -> Result<String, String> {
     let route_generation = session
         .state
@@ -129,7 +128,6 @@ fn acquire_then_release_then_reacquire(
     clippy::disallowed_methods,
     reason = "The PTY child observes its real stdio and bounds cross-process test waits."
 )]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn check_failure_is_fatal(
     session: &NativeSession,
     output_hook: &OutputDelayHook,
@@ -202,7 +200,6 @@ fn wait_for_pty_hangup() -> Result<(), String> {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::io::Read;
     use std::os::unix::net::UnixStream;

@@ -122,7 +122,6 @@ pub(super) fn validate_text(text: &str) -> Result<(), ProtocolError> {
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
     rect.validate().map_err(|_| invalid_paint())?;
     validate_coordinate(i64::from(rect.x))?;

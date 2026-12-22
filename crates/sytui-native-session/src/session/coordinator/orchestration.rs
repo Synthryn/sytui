@@ -33,7 +33,6 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn enable_ready_publication_probe_handle(
         &self,
     ) -> BindingResult<NativeReadyPublicationClock> {
@@ -96,7 +95,6 @@ impl NativeSession {
     ///
     /// Returns a binding error when the session is disposed, its worker is
     /// unavailable, or a diagnostic lock is poisoned.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn enable_completion_receipts_handle(&self) -> BindingResult<()> {
         let state = lock_state(&self.state)?;
         if state.disposed {
@@ -125,7 +123,6 @@ impl NativeSession {
     ///
     /// Returns a binding error when receipts were never armed, the transaction
     /// is malformed, the session is disposed, or session state cannot be read.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn completion_receipt_handle(
         &self,
         transaction: &str,
@@ -211,7 +208,6 @@ impl NativeSession {
         self.dispose_gate.run(|| self.dispose_once())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn dispose_once(&self) -> BindingResult<()> {
         {
             let _dispatch = self.wake_dispatch.lock().map_err(|_| {

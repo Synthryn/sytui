@@ -1,6 +1,5 @@
 //! Decoding and scanning of mutation batches from their wire form.
 
-#![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 use alloc::vec::Vec;
 
 use super::decode_value::{read_property_value, read_style_parameter_value};

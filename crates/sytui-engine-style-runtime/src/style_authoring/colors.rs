@@ -212,7 +212,6 @@ impl<'a> Colors<'a> {
         Err(AuthoringError::invalid("utility color alias depth"))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn resolve_uncached(
         &self,
         name: &str,

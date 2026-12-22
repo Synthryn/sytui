@@ -107,7 +107,6 @@ fn emulate_terminal(mut master: std::fs::File, resize_to: (u16, u16)) -> Vec<u8>
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn run_startup_resize_child(
     resize_to: (u16, u16),
 ) -> Result<StartupRun, Box<dyn std::error::Error>> {

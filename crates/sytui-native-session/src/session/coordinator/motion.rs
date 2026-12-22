@@ -24,7 +24,6 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn motion_owner_handle(
         &self,
     ) -> BindingResult<std::sync::MutexGuard<'_, Option<MotionOwner<NativeMotionClock>>>> {
@@ -89,7 +88,6 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session or worker is unavailable or a frame cannot be read.
     #[cfg(feature = "napi")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
         self.ensure_motion_available_handle()?;
         let maximum = usize::try_from(maximum).map_err(|_| {

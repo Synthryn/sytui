@@ -116,7 +116,6 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
     usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
 }

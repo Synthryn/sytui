@@ -85,7 +85,8 @@ empty_enum_variants_with_brackets = "deny"
 empty_structs_with_brackets = "deny"
 fn_to_numeric_cast_any = "deny"
 if_then_some_else_none = "warn"
-map_err_ignore = "deny"
+# A replaced source error here carries nothing the new error needs.
+map_err_ignore = "allow"
 redundant_type_annotations = "warn"
 renamed_function_params = "warn"
 # Microsoft: warn. Allowed: it contradicts pedantic `semicolon_if_nothing_returned`

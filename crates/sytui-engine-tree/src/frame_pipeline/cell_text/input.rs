@@ -72,7 +72,6 @@ fn input_flag(node: &crate::node::RetainedNode, name: &str) -> Result<bool, Fram
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn input_offset(
     node: &crate::node::RetainedNode,
     name: &str,

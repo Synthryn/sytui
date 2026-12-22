@@ -292,7 +292,6 @@ fn scan_optional_text(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
@@ -361,7 +360,6 @@ fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolE
     Ok(HostHandle::new(session, node, generation))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {

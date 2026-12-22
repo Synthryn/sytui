@@ -5,7 +5,6 @@ use super::{
     PaintClipChain, PaintClipShape, PaintRect,
 };
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneClipError> {
     if bounds.width == 0 || bounds.height == 0 {
         return Err(CrossPlaneClipError::geometry(
@@ -30,7 +29,6 @@ pub(super) fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneCli
     Ok(pixels)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn build_rounded_mask(
     chain: &PaintClipChain,
     bounds: PaintRect,
@@ -123,7 +121,6 @@ pub(super) struct TransformedRoundedShape {
     pub(super) radii: super::rounded::ScaledCornerRadii,
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn rounded_corner_conflict(
     chain: &PaintClipChain,
     visible: Option<PaintRect>,

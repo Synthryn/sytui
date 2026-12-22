@@ -124,7 +124,6 @@ pub(crate) fn readiness_receipt_page_request(
     Ok(result)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn readiness_receipt_page(
     server: &Server,
     probe: &ReadinessProbe,
@@ -289,7 +288,6 @@ pub(crate) fn wait_for_missing_readiness_events(
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn snapshot_readiness_ack_evidence(
     server: &Server,
     probe: &ReadinessProbe,
@@ -349,7 +347,6 @@ pub(crate) fn readiness_event_counts_are_exact(probe: &ReadinessProbe) -> bool {
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn apply_readiness_ack_progress(
     server: &mut Server,
     progress: &mut ReadinessAckProgress,
@@ -414,7 +411,6 @@ pub(crate) fn apply_readiness_ack_progress(
     Ok(Some(progress.response.clone()))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn acknowledge_readiness(
     server: &mut Server,
     probe: &mut ReadinessProbe,

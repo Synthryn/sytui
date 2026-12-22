@@ -187,7 +187,6 @@ fn project_retained(
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn translated(rect: LayoutRect, dx: i64, dy: i64) -> Result<LayoutRect, LayoutError> {
     Ok(LayoutRect {
         x: i32::try_from(i64::from(rect.x) + dx).map_err(|_| LayoutError::overflow())?,

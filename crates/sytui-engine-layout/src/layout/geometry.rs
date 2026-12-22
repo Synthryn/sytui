@@ -12,7 +12,6 @@ use super::model::{
 };
 use super::types::{NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry};
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
     if node_box.width < 0 || node_box.height < 0 {
         return Err(LayoutError::invalid("layout coordinates and dimensions must be non-negative"));
@@ -185,7 +184,6 @@ impl ScrollBounds {
         self.max_y = self.max_y.max(bottom);
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn geometry(
         self,
         requested: LayoutScroll,

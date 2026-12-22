@@ -22,7 +22,6 @@ pub fn encode_frame_diff(diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError>
 /// # Errors
 ///
 /// Returns an error when the diff dimensions or output exceed `options` limits.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn encode_frame_diff_with_options(
     diff: &FrameDiff,
     options: &AnsiEncodeOptions,

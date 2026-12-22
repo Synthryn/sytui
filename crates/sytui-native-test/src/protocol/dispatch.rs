@@ -327,7 +327,6 @@ pub(crate) fn input(server: &mut Server, request: &Request) -> Result<Value, Req
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn output(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
     let action = request
         .op

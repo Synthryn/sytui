@@ -162,7 +162,6 @@ fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
     Ok(tracks)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_grid_track(value: &str, depth: usize) -> Result<usize, StyleRegistryError> {
     if depth > MAX_GRID_NESTING {
         return Err(StyleRegistryError::new_for_catalog(
@@ -230,7 +229,6 @@ fn count_grid_tracks(repeats: usize, nested: usize) -> Result<usize, StyleRegist
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
     let value = if suffix == "%" {
         percent_to_basis_points(value)?
@@ -258,7 +256,6 @@ fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryEr
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryError> {
     let (whole, fraction) =
         value.split_once('.').map_or((value, None), |(whole, fraction)| (whole, Some(fraction)));

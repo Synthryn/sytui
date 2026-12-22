@@ -459,7 +459,6 @@ impl NativeSession {
         self.wait_for_commit_until(transaction, timeout)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn wait_for_commit_until(&self, transaction: &str, timeout: Duration) -> BindingResult<bool> {
         let transaction = parse_binding_id(transaction, "commit transaction", false)?;
         let transaction = transaction.to_string();
@@ -504,7 +503,6 @@ impl NativeSession {
     }
 
     #[cfg(any(feature = "napi", test))]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn replace_wake_handler(
         &self,
         wake_handler: Option<WakeHandler>,

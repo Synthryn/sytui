@@ -196,7 +196,6 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn begin_restore(&self) -> BindingResult<bool> {
         let mut state = self
             .state
@@ -252,7 +251,6 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn wait_for_restore(&self, timeout: Duration) -> BindingResult<()> {
         let deadline = restoration_deadline(timeout);
         let mut state = self
@@ -303,7 +301,6 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn restore(&self) -> BindingResult<()> {
         #[cfg(test)]
         if let Some(hook) = crate::lock::lock(&self.hook).as_ref() {

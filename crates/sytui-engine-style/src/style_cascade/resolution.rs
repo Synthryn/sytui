@@ -97,7 +97,6 @@ impl StyleCascadeProvenance {
     /// # Errors
     ///
     /// Returns an error when `order` is zero or exceeds the cascade bound.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn new(layer: StyleCascadeLayer, order: usize) -> Result<Self, StyleCascadeError> {
         if order == 0 || order > MAX_STYLE_CASCADE_DECLARATIONS {
             return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));

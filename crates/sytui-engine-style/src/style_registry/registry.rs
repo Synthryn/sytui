@@ -250,7 +250,6 @@ impl StyleRegistry {
     ///
     /// Returns an error when the payload is unsupported, malformed, truncated,
     /// non-canonical, or exceeds a bound.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, StyleRegistryError> {
         if bytes.len() > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload exceeds its byte budget"));

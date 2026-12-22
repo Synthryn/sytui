@@ -62,7 +62,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn feed_input_with_admission_handle(&self, bytes: &[u8]) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
             self.ensure_input_admission_available()?;
@@ -90,7 +89,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn pending_input_deadline_handle(&self) -> BindingResult<InputDeadlineMetadata> {
         let state = lock_state(&self.state)?;
         if state.disposed {
@@ -123,7 +121,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
         let columns = u16::try_from(columns)
             .map_err(|_| BindingError::invalid_input("terminal columns are out of range"))?;
@@ -406,7 +403,6 @@ impl NativeSession {
         })
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn admit_parser_operation_for_generation<Operation>(
         &self,
         expected_generation: Option<u64>,
@@ -515,7 +511,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn drain_input_events_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let requested = maximum;
         let maximum = usize::try_from(maximum)
@@ -544,7 +539,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn drain_input_events_with_provenance_handle(
         &self,
         maximum: u32,
@@ -588,7 +582,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn preview_input_events_with_provenance_handle(
         &self,
         maximum: u32,

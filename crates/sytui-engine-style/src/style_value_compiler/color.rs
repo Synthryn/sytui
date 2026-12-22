@@ -4,7 +4,6 @@ use crate::PaintColor;
 
 use super::parsing::{function_parts, parse_decimal, parse_integer};
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_color(value: &str) -> Result<PaintColor, String> {
     for prefix in
         ["ansi16:", "ansi16-", "ansi256:", "ansi256-", "truecolor:", "truecolor-", "rgb:", "rgb-"]
@@ -117,7 +116,6 @@ fn color_arguments(arguments: Vec<String>) -> Result<([u8; 3], u8), String> {
     Ok((channels, alpha))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_color_channel(value: &str) -> Result<u8, String> {
     if let Some(value) = value.strip_suffix('%') {
         let percent = parse_decimal(value, 0)?;
@@ -132,7 +130,6 @@ fn parse_color_channel(value: &str) -> Result<u8, String> {
     u8::try_from(value).map_err(|_| "color channel is outside 0..=255".to_owned())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_alpha(value: &str) -> Result<u8, String> {
     if let Some(value) = value.strip_suffix('%') {
         let percent = parse_decimal(value, 0)?;

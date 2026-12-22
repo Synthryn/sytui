@@ -1,5 +1,3 @@
-#![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-
 use super::model::U64_BYTES;
 use crate::{
     BoundedText, CodecError, HostHandle, NodeGeneration, NodeId, ProtocolError, SessionId,

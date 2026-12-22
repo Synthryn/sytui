@@ -61,7 +61,6 @@ pub(in crate::style_registry) fn required_bool(
         .ok_or_else(|| raw_error("style boolean value"))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn channel(value: u32, label: &str) -> BindingResult<u8> {
     u8::try_from(value).map_err(|_| {
         BindingError::invalid_input(format!("style color {label} channel is out of range"))

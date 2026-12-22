@@ -29,7 +29,6 @@ pub(super) fn validate_sampled_value(
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_transformed_bounds(
     bounds: PaintRect,
     transform: PaintTransform,

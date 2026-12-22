@@ -249,7 +249,6 @@ impl Default for DisposalGate {
 impl DisposalGate {
     /// The guard keeps disposal from starting while the caller mutates session state.
     #[cfg(feature = "napi")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
         let state = self
             .state
@@ -261,7 +260,6 @@ impl DisposalGate {
         Ok(state)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
     where
         F: FnOnce() -> BindingResult<()>,

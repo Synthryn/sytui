@@ -222,7 +222,6 @@ impl PlaceholderRect {
     /// # Errors
     ///
     /// Returns a static reason when the footprint starts left of or above the screen.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn of(footprint: crate::TerminalPlacementGeometry) -> Result<Self, &'static str> {
         let origin = |value| {
             u32::try_from(value)
