@@ -627,7 +627,7 @@ function nativeArtifactManifest(root: string): NativeArtifactManifest {
 }
 
 function nativeArtifactFailure(
-  code: NativeArtifactErrorCode,
+  code: NativeArtifactErrorCode | "SYTUI_NATIVE_ARTIFACT_MISSING",
   message: string,
   artifactPath?: string,
 ): NativeLoaderError {

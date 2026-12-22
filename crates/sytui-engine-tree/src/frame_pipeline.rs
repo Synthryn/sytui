@@ -1,5 +1,3 @@
-//! One-shot retained frame assembly from tree state through ANSI bytes.
-
 mod cell_backend;
 mod cell_border;
 mod cell_text;

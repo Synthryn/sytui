@@ -53,12 +53,10 @@ fn overlay_scene() -> Vec<u8> {
             style(page_card, "background", PropertyValue::Text(text("truecolor:204080"))),
             style(page_card, "radius", PropertyValue::Integer(4)),
             style(page_card, "opacity", PropertyValue::Integer(200)),
-            // Native cell text directly below the overlays.
             style(page_text, "width", PropertyValue::Integer(i64::from(COLS))),
             style(page_text, "height", PropertyValue::Integer(1)),
             style(page_text, "foreground", PropertyValue::Text(text("truecolor:ffffff"))),
             style(page_text, "fontFamily", PropertyValue::Text(text("mono"))),
-            // Popover (z=1), Modal scrim + Modal (z=2) with its own cell text, Toast (z=3).
             style(popover, "width", PropertyValue::Integer(1)),
             style(popover, "height", PropertyValue::Integer(1)),
             style(popover, "background", PropertyValue::Text(text("truecolor:303050"))),

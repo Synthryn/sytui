@@ -1,7 +1,7 @@
-import { at } from "../src/runtime/indexed.ts";
 /** @jsxImportSource @synthryn/sytui */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
+import { at } from "../src/runtime/indexed.ts";
 import { createClassPolicy, type DirectCommit } from "../src/react/index.ts";
 import {
   createNativeTestHarness,
@@ -30,11 +30,8 @@ function registered(commit: DirectCommit): ProgramRecord[] {
   return records;
 }
 
-function diagnosticsOf(drain: NativeTestDrain) {
-  const diagnostics = [];
-  for (const commit of drain.commits) diagnostics.push(...(commit.styleDiagnostics ?? []));
-  return diagnostics;
-}
+const diagnosticsOf = (drain: NativeTestDrain) =>
+  drain.commits.flatMap((commit) => commit.styleDiagnostics ?? []);
 
 describe("direct inline styles", () => {
   it("converts React numeric conventions and preserves custom properties without parsing CSS text", () => {

@@ -16,7 +16,7 @@ function isPublicationControl(value: object): value is RenderPublicationControl 
   return "observe" in value;
 }
 
-/** Placements for the named elements, the way a native commit reports them; `clipped` overrides the visible part. */
+/** Placements for the named elements as a native commit reports them; `hidden` is clipped away. */
 function commitFor(
   fixture: ReturnType<typeof createFixture>,
   rects: Record<string, { column: number; row: number; width: number; height: number } | "hidden">,
@@ -50,6 +50,11 @@ function testIdIn(fixture: ReturnType<typeof createFixture>, node: bigint): stri
 }
 
 type Style = { readonly hovered: bigint | null; readonly active: bigint | null };
+
+const idleEvents = {
+  styleNodes: (): Style => ({ hovered: null, active: null }),
+  testIdOf: () => undefined,
+};
 
 function setup(): {
   readonly fixture: ReturnType<typeof createFixture>;
@@ -213,7 +218,7 @@ describe("frame accessibility observation", () => {
     let published = fixture.snapshots.at(-1);
     const hook = frameObservation(
       (frame) => frames.push(frame),
-      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+      idleEvents,
       () => published,
       () => undefined,
     );
@@ -228,24 +233,12 @@ describe("frame accessibility observation", () => {
   it("does no work without an observer, and ignores a null reset commit", () => {
     const accepted = vi.fn<(commit: NativeAppliedCommit | null) => void>();
     const artifacts = vi.fn<() => undefined>(() => undefined);
-    expect(
-      frameObservation(
-        undefined,
-        { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
-        artifacts,
-        accepted,
-      ),
-    ).toEqual({});
+    expect(frameObservation(undefined, idleEvents, artifacts, accepted)).toEqual({});
     expect(artifacts).not.toHaveBeenCalled();
 
     const observer = vi.fn<(frame: SytuiFrameAccessibility) => void>();
     const { fixture } = setup();
-    const hook = frameObservation(
-      observer,
-      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
-      () => fixture.snapshots.at(-1),
-      accepted,
-    );
+    const hook = frameObservation(observer, idleEvents, () => fixture.snapshots.at(-1), accepted);
     defined(hook.onAcceptedAppliedCommit, "hook")(null);
     expect(accepted).toHaveBeenCalledWith(null);
     expect(observer).not.toHaveBeenCalled();
@@ -257,7 +250,7 @@ describe("frame accessibility observation", () => {
       () => {
         throw new Error("boom");
       },
-      { styleNodes: () => ({ hovered: null, active: null }), testIdOf: () => undefined },
+      idleEvents,
       () => fixture.snapshots.at(-1),
       () => undefined,
     );

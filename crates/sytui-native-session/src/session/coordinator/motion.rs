@@ -52,7 +52,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable or the request is invalid.
     #[cfg(feature = "napi")]
     pub fn start_motion_handle(
         &self,
@@ -89,7 +89,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable or a frame cannot be read.
     #[cfg(feature = "napi")]
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
@@ -111,7 +111,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable.
     #[cfg(feature = "napi")]
     pub fn next_motion_wake_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
@@ -125,7 +125,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable.
     #[cfg(feature = "napi")]
     pub fn motion_wake_delay_micros_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
@@ -140,7 +140,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable.
     #[cfg(feature = "napi")]
     pub fn pending_motion_handle(&self) -> BindingResult<usize> {
         self.ensure_motion_available_handle()?;
@@ -153,7 +153,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or worker is unavailable or an argument is invalid.
     #[cfg(feature = "napi")]
     pub fn commit_motion_frame_handle(
         &self,

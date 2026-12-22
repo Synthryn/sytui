@@ -43,13 +43,11 @@ import { Toolbar } from "../../src/components/toolbar/index.ts";
 import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
-// Spread from an `object` so the attribute passes the excess-property check.
-const DIALOG_ID: object = { "data-testid": "t-dialog" };
 const SIZE = { columns: 60, rows: 20 };
-/** JSX accepts `data-*` on any component; `createElement` needs the props untyped. */
+// Untyped objects: `createElement` has no `data-*` props, unlike JSX.
+const DIALOG_ID: object = { "data-testid": "t-dialog" };
 const T: object = { "data-testid": "t" };
 
-/** Every public component forwards `data-testid` so a frame observer lists it with real bounds. */
 const CASES: readonly (readonly [string, () => ReactElement])[] = [
   ["Button", () => h(Button, T, "Go")],
   ["Link", () => h(Link, T, "Docs")],

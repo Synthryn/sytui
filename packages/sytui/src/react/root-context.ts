@@ -14,19 +14,15 @@ const DEFAULT_CONTEXT: RenderContext = Object.freeze({
   viewport: Object.freeze({ columns: 80, rows: 24 }),
 });
 
-/**
- * The render context the host last rendered the root with. Components
- * re-render when the viewport changes. Other host fields, such as a measured
- * scroll reader recreated every frame, are read live from the latest context
- * so they never trigger a render of their own, with one exception: a field
- * read outside a host frame comes from the previous frame's context, so the
- * components that read it render again in the next frame, against that
- * frame's context. A host whose lookups resolve against its latest state (the
- * facade's `measuredScrollFor`) makes that eager read current; a host whose
- * lookups are frame-bound relies on the re-render.
- */
 type RenderMode = "idle" | "frame" | "eager";
 
+/**
+ * The context the host last rendered the root with. Components re-render when the viewport
+ * changes. Other host fields, such as a measured scroll reader recreated every frame, are read
+ * live so they never trigger a render. A field read outside a host frame comes from the previous
+ * frame's context, so its readers render again in the next one: that makes the eager read of a
+ * host whose lookups are frame-bound current.
+ */
 export class RenderContextStore {
   #latest: RenderContext = DEFAULT_CONTEXT;
   #snapshot: RenderContext = DEFAULT_CONTEXT;
@@ -177,8 +173,8 @@ export interface AppServices extends AppControls {
   readonly environment: () => SytuiEnvironment;
   /** The capability evidence, the same object while nothing recorded has changed. */
   readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
-  /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly inline: InlineScrollback;
+  /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
 }
 
@@ -343,8 +339,6 @@ export function useAction(commandId: string, handler: UIActionHandler): void {
 export function useRenderContext<Context extends RenderContext = RenderContext>(): Context {
   const store = React.useContext(StoreContext);
   if (store === null) throw new TypeError("useRenderContext requires a SyTUI React root");
-  // The store holds whatever context the owning host rendered with; the caller
-  // names the host's context type, which must extend the jsx context.
   return React.useSyncExternalStore(store.subscribe, store.get, store.get) as Context;
 }
 

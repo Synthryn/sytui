@@ -39,16 +39,16 @@ export function validateEventSequence(
   return success(sequence);
 }
 
-// Wheel runs keep the exact-commit rule; every other pointer event is hit-tested at dispatch.
 export function isPointerButton(event: SemanticEvent): boolean {
   return event.kind === "pointer" && event.phase !== "wheel";
 }
 
+/** Succeeds with `true` when the input was admitted under an earlier commit than the evidence. */
 export function validateInputAdmission(
   admission: NativeInputAdmission,
   evidence: NativeIdentityIndex,
   event: SemanticEvent,
-): InteractionResult</* admitted under an earlier commit than the evidence */ boolean> {
+): InteractionResult<boolean> {
   try {
     if (admission.sequence === undefined) {
       return staleError(

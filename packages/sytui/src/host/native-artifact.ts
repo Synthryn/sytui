@@ -87,8 +87,6 @@ export const NATIVE_BUILD_CONFIGURATION = Object.freeze({
   napiVersion: 4,
 } satisfies NativeBuildConfiguration);
 
-type NativeArtifactIdentity = NativeBuildConfiguration;
-
 type Failure = (code: NativeArtifactErrorCode, message: string, path?: string) => Error;
 
 const NATIVE_CELL_PATTERN = /^(?:darwin|linux|win32)-[a-z0-9]+(?:-(?:gnu|musl))?$/u;
@@ -99,15 +97,8 @@ const RANGE_PATTERN = /^\s*>=\s*(\d+(?:\.\d+){0,2})\s+<\s*(\d+(?:\.\d+){0,2})\s*
 function versionParts(value: string): readonly [number, number, number] | null {
   const match = VERSION_PATTERN.exec(value);
   if (match === null) return null;
-  const parts = [match[1], match[2], match[3]].map((part) =>
-    part === undefined ? 0 : Number(part),
-  );
-  if (parts.some((part) => !Number.isSafeInteger(part) || part < 0)) return null;
-  const major = parts[0];
-  const minor = parts[1];
-  const patch = parts[2];
-  if (major === undefined || minor === undefined || patch === undefined) return null;
-  return [major, minor, patch];
+  const parts = [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)] as const;
+  return parts.every(Number.isSafeInteger) ? parts : null;
 }
 
 function compareVersions(
@@ -156,16 +147,6 @@ function stringField(value: Readonly<Record<string, unknown>>, field: string): s
   return typeof fieldValue === "string" && fieldValue.length > 0 ? fieldValue : null;
 }
 
-function positiveIntegerField(
-  value: Readonly<Record<string, unknown>>,
-  field: string,
-): number | null {
-  const fieldValue = value[field];
-  return typeof fieldValue === "number" && Number.isSafeInteger(fieldValue) && fieldValue > 0
-    ? fieldValue
-    : null;
-}
-
 function manifestArtifactPath(path: string, packageRoot: string): string | null {
   if (path.length === 0 || isAbsolute(path)) return null;
   const resolved = resolve(packageRoot, path);
@@ -174,46 +155,6 @@ function manifestArtifactPath(path: string, packageRoot: string): string | null 
     return null;
   }
   return path;
-}
-
-function nativeArtifactDescriptor(
-  value: unknown,
-  packageRoot: string,
-  expectedNapiVersion: number,
-  sha256?: unknown,
-): NativeArtifactDescriptor | null {
-  if (typeof value === "string") {
-    const path = manifestArtifactPath(value, packageRoot);
-    if (
-      path === null ||
-      (sha256 !== undefined && (typeof sha256 !== "string" || !SHA256_PATTERN.test(sha256)))
-    ) {
-      return null;
-    }
-    return {
-      path,
-      napiVersion: expectedNapiVersion,
-      ...(typeof sha256 === "string" ? { sha256 } : {}),
-    };
-  }
-  if (!isRecord(value)) return null;
-  const pathValue = stringField(value, "path");
-  const path = pathValue === null ? null : manifestArtifactPath(pathValue, packageRoot);
-  const napiVersion = positiveIntegerField(value, "napiVersion") ?? expectedNapiVersion;
-  const descriptorSha256 = sha256 ?? value.sha256;
-  if (
-    path === null ||
-    (descriptorSha256 !== undefined &&
-      (typeof descriptorSha256 !== "string" || !SHA256_PATTERN.test(descriptorSha256))) ||
-    napiVersion !== expectedNapiVersion
-  ) {
-    return null;
-  }
-  return Object.freeze({
-    path,
-    napiVersion,
-    ...(typeof descriptorSha256 === "string" ? { sha256: descriptorSha256 } : {}),
-  });
 }
 
 interface NativeArtifactSources {
@@ -229,9 +170,7 @@ function hasExactKeys(
   fields: readonly string[],
 ): boolean {
   const keys = Object.keys(value);
-  if (keys.length !== fields.length) return false;
-  const expected = new Set(fields);
-  return expected.size === fields.length && keys.every((key) => expected.has(key));
+  return keys.length === fields.length && keys.every((key) => fields.includes(key));
 }
 
 function declaredNativeArtifactCell(
@@ -306,7 +245,7 @@ function declaredNativeArtifactCell(
 function readNativeArtifactSources(
   configPath: string,
   packageManifestPath: string,
-  expected: NativeArtifactIdentity,
+  expected: NativeBuildConfiguration,
   fail: Failure,
 ): NativeArtifactSources {
   const configValue = readJson(configPath, fail);
@@ -377,7 +316,7 @@ export function readNativeArtifactManifest(
   configPath: string,
   packageManifestPath: string,
   packageRoot: string,
-  expected: NativeArtifactIdentity,
+  expected: NativeBuildConfiguration,
   fail: Failure,
 ): NativeArtifactManifest {
   const { runtimeAbi, nodeRange, bunRange, cells } = readNativeArtifactSources(
@@ -396,44 +335,18 @@ export function readNativeArtifactManifest(
   );
   const artifacts: Record<string, NativeArtifactDescriptor> = {};
   const artifactPaths = new Set<string>();
-  for (const cellValue of cells) {
-    if (!isRecord(cellValue)) {
-      throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "native artifact cell is malformed", configPath);
-    }
-    const cell = stringField(cellValue, "id");
-    const path = stringField(cellValue, "artifact");
-    const cellAbi = stringField(cellValue, "abi");
-    const attestationValue = cellValue.attestation;
-    const attestation =
-      attestationValue === undefined && path !== null
-        ? manifestArtifactPath(`${path}.provenance.json`, packageRoot)
-        : typeof attestationValue === "string"
-          ? manifestArtifactPath(attestationValue, packageRoot)
-          : null;
-    const generatedArtifact = cell === null ? undefined : generated.get(cell);
-    const descriptor =
-      cell === null || path === null
-        ? null
-        : nativeArtifactDescriptor(
-            path,
-            packageRoot,
-            expected.napiVersion,
-            generatedArtifact?.sha256,
-          );
+  for (const { id: cell, artifact: path, attestation } of cells) {
+    const generatedArtifact = generated.get(cell);
     if (
-      cell === null ||
-      !NATIVE_CELL_PATTERN.test(cell) ||
-      cellAbi !== runtimeAbi ||
-      attestation === null ||
-      attestation === undefined ||
       generatedArtifact === undefined ||
       generatedArtifact.path !== path ||
       generatedArtifact.attestation !== attestation ||
-      descriptor === null
+      manifestArtifactPath(path, packageRoot) === null ||
+      manifestArtifactPath(attestation, packageRoot) === null
     ) {
       throw fail(
         "SYTUI_NATIVE_ARTIFACT_INVALID",
-        `native artifact cell ${cell ?? "<unknown>"} is malformed`,
+        `native artifact cell ${cell} is malformed`,
         configPath,
       );
     }
@@ -444,24 +357,22 @@ export function readNativeArtifactManifest(
         configPath,
       );
     }
-    const absoluteArtifactPath = resolve(packageRoot, descriptor.path);
+    const absoluteArtifactPath = resolve(packageRoot, path);
     if (artifactPaths.has(absoluteArtifactPath)) {
       throw fail(
         "SYTUI_NATIVE_ARTIFACT_INVALID",
-        `duplicate native artifact path ${descriptor.path}`,
+        `duplicate native artifact path ${path}`,
         configPath,
       );
     }
     artifactPaths.add(absoluteArtifactPath);
-    artifacts[cell] =
-      attestation === undefined ? descriptor : Object.freeze({ ...descriptor, attestation });
-  }
-  if (Object.keys(artifacts).length === 0) {
-    throw fail(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native artifact manifest has no platform cells",
-      configPath,
-    );
+    const { sha256 } = generatedArtifact;
+    artifacts[cell] = Object.freeze({
+      path,
+      napiVersion: expected.napiVersion,
+      ...(sha256 === undefined ? {} : { sha256 }),
+      attestation,
+    });
   }
   if (generated.size !== Object.keys(artifacts).length) {
     throw fail(
@@ -489,6 +400,15 @@ interface GeneratedArtifact {
   readonly attestation?: string;
 }
 
+interface GeneratedRecord {
+  readonly cell: string;
+  readonly artifact: string;
+  readonly attestation?: string;
+  readonly sha256?: string | null;
+  readonly bytes?: number | null;
+  readonly available?: boolean | null;
+}
+
 function validGeneratedDigest(value: unknown): boolean {
   return (
     value === null ||
@@ -512,7 +432,7 @@ function validGeneratedAvailability(value: unknown): boolean {
 function validGeneratedArtifactRecord(
   value: unknown,
   packageRoot: string,
-): value is Readonly<Record<string, unknown>> {
+): value is GeneratedRecord {
   if (!isRecord(value)) return false;
   const cell = stringField(value, "cell");
   const artifactPath = stringField(value, "artifact");
@@ -543,7 +463,7 @@ function generatedAvailabilityIsConsistent(
 
 function validGeneratedManifestIdentity(
   value: Readonly<Record<string, unknown>>,
-  expected: NativeArtifactIdentity,
+  expected: NativeBuildConfiguration,
   runtimeAbi: string,
 ): value is Readonly<Record<string, unknown>> & { readonly artifacts: readonly unknown[] } {
   return (
@@ -560,7 +480,7 @@ function validGeneratedManifestIdentity(
 function readGeneratedManifest(
   path: string,
   packageRoot: string,
-  expected: NativeArtifactIdentity,
+  expected: NativeBuildConfiguration,
   runtimeAbi: string,
   fail: Failure,
 ): ReadonlyMap<string, GeneratedArtifact> {
@@ -586,15 +506,7 @@ function readGeneratedManifest(
     if (!validGeneratedArtifactRecord(record, packageRoot)) {
       throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "generated artifact record is malformed", path);
     }
-    const cell = stringField(record, "cell");
-    const artifactPath = stringField(record, "artifact");
-    const attestation = record.attestation;
-    const sha256 = record.sha256;
-    const bytes = record.bytes;
-    const available = record.available;
-    if (cell === null || artifactPath === null) {
-      throw fail("SYTUI_NATIVE_ARTIFACT_INVALID", "generated artifact record is malformed", path);
-    }
+    const { cell, artifact: artifactPath, attestation, sha256, bytes, available } = record;
     if (result.has(cell)) {
       throw fail(
         "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -611,7 +523,7 @@ function readGeneratedManifest(
     }
     const artifact: GeneratedArtifact = {
       path: artifactPath,
-      ...(typeof attestation === "string" ? { attestation } : {}),
+      ...(attestation === undefined ? {} : { attestation }),
       ...(typeof sha256 === "string" ? { sha256 } : {}),
     };
     result.set(cell, Object.freeze(artifact));
@@ -624,8 +536,7 @@ function detectLibc(): NativeLibc | null {
     const report: unknown = process.report?.getReport();
     const header = isRecord(report) ? report.header : undefined;
     if (isRecord(header) && typeof header.glibcVersionRuntime === "string") return "gnu";
-  } catch (cause: unknown) {
-    if (cause instanceof Error) return null;
+  } catch {
     return null;
   }
   return typeof process.report?.getReport === "function" ? "musl" : null;
@@ -668,11 +579,10 @@ export function currentPlatformSelection(
   if (requestedLibc !== undefined && requestedLibc !== "gnu" && requestedLibc !== "musl") {
     throw new TypeError("native libc must be gnu or musl");
   }
-  const detectedLibc =
+  const libc =
     platform === "linux"
-      ? (requestedLibc ?? (platform === process.platform ? detectLibc() : null))
+      ? (requestedLibc ?? (platform === process.platform ? (detectLibc() ?? undefined) : undefined))
       : undefined;
-  const libc = detectedLibc === null ? undefined : detectedLibc;
   return Object.freeze({
     platform,
     arch,
@@ -683,11 +593,10 @@ export function currentPlatformSelection(
 }
 
 export function nativeCell(selection: NativePlatformSelection): string {
-  if (selection.platform === "linux") {
-    if (selection.libc === undefined) return `${selection.platform}-${selection.arch}`;
-    return `${selection.platform}-${selection.arch}-${selection.libc}`;
-  }
-  return `${selection.platform}-${selection.arch}`;
+  const cell = `${selection.platform}-${selection.arch}`;
+  return selection.platform === "linux" && selection.libc !== undefined
+    ? `${cell}-${selection.libc}`
+    : cell;
 }
 
 export function assertRuntimeSupported(

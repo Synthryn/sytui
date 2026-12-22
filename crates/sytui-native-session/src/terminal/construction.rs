@@ -141,8 +141,56 @@ impl NativeTerminal {
         session.reconnect_probes(generation, runtime_kitty_clock.now_ms()).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
         })?;
-        let mut terminal = Self {
-            backend: NativeTerminalBackend::Physical { session, maximum_output },
+        let mut terminal = Self::assemble(
+            NativeTerminalBackend::Physical { session, maximum_output },
+            graphics_route,
+            vt_controls_allowed,
+            restoration_owner,
+            runtime_kitty_clock,
+            cancel,
+        );
+        if let Err(error) = terminal.start_real_graphics_probes() {
+            terminal.disable_graphics_probes_after(&error);
+        }
+        terminal.install_declared_graphics();
+        if let Some(rows) = split_footer_rows {
+            terminal.enable_split_footer(rows);
+        }
+        Ok(terminal)
+    }
+
+    pub(crate) fn new_injected(
+        columns: u16,
+        rows: u16,
+        maximum_output: usize,
+    ) -> BindingResult<Self> {
+        let io = InjectedTerminalIo::new(maximum_output);
+        let platform = InjectedTerminalPlatform::new(columns, rows);
+        let restoration_owner = NativeTerminalRestorationOwner::injected(platform.clone());
+        let session =
+            TerminalSession::open_headless(io.clone(), platform.clone()).map_err(|error| {
+                BindingError::internal(format!("injected native terminal failed to open: {error}"))
+            })?;
+        Ok(Self::assemble(
+            NativeTerminalBackend::Injected { session, io, platform },
+            NativeGraphicsRoute::Unknown,
+            false,
+            restoration_owner,
+            RuntimeKittyClock::new(),
+            Arc::default(),
+        ))
+    }
+
+    fn assemble(
+        backend: NativeTerminalBackend,
+        graphics_route: NativeGraphicsRoute,
+        vt_controls_allowed: bool,
+        restoration_owner: Arc<NativeTerminalRestorationOwner>,
+        runtime_kitty_clock: RuntimeKittyClock,
+        cancel: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            backend,
             graphics_route,
             behind_tmux: false,
             terminal_text: false,
@@ -192,81 +240,7 @@ impl NativeTerminal {
             fail_mouse_mode_release_once: false,
             #[cfg(test)]
             test_probe_session: false,
-        };
-        if let Err(error) = terminal.start_real_graphics_probes() {
-            terminal.disable_graphics_probes_after(&error);
         }
-        terminal.install_declared_graphics();
-        if let Some(rows) = split_footer_rows {
-            terminal.enable_split_footer(rows);
-        }
-        Ok(terminal)
-    }
-
-    pub(crate) fn new_injected(
-        columns: u16,
-        rows: u16,
-        maximum_output: usize,
-    ) -> BindingResult<Self> {
-        let io = InjectedTerminalIo::new(maximum_output);
-        let platform = InjectedTerminalPlatform::new(columns, rows);
-        let restoration_owner = NativeTerminalRestorationOwner::injected(platform.clone());
-        let session =
-            TerminalSession::open_headless(io.clone(), platform.clone()).map_err(|error| {
-                BindingError::internal(format!("injected native terminal failed to open: {error}"))
-            })?;
-        Ok(Self {
-            backend: NativeTerminalBackend::Injected { session, io, platform },
-            graphics_route: NativeGraphicsRoute::Unknown,
-            behind_tmux: false,
-            terminal_text: false,
-            vt_controls_allowed: false,
-            host_route_witness: None,
-            restoration_owner,
-            graphics: KittyFrameBridge::new(),
-            lowered_graphics: Mutex::new(None),
-            prepared_uploads: None,
-            trusted_graphics: None,
-            positioned_output_committed: None,
-            graphics_cleanup: None,
-            kitty_enoent_retried: false,
-            cancel: Arc::default(),
-            runtime_kitty_frames: VecDeque::new(),
-            runtime_kitty_clock: RuntimeKittyClock::new(),
-            observed_at_ms: None,
-            probe_time_floor_ms: 0,
-            graphics_uploads_in_flight: 0,
-            geometry_probe: None,
-            cursor_probe: None,
-            cursor_proof: None,
-            sync_probe: None,
-            sync_late: None,
-            sync_proof: None,
-            probe_due_ms: None,
-            unanswered_da1_probes: VecDeque::new(),
-            kitty_probe: None,
-            kitty_static_probe: None,
-            static_probe_retries: 0,
-            probe_started_ms: None,
-            probe_round_trip_ms: 0,
-            logged_route: None,
-            resize_generation: 0,
-            split_footer: None,
-            split_footer_repaint: false,
-            split_footer_background: Vec::new(),
-            graphics_reupload_generation: 0,
-            pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
-            pending_hid_fallbacks: std::cell::Cell::new(false),
-            graphics_evidence_closed: false,
-            #[cfg(test)]
-            test_graphics: false,
-            #[cfg(test)]
-            cleanup_preparation_failure_hook: None,
-            #[cfg(test)]
-            fail_mouse_mode_release_once: false,
-            #[cfg(test)]
-            test_probe_session: false,
-        })
     }
 
     /// An injected terminal that runs the startup probe chain on a direct route.
@@ -279,9 +253,7 @@ impl NativeTerminal {
         terminal.start_real_graphics_probes().expect("startup probes");
         terminal
     }
-}
 
-impl NativeTerminal {
     pub(crate) fn restoration_owner(&self) -> Arc<NativeTerminalRestorationOwner> {
         Arc::clone(&self.restoration_owner)
     }

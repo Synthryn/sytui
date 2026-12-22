@@ -1,6 +1,3 @@
-//! A paragraph of words with code chips and links in it on the pixel route: the text after a chip
-//! or a link continues on the same line while it fits, at every width.
-
 use super::*;
 
 /// One word of the paragraph: plain text, text inside a link box, or a chip with the text that

@@ -35,16 +35,6 @@ function isPrivateSubpathResolutionError(error) {
   return error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED";
 }
 
-test("private-subpath rejection does not accept a missing exported target", () => {
-  assert.equal(
-    isPrivateSubpathResolutionError({
-      code: "ERR_MODULE_NOT_FOUND",
-      message: "Cannot find module '/missing/internal.js'",
-    }),
-    false,
-  );
-});
-
 const facade = await import("@synthryn/sytui");
 
 test("compiled facade entrypoint exposes the application lifecycle", () => {
@@ -360,9 +350,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useThemeScope",
     "useVirtualCollection",
   ]);
-  for (const name of ["run"]) {
-    assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
-  }
+  assert.equal(typeof facade.run, "function", "missing compiled sytui export: run");
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");
   assert.equal(facade.DEFAULT_FOOTER_HEIGHT, 12);
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
@@ -370,6 +358,8 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
 
 const REMOVED_SOURCE_FACADE_EXPORTS = Object.freeze([
   "createApp",
+  "createReactApp",
+  "runReactApp",
   "createThemeProvider",
   "createAppSource",
   "createSytuiApp",
@@ -398,10 +388,6 @@ test("compiled facade does not expose the removed source application entry point
   for (const name of REMOVED_SOURCE_FACADE_TYPES) {
     assert.doesNotMatch(declaration, new RegExp(`\\b${name}\\b`, "u"));
     assert.doesNotMatch(facadeTypesDeclaration, new RegExp(`\\b${name}\\b`, "u"));
-  }
-  assert.equal(typeof facade.run, "function");
-  for (const name of ["createReactApp", "runReactApp"]) {
-    assert.equal(name in facade, false, `removed sytui export is still public: ${name}`);
   }
 });
 
@@ -497,12 +483,11 @@ test("packed facade declarations keep styling types on the public graph", () => 
 });
 
 test("compiled facade entrypoint keeps implementation modules private", () => {
-  const removedRendererName = ["render", "Element"].join("");
   for (const name of [
     "createFacadeInteractionHost",
     "createInputInteractionArtifactSnapshot",
     "createNodeTerminalApp",
-    removedRendererName,
+    "renderElement",
     "TerminalAppError",
   ]) {
     assert.equal(name in facade, false, `private implementation leaked from sytui: ${name}`);

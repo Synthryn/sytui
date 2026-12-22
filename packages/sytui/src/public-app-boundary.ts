@@ -147,8 +147,10 @@ function adaptPublicInteraction<State>(app: SytuiApp<State>): SytuiApp<State>["i
   } satisfies SytuiApp<State>["interaction"]);
 }
 
-/** Wrap one assembled app without exposing the host implementation classes. */
-/** `start` and `run` wait for the direct source's `prepare` before the first frame. */
+/**
+ * The public view of an assembled app, with host failures and receipts adapted.
+ * `start` and `run` wait for the direct source's `prepare` before the first frame.
+ */
 export function adaptPublicApp<State>(
   app: SytuiApp<State>,
   direct?: Pick<DirectFrameHost, "prepare">,

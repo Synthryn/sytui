@@ -18,13 +18,13 @@ import {
   expectAnsiVisibleText,
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
-
+import { shellWord, stripTerminalBytes, tclWord } from "./pty-script-runner.mjs";
 import { assertConfirmDialogPty } from "../confirm-dialog-pty-probe.mjs";
+
 const execFileAsync = promisify(execFile);
 const ptyDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = resolve(ptyDirectory, "../../../..");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const FRAME_END = "\u001b[?2026l";
@@ -568,7 +568,6 @@ function assertRawModesRestored(output, runtimeName) {
   );
 }
 
-/** The installed sytui package declares its host compatibility artifact in native-artifacts.json. */
 async function packedNativeArtifactPath(temporaryDirectory) {
   const packageRoot = join(temporaryDirectory, "node_modules/@synthryn/sytui");
   const config = JSON.parse(await readFile(join(packageRoot, "native-artifacts.json"), "utf8"));
@@ -577,9 +576,6 @@ async function packedNativeArtifactPath(temporaryDirectory) {
 
 async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeCommand, runtimeName) {
   const artifactPath = await packedNativeArtifactPath(temporaryDirectory);
-  if (artifactPath.length === 0) {
-    throw new Error("packed native loader returned no artifact path");
-  }
   const original = await readFile(artifactPath);
   try {
     await rm(artifactPath);
@@ -628,15 +624,9 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
   }
 }
 
-/**
- * Metadata that disagrees with an intact artifact must fail closed through the
- * public facade. Expected codes are frozen from the loader source:
- * `verifyCompatibilityAttestationFile` rejects stale provenance as an integrity
- * failure and `readNativeArtifactSources` rejects an unknown schema as invalid.
- */
+// Stale provenance is an integrity failure; an unknown schema is an invalid artifact.
 async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCommand, runtimeName) {
   const artifactPath = await packedNativeArtifactPath(temporaryDirectory);
-  assert.notEqual(artifactPath.length, 0, "packed native loader returned no artifact path");
   const packageRoot = dirname(dirname(dirname(artifactPath)));
   const attestationPath = join(packageRoot, "dist/native/provenance-attestation.json");
   const schemaPath = join(packageRoot, "native-artifacts.json");
@@ -709,7 +699,7 @@ async function expectPackedNativeFacadeFailure(
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
-      // Framework loader diagnostics now carry their own detail after the stable code prefix.
+      // Loader diagnostics append their own detail after the stable code prefix.
       assert.ok(failure.message.startsWith(`${code}: `), failure.message);
       assert.deepEqual(failure, {
         code,
@@ -766,11 +756,7 @@ Object.defineProperty(process.versions, runtimeKey, {
         : "";
   return `${mutation}
 import { createElement } from "react";
-import { Text, run } from "@synthryn/sytui";
-
-function options() {
-  return { element: createElement("text", { text: "sytui public failure" }) };
-}
+import { run } from "@synthryn/sytui";
 
 function publicFailure(error) {
   if (error instanceof AggregateError) {
@@ -788,17 +774,13 @@ function publicFailure(error) {
 
 const failures = [];
 try {
-  await run(options().element).waitUntilExit();
+  await run(createElement("text", { text: "sytui public failure" })).waitUntilExit();
   throw new Error("run unexpectedly accepted the native artifact");
 } catch (error) {
   failures.push({ facade: "run", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
 `;
-}
-
-function stripTerminalBytes(value) {
-  return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
 }
 
 function ambientRoute() {
@@ -860,19 +842,6 @@ function detectPtyPrimitive() {
   const script = spawnSync("script", probeArguments, { encoding: "utf8" });
   if (script.error === undefined && script.status === 0) return "script";
   return null;
-}
-
-function tclWord(value) {
-  return `"${value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("$", "\\$")
-    .replaceAll("[", "\\[")
-    .replaceAll("]", "\\]")}"`;
-}
-
-function shellWord(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 try {

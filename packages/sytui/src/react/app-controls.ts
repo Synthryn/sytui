@@ -1,5 +1,3 @@
-/** Terminal capability and clipboard contracts that `useCapabilities` and `useClipboard` return. `@synthryn/sytui` re-exports them. */
-
 export type SytuiCapabilityState = "disabled" | "observed" | "unknown" | "unsupported";
 
 export type SytuiCapabilityRecognition = "confirmed" | "unknown";
@@ -37,7 +35,7 @@ export interface SytuiCapabilitySnapshot {
   readonly routeGeneration: string;
   readonly epoch: string;
   readonly records: readonly SytuiCapabilityRecord[];
-  /** Canonical evidence spelling for callers that only need support state. */
+  /** The records reduced to support state. */
   readonly evidence: readonly SytuiCapabilityEvidence[];
   readonly quarantinedObservations: number;
 }
@@ -268,8 +266,6 @@ export type SytuiTerminalTitleReceipt =
  * which read `OSC 2` as the pane title.
  */
 export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminalTitleReceipt>;
-
-/** Terminal environment detection that `useEnvironment` and `detectEnvironment` return. */
 
 /**
  * How sure a detection is:

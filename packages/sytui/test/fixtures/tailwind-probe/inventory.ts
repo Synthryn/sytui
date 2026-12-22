@@ -76,11 +76,11 @@ const BROWSER_ONLY = "Print stylesheet selection has no terminal print-document 
 const BROWSER_ONLY_MASK = "mask-type applies to SVG <mask> elements, which terminals do not have.";
 // Accepted on the cell route without effect, so no cell can ever show them.
 const CELL_NO_OP = (property: string): string =>
-  `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
+  `cell no-op: ${property} is accepted without effect on the cell route.`;
 // No cell representation: left out of the cell matrix, probed on the Kitty route.
 const ROUTE_LIMITED = (property: string): string =>
-  `D-32 cell route-limited: ${property} has no cell representation.`;
-const CELL_ONLY = / cell (?:no-op|route-limited): /u;
+  `cell route-limited: ${property} has no cell representation.`;
+const CELL_ONLY = /^cell (?:no-op|route-limited): /u;
 const excluded: Readonly<Record<string, string>> = {
   "print:hidden": BROWSER_ONLY,
   "text-sm": CELL_NO_OP("font-size"),

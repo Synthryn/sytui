@@ -1,17 +1,9 @@
-import { createElement as h } from "react";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
-import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import { mount, onlyOutput, unmountAll, type ScriptedOutput } from "./support.ts";
+import { cornerButton, mount, onlyOutput, unmountAll, type ScriptedOutput } from "./support.ts";
 
-const CORNER_ID: object = { "data-testid": "corner" };
-const corner = h(
-  "view",
-  { className: "flex flex-col h-full w-full justify-end" },
-  h("view", { className: "self-end" }, h(Button, { ...CORNER_ID, size: "sm" }, "Go")),
-);
 const SIZES = [
   [100, 30],
   [45, 60],
@@ -28,12 +20,13 @@ const BURST = Array.from({ length: 5 }, () => SIZES).flat();
 describe("a burst of terminal resizes", () => {
   afterEach(unmountAll);
 
-  it.each([3, 4, 5, 6, 3, 4, 5, 6, 3, 4, 5, 6, 3, 4, 5, 6])(
+  // The race is timing-dependent, so each gap runs four times.
+  it.each(Array.from({ length: 4 }, () => [3, 4, 5, 6]).flat())(
     "settles on the final size when resizes arrive %i turns apart",
     async (gap) => {
       const outputs: ScriptedOutput[] = [];
       const frames: SytuiFrameAccessibility[] = [];
-      await mount(corner, {
+      await mount(cornerButton, {
         columns: 150,
         rows: 44,
         tailwind: { theme: componentThemeCss() },

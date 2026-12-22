@@ -79,7 +79,6 @@ export class InlineBridge implements InlineScrollback {
     return this.#enqueue(() => this.#screen(link).clearScrollback());
   }
 
-  /** An accepted commit is on the terminal's side: size the footer, then flush finished items. */
   onApplied(commit: NativeAppliedCommit | null): void {
     const link = this.#link;
     if (commit === null || !this.#split || link === null) return;
@@ -136,7 +135,7 @@ export class InlineBridge implements InlineScrollback {
         try {
           rows.push(...paint(entry.target, columns));
         } catch {
-          // shortcut: a view this commit has not carried yet is retried on the next applied commit.
+          // A view this commit has not carried yet is retried on the next applied commit.
           break;
         }
         claimed = entry.index + 1;

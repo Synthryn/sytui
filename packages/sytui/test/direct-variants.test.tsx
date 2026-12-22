@@ -100,6 +100,12 @@ function observe(reducedMotion = false, truecolor = false) {
   };
 }
 
+/** The backgrounds the two swatches paint, to compare other cells against. */
+const swatchColors = (observed: { cell: (label: string) => VirtualCell }) => ({
+  R: observed.cell("R").background,
+  B: observed.cell("B").background,
+});
+
 const BORDER_GLYPH = /[\u2500-\u257f]/u;
 
 /** The foreground of the first box-drawing glyph on the screen. */
@@ -136,7 +142,7 @@ async function cleanup(): Promise<void> {
   vi.restoreAllMocks();
 }
 
-const treePublishesDisabledAndInvalid = (on: boolean): ReactElement =>
+const disabledInvalidTree = (on: boolean): ReactElement =>
   column(
     label("D", "bg-red-500 disabled:bg-blue-500", { disabled: on }),
     label("I", "bg-red-500 invalid:bg-blue-500", { isInvalid: on }),
@@ -146,7 +152,7 @@ const treePublishesDisabledAndInvalid = (on: boolean): ReactElement =>
     ...swatches,
   );
 
-const treePaintsTheInverseAnd = (state: string): ReactElement =>
+const inverseDimTree = (state: string): ReactElement =>
   column(
     label("I", "inverse"),
     label("D", "dim"),
@@ -156,14 +162,14 @@ const treePaintsTheInverseAnd = (state: string): ReactElement =>
     label("N", ""),
   );
 
-const treeFollowsAriaAndData = (on: boolean, state: string): ReactElement =>
+const ariaDataTree = (on: boolean, state: string): ReactElement =>
   column(
     label("A", "aria-selected:font-bold", { "aria-selected": on }),
     label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
     ...swatches,
   );
 
-const treeStylesAGroupChild = (checked: boolean): ReactElement =>
+const groupPeerTree = (checked: boolean): ReactElement =>
   column(
     h(
       "view",
@@ -180,7 +186,7 @@ const treeStylesAGroupChild = (checked: boolean): ReactElement =>
     ...swatches,
   );
 
-const treePaintsHoverAndA = (dynamic: string): ReactElement =>
+const hoverTree = (dynamic: string): ReactElement =>
   column(
     h("view", { className: "bg-red-500 hover:bg-blue-500", onPress: noop }, label("H", "")),
     label("D", dynamic),
@@ -232,15 +238,15 @@ describe("direct variants on a real native cell session", () => {
 
   it("paints hover and a class string that changes after the first frame", async () => {
     const observed = observe();
-    const result = await mount(treePaintsHoverAndA("bg-red-500"));
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const result = await mount(hoverTree("bg-red-500"));
+    const { R, B } = swatchColors(observed);
     expect(R).not.toEqual(B);
     expect(observed.cell("H").background).toEqual(R);
     await result.user.hover(result.getByText("H"));
     expect(observed.cell("H").background).toEqual(B);
     await result.user.hover(result.getByText("R"));
     expect(observed.cell("H").background).toEqual(R);
-    await result.rerender(treePaintsHoverAndA("bg-blue-500"));
+    await result.rerender(hoverTree("bg-blue-500"));
     expect(observed.cell("D").background).toEqual(B);
     expect(
       observed.batches.flat().filter((operation) => operation.kind === "register-programs"),
@@ -258,52 +264,52 @@ describe("direct variants on a real native cell session", () => {
 
   it("styles a group child from its hovered parent and a peer sibling from checked", async () => {
     const observed = observe();
-    const result = await mount(treeStylesAGroupChild(false));
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const result = await mount(groupPeerTree(false));
+    const { R, B } = swatchColors(observed);
     expect(observed.cell("C").background).toEqual(R);
     expect(observed.cell("S").background).toEqual(R);
     await result.user.hover(result.getByText("G"));
     expect(observed.cell("C").background).toEqual(B);
-    await result.rerender(treeStylesAGroupChild(true));
+    await result.rerender(groupPeerTree(true));
     expect(observed.cell("S").background).toEqual(B);
-    await result.rerender(treeStylesAGroupChild(false));
+    await result.rerender(groupPeerTree(false));
     expect(observed.cell("S").background).toEqual(R);
   });
 
   it("follows aria and data attributes", async () => {
     const observed = observe();
-    const result = await mount(treeFollowsAriaAndData(false, "closed"));
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const result = await mount(ariaDataTree(false, "closed"));
+    const { R, B } = swatchColors(observed);
     expect(observed.cell("A").bold).toBe(false);
     expect(observed.cell("D").background).toEqual(R);
-    await result.rerender(treeFollowsAriaAndData(true, "open"));
+    await result.rerender(ariaDataTree(true, "open"));
     expect(observed.cell("A").bold).toBe(true);
     expect(observed.cell("D").background).toEqual(B);
   });
 
   it("paints the inverse and dim utilities, combined, inherited and variant-gated", async () => {
     const observed = observe();
-    const result = await mount(treePaintsTheInverseAnd("idle"));
+    const result = await mount(inverseDimTree("idle"));
     expect(observed.cell("I")).toMatchObject({ inverse: true, dim: false });
     expect(observed.cell("D")).toMatchObject({ inverse: false, dim: true });
     expect(observed.cell("B")).toMatchObject({ inverse: true, dim: true });
     expect(observed.cell("H").inverse).toBe(true);
     expect(observed.cell("S").inverse).toBe(false);
     expect(observed.cell("N")).toMatchObject({ inverse: false, dim: false });
-    await result.rerender(treePaintsTheInverseAnd("selected"));
+    await result.rerender(inverseDimTree("selected"));
     expect(observed.cell("S").inverse).toBe(true);
-    await result.rerender(treePaintsTheInverseAnd("idle"));
+    await result.rerender(inverseDimTree("idle"));
     expect(observed.cell("S").inverse).toBe(false);
   });
 
   it("publishes disabled and invalid from control props and semantics", async () => {
     const observed = observe();
-    const result = await mount(treePublishesDisabledAndInvalid(false));
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const result = await mount(disabledInvalidTree(false));
+    const { R, B } = swatchColors(observed);
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
-    await result.rerender(treePublishesDisabledAndInvalid(true));
+    await result.rerender(disabledInvalidTree(true));
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(B);
-    await result.rerender(treePublishesDisabledAndInvalid(false));
+    await result.rerender(disabledInvalidTree(false));
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
   });
 
@@ -351,7 +357,7 @@ describe("direct variants on a real native cell session", () => {
         ...swatches,
       ),
     );
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const { R, B } = swatchColors(observed);
     await result.user.press(result.getByText("O"));
     await result.user.press(result.getByText("F"));
     expect(observed.cell("F").background).toEqual(R);
@@ -364,7 +370,7 @@ describe("direct variants on a real native cell session", () => {
   it("styles a node focused on mount (a dialog's field) in the frame that first paints it", async () => {
     const observed = observe();
     const result = await mount(h(DialogFocusedOnMount));
-    const { B } = { B: observed.cell("B").background };
+    const B = observed.cell("B").background;
     await result.user.press(result.getByText("O"));
     const at = firstFrameBackgrounds(observed.frames);
     expect([at("W"), at("F")]).toEqual([B, B]);
@@ -386,11 +392,10 @@ describe("direct variants on a real native cell session", () => {
       ),
     );
     // The surface's left edge in the latest frame.
-    const edge = () =>
-      observed.frames.slice(-1).map((frame) => {
-        const row = frame.rows.findIndex((line) => line.startsWith("│"));
-        return frame.cells[row]?.[0]?.foreground;
-      })[0];
+    const edge = () => {
+      const { rows, cells } = observed.snapshot();
+      return cells[rows.findIndex((line) => line.startsWith("│"))]?.[0]?.foreground;
+    };
     await result.user.press(result.getByText("Go"));
     const idle = edge();
     await result.user.keyboard("{Tab}");
@@ -410,7 +415,7 @@ describe("direct variants on a real native cell session", () => {
         ...swatches,
       ),
     );
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const { R, B } = swatchColors(observed);
     expect(observed.cell("F").background).toEqual(B);
     expect(observed.cell("U").background).toEqual(R);
   });
@@ -431,7 +436,7 @@ describe("direct variants on a real native cell session", () => {
         ...swatches,
       ),
     );
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const { R, B } = swatchColors(observed);
     for (const name of ["D", "I", "M"]) expect(observed.cell(name).background).toEqual(B);
     expect(observed.cell("L").background).toEqual(R);
   });
@@ -498,13 +503,13 @@ describe("theme switching on a live session", () => {
       { "--color-brand": "#ff0000", "--gap": "0px", "--radius-card": "0px" },
       { "--color-brand": "#0000ff", "--gap": "16px", "--radius-card": "16px" },
     ] as const;
-    const treeChangesColourSpacingAnd = (index: 0 | 1): ReactElement =>
+    const themedTree = (index: 0 | 1): ReactElement =>
       h(
         ThemeProvider,
         { theme: themes[index] },
         h(ThemeProvider, { theme: { "--color-nested": "#00ff00" } }, h(Field)),
       );
-    const result = await mount(treeChangesColourSpacingAnd(0), {
+    const result = await mount(themedTree(0), {
       tailwind: { theme: "@theme { --color-brand: #ff0000; --radius-card: 0px; }" },
     });
     await result.user.keyboard("{Tab}");
@@ -520,7 +525,7 @@ describe("theme switching on a live session", () => {
     ]);
     const sent = observed.batches.length;
 
-    await result.rerender(treeChangesColourSpacingAnd(1));
+    await result.rerender(themedTree(1));
     const after = observed.snapshot();
     expect(after.cells).not.toEqual(before.cells);
     expect(
@@ -536,7 +541,7 @@ describe("theme switching on a live session", () => {
     expect(app.interaction.artifacts?.accessibility.nodes.map((node) => node.id)).toEqual(nodes);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
 
-    await result.rerender(treeChangesColourSpacingAnd(0));
+    await result.rerender(themedTree(0));
     expect(observed.snapshot().cells).toEqual(before.cells);
     expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
@@ -644,8 +649,8 @@ describe("container variants inside a pane", () => {
     async (cells, expected) => {
       const observed = observe();
       await mount(pane(cells), { columns: 100 });
-      const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
-      const colors = { R, B };
+      const colors = swatchColors(observed);
+      const { R } = colors;
       expect(observed.cell("C").background).toEqual(colors[expected]);
       expect(observed.cell("V").background).toEqual(R);
     },
@@ -673,7 +678,7 @@ describe("container variants inside a pane", () => {
   it("reflows when the pane is resized, without any change to the viewport", async () => {
     const observed = observe();
     const result = await mount(pane(20), { columns: 100 });
-    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    const { R, B } = swatchColors(observed);
     expect(observed.cell("C").background).toEqual(B);
     await result.rerender(pane(40));
     expect(observed.cell("C").background).toEqual(R);

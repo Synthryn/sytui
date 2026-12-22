@@ -1,19 +1,15 @@
-import { createElement as h } from "react";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
-import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import { mount, unmountAll, type ScriptedOutput, onlyOutput, type Mounted } from "./support.ts";
-
-const CORNER_ID: object = { "data-testid": "corner" };
-
-/** A button pinned to the bottom-right corner: its bounds follow the terminal size. */
-const corner = h(
-  "view",
-  { className: "flex flex-col h-full w-full justify-end" },
-  h("view", { className: "self-end" }, h(Button, { ...CORNER_ID, size: "sm" }, "Go")),
-);
+import {
+  cornerButton,
+  mount,
+  onlyOutput,
+  unmountAll,
+  type Mounted,
+  type ScriptedOutput,
+} from "./support.ts";
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
 const signal = (): void => void process.emit("SIGWINCH", "SIGWINCH");
@@ -38,7 +34,7 @@ describe("first resize of a fresh session", () => {
 
   it("re-lays-out the screen without a second resize", async () => {
     const frames: SytuiFrameAccessibility[] = [];
-    const view = await mount(corner, {
+    const view = await mount(cornerButton, {
       columns: 60,
       rows: 20,
       tailwind: { theme: componentThemeCss() },
@@ -53,7 +49,7 @@ describe("first resize of a fresh session", () => {
 
   it("re-lays-out when the resize arrives right after the mount, before it settles", async () => {
     const frames: SytuiFrameAccessibility[] = [];
-    const view = await mount(corner, {
+    const view = await mount(cornerButton, {
       columns: 60,
       rows: 20,
       tailwind: { theme: componentThemeCss() },
@@ -73,7 +69,7 @@ describe("first resize of a fresh session", () => {
     "lays out a resize delivered %i event-loop turns into startup",
     async (ticks) => {
       const frames: SytuiFrameAccessibility[] = [];
-      const view = await mount(corner, {
+      const view = await mount(cornerButton, {
         columns: 60,
         rows: 20,
         tailwind: { theme: componentThemeCss() },
@@ -100,7 +96,7 @@ describe("first resize of a fresh session", () => {
 
   describe("a resize that came back to the same size", () => {
     it("repaints the whole screen, because the terminal reflowed it", async () => {
-      const view = await mount(corner, {
+      const view = await mount(cornerButton, {
         columns: 60,
         rows: 20,
         painted: true,
@@ -115,7 +111,7 @@ describe("first resize of a fresh session", () => {
 
     it("does not repaint twice for a size change that also arrives as a signal", async () => {
       const outputs: ScriptedOutput[] = [];
-      const view = await mount(corner, {
+      const view = await mount(cornerButton, {
         columns: 60,
         rows: 20,
         painted: true,

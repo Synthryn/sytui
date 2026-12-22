@@ -171,9 +171,7 @@ const RESIZE_DISPATCH_REJECTED_RESULT: SytuiInteractionDispatchResult = Object.f
 
 function createDeferredInteractionDispatch<Value>(): DeferredInteractionDispatch<Value> {
   const { promise, resolve, reject } = Promise.withResolvers<Value>();
-  // The queue owns cancellation admission. Mark its internal rejection as
-  // observed before returning so a close racing the caller's await cannot
-  // surface an unhandled rejection while preserving the caller's promise.
+  // A close racing the caller's await must not surface as an unhandled rejection.
   observeRejection(promise);
   return Object.freeze({ promise, resolve, reject });
 }
@@ -335,9 +333,8 @@ export function createSytuiInteractionSurface(
   const notifyInterrupt = (events: readonly InternalInputEvent[]): void => {
     const signal = interruptSignal(events);
     if (signal === null) return;
-    // Programmatic key dispatch is an input-routing probe, not the terminal
-    // read boundary that owns raw Ctrl-C teardown. Signal events still close
-    // immediately; terminal parser reads use createReadHandler below.
+    // Programmatic key dispatch only probes input routing; raw Ctrl-C teardown belongs to the
+    // terminal read (createReadHandler). Signal events still close immediately.
     if (signal === "interrupt" && !events.some((event) => event.type === "signal")) return;
     onInterrupt?.(signal);
   };
@@ -438,6 +435,15 @@ function exposeLifecycle<State>(
   const disposeOwnedTextSelection = (): void => {
     if (ownsTextSelection) textSelection.dispose();
   };
+  const close = async (): Promise<NodeHostCloseReport> => {
+    try {
+      const closing = facade.close();
+      await interactionLifecycle.close();
+      return await closing;
+    } finally {
+      disposeOwnedTextSelection();
+    }
+  };
   return Object.freeze({
     get snapshot(): TerminalAppSnapshot {
       return facade.snapshot;
@@ -470,27 +476,11 @@ function exposeLifecycle<State>(
         disposeOwnedTextSelection();
       }
     },
-    close: async (): Promise<NodeHostCloseReport> => {
-      try {
-        const closing = facade.close();
-        await interactionLifecycle.close();
-        return await closing;
-      } finally {
-        disposeOwnedTextSelection();
-      }
-    },
+    close,
     invalidate: (): Promise<NodeHostWriteReceipt | null> => facade.invalidate(),
     whenIdle: (): Promise<void> => facade.whenIdle(),
     suspend,
-    dispose: async (): Promise<NodeHostCloseReport> => {
-      try {
-        const closing = facade.close();
-        await interactionLifecycle.close();
-        return await closing;
-      } finally {
-        disposeOwnedTextSelection();
-      }
-    },
+    dispose: close,
   });
 }
 

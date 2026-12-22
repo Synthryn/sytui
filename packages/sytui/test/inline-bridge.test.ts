@@ -10,7 +10,7 @@ function targetOf(index: number): NativeInputTarget {
   return { session: "1", node: String(index), generation: "1" };
 }
 
-/** Paints item `node` word-wrapped at `columns`, as the native detached paint would. */
+/** Stands in for the native detached paint. */
 function wrap(item: string, columns: number): string[] {
   const rows: string[] = [];
   let row = "";

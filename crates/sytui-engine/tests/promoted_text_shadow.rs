@@ -3,9 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Shadow presets on the pixel route: blurred, offset layers that grow with the preset.
-//! Shared fixtures live in `promoted_text_common`.
-
 mod promoted_text_common;
 use promoted_text_common::*;
 use sytui_engine::{Engine, PixelDimensions};

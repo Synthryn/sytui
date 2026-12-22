@@ -13,11 +13,9 @@ import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 
 interface Message {
   readonly id: number;
-  /** Rows the message takes. */
   readonly lines: number;
 }
 
-/** Heights 1..4 by id, the mix a conversation has. */
 const mixed = (count: number, from = 0): Message[] =>
   Array.from({ length: count }, (_, index) => ({
     id: from + index,
@@ -45,9 +43,8 @@ interface Mount {
   result: RenderResult;
   handle: RefObject<VirtualFeedHandle | null>;
   probe: Probe;
-  /** Rerenders the feed with a new item list. */
   update: (list: readonly Message[]) => Promise<void>;
-  /** Items the feed has rendered since the last `rendered.clear()`. */
+  /** Ids the feed has rendered. */
   rendered: Set<number>;
 }
 
@@ -87,9 +84,7 @@ const lines = (result: RenderResult): string[] => result.frame().split("\n");
 const tick = async (): Promise<void> => {
   await mounted?.user.advanceTime(0);
 };
-/** The id of the first message with a row in the frame. */
 const secondLine = (result: RenderResult): string => lines(result)[1] ?? "";
-/** `list` with the messages `ids` made `rows` rows tall. */
 const grow = (list: readonly Message[], ids: readonly number[], rows: number): Message[] =>
   list.map((message) => (ids.includes(message.id) ? { ...message, lines: rows } : message));
 const wrapped = (message: Message): ReactElement => (
@@ -101,7 +96,6 @@ const ended = (message: Message): ReactElement => (
 const streamed = (message: Message): ReactElement => (
   <div>{`m${message.id} ${"word ".repeat(message.lines)}end${message.id}`}</div>
 );
-/** Forty long messages and a reply of `words` words. */
 const replyList = (words: number): Message[] => [
   ...Array.from({ length: 40 }, (_, id) => ({ id, lines: 200 })),
   { id: 40, lines: words },
@@ -114,7 +108,6 @@ const tallAt250 = (message: Message): ReactElement =>
   ) : (
     wrapped(message)
   );
-/** The number of the first token on the first line. */
 const token = (result: RenderResult): number =>
   Number(/t(\d{3})/u.exec(lines(result)[0] ?? "")?.[1] ?? Number.NaN);
 const firstId = (result: RenderResult): number =>
@@ -199,7 +192,6 @@ describe("VirtualFeed", () => {
     await tick();
     expect(lines(result).at(-1)).toBe("m200");
     expect(probe.leaves).toBe(0);
-    // A streaming item at the tail grows and the tail still shows its last row.
     list = grow(list, [200], 6);
     await update(list);
     await tick();
@@ -241,7 +233,6 @@ describe("VirtualFeed", () => {
     await tick();
     expect(lines(result)).toEqual(before);
     expect(firstId(result)).toBe(1000);
-    // The older page is there to scroll up into.
     await result.user.scroll(result.getByText(secondLine(result)), -3);
     await tick();
     expect(firstId(result)).toBeLessThan(1000);

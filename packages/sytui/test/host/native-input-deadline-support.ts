@@ -19,31 +19,7 @@ import {
 
 export const NEVER = new Promise<void>(() => undefined);
 
-export interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  resolve(value: Value): void;
-  reject(cause: unknown): void;
-}
-
-export function deferred<Value>(): Deferred<Value> {
-  let resolvePromise: ((value: Value) => void) | undefined;
-  let rejectPromise: ((cause: unknown) => void) | undefined;
-  const promise = new Promise<Value>((resolve, reject) => {
-    resolvePromise = resolve;
-    rejectPromise = reject;
-  });
-  return {
-    promise,
-    resolve(value) {
-      if (resolvePromise === undefined) throw new Error("deferred resolver unavailable");
-      resolvePromise(value);
-    },
-    reject(cause) {
-      if (rejectPromise === undefined) throw new Error("deferred rejecter unavailable");
-      rejectPromise(cause);
-    },
-  };
-}
+export const deferred = <Value>() => Promise.withResolvers<Value>();
 
 export function sink(): WriterSink {
   return {
@@ -63,7 +39,7 @@ export function arrivedInput(bytes: Uint8Array, ranges: readonly InputArrivalRan
   return input.input;
 }
 
-export const ROUTE: RouteEvidence = {
+const ROUTE: RouteEvidence = {
   routeId: "route-1",
   routeGeneration: "1",
   observedAt: "1",
@@ -77,7 +53,7 @@ export const ROUTE: RouteEvidence = {
   ],
 };
 
-export const PLAIN_ROUTE: PlainRouteConfiguration = {
+const PLAIN_ROUTE: PlainRouteConfiguration = {
   kind: "plain",
   adapterVersion: "0.1",
   configurationRevision: "0.1",
@@ -138,7 +114,7 @@ export function deadlineReader(
   readClock: () => number = () => 1,
 ): {
   readonly advances: () => number;
-  readonly continuation: Deferred<NodeTerminalHandleReadResult>;
+  readonly continuation: PromiseWithResolvers<NodeTerminalHandleReadResult>;
   readonly host: NodeHostReader;
   readonly session: TerminalSession;
 } {
@@ -185,7 +161,7 @@ export function pendingEscapeReader(
   now: () => number,
 ): {
   readonly actions: string[];
-  readonly continuation: Deferred<NodeTerminalHandleReadResult>;
+  readonly continuation: PromiseWithResolvers<NodeTerminalHandleReadResult>;
   readonly host: NodeHostReader;
   readonly session: TerminalSession;
 } {

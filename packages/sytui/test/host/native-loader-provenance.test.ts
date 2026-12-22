@@ -50,6 +50,24 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, readFileSync: vi.fn<typeof fs.readFileSync>(actual.readFileSync) };
 });
 
+const shapeMutations: ReadonlyArray<(value: Record<string, unknown>) => void> = [
+  (value) => {
+    setFirstRecordPath(value, "nativeBuildInputs", "untrusted.bin");
+  },
+  (value) => {
+    setFirstRecordPath(value, "noticeFiles", "LICENSE");
+  },
+  (value) => {
+    nestedRecord(value, "source").config = provenanceDigest("other.json");
+  },
+  (value) => {
+    nestedRecord(value, "buildRecords").manifest = {
+      ...provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.manifest),
+      sha256: "b".repeat(64),
+    };
+  },
+];
+
 describe("host native loader", () => {
   afterAll(disposeNativeManifestFixture);
   it("binds identity to the provenance snapshot verified before loading", async () => {
@@ -74,25 +92,8 @@ describe("host native loader", () => {
     const attestationPath = `${artifactPath}.provenance.json`;
     const original = fs.readFileSync(attestationPath, "utf8");
     const valid = parseRecord(original);
-    const mutations: Array<(value: Record<string, unknown>) => void> = [
-      (value) => {
-        setFirstRecordPath(value, "nativeBuildInputs", "untrusted.bin");
-      },
-      (value) => {
-        setFirstRecordPath(value, "noticeFiles", "LICENSE");
-      },
-      (value) => {
-        nestedRecord(value, "source").config = provenanceDigest("other.json");
-      },
-      (value) => {
-        nestedRecord(value, "buildRecords").manifest = {
-          ...provenanceDigest(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.manifest),
-          sha256: "b".repeat(64),
-        };
-      },
-    ];
     try {
-      for (const mutate of mutations) {
+      for (const mutate of shapeMutations) {
         const mutated = cloneRecord(valid);
         mutate(mutated);
         fs.writeFileSync(attestationPath, JSON.stringify(mutated));
@@ -205,7 +206,7 @@ describe("host native loader", () => {
     ).toBeNull();
   });
 
-  it("rejects an internally consistent pre-retained-projection native spec cohort", () => {
+  it("rejects an attestation built against an older native spec", () => {
     const old = validAttestationFixture();
     old.spec = {
       contractId: "sytui.native.slice",
@@ -223,24 +224,7 @@ describe("host native loader", () => {
     const valid = validAttestationFixture();
     expect(() => assertNativeAttestationShape(valid, "fixture", testArtifactFailure)).not.toThrow();
 
-    const mutations: Array<(value: Record<string, unknown>) => void> = [
-      (value) => {
-        setFirstRecordPath(value, "nativeBuildInputs", "untrusted.bin");
-      },
-      (value) => {
-        setFirstRecordPath(value, "noticeFiles", "LICENSE");
-      },
-      (value) => {
-        nestedRecord(value, "source").config = provenanceDigest("other.json");
-      },
-      (value) => {
-        nestedRecord(value, "buildRecords").manifest = {
-          ...provenanceDigest("dist/native/manifest.json"),
-          sha256: "b".repeat(64),
-        };
-      },
-    ];
-    for (const mutate of mutations) {
+    for (const mutate of shapeMutations) {
       const mutated = cloneRecord(valid);
       mutate(mutated);
       expect(() =>

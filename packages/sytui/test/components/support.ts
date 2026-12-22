@@ -1,5 +1,6 @@
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { vi } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
 import type { AccessibilitySnapshot } from "../../src/spec/index.ts";
 import {
   createVirtualScreen,
@@ -11,7 +12,7 @@ import * as host from "../../src/host-app.ts";
 import type { SytuiApp, SytuiAppOptions } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";
 
-/** The loop tests (100 mounts, 200 key presses) check for leaks, not speed: a loaded gate runs them several times slower. */
+/** Loop tests check for leaks, not speed: a loaded machine runs them several times slower. */
 export const STRESS_TIMEOUT_MS = 30_000;
 
 /** The scripted terminal output of a mounted app: set its size, then emit `resize`. */
@@ -26,21 +27,31 @@ function isScriptedOutput(value: object): value is ScriptedOutput {
 }
 
 export type Mounted = RenderResult & {
-  /** The accessibility snapshot the native session last published. */
   readonly accessibility: () => AccessibilitySnapshot;
   /** The painted cell of the label's first character; only with `{ painted: true }`. */
   readonly cell: (label: string) => VirtualCell;
-  /** The painted cell at a terminal position; only with `{ painted: true }`. */
+  /** Only with `{ painted: true }`. */
   readonly cellAt: (row: number, column: number) => VirtualCell;
   /** Terminal writes so far, one per presented frame; only with `{ painted: true }`. */
   readonly writes: () => number;
-  /** The terminal cursor, which the focused input puts on its caret; only with `{ painted: true }`. */
+  /** The focused input puts it on its caret; only with `{ painted: true }`. */
   readonly cursor: () => VirtualScreenSnapshot["cursor"];
 };
 
+const CORNER_ID: object = { "data-testid": "corner" };
+
+export const cornerButton = createElement(
+  "view",
+  { className: "flex flex-col h-full w-full justify-end" },
+  createElement(
+    "view",
+    { className: "self-end" },
+    createElement(Button, { ...CORNER_ID, size: "sm" }, "Go"),
+  ),
+);
+
 const open: RenderResult[] = [];
 
-/** The one output stream `mount` reported through `onOutput`. */
 export function onlyOutput(outputs: readonly ScriptedOutput[]): ScriptedOutput {
   const [output] = outputs;
   if (output === undefined) throw new Error("the app was not created");
@@ -55,9 +66,8 @@ export async function mount(
   element: ReactElement,
   options?: RenderOptions & {
     readonly painted?: boolean;
-    /** Called with the scripted output stream the moment the app is created, before it starts. */
+    /** Called when the app is created, before it starts. */
     readonly onOutput?: (output: ScriptedOutput) => void;
-    /** Receives every committed frame's accessibility observation. */
     readonly onFrameAccessibility?: SytuiAppOptions["onFrameAccessibility"];
   },
 ): Promise<Mounted> {

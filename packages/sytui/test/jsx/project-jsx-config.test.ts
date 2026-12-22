@@ -14,9 +14,7 @@ const typescriptRoot = dirname(dirname(require.resolve("typescript")));
 const typescriptCli = join(typescriptRoot, "bin/tsc");
 const source = "export const view = <View />;\nfunction View() { return null; }\n";
 
-type ProjectConfig = "tsconfig.sytui.json" | "tsconfig.json";
-
-function emitWithTypeScript(projectConfig: ProjectConfig): string {
+function emitWithTypeScript(projectConfig: string): string {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-jsx-config-"));
 
   try {
@@ -86,12 +84,12 @@ function aliasTarget(specifier: string): string | undefined {
 }
 
 describe("project JSX configuration", () => {
-  it.each([
-    ["tsconfig.sytui.json", "@synthryn/sytui/jsx-runtime"],
-    ["tsconfig.json", "@synthryn/sytui/jsx-runtime"],
-  ] as const)("TypeScript emits the configured %s JSX runtime", (config, runtime) => {
-    expect(emitWithTypeScript(config)).toContain(`from "${runtime}"`);
-  });
+  it.each(["tsconfig.sytui.json", "tsconfig.json"])(
+    "TypeScript emits the sytui JSX runtime under %s",
+    (config) => {
+      expect(emitWithTypeScript(config)).toContain('from "@synthryn/sytui/jsx-runtime"');
+    },
+  );
 
   it("keeps public and internal source aliases exact", () => {
     expect(aliasTarget("@synthryn/sytui")).toBe(join(projectRoot, "packages/sytui/src/index.ts"));
@@ -118,7 +116,7 @@ describe("project JSX configuration", () => {
     expect(transformed.code).toMatch(new RegExp(`from\\s+["']${expectedRuntime}["']`, "u"));
   });
 
-  it("keeps React TSX in the separate canonical checker", () => {
+  it("keeps the React consumer fixture out of the root TSX check", () => {
     const workspaceConfig = readJsonRecord(join(projectRoot, "tsconfig.sytui.json"));
     expect(workspaceConfig["compilerOptions"]).toMatchObject({
       paths: {

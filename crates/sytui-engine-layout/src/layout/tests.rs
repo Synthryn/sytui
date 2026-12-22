@@ -623,7 +623,7 @@ fn a_sibling_after_a_half_row_box_stays_below_it_at_a_fractional_ancestor() {
     root.push_child(section);
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 39 }, root))
-        .unwrap_or_else(|_| unreachable!("layout"));
+        .expect("layout");
     let (tall, next) = (rect_of(&result, 4), rect_of(&result, 5));
     // 21.45..24.95 covers rows 21..=24; the sibling at 24.95 takes row 25.
     assert_eq!((tall.y, tall.height), (21, 4));

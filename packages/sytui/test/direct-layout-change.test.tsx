@@ -1,5 +1,5 @@
 /** @jsxImportSource @synthryn/sytui */
-import { createElement, useRef, type ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import type { LayoutEvent } from "../src/components/shared/events.ts";
@@ -30,7 +30,7 @@ describe("onLayoutChange and the public scroll handle", () => {
 
   it("reports the placement once after mount, then only when something changed", async () => {
     const events: LayoutEvent[] = [];
-    const result = await mount(
+    const scrollable = (): ReactElement =>
       createElement(
         "view",
         {
@@ -38,8 +38,8 @@ describe("onLayoutChange and the public scroll handle", () => {
           onLayoutChange: (e: LayoutEvent) => events.push(e),
         },
         rows(10),
-      ),
-    );
+      );
+    const result = await mount(scrollable());
     expect(events).toHaveLength(1);
     expect(events[0]?.rect).toMatchObject({ width: 30, height: 4 });
     expect(events[0]?.contentRect).toMatchObject({ width: 30, height: 4 });
@@ -49,27 +49,13 @@ describe("onLayoutChange and the public scroll handle", () => {
     expect(events.at(-1)?.scrollOffset.row).toBe(3);
     const seen = events.length;
     // A commit that changes nothing for the node fires nothing.
-    await result.rerender(
-      createElement(
-        "view",
-        {
-          className: "h-[64px] overflow-y-auto",
-          onLayoutChange: (e: LayoutEvent) => events.push(e),
-        },
-        rows(10),
-      ),
-    );
+    await result.rerender(scrollable());
     expect(events).toHaveLength(seen);
   });
 
   it("reports a resize of the terminal", async () => {
     const events: LayoutEvent[] = [];
-    const result = await mount(
-      createElement("view", {
-        className: "h-full w-full",
-        onLayoutChange: (e: LayoutEvent) => events.push(e),
-      }),
-    );
+    const result = await mount(watched(events));
     expect(events.at(-1)?.rect).toMatchObject({ width: 30, height: 10 });
     await result.user.resize(12, 4);
     expect(events.at(-1)?.rect).toMatchObject({ width: 12, height: 4 });
@@ -88,21 +74,18 @@ describe("onLayoutChange and the public scroll handle", () => {
 
   it("scrollTo(row) moves the container and getScroll() reports it after the commit", async () => {
     const held: { handle: DirectHandle | null } = { handle: null };
-    const Probe = (): ReactElement => {
-      const ref = useRef<DirectHandle | null>(null);
-      return createElement(
+    const result = await mount(
+      createElement(
         "view",
         {
           ref: (node: DirectHandle | null) => {
-            ref.current = node;
             held.handle = node;
           },
           className: "h-[64px] overflow-y-auto",
         },
         rows(10),
-      );
-    };
-    const result = await mount(createElement(Probe));
+      ),
+    );
     expect(held.handle?.getScroll()).toEqual({
       offset: { row: 0, column: 0 },
       extent: { width: 30, height: 10 },
@@ -117,13 +100,13 @@ describe("onLayoutChange and the public scroll handle", () => {
   });
 });
 
-describe("S1: cell lengths", () => {
+describe("cell lengths", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;
   });
 
-  it("ch is exactly one cell and em is not (spacer heights use ch)", async () => {
+  it("lays out 10,000ch and 10,000em as 10,000 rows", async () => {
     const held: { ch: DirectHandle | null; em: DirectHandle | null } = { ch: null, em: null };
     await mount(
       createElement(

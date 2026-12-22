@@ -1,22 +1,16 @@
-// Kitty graphics protocol model: parses APC `_G` commands out of a raw terminal
-// byte stream and replays them against a store of images and placements, frame
-// by frame, so tests can assert upload/placement/delete
-// behavior without a real terminal.
-//
-// A frame ends at each synchronized-output end marker (CSI ? 2026 l); bytes after
-// the last marker form a trailing frame. Cursor tracking is limited to absolute
-// CUP (CSI r;c H), which is how placements are positioned.
+// Kitty graphics protocol model: replays the APC `_G` commands of a raw terminal byte stream
+// against a store of images and placements. Cursor tracking is limited to absolute CUP
+// (CSI r;c H), which is how placements are positioned.
 
 import { inflateSync } from "node:zlib";
 
 const ESC = "\u001b";
-const FRAME_END = `${ESC}[?2026l`;
 const APC_START = `${ESC}_G`;
 const ST = `${ESC}\\`;
 const CUP = new RegExp(`${ESC}\\[(\\d*)(?:;(\\d*))?H`, "gu");
-const ALT_SCREEN_EXIT = `${ESC}[?1049l`;
+const SCREEN_CLEAR = new RegExp(`${ESC}\\[[23]J`, "gu");
 
-/** @typedef {{ action: string, imageId: string | undefined, placementId: string | undefined, keys: Record<string, string>, payloadLength: number, frame: number, offset: number, row: number | undefined, col: number | undefined }} KittyCommand */
+/** @typedef {{ action: string, imageId: string | undefined, placementId: string | undefined, keys: Record<string, string>, offset: number, row: number | undefined, col: number | undefined }} KittyCommand */
 
 function parseKeys(control) {
   const keys = {};
@@ -38,31 +32,9 @@ function trackCursor(text, previous) {
   return cursor;
 }
 
-/** Byte offsets just after every synchronized-output end marker. */
-function syncBoundaries(text) {
-  const found = [];
-  for (let at = text.indexOf(FRAME_END); at >= 0; at = text.indexOf(FRAME_END, at + 1)) {
-    found.push(at + FRAME_END.length);
-  }
-  return found;
-}
-
-/**
- * Split a byte stream into graphics commands and frames. A frame boundary is
- * a synchronized-output end marker or any caller-supplied byte offset (the PTY
- * runner supplies idle-gap offsets for hosts that do not use mode 2026).
- * @param {Uint8Array | string} bytes
- * @param {number[]} [extraBoundaries]
- * @returns {{ commands: KittyCommand[], clears: number[], frameCount: number, altScreenExits: number, boundaries: number[] }}
- */
-export function parseGraphicsStream(bytes, extraBoundaries = []) {
-  const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
-  const boundaries = [...new Set([...syncBoundaries(text), ...extraBoundaries])].toSorted(
-    (a, b) => a - b,
-  );
+/** @returns {KittyCommand[]} */
+function parseGraphicsCommands(text) {
   const commands = [];
-  let responses = 0;
-  let frame = 0;
   let cursor;
   let position = 0;
   for (let apc = text.indexOf(APC_START); apc >= 0; apc = text.indexOf(APC_START, position)) {
@@ -71,134 +43,43 @@ export function parseGraphicsStream(bytes, extraBoundaries = []) {
       throw new Error(`unterminated APC graphics command at byte ${apc}`);
     }
     cursor = trackCursor(text.slice(position, apc), cursor);
-    while (frame < boundaries.length && boundaries[frame] <= apc) {
-      frame += 1;
-    }
-    const body = text.slice(apc + APC_START.length, end);
-    const controlKeys = parseKeys(body.split(";", 1)[0]);
-    if (controlKeys.a === undefined && controlKeys.m === undefined) {
-      responses += 1; // terminal reply (OK / ENOENT), present in transcripts that record input
-      position = end + ST.length;
-      continue;
-    }
-    const semi = body.indexOf(";");
-    const keys = parseKeys(semi < 0 ? body : body.slice(0, semi));
+    position = end + ST.length;
+    const keys = parseKeys(text.slice(apc + APC_START.length, end).split(";", 1)[0]);
+    // A terminal reply (OK / ENOENT), present in transcripts that record input.
+    if (keys.a === undefined && keys.m === undefined) continue;
     commands.push({
       action: keys.a ?? "",
       imageId: keys.i,
       placementId: keys.p,
       keys,
-      payloadLength: semi < 0 ? 0 : body.length - semi - 1,
-      frame,
       offset: apc,
       row: cursor?.row,
       col: cursor?.col,
     });
-    position = end + ST.length;
   }
-  const clears = [];
-  for (const match of text.matchAll(new RegExp(`${ESC}\\[[23]J`, "gu"))) {
-    clears.push(match.index);
-  }
-  return {
-    commands,
-    clears,
-    frameCount: boundaries.length + 1,
-    responses,
-    altScreenExits: text.split(ALT_SCREEN_EXIT).length - 1,
-    boundaries,
-  };
+  return commands;
 }
 
-/**
- * Replay commands. `viewport` ({columns, rows}) enables bounds checks.
- * @param {Uint8Array | string} bytes
- * @param {{ columns: number, rows: number }} [viewport]
- * @param {number[]} extraBoundaries
- */
-export function replayGraphics(bytes, viewport, extraBoundaries = []) {
-  const parsed = parseGraphicsStream(bytes, extraBoundaries);
+/** @param {Uint8Array | string} bytes */
+export function replayGraphics(bytes) {
+  const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
   const images = new Map();
   const placements = new Map();
   const violations = [];
   const unmodelled = [];
-  const frames = Array.from({ length: parsed.frameCount }, (_, index) => ({
-    index,
-    uploads: 0,
-    /** Decoded pixel bytes of the uploads other than the 1x1 capability probes. */
-    uploadBytes: 0,
-    /** Pixel size of each of those uploads, as `WxH`. */
-    uploadSizes: [],
-    replacements: 0,
-    /** In-place edits of an uploaded image (a=f); their pixel bytes count in \`uploadBytes\`. */
-    edits: 0,
-    placements: 0,
-    deletes: 0,
-    imagesResident: 0,
-    placementsVisible: 0,
-  }));
   let chunking;
   let lastDeleted;
-  const negativeProbes = [];
-  let uploadedTotal = 0;
-  let contentUploads = 0;
-  let edits = 0;
-  const placedImages = new Set();
-  const everPlaced = new Map();
 
-  const finishUpload = (command, keys) => {
-    const id = keys.i ?? command.imageId;
-    const replacing = images.has(id);
-    // A capability probe transmits its 1x1 image with a=T; every content upload, including a
-    // uniform 1x1 surface that the placement footprint scales (a scrim), transmits with a=t.
-    // (The a=q queries never reach the store.) The protocol action decides, not the size.
-    const probe = command.action === "T" && keys.s === "1" && keys.v === "1";
-    images.set(id, { format: keys.f ?? "32", width: keys.s, height: keys.v, probe });
-    frames[command.frame].uploads += 1;
-    uploadedTotal += 1;
-    if (!probe) {
-      contentUploads += 1;
-      frames[command.frame].uploadSizes.push(`${keys.s}x${keys.v}`);
-      frames[command.frame].uploadBytes +=
-        Number(keys.s) * Number(keys.v) * (keys.f === "24" ? 3 : 4);
-    }
-    if (replacing) {
-      frames[command.frame].replacements += 1;
-    }
-    if (command.action === "T") {
-      placeCommand(command, true);
-    }
-  };
-
-  // a=f replaces a rectangle of an uploaded image's root frame; the image keeps its id and size.
-  const finishEdit = (command, keys) => {
-    if (!images.has(keys.i ?? command.imageId)) {
-      violations.push(`frame ${command.frame}: edit of unknown image ${keys.i}`);
-      return;
-    }
-    edits += 1;
-    frames[command.frame].edits += 1;
-    frames[command.frame].uploadBytes +=
-      Number(keys.s) * Number(keys.v) * (keys.f === "24" ? 3 : 4);
-  };
-
-  const placeCommand = (command, inline = false) => {
+  const placeCommand = (command) => {
     const id = command.imageId;
-    if (!images.has(id)) {
-      if (lastDeleted?.id === id && lastDeleted.index + 1 === command.index) {
-        // Capability probe: placing the image just deleted must fail (ENOENT).
-        negativeProbes.push(id);
-        return;
-      }
-      violations.push(`frame ${command.frame}: placement of unknown image ${id}`);
+    const image = images.get(id);
+    if (image === undefined) {
+      // Capability probe: placing the image just deleted must fail (ENOENT).
+      if (lastDeleted?.id === id && lastDeleted.index + 1 === command.index) return;
+      violations.push(`byte ${command.offset}: placement of unknown image ${id}`);
       return;
     }
-    placedImages.add(id);
-    frames[command.frame].placements += 1;
-    const image = images.get(id);
-    const key = `${id}/${command.placementId ?? "0"}`;
-    const spec = {
-      offset: command.offset,
+    placements.set(`${id}/${command.placementId ?? "0"}`, {
       content: !image.probe,
       id,
       row: command.row,
@@ -206,22 +87,33 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
       c: Number(command.keys.c ?? 0),
       r: Number(command.keys.r ?? 0),
       z: Number(command.keys.z ?? 0),
-    };
-    placements.set(key, spec);
-    everPlaced.set(key, spec);
-    if (viewport && spec.row !== undefined && spec.col !== undefined && spec.c > 0 && spec.r > 0) {
-      const inside =
-        spec.row + spec.r - 1 <= viewport.rows && spec.col + spec.c - 1 <= viewport.columns;
-      if (!inside) {
-        violations.push(
-          `frame ${command.frame}: placement ${key} exceeds ${viewport.columns}x${viewport.rows} (row ${spec.row}, col ${spec.col}, ${spec.c}x${spec.r})${inline ? " [inline]" : ""}`,
-        );
-      }
+    });
+  };
+
+  const finishUpload = (command) => {
+    const { keys } = command;
+    // A capability probe transmits its 1x1 image with a=T; every content upload, including a
+    // uniform 1x1 surface that the placement footprint scales (a scrim), transmits with a=t.
+    // (The a=q queries never reach the store.) The protocol action decides, not the size.
+    images.set(command.imageId, {
+      probe: command.action === "T" && keys.s === "1" && keys.v === "1",
+    });
+    if (command.action === "T") {
+      placeCommand(command);
     }
   };
 
+  // a=f replaces a rectangle of an uploaded image's root frame; the image keeps its id and size.
+  const finishEdit = (command) => {
+    if (!images.has(command.imageId)) {
+      violations.push(`byte ${command.offset}: edit of unknown image ${command.imageId}`);
+    }
+  };
+
+  const finishTransmission = (command) =>
+    (command.action === "f" ? finishEdit : finishUpload)(command);
+
   const deleteCommand = (command) => {
-    frames[command.frame].deletes += 1;
     const what = command.keys.d ?? "a";
     const id = command.imageId;
     if (what === "a" || what === "A") {
@@ -243,81 +135,51 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
         images.delete(id);
       }
     } else {
-      unmodelled.push(`frame ${command.frame}: unmodelled delete d=${what}`);
+      unmodelled.push(`byte ${command.offset}: unmodelled delete d=${what}`);
     }
-  };
-
-  let lastFrame = 0;
-  const snapshot = (upTo) => {
-    for (let index = lastFrame; index < upTo; index += 1) {
-      frames[index].imagesResident = images.size;
-      frames[index].placementsVisible = placements.size;
-    }
-    lastFrame = upTo;
   };
 
   // Kitty frees every image and placement on ED 2 / ED 3 (CSI 2 J, CSI 3 J).
+  const clears = Array.from(text.matchAll(SCREEN_CLEAR), (match) => match.index);
   let clearIndex = 0;
   const applyClears = (before) => {
-    while (clearIndex < parsed.clears.length && parsed.clears[clearIndex] < before) {
+    while (clearIndex < clears.length && clears[clearIndex] < before) {
       images.clear();
       placements.clear();
       clearIndex += 1;
     }
   };
-  for (const [index, parsedCommand] of parsed.commands.entries()) {
-    const command = { ...parsedCommand, index };
+
+  for (const [index, parsed] of parseGraphicsCommands(text).entries()) {
+    const command = { ...parsed, index };
     applyClears(command.offset);
-    snapshot(command.frame);
-    const continuation =
-      chunking !== undefined && command.action === "" && command.keys.m !== undefined;
-    if (continuation) {
+    if (chunking !== undefined && command.action === "" && command.keys.m !== undefined) {
       if (command.keys.m !== "1") {
-        const started = chunking;
+        finishTransmission(chunking);
         chunking = undefined;
-        (started.command.action === "f" ? finishEdit : finishUpload)(started.command, started.keys);
       }
       continue;
     }
     if (command.action === "t" || command.action === "T" || command.action === "f") {
       if (command.keys.m === "1") {
-        chunking = { command, keys: command.keys };
-        continue;
+        chunking = command;
+      } else {
+        finishTransmission(command);
       }
-      (command.action === "f" ? finishEdit : finishUpload)(command, command.keys);
     } else if (command.action === "p") {
       placeCommand(command);
     } else if (command.action === "d") {
       deleteCommand(command);
       lastDeleted = { id: command.imageId, index };
     } else if (command.action !== "q") {
-      unmodelled.push(`frame ${command.frame}: unmodelled action a=${command.action}`);
+      unmodelled.push(`byte ${command.offset}: unmodelled action a=${command.action}`);
     }
   }
   if (chunking) {
     violations.push("upload left unterminated (m=1 without final chunk)");
   }
   applyClears(Number.POSITIVE_INFINITY);
-  snapshot(parsed.frameCount);
-  const orphans = [...images.keys()].filter((id) => !placedImages.has(id));
-  return {
-    ...parsed,
-    frames,
-    violations,
-    unmodelled,
-    negativeProbes,
-    orphans,
-    uploads: uploadedTotal,
-    /** Uploads other than the 1x1 capability probes. */
-    contentUploads,
-    /** In-place edits (a=f) of uploaded images. */
-    edits,
-    leftoverImages: [...images.keys()],
-    leftoverPlacements: [...placements.keys()],
-    livePlacements: [...placements.values()],
-    /** Latest spec of every placement ever made, deleted or not. */
-    placementHistory: [...everPlaced.values()],
-  };
+  return { violations, unmodelled, livePlacements: [...placements.values()] };
 }
 
 /**
@@ -393,28 +255,3 @@ export function decodeRgbaUploads(bytes) {
 }
 
 const KITTY_APC_PATTERN = new RegExp(`${ESC}_G([^;${ESC}]*)(?:;([^${ESC}]*))?${ESC}\\\\`, "gu");
-
-/**
- * Where a terminal draws a placement: its crop of `upload` (`x,y,w,h`) from the cell the cursor
- * was in plus the `X,Y` pixel offsets, scaled to `c` columns by `r` rows when either is given and
- * at the crop's own size otherwise.
- * @param {{ keys: Record<string, string>, col: number, row: number }} command
- * @param {{ width: number, height: number }} upload
- * @param {{ width: number, height: number }} cell
- */
-export function shownRect(command, upload, cell) {
-  const number = (name, fallback) => Number(command.keys[name] ?? fallback);
-  const crop = {
-    left: number("x", 0),
-    top: number("y", 0),
-    width: number("w", upload.width),
-    height: number("h", upload.height),
-  };
-  return {
-    crop,
-    left: (command.col - 1) * cell.width + number("X", 0),
-    top: (command.row - 1) * cell.height + number("Y", 0),
-    width: command.keys.c === undefined ? crop.width : number("c", 0) * cell.width,
-    height: command.keys.r === undefined ? crop.height : number("r", 0) * cell.height,
-  };
-}

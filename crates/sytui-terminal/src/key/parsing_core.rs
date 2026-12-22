@@ -364,15 +364,7 @@ impl InputParser {
             return true;
         }
         if !self.append_string_byte(byte) {
-            self.emit_error(
-                events,
-                InputErrorCode::LimitExceeded,
-                InputErrorClass::ResourceLimit,
-                "bounded string payload",
-                "string payload exceeds its configured limit",
-                "discard the oversized control and retry with bounded data",
-            );
-            self.state = InputParserState::Discard;
+            self.discard_oversized_string(events);
         }
         true
     }
@@ -397,17 +389,21 @@ impl InputParser {
             None => InputParserState::Ground,
         };
         if !self.append_string_byte(0x1b) || !self.append_string_byte(byte) {
-            self.emit_error(
-                events,
-                InputErrorCode::LimitExceeded,
-                InputErrorClass::ResourceLimit,
-                "bounded string payload",
-                "string payload exceeds its configured limit",
-                "discard the oversized control and retry with bounded data",
-            );
-            self.state = InputParserState::Discard;
+            self.discard_oversized_string(events);
         }
         true
+    }
+
+    fn discard_oversized_string(&mut self, events: &mut Vec<TerminalInputEvent>) {
+        self.emit_error(
+            events,
+            InputErrorCode::LimitExceeded,
+            InputErrorClass::ResourceLimit,
+            "bounded string payload",
+            "string payload exceeds its configured limit",
+            "discard the oversized control and retry with bounded data",
+        );
+        self.state = InputParserState::Discard;
     }
 
     pub(super) fn process_x10_byte(

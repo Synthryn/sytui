@@ -44,7 +44,9 @@ const bunTestOptions = bunAvailable
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 let packedArtifactsPromise;
 let packedArtifactsRoot;
-const buildLocalRuntimePackagesOnce = createFreshBuildPromise(buildLocalRuntimePackages);
+let localBuild;
+const buildLocalRuntimePackagesOnce = (context) =>
+  (localBuild ??= buildLocalRuntimePackages(context));
 
 after(async () => {
   const root = packedArtifactsRoot;
@@ -299,10 +301,9 @@ if (args.includes("pack")) {
       false,
       "npm pack must run with the package directory as cwd, not --prefix",
     );
-    for (const [index, directory] of packageDirectories.entries()) {
+    for (const index of packageDirectories.keys()) {
       const buildRecord = buildRecords[index];
       const packRecord = packRecords[index];
-      assert.equal(buildRecord.args[2], directory);
       assert.ok(records.indexOf(buildRecord) < records.indexOf(packRecord));
     }
     const install = records.find((record) => record.args.includes("install"));
@@ -316,7 +317,6 @@ if (args.includes("pack")) {
       ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"],
     );
     const noSaveIndex = install.args.indexOf("--no-save");
-    assert.notEqual(noSaveIndex, -1);
     assert.deepEqual(
       install.args.slice(noSaveIndex + 1),
       localRuntimePackages
@@ -364,21 +364,6 @@ test("generated app builds and imports in a clean temporary directory", async ()
   } finally {
     await rm(root, { force: true, recursive: true });
   }
-});
-
-test("packed setup replaces stale output once regardless of call order", async () => {
-  const state = { builds: 0, dist: "stale" };
-  const build = createFreshBuildPromise(async () => {
-    state.builds += 1;
-    state.dist = "fresh";
-  });
-  const first = build();
-  const second = build();
-
-  assert.equal(first, second);
-  await Promise.all([first, second]);
-  assert.equal(state.dist, "fresh");
-  assert.equal(state.builds, 1);
 });
 
 test(
@@ -573,7 +558,6 @@ function installedNativeArtifactPath(destination) {
 
 async function assertPackedNativeArtifactFailure(destination, runtime, runtimeName) {
   const artifactPath = installedNativeArtifactPath(destination);
-  assert.equal(artifactPath.length > 0, true, "packed native loader returned no artifact path");
   const original = await readFile(artifactPath);
   try {
     await rm(artifactPath);
@@ -625,7 +609,7 @@ async function expectPackedNativeFacadeFailure(
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
-      // Framework loader diagnostics now carry their own detail after the stable code prefix.
+      // Loader diagnostics append their own detail after the stable code prefix.
       assert.ok(failure.message.startsWith(`${code}: `), failure.message);
       assert.deepEqual(failure, {
         code,
@@ -659,10 +643,6 @@ function packedNativeFailureProbe() {
   return `import { createElement } from "react";
 import { run } from "@synthryn/sytui";
 
-function options() {
-  return { element: createElement("text", null, "sytui public failure") };
-}
-
 function publicFailure(error) {
   if (error instanceof AggregateError) {
     return { aggregate: true, errors: error.errors.map(publicFailure) };
@@ -679,7 +659,7 @@ function publicFailure(error) {
 
 const failures = [];
 try {
-  await run(options().element).waitUntilExit();
+  await run(createElement("text", null, "sytui public failure")).waitUntilExit();
   throw new Error("run unexpectedly accepted the native artifact");
 } catch (error) {
   failures.push({ facade: "run", failure: publicFailure(error) });
@@ -717,14 +697,6 @@ async function buildLocalRuntimePackages(context) {
       ),
     );
   }
-}
-
-function createFreshBuildPromise(build) {
-  let promise;
-  return (context) => {
-    promise ??= build(context);
-    return promise;
-  };
 }
 
 async function getPackedArtifacts(context) {

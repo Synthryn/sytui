@@ -1,37 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
-import {
-  cpSync,
-  readFileSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import * as React from "react";
 import { describe, expect, it } from "vitest";
+import packageManifest from "../../package.json" with { type: "json" };
 import { assertReactCompatibility } from "../../src/react/compatibility.ts";
 import { packageRoot, repoRoot } from "../support/paths.ts";
 
-const packageManifest: unknown = JSON.parse(
-  readFileSync(join(packageRoot, "package.json"), "utf8"),
-);
-const dependencyNames =
-  typeof packageManifest === "object" &&
-  packageManifest !== null &&
-  "dependencies" in packageManifest &&
-  typeof packageManifest.dependencies === "object" &&
-  packageManifest.dependencies !== null
-    ? Object.keys(packageManifest.dependencies)
-    : [];
+const dependencyNames = Object.keys(packageManifest.dependencies);
 
-const reactModule: unknown = createRequire(import.meta.url)(
-  join(repoRoot, "node_modules", "react"),
-);
-const reactExports =
-  typeof reactModule === "object" && reactModule !== null ? Object.keys(reactModule) : [];
+const reactExports = Object.keys(React);
 
 describe("React runtime compatibility", () => {
   it("accepts the installed supported pair and stable React 19 updates", () => {
@@ -61,7 +40,7 @@ describe("React runtime compatibility", () => {
   });
 
   it("rejects an installed React 17 without useSyncExternalStore from the public entrypoint", () => {
-    const directory = mkdtempSync(fileURLToPath(new URL("./react17-", import.meta.url)));
+    const directory = mkdtempSync(join(tmpdir(), "sytui-react17-"));
     try {
       writeFileSync(
         join(directory, "package.json"),
@@ -103,7 +82,7 @@ describe("React runtime compatibility", () => {
       for (const name of dependencyNames) {
         const target = join(modules, name);
         mkdirSync(dirname(target), { recursive: true });
-        symlinkSync(join(repoRoot, "node_modules", name), target);
+        symlinkSync(join(packageRoot, "node_modules", name), target);
       }
       const result = spawnSync(
         process.execPath,

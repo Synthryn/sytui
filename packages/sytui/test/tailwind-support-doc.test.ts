@@ -27,7 +27,7 @@ describe("Tailwind support table", () => {
     const rows = supportRows(
       [
         row("a|b"),
-        row("text-sm", "D-30 cell no-op: font-size is accepted without effect on the cell route."),
+        row("text-sm", "cell no-op: font-size is accepted without effect on the cell route."),
         row("rotate-45"),
         row("print:hidden", "No print context.", "No print context."),
       ],

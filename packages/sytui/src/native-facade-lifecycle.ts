@@ -9,7 +9,6 @@ import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
 
-/** Attach the bridge to every public lifecycle entry without changing its shape. */
 export function attachNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
@@ -244,7 +243,7 @@ async function closeWithBridge<State>(
   operationName: "close" | "dispose",
   startPublicClose: boolean,
   runStart: Promise<void> | null,
-  reportedNativeFailure: unknown = null,
+  reportedNativeFailure: unknown,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
   // Admit termination before joining startup: it releases the physical first-
@@ -269,10 +268,9 @@ async function closeWithBridge<State>(
       failures.push(cause);
     }
   };
-  if (startPublicClose) {
-    startAppClose();
-  }
-  if (!startPublicClose && bridgeOperation !== undefined) {
+  if (startPublicClose) startAppClose();
+  let report: Awaited<ReturnType<SytuiApp<State>["close"]>> | undefined;
+  if (bridgeOperation !== undefined) {
     try {
       await bridgeOperation;
     } catch (cause: unknown) {
@@ -280,14 +278,6 @@ async function closeWithBridge<State>(
     }
   }
   if (!startPublicClose) startAppClose();
-  let report: Awaited<ReturnType<SytuiApp<State>["close"]>> | undefined;
-  if (startPublicClose && bridgeOperation !== undefined) {
-    try {
-      await bridgeOperation;
-    } catch (cause: unknown) {
-      failures.push(cause);
-    }
-  }
   if (appOperation !== undefined) {
     try {
       report = await appOperation;

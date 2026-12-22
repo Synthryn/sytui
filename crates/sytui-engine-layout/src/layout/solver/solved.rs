@@ -44,8 +44,6 @@ fn row_below(parent: f32, layout: &Layout, frame: Option<&Layout>) -> f32 {
 }
 
 impl LayoutTree {
-    /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
-    /// no layout there, and takes the one its column holds.
     /// The lowest row a viewport-rooted node reaches in the last solve, so a root that fits its
     /// content still offers an open overlay the rows it was laid out in.
     pub(crate) fn overlay_bottom(&self) -> i64 {
@@ -59,6 +57,8 @@ impl LayoutTree {
             .unwrap_or(0)
     }
 
+    /// The unrounded layout of `node`: a child a long column keeps out of the runtime tree has
+    /// no layout there, and takes the one its column holds.
     pub(super) fn layout_of(&self, node: NodeId) -> &Layout {
         if self.tree.parent(node).is_none()
             && let Some(layout) = self.stacked_layout(node)
@@ -130,7 +130,22 @@ impl LayoutTree {
             Some(parent) if node != self.solved_root => self.cumulative(parent)?,
             _ => Point::ZERO,
         };
-        self.solved_from(node, parent, true)
+        let mut solved = Self::box_of(self.layout_of(node), parent, self.frame_of(node)?);
+        // The runtime places an absolute node against its containing block's border box, which
+        // is the parent's only when the parent is positioned.
+        if Self::runtime(self.tree.style(node))?.position == Position::Absolute {
+            let mut ancestor = self.parent_of(node);
+            while let Some(current) = ancestor {
+                if Self::runtime(self.tree.style(current))?.position != Position::Static {
+                    break;
+                }
+                let offset = self.rounded_location(current)?;
+                solved.x -= cells(offset.x);
+                solved.y -= cells(offset.y);
+                ancestor = self.parent_of(current);
+            }
+        }
+        Ok(solved)
     }
 
     /// Where a mirrored node's border box sits from the origin of the last solve: the parent
@@ -166,32 +181,6 @@ impl LayoutTree {
 
     pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
         self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
-    }
-
-    /// `maybe_absolute` is false for a node known not to be absolutely positioned.
-    fn solved_from(
-        &self,
-        node: NodeId,
-        parent: Point<f32>,
-        maybe_absolute: bool,
-    ) -> Result<SolvedBox, LayoutError> {
-        let layout = self.layout_of(node);
-        let mut solved = Self::box_of(layout, parent, self.frame_of(node)?);
-        // The runtime places an absolute node against its containing block's border box, which
-        // is the parent's only when the parent is positioned.
-        if maybe_absolute && Self::runtime(self.tree.style(node))?.position == Position::Absolute {
-            let mut ancestor = self.parent_of(node);
-            while let Some(current) = ancestor {
-                if Self::runtime(self.tree.style(current))?.position != Position::Static {
-                    break;
-                }
-                let offset = self.rounded_location(current)?;
-                solved.x -= cells(offset.x);
-                solved.y -= cells(offset.y);
-                ancestor = self.parent_of(current);
-            }
-        }
-        Ok(solved)
     }
 
     /// The box of `layout` below a parent whose border box sits at `parent` with layout `frame`,

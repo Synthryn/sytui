@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { testSessionList } from "./fixtures/migration-guide.tsx";
+import { testSessionList } from "./fixtures/session-list.tsx";
 
-describe("migration guide examples", () => {
+describe("session list", () => {
   test("routes keyboard and pointer input with disabled actions", async () => {
     await expect(testSessionList()).resolves.toBeUndefined();
   });

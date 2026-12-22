@@ -1,5 +1,3 @@
-//! Shared projections that turn style values, variant prefixes into inspection codes.
-
 use super::{
     CompiledStyleValue, LayoutLength, StyleCatalogEntry, StyleDegradationInspection,
     StyleLengthInspection, StylePropertyInspection, StyleValue, StyleValueInspection,

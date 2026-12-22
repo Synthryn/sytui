@@ -1,5 +1,5 @@
 use super::*;
-use sytui_terminal::TransferRoute;
+use sytui_terminal::{ProbeGeneration, TransferRoute};
 
 /// Each environment marker set with its expected transfer route and probe permission.
 fn route_markers() -> [(NativeGraphicsRoute, TransferRoute, bool); 15] {
@@ -91,7 +91,7 @@ fn route_markers() -> [(NativeGraphicsRoute, TransferRoute, bool); 15] {
 
 #[test]
 fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
-    use sytui_terminal::{KittyProbeCapabilities, ProbeGeneration};
+    use sytui_terminal::KittyProbeCapabilities;
 
     for (route, expected_transfer, probes_allowed) in route_markers() {
         assert_eq!(route.transfer_route(), expected_transfer);
@@ -115,8 +115,6 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
 
 #[test]
 fn vector_graphics_evidence_tracks_host_witness_and_native_freshness_separately() {
-    use sytui_terminal::ProbeGeneration;
-
     let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
     assert!(terminal.vector_graphics_evidence().is_none());
     terminal.enable_trusted_graphics_for_worker().expect("positive test proof");
@@ -150,8 +148,6 @@ fn vector_graphics_evidence_tracks_host_witness_and_native_freshness_separately(
 
 #[test]
 fn terminal_observation_keeps_its_route_and_resize_stamp_coherent() {
-    use sytui_terminal::ProbeGeneration;
-
     let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
     let initial_generation = terminal.probe_generation();
     let initial = terminal.observation();
@@ -210,8 +206,6 @@ fn terminal_observation_keeps_its_route_and_resize_stamp_coherent() {
 
 #[test]
 fn host_route_rebind_uses_monotonic_native_probe_time() {
-    use sytui_terminal::ProbeGeneration;
-
     let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
     let generation = ProbeGeneration::new(7, "prior-route").expect("generation");
     match &mut terminal.backend {
@@ -265,20 +259,16 @@ fn unbound_headless_closed_and_explicit_negative_graphics_are_unknown() {
 
 #[test]
 fn stale_session_route_evidence_rejects_graphics_and_keeps_cell_output() {
-    use sytui_terminal::ProbeGeneration;
-
     let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
         .expect("current test evidence");
     let next_generation = ProbeGeneration::new(8, "kitty").expect("next generation");
     match &mut terminal.backend {
-        super::super::super::NativeTerminalBackend::Injected { session, .. } => {
+        NativeTerminalBackend::Injected { session, .. } => {
             session.reconnect_probes(next_generation, 0).expect("new session generation");
         }
-        super::super::super::NativeTerminalBackend::Physical { .. } => {
-            unreachable!("injected session")
-        }
+        NativeTerminalBackend::Physical { .. } => unreachable!("injected session"),
     }
 
     terminal

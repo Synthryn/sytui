@@ -100,7 +100,6 @@ async function loadEsbuild(directory: string): Promise<EsbuildApi | null> {
   for (const base of [join(directory, "noop.js"), import.meta.url]) {
     const path = resolveOptional(base, "esbuild");
     if (path === null) continue;
-    // Optional, runtime-resolved dependency: esbuild is not a dependency of sytui.
     const loaded: unknown = await import(pathToFileURL(path).href);
     const api = isRecord(loaded) && isRecord(loaded.default) ? loaded.default : loaded;
     if (isRecord(api) && typeof api.build === "function") {
@@ -114,27 +113,14 @@ async function loadEsbuild(directory: string): Promise<EsbuildApi | null> {
 }
 
 function buildFailureText(cause: unknown): string {
-  if (
-    typeof cause === "object" &&
-    cause !== null &&
-    "errors" in cause &&
-    Array.isArray(cause.errors)
-  ) {
+  if (isRecord(cause) && Array.isArray(cause.errors)) {
     return cause.errors
-      .map((error: unknown) => (isText(error) ? error.text : String(error)))
+      .map((error: unknown) =>
+        isRecord(error) && typeof error.text === "string" ? error.text : String(error),
+      )
       .join("; ");
   }
   return String(cause);
-}
-
-function isText(value: unknown): value is { readonly text: string } {
-  return (
-    typeof value === "object" && value !== null && "text" in value && typeof value.text === "string"
-  );
-}
-
-function devtoolsAvailable(directory: string): boolean {
-  return resolveOptional(join(directory, "noop.js"), "react-devtools-core") !== null;
 }
 
 const DEVTOOLS_PRELOAD = (
@@ -271,11 +257,9 @@ class DevRunner {
 
   #onChange(): void {
     this.#timer?.cancel();
-    this.#timer = startTimer(() => this.#restart(), this.#options.debounceMs ?? 50);
-  }
-
-  #restart(): void {
-    this.#queue = this.#restartAfter(this.#queue);
+    this.#timer = startTimer(() => {
+      this.#queue = this.#restartAfter(this.#queue);
+    }, this.#options.debounceMs ?? 50);
   }
 
   async #restartAfter(previous: Promise<void>): Promise<void> {
@@ -306,7 +290,7 @@ class DevRunner {
     const nodeArguments = ["--enable-source-maps"];
     if (this.#env.SYTUI_DEVTOOLS !== "1") return nodeArguments;
     const directory = dirname(this.#entry);
-    if (!devtoolsAvailable(directory)) {
+    if (resolveOptional(join(directory, "noop.js"), "react-devtools-core") === null) {
       this.#log("sytui dev: SYTUI_DEVTOOLS=1 but react-devtools-core is not installed; skipping");
       return nodeArguments;
     }

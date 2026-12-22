@@ -7,10 +7,6 @@ const OBSERVED_CONPTY_BUILD = readConptyBuild();
 const CARD_CLASS = "flex flex-col w-[272px] h-[56px] p-1 bg-muted text-foreground";
 const NARROW_CARD_CLASS = "flex flex-col w-full bg-muted text-foreground";
 
-/**
- * A deliberately small application used only by the external PTY harness.
- * Every state transition goes through the public store and facade contracts.
- */
 function createSmokeStore() {
   let state = Object.freeze({
     keyboard: "waiting",
@@ -38,8 +34,8 @@ function createSmokeStore() {
       disposed = true;
       listeners.clear();
     },
-    recordActivation: (route) => update({ ...state, activation: route, viewport: state.viewport }),
-    recordKeyboard: (key) => update({ ...state, keyboard: key, viewport: state.viewport }),
+    recordActivation: (route) => update({ ...state, activation: route }),
+    recordKeyboard: (key) => update({ ...state, keyboard: key }),
     recordResize: (columns, rows) => {
       const viewport = Object.freeze({ columns, rows });
       update({ ...state, resize: `${columns}x${rows}`, viewport });

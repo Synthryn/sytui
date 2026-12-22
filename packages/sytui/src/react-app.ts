@@ -74,7 +74,6 @@ interface MountedRoot {
   readonly hostOptions: SourceAppOptions<null>;
   readonly render: (element: ReactNode) => void;
   readonly unmount: () => void;
-
   /** Writes the profile summary, when profiling; call after the terminal is restored. */
   readonly finishProfile: () => void;
 }
@@ -93,7 +92,6 @@ function mergeConfig(
   });
 }
 
-/** Feed the resolved settings the facade already understands into its options. */
 function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
   // NO_COLOR is a terminal standard: a configured depth never overrides it.
   const depth = environmentSet("NO_COLOR") ? undefined : config.colorDepth;
@@ -248,7 +246,6 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     }).finally(() => {
       stopCopyOnSelect?.();
       root.unmount();
-
       root.finishProfile();
       restoreLog();
     });

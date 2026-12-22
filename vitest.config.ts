@@ -17,7 +17,7 @@ export default defineConfig(({ command }) => ({
     alias: workspaceSourceAliases(),
   },
   test: {
-    ...sytuiVitestTestDefaults(["test/**/*.test.ts", "test/**/*.test.tsx"]),
+    ...sytuiVitestTestDefaults(),
     reporters: process.env.GITHUB_ACTIONS ? ["dot", "github-actions"] : ["dot"],
     silent: "passed-only",
   },

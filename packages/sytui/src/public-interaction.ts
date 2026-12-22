@@ -43,11 +43,7 @@ function createSelectionKeyAsync(
   return async (event) => {
     const customHandled = onKeyAsync === undefined ? onKey?.(event) : await onKeyAsync(event);
     if (customHandled === true) return true;
-    if (!textSelection.active && !textSelection.focused) return false;
-    const selected = textSelection.dispatchKeyboard(event);
-    if (selected.handled)
-      onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
-    return selected.handled;
+    return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
   };
 }
 
@@ -74,9 +70,7 @@ function createSelectionHandlers(
     onSelectionChange,
   );
   const dispatchKey: NonNullable<InputInteractionHostOptions["onKey"]> = (event) => {
-    const customHandled = onKey?.(event);
-    if (customHandled === true) return true;
-    if (!textSelection.active && !textSelection.focused) return false;
+    if (onKey?.(event) === true) return true;
     return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
   };
   return {
@@ -303,6 +297,7 @@ function dispatchSelectionKeyboard(
   event: InputKeyEvent,
   decision: (decision: SelectionInputDecision) => void,
 ): boolean {
+  if (!controller.active && !controller.focused) return false;
   const selected = controller.dispatchKeyboard(event);
   if (selected.handled) decision({ event, handled: selected.handled, changed: selected.changed });
   return selected.handled;

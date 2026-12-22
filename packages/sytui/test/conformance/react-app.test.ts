@@ -12,6 +12,37 @@ import {
 import { createHostedApp } from "../../src/host-internal.ts";
 import { useApp, useCapabilities, useClipboard } from "../../src/react/index.ts";
 
+const TTY_ENVIRONMENT = {
+  inputIsTTY: true,
+  outputIsTTY: true,
+  platform: "linux",
+  rawModeAvailable: true,
+  term: "xterm-256color",
+} as const;
+
+function fakeTty() {
+  const rawCalls: boolean[] = [];
+  const input = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    columns: 30,
+    rows: 4,
+    isRaw: false,
+    pause: (): void => undefined,
+    resume: (): void => undefined,
+    setRawMode(enabled: boolean) {
+      rawCalls.push(enabled);
+      return input;
+    },
+  });
+  const output = Object.assign(new EventEmitter(), {
+    isTTY: true,
+    columns: 30,
+    rows: 4,
+    write: (): boolean => true,
+  });
+  return { input, output, rawCalls };
+}
+
 describe("React application ownership", () => {
   it("renders React state, receives terminal input and releases effects on close", async () => {
     const input = Object.assign(new EventEmitter(), {
@@ -132,25 +163,7 @@ describe("React application ownership", () => {
     }
 
     function harness() {
-      const rawCalls: boolean[] = [];
-      const input = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        isRaw: false,
-        pause: (): void => undefined,
-        resume: (): void => undefined,
-        setRawMode(enabled: boolean) {
-          rawCalls.push(enabled);
-          return input;
-        },
-      });
-      const output = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        write: (): boolean => true,
-      });
+      const { input, output, rawCalls } = fakeTty();
       const process = new ProcessBoundary();
       const counters = { cleanups: 0 };
       function Screen(): ReactElement {
@@ -161,13 +174,7 @@ describe("React application ownership", () => {
         advanced: {
           input,
           output,
-          environment: {
-            inputIsTTY: true,
-            outputIsTTY: true,
-            platform: "linux",
-            rawModeAvailable: true,
-            term: "xterm-256color",
-          },
+          environment: TTY_ENVIRONMENT,
           interrupts: { process },
         },
       }).waitUntilExit();
@@ -217,30 +224,11 @@ describe("React application ownership", () => {
           advanced: { footerHeight: 0, screenMode: "split-footer" },
         }).waitUntilExit(),
       ).rejects.toThrow(Error);
-      // The tree first renders once the host exists, so nothing mounted and nothing leaks.
       expect(cleanups).toBe(0);
     });
 
     it("closes through useApp().exit() and serves the clipboard and capability hooks", async () => {
-      const rawCalls: boolean[] = [];
-      const input = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        isRaw: false,
-        pause: (): void => undefined,
-        resume: (): void => undefined,
-        setRawMode(enabled: boolean) {
-          rawCalls.push(enabled);
-          return input;
-        },
-      });
-      const output = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        write: (): boolean => true,
-      });
+      const { input, output, rawCalls } = fakeTty();
       const seen: { clipboard?: unknown; pointer?: unknown } = {};
       function Screen(): ReactElement {
         const app = useApp();
@@ -260,13 +248,7 @@ describe("React application ownership", () => {
         advanced: {
           input,
           output,
-          environment: {
-            inputIsTTY: true,
-            outputIsTTY: true,
-            platform: "linux",
-            rawModeAvailable: true,
-            term: "xterm-256color",
-          },
+          environment: TTY_ENVIRONMENT,
           interrupts: { enabled: false },
         },
       });
@@ -278,25 +260,7 @@ describe("React application ownership", () => {
     });
 
     it("suspends through useApp().suspend() and re-enters raw mode on continue", async () => {
-      const rawCalls: boolean[] = [];
-      const input = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        isRaw: false,
-        pause: (): void => undefined,
-        resume: (): void => undefined,
-        setRawMode(enabled: boolean) {
-          rawCalls.push(enabled);
-          return input;
-        },
-      });
-      const output = Object.assign(new EventEmitter(), {
-        isTTY: true,
-        columns: 30,
-        rows: 4,
-        write: (): boolean => true,
-      });
+      const { input, output, rawCalls } = fakeTty();
       const signals = new EventEmitter();
       const stop = vi.fn<() => void>();
       const controls: { suspend?: () => void } = {};
@@ -311,13 +275,7 @@ describe("React application ownership", () => {
         advanced: {
           input,
           output,
-          environment: {
-            inputIsTTY: true,
-            outputIsTTY: true,
-            platform: "linux",
-            rawModeAvailable: true,
-            term: "xterm-256color",
-          },
+          environment: TTY_ENVIRONMENT,
           interrupts: {
             enabled: false,
             jobControl: true,

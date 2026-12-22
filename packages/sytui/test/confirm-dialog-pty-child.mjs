@@ -3,10 +3,9 @@ import process from "node:process";
 import { createElement, useState } from "react";
 import { Button, Dialog, Heading, Modal, Text, run } from "@synthryn/sytui";
 
-// `o` opens the confirmation, Escape cancels it, `q` quits. Markers travel in the
-// terminal stream after each state change has been committed.
+// `o` opens the confirmation, Escape cancels it, `q` quits. Each OSC marker is written to the
+// terminal after the frame that shows its state.
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-confirm:${name}\u0007`);
-// A marker is sent once the frame that shows its state has been committed and written.
 let pending = "ready";
 const announce = (name) => {
   pending = name;

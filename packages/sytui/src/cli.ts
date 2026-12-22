@@ -14,13 +14,6 @@ const USAGE =
   "       sytui --version";
 
 function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptions {
-  if (arguments_.length === 0) {
-    throw new SytuiStarterError(
-      "starter-invalid-directory",
-      USAGE,
-      "pass an empty destination directory to generate a starter",
-    );
-  }
   const directory = arguments_[0];
   if (directory === undefined || directory.startsWith("--")) {
     throw new SytuiStarterError(

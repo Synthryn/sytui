@@ -6,13 +6,11 @@ import {
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
 
-export type NativeArtifactLoadFailure = {
-  bivarianceHack(
-    code: NativeArtifactErrorCode | "SYTUI_NATIVE_ARTIFACT_MISSING",
-    message: string,
-    artifactPath?: string,
-  ): Error;
-}["bivarianceHack"];
+export type NativeArtifactLoadFailure = (
+  code: NativeArtifactErrorCode | "SYTUI_NATIVE_ARTIFACT_MISSING",
+  message: string,
+  artifactPath?: string,
+) => Error;
 
 export class NativeArtifactLoadError extends Error {}
 

@@ -29,21 +29,7 @@ import {
 } from "../../src/host/native-input-private.ts";
 import { nativeInputDrain } from "../../src/host/native-input.ts";
 
-export interface Deferred {
-  readonly promise: Promise<void>;
-  readonly resolve: () => void;
-}
-
-export function deferred(): Deferred {
-  let resolve: (() => void) | undefined;
-  const promise = new Promise<void>((_resolve) => {
-    resolve = _resolve;
-  });
-  return {
-    promise,
-    resolve: () => resolve?.(),
-  };
-}
+export const deferred = () => Promise.withResolvers<void>();
 
 export function requireInputReceipt(
   result: InteractionResult<InputInteractionReceipt | null> | undefined,

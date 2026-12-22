@@ -148,7 +148,6 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
     "setlocal EnableDelayedExpansion",
     probe("before"),
     'set "sytuiBeforeProbeStatus=!ERRORLEVEL!"',
-
     '(if not "!sytuiBeforeProbeStatus!"=="0" exit /b !sytuiBeforeProbeStatus!)',
     `call ${cmdWord(command)} ${cmdWord(installedProgram)}`,
     'set "sytuiStatus=!ERRORLEVEL!"',
@@ -278,7 +277,6 @@ function parseConptyModeEvidence(output) {
     const label = match[1];
     const input = match[2];
     const outputMode = match[3];
-    if (label === undefined || input === undefined || outputMode === undefined) continue;
     // ConPTY may repaint identical pre-alternate-screen evidence on teardown.
     const previous = evidence.get(label);
     if (previous !== undefined) {

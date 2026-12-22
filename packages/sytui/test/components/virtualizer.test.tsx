@@ -44,7 +44,7 @@ const rowsOf = (count: number, prefix = "Row"): Row[] =>
 
 interface Api {
   virtual: VirtualCollection<Row>;
-  /** The keys the last render of the list mounted (the rows of a flat list). */
+  /** The keys the last render mounted. */
   mounted: string[];
 }
 
@@ -87,13 +87,12 @@ function List(props: { items: Row[]; api: { current: Api | null } }): ReactEleme
     },
     createElement(VirtualRows<Row>, {
       virtual,
-      renderItem: (view) => {
-        return createElement(
+      renderItem: (view) =>
+        createElement(
           "text",
           { style: cellHeight(1) },
           view.key === focused ? `> ${view.node.textValue}` : view.node.textValue,
-        );
-      },
+        ),
     }),
   );
 }
@@ -125,7 +124,7 @@ async function wheel(result: RenderResult, notches: number): Promise<void> {
     await result.user.scroll(result.getByText(lines(result)[1] ?? ""), Math.min(left, 150));
   }
 }
-/** Flushes the frame the last scroll or resize asked for: one frame on the testing clock. */
+/** Flushes the one frame the last scroll or resize asked for. */
 const tick = async (): Promise<void> => {
   await mounted?.user.advanceTime(0);
 };
@@ -179,7 +178,7 @@ describe("virtualizer in cells", () => {
     await result.user.keyboard("{PageDown}");
     expect(lines(result)).toContain("> Row 9");
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => i));
-    // 304 keys take 1.6 s alone and over 5 s beside the rest of the gate; speed has its own budget.
+    // 304 key presses exceed the default timeout on a loaded machine.
   }, 20_000);
 
   it("scrolls to an unrendered key and keeps the focused row mounted far outside the window", async () => {

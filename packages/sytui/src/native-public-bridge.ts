@@ -102,13 +102,10 @@ function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"])
 }
 
 /**
- * Default an interactive app on the process terminal to native-owned output,
- * the only route that can prove and use Kitty graphics. Injected streams,
- * custom environments, explicit sessions and non-TTY processes keep their
- * existing route; a native session that cannot be created degrades to the
- * host-writer path. An environment that only declares `hyperlinks` or `textSizing` (as
- * `run()` does) describes the same process terminal, so it keeps the native
- * default.
+ * Default an interactive app on the process terminal to native-owned output, the only route that
+ * can prove and use Kitty graphics. Injected streams, explicit sessions, non-TTY processes and
+ * custom environments (beyond `hyperlinks` or `textSizing`, which `run()` declares) keep their
+ * route; a native session that cannot be created degrades to the host-writer path.
  */
 export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
@@ -338,17 +335,12 @@ async function disposeNativeBridge<State>(
   bridge: NativeFacadeBridge<State>,
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
 ): Promise<void> {
-  // Native disposal failures are included in the attached facade's close
-  // report; they must not prevent the physical host from detaching its
-  // host stream listeners and host-owned flow state; native mode restoration
-  // follows session ownership (app-owned sessions are disposed here,
-  // borrowed sessions remain the caller's responsibility).
+  // A disposal failure belongs in the facade's close report: it must not stop the physical host
+  // from detaching its stream listeners and flow state.
   try {
     await bridge.dispose();
   } catch (cause: unknown) {
-    // The bridge retains a disposal failure for the outer lifecycle
-    // boundary. Re-throw unexpected failures so this hook never hides a
-    // failure that cannot be represented in that boundary.
+    // Only a failure the bridge retained can reach that report.
     if (bridge.lastError === null) throw cause;
   } finally {
     nativeVectorGraphicsEvidence.bindSession(null);
@@ -484,18 +476,15 @@ function createPublicNativeBridge<State>({
     }),
   );
   const bridge = nativeBridge;
-  if (bridge === null) throw new Error("native facade bridge was not created");
   assembled.host.enableNativeOutputAuthority();
   assembled.host.deferNativeOutputBarriers();
   assembled.host.attachNativeOutputAuthority(() => bridge.start());
-  return (
-    assembled.app.setBeforeHostClose(async () => {
-      closed = true;
-      nativeSession.disposeIfUnstarted?.();
-      await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
-    }),
-    bridge
-  );
+  assembled.app.setBeforeHostClose(async () => {
+    closed = true;
+    nativeSession.disposeIfUnstarted?.();
+    await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
+  });
+  return bridge;
 }
 
 function currentNativeCapabilitySnapshot<State>(

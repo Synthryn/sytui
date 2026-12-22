@@ -133,10 +133,10 @@ function retireOperations(ids: readonly number[]): SliceMutation[] {
   return operations;
 }
 
-/** One refusal: strict throws it, otherwise it is logged once per (component, token). */
 /** The native evaluator's code for a declaration that cannot change its node. */
 const NO_EFFECT_CLASS_CODE = "SYTUI_STYLE_NO_EFFECT";
 
+/** One refusal: strict throws it, otherwise it is logged once per (component, token). */
 function createReporter(
   strict: boolean,
   log: ClassPolicyOptions<ProgramIdentity>["log"],

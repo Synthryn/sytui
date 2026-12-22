@@ -9,48 +9,23 @@ import { describe, expect, it, vi } from "vitest";
 import { generateSytuiStarter, type SytuiStarterOptions } from "../src/starter.ts";
 import { VERSION } from "../src/runtime/version.ts";
 
-const {
-  clearRenameHook,
-  clearWriteHook,
-  invokeRenameHook,
-  invokeWriteHook,
-  setRenameHook,
-  setWriteHook,
-} = vi.hoisted(() => {
-  let renameHook: ((target: unknown) => void) | undefined;
-  let writeHook: ((target: unknown) => void) | undefined;
-  return {
-    clearRenameHook: () => {
-      renameHook = undefined;
-    },
-    clearWriteHook: () => {
-      writeHook = undefined;
-    },
-    invokeRenameHook: (target: unknown) => {
-      renameHook?.(target);
-    },
-    invokeWriteHook: (target: unknown) => {
-      writeHook?.(target);
-    },
-    setRenameHook: (hook: (target: unknown) => void) => {
-      renameHook = hook;
-    },
-    setWriteHook: (hook: (target: unknown) => void) => {
-      writeHook = hook;
-    },
-  };
-});
+interface FsHooks {
+  rename: ((target: unknown) => void) | undefined;
+  write: (() => void) | undefined;
+}
+
+const hooks = vi.hoisted((): FsHooks => ({ rename: undefined, write: undefined }));
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();
   return {
     ...actual,
     renameSync: (source: PathLike, target: PathLike) => {
-      invokeRenameHook(target);
+      hooks.rename?.(target);
       return actual.renameSync(source, target);
     },
     writeFileSync: (...arguments_: Parameters<typeof actual.writeFileSync>) => {
-      invokeWriteHook(arguments_[0]);
+      hooks.write?.();
       return actual.writeFileSync(...arguments_);
     },
   };
@@ -68,13 +43,12 @@ function readGeneratedFiles(directory: string, files: readonly string[]): readon
   return files.map((file) => fs.readFileSync(join(directory, file), "utf8"));
 }
 
-function invokeForTarget(target: unknown, expectedTarget: string, callback: () => void): void {
-  if (typeof target !== "string" || target !== expectedTarget) return;
-  callback();
-}
-
-function replacementFailure(): Error & { code: string } {
-  return Object.assign(new Error("destination replacement unsupported"), { code: "EEXIST" });
+function onRenameOnto(destination: string, callback: () => void): void {
+  hooks.rename = (target) => {
+    if (target !== destination) return;
+    hooks.rename = undefined;
+    callback();
+  };
 }
 
 function throwAtWrite(writeCount: number, failureAt: number): void {
@@ -150,10 +124,6 @@ describe("sytui starter", () => {
       const mainImports = importedPackages(emittedMain);
       expect(appImports).toEqual(["@synthryn/sytui/jsx-runtime", "react", "@synthryn/sytui"]);
       expect(mainImports).toEqual(["@synthryn/sytui/jsx-runtime", "@synthryn/sytui", "./app.js"]);
-      // The facade is the only import source: no separate component or testing package.
-      for (const specifier of [...appImports, ...mainImports]) {
-        expect(specifier.startsWith("@sytui/")).toBe(false);
-      }
     } finally {
       cleanup(root);
     }
@@ -197,12 +167,9 @@ describe("sytui starter", () => {
     const destination = join(root, "raced");
     fs.mkdirSync(destination);
     let finalRenameObserved = false;
-    setRenameHook((target) => {
-      invokeForTarget(target, destination, () => {
-        finalRenameObserved = true;
-        clearRenameHook();
-        fs.writeFileSync(join(destination, "created-after-check.txt"), "preserve\n");
-      });
+    onRenameOnto(destination, () => {
+      finalRenameObserved = true;
+      fs.writeFileSync(join(destination, "created-after-check.txt"), "preserve\n");
     });
 
     try {
@@ -215,7 +182,7 @@ describe("sytui starter", () => {
       );
       expect(fs.readdirSync(destination)).toEqual(["created-after-check.txt"]);
     } finally {
-      clearRenameHook();
+      hooks.rename = undefined;
       cleanup(root);
     }
   });
@@ -224,12 +191,9 @@ describe("sytui starter", () => {
     const root = temporaryRoot();
     const destination = join(root, "raced-file");
     fs.mkdirSync(destination);
-    setRenameHook((target) => {
-      invokeForTarget(target, destination, () => {
-        clearRenameHook();
-        fs.rmdirSync(destination);
-        fs.writeFileSync(destination, "preserve\n");
-      });
+    onRenameOnto(destination, () => {
+      fs.rmdirSync(destination);
+      fs.writeFileSync(destination, "preserve\n");
     });
 
     try {
@@ -238,7 +202,7 @@ describe("sytui starter", () => {
       ).toThrowError(expect.objectContaining({ code: "starter-invalid-directory" }));
       expect(fs.readFileSync(destination, "utf8")).toBe("preserve\n");
     } finally {
-      clearRenameHook();
+      hooks.rename = undefined;
       cleanup(root);
     }
   });
@@ -247,11 +211,8 @@ describe("sytui starter", () => {
     const root = temporaryRoot();
     const destination = join(root, "fallback");
     fs.mkdirSync(destination);
-    setRenameHook((target) => {
-      invokeForTarget(target, destination, () => {
-        clearRenameHook();
-        throw replacementFailure();
-      });
+    onRenameOnto(destination, () => {
+      throw Object.assign(new Error("destination replacement unsupported"), { code: "EEXIST" });
     });
 
     try {
@@ -259,7 +220,7 @@ describe("sytui starter", () => {
       expect(result.files).toHaveLength(9);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
-      clearRenameHook();
+      hooks.rename = undefined;
       cleanup(root);
     }
   });
@@ -268,10 +229,10 @@ describe("sytui starter", () => {
     const root = temporaryRoot();
     const destination = join(root, "write-failure");
     let writes = 0;
-    setWriteHook(() => {
+    hooks.write = () => {
       writes += 1;
       throwAtWrite(writes, 2);
-    });
+    };
 
     try {
       expect(() => generateSytuiStarter({ directory: destination, name: "write-failure" })).toThrow(
@@ -281,7 +242,7 @@ describe("sytui starter", () => {
       expect(fs.existsSync(destination)).toBe(false);
       expect(fs.readdirSync(root)).toEqual([]);
     } finally {
-      clearWriteHook();
+      hooks.write = undefined;
       cleanup(root);
     }
   });

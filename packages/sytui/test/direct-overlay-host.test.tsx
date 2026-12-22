@@ -73,14 +73,18 @@ function unmountable(): { Button: () => ReactElement | null; hide: () => void } 
   return { Button, hide: () => setVisible?.(false) };
 }
 
-/** Records pointer reports and runs `onPress` on each press. */
-function observePointers(seen: string[], onPress: () => void): () => void {
+/** Records press and release observations, and hands each press to `onPress`. */
+function observePointer(
+  seen: string[],
+  onPress: (event: DirectPointerObservation) => void,
+): () => void {
   const host = latestFocusHost();
   if (host === undefined) throw new Error("no host");
   return host.subscribePointer((event: DirectPointerObservation) => {
-    seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
-    // The press unmounts its own target before the host's next frame lands.
-    if (event.phase === "press") onPress();
+    if (event.phase === "press" || event.phase === "release") {
+      seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
+    }
+    if (event.phase === "press") onPress(event);
   });
 }
 
@@ -117,7 +121,7 @@ describe("direct overlay host", () => {
     expect(popoverRow(view)).toBe(before - 2);
   });
 
-  it("places an overlay below its anchor without legacy bridge usage", async () => {
+  it("places an overlay below its anchor", async () => {
     const refs: Refs = {};
     mounted = await render(anchored(refs, { gap: 1 }), SIZE);
     expect(refs.trigger?.getRect()).toEqual({ column: 0, row: 1, width: 4, height: 1 });
@@ -253,8 +257,8 @@ describe("direct overlay host", () => {
     expect(mounted.frame()).not.toContain("popover");
   });
 
-  // The anchor failure is the only failure: the aborted-root cancellation must not make the app
-  // rebuild a frame against the failed facade, which used to surface a stale-transaction error.
+  // Cancelling the aborted root must not rebuild a frame against the failed facade, which would
+  // surface a stale-transaction error instead of the anchor failure.
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
@@ -338,18 +342,6 @@ function dialogWithPopover(refs: Refs): ReactElement {
   );
 }
 
-/** Records press and release observations; consumes presses while `state.consuming` holds. */
-function observePointer(seen: string[], state: { consuming: boolean }): () => void {
-  const host = latestFocusHost();
-  if (host === undefined) throw new Error("no host");
-  return host.subscribePointer((event: DirectPointerObservation) => {
-    if (event.phase === "press" || event.phase === "release") {
-      seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
-    }
-    if (state.consuming && event.phase === "press") event.consume();
-  });
-}
-
 describe("direct overlay layers and scopes", () => {
   afterEach(unmountAll);
 
@@ -385,6 +377,10 @@ describe("direct overlay layers and scopes", () => {
   });
 });
 
+const consumeWhile = (state: { consuming: boolean }) => (event: DirectPointerObservation) => {
+  if (state.consuming) event.consume();
+};
+
 describe("global pointer observer", () => {
   afterEach(unmountAll);
 
@@ -408,7 +404,7 @@ describe("global pointer observer", () => {
       SIZE,
     );
     const state = { consuming: true };
-    const stop = observePointer(seen, state);
+    const stop = observePointer(seen, consumeWhile(state));
     await mounted.user.pointer({ column: 1, row: 0 });
     expect(seen).toEqual(["press:text", "release:text"]);
     expect(log).toEqual([]);
@@ -424,7 +420,8 @@ describe("global pointer observer", () => {
     const seen: string[] = [];
     const target = unmountable();
     mounted = await render(h("view", { className: "flex-col" }, h(target.Button)), SIZE);
-    const stop = observePointers(seen, () => target.hide());
+    // The press unmounts its own target before the host's next frame lands.
+    const stop = observePointer(seen, () => target.hide());
     await mounted.user.pointer({ column: 1, row: 0, action: "move" });
     // Both reports are read before the press commits the unmount, so the release is hit on the old frame.
     await Promise.all([

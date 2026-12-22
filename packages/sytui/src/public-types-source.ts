@@ -30,7 +30,6 @@ export interface RenderContext extends JsxRenderContext {
   readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
 }
 
-/** Familiar alias for callers that prefer an app-specific context name. */
 export type AppRenderContext = RenderContext;
 
 export type SytuiUIElementKind =
@@ -89,20 +88,20 @@ export interface SytuiSourceTransaction {
   readonly active: boolean;
   commit(): SytuiSourceCommit | null;
   cancel(): void;
-  /** Alias for cancellation used by rollback-oriented callers. */
+  /** Alias for `cancel`. */
   rollback(): void;
 }
 
-/** The sole bounded invalidation authority for one source bridge. */
+/** The bounded invalidation scheduler of one source bridge. */
 export interface SytuiSourceScheduler {
   readonly disposed: boolean;
   readonly pending: boolean;
   readonly revision: bigint;
   beginTransaction(onCancel?: () => void): SytuiSourceTransaction;
   transaction<Value>(run: () => Value): Value;
-  /** Explicit spelling for transaction runners used by action bridges. */
+  /** Alias for `transaction`. */
   runTransaction<Value>(run: () => Value): Value;
-  /** Alias for `transaction`, useful for local action batches. */
+  /** Alias for `transaction`. */
   batch<Value>(run: () => Value): Value;
   invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
   flush(): SytuiSourceCommit | null;

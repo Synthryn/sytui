@@ -484,8 +484,6 @@ describe("native PTY input deadline", () => {
     expect(actions).toEqual(["feed:27", "advance:1", "feed:14"]);
   });
 
-  /** A reader whose first read is a lone ESC and whose second read is `continuation`. */
-
   const replyTail = new TextEncoder().encode("_Gi=48,p=25;OK\u001b\\chart");
 
   // The tail whole, a tail cut before its terminator, and one with an ESC that does not end it.

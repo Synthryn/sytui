@@ -57,7 +57,6 @@ impl RowError {
     }
 }
 
-/// What a stacked column tells its placement.
 struct StackedChildren {
     /// The children the runtime solved anew; `None` is every child.
     changed: Option<Vec<usize>>,
@@ -99,6 +98,7 @@ impl ChildPlans {
         }
     }
 }
+
 impl SolveContext<'_, '_> {
     /// Place every child of `node` from the mirrored runtime layout.
     ///

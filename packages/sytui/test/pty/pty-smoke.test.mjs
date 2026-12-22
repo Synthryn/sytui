@@ -866,10 +866,6 @@ function runWithNodePty(module, scenario) {
         terminal.resize(20, 30);
         screen.resize(20, 30);
       }
-      if (phase === "second-resize" && visible.includes("viewport 20x30")) {
-        phase = "exit";
-        writeScenarioInput(terminal, scenario);
-      }
     });
     terminal.onExit(({ exitCode, signal }) => {
       const drained = () => {

@@ -179,7 +179,6 @@ export class DirectSink {
     const index = before === null ? -1 : parent.children.indexOf(before);
     if (index < 0) parent.children.push(child);
     else parent.children.splice(index, 0, child);
-
     if (parent !== this.root && !parent.emitted) return;
     if (parent === this.root) this.#ensureRoot();
     if (child.emitted) {
@@ -210,7 +209,6 @@ export class DirectSink {
 
   remove(parent: DirectInstance, child: DirectInstance): void {
     const index = parent.children.indexOf(child);
-
     if (index >= 0) parent.children.splice(index, 1);
     child.parent = null;
     this.#touch(parent);
@@ -223,7 +221,6 @@ export class DirectSink {
 
   update(instance: DirectInstance, previous: Props, next: Props): void {
     instance.props = next;
-
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
         throw new ReactHostError("a theme scope keeps its identity for its whole life");
@@ -336,7 +333,7 @@ export class DirectSink {
       kind: "set-property",
       handle: instance.handle,
       name: "offsetRow",
-      value: { kind: "integer", value: BigInt(row) },
+      value: integer(row),
     });
   }
 
@@ -606,7 +603,6 @@ export class DirectSink {
   /** Marks a removed subtree as gone, children first. */
   #release(instance: DirectInstance): void {
     for (const child of instance.children) this.#release(child);
-
     this.overlays.delete(instance);
 
     if (!instance.emitted) return;

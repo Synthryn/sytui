@@ -266,7 +266,7 @@ async function mountFocusList(
 describe("gliding focus reveal", () => {
   afterEach(unmountList);
 
-  /** Button "near" is the first line and starts focused, button "far" is line 40. */
+  // "near" is the first line and starts focused; "far" is line 40.
 
   it("glides to a focused control, never showing it at its final place before the end", async () => {
     const clock = manualClock();

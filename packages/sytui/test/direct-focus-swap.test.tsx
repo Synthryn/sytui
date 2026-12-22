@@ -10,7 +10,7 @@ function Step(props: { n: number; onKey: () => void }): ReactElement {
   const ref = useHandleRef();
   useEffect(() => ref.current?.focus(), [ref]);
   return (
-    <div key={props.n} id={`step${props.n}`} ref={ref} tabIndex={0} onKeyDown={props.onKey}>
+    <div id={`step${props.n}`} ref={ref} tabIndex={0} onKeyDown={props.onKey}>
       <span>{`step ${props.n}`}</span>
     </div>
   );

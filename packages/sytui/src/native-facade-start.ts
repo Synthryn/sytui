@@ -52,7 +52,6 @@ import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
 
-type NativeFacadeSource = NativeOrchestratorSource;
 type NativeMouseModeLeaseOutcome =
   | Readonly<{ readonly kind: "not-required" }>
   | Readonly<{ readonly kind: "unavailable" }>
@@ -131,13 +130,9 @@ function createPointerArrivalGate(): PointerArrivalGate {
   };
 }
 
-interface SourceWithIdle<State> extends FrameSource<State> {
-  readonly whenIdle?: () => Promise<void>;
-}
-
 interface NativeFacadeStartContext<State> {
-  readonly source: SourceWithIdle<State>;
-  readonly sourceBoundary: NativeFacadeSource;
+  readonly source: FrameSource<State>;
+  readonly sourceBoundary: NativeOrchestratorSource;
   readonly viewport: { columns: number; rows: number };
   readonly committedViewport: { columns: number; rows: number };
   readonly committedViewportEpoch: () => bigint;
@@ -296,7 +291,6 @@ export async function startNativeFacade<State>(
     if (mouseModeLease.kind !== "unavailable") {
       attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
-    // `unavailable` leaves ingress detached while native output continues.
     assertNativeFacadeStarting(context, hasMouseModeLease);
     await orchestrator.flush();
     assertNativeFacadeStarting(context, hasMouseModeLease);

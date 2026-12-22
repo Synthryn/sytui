@@ -201,10 +201,7 @@ describe("direct scrolling", () => {
     const { user } = result;
     await user.keyboard("{Tab}");
     await user.keyboard("{ArrowDown}");
-    expect(shown(result)).toEqual(
-      ["row00", "row01", "row02", "row03"].map((_, index) => shown(result)[index]),
-    );
-    expect(shown(result)[0]).toBe("row00");
+    expect(shown(result)).toEqual(["row00", "row01", "row02", "row03"]);
     await user.keyboard("{PageDown}");
     expect(shown(result)[0]).toBe("row03");
     await user.keyboard("{End}");

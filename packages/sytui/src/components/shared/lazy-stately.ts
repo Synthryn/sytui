@@ -6,12 +6,10 @@ import type * as StatelyColorModule from "react-stately/Color";
 import type * as FormValidationModule from "react-stately/private/form/useFormValidationState";
 
 /**
- * The state hooks and helpers of `react-stately` and `@internationalized/date`, loaded when a
- * component first calls them. Importing the package entry then costs only the components an app
- * renders: the two libraries span hundreds of modules, and most apps use few of their hooks.
- *
- * `require` is the only synchronous loader a hook call can use. Every use of these libraries goes
- * through this module, so the app holds one copy of them (React contexts included).
+ * `react-stately` and `@internationalized/date`, loaded when a component first calls them: they
+ * span hundreds of modules and most apps use few of their hooks. `require` is the only synchronous
+ * loader a hook call can use. Import these libraries only through this module, so the app holds one
+ * copy of them (React contexts included).
  */
 interface Modules {
   "@internationalized/date": typeof DateLibraryModule;
@@ -144,7 +142,6 @@ export function formValidationContext(): Modules["react-stately/private/form/use
   return formValidation().FormValidationContext;
 }
 
-/** `@internationalized/date`, loaded on first use. */
 export function endOfMonth(date: CalendarDate): CalendarDate {
   return dateLibrary().endOfMonth(date);
 }
@@ -171,14 +168,13 @@ export const isSameMonth: Modules["@internationalized/date"]["isSameMonth"] = (.
 export const today: Modules["@internationalized/date"]["today"] = (...args) =>
   dateLibrary().today(...args);
 
-/** A `DateFormatter` (the class is not importable ahead of its first use). */
+/** A function, not the class, so constructing it is what loads the library. */
 export function newDateFormatter(
   ...args: ConstructorParameters<Modules["@internationalized/date"]["DateFormatter"]>
 ): InstanceType<Modules["@internationalized/date"]["DateFormatter"]> {
   return new (dateLibrary().DateFormatter)(...args);
 }
 
-/** A `CalendarDate` (the class is not importable ahead of its first use). */
 export function newCalendarDate(
   ...args: ConstructorParameters<Modules["@internationalized/date"]["CalendarDate"]>
 ): InstanceType<Modules["@internationalized/date"]["CalendarDate"]> {

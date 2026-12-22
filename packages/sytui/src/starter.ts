@@ -16,7 +16,7 @@ export type SytuiStarterErrorCode =
   | "starter-directory-not-empty"
   | "starter-write-failed";
 
-/** A deterministic, actionable failure from the private starter generator. */
+/** A deterministic, actionable failure from the starter generator. */
 export class SytuiStarterError extends Error {
   readonly code: SytuiStarterErrorCode;
   readonly remedy: string;
@@ -48,23 +48,8 @@ interface StarterFile {
 }
 
 const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/u;
-const GENERATED_FILES = Object.freeze([
-  "package.json",
-  "tsconfig.json",
-  "README.md",
-  ".gitignore",
-  "sytui.config.ts",
-  "src/app.tsx",
-  "src/main.tsx",
-  "src/app.test.tsx",
-  "src/bun-smoke.test.tsx",
-]);
 
-/**
- * Generate a fresh TSX application without downloading packages or touching a
- * non-empty directory. The output is intentionally plain files so the
- * project can later be copied into an extracted SyTUI repository unchanged.
- */
+/** Generate a fresh TSX application without downloading packages or touching a non-empty directory. */
 export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarterResult {
   const directory = validateDirectory(options.directory);
   const packageName = validateProjectName(options.name ?? basename(directory));
@@ -127,15 +112,8 @@ function validateDirectory(value: string): string {
 }
 
 function validateProjectName(value: string): string {
-  const traversal =
-    typeof value === "string" &&
-    (value.includes("..") || value.includes("/") || value.includes("\\"));
-  if (
-    typeof value !== "string" ||
-    value.trim() !== value ||
-    !PROJECT_NAME_PATTERN.test(value) ||
-    value.includes("..")
-  ) {
+  if (typeof value !== "string" || !PROJECT_NAME_PATTERN.test(value)) {
+    const traversal = typeof value === "string" && /\.\.|[/\\]/u.test(value);
     throw new SytuiStarterError(
       traversal ? "starter-path-traversal" : "starter-invalid-name",
       `invalid starter package name: ${value}`,
@@ -333,7 +311,7 @@ function writeStarterFile(directory: string, file: StarterFile): void {
 }
 
 function starterFiles(packageName: string): readonly StarterFile[] {
-  const files: readonly StarterFile[] = [
+  return Object.freeze([
     { path: "package.json", contents: packageManifest(packageName) },
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
     { path: "README.md", contents: projectReadme(packageName) },
@@ -343,11 +321,7 @@ function starterFiles(packageName: string): readonly StarterFile[] {
     { path: "src/main.tsx", contents: starterMainSource() },
     { path: "src/app.test.tsx", contents: starterTestSource() },
     { path: "src/bun-smoke.test.tsx", contents: starterBunSmokeSource() },
-  ];
-  if (files.length !== GENERATED_FILES.length) {
-    throw new Error("SyTUI starter file inventory drifted");
-  }
-  return Object.freeze(files);
+  ]);
 }
 
 function packageManifest(packageName: string): string {
@@ -417,8 +391,7 @@ function projectReadme(packageName: string): string {
 This is a SyTUI starter application. It is one React root hosted by the
 documented \`sytui\` facade, built from \`sytui\` components; it does not
 own a terminal renderer or a second lifecycle.
-This is private incubation software; check the support matrix before relying
-on a terminal route or publishing the generated application.
+SyTUI is alpha software: APIs can change between releases.
 
 ## Run from a SyTUI checkout
 

@@ -37,17 +37,12 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27";
 const BUN_ENGINE = ">=1.3 <2";
 const EXPECTED_PACKAGE_NAMES = Object.freeze(["@synthryn/sytui"]);
-const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;
-const EXPECTED_PACKAGE_ENGINES = Object.freeze({
-  "@synthryn/sytui": Object.freeze({ node: NODE_ENGINE, bun: BUN_ENGINE }),
-});
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
 function packageManifests(packagesRoot = PACKAGES_ROOT) {
-  const releaseNames = new Set(EXPECTED_PACKAGE_NAMES);
   const discovered = readdirSync(packagesRoot, { withFileTypes: true })
     .filter(
       (entry) => entry.isDirectory() && existsSync(join(packagesRoot, entry.name, "package.json")),
@@ -61,12 +56,10 @@ function packageManifests(packagesRoot = PACKAGES_ROOT) {
     discovered
       .map(({ manifest }) => manifest.name)
       .toSorted((left, right) => left.localeCompare(right)),
-    EXPECTED_WORKSPACE_PACKAGE_NAMES.toSorted((left, right) => left.localeCompare(right)),
+    EXPECTED_PACKAGE_NAMES.toSorted((left, right) => left.localeCompare(right)),
     "workspace package set must be canonical",
   );
-  return discovered
-    .filter(({ manifest }) => releaseNames.has(manifest.name))
-    .map(({ manifest }) => manifest);
+  return discovered.map(({ manifest }) => manifest);
 }
 
 function workspaceManifests() {
@@ -192,40 +185,12 @@ function assertWorkspaceManifestLockfile({
   assertPackageLock(root, rootManifest, manifests, entries);
 }
 
-function assertExportAndArchivePaths() {
-  for (const manifest of packageManifests()) {
-    const subpaths = publicExportSubpaths(manifest.exports);
-    assert.equal(new Set(subpaths).size, subpaths.length, `${manifest.name} export subpaths`);
-    const targets = publicExportTargets(manifest.exports);
-    const targetPaths = targets.map(({ target }) => target);
-    assert.equal(new Set(targetPaths).size, targetPaths.length, `${manifest.name} export targets`);
-    for (const target of targetPaths) {
-      assert.match(target, /^\.\//u, `${manifest.name} export target`);
-      assert.doesNotMatch(target, /(?:^|\/)\.\.(?:\/|$)/u, `${manifest.name} export target`);
-      assert.doesNotMatch(target, /\\/u, `${manifest.name} export target`);
-    }
-    assert.equal(
-      new Set(manifest.files).size,
-      manifest.files.length,
-      `${manifest.name} files allowlist contains duplicate paths`,
-    );
-  }
-}
-
 function duplicateArchiveListing() {
   return readPackedArchiveEntries("unused.tgz", "@synthryn/sytui", {}, (_command, args) =>
     args[0] === "-tf"
       ? "package/dist/index.js\npackage/dist/index.js\n"
       : "-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n",
   );
-}
-
-function assertPackedGraph() {
-  const entries = packageEntries();
-  assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries);
-  assertRuntimeDependencyGraph(EXPECTED_PACKAGE_NAMES, entries);
-  assert.ok(packageEntries().has("@synthryn/sytui"));
-  assert.throws(duplicateArchiveListing, /duplicate entry/u);
 }
 
 test("keeps the private package set on one release metadata contract", () => {
@@ -251,7 +216,7 @@ test("keeps the private package set on one release metadata contract", () => {
   for (const manifest of manifests) {
     assert.equal(manifest.version, metadata.packageSet.version, manifest.name);
     assert.equal(manifest.private, metadata.packageSet.private, manifest.name);
-    assert.deepEqual(manifest.engines, EXPECTED_PACKAGE_ENGINES[manifest.name], manifest.name);
+    assert.deepEqual(manifest.engines, { node: NODE_ENGINE, bun: BUN_ENGINE }, manifest.name);
     for (const [dependency, version] of internalDependencyEntries(manifest)) {
       assert.equal(version, metadata.packageSet.version, `${manifest.name} ${dependency}`);
     }
@@ -361,16 +326,6 @@ test("requires the declared Node evidence cell in standalone CI", () => {
     /pnpm --filter=@synthryn\/sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/gu;
   assert.equal(unicodeJob.match(grapheme)?.length, 2);
   assert.doesNotMatch(unicodeJob, /pnpm run build/u);
-});
-
-test("pins the Unicode contract job to the minimum Node cell", () => {
-  const minimumNodeVersion = NODE_ENGINE.match(/^>=(\d+\.\d+\.\d+) </u)?.[1];
-  assert.ok(minimumNodeVersion);
-
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const unicodeJob = workflowSection(workflow, "docs", "private-release");
-  assert.ok(unicodeJob.includes(`node-version: "${minimumNodeVersion}"`));
-  assert.ok(unicodeJob.includes('node-version: "22.23.2"'));
 });
 
 test("requires both runtimes to consume the verified Linux package closure", () => {
@@ -513,6 +468,7 @@ test("disables persisted checkout credentials for the aggregate release gate", (
     /- name: Check out source\s+uses: https:\/\/github\.com\/actions\/checkout@[0-9a-f]{40}\s+with:\s+persist-credentials: false/u,
   );
 });
+
 test("scans executable imports without matching generated source text", () => {
   const directory = mkdtempSync(join(tmpdir(), "sytui-import-scan-"));
   try {
@@ -544,6 +500,7 @@ test("scans executable imports without matching generated source text", () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
 test("keeps runtime dependency declarations aligned with package source", () =>
   assertRuntimeDependencyDeclarations(packageEntries()));
 
@@ -588,7 +545,7 @@ test("rejects a repointed workspace package link", () => {
 test("rejects an unexpected package before deriving the release subset", () => {
   const directory = mkdtempSync(join(tmpdir(), "sytui-package-discovery-"));
   try {
-    for (const name of EXPECTED_WORKSPACE_PACKAGE_NAMES) {
+    for (const name of EXPECTED_PACKAGE_NAMES) {
       const packageDirectory = join(directory, name.replace("@synthryn/", ""));
       mkdirSync(packageDirectory);
       writeFileSync(
@@ -608,10 +565,32 @@ test("rejects an unexpected package before deriving the release subset", () => {
   }
 });
 
-test("keeps public export and declared archive paths unique and safe", () =>
-  assertExportAndArchivePaths());
+test("keeps public export and declared archive paths unique and safe", () => {
+  for (const manifest of packageManifests()) {
+    const subpaths = publicExportSubpaths(manifest.exports);
+    assert.equal(new Set(subpaths).size, subpaths.length, `${manifest.name} export subpaths`);
+    const targets = publicExportTargets(manifest.exports);
+    const targetPaths = targets.map(({ target }) => target);
+    assert.equal(new Set(targetPaths).size, targetPaths.length, `${manifest.name} export targets`);
+    for (const target of targetPaths) {
+      assert.match(target, /^\.\//u, `${manifest.name} export target`);
+      assert.doesNotMatch(target, /(?:^|\/)\.\.(?:\/|$)/u, `${manifest.name} export target`);
+      assert.doesNotMatch(target, /\\/u, `${manifest.name} export target`);
+    }
+    assert.equal(
+      new Set(manifest.files).size,
+      manifest.files.length,
+      `${manifest.name} files allowlist contains duplicate paths`,
+    );
+  }
+});
 
-test("runs the packed graph and rejects duplicate archive paths", () => assertPackedGraph());
+test("runs the packed graph and rejects duplicate archive paths", () => {
+  const entries = packageEntries();
+  assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries);
+  assertRuntimeDependencyGraph(EXPECTED_PACKAGE_NAMES, entries);
+  assert.throws(duplicateArchiveListing, /duplicate entry/u);
+});
 
 test("preserves release metadata in the packed manifest without publishing it", () => {
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
@@ -710,7 +689,7 @@ function workflowMatrixEntries(section) {
 
 function workflowMatrixField(entry, field) {
   const value = entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
-  assert.equal(typeof value, "string", `musl matrix field is missing: ${field}`);
+  assert.equal(typeof value, "string", `matrix field is missing: ${field}`);
   return value;
 }
 

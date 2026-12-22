@@ -26,6 +26,7 @@ import {
   isNativeCommitAborted,
   isNativeFacadeCommitCurrent,
   nativeCommitInvalidation,
+  type NativeCommitInvalidation,
   nativeFacadeCommitAuthorityForApplied,
   type NativeFacadeCommitAuthority,
   type NativeFacadeCurrentArtifacts,
@@ -280,14 +281,7 @@ async function processNativeFacadeCommitAcknowledgement(
   }
   assertAppliedNativeCorrelation(pending, applied);
   const authority = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationBeforeOverlay = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
+  const invalidationBeforeOverlay = invalidationFor(options, applied, pending, authority);
   if (invalidationBeforeOverlay !== null && invalidationBeforeOverlay !== "stale") {
     await discardInvalidNativeCommit(
       options,
@@ -332,14 +326,7 @@ async function processNativeFacadeCommitAcknowledgement(
     );
     return;
   }
-  const invalidation = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
+  const invalidation = invalidationFor(options, applied, pending, authority);
   if (invalidation !== null) {
     await discardInvalidNativeCommit(
       options,
@@ -363,6 +350,22 @@ async function processNativeFacadeCommitAcknowledgement(
     throwCorrelationFailure,
     delivery,
   );
+}
+
+function invalidationFor(
+  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  applied: NativeAppliedCommit,
+  pending: NativeFacadePendingCommit | undefined,
+  authority = nativeFacadeCommitAuthorityForApplied(options, applied),
+): NativeCommitInvalidation | null {
+  return nativeCommitInvalidation({
+    abortedRootEpochs: options.abortedRootEpochs,
+    applied,
+    authority,
+    disposed: options.disposed,
+    failure: options.failure,
+    pending,
+  });
 }
 
 type NativeCommitCleanup = (rootEpoch?: string, clearRootState?: boolean) => void;
@@ -398,14 +401,7 @@ async function discardSupersededNativeCommit(
   throwCorrelationFailure: NativeCorrelationFailure,
 ): Promise<void> {
   const pending = options.pendingCommits.get(options.acknowledgement.transaction);
-  const invalidationBeforeDiscard = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: nativeFacadeCommitAuthorityForApplied(options, applied),
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
+  const invalidationBeforeDiscard = invalidationFor(options, applied, pending);
   if (invalidationBeforeDiscard === "aborted") {
     await discardInvalidNativeCommit(
       options,
@@ -435,14 +431,11 @@ async function discardSupersededNativeCommit(
   if (!drainResult.watermarkSettled) {
     throw new Error("native overlay superseded output did not settle before discard");
   }
-  const invalidationAfterDiscard = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
+  const invalidationAfterDiscard = invalidationFor(
+    options,
     applied,
-    authority: nativeFacadeCommitAuthorityForApplied(options, applied),
-    disposed: options.disposed,
-    failure: options.failure,
-    pending: options.pendingCommits.get(options.acknowledgement.transaction),
-  });
+    options.pendingCommits.get(options.acknowledgement.transaction),
+  );
   if (invalidationAfterDiscard === "aborted") {
     options.output.removeRootEpoch(watermark.rootEpoch);
     cleanup(rootEpoch, true);
@@ -471,15 +464,7 @@ async function admitNativeOverlayFollowup(
   if (options.onNativeOverlayFollowup === undefined) {
     throw new Error("native overlay follow-up has no admission queue");
   }
-  const authorityBeforeDiscard = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationBeforeDiscard = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityBeforeDiscard,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
+  const invalidationBeforeDiscard = invalidationFor(options, applied, pending);
   if (invalidationBeforeDiscard !== null) {
     await discardInvalidNativeCommit(
       options,
@@ -513,15 +498,7 @@ async function admitNativeOverlayFollowup(
     cancelCorrelation();
     throw error;
   }
-  const authorityAfterDiscard = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationAfterDiscard = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityAfterDiscard,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
+  const invalidationAfterDiscard = invalidationFor(options, applied, pending);
   if (invalidationAfterDiscard !== null) {
     const aborted = invalidationAfterDiscard === "aborted";
     if (aborted) options.output.removeRootEpoch(watermark.rootEpoch);
@@ -589,56 +566,25 @@ async function publishNativeCommitOutput(
       await discard(true);
       return;
     }
-    const authorityBeforeCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
-    const invalidationBeforeCorrelation = nativeCommitInvalidation({
-      abortedRootEpochs: options.abortedRootEpochs,
-      applied,
-      authority: authorityBeforeCorrelation,
-      disposed: options.disposed,
-      failure: options.failure,
-      pending,
-    });
+    const invalidationBeforeCorrelation = invalidationFor(options, applied, pending);
     if (invalidationBeforeCorrelation !== null) {
       await discard(invalidationBeforeCorrelation === "aborted");
       return;
     }
     options.onNativeOutputCorrelation?.(watermark);
-    const authorityAfterCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
-    const invalidationAfterCorrelation = nativeCommitInvalidation({
-      abortedRootEpochs: options.abortedRootEpochs,
-      applied,
-      authority: authorityAfterCorrelation,
-      disposed: options.disposed,
-      failure: options.failure,
-      pending,
-    });
+    const invalidationAfterCorrelation = invalidationFor(options, applied, pending);
     if (invalidationAfterCorrelation !== null) {
       await discard(invalidationAfterCorrelation === "aborted");
       return;
     }
-    const authorityBeforeDrain = nativeFacadeCommitAuthorityForApplied(options, applied);
-    const invalidationBeforeDrain = nativeCommitInvalidation({
-      abortedRootEpochs: options.abortedRootEpochs,
-      applied,
-      authority: authorityBeforeDrain,
-      disposed: options.disposed,
-      failure: options.failure,
-      pending,
-    });
-    if (invalidationBeforeDrain !== null) {
-      await discard(invalidationBeforeDrain === "aborted");
-      return;
-    }
     const drainResult = await options.output.queue(watermark);
     const authorityAfterOutput = nativeFacadeCommitAuthorityForApplied(options, applied);
-    const invalidationAfterOutput = nativeCommitInvalidation({
-      abortedRootEpochs: options.abortedRootEpochs,
+    const invalidationAfterOutput = invalidationFor(
+      options,
       applied,
-      authority: authorityAfterOutput,
-      disposed: options.disposed,
-      failure: options.failure,
       pending,
-    });
+      authorityAfterOutput,
+    );
     if (invalidationAfterOutput !== null) {
       await discard(invalidationAfterOutput === "aborted");
       return;
@@ -689,7 +635,7 @@ function publishNativeCommitEvidence(
       routeBridge: options.routeBridge,
       skipNativeOverlayFollowup: pending?.nativeOverlayFollowup !== undefined,
       onAcceptedAppliedCommit: (witness) => {
-        if (retained !== undefined && retained === pending) delivery.publish(retained, witness);
+        if (retained !== undefined) delivery.publish(retained, witness);
         else options.onAcceptedAppliedCommit?.(witness);
       },
     }),

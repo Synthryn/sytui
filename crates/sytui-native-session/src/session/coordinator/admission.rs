@@ -442,12 +442,12 @@ impl NativeSession {
         state.ensure_output_synchronized()
     }
 
-    /// Test-only: freeze the engine motion clock and move it forward, so transitions and
-    /// animations advance only when a test says so.
+    /// Freezes the engine motion clock and moves it forward, so tests decide when transitions
+    /// and animations advance.
     ///
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session state lock is poisoned.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
         self.state
@@ -460,7 +460,7 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session state lock is poisoned.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn is_disposed_handle(&self) -> BindingResult<bool> {
         let state = self
@@ -472,7 +472,8 @@ impl NativeSession {
 
     /// # Errors
     ///
-    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
+    /// Returns a `BindingError` when the session or its worker cannot accept work, or output
+    /// recovery is pending.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
         let state = self
