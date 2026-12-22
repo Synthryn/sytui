@@ -10,7 +10,7 @@ import { packageRoot, repoRoot } from "../support/paths.ts";
 
 const dependencyNames = Object.keys(packageManifest.dependencies);
 
-const reactExports = Object.keys(React);
+const reactExports = Object.keys(React).filter((name) => name !== "default");
 
 describe("React runtime compatibility", () => {
   it("accepts the installed supported pair and stable React 19 updates", () => {
