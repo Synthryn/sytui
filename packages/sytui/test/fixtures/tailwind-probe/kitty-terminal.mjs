@@ -314,6 +314,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
       terminal.write(bytes);
       // A trailing ESC is a key of its own only once its ambiguity window (50 ms) has passed.
       if (bytes.endsWith(ESC)) await delay(ESCAPE_GAP_MS);
+      await command({ op: "routed" });
       terminal.write(SENTINEL);
       sentinels += 1;
       await command({ op: "input", sentinels });
