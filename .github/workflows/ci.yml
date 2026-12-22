@@ -1,8 +1,7 @@
 name: CI
 
-# The hosted-runner port of .forgejo/workflows/ci.yml. Each branch runs its own gate tier, the same
-# `pnpm run check:<tier>` a person runs locally (docs/development.md). A pull request to dev also
-# runs the Vitest and Rust tests.
+# Each branch runs its own gate tier, the same `pnpm run check:<tier>` a person runs locally
+# (docs/development.md). A pull request to dev also runs the Vitest and Rust tests.
 on:
   push:
     branches: [dev, staging, master]

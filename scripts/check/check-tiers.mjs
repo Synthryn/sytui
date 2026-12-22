@@ -4,9 +4,7 @@
 // the tiers below it first, so a person can run exactly what CI runs for a branch.
 //
 //   node scripts/check/check-tiers.mjs <light|medium|heavy> [--list] [--keep-going]
-//
-// `covers` is text that must appear in the `check:serial` script or `ci.yml`, which is how
-// scripts/check/check-tiers.test.mjs proves a step is really part of the CI tier it claims.
+
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -15,122 +13,88 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const pnpm = (...args) => ["pnpm", "run", ...args];
-const step = (id, argv, covers, extra = {}) => ({ id, argv, covers, ...extra });
+const step = (id, argv, extra = {}) => ({ id, argv, ...extra });
 
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
 
 const OWN_STEPS = {
   light: [
-    step(
-      "tier-contract",
-      ["node", "--test", "scripts/ci/ci-tier.test.mjs", "scripts/check/check-tiers.test.mjs"],
-      "pnpm run check:light",
-    ),
-    step("version", pnpm("version:check"), "pnpm run version:check"),
-    step("dependencies", pnpm("check:dependencies"), "pnpm run check:dependencies"),
-    step(
-      "artifacts",
-      ["pnpm", "--filter=@synthryn/sytui", "run", "artifacts:check"],
-      "pnpm --filter=@synthryn/sytui run protocol:check",
-    ),
-    step(
-      "wire",
-      ["pnpm", "--filter=@synthryn/sytui", "run", "wire:check"],
-      "pnpm --filter=@synthryn/sytui run protocol:check",
-    ),
-    step(
-      "semantic",
-      ["pnpm", "--filter=@synthryn/sytui", "run", "semantic:check"],
-      "pnpm --filter=@synthryn/sytui run protocol:check",
-    ),
+    step("tier-contract", ["node", "--test", "scripts/check/check-tiers.test.mjs"]),
+    step("version", pnpm("version:check")),
+    step("dependencies", pnpm("check:dependencies")),
+    step("artifacts", ["pnpm", "--filter=@synthryn/sytui", "run", "artifacts:check"]),
+    step("wire", ["pnpm", "--filter=@synthryn/sytui", "run", "wire:check"]),
+    step("semantic", ["pnpm", "--filter=@synthryn/sytui", "run", "semantic:check"]),
     // The tests and fixtures typecheck against the built package output.
-    step("build-typescript", pnpm("build:typescript"), "pnpm run build:typescript"),
-    step("typecheck", pnpm("typecheck"), "pnpm run typecheck"),
-    step(
-      "rust-static",
-      ["node", "scripts/check/check-rust.mjs", "--static"],
-      "ci-stage-receipt.mjs rust",
-    ),
-    step("lint", pnpm("lint"), "pnpm run lint"),
-    step("format", pnpm("format:check"), "pnpm run format:check"),
-    step("rust-lines", pnpm("check:rust-lines"), "pnpm run check:rust-lines"),
-    step("suppressions", pnpm("check:suppressions"), "pnpm run check:suppressions"),
-    step("todo-markers", pnpm("check:todo-markers"), "pnpm run check:todo-markers"),
-    step("comments", pnpm("check:comments"), "pnpm run check:comments"),
-    step("rust-docs", pnpm("check:rust-docs"), "pnpm run check:rust-docs"),
-    step("unit-fast", pnpm("test:release"), "pnpm run check:light"),
+    step("build-typescript", pnpm("build:typescript")),
+    step("typecheck", pnpm("typecheck")),
+    step("rust-static", ["node", "scripts/check/check-rust.mjs", "--static"]),
+    step("lint", pnpm("lint")),
+    step("format", pnpm("format:check")),
+    step("rust-lines", pnpm("check:rust-lines")),
+    step("suppressions", pnpm("check:suppressions")),
+    step("todo-markers", pnpm("check:todo-markers")),
+    step("comments", pnpm("check:comments")),
+    step("rust-docs", pnpm("check:rust-docs")),
+    step("unit-fast", pnpm("test:release")),
   ],
   medium: [
-    step("knip", pnpm("knip"), "pnpm run knip"),
-    step("lint-tests", pnpm("lint:tests"), "pnpm run lint:tests"),
-    step("cargo-deny", pnpm("check:deny"), "cargo deny --locked check"),
-    step("cargo-machete", pnpm("check:machete"), "cargo machete"),
-    step(
-      "native-authoring-data",
-      pnpm("native:authoring-data:check"),
-      "pnpm run native:authoring-data:check",
-    ),
-    step(
-      "tailwind-order",
-      pnpm("tailwind:property-order:check"),
-      "pnpm run tailwind:property-order:check",
-    ),
-    step(
-      "tailwind-order-validate",
-      pnpm("tailwind:property-order:validate"),
-      "pnpm run tailwind:property-order:validate",
-    ),
-    step("tailwind-support", pnpm("tailwind:support:check"), "pnpm run tailwind:support:check"),
-    step("docs-examples", pnpm("docs:examples:check"), "pnpm run docs:examples:check"),
-    step("docs-reference", pnpm("docs:reference:check"), "pnpm run docs:reference:check"),
-    step("spec-hashes", pnpm("spec:hashes"), "pnpm run spec:hashes"),
-    step("build", pnpm("build"), "pnpm run build"),
-    step(
-      "rust-tests",
-      ["node", "scripts/check/check-rust.mjs", "--tests"],
-      "ci-stage-receipt.mjs rust",
-    ),
-    step("unit-tests", pnpm("test:prepared:unit"), "pnpm run test:prepared"),
-    step("pack", pnpm("pack"), "pnpm run pack"),
-    step("pty", pnpm("test:prepared:pty"), "ci-check-unprivileged.mjs pty"),
-    step(
-      "unicode-contract",
-      [
-        "pnpm",
-        "--filter=@synthryn/sytui",
-        "exec",
-        "vitest",
-        "run",
-        "--config",
-        "vitest.config.ts",
-        "--project",
-        "controllers",
-        "test/controllers/unicode-grapheme-contract.test.ts",
-      ],
-      "unicode-grapheme-contract",
-    ),
+    step("knip", pnpm("knip")),
+    step("lint-tests", pnpm("lint:tests")),
+    step("cargo-deny", pnpm("check:deny")),
+    step("cargo-machete", pnpm("check:machete")),
+    step("native-authoring-data", pnpm("native:authoring-data:check")),
+    step("tailwind-order", pnpm("tailwind:property-order:check")),
+    step("tailwind-order-validate", pnpm("tailwind:property-order:validate")),
+    step("tailwind-support", pnpm("tailwind:support:check")),
+    step("docs-examples", pnpm("docs:examples:check")),
+    step("docs-reference", pnpm("docs:reference:check")),
+    step("spec-hashes", pnpm("spec:hashes")),
+    step("build", pnpm("build")),
+    step("rust-tests", ["node", "scripts/check/check-rust.mjs", "--tests"]),
+    step("unit-tests", pnpm("test:prepared:unit")),
+    step("pack", pnpm("pack")),
+    step("pty", pnpm("test:prepared:pty")),
+    step("unicode-contract", [
+      "pnpm",
+      "--filter=@synthryn/sytui",
+      "exec",
+      "vitest",
+      "run",
+      "--config",
+      "vitest.config.ts",
+      "--project",
+      "controllers",
+      "test/controllers/unicode-grapheme-contract.test.ts",
+    ]),
   ],
   heavy: [
-    step("native-artifact", pnpm("build"), "SYTUI_NATIVE_VERIFY_REPRODUCIBLE", {
+    step("native-artifact", pnpm("build"), {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },
     }),
-    step("package-closure", pnpm("pack:closure", "dist/packaged-closure"), "pnpm run pack:closure"),
+    step("package-closure", pnpm("pack:closure", "dist/packaged-closure")),
     ...["node", "bun"].flatMap((runtime) => [
-      step(
-        `runtime-host-${runtime}`,
-        ["pnpm", "--dir", "packages/sytui", "run", `runtime:smoke:${runtime}`],
-        "runtime:smoke:${{ matrix.runtime }}",
-      ),
-      step(
-        `runtime-slice-${runtime}`,
-        ["pnpm", "--dir", "packages/sytui", "run", `runtime:smoke:packed-slice:${runtime}`],
-        "runtime:smoke:packed-slice:${{ matrix.runtime }}",
-      ),
-      step(
-        `runtime-showcase-${runtime}`,
-        ["pnpm", "--dir", "showcase", "run", `pack:install:${runtime}`],
-        "pack:install:${{ matrix.runtime }}",
-      ),
+      step(`runtime-host-${runtime}`, [
+        "pnpm",
+        "--dir",
+        "packages/sytui",
+        "run",
+        `runtime:smoke:${runtime}`,
+      ]),
+      step(`runtime-slice-${runtime}`, [
+        "pnpm",
+        "--dir",
+        "packages/sytui",
+        "run",
+        `runtime:smoke:packed-slice:${runtime}`,
+      ]),
+      step(`runtime-showcase-${runtime}`, [
+        "pnpm",
+        "--dir",
+        "showcase",
+        "run",
+        `pack:install:${runtime}`,
+      ]),
     ]),
     step(
       "rust-sanitizer",
@@ -152,7 +116,6 @@ const OWN_STEPS = {
         "x86_64-unknown-linux-gnu",
         "-Zbuild-std",
       ],
-      "cargo-dev.mjs +nightly-2026-09-21 test",
       {
         env: {
           ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
@@ -163,9 +126,9 @@ const OWN_STEPS = {
         },
       },
     ),
-    step("docs-build", pnpm("docs:build"), "pnpm run docs:build"),
-    step("audit-npm", pnpm("audit:npm"), "pnpm run audit:npm"),
-    step("audit-cargo", pnpm("audit:cargo"), "pnpm run audit:cargo"),
+    step("docs-build", pnpm("docs:build")),
+    step("audit-npm", pnpm("audit:npm")),
+    step("audit-cargo", pnpm("audit:cargo")),
   ],
 };
 
