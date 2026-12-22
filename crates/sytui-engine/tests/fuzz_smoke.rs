@@ -18,7 +18,7 @@ fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
 }
 
 #[test]
-fn applying_any_subset_of_the_batches_never_panics() {
+fn each_subset_of_the_batches_accepts_only_what_the_tree_allows() {
     let root = handle(1);
     let child = handle(2);
     let root_batch = batch(1, vec![Mutation::CreateRoot { handle: root }]);
@@ -34,19 +34,28 @@ fn applying_any_subset_of_the_batches_never_panics() {
             Mutation::Append { parent: root, child },
         ],
     );
-    let invalid_batch = batch(3, vec![Mutation::CreateView { handle: child, parent: root }]);
-    let batches = [root_batch, child_batch, invalid_batch];
+    let view_batch = batch(3, vec![Mutation::CreateView { handle: child, parent: root }]);
+    let batches = [root_batch, child_batch, view_batch];
 
-    for subset in 0..8_u8 {
+    // Per subset, whether each selected batch is accepted, in order.
+    let expected: [&[bool]; 8] = [
+        &[],
+        &[true],
+        &[false],
+        &[true, true],
+        &[false],
+        &[true, true],
+        &[false, false],
+        &[true, true, false],
+    ];
+    for (subset, expected) in expected.into_iter().enumerate() {
         let mut engine = Engine::new();
-        for (index, candidate) in batches.iter().enumerate() {
-            if subset & (1 << index) != 0 {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "the fuzz smoke accepts any outcome except a panic"
-                )]
-                let _ = engine.apply_batch(candidate);
-            }
-        }
+        let accepted: Vec<bool> = batches
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| subset & (1 << index) != 0)
+            .map(|(_, candidate)| engine.apply_batch(candidate).is_ok())
+            .collect();
+        assert_eq!(accepted, expected, "subset {subset:03b}");
     }
 }
