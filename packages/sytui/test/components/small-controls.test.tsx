@@ -254,8 +254,9 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
     );
     const idle = view.cell("Italic").background;
     await view.user.press(view.getByText("Bold"));
-    await view.user.hover(view.getByText("Bold"));
     expect(view.cell("Italic").background).toEqual(idle);
+    await view.user.hover(view.getByText("Italic"));
+    expect(view.cell("Bold").background).not.toEqual(idle);
   });
 });
 
