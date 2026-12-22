@@ -15,34 +15,24 @@ use sytui_engine::{
 use sytui_protocol::{Mutation, TransactionId};
 
 #[test]
-fn unsupported_dark_variant_is_rejected_and_responsive_variant_stays_inactive() {
-    let source = "dark:bg-red";
-    let root = handle(1);
-    let mut engine = Engine::new();
-    let result = engine.apply_batch(&batch(
-        1,
-        vec![
-            Mutation::CreateRoot { handle: root },
-            Mutation::SetStyleClasses { handle: root, source: text(source) },
-        ],
-    ));
-    assert!(result.is_err(), "generic tree accepted unsupported variant {source:?}");
-    assert!(engine.node(root).is_err(), "unsupported variant published {source:?}");
-
-    let root = handle(1);
-    let mut engine = Engine::new();
-    engine
-        .apply_batch(&batch(
-            1,
-            vec![
-                Mutation::CreateRoot { handle: root },
-                Mutation::SetStyleClasses { handle: root, source: text("sm:bg-red") },
-            ],
-        ))
-        .expect("responsive variant remains inactive without viewport evidence");
-    assert!(
-        !engine.node(root).expect("responsive root snapshot").styles().contains_key("background")
-    );
+fn colour_scheme_and_responsive_variants_stay_inactive_without_evidence() {
+    for source in ["dark:bg-red", "sm:bg-red"] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(
+                1,
+                vec![
+                    Mutation::CreateRoot { handle: root },
+                    Mutation::SetStyleClasses { handle: root, source: text(source) },
+                ],
+            ))
+            .expect("variant remains inactive without host evidence");
+        assert!(
+            !engine.node(root).expect("root snapshot").styles().contains_key("background"),
+            "{source}"
+        );
+    }
 }
 
 #[test]

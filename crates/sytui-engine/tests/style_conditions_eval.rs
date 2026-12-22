@@ -349,7 +349,12 @@ fn preference_media_compare_the_requested_boolean() {
         assert!(active(&mut engine, 1, &media(feature, 0)));
         set(&mut engine, None);
         let unknown = engine.evaluate(target(node(1)), &not(media(feature, 1))).expect("unknown");
-        assert!(!unknown.active && unknown.unknown, "{feature} unknown stays inactive");
+        if feature == "prefers-reduced-motion" {
+            // No host signal is the CSS default: no preference.
+            assert!(unknown.active && !unknown.unknown, "{feature} defaults to no preference");
+        } else {
+            assert!(!unknown.active && unknown.unknown, "{feature} unknown stays inactive");
+        }
         let invalid = engine.evaluate(target(node(1)), &media(feature, 2)).expect("invalid");
         assert!(!invalid.active);
         assert_eq!(invalid.diagnostics[0].code, ConditionDiagnosticCode::InvalidMediaValue);
@@ -360,8 +365,8 @@ fn preference_media_compare_the_requested_boolean() {
 fn terminal_media_features_follow_their_host_evidence() {
     let mut engine = family();
     engine.set_hover_capable(Some(true));
-    assert!(active(&mut engine, 1, &media("pointer-coarse", 1)), "a cell mouse is coarse");
-    assert!(!active(&mut engine, 1, &media("pointer-fine", 1)));
+    assert!(active(&mut engine, 1, &media("pointer-fine", 1)), "a mouse is a fine pointer");
+    assert!(!active(&mut engine, 1, &media("pointer-coarse", 1)), "a terminal has no touch");
     assert!(!active(&mut engine, 1, &media("pointer-none", 1)));
     engine.set_hover_capable(Some(false));
     assert!(active(&mut engine, 1, &media("pointer-none", 1)));

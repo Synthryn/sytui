@@ -84,7 +84,7 @@ fn an_inset_ring_is_a_line_frame_and_leaves_the_interior_cells_alone() {
 }
 
 #[test]
-fn a_one_row_box_is_framed_by_its_outer_ring() {
+fn a_one_row_box_draws_no_outer_ring() {
     let mut scene = boxed(6, 1);
     scene.push(style(1, "padding", PropertyValue::Integer(2)));
     scene.push(style(1, "background", word("truecolor:ffffff")));
@@ -93,11 +93,10 @@ fn a_one_row_box_is_framed_by_its_outer_ring() {
     let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
     let frame = commit(&mut engine, 20);
     let screen = frame.screen();
-    assert_eq!(screen.text_at(2, 1), Some("│"));
-    assert_eq!(screen.text_at(2, 8), Some("│"));
-    assert_eq!(screen.text_at(1, 4), Some("─"));
-    assert_eq!(screen.text_at(3, 4), Some("─"));
-    assert!(matches!(screen.text_at(2, 4), None | Some(" ")));
+    // A ring takes no space in CSS; framing one row would paint the neighbours' rows and columns.
+    for (row, column) in [(2, 1), (2, 8), (1, 4), (3, 4), (2, 4)] {
+        assert!(matches!(screen.text_at(row, column), None | Some(" ")), "{row},{column}");
+    }
 }
 
 /// `outline-2`, an optional `outline-offset-2`, and extra outline declarations on box 2.

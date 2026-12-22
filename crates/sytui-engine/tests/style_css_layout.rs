@@ -143,9 +143,11 @@ fn alignment_keywords_normalize_to_terminal_vocabulary() -> TestResult {
     assert_eq!(value(&set, "align-items")?, &kw("end"));
     assert_eq!(value(&set, "justify-items")?, &kw("end"));
 
-    for (property, css) in
-        [("justify-content", "stretch"), ("align-items", "last baseline"), ("align-self", "safe")]
-    {
+    let set = lower(&[("justify-content", "stretch")]);
+    assert!(set.diagnostics.is_empty(), "{:?}", set.diagnostics);
+    assert_eq!(value(&set, "justify-content")?, &kw("stretch"));
+
+    for (property, css) in [("align-items", "last baseline"), ("align-self", "safe")] {
         assert_eq!(lower(&[(property, css)]).diagnostics.len(), 1, "{property}: {css}");
     }
     Ok(())
