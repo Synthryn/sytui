@@ -1,13 +1,14 @@
 //! Recovery of the input parser after timeouts, over-limit strings and abandoned sequences.
 
 use super::model::{
-    CONTROL_STRING_TIMEOUT_MS, InputErrorClass, InputErrorCode, InputParserState, InputStringKind,
-    Key, KeyEvent, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
+    CONTROL_STRING_TIMEOUT_MS, InputErrorClass, InputErrorCode, InputEvent, InputParserState,
+    InputStringKind, Key, KeyEvent, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
 use super::parsing::{
     InputParser, PasteRecovery, ProvisionalString, ReleasedEscape, TimeoutRecovery,
 };
 use super::{PASTE_END_BYTES, completes_escape_sequence, is_prefix};
+use sytui_protocol::{KeyPhase, Modifiers};
 
 impl InputParser {
     pub(super) fn start_sequence(&mut self, state: InputParserState, timestamp: u64) {
@@ -343,6 +344,19 @@ impl InputParser {
         }
     }
 
+    /// A broken paste is discarded until the input falls silent, which typing never does: a read
+    /// that is only Ctrl+C ends the discard and is then read as that key.
+    pub(super) fn end_paste_discard_on_interrupt(&mut self, bytes: &[u8]) {
+        let discarding = self.state == InputParserState::PasteDiscard;
+        if (self.paste_recovery.is_none() && !discarding) || !is_lone_interrupt(bytes) {
+            return;
+        }
+        self.paste_recovery = None;
+        if discarding {
+            self.abort_pending();
+        }
+    }
+
     pub(super) fn expire_paste_recovery(&mut self, timestamp: u64) {
         if self.paste_recovery.as_ref().is_some_and(|recovery| timestamp >= recovery.expires_at) {
             self.paste_recovery = None;
@@ -391,4 +405,31 @@ impl InputParser {
             }
         }
     }
+}
+
+/// Whether one read is exactly one Ctrl+C press, in any keyboard encoding.
+fn is_lone_interrupt(bytes: &[u8]) -> bool {
+    // The longest report of one key is well under this; a bigger read is paste content.
+    if bytes.len() > 32 {
+        return false;
+    }
+    let events = InputParser::new().feed(bytes, 0).events;
+    let [TerminalInputEvent { event: InputEvent::Key(key), .. }] = events.as_slice() else {
+        return false;
+    };
+    // Lock keys add bits of their own, so only the real modifiers are compared.
+    let held = key.modifiers.bits()
+        & (Modifiers::SHIFT
+            | Modifiers::ALT
+            | Modifiers::CONTROL
+            | Modifiers::META
+            | Modifiers::SUPER
+            | Modifiers::HYPER);
+    // The classic byte names its modifier in the key itself and carries no bits.
+    key.phase == KeyPhase::Press
+        && match key.key {
+            Key::Control('c') => true,
+            Key::Character('c') => held == Modifiers::CONTROL,
+            _ => false,
+        }
 }
