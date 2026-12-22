@@ -69,7 +69,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
-      - run: pnpm run build
+      - run: bash scripts/ci/hermetic.sh pnpm run build
       - name: Run the native host and Unicode suites
         run: >-
           pnpm --filter=sytui exec vitest run --config vitest.config.ts
