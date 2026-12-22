@@ -59,7 +59,8 @@ async function pack(directory, destination) {
       maxBuffer: 1_000_000,
     },
   );
-  const records = JSON.parse(result.stdout);
+  // npm 10 reports an array, npm 12 an object keyed by package name.
+  const records = Object.values(JSON.parse(result.stdout));
   const filename = records[0]?.filename;
   if (typeof filename !== "string") throw new Error(`npm pack did not archive ${directory}`);
   return join(destination, filename);

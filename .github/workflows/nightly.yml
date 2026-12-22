@@ -57,7 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { cell: darwin-arm64, runner: macos-14 }
+          - { cell: darwin-arm64, runner: macos-15 }
           - { cell: darwin-x64, runner: macos-15-intel }
           - { cell: linux-x64-gnu, runner: ubuntu-24.04 }
           - { cell: linux-arm64-gnu, runner: ubuntu-24.04-arm }
