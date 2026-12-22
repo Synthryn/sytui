@@ -145,7 +145,7 @@ void test("a wide task is not starved by smaller tasks that would outlast its re
     ["filler-b", 5],
   ]);
   const tasks = [
-    task("lead", "sleep 0.3", { deps: [] }),
+    task("lead", "sleep 0.3"),
     task("after-lead", "true", { deps: ["lead", "wide"] }),
     task("wide", "sleep 0.1", { cpu: 2 }),
     task("after-wide", "true", { deps: ["wide"] }),

@@ -236,23 +236,21 @@ function assertPackedCellRecordBindings(attestation, cell, manifest, checksums) 
   }
 }
 
-function verifyPackedAttestation(
-  attestation,
-  artifactPath,
-  cell,
-  manifest,
-  checksums,
-  configPath,
-  schemaPath,
-  manifestPath,
-  checksumsPath,
-  provenancePath,
-  licensePath,
-  noticePath,
-  schemaValidators,
-  schema,
-) {
-  schemaValidators.assertAttestationShape(attestation);
+function verifyPackedAttestation(attestation, artifactPath, cell, packed) {
+  const {
+    manifest,
+    checksums,
+    configPath,
+    schemaPath,
+    manifestPath,
+    checksumsPath,
+    provenancePath,
+    licensePath,
+    noticePath,
+    validators,
+    schema,
+  } = packed;
+  validators.assertAttestationShape(attestation);
   if (attestation.artifact !== cell.artifact) {
     throw new Error(`packed native provenance cell ${cell.id} artifact path is stale`);
   }
@@ -319,7 +317,6 @@ function verifyPackedAttestation(
   if (attestation.nativeBuildProvenanceSha256 !== sha256(readFileSync(provenancePath))) {
     throw new Error(`packed native provenance build metadata digest is stale for ${cell.id}`);
   }
-  return attestation;
 }
 
 function packedArchiveEntries(tarball, environment) {
@@ -436,10 +433,7 @@ function verifyPackedNativeCells({
       parseJson(metadataPath, `cell ${cell.id} attestation`),
       "artifact attestation",
     );
-    verifyPackedAttestation(
-      attestation,
-      artifactPath,
-      cell,
+    verifyPackedAttestation(attestation, artifactPath, cell, {
       manifest,
       checksums,
       configPath,
@@ -451,7 +445,7 @@ function verifyPackedNativeCells({
       noticePath,
       validators,
       schema,
-    );
+    });
     availableMetadata.set(cell.id, metadataPath);
     const provenanceCell =
       document.aggregate === true

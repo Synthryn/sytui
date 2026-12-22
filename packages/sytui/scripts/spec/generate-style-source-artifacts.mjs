@@ -82,9 +82,7 @@ function generate(contract) {
       }
     }
     if (manifest.rootFields !== undefined) {
-      const fields = renderRootFields(manifest, contract.prefix);
-      ts += fields.ts;
-      rust += fields.rust;
+      rust += renderRootFields(manifest);
     }
     writeFileSync(generatedTs, ts);
     writeFileSync(generatedRust, rust);
@@ -134,10 +132,9 @@ function validateGroup(values, group) {
     throw new Error(`invalid style source tags: ${group}`);
   }
 }
-function renderRootFields(manifest, prefix) {
+function renderRootFields(manifest) {
   if (!record(manifest.rootFields) || !record(manifest.requiredFields))
     throw new Error("invalid style root schema");
-  let ts = "";
   let rust = "";
   for (const [kind, fields] of Object.entries(manifest.rootFields)) {
     const required = manifest.requiredFields[kind];
@@ -155,14 +152,12 @@ function renderRootFields(manifest, prefix) {
       new Set(required).size !== required.length
     )
       throw new Error("invalid required style fields");
-    ts += `export const ${prefix}_${constant(kind)}_FIELDS = Object.freeze(${JSON.stringify(fields)} as const);\n`;
-    ts += `export const ${prefix}_${constant(kind)}_REQUIRED = Object.freeze(${JSON.stringify(required)} as const);\n`;
     rust += `pub(super) const ${constant(kind)}_FIELDS: &[(&str, &str)] = &[${Object.entries(fields)
       .map(([name, shape]) => `(${JSON.stringify(name)},${JSON.stringify(shape)})`)
       .join(",")}];\n`;
     rust += `pub(super) const ${constant(kind)}_REQUIRED: &[&str] = &[${required.map((name) => JSON.stringify(name)).join(",")}];\n`;
   }
-  return { ts, rust };
+  return rust;
 }
 function record(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);

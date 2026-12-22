@@ -1,16 +1,22 @@
 #!/usr/bin/env node
 
-// Rejects two kinds of TypeScript comment in `packages/sytui/src`:
-//  - a one-sentence doc comment that only restates the name of the declaration under it
-//    (`/** Read the snapshot. */ readSnapshot()`), which tells the reader nothing the name does not;
-//  - a history comment that narrates what the code used to be or which task changed it
-//    (`formerly`, `was removed`, `T-21`), because comments describe the code as it is.
+// Rejects a doc comment that only restates the name of the declaration under it, and a comment that
+// narrates history or cites a task or decision code, because comments describe the code as it is.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SOURCE_FILE = /^packages\/sytui\/src\/.*\.tsx?$/u;
-const HISTORY = /\b(?:formerly|used to be|since removed|was renamed|[TRCP]-\d{2})\b/u;
+const ROOTS = [
+  "packages/sytui/src",
+  "packages/sytui/test",
+  "packages/sytui/scripts",
+  "scripts",
+  "crates",
+];
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|rs)$/u;
+// This checker's test spells the rejected comments out as data.
+const SELF_TEST = "scripts/check/check-comments.test.mjs";
+const HISTORY = /\b(?:formerly|used to be|since removed|was renamed|[TRCPD]-\d{2})\b/u;
 const DECLARATION =
   /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:(?:function\*?|class|interface|type|enum|const|let)\s+)?(?:(?:public|private|protected|static|readonly|get|set|async)\s+)*#?([A-Za-z_$][\w$]*)/u;
 const STOP = new Set([
@@ -78,12 +84,9 @@ export function findFlaggedComments(path, text) {
 }
 
 export function sourceFiles(root) {
-  return execFileSync("git", ["ls-files", "-z", "packages/sytui/src"], {
-    cwd: root,
-    encoding: "utf8",
-  })
+  return execFileSync("git", ["ls-files", "-z", "--", ...ROOTS], { cwd: root, encoding: "utf8" })
     .split("\0")
-    .filter((path) => SOURCE_FILE.test(path));
+    .filter((path) => SOURCE_FILE.test(path) && path !== SELF_TEST && existsSync(join(root, path)));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

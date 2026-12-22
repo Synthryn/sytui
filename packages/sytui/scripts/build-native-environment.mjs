@@ -98,15 +98,8 @@ export function buildEnvironment(
     toolchain,
     windowsProducer,
   );
-  if (windowsProducer !== null && windowsProducer !== undefined) {
-    delete environment.PATH;
-    delete environment.Path;
-  }
-  if (gnuProducer !== null && gnuProducer !== undefined) {
-    delete environment.PATH;
-    delete environment.Path;
-  }
-  if (darwinProducer !== null && darwinProducer !== undefined) {
+  const producers = [windowsProducer, gnuProducer, darwinProducer];
+  if (producers.some((producer) => producer !== null && producer !== undefined)) {
     delete environment.PATH;
     delete environment.Path;
   }
@@ -122,13 +115,11 @@ export function buildEnvironment(
       [
         ...new Set([
           toolchain.binDirectory,
-          ...(gnuProducer === null || gnuProducer === undefined
-            ? darwinProducer === null || darwinProducer === undefined
-              ? typeof path === "string"
-                ? [path]
-                : []
-              : []
-            : [dirname(gnuProducer.linker), dirname(gnuProducer.readelf)]),
+          ...(gnuProducer !== null && gnuProducer !== undefined
+            ? [dirname(gnuProducer.linker), dirname(gnuProducer.readelf)]
+            : (darwinProducer === null || darwinProducer === undefined) && typeof path === "string"
+              ? [path]
+              : []),
           ...(darwinProducer === null || darwinProducer === undefined
             ? []
             : [

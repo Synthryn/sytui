@@ -201,11 +201,9 @@ if (-not @($policy.rootSha256).Contains($rootSha256)) { exit 7 }
 } | ConvertTo-Json -Compress))
 `;
 
-function microsoftSignature(path, policy) {
-  const encodedPolicy = Buffer.from(JSON.stringify({ path, ...policy }), "utf8").toString("base64");
-  const script = SIGNATURE_SCRIPT.replace("__POLICY__", encodedPolicy);
+function runPowerShell(script) {
   const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-  const result = spawnSync(
+  return spawnSync(
     powershell,
     [
       "-NoLogo",
@@ -216,6 +214,12 @@ function microsoftSignature(path, policy) {
     ],
     { encoding: "utf8", timeout: 30_000, windowsHide: true },
   );
+}
+
+function microsoftSignature(path, policy) {
+  const encodedPolicy = Buffer.from(JSON.stringify({ path, ...policy }), "utf8").toString("base64");
+  const script = SIGNATURE_SCRIPT.replace("__POLICY__", encodedPolicy);
+  const result = runPowerShell(script);
   let signature;
   try {
     signature = JSON.parse(result.stdout.trim());
@@ -316,21 +320,6 @@ try {
   [IO.File]::WriteAllText($value.exited, "closed")
 }
 `;
-
-function runPowerShell(script) {
-  const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-  return spawnSync(
-    powershell,
-    [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-EncodedCommand",
-      Buffer.from(script, "utf16le").toString("base64"),
-    ],
-    { encoding: "utf8", timeout: 30_000, windowsHide: true },
-  );
-}
 
 export function lockWindowsProducerFiles(
   paths,

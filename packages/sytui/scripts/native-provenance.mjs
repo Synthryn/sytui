@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import { Buffer } from "node:buffer";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,18 +8,24 @@ import provenanceSchema from "../native-provenance-schema.json" with { type: "js
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import * as provenanceFormat from "./native-provenance-format.mjs";
 import {
+  assertDigestRecord,
+  assertExactKeys,
   assertNativeDependencyInventory,
+  assertRecord,
+  assertSha256,
+  digestRecord,
   expressionLicenseIds,
   generateNativeDependencyInventory,
   licenseFileIds,
-  nativeProducerTargets,
+  readJson,
   renderNativeNotice,
+  sha256,
 } from "./native-provenance-inventory.mjs";
+import { AGGREGATE_CELL_RECORD_FIELDS } from "./native-provenance-build-inputs.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release/release-toolchain.mjs";
 import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const CARGO_LOCK = join(REPOSITORY_ROOT, "Cargo.lock");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
@@ -30,13 +35,8 @@ const NATIVE_SLICE_MANIFEST_PATH = join(REPOSITORY_ROOT, "spec/sytui/native-slic
 const SPEC_MANIFEST_PATH = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_ARTIFACT_CONFIG_PATH = join(HOST_ROOT, "native-artifacts.json");
 const BUILD_SCRIPT_PATH = join(HOST_ROOT, "scripts/build-native.mjs");
-const PROVENANCE_SCRIPT_PATH = join(PACKAGE_ROOT, "scripts/native-provenance.mjs");
-const INVENTORY_SCRIPT_PATH = join(PACKAGE_ROOT, "scripts/native-provenance-inventory.mjs");
-const NATIVE_WORKSPACE_DIRECTORIES = Object.freeze(
-  provenanceSchema.paths.nativeBuildInputRoots.filter(
-    (path) => path.startsWith("crates/") || path.startsWith("packages/"),
-  ),
-);
+const PROVENANCE_SCRIPT_PATH = join(HOST_ROOT, "scripts/native-provenance.mjs");
+const INVENTORY_SCRIPT_PATH = join(HOST_ROOT, "scripts/native-provenance-inventory.mjs");
 const NATIVE_BUILD_INPUT_ROOTS = Object.freeze([...provenanceSchema.paths.nativeBuildInputRoots]);
 const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   ...NATIVE_BUILD_INPUT_ROOTS,
@@ -70,17 +70,8 @@ const NATIVE_CRATE_NAME = provenanceSchema.crate;
 const NATIVE_API_VERSION = provenanceSchema.nativeApiVersion;
 const NATIVE_BUILD_PROVENANCE_SCHEMA_VERSION = provenanceSchema.buildProvenanceSchemaVersion;
 const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
-const AGGREGATE_CELL_RECORD_FIELDS = [
-  "cell",
-  "target",
-  "artifact",
-  "attestation",
-  "sha256",
-  "bytes",
-  "available",
-];
-const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
 const {
   assertAttestationShape,
@@ -111,56 +102,6 @@ const {
 });
 export { assertNativeBuildProvenanceCell, assertNativeBuildProvenanceDocument };
 export { assertNativeAggregateRecords };
-function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-function readJson(path, label) {
-  if (!existsSync(path))
-    throw new Error(`native provenance missing ${label}: ${relative(REPOSITORY_ROOT, path)}`);
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`native provenance invalid ${label}: ${relative(REPOSITORY_ROOT, path)}`, {
-      cause: error,
-    });
-  }
-}
-
-function assertRecord(value, label) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`native provenance ${label} is malformed`);
-  }
-  return value;
-}
-
-function assertExactKeys(value, keys, label) {
-  const record = assertRecord(value, label);
-  const actual = Object.keys(record).toSorted((left, right) => left.localeCompare(right));
-  const expected = [...keys].toSorted((left, right) => left.localeCompare(right));
-  if (canonicalJson(actual) !== canonicalJson(expected)) {
-    throw new Error(`native provenance ${label} has unexpected fields`);
-  }
-  return record;
-}
-
-function assertSha256(value, label) {
-  if (typeof value !== "string" || !SHA256_PATTERN.test(value))
-    throw new Error(`native provenance ${label} is not a SHA-256 digest`);
-}
-
-function assertDigestRecord(record, label) {
-  assertExactKeys(record, provenanceSchema.fields.digestRecord, label);
-  if (typeof record.path !== "string" || record.path.length === 0) {
-    throw new Error(`native provenance ${label} path is invalid`);
-  }
-  assertSha256(record.sha256, `${label} digest`);
-  if (!Number.isSafeInteger(record.bytes) || record.bytes < 1) {
-    throw new Error(`native provenance ${label} size is invalid`);
-  }
-  return record;
-}
-
 function assertNativeBuildInputRecordsShape(records) {
   if (!Array.isArray(records) || records.length === 0) {
     throw new Error("native provenance native build input records are incomplete");
@@ -319,20 +260,6 @@ function relativePackagePath(path, packageRoot = HOST_ROOT) {
   return value;
 }
 
-function digestRecord(path, root = REPOSITORY_ROOT) {
-  if (!existsSync(path) || !statSync(path).isFile())
-    throw new Error(`native provenance input is missing: ${relative(REPOSITORY_ROOT, path)}`);
-  const bytes = readFileSync(path);
-  return Object.freeze({
-    path:
-      root === REPOSITORY_ROOT
-        ? relative(REPOSITORY_ROOT, path).replaceAll("\\", "/")
-        : relative(root, path).replaceAll("\\", "/"),
-    sha256: sha256(bytes),
-    bytes: bytes.byteLength,
-  });
-}
-
 function regularFilesUnder(path) {
   if (!existsSync(path)) return [];
   const entry = statSync(path);
@@ -401,14 +328,7 @@ function assertNativeBuildInputRecords(records, root = REPOSITORY_ROOT) {
 }
 
 function verifyDigestRecord(record, label, root = REPOSITORY_ROOT) {
-  assertExactKeys(record, provenanceSchema.fields.digestRecord, label);
-  if (typeof record.path !== "string" || record.path.length === 0) {
-    throw new Error(`native provenance ${label} path is invalid`);
-  }
-  assertSha256(record.sha256, `${label} digest`);
-  if (!Number.isSafeInteger(record.bytes) || record.bytes < 1) {
-    throw new Error(`native provenance ${label} size is invalid`);
-  }
+  assertDigestRecord(record, label);
   const path = resolve(root, record.path);
   if (relative(root, path).startsWith("../")) {
     throw new Error(`native provenance ${label} path escapes the repository`);
@@ -713,7 +633,7 @@ export function assertNativeArtifactAttestation({
   return attestation;
 }
 
-export function writeNativeDependencyInventory(inventory = generateNativeDependencyInventory()) {
+function writeNativeDependencyInventory(inventory = generateNativeDependencyInventory()) {
   writeFileSync(INVENTORY_PATH, provenanceFormat.prettyJson(inventory));
   provenanceFormat.formatGeneratedJson(INVENTORY_PATH);
   const notice = renderNativeNotice(inventory);
@@ -798,26 +718,12 @@ if (invokedPath === fileURLToPath(import.meta.url)) {
 export {
   assertNativeDependencyInventory,
   expressionLicenseIds,
-  generateNativeDependencyInventory,
   licenseFileIds,
-  nativeProducerTargets,
-  renderNativeNotice,
-  ARTIFACT_RELATIVE_PATH,
-  ATTESTATION_RELATIVE_PATH,
-  NATIVE_WORKSPACE_DIRECTORIES,
-  BUILD_SCRIPT_PATH,
-  CARGO_LOCK,
   INVENTORY_PATH,
-  LICENSE_SOURCE_PATH,
-  NATIVE_ARTIFACT_CONFIG_PATH,
-  PROVENANCE_SCRIPT_PATH,
-  INVENTORY_SCRIPT_PATH,
   PACKED_ATTESTATION_RELATIVE_PATH,
-  ROOT_NOTICE_PATH,
   nativeBuildInputRecords,
   nativeBuildInputPaths,
   cellTargetDescriptor,
-  configCellForTarget,
   sourceTreeSha256,
   targetDescriptor,
   verifyCell,

@@ -3,7 +3,7 @@
   "workspaces": {
     ".": {
       "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"],
-      "ignore": ["spec/tailwind-compat-tailwind-utilities.ts"],
+      "ignore": ["spec/tailwind-compat-tailwind-utilities.ts", "docs/media-src/**"],
       "ignoreDependencies": ["oxc-parser"],
       "ignoreBinaries": [
         "rustc",

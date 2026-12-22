@@ -24,7 +24,7 @@ void test("a doc that only restates the item name is flagged, one that adds mean
 void test("history and task ids in doc comments are flagged, in plain comments they are not", () => {
   assert.equal(reasons("a.rs", "/// Legacy six-byte report.\nX10,\n").length, 1);
   assert.equal(reasons("a.rs", "/// The token is no longer live.\nStale,\n").length, 1);
-  assert.equal(reasons("a.rs", "/// Applies D-05 rounding.\nfn f() {}\n").length, 1);
+  assert.equal(reasons("a.rs", "/// Applies Z-05 rounding.\nfn f() {}\n").length, 1);
   assert.deepEqual(reasons("a.rs", "// legacy path, no longer used\nfn f() {}\n"), []);
 });
 

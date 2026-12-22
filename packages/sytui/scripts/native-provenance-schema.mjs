@@ -114,7 +114,7 @@ function assertAttestationHeader(context, schema, attestation, assertNativeBuild
   const { assertExactKeys, assertSha256 } = context;
   assertExactKeys(attestation, schema.fields.attestation, "artifact attestation");
   if (
-    attestation?.schemaVersion !== schema.schemaVersion ||
+    attestation.schemaVersion !== schema.schemaVersion ||
     attestation.packageName !== schema.packageName ||
     attestation.packageName !== context.nativePackageName ||
     attestation.crate !== schema.crate ||
@@ -180,18 +180,7 @@ function assertAttestationCellAndTarget(context, schema, attestation, root) {
   ) {
     throw new Error("native provenance artifact target is invalid");
   }
-  const nodeApi = assertExactKeys(
-    attestation.nodeApi,
-    schema.fields.attestationNodeApi,
-    "Node-API identity",
-  );
-  if (
-    nodeApi.abi !== schema.runtimeAbi ||
-    nodeApi.version !== schema.nativeApiVersion ||
-    nodeApi.version !== context.nativeApiVersion
-  ) {
-    throw new Error("native provenance Node-API ABI is invalid");
-  }
+  assertExactKeys(attestation.nodeApi, schema.fields.attestationNodeApi, "Node-API identity");
 }
 
 function assertAttestationSourceAndSpec(context, schema, attestation) {

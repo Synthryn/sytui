@@ -177,9 +177,8 @@ function constantAssertionMessage(assertion) {
     : null;
 }
 
-// `getBy*`/`findBy*` already throw when nothing matches, so a presence
-// matcher on their result adds nothing; `toBeDefined`/`toBeTruthy` on any value
-// pass for `0`-like surprises and wrong shapes. Assert the value instead.
+// `getBy*`/`findBy*` already throw when nothing matches, so a presence matcher on their result adds
+// nothing; `toBeDefined`/`toBeTruthy` accept wrong values and shapes.
 function weakPresenceMessage({ matcher, negated, actual }) {
   if (!negated && (matcher === "toBeDefined" || matcher === "toBeTruthy"))
     return `\`${matcher}\` accepts any value`;

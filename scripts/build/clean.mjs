@@ -5,7 +5,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const TARGETS = ["packages"];
 
 function removeIfPresent(path) {
   if (!existsSync(path)) return;
@@ -13,14 +12,11 @@ function removeIfPresent(path) {
   process.stdout.write(`clean: ${path.slice(ROOT.length + 1)}\n`);
 }
 
-for (const target of TARGETS) {
-  const root = join(ROOT, target);
-  if (!existsSync(root)) continue;
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    removeIfPresent(join(root, entry.name, "dist"));
-    removeIfPresent(join(root, entry.name, "coverage"));
-  }
+const PACKAGES = join(ROOT, "packages");
+for (const entry of readdirSync(PACKAGES, { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  removeIfPresent(join(PACKAGES, entry.name, "dist"));
+  removeIfPresent(join(PACKAGES, entry.name, "coverage"));
 }
 
 removeIfPresent(join(ROOT, "showcase", "dist"));

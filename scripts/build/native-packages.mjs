@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stages the per-platform native packages (`native/<cell>`, `@synthryn/sytui-<cell>`, D-16) from the
+// Stages the per-platform native packages (`native/<cell>`, `@synthryn/sytui-<cell>`) from the
 // host's own native build output. Each package receives the same trust-root layout the host
 // loader verifies in the workspace (`dist/native/**`, `native-artifacts.json`, notices), minus
 // the other cells' binaries. A cell that was not built on this machine is left empty, so the

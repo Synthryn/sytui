@@ -26,16 +26,15 @@ import {
   nativeBuildInputPaths,
   sourceTreeSha256,
 } from "./native-provenance.mjs";
-import * as nativeProvenanceDriftTests from "../test/native-provenance-drift.test.mjs";
-import * as nativeProvenanceInventoryTests from "./native-provenance-inventory.test.mjs";
+// Imported so that running this file also runs the inventory suite.
+import * as inventorySuite from "./native-provenance-inventory.test.mjs";
 import {
   REPOSITORY_ROOT,
   CONFIG,
   testEnvironment,
   createCommittedSourceFixture,
 } from "./native-provenance-test-support.mjs";
-void nativeProvenanceDriftTests;
-void nativeProvenanceInventoryTests;
+void inventorySuite;
 
 test("native builds select deterministic linker flags by target", () => {
   assert.equal(
@@ -80,28 +79,37 @@ test("native builds select deterministic linker flags by target", () => {
   );
 });
 
-test("native builds reject artifact-affecting environment overrides", () => {
+test("native builds reject Cargo configuration and a relocated Cargo home", () => {
   const hermeticHome = mkdtempSync(join(tmpdir(), "sytui-provenance-hermetic-home-"));
   const cargoHome = join(hermeticHome, ".cargo");
+  // Keeps the developer's own Cargo configuration above this checkout out of the search.
+  const repository = join(hermeticHome, "repository");
   mkdirSync(cargoHome, { recursive: true });
   try {
     assert.doesNotThrow(() =>
-      assertHermeticBuildEnvironment({
-        ...testEnvironment(hermeticHome, {
+      assertHermeticBuildEnvironment(
+        testEnvironment(hermeticHome, {
           CARGO_HOME: cargoHome,
           CARGO_BUILD_TARGET: "x86_64-unknown-linux-gnu",
         }),
-      }),
+        repository,
+      ),
     );
     writeFileSync(join(cargoHome, "config.toml"), "[net]\noffline = true\n");
     assert.throws(
       () =>
-        assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_HOME: cargoHome })),
+        assertHermeticBuildEnvironment(
+          testEnvironment(hermeticHome, { CARGO_HOME: cargoHome }),
+          repository,
+        ),
       /Cargo configuration must be absent/u,
     );
     assert.throws(
       () =>
-        assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_HOME: hermeticHome })),
+        assertHermeticBuildEnvironment(
+          testEnvironment(hermeticHome, { CARGO_HOME: hermeticHome }),
+          repository,
+        ),
       /CARGO_HOME must be the default home/u,
     );
   } finally {
@@ -145,40 +153,29 @@ test("native builds reject artifact-affecting environment overrides", () => {
   } finally {
     rmSync(fixtureRoot, { force: true, recursive: true });
   }
+});
+
+test("native builds reject artifact-affecting environment variables", () => {
+  const hermeticHome = join(tmpdir(), "sytui-provenance-absent-home");
+  const rejects = (overrides, expected) =>
+    assert.throws(
+      () => assertHermeticBuildEnvironment(testEnvironment(hermeticHome, overrides), hermeticHome),
+      expected,
+    );
   assert.doesNotThrow(() =>
     assertHermeticBuildEnvironment(
       testEnvironment(hermeticHome, { CARGO_TARGET_DIR: "/tmp/sytui-target" }),
+      hermeticHome,
     ),
   );
-  assert.throws(
-    () =>
-      assertHermeticBuildEnvironment(
-        testEnvironment(hermeticHome, { RUSTFLAGS: "-C opt-level=0" }),
-      ),
-    /RUSTFLAGS must be unset/u,
-  );
-  assert.throws(
-    () =>
-      assertHermeticBuildEnvironment({
-        ...testEnvironment(hermeticHome, {
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: "cc",
-        }),
-      }),
+  rejects({ RUSTFLAGS: "-C opt-level=0" }, /RUSTFLAGS must be unset/u);
+  rejects(
+    { CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: "cc" },
     /CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER must be unset/u,
   );
-  assert.throws(
-    () =>
-      assertHermeticBuildEnvironment(testEnvironment(hermeticHome, { CARGO_NET_OFFLINE: "true" })),
-    /CARGO_NET_OFFLINE is not allowed/u,
-  );
+  rejects({ CARGO_NET_OFFLINE: "true" }, /CARGO_NET_OFFLINE is not allowed/u);
   for (const name of ["SDKROOT", "LDFLAGS", "CPPFLAGS", "LD_LIBRARY_PATH"]) {
-    assert.throws(
-      () =>
-        assertHermeticBuildEnvironment(
-          testEnvironment(hermeticHome, { [name]: "/tmp/undeclared" }),
-        ),
-      new RegExp(`${name} must be unset`, "u"),
-    );
+    rejects({ [name]: "/tmp/undeclared" }, new RegExp(`${name} must be unset`, "u"));
   }
 });
 

@@ -4,8 +4,7 @@
 //  - a source file over 200 lines needs a `//!` module doc (test modules are exempt);
 //  - a one-line `///` doc that only restates the name of the item under it (`/// Row` on `Row`,
 //    `/// Read the snapshot.` on `read_snapshot`) tells the reader nothing the name does not;
-//  - a doc comment is not a changelog: `previously was`, `used to be`, `no longer`, `legacy` and
-//    task ids describe what the code was, while docs describe the code as it is.
+//  - a doc comment is not a changelog: wording about past behavior and task ids is rejected.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { restatesName } from "./check-comments.mjs";

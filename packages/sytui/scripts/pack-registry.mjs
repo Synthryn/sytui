@@ -28,12 +28,8 @@ function resolveInstalledPackageDirectory(fromDirectory, name) {
   throw new Error("missing installed package " + name);
 }
 
-/**
- * Runs `run` on a copy of an installed package that shares no inodes with the install tree.
- * pnpm hardlinks identical files, and `npm pack` then records one of them as a tar hardlink to
- * the other. Which of the pair becomes the link depends on a stat race, and a link that sorts
- * before its target extracts to nothing, so the packed bytes (and the consumer) vary per run.
- */
+// pnpm hardlinks identical files and npm pack records them as tar hardlinks whose direction races,
+// so pack from a copy that shares no inodes with the install tree.
 export function withUnlinkedCopy(directory, run) {
   const staging = mkdtempSync(join(tmpdir(), "sytui-pack-external-"));
   try {
@@ -47,12 +43,12 @@ export function withUnlinkedCopy(directory, run) {
 export function tarballDigests(tarball) {
   const bytes = readFileSync(tarball);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const sha512Bytes = createHash("sha512").update(bytes).digest();
+  const sha512 = createHash("sha512").update(bytes).digest("base64");
   return Object.freeze({
     sha256,
     sha1: createHash("sha1").update(bytes).digest("hex"),
-    sha512: sha512Bytes.toString("base64"),
-    integrity: `sha512-${sha512Bytes.toString("base64")}`,
+    sha512,
+    integrity: `sha512-${sha512}`,
   });
 }
 

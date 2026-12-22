@@ -111,18 +111,15 @@ function gitTestFiles(root) {
   return listedTestFiles(result, root);
 }
 
-function walkTestFiles(directory, files, root = directory) {
+function walkTestFiles(directory, files) {
   const entries = readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
     left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
   );
   for (const entry of entries) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (
-        !SKIPPED_DIRECTORY.has(entry.name) &&
-        (path === root || !existsSync(join(path, ".git")))
-      ) {
-        walkTestFiles(path, files, root);
+      if (!SKIPPED_DIRECTORY.has(entry.name) && !existsSync(join(path, ".git"))) {
+        walkTestFiles(path, files);
       }
     } else if (entry.isFile() && isTestFile(path)) {
       files.push(path);
@@ -221,7 +218,7 @@ function runOxlint(files, config) {
   return findings;
 }
 
-function runLintTests({ root = ROOT, paths = [], oxlintConfig = DEFAULT_OXLINT_CONFIG } = {}) {
+function runLintTests({ root, paths, oxlintConfig }) {
   const files = selectFiles(root, paths);
   if (files.length === 0) throw new Error("no test files selected");
   const findings = [];

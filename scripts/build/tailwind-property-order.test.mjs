@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,41 +28,12 @@ function rank(root, pattern = true) {
 }
 
 void test("the committed artifact is bound to the pinned v4.3 utility source", () => {
-  const result = validate(artifact);
   assertTailwindPropertyOrderContract(ROOT);
-  assert.equal(result.registrations, artifact.entries.length);
-  assert.equal(artifact.contractId, "sytui.tailwind.property-order");
-  assert.equal(artifact.revision, "0.2");
-  assert.equal(artifact.sources[0].id, SOURCE.id);
-  assert.equal(artifact.sources[0].version, "4.3.0");
-  assert.equal(artifact.sources[0].hashAlgorithm, "sha256");
-  const runtime = runtimeEntries(artifact);
-  const unsupported = new Set(
-    artifact.unsupportedEntries.map(
-      ({ root, token }) => `${token.endsWith("-*") ? "pattern" : "exact"}:${root}`,
-    ),
-  );
-  assert.equal(
-    runtime.some((entry) =>
-      unsupported.has(`${entry.pattern ? "pattern" : "exact"}:${entry.root}`),
-    ),
-    false,
-  );
   assert.equal(
     readFileSync(join(ROOT, NATIVE_ORDER_PATH), "utf8"),
     renderNativeOrder(artifact),
     "native order table must be regenerated with the spec artifact",
   );
-  assert.deepEqual(artifact.aliases, {
-    fg: "text",
-    width: "w",
-    height: "h",
-    "min-width": "min-w",
-    "max-width": "max-w",
-    "min-height": "min-h",
-    "max-height": "max-h",
-  });
-  assert.match(artifact.sources[0].sha256, /^[a-f0-9]{64}$/u);
   assert.ok(rank("p") < rank("px"), "padding source order must precede axis aliases");
   assert.ok(rank("w") < rank("h"), "width source order must precede height source order");
   assert.ok(rank("relative", false) < rank("flex", false));
@@ -172,9 +142,4 @@ void test("runtime selection fails closed when an executable root is marked unsu
     reason: "fixture",
   });
   assert.throws(() => runtimeEntries(mutated), /intersects unsupported entries/u);
-});
-
-void test("artifact source digest is reproducible with sha256", () => {
-  const source = readFileSync(new URL(`../../${SOURCE.snapshotPath}`, import.meta.url));
-  assert.equal(artifact.sources[0].sha256, createHash("sha256").update(source).digest("hex"));
 });

@@ -6,9 +6,10 @@ import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sourcePath = resolve(repositoryRoot, "spec/sytui/semantic-contract.json");
-const outputPaths = {
-  typescript: resolve(repositoryRoot, "packages/sytui/src/spec/generated/semantic-contract.ts"),
-};
+const outputPath = resolve(
+  repositoryRoot,
+  "packages/sytui/src/spec/generated/semantic-contract.ts",
+);
 const SEMANTIC_STATE_KEYS = [
   "activeDescendant",
   "checked",
@@ -35,18 +36,12 @@ if (mode !== "--write" && mode !== "--check") {
 
 const source = readJson(sourcePath);
 validateSource(source);
-const generated = {
-  typescript: formatTypeScript(renderTypeScript(source)),
-};
+const generated = formatTypeScript(renderTypeScript(source));
 
 if (mode === "--write") {
-  for (const [language, path] of Object.entries(outputPaths))
-    writeFileSync(path, generated[language], "utf8");
-} else {
-  for (const [language, path] of Object.entries(outputPaths)) {
-    const current = readFileSync(path, "utf8");
-    if (current !== generated[language]) throw new Error(`${language} semantic artifact is stale`);
-  }
+  writeFileSync(outputPath, generated, "utf8");
+} else if (readFileSync(outputPath, "utf8") !== generated) {
+  throw new Error("typescript semantic artifact is stale");
 }
 
 process.stdout.write(`semantic artifacts are ${mode === "--check" ? "clean" : "updated"}\n`);
@@ -170,10 +165,8 @@ function formatTypeScript(value) {
   const path = resolve(temporaryRoot, "semantic-contract.ts");
   try {
     writeFileSync(path, value, "utf8");
-    const formatterPackagePath = [resolve(repositoryRoot, "node_modules/oxfmt/package.json")].find(
-      (candidate) => existsSync(candidate),
-    );
-    if (formatterPackagePath === undefined) throw new Error("oxfmt is not installed");
+    const formatterPackagePath = resolve(repositoryRoot, "node_modules/oxfmt/package.json");
+    if (!existsSync(formatterPackagePath)) throw new Error("oxfmt is not installed");
     const packageJson = readJson(formatterPackagePath);
     const formatterBin =
       typeof packageJson.bin === "string" ? packageJson.bin : packageJson.bin?.oxfmt;

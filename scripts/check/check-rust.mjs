@@ -94,7 +94,6 @@ export function workspaceTestBinaries(metadata) {
   for (const { name: pkg, targets } of metadata.packages) {
     for (const target of targets) {
       const [kind] = target.kind;
-      if (target.test === false && target.doctest === false) continue;
       if (kind === "test" || kind === "bin") {
         if (target.test !== false) {
           binaries.push({ pkg, label: target.name, select: [`--${kind}`, target.name] });

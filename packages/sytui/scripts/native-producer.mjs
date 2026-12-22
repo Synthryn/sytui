@@ -4,11 +4,16 @@ import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
+import {
+  compareVersions,
+  producerDigest,
+  versionParts,
+} from "./native-provenance-build-inputs.mjs";
 
 const MUSL_TARGETS = provenanceSchema.build.cargo.targetConfigurations;
 const GNU_TARGETS = provenanceSchema.build.cargo.gnuTargetConfigurations;
 const DARWIN_CONFIGURATION = provenanceSchema.build.darwinApple;
-const DARWIN_TARGETS = Object.freeze(new Set(["aarch64-apple-darwin", "x86_64-apple-darwin"]));
+const DARWIN_TARGETS = new Set(["aarch64-apple-darwin", "x86_64-apple-darwin"]);
 const DARWIN_COMMANDS = Object.freeze({
   codesign: "/usr/bin/codesign",
   xcodeSelect: "/usr/bin/xcode-select",
@@ -242,12 +247,6 @@ function darwinDigest(path, logicalPath) {
   });
 }
 
-function darwinProducerDigest(files) {
-  const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
-  return hash.digest("hex");
-}
-
 function darwinSignature(path, logicalPath, commands, environment, run) {
   const options = { encoding: "utf8", env: environment, stdio: ["ignore", "pipe", "pipe"] };
   const verification = run(commands.codesign, ["--verify", "--strict", path], options);
@@ -364,7 +363,7 @@ function darwinProducerIdentity(producer, commands, environment, run) {
     sdk: producer.sdk,
     signatures: Object.freeze(signatures),
     files: Object.freeze(files),
-    sha256: darwinProducerDigest(files),
+    sha256: producerDigest(files),
   });
 }
 
@@ -482,7 +481,6 @@ export function authenticateDarwinProducer(
   return Object.freeze({
     ...producer,
     assertUnchanged,
-    cleanup() {},
     identity,
   });
 }
@@ -492,6 +490,23 @@ function symbolToolArguments(tool, cell, artifactPath) {
   if (basename(tool) === "readelf") return ["--dyn-syms", "--wide", artifactPath];
   if (cell.os === "darwin") return ["-gU", artifactPath];
   return ["--defined-only", artifactPath];
+}
+
+function runSymbolTool(command, tool, cell, artifactPath, env) {
+  return spawnSync(command, symbolToolArguments(tool, cell, artifactPath), {
+    encoding: "utf8",
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+}
+
+function listsSymbol(result, nativeSymbol) {
+  return (
+    result.error === undefined &&
+    result.status === 0 &&
+    `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(nativeSymbol)
+  );
 }
 
 function producerSymbolCheck(
@@ -504,37 +519,22 @@ function producerSymbolCheck(
   crate,
 ) {
   if (windowsProducer !== null && windowsProducer !== undefined) {
-    const result = spawnSync(
-      windowsProducer.dumpbin,
-      symbolToolArguments("dumpbin", cell, artifactPath),
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-    );
+    const result = runSymbolTool(windowsProducer.dumpbin, "dumpbin", cell, artifactPath);
     windowsProducer.assertUnchanged();
-    if (
-      result.error === undefined &&
-      result.status === 0 &&
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(nativeSymbol)
-    ) {
+    if (listsSymbol(result, nativeSymbol)) {
       return Object.freeze({ tool: "dumpbin", symbol: nativeSymbol });
     }
     return fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol}`);
   }
   if (gnuProducer !== null && gnuProducer !== undefined) {
-    const result = spawnSync(
+    const result = runSymbolTool(
       gnuProducer.readelf,
-      symbolToolArguments(gnuProducer.readelf, cell, artifactPath),
-      {
-        encoding: "utf8",
-        env: gnuProducerToolEnvironment(gnuProducer),
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      },
+      gnuProducer.readelf,
+      cell,
+      artifactPath,
+      gnuProducerToolEnvironment(gnuProducer),
     );
-    if (
-      result.error === undefined &&
-      result.status === 0 &&
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(nativeSymbol)
-    ) {
+    if (listsSymbol(result, nativeSymbol)) {
       return Object.freeze({
         tool: gnuProducer.configuration.producer.readelf,
         symbol: nativeSymbol,
@@ -546,22 +546,11 @@ function producerSymbolCheck(
     );
   }
   if (darwinProducer !== null && darwinProducer !== undefined) {
-    const result = spawnSync(
-      darwinProducer.nm,
-      symbolToolArguments(darwinProducer.nm, cell, artifactPath),
-      {
-        encoding: "utf8",
-        env: { PATH: dirname(darwinProducer.nm) },
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      },
-    );
+    const result = runSymbolTool(darwinProducer.nm, darwinProducer.nm, cell, artifactPath, {
+      PATH: dirname(darwinProducer.nm),
+    });
     darwinProducer.assertUnchanged();
-    if (
-      result.error === undefined &&
-      result.status === 0 &&
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(nativeSymbol)
-    ) {
+    if (listsSymbol(result, nativeSymbol)) {
       return Object.freeze({ tool: "nm", symbol: nativeSymbol });
     }
     return fail(
@@ -599,17 +588,10 @@ function symbolCheck(
         : ["readelf", "llvm-nm", "nm"];
   let inspected = false;
   for (const tool of tools) {
-    const result = spawnSync(tool, symbolToolArguments(tool, cell, artifactPath), {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    const result = runSymbolTool(tool, tool, cell, artifactPath);
     if (result.error !== undefined) continue;
     inspected = true;
-    if (
-      result.status === 0 &&
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`.includes(nativeSymbol)
-    ) {
+    if (listsSymbol(result, nativeSymbol)) {
       return Object.freeze({ tool, symbol: nativeSymbol });
     }
   }
@@ -652,22 +634,6 @@ function dynamicDependencyCheck(artifactPath, cell, gnuProducer) {
       `${cell.id} depends on ${JSON.stringify(libraries)}, expected ${JSON.stringify(configuration.dynamicDependencies)}`,
     );
   }
-}
-
-function versionParts(value) {
-  const parts = value.split(".").map(Number);
-  return parts.length >= 2 && parts.every((part) => Number.isSafeInteger(part) && part >= 0)
-    ? parts
-    : null;
-}
-
-function compareVersions(left, right) {
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference !== 0) return difference;
-  }
-  return 0;
 }
 
 export function maximumRequiredGlibcVersion(output) {

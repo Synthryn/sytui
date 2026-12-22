@@ -83,10 +83,10 @@ void test("the error-code list is current and a code without cause and fix fails
     checkErrorCodes(undocumented).join("\n"),
     /SYTUI_APP_FAILURE .* has no cause and fix/u,
   );
-  const { SYTUI_ACCESSIBILITY_BRIDGE_CLOSED: _dropped, ...rest } = notes.errorExplanations;
+  const { SYTUI_BASE_REVISION_MISMATCH: _dropped, ...rest } = notes.errorExplanations;
   assert.match(
     checkErrorCodes({ ...notes, errorExplanations: rest }).join("\n"),
-    /SYTUI_ACCESSIBILITY_BRIDGE_CLOSED .* has no cause and fix/u,
+    /SYTUI_BASE_REVISION_MISMATCH .* has no cause and fix/u,
   );
 });
 

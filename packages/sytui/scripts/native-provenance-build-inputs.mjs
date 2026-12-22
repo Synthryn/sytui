@@ -49,7 +49,7 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-function windowsProducerDigest(files) {
+export function producerDigest(files) {
   const hash = createHash("sha256");
   for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
   return hash.digest("hex");
@@ -62,12 +62,6 @@ function windowsProducerPaths(configuration) {
     ...configuration.sdkUmLibraries.map((name) => `lib/um/${name}`),
     ...configuration.sdkUcrtLibraries.map((name) => `lib/ucrt/${name}`),
   ].toSorted(compareOrdinal);
-}
-
-function darwinProducerDigest(files) {
-  const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
-  return hash.digest("hex");
 }
 
 function darwinTargetArch(target) {
@@ -185,7 +179,7 @@ function assertDarwinProducer(env, build, darwinArch, label) {
   if (
     canonicalJson(files.map(({ path }) => path)) !== canonicalJson(configuration.requiredFiles) ||
     !SHA256_PATTERN.test(linker.sha256 ?? "") ||
-    linker.sha256 !== darwinProducerDigest(files)
+    linker.sha256 !== producerDigest(files)
   ) {
     throw new Error(`native provenance ${label} Darwin producer files are invalid`);
   }
@@ -236,7 +230,7 @@ function assertWindowsProducer(env, build, windowsTarget, label) {
   if (
     canonicalJson(actualPaths) !== canonicalJson(expectedPaths) ||
     !SHA256_PATTERN.test(linker.sha256 ?? "") ||
-    linker.sha256 !== windowsProducerDigest(linker.files)
+    linker.sha256 !== producerDigest(linker.files)
   ) {
     throw new Error(`native provenance ${label} Windows producer files are invalid`);
   }

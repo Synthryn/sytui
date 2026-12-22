@@ -222,10 +222,7 @@ function assertInputBuildRecords(context, paths) {
   return Object.freeze({
     artifact,
     attestation: logicalFileRecord(metadataPath, cell.attestation),
-    artifactChecksum:
-      artifactChecksumPath === null
-        ? null
-        : logicalFileRecord(artifactChecksumPath, `${cell.artifact}.sha256`),
+    artifactChecksum: logicalFileRecord(artifactChecksumPath, `${cell.artifact}.sha256`),
     manifest,
     checksums,
     provenance,
@@ -236,19 +233,6 @@ function assertInputBuildRecords(context, paths) {
         )
       : null,
   });
-}
-
-export function createAggregateRecordHelpers(context) {
-  return {
-    readObject: (path, label) => readObject(context, path, label),
-    verifyInputDigest: (record, path, expectedPath, label) =>
-      verifyInputDigest(context, record, path, expectedPath, label),
-    verifyArtifactChecksumSidecar: (path, cell, attestation) =>
-      verifyArtifactChecksumSidecar(context, path, cell, attestation),
-    verifyCompatibilityAttestation: (path, metadataPath, cellId) =>
-      verifyCompatibilityAttestation(context, path, metadataPath, cellId),
-    assertInputBuildRecords: (paths) => assertInputBuildRecords(context, paths),
-  };
 }
 
 function assertRequiredReleaseCells({ config, cellsById, fail }, byCell) {
@@ -318,27 +302,6 @@ function resolveAggregateInputFile({ fail }, inputDirectory, relativePath, label
     );
   }
   const path = existing[0];
-  if (path === undefined || !statSync(path).isFile()) {
-    fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${label} is not a regular file`);
-  }
-  return path;
-}
-
-function resolveOptionalAggregateInputFile(
-  { fail },
-  inputDirectory,
-  relativePath,
-  label = relativePath,
-) {
-  const existing = packedCandidates(inputDirectory, relativePath);
-  if (existing.length > 1) {
-    fail(
-      "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-      `${label} must have exactly one packed path in ${inputDirectory}`,
-    );
-  }
-  const path = existing[0];
-  if (path === undefined) return null;
   if (!statSync(path).isFile()) {
     fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `${label} is not a regular file`);
   }
@@ -393,16 +356,13 @@ function copyAggregateArtifact(
   return source;
 }
 
-export function createAggregatePathHelpers(context) {
-  return {
-    aggregateInputDirectories: (inputRoot) => aggregateInputDirectories(context, inputRoot),
-    resolveAggregateInputFile: (inputDirectory, relativePath, label) =>
-      resolveAggregateInputFile(context, inputDirectory, relativePath, label),
-    resolveOptionalAggregateInputFile: (inputDirectory, relativePath, label) =>
-      resolveOptionalAggregateInputFile(context, inputDirectory, relativePath, label),
-    copyAggregateArtifact: (inputDirectory, relativePath, destination, label) =>
-      copyAggregateArtifact(context, inputDirectory, relativePath, destination, label),
-    assertAggregateInputFileSet: (inputDirectory, cell) =>
-      assertAggregateInputFileSet(context, inputDirectory, cell),
-  };
-}
+export {
+  readObject,
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestation,
+  assertInputBuildRecords,
+  aggregateInputDirectories,
+  resolveAggregateInputFile,
+  copyAggregateArtifact,
+  assertAggregateInputFileSet,
+};

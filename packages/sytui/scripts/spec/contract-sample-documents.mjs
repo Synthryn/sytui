@@ -32,7 +32,7 @@ function style() {
   };
 }
 
-export function semantic(role, name, relationships = [], checked = null) {
+function semantic(role, name, relationships = [], checked = null) {
   return {
     role,
     name,

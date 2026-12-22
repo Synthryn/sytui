@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, resolve, win32 } from "node:path";
+import { dirname, resolve, win32 } from "node:path";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const OXFMT_PACKAGE_PATH = resolve(REPOSITORY_ROOT, "node_modules/oxfmt/package.json");
@@ -92,16 +92,10 @@ export function trustedGitExecutable({
   realpath = realpathSync,
 } = {}) {
   const windows = platform === "win32";
-  const suffix = windows ? ".exe" : "";
-  const pathApi = windows ? win32 : { join, resolve };
+  const pathApi = windows ? win32 : { resolve };
   const directories = windows ? TRUSTED_WINDOWS_GIT_DIRECTORIES : TRUSTED_GIT_DIRECTORIES;
-  const candidates = directories.map((directory) => pathApi.join(directory, `git${suffix}`));
-  const visited = new Set();
-  for (const candidate of candidates) {
-    const path = pathApi.resolve(candidate);
-    const identity = windows ? path.toLowerCase() : path;
-    if (visited.has(identity)) continue;
-    visited.add(identity);
+  for (const directory of directories) {
+    const path = pathApi.resolve(directory, windows ? "git.exe" : "git");
     if (windows) {
       if (inspectTrustedWindowsExecutable(path, lstat, realpath)) return path;
       continue;

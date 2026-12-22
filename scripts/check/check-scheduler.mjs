@@ -283,7 +283,7 @@ export async function runTasks(
       holdLocks(heldLocks, locks, 1);
       const taskStart = performance.now();
       expectedEnd.set(task.id, taskStart + estimateMs(task));
-      onStart(task, { cpuUsed, running: running.size });
+      onStart(task);
       const complete = async () => {
         const outcome = await runShell(task, baseEnv, spawnProcess);
         running.delete(task.id);

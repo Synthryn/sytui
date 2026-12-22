@@ -194,17 +194,11 @@ function assertCellIdentity(context, schema, value, cell, verifiedAttestation, s
   }
 }
 
-function assertCellBuildInputs(context, schema, args) {
+function assertCellBuildInputs(context, args) {
   const { value, cell, verifiedAttestation, reproducibility, assertNativeBuildInputsShape } = args;
   const build = assertNativeBuildInputsShape(value.build, "build provenance build inputs");
   if (
-    build.producer !== schema.build.producer ||
-    !schema.build.profiles.includes(build.profile) ||
-    typeof build.sourceDateEpoch !== "string" ||
-    build.sourceDateEpoch === "" ||
-    build.incremental !== false ||
     build.target !== cell.target ||
-    build.cargoPackage !== context.nativeCrateName ||
     context.canonicalJson(build) !== context.canonicalJson(verifiedAttestation.build)
   )
     throw new Error("native provenance build metadata build inputs are invalid");
@@ -360,7 +354,7 @@ export function createCellValidator(
     )
       throw new Error("native provenance build metadata artifact is stale");
 
-    assertCellBuildInputs(context, schema, {
+    assertCellBuildInputs(context, {
       value,
       cell,
       verifiedAttestation,

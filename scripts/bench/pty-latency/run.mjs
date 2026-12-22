@@ -83,7 +83,7 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
-  // R-46 interaction scenarios. Key repeat: a held key arrives as bursts of one byte per repeat in a
+  // Key repeat: a held key arrives as bursts of one byte per repeat in a
   // single read, so each step types ten characters at once into the demo text field (focused by a click at 150x45).
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
@@ -433,7 +433,7 @@ export async function measure({
     cwd: ROOT,
     env: {
       ...process.env,
-      // D-38: measure the React production build, as releases run.
+      // Measure the React production build, as releases run.
       NODE_ENV: "production",
       TERM: "xterm-kitty",
       COLORTERM: "truecolor",

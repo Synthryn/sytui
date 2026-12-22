@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bundles one workspace package's tsc output into a few files beside it in `dist/` (D-33, D-16).
+// Bundles one workspace package's tsc output into a few files beside it in `dist/`.
 // Each public entry is emitted as `dist/<name>.bundle.js`, shared code as flat `dist/chunk-*.js`
 // files. Every bare import (`@sytui/*`, react, tailwindcss, ...) stays external, so each package
 // keeps one runtime identity, and bundled code sits at the same depth as the tsc modules, so

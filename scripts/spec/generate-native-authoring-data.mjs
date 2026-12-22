@@ -2,11 +2,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   CSS_COLOR_NAMES,
-  CSS_NAMED_COLORS,
+  NAMED_TERMINAL_COLORS,
   TAILWIND_COLOR_NAMES,
   TAILWIND_COLOR_SHADES,
-  parseTailwindColorUtilityValue,
-  tailwindColorToTerminalLiteral,
+  TAILWIND_PALETTE,
+  oklchToTruecolor,
 } from "../../packages/sytui/src/core/tailwind-colors.ts";
 import {
   DEFAULT_STYLE_BREAKPOINTS,
@@ -19,17 +19,17 @@ const output = fileURLToPath(
 );
 const mode = process.argv[2] ?? "--check";
 if (mode !== "--check" && mode !== "--write") throw new Error("use --check or --write");
-const names = new Set(Object.keys(CSS_NAMED_COLORS));
+const literals = new Map(Object.entries(NAMED_TERMINAL_COLORS));
 for (const name of TAILWIND_COLOR_NAMES) {
-  for (const shade of TAILWIND_COLOR_SHADES) names.add(`${name}-${shade}`);
+  for (const shade of TAILWIND_COLOR_SHADES) {
+    const literal = oklchToTruecolor(TAILWIND_PALETTE[name][shade]);
+    if (literal === null) throw new Error(`canonical palette color is invalid: ${name}-${shade}`);
+    literals.set(`${name}-${shade}`, literal);
+  }
 }
-const palette = [];
-for (const name of [...names].toSorted()) {
-  const intent = parseTailwindColorUtilityValue(name);
-  if (intent === null) throw new Error(`canonical palette color is invalid: ${name}`);
-  const literal = tailwindColorToTerminalLiteral(intent);
-  if (literal !== null) palette.push(`    (${JSON.stringify(name)}, ${JSON.stringify(literal)}),`);
-}
+const palette = [...literals.keys()]
+  .toSorted()
+  .map((name) => `    (${JSON.stringify(name)}, ${JSON.stringify(literals.get(name))}),`);
 function numericTable(name, values, doc) {
   const rows = Object.entries(values)
     .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))

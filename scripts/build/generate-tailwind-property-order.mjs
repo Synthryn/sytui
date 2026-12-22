@@ -7,7 +7,7 @@ import { canonicalJson } from "../lib/canonical-json.mjs";
 
 export const ROOT = resolve(new URL("../..", import.meta.url).pathname);
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
-export const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
+const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
 export const NATIVE_ORDER_PATH =
   "crates/sytui-engine-style-runtime/src/style_authoring/property_order_data.rs";
 export const SOURCE = Object.freeze({
@@ -17,10 +17,10 @@ export const SOURCE = Object.freeze({
   snapshotPath: "spec/tailwind-compat-tailwind-utilities.ts",
   hashAlgorithm: "sha256",
 });
-export const CONTRACT_ID = "sytui.tailwind.property-order";
-export const REVISION = "0.2";
-export const SCHEMA_VERSION = "0.1";
-export const DEFAULT_DATE = "2026-09-07";
+const CONTRACT_ID = "sytui.tailwind.property-order";
+const REVISION = "0.2";
+const SCHEMA_VERSION = "0.1";
+const DEFAULT_DATE = "2026-09-07";
 
 const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
@@ -53,8 +53,7 @@ const FUNCTION_PATTERN = /\bfunction(?:\s+[A-Za-z_$][\w$]*)?\s*\(/gu;
 const LOOP_PATTERN = /\bfor\s*\(/gu;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const MATCH_PATTERN = /\*$/u;
-// ponytail: keep the runtime table on current core routes; expand it as new
-// utility families become executable, while the spec artifact stays complete.
+// Only families the engine can execute; the spec artifact still lists every registration.
 const RUNTIME_EXECUTABLE_PATTERNS = Object.freeze([
   "row",
   "col",
@@ -90,10 +89,7 @@ const RUNTIME_EXECUTABLE_EXACT = Object.freeze([
 const RUNTIME_EXECUTABLE_PATTERN_SET = new Set(RUNTIME_EXECUTABLE_PATTERNS);
 const RUNTIME_EXECUTABLE_EXACT_SET = new Set(RUNTIME_EXECUTABLE_EXACT);
 
-// These namespaces have a source registration rank even when the current
-// terminal-cell runtime cannot lower their declaration. Keeping them in the
-// order table avoids routing known utilities through the unknown-root fallback
-// without claiming rendering support.
+// Ranked even where the engine cannot lower them, so they do not take the unknown-root fallback.
 const PROPERTY_ORDER_NAMESPACES = Object.freeze([
   "gap",
   "gap-x",
@@ -229,8 +225,8 @@ function assertRevisionHistory(root, current) {
         canonicalJson(["entries", "hashAlgorithm", "ledgerRevision"]),
     "revision ledger has unexpected fields",
   );
-  assert(ledger?.ledgerRevision === REVISION, "revision ledger is stale");
-  assert(ledger?.hashAlgorithm === "sha256", "revision ledger hash algorithm is stale");
+  assert(ledger.ledgerRevision === REVISION, "revision ledger is stale");
+  assert(ledger.hashAlgorithm === "sha256", "revision ledger hash algorithm is stale");
   assert(
     Array.isArray(ledger.entries) && ledger.entries.length === TRUSTED_REVISION_HISTORY.length,
     "revision ledger is stale",
@@ -252,9 +248,7 @@ function assertRevisionHistory(root, current) {
   }
   const latest = TRUSTED_REVISION_HISTORY.at(-1);
   assert(
-    latest !== undefined &&
-      current.revision === latest.revision &&
-      current.digest === latest.digest,
+    current.revision === latest.revision && current.digest === latest.digest,
     "current artifact is not in the trusted revision ledger",
   );
   assert(artifactDigest(current) === latest.digest, "revision artifact digest is invalid");
@@ -474,11 +468,9 @@ function familyForProperties(properties) {
 
 function familyHint(root) {
   const body = root.startsWith("-") ? root.slice(1) : root;
-  const name = body.split("-")[0];
-  return (
-    ROOT_FAMILY_HINTS.find(([prefix]) => body === prefix || body.startsWith(`${prefix}-`))?.[1] ??
-    ROOT_FAMILY_HINTS.find(([prefix]) => name === prefix)?.[1]
-  );
+  return ROOT_FAMILY_HINTS.find(
+    ([prefix]) => body === prefix || body.startsWith(`${prefix}-`),
+  )?.[1];
 }
 
 function normalizeRoot(value) {
@@ -516,11 +508,9 @@ const PATTERN_REGISTRATIONS = new Set([
 function registrationName(callText) {
   if (callText.includes("utilities.static")) return "static";
   if (callText.includes("utilities.functional")) return "functional";
-  return (
-    callText.match(
-      /(?:staticUtility|functionalUtility|spacingUtility|colorUtility|borderSideUtility|maskEdgeUtility|maskStopUtility|gradientStopUtility)/u,
-    )?.[0] ?? "unsupported"
-  );
+  return callText.match(
+    /(?:staticUtility|functionalUtility|spacingUtility|colorUtility|borderSideUtility|maskEdgeUtility|maskStopUtility|gradientStopUtility)/u,
+  )[0];
 }
 
 function isPatternRegistration(name, root, rootValue) {
@@ -579,7 +569,6 @@ function registrationEntries(source, start, end) {
       const pattern = isPatternRegistration(name, root, rootValue);
       const normalized = root.replace(MATCH_PATTERN, "");
       const family = familyForProperties(properties) ?? familyHint(normalized);
-      const emittedProperties = properties;
       const support = runtimeSupport(normalized, family);
       const unsupportedReason = unsupportedRootReason(support, normalized, family);
       const add = (entry) =>
@@ -590,7 +579,7 @@ function registrationEntries(source, start, end) {
           pattern: entry.pattern,
           token: entry.pattern ? `${entry.root}-*` : entry.root,
           propertyFamily: family ?? "unknown",
-          emittedProperties,
+          emittedProperties: properties,
           support,
           ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
         });
@@ -764,10 +753,9 @@ export function runtimeEntries(artifact) {
   );
   const entries = artifact.entries.filter((entry) => {
     if (entry.support !== "supported") return false;
-    const selected = entry.pattern
+    return entry.pattern
       ? RUNTIME_EXECUTABLE_PATTERN_SET.has(entry.root)
       : RUNTIME_EXECUTABLE_EXACT_SET.has(entry.root);
-    return selected;
   });
   if (entries.some((entry) => unsupported.has(runtimeEntryKey(entry)))) {
     throw new Error("tailwind property order: runtime table intersects unsupported entries");
@@ -815,7 +803,7 @@ ${aliases.join("\n")}
   );
 }
 
-export function writeArtifacts(artifact, { root = ROOT } = {}) {
+function writeArtifacts(artifact, { root = ROOT } = {}) {
   writeFileSync(resolve(root, PROPERTY_ORDER_PATH), `${JSON.stringify(artifact, null, 2)}\n`);
   mkdirSync(dirname(resolve(root, NATIVE_ORDER_PATH)), { recursive: true });
   writeFileSync(resolve(root, NATIVE_ORDER_PATH), renderNativeOrder(artifact));

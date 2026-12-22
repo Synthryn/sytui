@@ -366,7 +366,7 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs, t
       sourceDateEpoch: process.env.SOURCE_DATE_EPOCH ?? "0",
       incremental: false,
       pathRemapPrefix: "/sytui",
-      rebuild: rebuild,
+      rebuild,
     },
     notices: {
       required: true,
@@ -423,7 +423,6 @@ const {
   aggregateNativeArtifacts,
   cleanSingleCellNativeOutputs,
   resolveAggregateInputFile,
-  resolveOptionalAggregateInputFile,
   copyAggregateArtifact,
   assertAggregateInputFileSet,
   verifyArtifactChecksumSidecar,
@@ -432,7 +431,6 @@ const {
 export {
   cleanSingleCellNativeOutputs,
   resolveAggregateInputFile,
-  resolveOptionalAggregateInputFile,
   copyAggregateArtifact,
   assertAggregateInputFileSet,
   verifyArtifactChecksumSidecar,
@@ -539,21 +537,17 @@ function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
     if (destination === join(PACKAGE_ROOT, CONFIG.compatibilityArtifact)) {
       copyFileSync(attestationPath, join(PACKAGE_ROOT, PACKED_ATTESTATION_RELATIVE_PATH));
     }
+    const digest = sha256(destination);
     process.stdout.write(
-      `native: ${packagePath(relative(REPOSITORY_ROOT, destination))} (${cell.id}, ${cell.target}, ${sha256(destination)})\n`,
+      `native: ${packagePath(relative(REPOSITORY_ROOT, destination))} (${cell.id}, ${cell.target}, ${digest})\n`,
     );
-    return Object.freeze({ cell: cell.id, artifact: destination, sha256: sha256(destination) });
+    return Object.freeze({ cell: cell.id, artifact: destination, sha256: digest });
   } finally {
     windowsProducer?.cleanup();
-    darwinProducer?.cleanup();
   }
 }
 
-/**
- * CI builds each cell once in the native-artifacts job and downloads that artifact into the
- * other jobs. This verifies the downloaded copy against the current source tree instead of
- * compiling it again, with the same attestation check `--verify-cell` runs.
- */
+// CI compiles each cell once; later jobs verify that download against this source tree instead.
 function verifyPrebuilt(cell) {
   const attestation = verifyCell(cell.id);
   process.stdout.write(`native: prebuilt ${attestation.cell.id} verified, not rebuilt\n`);

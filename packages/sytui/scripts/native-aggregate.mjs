@@ -11,15 +11,20 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
-  createAggregatePathHelpers,
-  createAggregateRecordHelpers,
+  aggregateInputDirectories,
+  assertAggregateInputFileSet,
+  assertInputBuildRecords,
+  copyAggregateArtifact,
+  readObject,
+  resolveAggregateInputFile,
+  verifyArtifactChecksumSidecar,
+  verifyCompatibilityAttestation,
 } from "./native-aggregate-inputs.mjs";
 
 const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
 
 function cleanSingleCellNativeOutputs(context, destination, compatibilityPath) {
   const { cells, fail, packedAttestationRelativePath: PACKED_ATTESTATION_RELATIVE_PATH } = context;
-
   const outputDirectory = dirname(compatibilityPath);
   const generatedPaths = new Set([
     join(outputDirectory, "manifest.json"),
@@ -27,23 +32,19 @@ function cleanSingleCellNativeOutputs(context, destination, compatibilityPath) {
     join(outputDirectory, "provenance.json"),
     join(outputDirectory, basename(PACKED_ATTESTATION_RELATIVE_PATH)),
   ]);
-  for (const artifactPath of cells.map((cell) => join(outputDirectory, basename(cell.artifact)))) {
+  const artifactPaths = [
+    ...cells.map((cell) => join(outputDirectory, basename(cell.artifact))),
+    destination,
+    compatibilityPath,
+  ];
+  for (const artifactPath of artifactPaths) {
     generatedPaths.add(artifactPath);
     generatedPaths.add(`${artifactPath}.provenance.json`);
     generatedPaths.add(`${artifactPath}.sha256`);
   }
-  generatedPaths.add(destination);
-  generatedPaths.add(`${destination}.provenance.json`);
-  generatedPaths.add(`${destination}.sha256`);
-  generatedPaths.add(compatibilityPath);
-  generatedPaths.add(`${compatibilityPath}.provenance.json`);
-  generatedPaths.add(`${compatibilityPath}.sha256`);
   for (const path of generatedPaths) rmSync(path, { force: true });
   if (!existsSync(outputDirectory)) return;
-  const unexpected = readdirSync(outputDirectory, { withFileTypes: true })
-    .map((entry) => entry.name)
-    .filter((name) => name !== ".")
-    .toSorted();
+  const unexpected = readdirSync(outputDirectory).toSorted();
   if (unexpected.length > 0) {
     fail(
       "SYTUI_NATIVE_OUTPUT_INVALID",
@@ -80,14 +81,7 @@ function aggregateCellProvenance(record, provenance, inputRecords, profile) {
   });
 }
 
-function collectAggregateInputs(
-  context,
-  inputDirectories,
-  inventory,
-  expectedSourceTreeSha256,
-  recordHelpers,
-  pathHelpers,
-) {
+function collectAggregateInputs(context, inputDirectories, inventory, expectedSourceTreeSha256) {
   const {
     config: CONFIG,
     profile: PROFILE,
@@ -97,56 +91,26 @@ function collectAggregateInputs(
     assertNativeArtifactAttestationEnvelope,
     assertNativeBuildProvenanceCell,
   } = context;
-  const {
-    readObject,
-    assertInputBuildRecords,
-    verifyArtifactChecksumSidecar,
-    verifyCompatibilityAttestation,
-  } = recordHelpers;
-  const { assertAggregateInputFileSet, resolveAggregateInputFile } = pathHelpers;
   const inputAttestations = new Map();
   const inputProvenance = new Map();
 
   for (const cell of cells) {
     const inputDirectory = inputDirectories.get(cell.id);
     if (inputDirectory === undefined) continue;
-    assertAggregateInputFileSet(inputDirectory, cell);
-    const inputArtifact = resolveAggregateInputFile(
-      inputDirectory,
-      cell.artifact,
-      `${cell.id} artifact`,
-    );
-    const inputMetadata = resolveAggregateInputFile(
-      inputDirectory,
-      cell.attestation,
-      `${cell.id} attestation`,
-    );
-    const inputManifest = resolveAggregateInputFile(
-      inputDirectory,
-      BUILD_RECORD_PATHS.manifest,
-      `${cell.id} manifest`,
-    );
-    const inputChecksums = resolveAggregateInputFile(
-      inputDirectory,
-      BUILD_RECORD_PATHS.checksums,
-      `${cell.id} checksums`,
-    );
-    const inputProvenancePath = resolveAggregateInputFile(
-      inputDirectory,
-      BUILD_RECORD_PATHS.provenance,
-      `${cell.id} provenance`,
-    );
-    const inputArtifactChecksumPath = resolveAggregateInputFile(
-      inputDirectory,
-      `${cell.artifact}.sha256`,
-      `${cell.id} artifact checksum`,
-    );
+    assertAggregateInputFileSet(context, inputDirectory, cell);
+    const inputFile = (relativePath, label) =>
+      resolveAggregateInputFile(context, inputDirectory, relativePath, `${cell.id} ${label}`);
+    const inputArtifact = inputFile(cell.artifact, "artifact");
+    const inputMetadata = inputFile(cell.attestation, "attestation");
+    const inputManifest = inputFile(BUILD_RECORD_PATHS.manifest, "manifest");
+    const inputChecksums = inputFile(BUILD_RECORD_PATHS.checksums, "checksums");
+    const inputProvenancePath = inputFile(BUILD_RECORD_PATHS.provenance, "provenance");
+    const inputArtifactChecksumPath = inputFile(`${cell.artifact}.sha256`, "artifact checksum");
     const inputCompatibilityAttestationPath =
       cell.artifact === CONFIG.compatibilityArtifact
-        ? resolveAggregateInputFile(
-            inputDirectory,
+        ? inputFile(
             provenanceSchema.paths.compatibilityAttestation,
-            `${cell.id} compatibility provenance attestation`,
+            "compatibility provenance attestation",
           )
         : null;
     const attestation = assertNativeArtifactAttestationEnvelope({
@@ -158,16 +122,21 @@ function collectAggregateInputs(
       expectedCell: cell,
     });
     if (inputCompatibilityAttestationPath !== null) {
-      verifyCompatibilityAttestation(inputCompatibilityAttestationPath, inputMetadata, cell.id);
+      verifyCompatibilityAttestation(
+        context,
+        inputCompatibilityAttestationPath,
+        inputMetadata,
+        cell.id,
+      );
     }
-    verifyArtifactChecksumSidecar(inputArtifactChecksumPath, cell, attestation);
+    verifyArtifactChecksumSidecar(context, inputArtifactChecksumPath, cell, attestation);
     if (attestation.build.profile !== PROFILE) {
       fail(
         "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
         `cell ${cell.id} uses ${attestation.build.profile} rather than ${PROFILE}`,
       );
     }
-    const inputRecords = assertInputBuildRecords({
+    const inputRecords = assertInputBuildRecords(context, {
       artifactPath: inputArtifact,
       artifactChecksumPath: inputArtifactChecksumPath,
       compatibilityAttestationPath: inputCompatibilityAttestationPath,
@@ -178,7 +147,11 @@ function collectAggregateInputs(
       cell,
       attestation,
     });
-    const provenance = readObject(inputProvenancePath, `${cell.id} native build provenance`);
+    const provenance = readObject(
+      context,
+      inputProvenancePath,
+      `${cell.id} native build provenance`,
+    );
     assertNativeBuildProvenanceCell({ provenance, attestation, expectedCell: cell });
     inputAttestations.set(cell.id, attestation);
     inputProvenance.set(cell.id, { provenance, records: inputRecords });
@@ -191,18 +164,15 @@ function cleanFailedAggregate(outputDirectory, cells, compatibilityAttestation, 
     "manifest.json",
     "checksums.json",
     "provenance.json",
-    compatibilityAttestation.split("/").at(-1),
+    basename(compatibilityAttestation),
   ]);
   for (const cell of cells) {
-    const artifact = cell.artifact.split("/").at(-1);
-    const attestation = cell.attestation.split("/").at(-1);
+    const artifact = basename(cell.artifact);
     paths.add(artifact);
     paths.add(`${artifact}.sha256`);
-    paths.add(attestation);
+    paths.add(basename(cell.attestation));
   }
-  for (const path of paths) {
-    if (path !== undefined) rmSync(join(outputDirectory, path), { force: true });
-  }
+  for (const path of paths) rmSync(join(outputDirectory, path), { force: true });
   if (removeDirectory && existsSync(outputDirectory) && readdirSync(outputDirectory).length === 0) {
     rmdirSync(outputDirectory);
   }
@@ -218,7 +188,7 @@ function prepareEmptyOutputDirectory(outputDirectory, fail) {
   mkdirSync(outputDirectory, { recursive: true });
 }
 
-function copyAggregateRecords(context, pathHelpers, inputDirectories) {
+function copyAggregateRecords(context, inputDirectories) {
   const { cells, packageRoot, packagePath, packageFileRecord } = context;
   return cells.map((cell) => {
     const destination = join(packageRoot, cell.artifact);
@@ -234,7 +204,8 @@ function copyAggregateRecords(context, pathHelpers, inputDirectories) {
         available: false,
       });
     }
-    pathHelpers.copyAggregateArtifact(
+    copyAggregateArtifact(
+      context,
       inputDirectory,
       cell.artifact,
       destination,
@@ -335,7 +306,7 @@ function writeCellAttestations(context, input) {
   }
 }
 
-function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
+function writeNativeAggregate(inputRoot, context) {
   const {
     config: CONFIG,
     profile: PROFILE,
@@ -351,11 +322,10 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
     fileRecord,
     packageFileRecord,
   } = context;
-  const { aggregateInputDirectories } = pathHelpers;
   assertNativeBuildInputsClean();
   const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
   const expectedSourceTreeSha256 = sourceTreeSha256();
-  const inputDirectories = aggregateInputDirectories(resolve(inputRoot));
+  const inputDirectories = aggregateInputDirectories(context, resolve(inputRoot));
   const includedCells = cells.filter((cell) => inputDirectories.has(cell.id));
   const outputDirectory = join(PACKAGE_ROOT, CONFIG.artifactDirectory);
   prepareEmptyOutputDirectory(outputDirectory, fail);
@@ -364,11 +334,9 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
     inputDirectories,
     inventory,
     expectedSourceTreeSha256,
-    recordHelpers,
-    pathHelpers,
   );
 
-  const records = copyAggregateRecords(context, pathHelpers, inputDirectories);
+  const records = copyAggregateRecords(context, inputDirectories);
   const firstCell = includedCells[0];
   const firstRecord = records.find((record) => record.cell === firstCell?.id);
   const firstAttestation =
@@ -448,7 +416,7 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   return Object.freeze({ cells: includedCells.length, directory: outputDirectory });
 }
 
-function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers) {
+function aggregateNativeArtifacts(inputRoot, context) {
   const outputDirectory = join(context.packageRoot, context.config.artifactDirectory);
   const removeOutputDirectory = !existsSync(outputDirectory);
   if (!removeOutputDirectory) {
@@ -463,7 +431,7 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
   const cleanOnFailure =
     removeOutputDirectory || readdirSync(outputDirectory, { withFileTypes: true }).length === 0;
   try {
-    return writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers);
+    return writeNativeAggregate(inputRoot, context);
   } catch (error) {
     if (cleanOnFailure) {
       cleanFailedAggregate(
@@ -478,18 +446,19 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
 }
 
 export function createNativeAggregateHelpers(context) {
-  const recordHelpers = createAggregateRecordHelpers(context);
-  const pathHelpers = createAggregatePathHelpers(context);
   return {
-    aggregateNativeArtifacts: (inputRoot) =>
-      aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers),
+    aggregateNativeArtifacts: (inputRoot) => aggregateNativeArtifacts(inputRoot, context),
     cleanSingleCellNativeOutputs: (destination, compatibilityPath) =>
       cleanSingleCellNativeOutputs(context, destination, compatibilityPath),
-    resolveAggregateInputFile: pathHelpers.resolveAggregateInputFile,
-    resolveOptionalAggregateInputFile: pathHelpers.resolveOptionalAggregateInputFile,
-    copyAggregateArtifact: pathHelpers.copyAggregateArtifact,
-    assertAggregateInputFileSet: pathHelpers.assertAggregateInputFileSet,
-    verifyArtifactChecksumSidecar: recordHelpers.verifyArtifactChecksumSidecar,
-    verifyCompatibilityAttestation: recordHelpers.verifyCompatibilityAttestation,
+    resolveAggregateInputFile: (inputDirectory, relativePath, label) =>
+      resolveAggregateInputFile(context, inputDirectory, relativePath, label),
+    copyAggregateArtifact: (inputDirectory, relativePath, destination, label) =>
+      copyAggregateArtifact(context, inputDirectory, relativePath, destination, label),
+    assertAggregateInputFileSet: (inputDirectory, cell) =>
+      assertAggregateInputFileSet(context, inputDirectory, cell),
+    verifyArtifactChecksumSidecar: (path, cell, attestation) =>
+      verifyArtifactChecksumSidecar(context, path, cell, attestation),
+    verifyCompatibilityAttestation: (path, metadataPath, cellId) =>
+      verifyCompatibilityAttestation(context, path, metadataPath, cellId),
   };
 }

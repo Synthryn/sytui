@@ -1,11 +1,8 @@
-#!/usr/bin/env node
-
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
   activatedFeatures,
@@ -19,8 +16,7 @@ import {
 } from "../../../scripts/release/owned-temporary-directory.mjs";
 import { canonicalJson } from "../../../scripts/lib/canonical-json.mjs";
 
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
+const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const CARGO_LOCK = join(REPOSITORY_ROOT, "Cargo.lock");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
@@ -39,14 +35,34 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const CARGO_TARGET_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
 const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
-const REQUIRED_CRATE_NAMES = Object.freeze(
-  "memchr napi unicode-segmentation unicode-width".split(" "),
-);
-const CARGO_NETWORK_ENVIRONMENT = Object.freeze(
-  "HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE CARGO_HTTP_PROXY CARGO_HTTP_CAINFO CARGO_HTTP_TIMEOUT CARGO_HTTP_LOW_SPEED_LIMIT CARGO_HTTP_MULTIPLEXING CARGO_HTTP_CHECK_REVOKE CARGO_NET_RETRY CARGO_NET_GIT_FETCH_WITH_CLI CARGO_REGISTRIES_CRATES_IO_PROTOCOL".split(
-    " ",
-  ),
-);
+const REQUIRED_CRATE_NAMES = Object.freeze([
+  "memchr",
+  "napi",
+  "unicode-segmentation",
+  "unicode-width",
+]);
+const CARGO_NETWORK_ENVIRONMENT = Object.freeze([
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "NO_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "all_proxy",
+  "no_proxy",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "CURL_CA_BUNDLE",
+  "CARGO_HTTP_PROXY",
+  "CARGO_HTTP_CAINFO",
+  "CARGO_HTTP_TIMEOUT",
+  "CARGO_HTTP_LOW_SPEED_LIMIT",
+  "CARGO_HTTP_MULTIPLEXING",
+  "CARGO_HTTP_CHECK_REVOKE",
+  "CARGO_NET_RETRY",
+  "CARGO_NET_GIT_FETCH_WITH_CLI",
+  "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
+]);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -86,10 +102,7 @@ function digestRecord(path, root = REPOSITORY_ROOT) {
     throw new Error(`native provenance input is missing: ${relative(REPOSITORY_ROOT, path)}`);
   const bytes = readFileSync(path);
   return Object.freeze({
-    path:
-      root === REPOSITORY_ROOT
-        ? relative(REPOSITORY_ROOT, path).replaceAll("\\", "/")
-        : relative(root, path).replaceAll("\\", "/"),
+    path: relative(root, path).replaceAll("\\", "/"),
     sha256: sha256(bytes),
     bytes: bytes.byteLength,
   });
@@ -286,10 +299,8 @@ function packageDependencyEdges(metadata, producerFeatures) {
         throw new Error(
           `native provenance metadata has an unresolved dependency ${dependency.pkg}`,
         );
-      // Cargo metadata resolves workspace members as one graph and can expose
-      // optional dependencies enabled by a different workspace root. Native
-      // provenance follows the selected producer (`sytui-napi`), so optional
-      // edges on another local member are not part of its shipped closure.
+      // Cargo resolves the whole workspace as one graph, so another member's optional dependencies
+      // can appear on a local crate although `sytui-napi` never ships them.
       const declaration = packageEntry.dependencies.find(
         (candidate) => candidate.name === dependency.name && candidate.optional === true,
       );
@@ -520,8 +531,7 @@ export function generateNativeDependencyInventory(metadata, options = {}) {
   if (metadata !== undefined)
     return generateNativeDependencyInventoryFromMetadata(metadata, options.producerFeatures);
   return cargoMetadata(
-    (resolvedMetadata, producerFeatures) =>
-      generateNativeDependencyInventoryFromMetadata(resolvedMetadata, producerFeatures),
+    generateNativeDependencyInventoryFromMetadata,
     options.cargo,
     options.environment,
   );
@@ -561,7 +571,7 @@ function assertDigestRecord(record, label) {
 function assertInventoryPackage(entry) {
   assertActivatedFeatures(entry.features, entry.name);
   if (
-    typeof entry?.name !== "string" ||
+    typeof entry.name !== "string" ||
     typeof entry.version !== "string" ||
     entry.source !== CRATES_IO_SOURCE ||
     typeof entry.checksum !== "string" ||
@@ -717,4 +727,15 @@ export function renderNativeNotice(inventory) {
   return `${lines.join("\n").replaceAll("\r\n", "\n").trimEnd()}\n`;
 }
 
-export { expressionLicenseIds, licenseFileIds, nativeProducerTargets };
+export {
+  assertDigestRecord,
+  assertExactKeys,
+  assertRecord,
+  assertSha256,
+  digestRecord,
+  expressionLicenseIds,
+  licenseFileIds,
+  nativeProducerTargets,
+  readJson,
+  sha256,
+};

@@ -83,7 +83,7 @@ export function generateLineBreakTables(sourceBytes) {
     }
     previousEnd = end;
 
-    // AI, SG, and XX follow the existing table's AL fallback.
+    // UAX #14 rule LB1 resolves AI, SG and XX to AL.
     const className = { AI: "AL", SG: "AL", XX: "AL", ZWJ: "Zwj" }[match[3]] ?? match[3];
     const classIndex = breakClassIndices.get(className);
     if (classIndex === undefined) {
