@@ -99,7 +99,7 @@ describe("verified digest memo", () => {
 
   it("is filled by the real loader and holds the native binary", () => {
     loadNativeBinding({ trustCache: memoFile });
-    expect(readFileSync(memoFile, "utf8")).toContain("sytui-napi.node");
+    expect(readFileSync(memoFile, "utf8")).toMatch(/sytui-napi[a-z0-9-]*\.node/u);
   });
 
   it("serves a load that names no memo file once the process remembers one", () => {
