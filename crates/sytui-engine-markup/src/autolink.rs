@@ -13,7 +13,7 @@ pub(crate) fn split_autolinks(text: &str) -> Vec<Node> {
         }
         let shown = &text[start..end];
         let mut link = Node {
-            text: if shown.starts_with("www.") {
+            text: if starts_with_ignore_case(shown, "www.") {
                 format!("http://{shown}")
             } else {
                 shown.to_owned()
@@ -88,4 +88,14 @@ fn trimmed_len(address: &str) -> usize {
         end -= last.len_utf8();
     }
     end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_autolinks;
+
+    #[test]
+    fn a_www_address_in_any_case_gets_a_scheme() {
+        assert_eq!(split_autolinks("WWW.Example.com")[0].text, "http://WWW.Example.com");
+    }
 }
