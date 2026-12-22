@@ -30,6 +30,7 @@ import {
   authenticateGnuProducerClosure,
   authenticateMuslLinkerClosure,
   gnuProducerToolEnvironment,
+  assertNeededLibraries,
   maximumRequiredGlibcVersion,
 } from "../../packages/sytui/scripts/native-producer.mjs";
 
@@ -605,4 +606,29 @@ void test("pins CI producer actions and the sanitizer toolchain", () => {
   const nightly = sanitizerJob.match(/rustc \+(nightly-\d{4}-\d{2}-\d{2}) --version/u)?.[1];
   assert.ok(nightly);
   assert.match(sanitizerJob, new RegExp(`cargo-dev\\.mjs \\+${nightly} test`, "u"));
+});
+
+const readelf = (libraries) =>
+  libraries
+    .map((name) => ` 0x0000000000000001 (NEEDED)             Shared library: [${name}]`)
+    .join("\n");
+
+void test("accepts the needed libraries in any order and refuses a different set", () => {
+  const expected = ["libgcc_s.so.1", "libdl.so.2", "libc.so.6"];
+  assertNeededLibraries(
+    readelf(["libdl.so.2", "libgcc_s.so.1", "libc.so.6"]),
+    expected,
+    "linux-x64-gnu",
+  );
+  for (const libraries of [
+    ["libgcc_s.so.1", "libc.so.6"],
+    [...expected, "libssl.so.3"],
+    ["libgcc_s.so.1", "libssl.so.3", "libc.so.6"],
+    ["libgcc_s.so.1", "libc.so.6", "libc.so.6"],
+  ]) {
+    assert.throws(
+      () => assertNeededLibraries(readelf(libraries), expected, "linux-x64-gnu"),
+      /linux-x64-gnu depends on/u,
+    );
+  }
 });
