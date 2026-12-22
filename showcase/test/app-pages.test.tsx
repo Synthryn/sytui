@@ -90,7 +90,7 @@ describe("token editor", () => {
     expect(view.queryByText("--color-ring: #ff0000;", { exact: false })).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Copy @theme" }));
     expect(written).toEqual([componentThemeCss(edited)]);
-    expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6};\n)+\}$/u);
+    expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6}([0-9a-f]{2})?;\n)+\}$/u);
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
     expect(
@@ -255,9 +255,11 @@ const lineWith = (view: RenderResult, text: string): string =>
 describe("editor code pane", () => {
   const HEAD = "// Start the app";
   const TAIL = "cut off at the pane edge.";
-  for (const [columns, rows] of [
-    [80, 24],
-    [200, 50],
+  // Where the wheel leaves the head of the line: a pane with rows to spare turns it sideways (gone,
+  // -1), one with lines below the fold scrolls down a row.
+  for (const [columns, rows, afterWheel] of [
+    [80, 24, (row: number) => row - 1],
+    [200, 50, () => -1],
   ] as const) {
     it(`scrolls long lines sideways in ${String(columns)}x${String(rows)}`, async () => {
       const view = await mount("editor-layout", columns, rows);
@@ -279,9 +281,14 @@ describe("editor code pane", () => {
       expect(view.frame()).not.toContain(HEAD);
       await view.user.keyboard("{ArrowLeft}");
       expect(view.frame()).toContain(HEAD);
-      // The pane fits its rows, so the wheel turns sideways.
+      const headRow = (): number =>
+        view
+          .frame()
+          .split("\n")
+          .findIndex((line) => line.includes(HEAD));
+      const before = headRow();
       await view.user.scroll(view.getByRole("region", { name: "Code" }), 1);
-      expect(view.frame()).not.toContain(HEAD);
+      expect(headRow()).toBe(afterWheel(before));
     });
   }
 });
@@ -320,11 +327,15 @@ describe("header", () => {
     for (const columns of [80, 150]) {
       const view = await mount("keyboard", columns, 24, { onRendererChange: () => undefined });
       const lines = view.frame().split("\n");
-      expect(lines[0]?.trim(), `top row at ${String(columns)}`).toBe("");
+      // The top padding row holds no content, only the outline of the controls' ring.
+      expect(lines[0], `top row at ${String(columns)}`).toMatch(/^[\s╭╮─]*$/u);
       const row = lines.find((line) => line.includes("Dark")) ?? "";
-      expect(row.trimEnd().length, `right gap at ${String(columns)}`).toBeLessThanOrEqual(
-        columns - 2,
-      );
+      // The ring takes the outer of the two padding cells and leaves the edge itself blank.
+      expect(row.trimEnd().length, `ring gap at ${String(columns)}`).toBeLessThanOrEqual(columns - 1);
+      expect(
+        row.replaceAll("│", " ").trimEnd().length,
+        `right gap at ${String(columns)}`,
+      ).toBeLessThanOrEqual(columns - 2);
       expect(row).toMatch(/SyTUI/u);
       expect(row).toMatch(/Search( components)?(?: |$)/u);
     }

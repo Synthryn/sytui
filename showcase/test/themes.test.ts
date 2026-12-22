@@ -11,9 +11,9 @@ const channel = (hex: string, at: number): number => {
 const luminance = (hex: string): number =>
   0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
 
-/** The `--color-*: #rrggbb` declarations of a Tailwind v4 `@theme` block. */
+/** The `--color-*` declarations (the scrim is translucent, so `#rrggbbaa`) of a Tailwind v4 `@theme` block. */
 const themeEntries = (css: string): Array<[string, string]> =>
-  [...css.matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6});$/gmu)].flatMap(
+  [...css.matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6}(?:[0-9a-f]{2})?);$/gmu)].flatMap(
     ([, name, value]): Array<[string, string]> =>
       name === undefined || value === undefined ? [] : [[name, value]],
   );
