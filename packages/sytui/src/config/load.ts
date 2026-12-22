@@ -28,8 +28,8 @@ function isMissingPath(error: unknown): boolean {
   );
 }
 
-/** The nearest directory holding a `package.json`, walking up from `entry`; `cwd` when there is none. */
-export function findProjectRoot(entry: string | undefined, cwd: string): string {
+/** The nearest directory holding a `package.json`, walking up from `entry`; `null` when there is none. */
+export function findProjectRoot(entry: string | undefined, cwd: string): string | null {
   if (entry !== undefined) {
     let directory: string;
     try {
@@ -45,13 +45,15 @@ export function findProjectRoot(entry: string | undefined, cwd: string): string 
       directory = parent;
     }
   }
-  return cwd;
+  // Never the working directory: a config is code, and the folder an app starts in may be hostile.
+  return null;
 }
 
 export function discoverConfigFile(
   options: { readonly entry?: string | undefined; readonly cwd?: string } = {},
 ): string | null {
   const root = findProjectRoot(options.entry, options.cwd ?? process.cwd());
+  if (root === null) return null;
   for (const name of CONFIG_FILE_NAMES) {
     const candidate = join(root, name);
     if (existsSync(candidate)) return candidate;

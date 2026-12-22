@@ -236,12 +236,12 @@ describe("config", () => {
   });
 
   describe("discovery and loading", () => {
-    it("finds the nearest package.json directory of the entry, else the cwd", () => {
+    it("finds the nearest package.json directory of the entry, else none", () => {
       const root = project({ "package.json": "{}", "src/deep/main.js": "" });
       expect(findProjectRoot(join(root, "src/deep/main.js"), "/")).toBe(realpathSync(root));
       const bare = project({ "main.js": "" });
-      expect(findProjectRoot(join(bare, "main.js"), bare)).toBe(bare);
-      expect(findProjectRoot(undefined, bare)).toBe(bare);
+      expect(findProjectRoot(join(bare, "main.js"), bare)).toBeNull();
+      expect(findProjectRoot(undefined, bare)).toBeNull();
     });
     it("discovers the config next to the entry's package.json, preferring .ts over .mjs", () => {
       const root = project({
@@ -254,10 +254,13 @@ describe("config", () => {
         /sytui\.config\.ts$/u,
       );
     });
-    it("falls back to the cwd and returns null when there is no file", () => {
-      const withFile = project({ "sytui.config.js": "export default {}" });
-      expect(discoverConfigFile({ cwd: withFile })).toMatch(/sytui\.config\.js$/u);
-      expect(discoverConfigFile({ cwd: project({ "x.txt": "" }) })).toBeNull();
+    it("never takes a config from the working directory", () => {
+      const hostile = project({ "package.json": "{}", "sytui.config.js": "export default {}" });
+      const bare = project({ "main.js": "" });
+      expect(discoverConfigFile({ entry: join(bare, "main.js"), cwd: hostile })).toBeNull();
+      expect(discoverConfigFile({ cwd: hostile })).toBeNull();
+      const untitled = project({ "sytui.config.js": "export default {}" });
+      expect(discoverConfigFile({ entry: join(bare, "main.js"), cwd: untitled })).toBeNull();
     });
     it("loads and validates .mjs, .js and .ts config files", async () => {
       const root = project({
