@@ -554,7 +554,9 @@ class Events implements DirectInputHooks {
     // That element is the one focus last synced to, while the drop to nothing is not synced yet.
     const held = this.#focused ?? this.#returnTo.at(-1);
     if (node === null && (held === undefined || this.#graph.resolve(held) !== undefined)) {
-      return this.#graph.body();
+      const body = this.#graph.body();
+      // The blurred element does not get its keys back for also being the first top-level one.
+      return body?.handle.node === held ? undefined : body;
     }
     const modal = this.#graph.topModal();
     for (const earlier of this.#returnTo.toReversed()) {

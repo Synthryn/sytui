@@ -46,6 +46,10 @@ describe("TerminalSurface running a child process", () => {
     expect(onEscape).toHaveBeenCalledTimes(1);
     await view.user.keyboard("b{Enter}");
     await view.user.keyboard("c");
+    // The child answers in order: once "d" is back, a forwarded "b" would be on screen too.
+    await view.user.press(region);
+    await view.user.keyboard("d{Enter}");
+    await vi.waitFor(() => expect(view.frame()).toContain("GOT=d"));
     expect(view.frame()).not.toContain("GOT=b");
   });
 
