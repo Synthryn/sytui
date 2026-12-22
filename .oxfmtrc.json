@@ -16,21 +16,7 @@
     "spec/sytui/styleir-layout-catalog.json",
     "spec/tailwind-compat-tailwind-utilities.ts",
     "packages/sytui/test/fixtures/tailwind/theme.css",
-    "spec/tailwind-property-order-0.1.json",
     "spec/tailwind-property-order-revision-ledger.json",
-    "spec/tailwind-property-order.json",
-    "spec/sytui/styleir-layout-catalog-0.12.json",
-    "spec/sytui/styleir-registry-0.4.json",
-    "spec/sytui/style-extensions-0.2.json",
-    "spec/sytui/style-bundle.json",
-    "spec/sytui/styleir-layout-catalog-0.13.json",
-    "spec/sytui/styleir-layout-catalog-0.14.json",
-    "spec/sytui/styleir-layout-catalog-0.15.json",
-    "spec/sytui/styleir-layout-catalog-0.16.json",
-    "spec/sytui/styleir-layout-catalog-0.17.json",
-    "spec/sytui/styleir-layout-catalog-0.18.json",
-    "spec/sytui/styleir-layout-catalog-0.19.json",
-    "spec/sytui/native-slice-manifest-0.12.json",
-    "spec/sytui/native-slice-manifest-0.13.json"
+    "spec/tailwind-property-order.json"
   ]
 }

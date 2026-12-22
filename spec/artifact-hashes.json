@@ -5,7 +5,6 @@
     "spec/sytui/child-vt-surface-manifest.json": "94d7cab7a1fc698dc782c9f5f35a8dc8f745fc7455c6262c0e698e05a00a1f95",
     "spec/sytui/closed-schema-report.json": "5ad723460bcf3fcff7fd8e482774875bb6a49164b1d6e348294a1ea626e878da",
     "spec/sytui/compatibility-matrix.json": "dd41cc9bead258f34814a1d451de9c8e550024e474fbf6106805e51a9ee60f29",
-    "spec/sytui/digest-report.md": "8116a36f1eaed6ee32a91ce3723ef9236cbae1423b6f19985792c29cc497b99a",
     "spec/sytui/invalid-fixtures.md": "948ff0b3499c0a290435e89c76ce2509013f9687b8e08ad0f0b36d1fc5fb811b",
     "spec/sytui/manifest.json": "f0982219e37d8786e2ddefe88a8f5c6e00fcc6de32c0703a5353b84dc71833d2",
     "spec/sytui/native-revision-ledger.json": "0261bbcdba464cc6ad41e72d3ff3dc541652db38a4a8df08e26e6a2f49d4ba5c",
