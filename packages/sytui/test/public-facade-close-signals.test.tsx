@@ -628,7 +628,8 @@ describe("sytui public facade", () => {
     expect(processHooks.listenerCount("SIGINT")).toBe(0);
     expect(processHooks.listenerCount("SIGTERM")).toBe(0);
     expect(processHooks.removeAttempts).toEqual(["SIGINT"]);
-    expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
+    // The app was never created, so its source was never subscribed; it is still released.
+    expect(events).toEqual(["dispose"]);
     expect(input.rawCalls).toEqual([]);
   });
 
