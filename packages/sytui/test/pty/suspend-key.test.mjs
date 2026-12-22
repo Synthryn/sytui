@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
+import { procStatState } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
 
 const nodePty = await loadGuardedNodePty();
@@ -20,11 +22,15 @@ async function until(check) {
 
 function stopped(pid) {
   try {
-    return execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).startsWith(
-      "T",
-    );
-  } catch {
-    return false;
+    // Containers often ship without ps.
+    const state =
+      process.platform === "linux"
+        ? procStatState(readFileSync(`/proc/${pid}/stat`, "utf8"))
+        : execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
+    return state.startsWith("T");
+  } catch (cause) {
+    if (process.platform === "linux" ? cause.code === "ENOENT" : cause.status === 1) return false;
+    throw cause;
   }
 }
 

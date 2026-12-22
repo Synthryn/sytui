@@ -82,6 +82,9 @@ const SCENARIOS = Object.freeze([
   Object.freeze({ name: "Ctrl-Z teardown", input: "\u001a", mode: "suspend" }),
   Object.freeze({ name: "job-control suspend/resume", input: "\u0003", mode: "job-control" }),
 ]);
+// The EOF app keeps the terminal cooked, which turns Enter into a line feed (Ctrl+J). Ctrl+V keeps
+// the next byte as it is, and Ctrl+D hands over the line without ending the input.
+const COOKED_ENTER = "\u0016\r\u0004";
 const AMBIENT_ROUTE = readAmbientRoute();
 const MOUSE_SETUP = "\u001b[?1003h";
 const MOUSE_EXTENDED_SETUP = "\u001b[?1006h";
@@ -827,7 +830,7 @@ function runWithNodePty(module, scenario) {
         screen.resize(40, 8);
       } else if (phase === "resize" && visible.includes("viewport 40x8")) {
         phase = "enter";
-        terminal.write("\r");
+        terminal.write(scenario.mode === "eof" ? COOKED_ENTER : "\r");
       } else if (phase === "enter" && visible.includes("keyboard enter")) {
         if (scenario.mode === "job-control") {
           resumeAltBaseline = countOccurrences(output, ALT_SCREEN_SETUP);
