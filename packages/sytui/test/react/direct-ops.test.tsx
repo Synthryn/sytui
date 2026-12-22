@@ -1,4 +1,5 @@
 import { Activity, StrictMode, createElement, useState, type ReactElement } from "react";
+import { MAX_DEPTH } from "../../src/react/host-props.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { DirectInstance, InteractionGraph } from "../../src/react/index.ts";
 import { createHarness, decode, MirrorTree, scriptedPolicy } from "./direct-helpers.ts";
@@ -383,7 +384,7 @@ describe("direct renderer limits and errors", () => {
 
     const deep = createHarness();
     let tree: ReactElement = <span>leaf</span>;
-    for (let level = 0; level < 40; level += 1) tree = <div>{tree}</div>;
+    for (let level = 0; level <= MAX_DEPTH; level += 1) tree = <div>{tree}</div>;
     deep.root.render(tree);
     deep.take();
     expect(String(deep.errors[0])).toContain("depth");
