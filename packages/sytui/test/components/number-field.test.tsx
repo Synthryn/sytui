@@ -140,6 +140,20 @@ describe("NumberField", () => {
     expect(changes.at(-1)).toBe(0);
   });
 
+  it("pages without losing digits of a large or a finely stepped number", async () => {
+    const changes: number[] = [];
+    const onChange = (value: number): void => {
+      changes.push(value);
+    };
+    const large = await focused({ defaultValue: 1234567890123, onChange }, false);
+    await large.user.keyboard("{PageUp}");
+    expect(changes.at(-1)).toBe(1234567890133);
+    await large.unmount();
+    const fine = await focused({ defaultValue: 0.07, step: 0.01, onChange }, false);
+    await fine.user.keyboard("{PageUp}");
+    expect(changes.at(-1)).toBe(0.17);
+  });
+
   it("starts from the minimum when empty and from typed text, not the last committed value", async () => {
     const view = await focused({ minValue: 3 }, false);
     await view.user.keyboard("{ArrowUp}");
