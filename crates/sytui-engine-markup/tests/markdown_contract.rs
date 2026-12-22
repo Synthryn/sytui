@@ -212,3 +212,39 @@ fn empty_and_blank_sources_have_no_blocks() {
     assert_eq!(parse("").len(), 0);
     assert_eq!(parse("\n\n  \n").len(), 0);
 }
+
+fn depth(node: &Node) -> usize {
+    1 + node.children.iter().map(depth).max().unwrap_or(0)
+}
+
+fn words(node: &Node, out: &mut String) {
+    out.push_str(&node.text);
+    if node.kind != Kind::Text {
+        out.push(' ');
+    }
+    for child in &node.children {
+        words(child, out);
+    }
+}
+
+#[test]
+fn nesting_past_the_limit_keeps_all_text_in_order() {
+    let lines: Vec<String> =
+        (0..100).map(|at| format!("{}- [x] w{at}\n", "  ".repeat(at))).collect();
+    let list = lines.concat();
+    let sources = [
+        (format!("{} w0\n\nw1", ">".repeat(1000)), vec!["w0".to_owned(), "w1".to_owned()]),
+        (list, (0..100).map(|at| format!("w{at}")).collect()),
+        (format!("{}w0{}", "*a ".repeat(1000), " c*".repeat(1000)), vec!["w0".to_owned()]),
+    ];
+    for (source, expected) in sources {
+        let blocks = parse(&source);
+        assert!(blocks.iter().all(|block| depth(block) <= 70), "{}", &source[..20]);
+        let mut text = String::new();
+        for block in &blocks {
+            words(block, &mut text);
+        }
+        let found: Vec<&str> = text.split_whitespace().filter(|w| w.starts_with('w')).collect();
+        assert_eq!(found, expected);
+    }
+}

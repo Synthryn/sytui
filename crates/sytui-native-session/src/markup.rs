@@ -261,6 +261,25 @@ mod tests {
     }
 
     #[test]
+    fn hostile_nesting_parses_on_a_small_stack() {
+        let sources = [
+            format!("{} x", ">".repeat(100_000)),
+            format!("{}x", "- ".repeat(100_000)),
+            format!("{}b{}", "*a ".repeat(100_000), " c*".repeat(100_000)),
+        ];
+        std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(move || {
+                for source in sources {
+                    native_markdown_parse(NativeMarkdownRequest { source }).expect("parse");
+                }
+            })
+            .expect("spawn")
+            .join()
+            .expect("join");
+    }
+
+    #[test]
     fn a_highlight_window_maps_classes_to_their_names() {
         let output =
             native_highlight_code(request("rust", "fn a() {}\nlet b = 1;", 0, 2)).expect("ok");
