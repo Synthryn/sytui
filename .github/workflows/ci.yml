@@ -32,6 +32,30 @@ jobs:
           install-args: --ignore-scripts
       - run: pnpm run check:light
 
+  # The oldest release of each supported line and the newest of each; "engines" allows no others.
+  # 22.22.1 is what the tiers run on.
+  node-compat:
+    name: node ${{ matrix.node }}
+    if: (github.base_ref || github.ref_name) != 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24.15.0", "24", "26.0.0", "26"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+      - run: pnpm run build
+      - name: Run the native host and Unicode suites
+        run: >-
+          pnpm --filter=sytui exec vitest run --config vitest.config.ts
+          test/native-facade test/host/native-loader test/controllers/unicode-grapheme-contract
+
   full:
     name: ${{ (github.base_ref || github.ref_name) == 'master' && 'Heavy' || 'Medium' }} tier
     if: (github.base_ref || github.ref_name) != 'dev'

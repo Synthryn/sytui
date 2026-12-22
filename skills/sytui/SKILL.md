@@ -9,7 +9,7 @@ SyTUI renders React components styled with Tailwind v4 classes in the terminal. 
 
 ## Install
 
-The package is `@synthryn/sytui`, an alpha: `npm i @synthryn/sytui react`, with prebuilt binaries for macOS (arm64, x64) and glibc Linux (x64, arm64). Node must be `>=22.22.1 <23`.
+The package is `@synthryn/sytui`, an alpha: `npm i @synthryn/sytui react`, with prebuilt binaries for macOS (arm64, x64) and glibc Linux (x64, arm64). Node must be 22.22.1+, 24.15+ or 26.
 
 ## Set up and write an app
 

@@ -2,6 +2,9 @@ name: Set up SyTUI
 description: Node, pnpm and, when asked, the pinned Rust toolchain and GNU producer closure.
 
 inputs:
+  node-version:
+    description: Node.js release to set up
+    default: "22.22.1"
   rust:
     description: Install the pinned Rust toolchain
     default: "true"
@@ -17,7 +20,7 @@ runs:
   steps:
     - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
-        node-version: "22.22.1"
+        node-version: ${{ inputs.node-version }}
         registry-url: https://registry.npmjs.org
     - shell: bash
       run: |
