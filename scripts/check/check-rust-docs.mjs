@@ -7,6 +7,7 @@
 //  - a doc comment is not a changelog: wording about past behavior and task ids is rejected.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { restatesName } from "./check-comments.mjs";
 
 export const MODULE_DOC_LINES = 200;
@@ -100,7 +101,9 @@ export function rustDocFindings(root) {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const flagged = rustDocFindings(join(import.meta.dirname, "../.."));
   for (const { path, line, reason } of flagged)
     process.stderr.write(`check-rust-docs: ${path}:${line} ${reason}\n`);

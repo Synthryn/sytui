@@ -4,7 +4,8 @@
 // Split an oversized file into cohesive submodules (or several integration test
 // files sharing a `tests/<name>_common/` helper) instead of raising the cap.
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const MAX_RUST_LINES = 800;
 
@@ -32,7 +33,9 @@ export function oversizedRustFiles(root, max = MAX_RUST_LINES, exempt = EXEMPT) 
   return found.toSorted((a, b) => b.lines - a.lines);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const root = process.argv[2] ?? join(import.meta.dirname, "../..");
   const found = oversizedRustFiles(root);
   for (const { path, lines } of found) {

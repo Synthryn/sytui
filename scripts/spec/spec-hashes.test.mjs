@@ -12,14 +12,14 @@ void test("spec hashes reject tampered, missing and unlisted current artifacts",
     mkdirSync(join(root, "spec"));
     const path = join(root, "spec/current.json");
     writeFileSync(path, "current");
-    writeFileSync(
-      join(root, "spec/artifact-hashes.json"),
-      JSON.stringify({
-        hashAlgorithm: "sha256",
-        current: { "spec/current.json": createHash("sha256").update("current").digest("hex") },
-        history: { "spec/current-0.1.json": "a".repeat(64) },
-      }),
-    );
+    const ledger = {
+      hashAlgorithm: "sha256",
+      current: { "spec/current.json": createHash("sha256").update("current").digest("hex") },
+    };
+    const ledgerPath = join(root, "spec/artifact-hashes.json");
+    writeFileSync(ledgerPath, JSON.stringify({ ...ledger, history: {} }));
+    assert.throws(() => assertSpecHashes(root), /does not close/u);
+    writeFileSync(ledgerPath, JSON.stringify(ledger));
     assert.doesNotThrow(() => assertSpecHashes(root));
     writeFileSync(path, "tampered");
     assert.throws(() => assertSpecHashes(root), /hash mismatch/u);

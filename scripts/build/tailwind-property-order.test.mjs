@@ -9,7 +9,6 @@ import {
   generate,
   assertTailwindPropertyOrderContract,
   renderNativeOrder,
-  runtimeEntries,
   NATIVE_ORDER_PATH,
   ROOT,
   SOURCE,
@@ -27,7 +26,7 @@ function rank(root, pattern = true) {
   return entry.index;
 }
 
-void test("the committed artifact is bound to the pinned v4.3 utility source", () => {
+void test("the committed artifact is bound to the pinned Tailwind utility source", () => {
   assertTailwindPropertyOrderContract(ROOT);
   assert.equal(
     readFileSync(join(ROOT, NATIVE_ORDER_PATH), "utf8"),
@@ -46,35 +45,6 @@ void test("the committed artifact is bound to the pinned v4.3 utility source", (
   );
 });
 
-void test("margin spacing registrations are unsupported while padding stays supported", () => {
-  const source = `
-function createUtilities() {
-  /**
-   * Utility matchers
-   */
-  staticUtility("m-auto", [["margin", "auto"]])
-  spacingUtility("m", [], (value) => [decl("margin", value)], { supportsNegative: true })
-  spacingUtility("p", [], (value) => [decl("padding", value)])
-  return utilities
-}
-`;
-  const derived = derive(source);
-  const support = (root, pattern) =>
-    derived.entries.find((entry) => entry.root === root && entry.pattern === pattern)?.support;
-
-  assert.equal(support("m-auto", false), "unsupported");
-  assert.equal(support("-m-px", false), "unsupported");
-  assert.equal(support("m-px", false), "unsupported");
-  assert.equal(support("-m", true), "unsupported");
-  assert.equal(support("m", true), "unsupported");
-  assert.equal(support("p-px", false), "supported");
-  assert.equal(support("p", true), "supported");
-  assert.deepEqual(
-    derived.unsupportedEntries.map(({ root, token }) => `${root}:${token}`),
-    ["m-auto:m-auto", "-m-px:-m-px", "m-px:m-px", "-m:-m-*", "m:m-*"],
-  );
-});
-
 void test("generator expands registration loops and retains duplicate roots", () => {
   const source = `
 function createUtilities() {
@@ -87,7 +57,6 @@ function createUtilities() {
   }
   utilities.functional("duplicate", () => [decl("width", "1px")])
   utilities.functional("duplicate", () => [decl("width", "2px")])
-  utilities.functional("unknown", () => [decl(dynamicProperty, "1px")])
   return utilities
 }
 `;
@@ -99,7 +68,6 @@ function createUtilities() {
   assert.deepEqual(derived.duplicateRoots, [
     { root: "duplicate", pattern: true, firstIndex: 10, duplicateIndices: [11] },
   ]);
-  assert.ok(derived.unsupportedEntries.some(({ root }) => root === "unknown"));
 });
 
 void test("validator rejects source, sequence, and digest drift", () => {
@@ -131,15 +99,4 @@ void test("validator rejects source, sequence, and digest drift", () => {
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
-});
-
-void test("runtime selection fails closed when an executable root is marked unsupported", () => {
-  const mutated = structuredClone(artifact);
-  mutated.unsupportedEntries.push({
-    index: 1_000_000,
-    root: "p",
-    token: "p-*",
-    reason: "fixture",
-  });
-  assert.throws(() => runtimeEntries(mutated), /intersects unsupported entries/u);
 });

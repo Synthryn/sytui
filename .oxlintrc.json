@@ -130,13 +130,7 @@
       "rules": { "unicorn/no-thenable": "off" }
     },
     {
-      "files": [
-        "**/src/runtime/timers.ts",
-        "**/test/**",
-        "**/scripts/**",
-        "**/showcase/**",
-        "**/private-showcase/**"
-      ],
+      "files": ["**/src/runtime/timers.ts", "**/test/**", "**/scripts/**", "**/showcase/**"],
       "rules": { "no-restricted-globals": "off" }
     },
     {
@@ -146,13 +140,12 @@
         "vitest.base.ts",
         "**/test/**",
         "**/scripts/**",
-        "**/showcase/**",
-        "**/private-showcase/**"
+        "**/showcase/**"
       ],
       "rules": { "node/no-process-env": "off" }
     },
     {
-      "files": ["**/test/**", "**/scripts/**", "**/showcase/**", "**/private-showcase/**"],
+      "files": ["**/test/**", "**/scripts/**", "**/showcase/**"],
       "rules": { "no-restricted-properties": "off" }
     },
     {
@@ -307,12 +300,7 @@
       }
     },
     {
-      "files": [
-        "**/src/index.ts",
-        "**/src/docs-internal.ts",
-        "**/src/components/index.ts",
-        "**/src/public-types.ts"
-      ],
+      "files": ["**/src/index.ts", "**/src/components/index.ts", "**/src/public-types.ts"],
       "rules": { "oxc/no-barrel-file": "off" }
     },
     {
@@ -385,7 +373,6 @@
     "node_modules",
     "dist",
     ".git",
-    "**/results/**",
     "**/coverage/**",
     "spec/tailwind-compat-tailwind-utilities.ts"
   ]
