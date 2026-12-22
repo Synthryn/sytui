@@ -3,6 +3,17 @@
   "version": "0.1.0-alpha.1",
   "private": true,
   "description": "SyTUI native artifact for linux-arm64-musl (aarch64-unknown-linux-musl)",
+  "keywords": [
+    "linux-arm64-musl",
+    "native",
+    "sytui",
+    "terminal",
+    "tui"
+  ],
+  "homepage": "https://synthryn.com/sytui/docs/",
+  "bugs": {
+    "url": "https://github.com/Synthryn/sytui/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
