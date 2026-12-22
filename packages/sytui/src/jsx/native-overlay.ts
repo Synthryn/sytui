@@ -92,10 +92,10 @@ export interface NativeOverlayGeometryHitRegion {
 
 export interface NativeOverlayGeometry {
   readonly geometryHash: string;
-  readonly witness?: NativeOverlayGeometryWitness;
+  readonly witness: NativeOverlayGeometryWitness;
   readonly activeConditions?: readonly string[];
   readonly placements: readonly NativeOverlayGeometryPlacement[];
-  readonly hitRegions?: readonly NativeOverlayGeometryHitRegion[];
+  readonly hitRegions: readonly NativeOverlayGeometryHitRegion[];
 }
 
 export interface NativeOverlayRequest {
@@ -161,8 +161,8 @@ export function buildNativeOverlayPlan(
   if (geometry === undefined) {
     throw new Error("native overlay planning requires natural geometry evidence");
   }
-  const columns = geometry.witness?.columns ?? request.viewport.columns;
-  const rows = geometry.witness?.rows ?? request.viewport.rows;
+  const columns = geometry.witness.columns;
+  const rows = geometry.witness.rows;
   const syntheticNodeIds = request.syntheticNodeIds ?? new Set<string>();
   const entries = collectNativeOverlayEntries(element, scene, syntheticNodeIds, admitted.handles);
   const roots = entries.filter((entry) => entry.element.kind === "overlay");
@@ -650,9 +650,7 @@ export function normalizeNativeOverlayGeometry<T extends NativeOverlayGeometry>(
   return Object.freeze({
     ...source,
     placements: Object.freeze(placements),
-    ...(source.hitRegions === undefined
-      ? {}
-      : { hitRegions: normalizeNativeOverlayHitRegions(source, placements, plan) }),
+    hitRegions: normalizeNativeOverlayHitRegions(source, placements, plan),
   });
 }
 
@@ -675,7 +673,7 @@ function normalizeNativeOverlayHitRegions(
     normalizedPlacements.map((placement) => [placement.node, placement] as const),
   );
   const projected = new Set<string>();
-  return (source.hitRegions ?? []).flatMap((region) => {
+  return source.hitRegions.flatMap((region) => {
     const nativeTarget = region.target.nativeNode;
     const projection = projections.get(nativeTarget);
     const binding = projection === undefined ? undefined : plan.bindings.get(projection.nativeNode);

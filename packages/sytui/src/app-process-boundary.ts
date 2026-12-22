@@ -183,10 +183,10 @@ export function resolveRunProcessBoundary(
 }
 
 export function cleanupRunHandlers<Value>(
-  outcome: SytuiRunOutcomeState<Value> | null,
+  outcome: SytuiRunOutcomeState<Value>,
   removeSignals: (() => void) | null,
   removeProcessFailures: (() => void) | null,
-): SytuiRunOutcomeState<Value> | null {
+): SytuiRunOutcomeState<Value> {
   return applyRunHandlerCleanup(
     applyRunHandlerCleanup(outcome, removeSignals),
     removeProcessFailures,
@@ -194,15 +194,15 @@ export function cleanupRunHandlers<Value>(
 }
 
 function applyRunHandlerCleanup<Value>(
-  outcome: SytuiRunOutcomeState<Value> | null,
+  outcome: SytuiRunOutcomeState<Value>,
   remove: (() => void) | null,
-): SytuiRunOutcomeState<Value> | null {
+): SytuiRunOutcomeState<Value> {
   if (remove === null) return outcome;
   try {
     remove();
     return outcome;
   } catch (cause: unknown) {
-    return outcome?.kind === "rejected"
+    return outcome.kind === "rejected"
       ? Object.freeze({
           kind: "rejected",
           cause: combineInterruptCleanupFailure(outcome.cause, cause),

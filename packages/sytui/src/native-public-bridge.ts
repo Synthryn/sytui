@@ -74,12 +74,12 @@ export interface PublicNativeSessionConfiguration {
   readonly markHandedOff?: (session: NativeSessionHandle) => void;
 }
 
-function ownedConfiguration(
-  configuration: PublicNativeSessionConfiguration,
-): PublicNativeSessionConfiguration {
-  const frozen = Object.freeze(configuration);
-  PUBLIC_NATIVE_SESSION_CONFIGURATIONS.add(frozen);
-  return frozen;
+function ownedConfiguration<Configuration extends PublicNativeSessionConfiguration>(
+  configuration: Configuration,
+): Configuration {
+  Object.freeze(configuration);
+  PUBLIC_NATIVE_SESSION_CONFIGURATIONS.add(configuration);
+  return configuration;
 }
 
 export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalOutputOwnership {
@@ -141,29 +141,25 @@ export function withDefaultNativeSession(
 }
 
 /**
- * The default headless session boundary, reporting the session it creates to `onSession`.
- * `@synthryn/sytui/testing` uses it to reach the test-only motion clock; the configuration is only
- * recognised through the owned-configuration registry, which the guard below checks.
+ * The default headless session boundary, reporting the session it creates to `onSession`, which
+ * `@synthryn/sytui/testing` uses to reach the test-only motion clock. The configuration is its own
+ * factory so that it types as an injection; the registry is checked before it is ever called.
  */
 export function observedHeadlessNativeSession(
   onSession: (session: NativeSessionHandle) => void,
 ): SytuiNativeSessionInjection {
-  const configuration = ownedConfiguration({
-    sessionFactory: () => {
-      const session = createNativeSession({ headless: true });
-      onSession(session);
-      return session;
-    },
-    sessionOwnership: "app" as const,
-    terminalOwnership: "host" as const,
-  });
-  if (!isInjection(configuration))
-    throw invalidNativeSession("owned configuration is not registered");
-  return configuration;
-}
-
-function isInjection(value: unknown): value is SytuiNativeSessionInjection {
-  return isPublicNativeSessionConfiguration(value);
+  const sessionFactory = (): NativeSessionHandle => {
+    const session = createNativeSession({ headless: true });
+    onSession(session);
+    return session;
+  };
+  return ownedConfiguration(
+    Object.assign(sessionFactory, {
+      sessionFactory,
+      sessionOwnership: "app" as const,
+      terminalOwnership: "host" as const,
+    }),
+  );
 }
 
 /** Resolve one bounded native-session boundary for a public app. */
@@ -254,7 +250,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
 function isPublicNativeSessionConfiguration(
   value: unknown,
 ): value is PublicNativeSessionConfiguration {
-  return value !== null && typeof value === "object"
+  return (typeof value === "object" && value !== null) || typeof value === "function"
     ? PUBLIC_NATIVE_SESSION_CONFIGURATIONS.has(value)
     : false;
 }

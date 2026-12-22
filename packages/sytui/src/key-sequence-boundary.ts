@@ -8,6 +8,7 @@ import {
   readRecord,
   nullableTimestamp,
   nonNegativeInteger,
+  requiredBoolean,
 } from "./receipt-boundary-validation.ts";
 
 const MAX_ITEMS = 512;
@@ -25,7 +26,7 @@ function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
     pendingSinceMs: nullableTimestamp(field(record, "pendingSince"), "pending key start time"),
     pendingDeadlineMs: nullableTimestamp(field(record, "pendingDeadline"), "pending key deadline"),
     timeoutMs: nonNegativeInteger(field(record, "timeoutMs"), "key timeout"),
-    allowOverlapping: boolean(field(record, "allowOverlapping"), "key overlap policy"),
+    allowOverlapping: requiredBoolean(field(record, "allowOverlapping"), "key overlap policy"),
     get contracts(): readonly SytuiKeySequenceContract[] {
       return (contracts ??= adaptArray(field(record, "contracts"), adaptContract, "key contracts"));
     },
@@ -125,9 +126,4 @@ function text(value: unknown, label: string): string {
 
 function nullableText(value: unknown, label: string): string | null {
   return value === null ? null : text(value, label);
-}
-
-function boolean(value: unknown, label: string): boolean {
-  if (typeof value !== "boolean") throw new TypeError(`invalid ${label}`);
-  return value;
 }

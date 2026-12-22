@@ -3,11 +3,8 @@ import { types as nodeTypes } from "node:util";
 import { validateContractValue, type RouteEvidence, type RouteHop } from "../spec/index.ts";
 
 import type { ConptyBuildConfiguration, PlatformAdapterError } from "./platform-adapter.ts";
-import {
-  hasExactOwnDataProperties,
-  isUint64String,
-  isNonProxyRecord,
-} from "./host-node-validation-primitives.ts";
+import { hasExactOwnDataProperties, isNonProxyRecord } from "./host-node-validation-primitives.ts";
+import { isCanonicalUint64 } from "../runtime/guards.ts";
 
 const MAX_TEXT_LENGTH = 128;
 const MAX_IDENTIFIER_LENGTH = 64;
@@ -25,12 +22,12 @@ export function parseRouteEvidence(
     !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["observedAt", "routeGeneration", "routeId", "topology"]) ||
     !isBoundedText(value.routeId) ||
-    !isUint64String(value.routeGeneration)
+    !isCanonicalUint64(value.routeGeneration)
   ) {
     return failure();
   }
   const topologyValues = readClosedArray(value.topology, MAX_ROUTE_HOPS);
-  if (!isUint64String(value.observedAt) || topologyValues === null) {
+  if (!isCanonicalUint64(value.observedAt) || topologyValues === null) {
     return failure();
   }
   const topology: RouteHop[] = [];

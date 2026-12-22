@@ -542,9 +542,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (deferOnBackpressure && this.#motion.hasDeferredFrames) {
       throw new NativeBackpressureRetry();
     }
-    const nativeSubmission = snapshotNativeCommitSubmission(
-      cloneNativeCommitSubmission(privateSnapshot.submission),
-    ).submission;
+    const nativeSubmission = cloneNativeCommitSubmission(privateSnapshot.submission);
     let acknowledgement: NativeCommitAcknowledgement;
     try {
       acknowledgement = commitNativeSubmission(this.#session, nativeSubmission);

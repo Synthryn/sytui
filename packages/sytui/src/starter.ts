@@ -388,17 +388,12 @@ function projectTypeScriptConfig(): string {
 function projectReadme(packageName: string): string {
   return `# ${packageName}
 
-This is a SyTUI starter application. It is one React root hosted by the
-documented \`sytui\` facade, built from \`sytui\` components; it does not
-own a terminal renderer or a second lifecycle.
-SyTUI is alpha software: APIs can change between releases.
+A SyTUI starter app. SyTUI is alpha software: APIs can change between releases.
 
-## Run from a SyTUI checkout
+## Install
 
-The package set may not be published to a registry yet. A plain \`npm install\`
-is not a supported path when using unpublished packages: it would ask the
-registry for packages that are only available in this checkout. Build the checkout
-with pnpm and install the local package archives instead:
+SyTUI is not on npm yet, so a plain \`npm install\` fails. Install it from a
+SyTUI checkout that already has its development dependencies:
 
 \`\`\`sh
 set -eu
@@ -411,53 +406,21 @@ pnpm --silent --dir "$SYTUI_ROOT/packages/sytui" run build
 )
 npm --prefix "$APP_ROOT" install --offline --ignore-scripts --no-audit --no-fund \\
   --package-lock=false --no-save "$PACK_DIR"/synthryn-sytui-[0-9]*.tgz
-npm --prefix "$APP_ROOT" run check
 \`\`\`
 
-The checkout's normal development dependencies must already be available
-locally for the TypeScript compiler, and the offline npm cache must hold
-the React runtime (\`react\` and \`react-reconciler\`) that \`sytui\`
-resolves, plus the \`tailwindcss\` and \`postcss\` runtime of \`sytui\` with
-its dependencies (\`nanoid\`, \`picocolors\`, \`source-map-js\`). The install command never contacts a
-registry, runs package install hooks, or publishes an archive. Run the app with
-\`npm --prefix "$APP_ROOT" start\` (it rebuilds before starting), or use
-\`npm --prefix "$APP_ROOT" run start:bun\` under Bun, then remove \`$PACK_DIR\`
-when finished.
+The install is offline: npm's cache must already hold the dependencies of
+\`@synthryn/sytui\`.
 
-The generated \`src/app.tsx\` is deliberately small but interactive: one React
-component. It has a semantic theme, filled application chrome, overview/activity
-tabs, responsive split cards, and a compact composer with one typed add-task
-action. Application state lives in React (\`useState\`) and the controls (\`Tabs\`,
-\`TextField\` with \`TextArea\`, \`Button\`) come from \`sytui\`. Keep terminal
-ownership at the \`run\` boundary in \`src/main.tsx\`. Run \`npm test\` under Node
-to exercise the component through \`render\` from \`@synthryn/sytui/testing\` at
-120x24, 80x24, 40x18, and 20x18, including keyboard and pointer actions, Escape
-cancellation, accessible role/name queries, and the empty-task error path. At
-20 columns, its compact hint stays bounded while retaining left/right tab
-discoverability. Run
-\`npm run test:bun\` under Bun for a clean packed consumer compile and
-native-backed start/run smoke. The generated test drives the app with the
-\`user\` of \`render\` (\`press\`, \`type\`, \`keyboard\`, \`resize\`); it does not
-require scene coordinates.
+## Start
 
-The sample also demonstrates Tailwind \`className\` utilities. For example,
-\`flex flex-col gap-1 p-1 bg-muted border border-border\` gives a component a
-terminal layout and theme paint without a CSS runtime; breakpoints such as
-\`sm:\` are measured in terminal columns, and the theme tokens come from
-\`componentThemeCss\`.
+\`npm start\`, or \`npm run start:bun\` under Bun.
 
-The task action briefly renders a loading state before completing and renders
-an accessible failure state when the task name is empty. Keep those states
-when replacing the sample action with asynchronous application work.
+## Test
 
-Check the support matrix in the SyTUI checkout before relying on a terminal
-route or publishing this app.
+\`npm test\`, or \`npm run test:bun\` under Bun.
 
-The installed facade executable is \`sytui\`. Use it when generating another
-app from an installed local package:
+## Edit
 
-\`\`\`sh
-npm --prefix "$APP_ROOT" exec -- sytui starter "$APP_ROOT/another-app"
-\`\`\`
+The interface is in \`src/app.tsx\`; \`src/main.tsx\` runs it.
 `;
 }

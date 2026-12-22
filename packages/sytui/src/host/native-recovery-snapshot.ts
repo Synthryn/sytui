@@ -13,49 +13,14 @@ export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_COMMIT_BYT
  */
 export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = 4 * MAX_NATIVE_RECOVERY_RETAINED_BYTES;
 
-const ARRAY_IS_ARRAY = Array.isArray;
-const ARRAY_INCLUDES = (array: readonly unknown[], value: unknown): boolean =>
-  Array.prototype.includes.call(array, value);
-const ARRAY_PROTOTYPE = Array.prototype;
-const OBJECT_DEFINE_PROPERTY = Object.defineProperty;
-const OBJECT_FREEZE = Object.freeze;
-const OBJECT_HAS_OWN_PROPERTY = (object: object, property: PropertyKey): boolean =>
-  Object.prototype.hasOwnProperty.call(object, property);
-const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR: (
-  object: object,
-  property: PropertyKey,
-) => PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor;
-const REFLECT_APPLY = Reflect.apply;
-const REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
-const OBJECT_PROTOTYPE = Object.prototype;
-const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
-const REFLECT_OWN_KEYS = Reflect.ownKeys;
-const NUMBER_IS_FINITE = Number.isFinite;
-const NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
-const STRING_FROM_NUMBER = String;
-const UINT8_ARRAY_CONSTRUCTOR = Uint8Array;
-const UINT8_ARRAY_PROTOTYPE = UINT8_ARRAY_CONSTRUCTOR.prototype;
-const OBJECT_PROTOTYPE_IS_PROTOTYPE_OF = (value: object, prototype: object): boolean =>
-  Object.prototype.isPrototypeOf.call(prototype, value);
-const NODE_TYPES_IS_PROXY = nodeTypes.isProxy;
-const NODE_TYPES_IS_UINT8_ARRAY = nodeTypes.isUint8Array;
-const WEAK_MAP_CONSTRUCTOR = WeakMap;
-const WEAK_SET_CONSTRUCTOR = WeakSet;
 const SNAPSHOT_NODE_BYTES = 16;
 const SNAPSHOT_SCALAR_BYTES = 8;
 const MAX_NATIVE_RECOVERY_BIGINT = (1n << 64n) - 1n;
 
-const TYPED_ARRAY_PROTOTYPE = REFLECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
-const TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
-  TYPED_ARRAY_PROTOTYPE,
+const TYPED_ARRAY_BYTE_LENGTH_GETTER = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
   "byteLength",
-);
-const TYPED_ARRAY_BYTE_LENGTH_CANDIDATE: unknown = TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR?.["get"];
-const TYPED_ARRAY_BYTE_LENGTH_GETTER: ((this: object) => number) | undefined = isByteLengthGetter(
-  TYPED_ARRAY_BYTE_LENGTH_CANDIDATE,
-)
-  ? TYPED_ARRAY_BYTE_LENGTH_CANDIDATE
-  : undefined;
+)?.["get"];
 
 const MAX_NATIVE_RECOVERY_ARRAY_LENGTH = 65_536;
 const MAX_NATIVE_RECOVERY_OBJECT_KEYS = 65_536;
@@ -116,14 +81,11 @@ interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot 
   readonly pristineGraphBytes: number;
 }
 
-const VALID_COMMIT_CONTEXTS = new WEAK_SET_CONSTRUCTOR<object>();
+const VALID_COMMIT_CONTEXTS = new WeakSet<object>();
 // Frozen style-state arrays that passed validation; the elements of a frozen clone cannot change.
-const VALID_STYLE_STATE_COLLECTIONS = new WEAK_SET_CONSTRUCTOR<object>();
-const FROZEN_SNAPSHOT_ROOTS = new WEAK_MAP_CONSTRUCTOR<object, number>();
-const NATIVE_COMMIT_SUBMISSION_METADATA = new WEAK_MAP_CONSTRUCTOR<
-  object,
-  NativeCommitSubmissionMetadata
->();
+const VALID_STYLE_STATE_COLLECTIONS = new WeakSet<object>();
+const FROZEN_SNAPSHOT_ROOTS = new WeakMap<object, number>();
+const NATIVE_COMMIT_SUBMISSION_METADATA = new WeakMap<object, NativeCommitSubmissionMetadata>();
 
 interface NativeRecoverySubmissionParts {
   readonly rawBytes: boolean;
@@ -189,7 +151,7 @@ export function snapshotNativeCommitSubmission(
   if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES) {
     throw new RangeError("native recovery submission exceeds its logical commit limit");
   }
-  const bytes = new UINT8_ARRAY_CONSTRUCTOR(parts.bytes);
+  const bytes = new Uint8Array(parts.bytes);
   if (intrinsicByteLength(bytes) !== byteLength) {
     throw new TypeError("native recovery submission bytes changed while copying");
   }
@@ -201,7 +163,7 @@ export function snapshotNativeCommitSubmission(
     const context =
       parts.context === undefined ? undefined : cloneNativeCommitContextWithSize(parts.context);
     graphBytes = context?.graphBytes ?? 0;
-    canonical = OBJECT_FREEZE({
+    canonical = Object.freeze({
       bytes,
       ...(context === undefined ? {} : { context: context.value }),
     });
@@ -249,15 +211,15 @@ function cloneCanonicalSubmissionWithSize(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeRecoverySnapshotResult<NativeCommitSubmission | Uint8Array> {
   if (isIntrinsicUint8Array(submission)) {
-    return { value: new UINT8_ARRAY_CONSTRUCTOR(submission), graphBytes: 0 };
+    return { value: new Uint8Array(submission), graphBytes: 0 };
   }
-  const bytes = new UINT8_ARRAY_CONSTRUCTOR(submission.bytes);
+  const bytes = new Uint8Array(submission.bytes);
   const context =
     submission.context === undefined
       ? undefined
       : cloneNativeCommitContextWithSize(submission.context);
   return {
-    value: OBJECT_FREEZE({
+    value: Object.freeze({
       bytes,
       ...(context === undefined ? {} : { context: context.value }),
     }),
@@ -311,8 +273,8 @@ export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnaps
   };
   const snapshot = cloneImmutableValue(
     value,
-    new WEAK_MAP_CONSTRUCTOR<object, object>(),
-    new WEAK_SET_CONSTRUCTOR<object>(),
+    new WeakMap<object, object>(),
+    new WeakSet<object>(),
     budget,
     0,
   );
@@ -349,17 +311,17 @@ function isNativeCommitSubmissionValue(
 }
 
 function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
-  if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
+  if (value === null || typeof value !== "object" || nodeTypes.isProxy(value)) return false;
   if (TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return false;
   // Internal-slot brand check first: ordinary records and arrays never reach the throwing getter.
-  if (!NODE_TYPES_IS_UINT8_ARRAY(value)) return false;
+  if (!nodeTypes.isUint8Array(value)) return false;
   try {
-    const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
+    const byteLength: unknown = Reflect.apply(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
     return (
       typeof byteLength === "number" &&
-      NUMBER_IS_SAFE_INTEGER(byteLength) &&
+      Number.isSafeInteger(byteLength) &&
       byteLength >= 0 &&
-      OBJECT_PROTOTYPE_IS_PROTOTYPE_OF(value, UINT8_ARRAY_PROTOTYPE)
+      value instanceof Uint8Array
     );
   } catch {
     // A throwing intrinsic read means the value is not a genuine Uint8Array.
@@ -369,16 +331,16 @@ function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
 
 function intrinsicByteLength(value: Uint8Array): number | null {
   if (!isIntrinsicUint8Array(value) || TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return null;
-  const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
-  return typeof byteLength === "number" && NUMBER_IS_SAFE_INTEGER(byteLength) ? byteLength : null;
+  const byteLength: unknown = Reflect.apply(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
+  return typeof byteLength === "number" && Number.isSafeInteger(byteLength) ? byteLength : null;
 }
 
 function isPlainRecord(value: unknown): value is object {
-  if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
-  if (ARRAY_IS_ARRAY(value)) return false;
+  if (value === null || typeof value !== "object" || nodeTypes.isProxy(value)) return false;
+  if (Array.isArray(value)) return false;
   try {
-    const prototype = REFLECT_GET_PROTOTYPE_OF(value);
-    return prototype === OBJECT_PROTOTYPE || prototype === null;
+    const prototype = Reflect.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
   } catch {
     // A throwing prototype read means the value is not plain data.
     return false;
@@ -391,24 +353,21 @@ function hasExactDataKeys(
   optional: readonly string[],
 ): boolean {
   try {
-    const keys = REFLECT_OWN_KEYS(value);
+    const keys = Reflect.ownKeys(value);
     if (keys.length < required.length || keys.length > required.length + optional.length) {
       return false;
     }
     for (const key of required) {
-      if (!ARRAY_INCLUDES(keys, key)) return false;
+      if (!keys.includes(key)) return false;
     }
     for (const key of keys) {
-      if (
-        typeof key !== "string" ||
-        (!ARRAY_INCLUDES(required, key) && !ARRAY_INCLUDES(optional, key))
-      ) {
+      if (typeof key !== "string" || (!required.includes(key) && !optional.includes(key))) {
         return false;
       }
-      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (
         descriptor === undefined ||
-        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        !Object.hasOwn(descriptor, "value") ||
         descriptor.enumerable !== true ||
         descriptor.get !== undefined ||
         descriptor.set !== undefined
@@ -425,10 +384,10 @@ function hasExactDataKeys(
 
 function readDataProperty(value: object, key: string): unknown {
   try {
-    const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (
       descriptor === undefined ||
-      !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+      !Object.hasOwn(descriptor, "value") ||
       descriptor.get !== undefined ||
       descriptor.set !== undefined
     ) {
@@ -462,7 +421,7 @@ function cloneImmutableValue(
     return value;
   }
   if (typeof value === "number") {
-    if (!NUMBER_IS_FINITE(value))
+    if (!Number.isFinite(value))
       throw new TypeError("native recovery snapshot number is not finite");
     chargeSnapshotGraph(budget, SNAPSHOT_SCALAR_BYTES);
     return value;
@@ -477,7 +436,7 @@ function cloneImmutableValue(
   if (typeof value === "symbol" || typeof value === "function" || typeof value !== "object") {
     throw new TypeError("native recovery snapshot is not data");
   }
-  if (NODE_TYPES_IS_PROXY(value)) throw new TypeError("native recovery snapshot contains a proxy");
+  if (nodeTypes.isProxy(value)) throw new TypeError("native recovery snapshot contains a proxy");
   if (active.has(value)) throw new TypeError("native recovery snapshot contains a cycle");
   // A frozen clone made earlier is immutable, so a graph that holds one shares it instead of
   // walking it again; its recorded cost already includes the node charged above.
@@ -495,18 +454,18 @@ function cloneImmutableValue(
     }
     budget.hasBytes = true;
     chargeSnapshotGraph(budget, byteLength);
-    const clone = new UINT8_ARRAY_CONSTRUCTOR(value);
+    const clone = new Uint8Array(value);
     seen.set(value, clone);
     return clone;
   }
-  const prototype = REFLECT_GET_PROTOTYPE_OF(value);
-  if (ARRAY_IS_ARRAY(value)) {
-    if (prototype !== ARRAY_PROTOTYPE) {
+  const prototype = Reflect.getPrototypeOf(value);
+  if (Array.isArray(value)) {
+    if (prototype !== Array.prototype) {
       throw new TypeError("native recovery snapshot array prototype is invalid");
     }
     return cloneImmutableArray(value, seen, active, budget, depth);
   }
-  if (prototype !== OBJECT_PROTOTYPE && prototype !== null) {
+  if (prototype !== Object.prototype && prototype !== null) {
     throw new TypeError("native recovery snapshot contains a non-plain object");
   }
   return cloneImmutableRecord(value, prototype === null, seen, active, budget, depth);
@@ -527,7 +486,7 @@ function consumeSnapshotNode(budget: NativeRecoverySnapshotBudget, depth: number
 }
 
 function chargeSnapshotGraph(budget: NativeRecoverySnapshotBudget, bytes: number): void {
-  if (!NUMBER_IS_SAFE_INTEGER(bytes) || bytes < 0 || bytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES) {
     throw new TypeError("native recovery snapshot graph is too large");
   }
   if (budget.graphBytes > MAX_NATIVE_RECOVERY_GRAPH_BYTES - bytes) {
@@ -546,13 +505,13 @@ function cloneImmutableArray(
   const lengthValue = readDataProperty(value, "length");
   if (
     typeof lengthValue !== "number" ||
-    !NUMBER_IS_SAFE_INTEGER(lengthValue) ||
+    !Number.isSafeInteger(lengthValue) ||
     lengthValue < 0 ||
     lengthValue > MAX_NATIVE_RECOVERY_ARRAY_LENGTH
   ) {
     throw new TypeError("native recovery snapshot array length is invalid");
   }
-  const keys = REFLECT_OWN_KEYS(value);
+  const keys = Reflect.ownKeys(value);
   if (keys.length !== lengthValue + 1) {
     throw new TypeError("native recovery snapshot array has unexpected properties");
   }
@@ -562,23 +521,23 @@ function cloneImmutableArray(
   active.add(value);
   try {
     for (let index = 0; index < lengthValue; index += 1) {
-      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, STRING_FROM_NUMBER(index));
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (
         descriptor === undefined ||
-        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        !Object.hasOwn(descriptor, "value") ||
         descriptor.enumerable !== true ||
         descriptor.get !== undefined ||
         descriptor.set !== undefined
       ) {
         throw new TypeError("native recovery snapshot array is sparse or accessor-backed");
       }
-      chargeSnapshotGraph(budget, STRING_FROM_NUMBER(index).length * 2);
+      chargeSnapshotGraph(budget, String(index).length * 2);
       clone[index] = cloneImmutableValue(descriptor.value, seen, active, budget, depth + 1);
     }
   } finally {
     active.delete(value);
   }
-  return OBJECT_FREEZE(clone);
+  return Object.freeze(clone);
 }
 
 function cloneImmutableRecord(
@@ -589,12 +548,12 @@ function cloneImmutableRecord(
   budget: NativeRecoverySnapshotBudget,
   depth: number,
 ): Readonly<Record<string, unknown>> {
-  const keys = REFLECT_OWN_KEYS(value);
+  const keys = Reflect.ownKeys(value);
   if (keys.length > MAX_NATIVE_RECOVERY_OBJECT_KEYS) {
     throw new TypeError("native recovery snapshot object has too many properties");
   }
   const clone: Record<string, unknown> = {};
-  if (nullPrototype) OBJECT_SET_PROTOTYPE_OF(clone, null);
+  if (nullPrototype) Object.setPrototypeOf(clone, null);
   seen.set(value, clone);
   active.add(value);
   try {
@@ -602,10 +561,10 @@ function cloneImmutableRecord(
       if (typeof key !== "string") {
         throw new TypeError("native recovery snapshot contains a symbol key");
       }
-      const descriptor = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, key);
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (
         descriptor === undefined ||
-        !OBJECT_HAS_OWN_PROPERTY(descriptor, "value") ||
+        !Object.hasOwn(descriptor, "value") ||
         descriptor.enumerable !== true ||
         descriptor.get !== undefined ||
         descriptor.set !== undefined
@@ -613,7 +572,7 @@ function cloneImmutableRecord(
         throw new TypeError("native recovery snapshot contains an accessor");
       }
       chargeSnapshotGraph(budget, key.length * 2);
-      OBJECT_DEFINE_PROPERTY(clone, key, {
+      Object.defineProperty(clone, key, {
         configurable: true,
         enumerable: true,
         value: cloneImmutableValue(descriptor.value, seen, active, budget, depth + 1),
@@ -623,7 +582,7 @@ function cloneImmutableRecord(
   } finally {
     active.delete(value);
   }
-  return OBJECT_FREEZE(clone);
+  return Object.freeze(clone);
 }
 
 function isNativeCommitContext(value: unknown): value is NativeCommitContext {
@@ -801,11 +760,11 @@ function optionalDataProperty(value: object, key: string): unknown {
 }
 
 function isBoundedArray(value: unknown): value is readonly unknown[] {
-  if (!ARRAY_IS_ARRAY(value)) return false;
+  if (!Array.isArray(value)) return false;
   const length = readDataProperty(value, "length");
   return (
     typeof length === "number" &&
-    NUMBER_IS_SAFE_INTEGER(length) &&
+    Number.isSafeInteger(length) &&
     length >= 0 &&
     length <= MAX_NATIVE_CONTEXT_COLLECTION_LENGTH
   );
@@ -817,13 +776,6 @@ export function isBoundedInteger(
   maximum: number,
 ): value is number {
   return (
-    typeof value === "number" &&
-    NUMBER_IS_SAFE_INTEGER(value) &&
-    value >= minimum &&
-    value <= maximum
+    typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
   );
-}
-
-function isByteLengthGetter(value: unknown): value is (this: object) => number {
-  return typeof value === "function";
 }

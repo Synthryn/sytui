@@ -1,5 +1,5 @@
 import type { SytuiInputMouseEvent } from "./public-types.ts";
-import { pointerSign } from "./pointer-metadata.ts";
+import { pointerSign } from "./runtime/sign.ts";
 import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
 const MAX_POINTER_ID = 0x7fffffff;

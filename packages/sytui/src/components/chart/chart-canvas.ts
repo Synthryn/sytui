@@ -24,12 +24,11 @@ import {
 const CHART_CELL_WIDTH_PX = 8;
 const CHART_CELL_HEIGHT_PX = 16;
 
-const FREEZE = Object.freeze;
 const rgb = (red: number, green: number, blue: number): CanvasColorObject =>
-  FREEZE({ alpha: 255, blue, green, red });
+  Object.freeze({ alpha: 255, blue, green, red });
 
 const translucent = (color: CanvasColorObject, alpha: number): CanvasColorObject =>
-  FREEZE({ ...color, alpha });
+  Object.freeze({ ...color, alpha });
 
 /** Mid greys that read on a dark and on a light surface; the plot itself is left transparent. */
 const AXIS_COLOR = rgb(140, 140, 150);
@@ -37,7 +36,7 @@ const TICK_COLOR = rgb(128, 128, 138);
 const GRID_ALPHA = 48;
 const AREA_ALPHA = 72;
 
-const SERIES_COLORS: readonly CanvasColorObject[] = FREEZE([
+const SERIES_COLORS: readonly CanvasColorObject[] = Object.freeze([
   rgb(99, 102, 241),
   rgb(45, 212, 191),
   rgb(245, 158, 11),
@@ -132,7 +131,7 @@ export function chartCanvas(
     ...valueLabels(geometry),
     ...categoryLabels(model, geometry),
   ];
-  return FREEZE({ geometry, labels: FREEZE(labels), shapes: FREEZE(shapes) });
+  return Object.freeze({ geometry, labels: Object.freeze(labels), shapes: Object.freeze(shapes) });
 }
 
 function hex(color: CanvasColorObject): string {

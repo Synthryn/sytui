@@ -31,8 +31,7 @@ const placementsByNode = incrementalIndex(
   true,
 );
 const hitRegionsByNode = incrementalIndex(
-  (candidate: NonNullable<NativeInteractionGeometry["hitRegions"]>[number]) =>
-    candidate.target.node,
+  (candidate: NativeInteractionGeometry["hitRegions"][number]) => candidate.target.node,
   (candidate) => candidate,
   true,
 );
@@ -87,7 +86,7 @@ function target(
 }
 
 function geometryWitnessMatches(
-  witness: NonNullable<NativeInteractionGeometry["witness"]>,
+  witness: NativeInteractionGeometry["witness"],
   commit: NativeCommitEvidence,
 ): boolean {
   return (
@@ -161,12 +160,9 @@ export function nativeEvidence(
         : Object.freeze({
             ...geometry,
             placements: reused.boundPlacements ?? geometry.placements,
-            ...(reused.boundHitRegions === undefined ? {} : { hitRegions: reused.boundHitRegions }),
+            hitRegions: reused.boundHitRegions ?? geometry.hitRegions,
           });
-  if (
-    nativeGeometry?.witness !== undefined &&
-    !geometryWitnessMatches(nativeGeometry.witness, commit)
-  ) {
+  if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry.witness, commit)) {
     throw new Error("native geometry witness does not match its applied commit");
   }
   const core =
@@ -190,7 +186,7 @@ export function nativeEvidence(
       ...commit,
       ...(nativeGeometry === undefined ? {} : { geometry: nativeGeometry }),
     }),
-    ...(nativeGeometry?.hitRegions !== undefined || artifacts.hitRegions.length > 0
+    ...(nativeGeometry !== undefined || artifacts.hitRegions.length > 0
       ? { hitRegions: core.nativeHitRegions }
       : {}),
     focusCandidates: core.focusCandidates,
@@ -317,7 +313,7 @@ function patchEvidenceCore(
     nativeGeometry.placements,
     core.boundPlacements,
     sameFixedPlacement,
-    nativeGeometry.hitRegions !== undefined,
+    true,
   );
   const regionPositions = replacedBy(
     nativeGeometry.hitRegions,
@@ -358,13 +354,13 @@ function patchNativeHitRegions(
   const previous = core.nativeHitRegions;
   const patched = [...previous];
   const changed = new Set<number>();
-  if (nativeGeometry.hitRegions === undefined || artifacts.hitRegions.length > 0) {
+  if (artifacts.hitRegions.length > 0) {
     // Each artifact region builds exactly one evidence region from its target and owner nodes.
     if (previous.length !== artifacts.hitRegions.length) return undefined;
     const byNode = artifactRegionPositions(artifacts.hitRegions);
     const nodes = [
       ...placementPositions.map((position) => nativeGeometry.placements[position]?.node),
-      ...regionPositions.map((position) => nativeGeometry.hitRegions?.[position]?.target.node),
+      ...regionPositions.map((position) => nativeGeometry.hitRegions[position]?.target.node),
     ];
     for (const node of nodes) {
       if (node === undefined) return undefined;
@@ -408,7 +404,7 @@ function nativeHitRegions(
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry | undefined,
 ): readonly NativeInteractionHitRegion[] {
-  if (nativeGeometry?.hitRegions === undefined || artifacts.hitRegions.length > 0) {
+  if (nativeGeometry === undefined || artifacts.hitRegions.length > 0) {
     return artifacts.hitRegions.flatMap((region) =>
       nativeHitRegionForArtifact(commit, region, nativeGeometry),
     );
@@ -432,28 +428,24 @@ function nativeHitRegionForArtifact(
   }
   const nativeTarget = target(commit, region.targetId, nativeGeometry);
   const nativeOwner = target(commit, region.ownerId, nativeGeometry);
-  const targetPlacement = placementFor(nativeGeometry, region.targetId);
-  const ownerPlacement = placementFor(nativeGeometry, region.ownerId);
   const nativeHitRegion =
-    nativeGeometry?.hitRegions === undefined
+    nativeGeometry === undefined
       ? undefined
       : hitRegionsByNode(nativeGeometry.hitRegions).get(region.targetId.toString(10));
-  if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
+  if (nativeGeometry !== undefined && nativeHitRegion === undefined) {
     throw new Error(
       `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
     );
   }
-  const values = nativeHitRegionValues(region, targetPlacement, ownerPlacement, nativeHitRegion);
+  const values = nativeHitRegionValues(region, nativeHitRegion);
   return [
     Object.freeze({
       target: nativeTarget,
       owner: nativeOwner,
       ...values,
       layer: region.layer,
-      // Without native hit regions the publisher's paint order stands: a placement's source
-      // order is layout order, which z-index does not follow.
       paintOrder: nativeHitRegion?.paintOrder ?? region.paintOrder,
-      visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
+      visible: nativeHitRegion?.visible ?? region.visible,
       pointerEvents: nativeHitRegion?.pointerEvents ?? region.pointerEvents,
       ...(nativeHitRegion?.disabled === undefined && region.disabled === undefined
         ? {}
@@ -467,24 +459,13 @@ function nativeHitRegionForArtifact(
 
 function nativeHitRegionValues(
   region: InputInteractionArtifactSnapshot["hitRegions"][number],
-  targetPlacement: NativeGeometryPlacement | undefined,
-  ownerPlacement: NativeGeometryPlacement | undefined,
   nativeHitRegion: NativeGeometryHitRegion | undefined,
 ): Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "ownerSpan" | "scrollOffset"> {
-  const rect = nativeHitRegion?.rect ?? targetPlacement?.rect ?? region.rect;
-  const clipRect =
+  const { rect, clipRect, ownerSpan } = nativeHitRegion ?? region;
+  const scrollOffset =
     nativeHitRegion === undefined
-      ? (targetPlacement?.clippedRect ?? region.clipRect)
-      : nativeHitRegion.clipRect;
-  const ownerSpan =
-    nativeHitRegion === undefined
-      ? (ownerPlacement?.clippedRect ?? region.ownerSpan)
-      : nativeHitRegion.ownerSpan;
-  const scrollOffset = nativeHitRegion
-    ? { column: nativeHitRegion.scrollOffset.columns, row: nativeHitRegion.scrollOffset.rows }
-    : targetPlacement === undefined
       ? region.scrollOffset
-      : undefined;
+      : { column: nativeHitRegion.scrollOffset.columns, row: nativeHitRegion.scrollOffset.rows };
   return {
     rect: Object.freeze({ ...rect }),
     ...(clipRect === undefined ? {} : { clipRect }),

@@ -12,6 +12,7 @@ import type {
 import type { SemanticEvent, SemanticEventTarget } from "./event-decoder.ts";
 import { success, failure } from "../runtime/result.ts";
 import { routeError } from "./native-interaction-evidence.ts";
+import { pointerSign } from "../runtime/sign.ts";
 
 const MAX_NATIVE_POINTER_ID = 0x7fffffff;
 
@@ -19,10 +20,6 @@ function pointerId(value: bigint): number {
   if (value < 0n || value > BigInt(MAX_NATIVE_POINTER_ID))
     throw new RangeError("native pointer identifier exceeds the TypeScript route bound");
   return Number(value);
-}
-
-function signedDelta(value: number): -1 | 0 | 1 {
-  return value < 0 ? -1 : value > 0 ? 1 : 0;
 }
 
 function nativeKeyEvent(
@@ -57,8 +54,8 @@ function nativeMouseEvent(
     button: event.button,
     column: event.column,
     row: event.row,
-    delta: signedDelta(event.deltaRow),
-    deltaColumn: signedDelta(event.deltaColumn),
+    delta: pointerSign(event.deltaRow),
+    deltaColumn: pointerSign(event.deltaColumn),
     modifiers: Object.freeze(
       event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
     ),

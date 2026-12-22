@@ -38,21 +38,19 @@ function nativeFacadeMeasuredScrollIndex(
   commit: NativeAppliedCommit | null,
 ): NativeFacadeMeasuredScrollIndex | null {
   const geometry = commit?.geometry;
-  const witness = geometry?.witness;
   if (
     commit === null ||
     geometry === undefined ||
-    witness === undefined ||
     !Number.isSafeInteger(commit.columns) ||
     commit.columns <= 0 ||
     !Number.isSafeInteger(commit.rows) ||
     commit.rows <= 0 ||
-    witness.transaction !== commit.transaction ||
-    witness.sessionGeneration !== commit.sessionGeneration ||
-    witness.sceneRevision !== commit.sceneRevision ||
-    witness.rootEpoch !== commit.rootEpoch ||
-    witness.columns !== commit.columns ||
-    witness.rows !== commit.rows
+    geometry.witness.transaction !== commit.transaction ||
+    geometry.witness.sessionGeneration !== commit.sessionGeneration ||
+    geometry.witness.sceneRevision !== commit.sceneRevision ||
+    geometry.witness.rootEpoch !== commit.rootEpoch ||
+    geometry.witness.columns !== commit.columns ||
+    geometry.witness.rows !== commit.rows
   ) {
     return null;
   }

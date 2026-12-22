@@ -132,11 +132,11 @@ function patchBoundGeometry(
     recordArrayPatch(placements, boundPlacements, replacedPlacements, moves);
   }
   let hitRegions = boundRegions;
-  if (boundRegions !== undefined && replacedRegions.length > 0) {
+  if (replacedRegions.length > 0) {
     const placementsByNative = placementsByNativeNode(geometry.placements);
     const patched = [...boundRegions];
     for (const position of replacedRegions) {
-      const region = geometry.hitRegions?.[position];
+      const region = geometry.hitRegions[position];
       const before = boundRegions[position];
       if (region === undefined || before === undefined) return undefined;
       const bound = boundGeometryHitRegion(
@@ -152,11 +152,7 @@ function patchBoundGeometry(
     hitRegions = Object.freeze(patched);
     recordArrayPatch(hitRegions, boundRegions, replacedRegions);
   }
-  const bound = Object.freeze({
-    ...geometry,
-    placements,
-    ...(hitRegions === undefined ? {} : { hitRegions }),
-  });
+  const bound = Object.freeze({ ...geometry, placements, hitRegions });
   lastBound = { bindings, placements: geometry.placements, hitRegions: geometry.hitRegions, bound };
   return bound;
 }
@@ -202,13 +198,13 @@ function bindGeometryFully(
     boundGeometryPlacement(placement, byNative, placementNodes),
   );
   const hitRegionKeys = new Set<string>();
-  const hitRegions = geometry.hitRegions?.map((region, index) =>
+  const hitRegions = geometry.hitRegions.map((region, index) =>
     boundGeometryHitRegion(region, index, byNative, placementsByNative, hitRegionKeys),
   );
   return Object.freeze({
     ...geometry,
     placements: Object.freeze(placements),
-    ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
+    hitRegions: Object.freeze(hitRegions),
   });
 }
 

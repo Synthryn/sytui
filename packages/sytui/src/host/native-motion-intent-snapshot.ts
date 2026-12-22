@@ -18,8 +18,6 @@ const MIN_I64 = -(1n << 63n);
 const MAX_I64 = (1n << 63n) - 1n;
 const MAX_MOTION_STEPS = 4_096;
 const clone = structuredClone;
-const freeze = Object.freeze;
-const Uint8ArrayConstructor = Uint8Array;
 
 /** Detach and deeply validate reconciler-owned motion work. */
 export function snapshotNativeMotionIntents(value: unknown): readonly NativeMotionIntent[] {
@@ -101,7 +99,7 @@ function assertSlicePropertyValue(
       if (!isNativeUint8Array(property.value)) {
         throw invalidMotionIntent(`${label} bytes are not a Uint8Array`);
       }
-      if (!Reflect.set(property, "value", new Uint8ArrayConstructor(property.value))) {
+      if (!Reflect.set(property, "value", new Uint8Array(property.value))) {
         throw invalidMotionIntent(`${label} bytes could not be detached`);
       }
       return;
@@ -336,7 +334,7 @@ function freezeMotionSnapshot<Value>(value: Value, seen: WeakSet<object>): Value
   } else {
     for (const key of Reflect.ownKeys(value)) freezeMotionSnapshot(Reflect.get(value, key), seen);
   }
-  return freeze(value);
+  return Object.freeze(value);
 }
 
 function recordValue(value: unknown, label: string): Readonly<Record<string, unknown>> {
