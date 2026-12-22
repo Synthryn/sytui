@@ -17,6 +17,7 @@ const ENTER: InputEvent = {
   routeGeneration: "0",
 };
 
+/** Every focusable target binds the same chord; only chords reach the composite router. */
 function overlappingHost(count: number): InputInteractionHost {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
@@ -40,7 +41,7 @@ function overlappingHost(count: number): InputInteractionHost {
         title: "press",
         source: "application",
         targetId: nodeId,
-        keyboardRoutes: [{ keys: [{ key: "enter" }] }],
+        keyboardRoutes: [{ keys: [{ key: "enter" }, { key: "enter" }] }],
       }),
     ).toMatchObject({ ok: true });
   }
