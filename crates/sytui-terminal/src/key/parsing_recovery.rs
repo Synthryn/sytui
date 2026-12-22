@@ -363,6 +363,7 @@ impl InputParser {
             self.quarantined_bytes = self.quarantined_bytes.saturating_add(1);
         }
         let Some(recovery) = self.paste_recovery.as_mut() else { return false };
+        recovery.expires_at = timestamp.saturating_add(self.limits.sequence_timeout_ms);
         recovery.remaining_bytes = recovery.remaining_bytes.saturating_sub(1);
         recovery.candidate.push(byte);
         if recovery.candidate == PASTE_END_BYTES {

@@ -305,6 +305,8 @@ impl InputParser {
         self.sequence_started_at
             .map(|started| started.saturating_add(self.pending_timeout_ms()))
             .or_else(|| self.released_escape_here().and_then(|escape| escape.string_gate_until))
+            // A live session's parser time moves only with reads, so this needs a timer too.
+            .or_else(|| self.paste_recovery.as_ref().map(|recovery| recovery.expires_at))
     }
 
     /// Return the ambiguity window or incomplete-sequence lifetime for the current state.
@@ -320,7 +322,9 @@ impl InputParser {
             {
                 self.limits.standalone_escape_timeout_ms
             }
-            InputParserState::Ground if self.utf8_bytes.is_empty() => {
+            InputParserState::Ground
+                if self.utf8_bytes.is_empty() && self.paste_recovery.is_none() =>
+            {
                 RELEASED_ESCAPE_STRING_GATE_MS
             }
             InputParserState::Osc

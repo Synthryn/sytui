@@ -556,3 +556,69 @@ fn kitty_csi_u_masks_caps_lock_and_num_lock_bits_without_dropping_keys() {
         ]
     );
 }
+
+#[test]
+fn a_slow_paste_is_one_paste_however_long_it_takes() {
+    let mut parser = InputParser::new();
+    let mut events = parser.feed(b"\x1b[200~", 0).events;
+    for at_ms in [3_000, 6_000, 9_000, 12_000] {
+        events.extend(parser.advance(at_ms));
+        events.extend(parser.feed(b"rm x\n", at_ms).events);
+    }
+    events.extend(parser.feed(b"\x1b[201~", 12_001).events);
+    assert!(matches!(
+        events.as_slice(),
+        [TerminalInputEvent { event: InputEvent::Paste(text), .. }]
+            if *text == "rm x\n".repeat(4)
+    ));
+}
+
+#[test]
+fn a_stalled_paste_discards_its_late_tail_until_it_falls_silent() {
+    let mut parser = InputParser::new();
+    parser.feed(b"\x1b[200~head", 0);
+    assert!(matches!(
+        parser.advance(5_000).as_slice(),
+        [TerminalInputEvent {
+            event: InputEvent::Error(InputParserError {
+                code: InputErrorCode::SequenceTimeout,
+                ..
+            }),
+            ..
+        }]
+    ));
+    for at_ms in [8_000, 11_000, 14_000] {
+        assert_eq!(parser.advance(at_ms), []);
+        assert_eq!(parser.feed(b"late\n", at_ms).events, []);
+    }
+    assert_eq!(parser.pending_deadline_at_ms(), Some(19_000));
+    assert_eq!(parser.advance(19_000), []);
+    assert_eq!(parser.pending_deadline_at_ms(), None);
+    assert!(matches!(
+        parser.feed(b"typed", 19_001).events.as_slice(),
+        [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "typed"
+    ));
+}
+
+#[test]
+fn a_slow_over_limit_paste_is_discarded_to_its_end() {
+    let mut parser = InputParser::with_limits(InputParserLimits {
+        max_paste_bytes: 3,
+        ..InputParserLimits::default()
+    })
+    .expect("limits");
+    let mut events = parser.feed(b"\x1b[200~abcd", 0).events;
+    for at_ms in [3_000, 6_000, 9_000] {
+        events.extend(parser.advance(at_ms));
+        events.extend(parser.feed(b"rm x\n", at_ms).events);
+    }
+    events.extend(parser.feed(b"\x1b[201~", 9_001).events);
+    assert!(matches!(
+        events.as_slice(),
+        [TerminalInputEvent {
+            event: InputEvent::Error(InputParserError { code: InputErrorCode::LimitExceeded, .. }),
+            ..
+        }]
+    ));
+    assert_eq!(parser.state(), InputParserState::Ground);
+}
