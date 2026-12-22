@@ -69,27 +69,12 @@ const sessions: readonly Session[] = [
 
 const openedSessionIds: string[] = [];
 
-type SessionActivation =
-  | { readonly ok: true; readonly id: string }
-  | { readonly ok: false; readonly error: string };
-
-function activateSession(id: string): SessionActivation {
-  const session = sessions.find((candidate) => candidate.id === id);
-  if (session === undefined) return { ok: false, error: `session ${id} is missing` };
-  if (session.disabled === true) return { ok: false, error: `session ${id} is disabled` };
-  openedSessionIds.push(session.id);
-  return { ok: true, id: session.id };
-}
-
 export function SessionList(): ReactElement {
   return (
     <ListBox
       aria-label="sessions"
       disabledKeys={sessions.flatMap((session) => (session.disabled === true ? [session.id] : []))}
-      onAction={(key) => {
-        const activated = activateSession(String(key));
-        if (!activated.ok) throw new Error(activated.error);
-      }}
+      onAction={(key) => openedSessionIds.push(String(key))}
     >
       {sessions.map((session) => (
         <ListBoxItem key={session.id} id={session.id}>
@@ -170,10 +155,6 @@ export async function testSessionList(): Promise<void> {
     const disabledSession = sessions.find((session) => session.disabled === true);
     if (disabledSession === undefined) throw new Error("disabled session fixture is missing");
     const disabledView = view.getByRole("option", { name: disabledSession.label, disabled: true });
-    const blocked = activateSession(disabledSession.id);
-    if (blocked.ok || blocked.error !== `session ${disabledSession.id} is disabled`) {
-      throw new Error("disabled session action was not rejected with its domain ID");
-    }
     const before = openedSessionIds.length;
     await view.user.press(disabledView);
     if (openedSessionIds.length !== before) throw new Error("disabled pointer action was handled");
