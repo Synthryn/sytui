@@ -441,3 +441,21 @@ fn font_sizes_in_rem_and_resolvable_functions_resolve_and_the_rest_warn() {
         assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT");
     }
 }
+
+#[test]
+fn a_decoration_line_the_terminal_cannot_draw_is_reported() {
+    let line = |words| {
+        project_winners([declaration("text-decoration", LoweredValue::Keyword(words))].iter())
+    };
+    for words in ["overline", "underline line-through overline"] {
+        let projection = line(words);
+        assert_eq!(
+            projection.unretained.iter().map(|entry| entry.1).collect::<Vec<_>>(),
+            ["text-decoration"],
+            "{words}"
+        );
+    }
+    for words in ["none", "underline", "underline line-through"] {
+        assert_eq!(line(words).unretained.len(), 0, "{words}");
+    }
+}
