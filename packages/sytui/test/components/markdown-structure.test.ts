@@ -60,13 +60,11 @@ function elementsOf(element: ReactElement | undefined): ReactElement[] {
   return kids(element).filter((node): node is ReactElement => isValidElement(node));
 }
 
-/** The class names on an element, split. */
 function classNamesOf(element: ReactElement): string[] {
   const { className } = propsOf(element);
   return typeof className === "string" ? className.split(" ") : [];
 }
 
-/** The text content of a tree of elements, the way the host would lay it out. */
 function textOf(node: ReactNode): string {
   if (typeof node === "string") return node;
   if (!isValidElement(node)) return "";
@@ -79,7 +77,6 @@ function isClassMap(
   return Object.keys(MARKDOWN_CLASSES).every((key) => typeof value[key] === "string");
 }
 
-/** Every class-map key replaced by `mark-<key>`. */
 function markedClasses(): MarkdownClasses {
   const marked = Object.fromEntries(
     Object.keys(MARKDOWN_CLASSES).map((key) => [key, `mark-${key}`]),
@@ -98,7 +95,6 @@ function inlineElementsOf(element: ReactElement | undefined): ReactElement[] {
   });
 }
 
-/** The marker text of the first item of a list. */
 function firstMarkerText(list: ReactElement | undefined): string {
   return textOf(elementsOf(elementsOf(list)[0])[0]);
 }

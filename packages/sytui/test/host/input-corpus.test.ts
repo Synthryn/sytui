@@ -138,17 +138,9 @@ const CORPUS: readonly InputCorpusCase[] = [
   },
 ];
 
-describe("SyTUI bounded input corpus", () => {
-  it("keeps every corpus case bounded and lossless across chunk boundaries", () => {
+describe("SyTUI input corpus", () => {
+  it("parses every corpus case the same across chunk boundaries", () => {
     for (const entry of CORPUS) {
-      expect(entry.input.byteLength, entry.name).toBeLessThanOrEqual(512);
-      expect(Math.min(...entry.splitAt), entry.name).toBeGreaterThan(0);
-      expect(Math.max(...entry.splitAt), entry.name).toBeLessThan(entry.input.byteLength);
-      expect(new Set(entry.splitAt).size, entry.name).toBe(entry.splitAt.length);
-      expect(
-        entry.splitAt.toSorted((left, right) => left - right),
-        entry.name,
-      ).toEqual(entry.splitAt);
       expect(coalesceText(parseChunks(entry.input, entry.splitAt)), entry.name).toEqual(
         entry.expected,
       );

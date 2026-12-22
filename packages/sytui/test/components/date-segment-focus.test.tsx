@@ -27,7 +27,6 @@ const form = async (): Promise<Mounted> =>
     { columns: 50, rows: 10, painted: true },
   );
 
-/** The text of the focused segment, `null` while focus is outside the field. */
 const focused = (view: Mounted): string | null => /\[([^\]]*)\]/u.exec(view.frame())?.[1] ?? null;
 
 const where = (view: Mounted, text: string): { row: number; column: number } => {

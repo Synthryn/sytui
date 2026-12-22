@@ -168,7 +168,6 @@ function runs(values) {
   return found;
 }
 
-/** The live image placements after `text`, each with a digest of the pixels it shows. */
 function placedImages(text) {
   const replay = replayGraphics(text);
   const problems = [...replay.violations, ...replay.unmodelled];
@@ -193,7 +192,6 @@ function placedImages(text) {
     .toSorted((left, right) => left.row - right.row || left.col - right.col || left.z - right.z);
 }
 
-/** The evidence of the terminal after `text`, in a terminal of `size`. */
 function evidenceOf(text, size) {
   const cells = replayCells(text, size);
   if (cells.unmodelled.length > 0)
@@ -212,7 +210,6 @@ function evidenceOf(text, size) {
   };
 }
 
-/** Why this host cannot open the terminal, by the rule every PTY suite follows; false when it can. */
 export async function kittyTerminalSkip() {
   return (await ptySupport(supportsCanonicalNodeVersion(process.versions.node))).skip;
 }
@@ -322,21 +319,13 @@ export async function openKittyTerminal({ env = {} } = {}) {
       await command({ op: "input", sentinels });
     },
     unmount: () => command({ op: "unmount" }),
-    /** What the terminal shows now, as of the last acknowledged command. */
     evidence: () => evidenceOf(segment.slice(0, acknowledged), size),
-    /** What it shows as of the last complete frame written so far, acknowledged or not. */
     live() {
       const end = segment.lastIndexOf(FRAME_END);
       return evidenceOf(end < 0 ? "" : segment.slice(0, end + FRAME_END.length), size);
     },
-    /** The output offset a later `writtenSince` counts from. */
     mark: () => segment.length,
-    /** How many frames the application finished writing since `mark`. */
     framesSince: (mark) => segment.slice(mark).split(FRAME_END).length - 1,
-    /**
-     * Poll until `done(live evidence)` holds, with no fixed sleep: it resolves with the milliseconds
-     * waited, and rejects once `deadlineMs` have passed.
-     */
     async until(done, what, deadlineMs = COMMAND_TIMEOUT_MS) {
       const start = performance.now();
       let seen = -1;

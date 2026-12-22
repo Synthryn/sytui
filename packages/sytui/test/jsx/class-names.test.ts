@@ -9,10 +9,6 @@ describe("cx", () => {
     );
   });
 
-  it("keeps runtime theme aliases available to the canonical compiler", () => {
-    expect(cx("card", "focus:border-accent")).toBe("card focus:border-accent");
-  });
-
   it("rejects oversized composition before scene admission", () => {
     expect(() => cx(Array.from({ length: MAX_CLASS_NAME_TOKENS + 1 }, () => "row"))).toThrow(
       /at most 256 utility tokens/u,

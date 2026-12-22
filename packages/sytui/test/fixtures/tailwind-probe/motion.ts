@@ -1,4 +1,4 @@
-// Motion rows (D-36): transitions and animations are observed on the native motion clock, which
+// Motion rows: transitions and animations are observed on the native motion clock, which
 // only `user.advanceTime` moves, so every sample is deterministic. A sample is the frame text
 // plus the SGR the first cell was last painted with (the test terminal repaints a cell only when
 // it changes, so the last write is the cell's current style).
@@ -14,7 +14,7 @@ interface Timeline {
   readonly hover: boolean;
 }
 
-/** The sample after mount, then after each advance (milliseconds, cumulative) of the timeline. */
+/** The sample after mount, then after each step (milliseconds since the previous one). */
 async function timeline(
   classes: string,
   steps: readonly number[],

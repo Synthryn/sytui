@@ -43,7 +43,7 @@ describe("Chart", () => {
     expect(invalid.frame()).toContain("bad");
   });
 
-  it("labels a chart with default props: one plot, the same text on every route", async () => {
+  it("with default props draws one plot with its axis and point labels", async () => {
     const view = await mount(h(Chart, { label: "Counts", points, width: 30, height: 6 }));
     const lines = view.frame().split("\n");
     expect(lines[1]).toMatch(/^8 \+/u);

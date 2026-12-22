@@ -1,5 +1,3 @@
-import { EventEmitter } from "node:events";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 
@@ -10,48 +8,14 @@ import {
   type SytuiProcessHooks,
   type SytuiProcessSignal,
 } from "../src/index.ts";
-import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { runSourceApp } from "../src/host-run.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
+import { stripAnsiCsi, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
-
-class TestInput extends EventEmitter implements StdioInputStream {
-  readonly isTTY = true;
-  columns = 70;
-  isRaw = false;
-  readonly rawCalls: boolean[] = [];
-  rows = 20;
-
-  pause(): this {
-    return this;
-  }
-
-  resume(): this {
-    return this;
-  }
-
-  setRawMode(enabled: boolean): this {
-    this.rawCalls.push(enabled);
-    this.isRaw = enabled;
-    return this;
-  }
-}
-
-class TestOutput extends EventEmitter implements StdioOutputStream {
-  isTTY = true;
-  columns = 20;
-  rows = 4;
-  readonly bytes: number[] = [];
-
-  write(bytes: Uint8Array): boolean {
-    this.bytes.push(...bytes);
-    return true;
-  }
-}
 
 class TestProcessHooks implements SytuiProcessHooks, SytuiJobControlHooks {
   readonly #listeners = new Map<TestProcessSignal, Set<() => void>>();
@@ -117,18 +81,8 @@ function appOptions(
   };
 }
 
-async function waitForInput(input: TestInput): Promise<void> {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (input.listenerCount("data") === 1) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  throw new Error("stdio input listener did not attach");
-}
-
-const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
-
 function visibleText(bytes: readonly number[]): string {
-  return new TextDecoder().decode(Uint8Array.from(bytes)).replace(ANSI_CSI, "");
+  return stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(bytes)));
 }
 
 describe("sytui job-control lifecycle", () => {

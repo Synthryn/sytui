@@ -90,8 +90,7 @@ function value(property: Extract<SliceMutation, { kind: "set-property" }>["value
   }
 }
 
-/** One readable line per operation, so op streams can be pinned as plain text. */
-export function describe(
+function describe(
   operations: readonly SliceMutation[],
   node: (handle: SliceHandle) => string,
 ): string[] {
@@ -147,7 +146,6 @@ export function describe(
   });
 }
 
-/** A native tree rebuilt from operations, to compare with the React tree. */
 export class MirrorTree {
   readonly #nodes = new Map<
     string,
@@ -225,7 +223,6 @@ export class MirrorTree {
     }
   }
 
-  /** `view{classes}[...]` / `text("...")`, in tree order. */
   dump(): string {
     const walk = (key: string): string => {
       const entry = this.#nodes.get(key);
@@ -334,7 +331,6 @@ export function scriptedCompiler(): {
 export const encodeScripted = (record: ScriptedProgram): Uint8Array =>
   new TextEncoder().encode(record.candidate);
 
-/** A class policy over {@link scriptedCompiler}. */
 export function scriptedPolicy(): ReturnType<typeof scriptedCompiler> & {
   readonly policy: ClassPolicy;
 } {

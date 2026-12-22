@@ -1,4 +1,4 @@
-// Packed-consumer smoke for the native loader (D-16): installs the packed `@synthryn/sytui` tarball, loads the
+// Packed-consumer smoke for the native loader: installs the packed `@synthryn/sytui` tarball, loads the
 // Node-API artifact through the bundled `@synthryn/sytui/testing` entry, and proves which package supplied it.
 // First the tarball's own `dist/native`, then again with the staged `@synthryn/sytui-<cell>` package
 // installed beside it (the published layout). The deep native-session behaviour is covered in-repo

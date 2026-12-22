@@ -32,7 +32,6 @@ function firstRecord(compiler: TailwindCompiler, candidate: string): ProgramReco
   return record;
 }
 
-/** Conditions of the single record of `candidate`, as the and-children list. */
 function conditionsOf(compiler: TailwindCompiler, candidate: string, index = 0): Condition[] {
   const record = compiler.compileClasses(candidate).records[index];
   if (record === undefined) throw new Error(`no record for ${candidate}`);
@@ -71,7 +70,7 @@ describe("official fixtures via the shipped compiler", () => {
 });
 
 describe("condition mapping", () => {
-  it("maps the D-25 query scale one rem to one column", () => {
+  it("maps the query scale at one column per rem", () => {
     const scale = { sm: 40, md: 48, lg: 64, xl: 80, "2xl": 96 };
     for (const [name, columns] of Object.entries(scale)) {
       expect(conditionsOf(tw, `${name}:flex`)).toEqual([
@@ -235,7 +234,7 @@ describe("cascade metadata", () => {
     expect(defaults.every((d) => d.name.startsWith("--"))).toBe(true);
   });
 
-  it("limits defaults to the properties a record's declarations use, transitively (contract 0.2)", () => {
+  it("limits defaults to the properties a record's declarations use, transitively", () => {
     const flex = firstRecord(tw, "flex");
     expect(flex.customPropertyDefaults).toEqual([]);
     const shadow = firstRecord(tw, "shadow-md").customPropertyDefaults.map((d) => d.name);

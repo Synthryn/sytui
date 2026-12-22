@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
@@ -121,22 +122,17 @@ function fixture(
   );
 }
 
-function firstEvent<Value>(values: readonly Value[]): Value {
-  const value = values[0];
-  if (value === undefined) throw new Error("pointer parser fixture emitted no event");
-  return value;
-}
-
-function asyncCancellationHandler(
-  calls: Parameters<InputInteractionCommandHandler>[0][],
-  notifications: ReadonlyMap<string, () => void>,
-  waits: ReadonlyMap<string, Promise<void>>,
-): InputInteractionAsyncCommandHandler {
-  return async (invocation) => {
+function heldCancellation() {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+  const handler: InputInteractionAsyncCommandHandler = async (invocation) => {
     calls.push(invocation);
-    notifications.get(invocation.pointer?.phase ?? "")?.();
-    await (waits.get(invocation.pointer?.phase ?? "") ?? Promise.resolve());
+    if (invocation.pointer?.phase !== "cancel") return;
+    started.resolve();
+    await finish.promise;
   };
+  return { calls, handler, started: started.promise, release: finish.resolve };
 }
 
 const NATIVE_WHEEL_POINTER = {
@@ -222,8 +218,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       invocations.push(invocation);
     });
 
-    const press: InputEvent[] = [
-      {
+    expect(
+      host.dispatch({
         type: "mouse",
         action: "press",
         button: "primary",
@@ -237,10 +233,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         pointerId: 9,
         row: 1,
         routeGeneration: "0",
-      },
-    ];
-    expect(press).toHaveLength(1);
-    expect(host.dispatch(firstEvent(press))).toMatchObject({
+      }),
+    ).toMatchObject({
       ok: true,
       value: {
         command: {
@@ -254,8 +248,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         },
       },
     });
-    const cancel: InputEvent[] = [
-      {
+    expect(
+      host.dispatch({
         type: "mouse",
         action: "cancel",
         button: "none",
@@ -266,10 +260,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         pointerId: 9,
         row: 1,
         routeGeneration: "0",
-      },
-    ];
-    expect(cancel).toHaveLength(1);
-    expect(host.dispatch(firstEvent(cancel))).toMatchObject({
+      }),
+    ).toMatchObject({
       ok: true,
       value: { pointer: { cancelled: true, targetId: 2n } },
     });
@@ -386,18 +378,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
     ];
 
     for (const cancellationEvent of cancellationEvents) {
-      const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
-      let cancelStarted: (() => void) | undefined;
-      let releaseCancel: (() => void) | undefined;
-      const started = new Promise<void>((resolve) => {
-        cancelStarted = resolve;
-      });
-      const finish = new Promise<void>((resolve) => {
-        releaseCancel = resolve;
-      });
-      const waits = new Map<string, Promise<void>>([["cancel", finish]]);
-      const notifications = new Map<string, () => void>([["cancel", () => cancelStarted?.()]]);
-      const host = fixture(undefined, asyncCancellationHandler(calls, notifications, waits));
+      const { calls, handler, started, release } = heldCancellation();
+      const host = fixture(undefined, handler);
 
       await expect(
         host.dispatchAsync({
@@ -418,7 +400,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       const second = host.dispatchAsync(cancellationEvent);
       await Promise.resolve();
       expect(calls.filter((call) => call.pointer?.phase === "cancel")).toHaveLength(1);
-      releaseCancel?.();
+      release();
       await expect(first).resolves.toMatchObject({ ok: true });
       await expect(second).resolves.toMatchObject({ ok: true });
       expect(calls.filter((call) => call.pointer?.phase === "cancel")).toHaveLength(1);
@@ -426,23 +408,8 @@ describe("SyTUI pointer lifecycle host bridge", () => {
   });
 
   it("does not let a new pointer press overtake an async drag cancellation", async () => {
-    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
-    let cancelStarted: (() => void) | undefined;
-    let releaseCancel: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      cancelStarted = resolve;
-    });
-    const finish = new Promise<void>((resolve) => {
-      releaseCancel = resolve;
-    });
-    const host = fixture(
-      undefined,
-      asyncCancellationHandler(
-        calls,
-        new Map<string, () => void>([["cancel", () => cancelStarted?.()]]),
-        new Map<string, Promise<void>>([["cancel", finish]]),
-      ),
-    );
+    const { calls, handler, started, release } = heldCancellation();
+    const host = fixture(undefined, handler);
 
     await expect(host.dispatchAsync(mouse("press", 3, 1))).resolves.toMatchObject({ ok: true });
     const focusLoss = host.dispatchAsync({
@@ -453,12 +420,10 @@ describe("SyTUI pointer lifecycle host bridge", () => {
     await started;
 
     const nextPress = host.dispatchAsync(mouse("press", 4, 1));
-    await expect(Promise.race([nextPress.then(() => true), Promise.resolve(false)])).resolves.toBe(
-      false,
-    );
+    await setImmediate();
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel"]);
 
-    releaseCancel?.();
+    release();
     await expect(focusLoss).resolves.toMatchObject({ ok: true });
     await expect(nextPress).resolves.toMatchObject({ ok: true });
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel", "press"]);
@@ -709,7 +674,6 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       axis: "horizontal",
       delta: 0,
       deltaColumn: -2,
-      deltaRow: 0,
     });
   });
 
@@ -740,7 +704,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       },
     ];
     expect(createWheelBurst(sameDirection, 0, () => ({ targetId: 2n, ownerId: 2n }))).toMatchObject(
-      { axis: "both", delta: -2, deltaColumn: 2, deltaRow: -2 },
+      { axis: "both", delta: -2, deltaColumn: 2 },
     );
 
     const oppositeVertical = [at(sameDirection, 0), { ...at(sameDirection, 1), delta: 1 as const }];

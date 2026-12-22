@@ -230,8 +230,6 @@ function pageSwitch(): {
 describe("the producer and projected publications of one frame", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  /** A host showing the fixture page, and the producer snapshot of a page with all new nodes. */
-
   it("validates the projected snapshot only where it differs from the producer's", () => {
     const { host, producer } = pageSwitch();
     const first = prepared(host, producer);

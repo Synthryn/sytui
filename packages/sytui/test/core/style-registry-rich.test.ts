@@ -143,7 +143,7 @@ describe("rich registry metadata", () => {
     ).toThrow(TypeError);
   });
 
-  it("refuses the new value shape under a historical registry header", () => {
+  it("refuses rich values under an older registry revision", () => {
     const value = snapshot({ kind: "gradient", gradient: null });
     value.registryRevision = "0.4";
     expect(() => normalizeSnapshot(value, { namespace: "plugin.rich" })).toThrow(/revision/u);

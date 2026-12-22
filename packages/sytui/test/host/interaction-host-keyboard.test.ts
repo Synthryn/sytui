@@ -9,24 +9,12 @@ import { FocusManager } from "../../src/core/interaction-focus.ts";
 import { HitTester } from "../../src/core/interaction-pointer.ts";
 import {
   InputInteractionHost,
-  TerminalInputDecoder,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputEvent,
 } from "../../src/host/index.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
-
-const escape = String.fromCharCode(0x1b);
-
-function parse(input: string): readonly InputEvent[] {
-  return new TerminalInputDecoder().feed(input, { atMs: 1 });
-}
-
-function firstEvent(events: readonly InputEvent[]): InputEvent {
-  const event = events.at(0);
-  if (event === undefined) throw new Error("input fixture did not produce an event");
-  return event;
-}
+import { escape, firstEvent, parse } from "./interaction-host-support.ts";
 
 function compositeKeyEvent(value: string): InputEvent {
   return {
@@ -124,9 +112,8 @@ describe("SyTUI input interaction host keyboard dispatch", () => {
       const result = host.dispatch(firstEvent(parse("\r")));
       expect(result).toMatchObject({
         ok: true,
-        value: { route: "keyboard" },
+        value: { route: "keyboard", command: expectedCommand },
       });
-      expect(result).toMatchObject({ value: { command: expectedCommand } });
     },
   );
 

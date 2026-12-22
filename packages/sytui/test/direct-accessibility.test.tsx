@@ -11,7 +11,7 @@ function nodeNamed<Node extends { name: string }>(nodes: readonly Node[], name: 
   return node;
 }
 
-describe("direct accessibility publication (H4)", () => {
+describe("direct accessibility publication", () => {
   afterEach(unmountAll);
 
   it("keeps aria and data values with spaces off the style evidence instead of failing the commit", async () => {

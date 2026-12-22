@@ -13,8 +13,7 @@ const FIRST_CELL = new RegExp(`${ESC}\\[1;1H${ESC}\\[([0-9;]*)m`, "u");
 
 /** The style the first cell was last painted with since the previous sample; null when unpainted. */
 function sample(): string | null {
-  const painted = FIRST_CELL.exec(captured.take())?.[1] ?? null;
-  return painted;
+  return FIRST_CELL.exec(captured.take())?.[1] ?? null;
 }
 
 // Opacity blends with what is behind the node, so the probe sits on a backdrop.

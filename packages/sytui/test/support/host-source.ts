@@ -11,20 +11,15 @@ import type {
 import type { FrameSource } from "../../src/host-source.ts";
 import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
-/**
- * Test-only direct source with a synchronous state surface: every state change
- * renders the React tree again. Applications build UI with `run`; this drives
- * the internal source host with a known source contract.
- */
+// Direct source with a synchronous state surface: every state change renders the React tree again.
 export interface TestFrameSource<State> extends FrameSource<State> {
   readonly scheduler: SytuiSourceScheduler;
-  /** The action registry of the React root; pass it as the app's `actions`. */
+  // Pass as the app's `actions`.
   readonly actions: UIActionRegistry;
   setState(next: State): void;
   updateState(updater: (current: State) => State): void;
   beginTransaction(): SytuiSourceTransaction;
   transaction<Value>(run: () => Value): Value;
-  runTransaction<Value>(run: () => Value): Value;
   batch<Value>(run: () => Value): Value;
   invalidate(change?: SytuiSourceChange | SytuiSourceChangeKind): void;
   flush(): SytuiSourceCommit | null;
@@ -94,7 +89,6 @@ export function createTestFrameSource<State>(
       }
     },
     batch: <Value>(run: () => Value): Value => source.transaction(run),
-    runTransaction: <Value>(run: () => Value): Value => source.transaction(run),
     invalidate: (change): void => scheduler.invalidate(change),
     flush: (): SytuiSourceCommit | null => scheduler.flush(),
     whenIdle: (): Promise<void> => scheduler.whenIdle(),
@@ -109,28 +103,6 @@ export function createTestFrameSource<State>(
   return Object.freeze(source);
 }
 
-/** A static React tree. */
 export function staticSource(element: ReactNode): TestFrameSource<null> {
   return createTestFrameSource({ initialState: null, render: () => element });
-}
-
-/**
- * Invalidate `source` whenever any controller notifies, the way a React
- * component subscribed with `useSyncExternalStore` renders again. Disposing the
- * returned source also releases the controller subscriptions.
- */
-export function connectControllers<State>(
-  source: TestFrameSource<State>,
-  controllers: Readonly<Record<string, { subscribe(listener: () => void): () => void }>>,
-): TestFrameSource<State> {
-  const unsubscribers = Object.values(controllers).map((controller) =>
-    controller.subscribe(() => source.invalidate("controller")),
-  );
-  return Object.freeze({
-    ...source,
-    dispose: (): void => {
-      for (const unsubscribe of unsubscribers) unsubscribe();
-      source.dispose();
-    },
-  });
 }

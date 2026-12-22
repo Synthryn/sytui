@@ -1,5 +1,4 @@
-// Frozen audit inventory, in original results[] order (the 187 audit rows, then the T-58 families).
-// The source has no explicit IDs.
+// A row's id is its index, so new rows go at the end.
 const families: readonly (readonly [string, string])[] = [
   ["Spacing", "p-4 px-4 py-2 m-2 -mt-1 space-x-2 gap-2 gap-x-3 p-[3px] p-px ps-2"],
   ["Sizing", "w-full w-64 w-1/2 h-screen min-w-0 max-w-md size-8 w-[37ch] w-dvw aspect-video"],
@@ -66,7 +65,6 @@ const families: readonly (readonly [string, string])[] = [
     "[mask-type:luminance] bg-[url(/x.png)] text-[length:var(--size)] w-(--sidebar) [--gap:4px] grid-cols-[200px_1fr]",
   ],
   ["Important/negation", "!p-4 p-4! -translate-x-2 *:p-2 **:text-sm"],
-  // T-58: the families the audit inventory did not list. Each is measured like the rest.
   [
     "Other families",
     "columns-2 float-right object-cover snap-x snap-mandatory select-none pointer-events-none list-disc decoration-2 supports-[display:grid]:flex sr-only table-fixed cursor-pointer resize appearance-none placeholder:text-red-500 selection:bg-red-500 marker:text-red-500 file:p-2 inert nth-3:bg-red-500 landscape:hidden",
@@ -76,11 +74,10 @@ const families: readonly (readonly [string, string])[] = [
 // Exclusions are frozen before any measurement. Everything else stays eligible.
 const BROWSER_ONLY = "Print stylesheet selection has no terminal print-document rendering context.";
 const BROWSER_ONLY_MASK = "mask-type applies to SVG <mask> elements, which terminals do not have.";
-// D-30: font-size, font-family, line-height and letter-spacing are accepted on the cell route
-// without effect, so no cell can ever show them; they leave the C3 denominator.
+// Accepted on the cell route without effect, so no cell can ever show them.
 const CELL_NO_OP = (property: string): string =>
   `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
-// D-32: effects with no cell representation leave the cell matrix; the Kitty route probes them.
+// No cell representation: left out of the cell matrix, probed on the Kitty route.
 const ROUTE_LIMITED = (property: string): string =>
   `D-32 cell route-limited: ${property} has no cell representation.`;
 const CELL_ONLY = / cell (?:no-op|route-limited): /u;

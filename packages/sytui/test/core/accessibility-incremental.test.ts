@@ -208,19 +208,13 @@ describe("incremental accessibility projection", () => {
   });
 
   it("handles maximum-size live comparison and view opening with complete output", () => {
-    const maximumState = Object.freeze({
-      checked: null,
-      disabled: false,
-      expanded: null,
-      selected: false,
-    });
     const root: AccessibilitySourceNode = {
       id: 0n,
       parentId: null,
       role: "application",
       name: "node-0",
       description: "description-0",
-      state: maximumState,
+      state,
       text: "node-0",
       live: "polite",
     };
@@ -232,7 +226,7 @@ describe("incremental accessibility projection", () => {
         role: "status",
         name: `node-${index}`,
         description: `description-${index}`,
-        state: maximumState,
+        state,
         text: `node-${index}`,
         live: "polite",
       };

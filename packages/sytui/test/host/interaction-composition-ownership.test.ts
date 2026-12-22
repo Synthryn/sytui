@@ -98,11 +98,11 @@ describe("interaction composition ownership", () => {
 
     expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
     expect(host.dispatch(start())).toMatchObject({ ok: true });
-    expect(host.dispatch({ ...pointerPress, routeGeneration: "0" })).toMatchObject({ ok: true });
+    expect(host.dispatch(pointerPress)).toMatchObject({ ok: true });
     expect(focus.state.focusedNodeId).toBe(2n);
     expect(host.dispatch(staleEnd())).toMatchObject({ ok: true, value: { handled: false } });
 
-    expect(host.dispatch({ ...start(), routeGeneration: "0" })).toMatchObject({ ok: true });
+    expect(host.dispatch(start())).toMatchObject({ ok: true });
     expect(
       host.dispatch({ type: "key", key: "x", modifiers: [], routeGeneration: "1" }),
     ).toMatchObject({

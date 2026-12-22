@@ -4,7 +4,6 @@ import {
   ESC,
   required,
   CountingInputDecoder,
-  deferred,
   injectedSessionCloseReport,
   injectedProbeCloseSnapshot,
   injectedActiveProbeSnapshot,
@@ -149,17 +148,12 @@ describe("SyTUI Node host", () => {
   });
 
   it("does not fall back to the TypeScript parser when native input closes mid-read", async () => {
-    const delayedRead = deferred<NodeTerminalHandleReadResult>();
-    const nativeFeed = deferred<void>();
+    const delayedRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
+    const nativeFeed = Promise.withResolvers<void>();
     const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
       handleRead: () => delayedRead.promise,
-      scheduler: {
-        schedule() {
-          return { expired: NEVER, cancel: () => undefined };
-        },
-      },
     });
     await harness.host.open();
 
@@ -199,8 +193,8 @@ describe("SyTUI Node host", () => {
   });
 
   it("bounds a never-settling native feed while retaining its late admission", async () => {
-    const delayedFeed = deferred<void>();
-    const expiration = deferred<void>();
+    const delayedFeed = Promise.withResolvers<void>();
+    const expiration = Promise.withResolvers<void>();
     const scheduled: number[] = [];
     let cancellations = 0;
     let expirationIndex: 0 | 1 = 0;
@@ -251,8 +245,8 @@ describe("SyTUI Node host", () => {
   });
 
   it("tracks a native admission created while close starts synchronously", async () => {
-    const delayedFeed = deferred<void>();
-    const expiration = deferred<void>();
+    const delayedFeed = Promise.withResolvers<void>();
+    const expiration = Promise.withResolvers<void>();
     let close: ReturnType<NodeTerminalHost["close"]> | undefined;
     let cancellations = 0;
     const harness = createHarness({
@@ -301,7 +295,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("fences a delayed physical read after native ingress detaches", async () => {
-    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    const delayedRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
     const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
@@ -339,7 +333,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("keeps a same-object native ingress attached after a stale feed settles", async () => {
-    const delayedFeed = deferred<void>();
+    const delayedFeed = Promise.withResolvers<void>();
     let feedCalls = 0;
     const feedResults: Array<Promise<void> | undefined> = [delayedFeed.promise, undefined];
     const ingress = {
@@ -380,7 +374,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("keeps a same-object native ingress attached after a stale EOF settles", async () => {
-    const delayedEof = deferred<void>();
+    const delayedEof = Promise.withResolvers<void>();
     let eofCalls = 0;
     const eofResults: Array<Promise<void> | undefined> = [delayedEof.promise, undefined];
     const ingress = {
@@ -592,12 +586,7 @@ describe("SyTUI Node host", () => {
     const receipt = await harness.host.read();
     expect(receipt.error?.received).toBe("terminal handle operation failed");
     const close = await harness.host.close();
-    const direct = new NodeTerminalHostError(
-      "SYTUI_HOST_HANDLE_FAILURE",
-      "arbitrary expected text",
-      "Authorization: Basic dXNlcjpwYXNz",
-      "token=live-test-secret",
-    );
+    const direct = new NodeTerminalHostError("SYTUI_HOST_HANDLE_FAILURE");
     const refusedHarness = createHarness({
       handleOpenResult: { outcome: "refused", reason: secret },
     });

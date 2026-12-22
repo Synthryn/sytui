@@ -1,6 +1,8 @@
+import { once } from "node:events";
 import { appendFileSync, chmodSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { verifyArtifactIntegrity } from "../../src/host/native-artifact.ts";
 import {
@@ -70,8 +72,11 @@ describe("native digest prefetch", () => {
   });
 
   it("does not vouch for a file changed after the worker finished hashing it", async () => {
+    const spawned = new Promise<Worker>((resolve) => process.once("worker", resolve));
     prefetchArtifactDigest(artifact);
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    const worker = await spawned;
+    worker.ref();
+    await once(worker, "exit");
     writeFileSync(artifact, GENUINE);
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
@@ -101,7 +106,6 @@ describe("native digest prefetch", () => {
       const genuine = await vi.importActual<typeof NativeLoader>(fixture.loaderUrl);
       expect(() => genuine.loadNativeBinding()).not.toThrow();
 
-      // The loader of this copy started hashing the binary when it was imported.
       const tampered = await vi.importActual<typeof NativeLoader>(`${fixture.loaderUrl}?tampered`);
       appendFileSync(binary, "x");
       expect(() => tampered.loadNativeBinding()).toThrowError(

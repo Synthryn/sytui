@@ -196,8 +196,6 @@ describe("SyTUI input interaction host", () => {
 
     expect(results).toHaveLength(events.length);
     expect(deltas).toEqual([64, 64, 2]);
-    expect(Math.max(...deltas)).toBeLessThanOrEqual(64);
-    expect(deltas.reduce((total, delta) => total + delta, 0)).toBe(events.length);
   });
 
   it("does not coalesce direction changes or unauthorized modal wheel input", () => {
@@ -483,14 +481,7 @@ describe("SyTUI input interaction host", () => {
       },
     ];
     for (const target of targets) {
-      expect(
-        dispatcher.registerTarget({
-          ...target,
-          disabled: false,
-          pointerEvents: "auto",
-          visible: true,
-        }),
-      ).toEqual({ ok: true, value: true });
+      expect(dispatcher.registerTarget(target)).toEqual({ ok: true, value: true });
     }
     const focusScopes = [
       { id: "root", nodeIds: [1n] },
@@ -511,12 +502,6 @@ describe("SyTUI input interaction host", () => {
     expect(isPointerTargetAllowed(focus, dispatcher, 1n, 1n, scopes)).toBe(false);
     expect(isPointerTargetAllowed(focus, dispatcher, 11n, 20n, scopes)).toBe(false);
 
-    const interactionTargets = targets.map((target) => ({
-      ...target,
-      disabled: false,
-      pointerEvents: "auto" as const,
-      visible: true,
-    }));
     const host = new InputInteractionHost({
       commands: new CommandRegistry(),
       dispatcher,
@@ -549,13 +534,10 @@ describe("SyTUI input interaction host", () => {
             pointerEvents: "auto",
           },
         ],
-        parents: interactionTargets.map(({ nodeId, parentId }) => ({
-          childId: nodeId,
-          parentId,
-        })),
+        parents: targets.map(({ nodeId, parentId }) => ({ childId: nodeId, parentId })),
         sceneRevision: "1",
         sessionGeneration: "1",
-        targets: interactionTargets,
+        targets,
       }),
     ).toEqual({ ok: true, value: true });
     expect(host.dispatch(firstEvent(parse(`${escape}[<0;1;1M`)))).toMatchObject({

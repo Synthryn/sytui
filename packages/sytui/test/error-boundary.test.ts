@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 import { adaptPublicApp, adaptPublicPromise } from "../src/public-app-boundary.ts";
 import { NativeLoaderError, type NativeLoaderErrorCode } from "../src/host/index.ts";
-import { isOwnedNativeCursorCapabilityError } from "../src/host/native-cell-opacity-error-private.ts";
-import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";
+import {
+  isOwnedNativeCursorCapabilityError,
+  nativeOutputCommitCall,
+} from "../src/host/native-cell-opacity-error.ts";
 import type {
   SytuiApp,
   SytuiCloseReport,
@@ -306,7 +308,7 @@ describe("public error boundary", () => {
     expect(getterCalls).toBe(0);
   });
 
-  it("preserves opacity aggregates whose matching errors have distinct causes", () => {
+  it("keeps aggregate members that differ only by cause", () => {
     const first = new SytuiAppError({
       code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
       message: "opacity below 100% cannot be represented by ANSI cells",

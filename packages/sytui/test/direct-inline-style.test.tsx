@@ -3,7 +3,10 @@ import { at } from "../src/runtime/indexed.ts";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createClassPolicy, type DirectCommit } from "../src/react/index.ts";
-import { createNativeTestHarness, type NativeTestDrain } from "./support/conformance/index.ts";
+import {
+  createNativeTestHarness,
+  type NativeTestDrain,
+} from "./support/conformance/native-harness.ts";
 import { createVirtualScreen } from "./host/virtual-screen.ts";
 import { createHarness, decode } from "./react/direct-helpers.ts";
 import { inlineStyleOf } from "../src/react/direct/props.ts";

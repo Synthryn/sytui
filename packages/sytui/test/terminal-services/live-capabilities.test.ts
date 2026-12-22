@@ -79,7 +79,6 @@ describe("capability hooks follow evidence that lands after the first render", (
     expect(renders.count).toBeGreaterThan(first);
     expect(renders.objects.size).toBe(2);
 
-    // A new route clears the proof, and the consumer follows it back.
     ledger.beginRoute("direct", "2", "1");
     await vi.waitFor(() => expect(renders.latest).toBe("unknown/unknown"));
   });

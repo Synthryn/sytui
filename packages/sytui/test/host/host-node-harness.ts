@@ -42,7 +42,7 @@ import { createNativeFrameTransaction } from "../../src/host/native-frame-transa
 import { frame } from "./host-frame-fixture.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
-export const HASH = "a".repeat(64);
+const HASH = "a".repeat(64);
 export const NEVER = new Promise<void>(() => undefined);
 export const ESC = String.fromCharCode(0x1b);
 
@@ -50,9 +50,13 @@ export function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("test fixture did not provide a value");
   return value;
 }
-export const wm = (t: string, f = t) => ({ transaction: t, frame: f, rootEpoch: "0" });
+export const watermark = (transactionId: string, frameId = transactionId) => ({
+  transaction: transactionId,
+  frame: frameId,
+  rootEpoch: "0",
+});
 
-export interface HarnessOptions {
+interface HarnessOptions {
   readonly clockNow?: () => number;
   readonly handleClose?: NodeTerminalHandle["close"];
   readonly handleCloseResult?: NodeTerminalHandleCloseResult;
@@ -73,7 +77,7 @@ export interface HarnessOptions {
   readonly writerCloseFailure?: boolean;
 }
 
-export interface HostHarness {
+interface HostHarness {
   readonly calls: string[];
   readonly capabilities: CapabilityLedger;
   readonly closePlans: PlatformTeardownPlan[];
@@ -85,7 +89,7 @@ export interface HostHarness {
   readonly written: number[];
 }
 
-export class OrderedTerminalSession extends TerminalSession {
+class OrderedTerminalSession extends TerminalSession {
   readonly #closeAction: (() => Promise<SessionCloseReport>) | undefined;
   readonly #teardownOrder: string[];
 
@@ -106,7 +110,7 @@ export class OrderedTerminalSession extends TerminalSession {
   }
 }
 
-export class OrderedProbeBroker extends ProbeBroker {
+class OrderedProbeBroker extends ProbeBroker {
   readonly #closeAction: (() => Promise<ProbeBrokerSnapshot>) | undefined;
   readonly #teardownOrder: string[];
 
@@ -127,7 +131,7 @@ export class OrderedProbeBroker extends ProbeBroker {
   }
 }
 
-export class StalledFeedResult extends Array<InputEvent> implements InputFeedResult {
+class StalledFeedResult extends Array<InputEvent> implements InputFeedResult {
   declare readonly events: readonly InputEvent[];
   declare readonly acceptedBytes: number;
   declare readonly remainder: Uint8Array;
@@ -160,36 +164,6 @@ export class CountingInputDecoder extends TerminalInputDecoder {
     this.feedCalls += 1;
     return super.feed(input, options);
   }
-}
-
-export interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  reject(cause: unknown): void;
-  resolve(value: Value): void;
-}
-
-export function deferred<Value>(): Deferred<Value> {
-  const callbacks: {
-    reject?: (cause: unknown) => void;
-    resolve?: (value: Value) => void;
-  } = {};
-  const promise = new Promise<Value>((resolve, reject) => {
-    callbacks.resolve = resolve;
-    callbacks.reject = reject;
-  });
-  return Object.freeze({
-    promise,
-    resolve(value: Value) {
-      const resolve = callbacks.resolve;
-      if (resolve === undefined) throw new Error("deferred resolve callback unavailable");
-      resolve(value);
-    },
-    reject(cause: unknown) {
-      const reject = callbacks.reject;
-      if (reject === undefined) throw new Error("deferred reject callback unavailable");
-      reject(cause);
-    },
-  });
 }
 
 export function queuedHandleReads(
@@ -241,7 +215,7 @@ export function deadlineScheduler(
   };
 }
 
-export interface InjectedSessionCloseOptions {
+interface InjectedSessionCloseOptions {
   readonly activeAcceptedByteOffset?: number;
   readonly activeTransactionId?: string | null;
   readonly errors?: SessionCloseReport["errors"];
@@ -344,7 +318,7 @@ export function route(): RouteEvidence {
   };
 }
 
-export function configuration(routeEvidence: RouteEvidence): PosixTtyRouteConfiguration {
+function configuration(routeEvidence: RouteEvidence): PosixTtyRouteConfiguration {
   return {
     kind: "posix-tty",
     adapterVersion: "0.1",
@@ -358,7 +332,7 @@ export function configuration(routeEvidence: RouteEvidence): PosixTtyRouteConfig
   };
 }
 
-export function plainConfiguration(routeEvidence: RouteEvidence): PlainRouteConfiguration {
+function plainConfiguration(routeEvidence: RouteEvidence): PlainRouteConfiguration {
   return {
     kind: "plain",
     adapterVersion: "0.1",
@@ -402,22 +376,11 @@ export function createHarness(options: HarnessOptions = {}): HostHarness {
     options.parser ??
     new TerminalInputDecoder(
       omitUndefined({
-        limits:
-          options.sequenceTimeoutMs === undefined &&
-          options.maxEventsPerFeed === undefined &&
-          options.maxInputBytes === undefined
-            ? undefined
-            : {
-                ...(options.sequenceTimeoutMs === undefined
-                  ? {}
-                  : { sequenceTimeoutMs: options.sequenceTimeoutMs }),
-                ...(options.maxEventsPerFeed === undefined
-                  ? {}
-                  : { maxEventsPerFeed: options.maxEventsPerFeed }),
-                ...(options.maxInputBytes === undefined
-                  ? {}
-                  : { maxInputBytes: options.maxInputBytes }),
-              },
+        limits: omitUndefined({
+          sequenceTimeoutMs: options.sequenceTimeoutMs,
+          maxEventsPerFeed: options.maxEventsPerFeed,
+          maxInputBytes: options.maxInputBytes,
+        }),
         routeGeneration: sessionRouteGeneration,
       }),
     );
@@ -503,7 +466,7 @@ export function createHarness(options: HarnessOptions = {}): HostHarness {
   };
 }
 
-export function resource(): ResourceProfile {
+function resource(): ResourceProfile {
   return {
     profileId: "host-test",
     revision: "0.1",
@@ -524,7 +487,7 @@ export function resource(): ResourceProfile {
   };
 }
 
-export interface TransactionOptions {
+interface TransactionOptions {
   readonly capabilitySnapshot?: TerminalTransaction["capabilitySnapshot"];
   readonly modeEpoch?: string;
   readonly routeEvidence?: RouteEvidence;

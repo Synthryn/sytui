@@ -3,18 +3,15 @@ import { createTestFrameSource } from "./support/host-source.ts";
 import { createElement } from "react";
 import type { DirectKeyEvent } from "../src/direct-events.ts";
 
-const FRAME_MS = 16;
-// Asks for the next frame from inside the render, the way a render feedback loop does:
-// the app commits back to back and never goes idle. Runs on the internal source host.
-const SPIN = true;
 const RECEIPT = "\u001b]9;sytui-stream:";
 
 const append = () => source.updateState((state) => ({ ...state, ticks: state.ticks + 1 }));
 const source = createTestFrameSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
-    // A macrotask hop: a microtask loop would starve the event loop, and start() with it.
-    if (SPIN) setImmediate(append);
+    // Every render asks for the next, so the app never goes idle. A microtask loop would starve
+    // the event loop, and start() with it.
+    setImmediate(append);
     return createElement(
       "view",
       {
@@ -51,7 +48,6 @@ function press(): void {
   receipt();
 }
 
-let timer: ReturnType<typeof setInterval> | undefined;
 const app = createSourceApp({
   source,
   advanced: {
@@ -68,8 +64,7 @@ const app = createSourceApp({
 });
 try {
   await app.start();
-  if (!SPIN) timer = setInterval(append, FRAME_MS);
-  else append();
+  append();
   receipt();
   const outcome = await app.run();
   if (outcome.outcome !== "closed") process.exitCode = 1;
@@ -79,6 +74,5 @@ try {
   );
   process.exitCode = 1;
 } finally {
-  clearInterval(timer);
   await app.close();
 }

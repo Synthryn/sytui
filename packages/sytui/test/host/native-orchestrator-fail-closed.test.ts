@@ -90,15 +90,8 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
     const reconcileReasons: string[] = [];
-    let releaseSecond: ((value: Uint8Array) => void) | undefined;
-    let secondStarted: (() => void) | undefined;
-    const secondReconcileStarted = new Promise<void>((resolve) => {
-      secondStarted = resolve;
-    });
-    const secondReconcile = new Promise<Uint8Array>((resolve) => {
-      releaseSecond = resolve;
-    });
-    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    const secondStarted = Promise.withResolvers<void>();
+    const secondReconcile = Promise.withResolvers<Uint8Array>();
     const reconciler = {
       reconcile: vi
         .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
@@ -108,8 +101,8 @@ describe("native orchestrator", () => {
         })
         .mockImplementationOnce((reason) => {
           reconcileReasons.push(reason.kind);
-          secondStarted?.();
-          return secondReconcile;
+          secondStarted.resolve();
+          return secondReconcile.promise;
         })
         .mockImplementation((reason) => {
           reconcileReasons.push(reason.kind);
@@ -117,7 +110,7 @@ describe("native orchestrator", () => {
         }),
       dispose: () => undefined,
     };
-    orchestrator = createNativeOrchestrator({
+    const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
       onCommitFailure: () => Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" }),
@@ -126,12 +119,12 @@ describe("native orchestrator", () => {
 
     await new Promise<void>((resolve) => setImmediate(resolve));
     source.emit(2n);
-    await secondReconcileStarted;
+    await secondStarted.promise;
     fixture.setOutputRecoveryTransaction("1");
     fixture.setDrainErrorTransaction("1");
     orchestrator.resize(100, 30, "physical");
     fixture.enqueue({ kind: "commit", transaction: "stale", nodeCount: 0 });
-    releaseSecond?.(Uint8Array.of(2));
+    secondReconcile.resolve(Uint8Array.of(2));
     await orchestrator.flush();
 
     expect(reconcileReasons).toEqual(["initial", "source", "source"]);
@@ -155,23 +148,10 @@ describe("native orchestrator", () => {
     const reconcileReasons: string[] = [];
     const terminalFailures: unknown[] = [];
     const routedInput: number[] = [];
-    let releaseSecond: ((value: Uint8Array) => void) | undefined;
-    let secondStarted: (() => void) | undefined;
-    const secondReconcileStarted = new Promise<void>((resolve) => {
-      secondStarted = resolve;
-    });
-    const secondReconcile = new Promise<Uint8Array>((resolve) => {
-      releaseSecond = resolve;
-    });
-    let resizeStarted: (() => void) | undefined;
-    const resizeReplayStarted = new Promise<void>((resolve) => {
-      resizeStarted = resolve;
-    });
-    let rejectResizeAcknowledgement: (() => void) | undefined;
-    const resizeAcknowledgement = new Promise<never>((_resolve, reject) => {
-      rejectResizeAcknowledgement = () => reject(new Error("replay resize acknowledgement failed"));
-    });
-    let orchestrator: ReturnType<typeof createNativeOrchestrator> | undefined;
+    const secondStarted = Promise.withResolvers<void>();
+    const secondReconcile = Promise.withResolvers<Uint8Array>();
+    const resizeStarted = Promise.withResolvers<void>();
+    const resizeAcknowledgement = Promise.withResolvers<never>();
     const reconciler = {
       reconcile: vi
         .fn<(reason: NativeOrchestratorReconcileReason) => Uint8Array | Promise<Uint8Array>>()
@@ -181,8 +161,8 @@ describe("native orchestrator", () => {
         })
         .mockImplementationOnce((reason) => {
           reconcileReasons.push(reason.kind);
-          secondStarted?.();
-          return secondReconcile;
+          secondStarted.resolve();
+          return secondReconcile.promise;
         })
         .mockImplementation((reason) => {
           reconcileReasons.push(reason.kind);
@@ -190,21 +170,21 @@ describe("native orchestrator", () => {
         }),
       dispose: () => undefined,
     };
-    orchestrator = createNativeOrchestrator({
+    const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
       onCommitFailure: () => {
         fixture.enqueueInput(encodedKey(1n));
-        orchestrator?.resize(100, 30, "physical");
-        releaseSecond?.(Uint8Array.of(2));
+        orchestrator.resize(100, 30, "physical");
+        secondReconcile.resolve(Uint8Array.of(2));
         return Object.freeze({ submission: Uint8Array.of(9), recoveryFor: "1" });
       },
       onInput: (batch) => {
         routedInput.push(batch.events.length);
       },
       onResizeAcknowledged: async () => {
-        resizeStarted?.();
-        await resizeAcknowledgement;
+        resizeStarted.resolve();
+        await resizeAcknowledgement.promise;
       },
       onTerminalFailure: (error) => {
         terminalFailures.push(error);
@@ -214,14 +194,14 @@ describe("native orchestrator", () => {
 
     await new Promise<void>((resolve) => setImmediate(resolve));
     source.emit(2n);
-    await secondReconcileStarted;
+    await secondStarted.promise;
     fixture.releaseDelayedCommits();
-    await resizeReplayStarted;
+    await resizeStarted.promise;
 
     source.emit(3n);
     fixture.enqueueInput(encodedKey(2n));
     orchestrator.resize(120, 40, "physical");
-    rejectResizeAcknowledgement?.();
+    resizeAcknowledgement.reject(new Error("replay resize acknowledgement failed"));
 
     await expect(orchestrator.whenIdle()).rejects.toThrow("replay resize acknowledgement failed");
     await expect(orchestrator.flush()).rejects.toThrow("replay resize acknowledgement failed");
@@ -320,14 +300,8 @@ describe("native orchestrator", () => {
       appliedCommits: true,
       transactionForCommit: () => "reused",
     });
-    let releaseAcknowledgement: (() => void) | undefined;
-    let acknowledgeStarted: (() => void) | undefined;
-    const acknowledgementBlocked = new Promise<void>((resolve) => {
-      releaseAcknowledgement = resolve;
-    });
-    const acknowledgementStarted = new Promise<void>((resolve) => {
-      acknowledgeStarted = resolve;
-    });
+    const acknowledgementStarted = Promise.withResolvers<void>();
+    const acknowledgementBlocked = Promise.withResolvers<void>();
     const errors: unknown[] = [];
     const acknowledgedTransactions: string[] = [];
     let outputDrains = 0;
@@ -344,8 +318,8 @@ describe("native orchestrator", () => {
       },
       onCommitAcknowledged: async (_acknowledgement, _reason, applied) => {
         acknowledgedTransactions.push(applied.transaction);
-        acknowledgeStarted?.();
-        await acknowledgementBlocked;
+        acknowledgementStarted.resolve();
+        await acknowledgementBlocked.promise;
       },
       reconciler: {
         reconcile,
@@ -354,7 +328,7 @@ describe("native orchestrator", () => {
     });
 
     const initialFlush = orchestrator.flush();
-    await acknowledgementStarted;
+    await acknowledgementStarted.promise;
     source.emit(2n);
     await new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -364,7 +338,7 @@ describe("native orchestrator", () => {
     expect(String(errors[0])).toContain("admission transaction collision");
     expect(acknowledgedTransactions).toEqual(["reused"]);
 
-    releaseAcknowledgement?.();
+    acknowledgementBlocked.resolve();
     await expect(initialFlush).rejects.toThrow("admission transaction collision");
     expect(acknowledgedTransactions).toEqual(["reused"]);
     await orchestrator.disposeAsync();
@@ -540,14 +514,8 @@ describe("native orchestrator", () => {
     const errors: unknown[] = [];
     const beforeSessionDispose = vi.fn<() => void>();
     const reconcilerDispose = vi.fn<() => void>();
-    let acknowledgeStarted: (() => void) | undefined;
-    let failAcknowledgement: (() => void) | undefined;
-    const acknowledgementStarted = new Promise<void>((resolve) => {
-      acknowledgeStarted = resolve;
-    });
-    const acknowledgementBlocked = new Promise<never>((_resolve, reject) => {
-      failAcknowledgement = () => reject(new Error("acknowledgement callback failed"));
-    });
+    const acknowledgementStarted = Promise.withResolvers<void>();
+    const acknowledgementBlocked = Promise.withResolvers<never>();
     const orchestrator = createNativeOrchestrator({
       source,
       session: fixture.session,
@@ -556,8 +524,8 @@ describe("native orchestrator", () => {
         errors.push(error);
       },
       onCommitAcknowledged: async () => {
-        acknowledgeStarted?.();
-        await acknowledgementBlocked;
+        acknowledgementStarted.resolve();
+        await acknowledgementBlocked.promise;
       },
       reconciler: {
         reconcile: () => new Uint8Array([1]),
@@ -566,9 +534,9 @@ describe("native orchestrator", () => {
     });
 
     const flushing = orchestrator.flush();
-    await acknowledgementStarted;
+    await acknowledgementStarted.promise;
     orchestrator.dispose();
-    failAcknowledgement?.();
+    acknowledgementBlocked.reject(new Error("acknowledgement callback failed"));
 
     await expect(flushing).rejects.toThrow("native commit admission observer failed");
     await expect(orchestrator.disposeAsync()).rejects.toThrow(

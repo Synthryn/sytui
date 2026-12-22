@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sleep, startImmediate, startInterval, startTimer } from "../src/runtime/timers.ts";
 import { OverlayStore } from "../src/profile/overlay-store.ts";
 
-describe("timer seam", () => {
+describe("timers", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -33,13 +33,16 @@ describe("timer seam", () => {
     expect(tick).toHaveBeenCalledTimes(3);
   });
 
-  it("cancels an immediate before it runs", () => {
+  it("runs an immediate unless it was cancelled", () => {
     const ran = vi.fn<() => void>();
-    startImmediate(ran).cancel();
+    startImmediate(ran);
+    const cancelled = vi.fn<() => void>();
+    startImmediate(cancelled).cancel();
 
     vi.runAllTimers();
 
-    expect(ran).not.toHaveBeenCalled();
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
   });
 
   it("resolves a sleep after its delay", async () => {
@@ -56,19 +59,9 @@ describe("timer seam", () => {
 
     expect(slept).toBe(true);
   });
-});
-
-describe("timer cleanup on dispose", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
 
   it("stops the profile overlay refresh when the store is disposed", () => {
-    const describeOverlay = vi.fn<() => string>(() => "label");
-    const store = new OverlayStore(describeOverlay);
+    const store = new OverlayStore(() => "label");
     store.toggle();
     expect(vi.getTimerCount()).toBe(1);
 

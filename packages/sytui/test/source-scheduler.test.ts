@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentStreamController } from "../src/controllers/index.ts";
 import { createElement, type ReactNode } from "react";
 import { createSourceScheduler } from "../src/index.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
@@ -98,21 +97,10 @@ describe("source transaction scheduler", () => {
   });
 
   it("batches stream and callback state changes through one scheduler", async () => {
-    const stream = new AgentStreamController({
-      entries: [
-        {
-          id: "answer",
-          kind: "assistant",
-          status: "running",
-          content: "a",
-        },
-      ],
-    });
     const source = createTestFrameSource({
       initialState: "ready",
       render: (state) => element(state),
     });
-    const unsubscribe = stream.subscribe(() => source.invalidate("stream"));
     const commits: string[][] = [];
     source.scheduler.subscribe((commit) => {
       commits.push(commit.changes.map((change) => change.kind));
@@ -121,16 +109,12 @@ describe("source transaction scheduler", () => {
     source.batch(() => {
       source.updateState(() => "updated");
       source.invalidate("local-action");
-      expect(stream.appendText("answer", " stream").ok).toBe(true);
+      source.invalidate("stream");
     });
     await settle();
 
     expect(commits).toEqual([["source", "local-action", "stream"]]);
     expect(source.getSnapshot()).toBe("updated");
-    expect(stream.snapshot.entries[0]?.content).toBe("a stream");
-
-    unsubscribe();
     source.dispose();
-    stream.dispose();
   });
 });

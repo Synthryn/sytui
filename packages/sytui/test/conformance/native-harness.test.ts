@@ -6,7 +6,7 @@ import {
   NATIVE_TEST_CAPTURE_SCHEMA,
   DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
   type NativeTestHarness,
-} from "../support/conformance/index.ts";
+} from "../support/conformance/native-harness.ts";
 import type { NativeAppliedCommit, NativeCommitContext } from "../../src/host/index.ts";
 import { NATIVE_WIRE_PROTOCOL_REVISION } from "../../src/spec/generated/native-wire.ts";
 
@@ -38,8 +38,8 @@ function requireAnsiSpans(
 }
 
 type DenseSensitiveEvidence = Readonly<{
-  readonly outputOffset: number;
-  readonly spans: NonNullable<NativeAppliedCommit["ansiSpans"]>;
+  outputOffset: number;
+  spans: NonNullable<NativeAppliedCommit["ansiSpans"]>;
 }>;
 
 function requireDenseSensitiveEvidence(
@@ -142,19 +142,14 @@ function childBatch(transaction: number): Uint8Array {
   ]);
 }
 
-function denseText(rows: number, secret: boolean): Uint8Array {
+function denseText(rows: number): Uint8Array {
   return new TextEncoder().encode(
-    Array.from({ length: rows }, (_, index) => (secret && index === 0 ? "secret" : "x")).join("\n"),
+    Array.from({ length: rows }, (_, index) => (index === 0 ? "secret" : "x")).join("\n"),
   );
 }
 
-function denseChildBatch(
-  transaction: number,
-  rows: number,
-  secret: boolean,
-  update = false,
-): Uint8Array {
-  const text = denseText(rows, secret);
+function denseChildBatch(transaction: number, rows: number, update = false): Uint8Array {
+  const text = denseText(rows);
   const operations = update
     ? [4, ...u64(1), ...u64(2), ...u64(1), ...u32(text.byteLength), ...text]
     : [
@@ -205,7 +200,7 @@ describe("SyTUI native testing harness", () => {
   it("drives Rust with deterministic commits, events, output, and clocks", async () => {
     await withHarness(async (harness) => {
       expect(harness.clock.nowMicros).toBe("0");
-      expect(harness.clock.advanceTo("25")).toMatchObject({ ok: true, value: "25" });
+      harness.clock.advanceTo(25n);
       const acknowledgement = harness.commit(rootBatch(1));
       expect(acknowledgement).toMatchObject({ accepted: true, transaction: "1" });
 
@@ -233,7 +228,7 @@ describe("SyTUI native testing harness", () => {
     });
   });
 
-  it("keeps dense native ANSI evidence and redaction bounded", async () => {
+  it("keeps dense native ANSI evidence bounded and aligned with the output", async () => {
     const rows = 16_385;
     // Keep each frame witness below the native resident limit while retaining dense aggregate evidence.
     const segmentRows = 1_024;
@@ -243,12 +238,10 @@ describe("SyTUI native testing harness", () => {
       await flushDense(harness);
       const ansiSpans: Array<NonNullable<NativeAppliedCommit["ansiSpans"]>[number]> = [];
       const output: number[] = [];
-      const denseRanges: { start: number; end: number }[] = [];
-      const sensitiveRanges: { start: number; end: number }[] = [];
       const sensitiveEvidence: DenseSensitiveEvidence[] = [];
       const firstCount = Math.min(segmentRows, rows);
       const firstAcknowledgement = harness.commit({
-        bytes: denseChildBatch(2, firstCount, true),
+        bytes: denseChildBatch(2, firstCount),
         context: denseContext("2", firstCount),
       });
       expect(firstAcknowledgement).toMatchObject({ accepted: true, transaction: "2" });
@@ -275,19 +268,15 @@ describe("SyTUI native testing harness", () => {
       });
       const firstSegmentSpans = requireAnsiSpans(firstApplied);
       ansiSpans.push(...firstSegmentSpans);
-      denseRanges.push(...firstSegmentSpans.map((span) => ({ start: span.start, end: span.end })));
       output.push(...firstDrain.output);
-      const firstSegmentOutput = firstDrain.output;
       const firstRowSpans = firstSegmentSpans.filter((span) => span.row === 0);
       sensitiveEvidence.push({ outputOffset: 0, spans: firstRowSpans });
-      sensitiveRanges.push(...firstRowSpans.map((span) => ({ start: span.start, end: span.end })));
 
-      let segmentCount = 1;
       for (let start = segmentRows; start < rows; start += segmentRows) {
-        const transaction = segmentCount + 2;
+        const transaction = start / segmentRows + 2;
         const count = Math.min(segmentRows, rows - start);
         const acknowledgement = harness.commit({
-          bytes: denseChildBatch(transaction, count, true, true),
+          bytes: denseChildBatch(transaction, count, true),
           context: denseContext(String(transaction), count),
         });
         expect(acknowledgement).toMatchObject({
@@ -318,29 +307,16 @@ describe("SyTUI native testing harness", () => {
         const segmentSpans = requireAnsiSpans(applied);
         const outputOffset = output.length;
         ansiSpans.push(...segmentSpans);
-        denseRanges.push(
-          ...segmentSpans.map((span) => ({
-            start: outputOffset + span.start,
-            end: outputOffset + span.end,
-          })),
-        );
-        const segmentSensitiveSpans = segmentSpans.filter((span) => span.row === 0);
-        sensitiveEvidence.push({ outputOffset, spans: segmentSensitiveSpans });
-        sensitiveRanges.push(
-          ...segmentSensitiveSpans.map((span) => ({
-            start: outputOffset + span.start,
-            end: outputOffset + span.end,
-          })),
-        );
+        sensitiveEvidence.push({
+          outputOffset,
+          spans: segmentSpans.filter((span) => span.row === 0),
+        });
         output.push(...drain.output);
-        segmentCount += 1;
       }
 
-      expect(segmentCount).toBe(Math.ceil(rows / segmentRows));
       expect(ansiSpans.length).toBeGreaterThan(16_384);
-      expect(output.length).toBeGreaterThan(0);
       expect(firstRowSpans.length).toBe(6);
-      const outputText = new TextDecoder().decode(firstSegmentOutput);
+      const outputText = new TextDecoder().decode(firstDrain.output);
       expect(firstRowSpans.map((span) => outputText.slice(span.start, span.end)).join("")).toBe(
         "secret",
       );
@@ -355,7 +331,6 @@ describe("SyTUI native testing harness", () => {
       expect(laterRanges.map(({ start, end }) => combinedText.slice(start, end)).join("")).toBe(
         "secret",
       );
-      expect(denseRanges.length).toBeGreaterThan(16_384);
     } finally {
       harness.dispose();
     }

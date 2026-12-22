@@ -15,7 +15,6 @@ const target = (native: number): Record<string, unknown> => ({
   nativeNode: String(native),
 });
 
-/** A scroll container inside a scroll container, both scrolled, with a clipped leaf and an overlay. */
 const placements = [
   {
     ...target(10),
@@ -156,12 +155,11 @@ function decode(wire: Record<string, unknown>) {
 }
 
 describe("packed native geometry", () => {
-  it("decodes nested scroll containers, clipped placements and every optional hit-region field to what the object parser reads", () => {
+  it("decodes every optional field to what the object parser reads", () => {
     const decoded = decode({ ...packed() });
     expect(decoded).toStrictEqual(
       parseNativeGeometry({ ...header, placements, hitRegions: hitRegions }, "fixture", fail),
     );
-    // Values the record layout must carry exactly: wide identities, signed cells, absent keys.
     const overlay = decoded?.placements[3];
     expect(overlay?.node).toBe("1099511627781");
     expect(overlay?.zIndex).toBe(-1);

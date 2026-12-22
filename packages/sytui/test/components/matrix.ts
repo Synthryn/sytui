@@ -5,23 +5,18 @@ import type { ComponentDoc } from "../../../../showcase/src/docs/shared/doc.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, STRESS_TIMEOUT_MS, unmountAll } from "./support.ts";
 
-/**
- * Template matrix cells every leaf primitive shares (C5-DESIGN 4.2): the doc module, theme tokens
- * (6) and the stress cases of (8). Define them inside the primitive's `describe`.
- */
+/** Cells every leaf primitive shares. Call inside the primitive's `describe`. */
 export interface LeafCells {
-  /** The doc module's own path (`<name>.doc.tsx`). */
   docFile: string;
   doc: ComponentDoc;
-  /** The element under test and the text it shows. */
   element: ReactElement;
   text: string;
-  /** The theme variable (`--color-<token>`) that colours the element; `null` where the colour is the element's data (the colour components). */
+  /** Theme variable `--color-<token>` colouring the element; `null` if the colour is its data. */
   token: string | null;
   property?: "foreground" | "background";
-  /** The text the theme cell reads when it differs from `text` (a border glyph). */
+  /** Text whose cell is themed, when not `text` (a border glyph). */
   themeLabel?: string;
-  /** Long content for the narrow-terminal cell; omitted for elements without content. */
+  /** Content for the narrow-terminal cell; omit for elements without content. */
   long?: ReactElement;
 }
 
@@ -60,7 +55,7 @@ export function defineLeafCells(cells: LeafCells): void {
   );
 
   it(
-    "survives 100 mount/unmount cycles without the legacy bridge",
+    "survives 100 mount/unmount cycles",
     async () => {
       const view = await mount(h("view", null, cells.element));
       for (let index = 0; index < 100; index += 1) {

@@ -1,5 +1,5 @@
 import { createElement as h, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CommandPalette,
   type CommandPaletteProps,
@@ -46,7 +46,6 @@ function palette(
   });
 }
 
-/** The palette's input when it names `option` in aria-activedescendant, else null. */
 const highlighted = (view: Mounted, option: string) =>
   view.queryByRole("textbox", { name: "Command palette", activeDescendant: option });
 
@@ -57,12 +56,6 @@ const escape = async (view: Mounted): Promise<void> => {
   await view.user.keyboard("{Escape}");
   await new Promise((resolve) => setTimeout(resolve, 150));
 };
-
-async function until(check: () => boolean): Promise<void> {
-  for (let tries = 0; tries < 50 && !check(); tries += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 function Page({ opened = [] }: { opened?: boolean[] }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -208,30 +201,20 @@ describe("CommandPalette", () => {
     expect(ran).toEqual([["s1", "sessions"]]);
   });
 
-  // Index 0: the empty query; index 1: any typed query.
-  const RANKINGS = [
-    [
-      { id: "alpha", label: "Alpha" },
-      { id: "zebra", label: "Zebra" },
-    ],
-    [
-      { id: "zebra", label: "Zebra" },
-      { id: "alpha", label: "Alpha" },
-    ],
+  const RESULTS = [
+    { id: "alpha", label: "Alpha" },
+    { id: "zebra", label: "Zebra" },
   ];
+  const rank = (query: string) => (query === "" ? RESULTS : RESULTS.toReversed());
 
   it("highlights the new first result when a source reorders and keeps the old first one", async () => {
     const ran: Ran = [];
-    const ranked: CommandPaletteSource = {
-      id: "ranked",
-      title: "Ranked",
-      // The source ranks for itself: a query moves "Zebra" ahead of "Alpha", which stays listed.
-      items: (query) => RANKINGS.slice(Math.min(query.length, 1)).slice(0, 1).flat(),
-    };
+    // The source ranks for itself: a query moves "Zebra" ahead of "Alpha", which stays listed.
+    const ranked: CommandPaletteSource = { id: "ranked", title: "Ranked", items: rank };
     const view = await mount(palette({ sources: [ranked] }, ran), SIZE);
     expect(highlighted(view, "Alpha")).not.toBeNull();
     await view.user.type("z");
-    await until(() => options(view)[0] === "Zebra");
+    await vi.waitFor(() => expect(options(view)[0]).toBe("Zebra"));
     expect(highlighted(view, "Zebra")).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(ran).toEqual([["zebra", "ranked"]]);
@@ -284,11 +267,9 @@ describe("CommandPalette", () => {
       },
     };
     const view = await mount(palette({ sources: [files] }), SIZE);
-    await until(() => options(view).length === 2);
-    expect(options(view)).toEqual(["main.ts", "palette.ts"]);
+    await vi.waitFor(() => expect(options(view)).toEqual(["main.ts", "palette.ts"]));
     await view.user.type("pal");
-    await until(() => options(view).length === 1);
-    expect(options(view)).toEqual(["palette.ts"]);
+    await vi.waitFor(() => expect(options(view)).toEqual(["palette.ts"]));
     expect(asked[0]).toBe("");
     expect(asked.at(-1)).toBe("pal");
   });
@@ -306,7 +287,7 @@ describe("CommandPalette", () => {
     await view.user.type("a");
     resolvers.get("a")?.();
     resolvers.get("")?.();
-    await until(() => options(view).length > 0);
+    await vi.waitFor(() => expect(options(view)).not.toHaveLength(0));
     expect(options(view)).toEqual(["for a"]);
   });
 
@@ -317,8 +298,7 @@ describe("CommandPalette", () => {
       items: () => Promise.reject(new Error("offline")),
     };
     const view = await mount(palette({ sources: [broken, COMMANDS] }), SIZE);
-    await until(() => view.frame().includes("Broken could not load"));
-    expect(view.frame()).toContain("Broken could not load");
+    await vi.waitFor(() => expect(view.frame()).toContain("Broken could not load"));
     expect(options(view)).toContain("New session");
   });
 

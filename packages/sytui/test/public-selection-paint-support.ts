@@ -9,13 +9,13 @@ import {
 } from "../src/native-facade-commit.ts";
 import { createNativeFacadeCommitAdmissionHandler } from "../src/native-facade-admission.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-import { createHarness } from "./react/direct-helpers.ts";
+import { createHarness, type DirectHarness } from "./react/direct-helpers.ts";
 import { requestTerminalPresentationRender } from "../src/host/render-publication-private.ts";
 import { resource } from "./host/app-fixture.ts";
 
 import { TextSelectionController } from "../src/controllers/index.ts";
 import { expect } from "vitest";
-import { createElement, createElement as createReactElement } from "react";
+import { createElement } from "react";
 import {
   createFacadeInteractionHost,
   createTerminalApp,
@@ -65,78 +65,9 @@ export async function pointer<State>(
   await app.whenIdle();
 }
 
-export function startupSelectionState<State>(
-  app: SytuiApp<State>,
-  session: FramedFakeNativeSession,
-  controller: TextSelectionController,
-  notifications: number,
-): Readonly<Record<string, unknown>> {
-  const applied = session.lastAppliedCommit(),
-    nativeFrame = applied?.nativeFrame;
-  const frame = controller.frame,
-    artifacts = app.interaction.artifacts;
-  return {
-    app: app.snapshot,
-    lastError:
-      app.lastError === null
-        ? null
-        : app.lastError instanceof Error
-          ? app.lastError.name
-          : typeof app.lastError,
-    commits: session.commits.length,
-    notifications,
-    sameController: app.textSelection === controller,
-    native:
-      applied === null
-        ? null
-        : {
-            transaction: applied.transaction,
-            scene: applied.sceneRevision,
-            root: applied.rootEpoch,
-            columns: applied.columns,
-            rows: applied.rows,
-            frame:
-              nativeFrame === undefined
-                ? null
-                : {
-                    fingerprint: nativeFrame.frameHash.slice(0, 64),
-                    columns: nativeFrame.columns,
-                    rows: nativeFrame.rows,
-                    spans: nativeFrame.spans.length,
-                    cells: nativeFrame.cells?.length,
-                  },
-          },
-    controller:
-      frame === null
-        ? null
-        : {
-            columns: frame.columns,
-            rows: frame.rows,
-            spans: frame.spans.length,
-            cells: frame.cells?.length,
-            revision: controller.snapshot.revision.toString(),
-          },
-    artifacts:
-      artifacts === null
-        ? null
-        : { scene: artifacts.sceneRevision, session: artifacts.sessionGeneration },
-  };
-}
-
-export function completeStartupAssertions(results: readonly PromiseSettledResult<unknown>[]): void {
-  const failures = results.flatMap((result) =>
-    result.status === "rejected" ? [result.reason as unknown] : [],
-  );
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1)
-    throw new AggregateError(failures, "startup assertions and cleanup failed", {
-      cause: failures[0],
-    });
-}
-
 export const NO_DISPOSAL_OBSERVER = (): void => undefined;
 
-export class ZeroOutputPaintSession extends FramedFakeNativeSession {
+class ZeroOutputPaintSession extends FramedFakeNativeSession {
   deferApplicationUntilBound = false;
   #beforeBinding: NativeAppliedCommit | null = null;
   #applicationHeld = false;
@@ -272,7 +203,7 @@ export function paintLeaseBlocked(
   return false;
 }
 
-export interface PaintAdmissionHooks {
+interface PaintAdmissionHooks {
   readonly application?: "eager" | "delayed";
   readonly omitFrame?: boolean;
   readonly beforeReservation?: (ticket: NativeSelectionPaintTicket) => void;
@@ -314,11 +245,9 @@ export async function rejectedBeforePaintOutput(
   return rejectionOf(result);
 }
 
-/** A real direct-root commit; each call changes the text so it carries the next transaction. */
-export function mountedBytes(h: ReturnType<typeof createHarness>, version: number): Uint8Array {
-  h.root.render(
-    createReactElement("view", null, createReactElement("text", null, `model${version}`)),
-  );
+/** Each call changes the text so the commit carries the next transaction. */
+function mountedBytes(h: DirectHarness, version: number): Uint8Array {
+  h.root.render(createElement("view", null, createElement("text", null, `model${version}`)));
   const commit = h.take();
   if (commit === null) throw new Error("the render produced no commit");
   return commit.encoded;
@@ -724,7 +653,7 @@ export async function paintFailureModel(
   };
 }
 
-export const INVALID_PAINT_TRANSACTIONS = [
+const INVALID_PAINT_TRANSACTIONS = [
   "",
   "0",
   "00",
@@ -748,9 +677,7 @@ export function refuseInvalidPaintTransactions(ticket: NativeSelectionPaintTicke
   }
 }
 
-export function queuedPaint(
-  queue: readonly NativeFacadePendingCommit[],
-): NativeFacadePendingCommit {
+function queuedPaint(queue: readonly NativeFacadePendingCommit[]): NativeFacadePendingCommit {
   const pending = queue[0];
   if (pending === undefined) throw new Error("paint submission was not queued");
   return pending;

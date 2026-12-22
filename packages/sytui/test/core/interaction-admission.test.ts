@@ -12,6 +12,7 @@ import {
   admitCommandInput,
   resolveAdmittedKeyboardBurst,
 } from "../../src/core/interaction-admission-private.ts";
+import { pointerTarget } from "./interaction-support.ts";
 
 const denied: InteractionError = Object.freeze({
   code: "interaction-target-invalid",
@@ -33,17 +34,7 @@ function listenerFixture(
     [2n, 1n],
     [3n, null],
   ] as const) {
-    if (
-      !dispatcher.registerTarget({
-        nodeId,
-        parentId,
-        layer: "content",
-        visible: true,
-        pointerEvents: "auto",
-        focusable: true,
-        disabled: false,
-      }).ok
-    )
+    if (!dispatcher.registerTarget(pointerTarget(nodeId, parentId)).ok)
       throw new Error("target missing");
   }
   let current = true;
@@ -80,17 +71,7 @@ function nestedDispatchFixture(phase: InteractionEventPhase, deniedAdmission: bo
     [2n, 1n],
     [3n, null],
   ] as const) {
-    expect(
-      dispatcher.registerTarget({
-        nodeId,
-        parentId,
-        layer: "content",
-        visible: true,
-        pointerEvents: "auto",
-        focusable: true,
-        disabled: false,
-      }).ok,
-    ).toBe(true);
+    expect(dispatcher.registerTarget(pointerTarget(nodeId, parentId)).ok).toBe(true);
   }
   const called: string[] = [];
   const nested: ReturnType<EventDispatcher["dispatch"]>[] = [];
@@ -463,17 +444,7 @@ describe("private command and burst admission", () => {
       [1n, 3n],
       [3n, null],
     ] as const) {
-      expect(
-        dispatcher.registerTarget({
-          nodeId,
-          parentId,
-          layer: "content",
-          visible: true,
-          pointerEvents: "auto",
-          focusable: true,
-          disabled: false,
-        }).ok,
-      ).toBe(true);
+      expect(dispatcher.registerTarget(pointerTarget(nodeId, parentId)).ok).toBe(true);
     }
     const { state, validate } = predicateAuthority();
     const called: bigint[] = [];

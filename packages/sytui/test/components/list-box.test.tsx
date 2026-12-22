@@ -132,7 +132,7 @@ describe("ListBox", () => {
     multiple.getByRole("listbox", { name: "Fruit", multiselectable: true });
   });
 
-  it("publishes a named listbox of options without the legacy bridge", async () => {
+  it("publishes a named listbox of options", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
     view.getByRole("listbox", { name: "Fruit" });
     expect(names(view, "option")).toEqual([...FRUIT]);
@@ -558,9 +558,7 @@ describe("ListBox in a Virtualizer", () => {
   const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
 
   it("mounts only the rows near the viewport of 10,000 items and keeps the focused row visible", async () => {
-    const began = performance.now();
     const view = await mount(windowed(), { columns: 20, rows: 10 });
-    expect(performance.now() - began).toBeLessThan(3_000);
     expect(lines(view)[0]).toBe("n0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
     expect(await focusAfter(view, "{Tab}")).toBe("n0");

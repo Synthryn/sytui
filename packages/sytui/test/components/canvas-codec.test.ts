@@ -31,8 +31,8 @@ describe("canvas path codec", () => {
     ]);
     expect(hex(bytes)).toBe(
       [
-        "010100", // version, one shape, fill+stroke flags 03 follow
-        "03",
+        "010100", // version, shape count
+        "03", // fill and stroke
         "ff0000ff01", // fill color, evenodd
         "0000ff80000200000102",
         "00030000", // miter limit

@@ -14,7 +14,6 @@ export function focusedText(): string {
   return instance === undefined ? "" : textOf(instance);
 }
 
-/** Presses `keys` and returns the text of the focused element. */
 export async function focusAfter(view: Mounted, keys: string): Promise<string> {
   await view.user.keyboard(keys);
   return focusedText();
@@ -53,7 +52,6 @@ export const selectedNames = (view: Mounted, role: string): string[] =>
     .nodes.filter((node) => node.role === role && node.state?.selected)
     .map((node) => node.name ?? "");
 
-/** The first element under `instance` whose `role` prop is `role`. */
 function findRole(instance: DirectInstance, role: string): DirectInstance | undefined {
   if (instance.props.role === role) return instance;
   return instance.children
@@ -69,12 +67,10 @@ function mounted(role: string): DirectInstance {
   return found;
 }
 
-/** The committed props of the first mounted element with `role`. */
 export function rootProps(role: string): Readonly<Record<string, unknown>> {
   return mounted(role).props;
 }
 
-/** The `data-*` attributes of the direct children of the `role` element whose text is `text`. */
 export function dataAttributesOf(role: string, text: string): string[] {
   return mounted(role)
     .children.filter((child) => textOf(child) === text)

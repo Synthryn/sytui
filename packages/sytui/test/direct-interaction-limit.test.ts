@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createDirectRoot } from "../src/react/index.ts";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 
-const LIMIT = 70000; // elements: 700 parents, each holding itself and 99 children
+const ELEMENTS = 70_000; // past the 65,536 limit
 
 describe("an element tree larger than the interaction target limit", () => {
   it("names the element limit and the way out instead of a registry remedy", () => {
@@ -19,7 +19,7 @@ describe("an element tree larger than the interaction target limit", () => {
       },
     });
     // Parents of 100 children: one flat parent would hit the child-count limit first.
-    const rows = Array.from({ length: LIMIT / 100 }, (_, index) =>
+    const rows = Array.from({ length: ELEMENTS / 100 }, (_, index) =>
       createElement(
         "view",
         { key: index },

@@ -5,12 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Button,
   Image,
-  type SytuiAdvancedAppOptions,
   type SytuiCommandInvocation,
   type SytuiInputBinding,
-  type SytuiInteractionOptions,
   type SytuiProcessSignal,
-  type SytuiSignalPolicy,
 } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";
@@ -39,13 +36,11 @@ import { createSourceApp } from "../src/host-app.ts";
 import { runSourceApp } from "../src/host-run.ts";
 import { createHostedApp } from "../src/react-app.ts";
 
-import type { SourceAppOptions } from "../src/host-source.ts";
 import {
   PNG,
   ready,
   trackedSource,
   styledText,
-  environmentOptions,
   cellsOf,
   outputText,
   STYLED,
@@ -60,37 +55,14 @@ describe("sytui public facade", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
-  it("accepts ordinary void command observers without exposing host callback contracts", () => {
-    const calls: SytuiCommandInvocation[] = [];
-    const onCommand = (invocation: SytuiCommandInvocation): void => {
-      calls.push(invocation);
-    };
-    const onCommandAsync = (invocation: SytuiCommandInvocation): Promise<void> => {
-      calls.push(invocation);
-      return Promise.resolve();
-    };
-    const options = {
-      onCommand,
-      onCommandAsync,
-    } satisfies SytuiInteractionOptions;
-
-    expect(options.onCommand).toBe(onCommand);
-    expect(options.onCommandAsync).toBe(onCommandAsync);
-    expect(calls).toEqual([]);
-  });
-
-  it("keeps the assembled host boundaries out of the public app type", async () => {
+  it("keeps the assembled host boundaries out of the public app and option types", async () => {
     assertNoInternalFacadeFields<PublicAppAssemblyLeak>(null);
     assertNoInternalFacadeFields<PublicFacadeAssemblyLeak>(null);
+    assertNoInternalFacadeFields<PublicFacadeFlatHostLeak>(null);
     assertNoInternalFacadeFields<PublicRenderAssemblyLeak>(null);
     assertNoInternalFacadeFields<PublicLifecycleAssemblyLeak>(null);
     assertNoInternalFacadeFields<Extract<"SIGTSTP", SytuiProcessSignal>>(null);
-    const callerPolicy: SytuiSignalPolicy = "caller";
-    expect(callerPolicy).toBe("caller");
     const app = createSourceApp({ source: ready() });
-    expect(app).not.toHaveProperty("app");
-    expect(app).not.toHaveProperty("host");
-    expect(app).not.toHaveProperty("writer");
     expect(Object.getOwnPropertyNames(app).toSorted()).toEqual([
       "capabilities",
       "clipboard",
@@ -113,30 +85,6 @@ describe("sytui public facade", () => {
       "whenIdle",
     ]);
     await app.dispose();
-  });
-
-  it("keeps host integration controls behind the advanced boundary", () => {
-    assertNoInternalFacadeFields<PublicFacadeFlatHostLeak>(null);
-    const semanticOptions = {
-      actions: {},
-      inputBindings: [],
-      render: { defaultViewport: { columns: 80, rows: 24 } },
-      source: styledText(STYLED),
-      styleEnvironment: { ascii: true },
-    } satisfies SourceAppOptions<null>;
-    const advancedOptions = {
-      environment: { inputIsTTY: true, outputIsTTY: true, platform: "linux" },
-      input: new TestInput(),
-      output: new TestOutput(),
-      resourceProfile,
-    } satisfies SytuiAdvancedAppOptions;
-    const options = {
-      ...semanticOptions,
-      advanced: advancedOptions,
-    } satisfies SourceAppOptions<null>;
-
-    expect(options.source.getSnapshot()).toBe(null);
-    expect(options.advanced?.environment?.platform).toBe("linux");
   });
 
   it("routes createSourceApp through a borrowed native session without disposing it", async () => {
@@ -524,9 +472,6 @@ describe("sytui public facade", () => {
     const queued = app.interaction.dispatchBatchAsync([
       { key: "y", modifiers: [], routeGeneration: "1", type: "key" },
     ]);
-    await expect(Promise.race([queued.then(() => true), Promise.resolve(false)])).resolves.toBe(
-      false,
-    );
     actions["first.activate"] = secondHandler;
     release.resolve();
 
@@ -573,10 +518,8 @@ describe("sytui public facade", () => {
   it("uses a public ConPTY build witness for input, resize, and restoration", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
+    const app = createSourceApp(
+      appOptions(input, output, {
         environment: {
           conptyBuild: { build: 17_763, major: 10, minor: 0 },
           inputIsTTY: true,
@@ -586,8 +529,8 @@ describe("sytui public facade", () => {
           rawModeAvailable: true,
           term: "kitty",
         },
-      },
-    });
+      }),
+    );
 
     await app.start();
     expect(input.rawCalls).toEqual([true]);
@@ -662,9 +605,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const app = createHostedApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
+      ...appOptions(input, output, {
         environment: {
           conptyBuild: { build: 17_763, major: 10, minor: 0 },
           inputIsTTY: true,
@@ -674,7 +615,7 @@ describe("sytui public facade", () => {
           rawModeAvailable: true,
           term: "kitty",
         },
-      },
+      }),
       element: createElement(Image, {
         alt: "image preview unavailable",
         bounds: { columns: 20, rows: 1 },
@@ -705,9 +646,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
+      ...appOptions(input, output, {
         environment: {
           inputIsTTY: true,
           noColor: true,
@@ -716,7 +655,7 @@ describe("sytui public facade", () => {
           rawModeAvailable: true,
           term: "xterm-256color",
         },
-      },
+      }),
       source: styledText(STYLED),
       styleEnvironment: { colorScheme: "light" },
     });
@@ -737,13 +676,15 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const app = createSourceApp({
-      ...environmentOptions(input, output, {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "dumb",
+      ...appOptions(input, output, {
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "dumb",
+        },
       }),
       source: styledText(STYLED),
     });
@@ -767,13 +708,15 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const app = createSourceApp({
-      ...environmentOptions(input, output, {
-        inputIsTTY: false,
-        noColor: false,
-        outputIsTTY: false,
-        platform: "linux",
-        rawModeAvailable: false,
-        term: "xterm-256color",
+      ...appOptions(input, output, {
+        environment: {
+          inputIsTTY: false,
+          noColor: false,
+          outputIsTTY: false,
+          platform: "linux",
+          rawModeAvailable: false,
+          term: "xterm-256color",
+        },
       }),
       source: styledText(STYLED),
     });

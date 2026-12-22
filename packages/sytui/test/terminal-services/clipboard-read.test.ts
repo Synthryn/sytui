@@ -22,7 +22,6 @@ import {
 import { parsePastedPaths } from "../../src/terminal-services/pasted-paths.ts";
 import { nativeClipboard } from "../../src/terminal-services/clipboard.ts";
 
-/** The value, or a failure naming what was missing; keeps conditionals out of the tests. */
 function must<Value>(value: Value | null | undefined): Value {
   if (value === null || value === undefined) throw new Error("expected a value");
   return value;
@@ -64,7 +63,7 @@ interface Terminal {
   readonly sent: string[];
 }
 
-/** A terminal that answers the mode query with `mode` (null: silence) and each read with `reply(id)`. */
+// A terminal that answers the mode query with `mode` (null: silence) and each read with `reply(id)`.
 function terminal(
   mode: number | null,
   reply: (id: string) => readonly TerminalReply[],
@@ -98,11 +97,10 @@ const png = (id: string): readonly TerminalReply[] => [
   done(id),
 ];
 
-/** The first request gets two 4096-byte chunks, later ones a small image. */
 function oversizedThenPng(id: string): readonly TerminalReply[] {
   const big = Buffer.alloc(4096, 7);
   const first = [ok(id), data(id, "image/png", big), data(id, "image/png", big), done(id)];
-  return new Map([["sytui-1", first]]).get(id) ?? png(id);
+  return id === "sytui-1" ? first : png(id);
 }
 
 describe("OSC 5522 packets", () => {
@@ -184,6 +182,11 @@ describe("ClipboardReader.read", () => {
   ] as const)("maps the terminal's %s to %s", async (status, code) => {
     const { reader } = terminal(2, (id) => [failed(id, status)]);
     expect(await reader.read()).toMatchObject({ ok: false, code });
+  });
+
+  it.each(["toString", "__proto__"])("fails cleanly on the status %s", async (status) => {
+    const { reader } = terminal(2, (id) => [failed(id, status)]);
+    expect(await reader.read()).toMatchObject({ ok: false, code: "SYTUI_CLIPBOARD_READ_FAILED" });
   });
 
   it("reports an empty clipboard when the reply carries no data", async () => {

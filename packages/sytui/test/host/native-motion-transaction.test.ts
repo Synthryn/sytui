@@ -149,20 +149,11 @@ const motionIntent = (
 describe("native motion transactions", () => {
   it("retains concrete RGBA endpoints under the native semantic border schema", () => {
     const border = nativeCatalogProperty("border-color");
-    const intent: NativeMotionStartIntent = {
-      kind: "start",
-      identity: "root",
-      handle: HANDLE,
-      from: new Map([["border", { kind: "text", value: "truecolor:000000" }]]),
-      to: new Map([["border", { kind: "text", value: "#ffffff80" }]]),
-      motion: {
-        policy: "full",
-        transitions: [transitionFixture([border])],
-        keyframes: [],
-        animations: [],
-        diagnostics: [],
-      },
-    };
+    const intent = motionIntent(
+      [border],
+      new Map([["border", { kind: "text", value: "truecolor:000000" }]]),
+      new Map([["border", { kind: "text", value: "#ffffff80" }]]),
+    );
     const request = createNativeMotionStartRequest(intent);
     expect(request.tracks[0]?.from).toMatchObject({
       kind: "color",
@@ -175,41 +166,11 @@ describe("native motion transactions", () => {
   });
 
   it("skips optional properties absent at both transition endpoints", () => {
-    const intent: NativeMotionStartIntent = {
-      kind: "start",
-      identity: "root",
-      handle: HANDLE,
-      from: new Map([["opacity", { kind: "integer", value: 0n }]]),
-      to: new Map([["opacity", { kind: "integer", value: 255n }]]),
-      motion: {
-        policy: "full",
-        transitions: [
-          {
-            properties: [
-              property(140, "opacity", "fixed-point"),
-              nativeCatalogProperty("border-color"),
-            ],
-            timing: {
-              durationMs: 200,
-              delayMs: 0,
-              easing: "linear",
-              cubicBezier: null,
-              steps: null,
-              repeat: 1,
-              infinite: false,
-              fill: "none",
-              direction: "normal",
-              playState: "running",
-            },
-            status: "enabled",
-            diagnostics: [],
-          },
-        ],
-        keyframes: [],
-        animations: [],
-        diagnostics: [],
-      },
-    };
+    const intent = motionIntent(
+      [property(140, "opacity", "fixed-point"), nativeCatalogProperty("border-color")],
+      new Map([["opacity", { kind: "integer", value: 0n }]]),
+      new Map([["opacity", { kind: "integer", value: 255n }]]),
+    );
 
     const request = createNativeMotionStartRequest(intent);
 

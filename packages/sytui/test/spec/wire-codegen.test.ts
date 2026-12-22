@@ -19,7 +19,7 @@ import { parseJsonStrict } from "../../src/spec/json.ts";
 const metadataUrl = new URL("../../../../spec/sytui/native-wire.json", import.meta.url);
 
 describe("native wire code generation", () => {
-  it("keeps checked-in declarations and metadata generated from both manifests", () => {
+  it("matches the metadata JSON to the generated declarations", () => {
     expect(readMetadata()).toEqual(NATIVE_WIRE_METADATA);
   });
 

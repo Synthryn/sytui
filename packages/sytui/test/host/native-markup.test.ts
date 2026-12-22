@@ -12,7 +12,6 @@ import { nativeMarkupProvider } from "../../src/host/native-markup.ts";
 
 type Exports = Parameters<typeof nativeMarkupProvider>[0];
 
-/** A shim over scripted native exports, to prove what the shim admits and refuses. */
 function shim(exports: Partial<Exports>): { provider: MarkupProvider; calls: unknown[] } {
   const calls: unknown[] = [];
   const provider = nativeMarkupProvider(
@@ -135,7 +134,7 @@ function requireNativeMarkup(): NonNullable<ReturnType<typeof loadNativeMarkup>>
 }
 
 describe("loaded native markup", () => {
-  it("is the real engine: it parses and highlights", () => {
+  it("parses, highlights and diffs with the real engine", () => {
     const provider = requireNativeMarkup();
     const [heading] = provider.parseMarkdown("# Hi");
     expect(heading).toMatchObject({ kind: "heading", level: 1, start: 0 });

@@ -84,7 +84,7 @@ describe("scene semantic glyph contract", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("refuses hex scene and CellFrame colors at immutable 0.3/0.2 boundaries", () => {
+  it("refuses hex colors in scene styles and cell frames", () => {
     expect(
       validateContractValue(
         "SceneSnapshot",

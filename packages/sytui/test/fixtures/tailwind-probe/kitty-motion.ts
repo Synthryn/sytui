@@ -26,7 +26,7 @@ const EXTRA_FRAMES = 4;
 /**
  * Frames a transition writes beyond the one a change without a transition writes. Idle, a 150 ms
  * transition writes 9-10 frames against one; a loaded machine drops frames on wall time (4 against
- * 1 seen during a parallel gate), so the bound only demands that the change is spread out.
+ * 1 seen under parallel load), so the bound only demands that the change is spread out.
  */
 const TRANSITION_EXTRA_FRAMES = 2;
 const TIMER_SLACK_MS = 5;

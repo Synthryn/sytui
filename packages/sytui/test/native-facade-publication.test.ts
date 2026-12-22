@@ -158,21 +158,18 @@ function assertObserverRejection(
   assertObserverFailure(outcome.reason, sentinel);
 }
 
-function observeReplacementAdmission(
-  session: FakeNativeSession,
-  admitted: (() => void) | undefined,
-): void {
+function observeReplacementAdmission(session: FakeNativeSession, admitted: () => void): void {
   const commitWithContext = session.commitWithContext.bind(session);
   vi.spyOn(session, "commitWithContext").mockImplementation((bytes, context) => {
     const result = commitWithContext(bytes, context);
-    if (context.frame === "2") admitted?.();
+    if (context.frame === "2") admitted();
     return result;
   });
 }
 
 function rejectPreparedReplacement(consumer: ReturnType<typeof realConsumer>): () => void {
   return consumer.tracked.subscribe((root) => {
-    if (root.phase === "prepared" && root.frameId === "2") throw new Error("reject C before write");
+    if (root.phase === "prepared" && root.frameId === "2") throw new Error("reject before write");
   });
 }
 
@@ -248,7 +245,7 @@ function foreignPublicationFixture() {
     },
   });
   const remove = foreign.subscribe((root) => {
-    if (root.phase === "prepared") throw new Error("foreign C abort");
+    if (root.phase === "prepared") throw new Error("foreign root abort");
   });
   return { consumer, foreignApp, remove };
 }
@@ -265,11 +262,8 @@ describe("production publication root consumer", () => {
       expect(
         consumer.session.contexts.some((context) => context.recoveryOfTransaction !== undefined),
       ).toBe(true);
-      let admitted: (() => void) | undefined;
-      const admission = new Promise<void>((resolve) => {
-        admitted = resolve;
-      });
-      observeReplacementAdmission(consumer.session, admitted);
+      const admission = Promise.withResolvers<void>();
+      observeReplacementAdmission(consumer.session, admission.resolve);
       consumer.session.delayNextCommit = true;
       consumer.bridge.resize(20, 24);
       expect(
@@ -282,7 +276,7 @@ describe("production publication root consumer", () => {
       ).toBe(true);
       const receipt = await consumer.app.requestRender();
       expect(consumer.session.resizes).toEqual([[80, 24]]);
-      await admission;
+      await admission.promise;
       consumer.session.releaseDelayedCommit();
       await consumer.bridge.flush();
       expect(consumer.session.resizes).toContainEqual([20, 24]);
@@ -305,21 +299,15 @@ describe("production publication root consumer", () => {
 
   it("waits for host acceptance after a real native application", async () => {
     const consumer = realConsumer();
-    let release: (() => void) | undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let entered: (() => void) | undefined;
-    const writeEntered = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const held = Promise.withResolvers<void>();
+    const writeEntered = Promise.withResolvers<void>();
     try {
       await consumer.app.start();
       await consumer.bridge.start();
       const write = consumer.host.host.write.bind(consumer.host.host);
       consumer.writes.mockImplementationOnce(async (transaction) => {
-        entered?.();
-        await held;
+        writeEntered.resolve();
+        await held.promise;
         return write(transaction);
       });
       consumer.bridge.resize(20, 24);
@@ -332,22 +320,21 @@ describe("production publication root consumer", () => {
         }).ok,
       ).toBe(true);
       const render = consumer.app.requestRender();
-      await writeEntered;
-      // The native acknowledgement barrier observes real reconciler output, not a fabricated fact.
+      await writeEntered.promise;
       await consumer.bridge.flush();
       expect(consumer.applied.some((commit) => commit.frame === "2")).toBe(true);
       expect(consumer.session.resizes).toEqual([[80, 24]]);
-      release?.();
+      held.resolve();
       await render;
       await consumer.bridge.flush();
       expect(consumer.session.resizes).toContainEqual([20, 24]);
     } finally {
-      release?.();
+      held.resolve();
       await consumer.bridge.dispose();
       await consumer.app.close();
     }
   });
-  it("retains A through aborted C and applies accepted D on the same runtime", async () => {
+  it("keeps the accepted frame through an aborted one and applies the next on the same runtime", async () => {
     const consumer = realConsumer();
     let replacement: ReturnType<typeof createTerminalApp> | undefined;
     const remove = rejectPreparedReplacement(consumer);
@@ -363,7 +350,7 @@ describe("production publication root consumer", () => {
           routeGeneration: "1",
         }).ok,
       ).toBe(true);
-      await expect(consumer.app.requestRender()).rejects.toThrow("reject C before write");
+      await expect(consumer.app.requestRender()).rejects.toThrow("reject before write");
       expect(consumer.session.resizes).toEqual([[80, 24]]);
       expect(
         consumer.interaction.dispatch({
@@ -498,17 +485,11 @@ describe("production publication root consumer", () => {
     }
   });
   it("does not apply a queued root after disposal admission during held startup", async () => {
-    let release: (() => void) | undefined;
-    let entered: (() => void) | undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const outputEntered = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const held = Promise.withResolvers<void>();
+    const outputEntered = Promise.withResolvers<void>();
     const consumer = realConsumer(undefined, async (bytes) => {
-      entered?.();
-      await held;
+      outputEntered.resolve();
+      await held.promise;
       return consumer.host.host.writeNativeOutput(bytes);
     });
     const resize = vi.spyOn(NativeOrchestrator.prototype, "resize");
@@ -519,7 +500,7 @@ describe("production publication root consumer", () => {
     try {
       await consumer.app.start();
       const start = consumer.bridge.start();
-      await outputEntered;
+      await outputEntered.promise;
       expect(
         consumer.interaction.dispatch({
           type: "resize",
@@ -530,13 +511,13 @@ describe("production publication root consumer", () => {
       ).toBe(true);
       await consumer.app.requestRender();
       expect(resize).not.toHaveBeenCalledWith(20, 24);
-      release?.();
+      held.resolve();
       await expect(start).resolves.toBeUndefined();
       await expect(disposal).resolves.toBeUndefined();
       expect(consumer.session.resizes).not.toContainEqual([20, 24]);
       expect(consumer.applied.some((commit) => commit.frame === "2")).toBe(false);
     } finally {
-      release?.();
+      held.resolve();
       remove();
       const disposals = await Promise.allSettled([consumer.bridge.dispose()]);
       const closings = await Promise.allSettled([consumer.app.close()]);
@@ -546,23 +527,17 @@ describe("production publication root consumer", () => {
       ]);
     }
   });
-  it("declines foreign C epoch-wide cleanup while accepted A and pending D remain owned", async () => {
+  it("ignores another root's abort while its own accepted and pending frames are in flight", async () => {
     const { consumer, foreignApp, remove } = foreignPublicationFixture();
-    let release: (() => void) | undefined;
-    let entered: (() => void) | undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const writeEntered = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const held = Promise.withResolvers<void>();
+    const writeEntered = Promise.withResolvers<void>();
     try {
       await consumer.app.start();
       await consumer.bridge.start();
       const write = consumer.host.host.write.bind(consumer.host.host);
       consumer.writes.mockImplementationOnce(async (transaction) => {
-        entered?.();
-        await held;
+        writeEntered.resolve();
+        await held.promise;
         return write(transaction);
       });
       consumer.bridge.resize(20, 24);
@@ -575,18 +550,18 @@ describe("production publication root consumer", () => {
         }).ok,
       ).toBe(true);
       const pendingD = consumer.app.requestRender();
-      await writeEntered;
-      await expect(foreignApp.start()).rejects.toThrow("foreign C abort");
+      await writeEntered.promise;
+      await expect(foreignApp.start()).rejects.toThrow("foreign root abort");
       expect(consumer.abortedCorrelations).toEqual([]);
       expect(consumer.session.resizes).toEqual([[80, 24]]);
-      release?.();
+      held.resolve();
       await pendingD;
       await consumer.bridge.flush();
       expect(consumer.session.resizes).toContainEqual([20, 24]);
       expect(consumer.app.snapshot.frameId).toBe("2");
       expect(consumer.host.writes.length).toBeGreaterThan(0);
     } finally {
-      release?.();
+      held.resolve();
       remove();
       await consumer.bridge.dispose();
       await consumer.app.close();

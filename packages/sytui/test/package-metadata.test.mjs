@@ -382,7 +382,6 @@ test("requires both runtimes to consume the verified Linux package closure", () 
   assert.match(runtime, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(runtime, /needs: \[tier, native-artifact-aggregate\]/u);
   const commands = workflowRunCommands(runtime).join("\n");
-  // The PTY harness packed consumer is deferred to Beta (D-03) and not packed in Alpha CI.
   for (const command of [
     "runtime:smoke:${{ matrix.runtime }}",
     "runtime:smoke:packed-slice:${{ matrix.runtime }}",

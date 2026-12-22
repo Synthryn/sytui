@@ -3,6 +3,8 @@ import { useListState, type Key, type Selection } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FAKE_CLOCK } from "../support/fake-clock.ts";
 import {
+  Collection,
+  Header,
   ListKeyboardDelegate,
   assertUniqueKeys,
   asCollectionItem,
@@ -14,13 +16,7 @@ import {
   type ItemLayout,
 } from "../../src/components/shared/collections/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import {
-  Collection,
-  Header,
-  HarnessItem,
-  HarnessListBox,
-  HarnessSection,
-} from "./collections-harness.ts";
+import { HarnessItem, HarnessListBox, HarnessSection } from "./collections-harness.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const Pure = (props: { id: string; children?: string }): ReactElement =>
@@ -248,10 +244,7 @@ describe("collections: keyboard, typeahead and selection", () => {
   });
 
   it("selection: single replaces, toggle multiple toggles, replace behaviour follows focus, Shift extends, Ctrl+A and Escape", async () => {
-    const single: Selection[] = [];
-    const view = await mount(
-      h(HarnessListBox, { onSelectionChange: (keys) => single.push(keys) }, ...staticItems()),
-    );
+    const view = await mount(h(HarnessListBox, null, ...staticItems()));
     await view.user.press(view.getByRole("option", { name: "Cherry" }));
     view.getByRole("option", { name: "Cherry", selected: true });
     await view.unmount();
@@ -322,6 +315,8 @@ describe("collections: keyboard, typeahead and selection", () => {
 });
 
 describe("collections: delegate, selectItem and useFilter", () => {
+  afterEach(unmountAll);
+
   it("grid layout keeps Up/Down in the column; rtl swaps Left/Right; rect paging", async () => {
     let probe: ListKeyboardDelegate | undefined;
     const itemLayout: ItemLayout = {
@@ -346,15 +341,12 @@ describe("collections: delegate, selectItem and useFilter", () => {
       });
       return h("text", null, "x");
     }
-    const view = await mount(h(Probe));
-    {
-      expect(probe?.getKeyBelow("a")).toBe("c");
-      expect(probe?.getKeyAbove("d")).toBe("b");
-      expect(probe?.getKeyRightOf("b")).toBe("a");
-      expect(probe?.getKeyLeftOf("a")).toBe("b");
-      expect(probe?.getKeyPageBelow("a")).toBe("c");
-      await view.unmount();
-    }
+    await mount(h(Probe));
+    expect(probe?.getKeyBelow("a")).toBe("c");
+    expect(probe?.getKeyAbove("d")).toBe("b");
+    expect(probe?.getKeyRightOf("b")).toBe("a");
+    expect(probe?.getKeyLeftOf("a")).toBe("b");
+    expect(probe?.getKeyPageBelow("a")).toBe("c");
   });
 
   it("selectItem honours modifiers", () => {
@@ -385,6 +377,5 @@ describe("collections: delegate, selectItem and useFilter", () => {
     expect(filter?.startsWith("Apple", "app")).toBe(true);
     expect(filter?.endsWith("Apple", "PLE")).toBe(true);
     expect(filter?.contains("Apple", "z")).toBe(false);
-    await unmountAll();
   });
 });

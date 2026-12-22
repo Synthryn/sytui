@@ -108,7 +108,7 @@ const page = (gone: boolean): InteractionTarget[] => [
   target(63n, { parentId: 61n }),
 ];
 
-const gridHandsFocusToThe = (left: boolean): InteractionTarget[] => [
+const lastCellGrid = (left: boolean): InteractionTarget[] => [
   target(3n),
   target(20n, { focusable: false }),
   target(37n, { parentId: 20n, focusable: false }),
@@ -119,7 +119,7 @@ const gridHandsFocusToThe = (left: boolean): InteractionTarget[] => [
   target(43n, { parentId: 38n }),
 ];
 
-const gridHandsFocusToA = (left: boolean): InteractionTarget[] => [
+const firstCellGrid = (left: boolean): InteractionTarget[] => [
   target(3n),
   target(20n, { focusable: false }),
   target(37n, { parentId: 20n, focusable: false }),
@@ -204,8 +204,8 @@ describe("SyTUI host focus conformance", () => {
   });
 
   it("hands focus to a neighbour in the same grid when the focused cell becomes disabled", () => {
-    // One control before a gridHandsFocusToA of two rows; every enabled cell is a tab stop, as in a calendar.
-    const { focus, host } = publishedFixture(gridHandsFocusToA(false), [
+    // A calendar: one control before two rows, every enabled cell a tab stop.
+    const { focus, host } = publishedFixture(firstCellGrid(false), [
       { id: "root", nodeIds: [3n, 28n, 32n, 34n, 41n] },
     ]);
     expect(focus.focus(28n)).toEqual({ ok: true, value: 28n });
@@ -213,27 +213,27 @@ describe("SyTUI host focus conformance", () => {
     // The month changed under the focused day: its cell now shows a day outside the month.
     expect(
       host.replaceArtifacts(
-        artifacts(gridHandsFocusToA(true), [{ id: "root", nodeIds: [3n, 32n, 34n, 41n] }], 2n),
+        artifacts(firstCellGrid(true), [{ id: "root", nodeIds: [3n, 32n, 34n, 41n] }], 2n),
       ),
     ).toEqual({ ok: true, value: true });
     expect(focus.state.focusedNodeId).toBe(32n);
   });
 
   it("hands focus to the next row when the last cell of a row becomes disabled", () => {
-    const { focus, host } = publishedFixture(gridHandsFocusToThe(false), [
+    const { focus, host } = publishedFixture(lastCellGrid(false), [
       { id: "root", nodeIds: [3n, 32n, 34n, 41n, 43n] },
     ]);
     expect(focus.focus(34n)).toEqual({ ok: true, value: 34n });
 
     expect(
       host.replaceArtifacts(
-        artifacts(gridHandsFocusToThe(true), [{ id: "root", nodeIds: [3n, 32n, 41n, 43n] }], 2n),
+        artifacts(lastCellGrid(true), [{ id: "root", nodeIds: [3n, 32n, 41n, 43n] }], 2n),
       ),
     ).toEqual({ ok: true, value: true });
     expect(focus.state.focusedNodeId).toBe(41n);
   });
 
-  it("still falls back to the first control when the focused control leaves its group", () => {
+  it("falls back to the first control when the focused control leaves its group", () => {
     const { focus, host } = publishedFixture(page(false), [
       { id: "root", nodeIds: [3n, 52n, 62n, 63n] },
     ]);
@@ -505,7 +505,6 @@ function rootScope(nodeIds: readonly bigint[]): FocusScopeDefinition[] {
   return [{ id: "root", nodeIds }];
 }
 
-/** A host with nothing published yet, as an app has at startup. */
 function intentFixture(defaultFocusTarget: () => bigint | null): {
   readonly focus: FocusManager;
   readonly host: InputInteractionHost;

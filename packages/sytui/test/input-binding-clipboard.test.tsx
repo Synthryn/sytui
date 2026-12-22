@@ -12,32 +12,14 @@ import {
   type SytuiTextInputController,
 } from "../src/input-binding.ts";
 import { createClipboardBindingLifecycle } from "../src/input-clipboard.ts";
+import { requireAsyncKeyHandler as requireAsyncKey } from "./input-binding-keyboard-support.tsx";
+
 function key(
   value: string,
   modifiers: readonly ("ctrl" | "alt" | "meta" | "shift" | "super" | "hyper")[] = [],
   routeGeneration = "1",
 ): InputKeyEvent {
   return { key: value, modifiers, routeGeneration, type: "key" };
-}
-
-function requireAsyncKey(
-  options: ReturnType<typeof createActionInteractionOptions>,
-): NonNullable<NonNullable<typeof options>["onKeyAsync"]> {
-  const handler = options?.onKeyAsync;
-  if (handler === undefined) throw new Error("async clipboard key bridge unavailable");
-  return handler;
-}
-
-function deferred<Value>(): {
-  readonly promise: Promise<Value>;
-  readonly resolve: (value: Value) => void;
-} {
-  let resolvePromise: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve) => {
-    resolvePromise = resolve;
-  });
-  if (resolvePromise === undefined) throw new Error("deferred promise did not initialize");
-  return { promise, resolve: resolvePromise };
 }
 
 function bridge(
@@ -64,33 +46,17 @@ function inputArtifacts(nodeId: bigint): InputInteractionArtifactSnapshot {
   );
 }
 
-function cleanupBinding(nodeId: bigint, unsubscribe: () => void): SytuiInputBinding {
+/** The first 18 of these bindings fail their first unsubscribe. */
+function cleanupBinding(attempts: number[], index: number): SytuiInputBinding {
   const controller: SytuiTextInputController = {
     snapshot: { focused: false },
     dispatch: () => ({ ok: true as const, value: undefined }),
-    subscribe: () => unsubscribe,
-  };
-  return {
-    nodeId,
-    controller,
-    clipboard: { capability: {} },
-  };
-}
-
-function cleanupAttempt(attempts: number[], index: number, throwsOnce: boolean): () => void {
-  if (!throwsOnce) {
-    return () => {
+    subscribe: () => () => {
       attempts[index] = (attempts[index] ?? 0) + 1;
-    };
-  }
-  return () => {
-    attempts[index] = (attempts[index] ?? 0) + 1;
-    if (attempts[index] === 1) throw new Error(`unsubscribe ${index}`);
+      if (index < 18 && attempts[index] === 1) throw new Error(`unsubscribe ${index}`);
+    },
   };
-}
-
-function cleanupBindingForIndex(attempts: number[], index: number): SytuiInputBinding {
-  return cleanupBinding(BigInt(index + 1), cleanupAttempt(attempts, index, index < 18));
+  return { nodeId: BigInt(index + 1), controller, clipboard: { capability: {} } };
 }
 
 function requireAggregate(value: unknown): AggregateError {
@@ -154,7 +120,7 @@ function capability(
 describe("public async input clipboard bridge", () => {
   it("attempts every unsubscribe, bounds failures, and retries failed cleanup", () => {
     const attempts = Array.from({ length: 20 }, () => 0);
-    const bindings = attempts.map((_attempt, index) => cleanupBindingForIndex(attempts, index));
+    const bindings = attempts.map((_attempt, index) => cleanupBinding(attempts, index));
     const lifecycle = createClipboardBindingLifecycle(() => bindings);
 
     expect(lifecycle.hasAsyncCapability).toBe(true);
@@ -258,7 +224,7 @@ describe("public async input clipboard bridge", () => {
 
   it("does not apply a late paste after the editor revision changes", async () => {
     const controller = new TextInputController({ value: "before" });
-    const pending = deferred<string>();
+    const pending = Promise.withResolvers<string>();
     let signal: AbortSignal | undefined;
     const clipboard = capability((options) => {
       signal = options.signal;
@@ -281,7 +247,7 @@ describe("public async input clipboard bridge", () => {
 
   it("aborts an in-flight read on route changes and blur", async () => {
     const controller = new TextInputController({ value: "stable" });
-    const first = deferred<string>();
+    const first = Promise.withResolvers<string>();
     let signal: AbortSignal | undefined;
     const clipboard = capability((options) => {
       signal = options.signal;
@@ -300,7 +266,7 @@ describe("public async input clipboard bridge", () => {
     expect(await paste).toBe(true);
     expect(controller.snapshot.value).toBe("stablea");
 
-    const second = deferred<string>();
+    const second = Promise.withResolvers<string>();
     const readClipboard = capability(
       (operation) => {
         signal = operation.signal;
@@ -327,7 +293,7 @@ describe("public async input clipboard bridge", () => {
 
   it("cancels pending capability work when the facade closes", async () => {
     const controller = new TextInputController({ value: "stable" });
-    const pending = deferred<string>();
+    const pending = Promise.withResolvers<string>();
     let signal: AbortSignal | undefined;
     const clipboard = capability((options) => {
       signal = options.signal;

@@ -65,27 +65,15 @@ describe("Toolbar", () => {
     expect(await focusAfter(view, "{ArrowUp}{ArrowUp}")).toBe("c");
   });
 
-  it("Tab leaves the toolbar forwards and Shift+Tab backwards from any control", async () => {
+  it("leaves with Tab or Shift+Tab and re-enters on the last-focused control", async () => {
     const view = await mount(page(h(Toolbar, { "aria-label": "T" }, ...buttons())));
     await view.user.keyboard("{Tab}{ArrowRight}");
     expect(getFocused()?.id).toBe("b");
     expect(await focusAfter(view, "{Tab}")).toBe("tail");
-    // Coming back lands on the control that was focused, not on an end.
     expect(await focusAfter(view, "\u001b[Z")).toBe("b");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("a");
     expect(await focusAfter(view, "\u001b[Z")).toBe("lead");
     expect(await focusAfter(view, "{Tab}")).toBe("a");
-  });
-
-  it("remembers the last-focused control when Tab re-enters from either side", async () => {
-    const view = await mount(page(h(Toolbar, { "aria-label": "T" }, ...buttons())));
-    await view.user.keyboard("{Tab}{ArrowRight}{ArrowRight}");
-    expect(getFocused()?.id).toBe("c");
-    expect(await focusAfter(view, "{Tab}")).toBe("tail");
-    expect(await focusAfter(view, "\u001b[Z")).toBe("c");
-    expect(await focusAfter(view, "{ArrowLeft}")).toBe("b");
-    expect(await focusAfter(view, "\u001b[Z")).toBe("lead");
-    expect(await focusAfter(view, "{Tab}")).toBe("b");
   });
 
   it("skips disabled controls and works with toggle buttons", async () => {

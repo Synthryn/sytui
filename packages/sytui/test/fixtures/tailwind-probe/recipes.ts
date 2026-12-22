@@ -50,7 +50,7 @@ const cx = (...parts: readonly (string | false | undefined)[]): string =>
   parts.filter((part) => part !== undefined && part !== false && part !== "").join(" ");
 
 /** Colons inside arbitrary values/selectors are not variant separators. */
-export function utility(className: string): string {
+function utility(className: string): string {
   let depth = 0;
   let start = 0;
   for (let index = 0; index < className.length; index += 1) {
@@ -62,7 +62,7 @@ export function utility(className: string): string {
   return className.slice(start);
 }
 
-interface Standard {
+interface ProbeOptions {
   readonly probe: string;
   readonly kid?: string;
   /** Per-child classes replacing `kid` (by index). */
@@ -74,7 +74,7 @@ interface Standard {
   readonly focusable?: boolean;
 }
 
-function standard(options: Standard): Scene {
+function probeScene(options: ProbeOptions): Scene {
   const target = options.on ?? "probe";
   const letters = options.letters ?? LETTERS;
   return (classes, on) =>
@@ -117,8 +117,7 @@ function words(classes: string, probe = "w-[80px] h-[128px] bg-blue-600", conten
   );
 }
 
-/** The old window of 36 columns hid anything wide; geometry is now compared at full width. */
-function legacyProbe(row: Row, name: string): { probe: string; first: boolean; channel: Channel } {
+function defaultProbe(row: Row, name: string): { probe: string; first: boolean; channel: Channel } {
   const category = row.category;
   const paintFamily = ["Colors", "Borders/radius", "Effects", "Gradients", "Filters"].includes(
     category,
@@ -293,13 +292,15 @@ const click: NonNullable<Variant["act"]> = async (mounted) => {
 };
 
 /** Scenes that need more than a probe with three children. */
-const standardOf = (probe: string, extra: Partial<Standard> = {}): Scene =>
-  standard({ probe, ...extra });
-
-function custom(row: Row): { scene: Scene; control?: string } | null {
+function customScene(row: Row): { scene: Scene; control?: string } | null {
   switch (row.className) {
     case "min-w-0":
-      return { scene: standardOf("flex w-[80px] h-[128px] bg-blue-600", { on: "first" }) };
+      return {
+        scene: probeScene({
+          probe: "flex w-[80px] h-[128px] bg-blue-600",
+          on: "first",
+        }),
+      };
     case "absolute":
     case "fixed":
       return {
@@ -307,14 +308,15 @@ function custom(row: Row): { scene: Scene; control?: string } | null {
           h(
             "view",
             null,
-            standard({ probe: `${PROBE} bg-blue-600` })(classes, on),
+            probeScene({ probe: `${PROBE} bg-blue-600` })(classes, on),
             h("text", { key: "z", className: KID }, "Z"),
           ),
         control: "relative",
       };
     case "shrink-0":
       return {
-        scene: standardOf("flex w-[80px] h-[128px] bg-blue-600", {
+        scene: probeScene({
+          probe: "flex w-[80px] h-[128px] bg-blue-600",
           kid: "w-[64px] h-[16px] min-w-0",
           on: "first",
         }),
@@ -322,29 +324,31 @@ function custom(row: Row): { scene: Scene; control?: string } | null {
       };
     case "flex-wrap":
       return {
-        scene: standardOf("flex w-[80px] h-[128px] bg-blue-600", {
+        scene: probeScene({
+          probe: "flex w-[80px] h-[128px] bg-blue-600",
           kid: "w-[64px] h-[16px] min-w-0",
         }),
         control: "flex-nowrap",
       };
     case "grid":
-      return { scene: standardOf(`${PROBE} bg-blue-600`), control: "flex" };
+      return { scene: probeScene({ probe: `${PROBE} bg-blue-600` }), control: "flex" };
     case "auto-rows-fr":
       return {
-        scene: standardOf("grid w-[160px] bg-blue-600", {
+        scene: probeScene({
+          probe: "grid w-[160px] bg-blue-600",
           kids: ["w-[32px] h-[48px]", KID, KID],
         }),
         control: "auto-rows-auto",
       };
     case "relative":
       return {
-        scene: standardOf(`${PROBE} top-[16px] left-[16px] bg-blue-600`),
+        scene: probeScene({ probe: `${PROBE} top-[16px] left-[16px] bg-blue-600` }),
         control: "static",
       };
     case "overflow-hidden":
     case "overflow-y-auto":
       return {
-        scene: standardOf("w-[160px] h-[16px] bg-blue-600"),
+        scene: probeScene({ probe: "w-[160px] h-[16px] bg-blue-600" }),
         control: "overflow-visible",
       };
     case "z-10":
@@ -401,12 +405,12 @@ function custom(row: Row): { scene: Scene; control?: string } | null {
           ),
       };
     case "[--gap:4px]":
-      return { scene: standardOf(`flex gap-(--gap) ${PROBE} bg-blue-600`) };
+      return { scene: probeScene({ probe: `flex gap-(--gap) ${PROBE} bg-blue-600` }) };
     case "!p-4":
     case "p-4!":
-      return { scene: standardOf(`${PROBE} p-8 bg-blue-600`) };
+      return { scene: probeScene({ probe: `${PROBE} p-8 bg-blue-600` }) };
     case "*:p-2":
-      return { scene: standardOf(`${PROBE} bg-blue-600`) };
+      return { scene: probeScene({ probe: `${PROBE} bg-blue-600` }) };
     case "@container":
       return {
         scene: (classes) =>
@@ -428,7 +432,7 @@ function custom(row: Row): { scene: Scene; control?: string } | null {
                 (row.className === "@md:flex") === on ? "w-full" : "w-[64px]",
               ),
             },
-            standard({ probe: `${PROBE} bg-blue-600` })(classes, on),
+            probeScene({ probe: `${PROBE} bg-blue-600` })(classes, on),
           ),
       };
     default:
@@ -446,7 +450,7 @@ function variantScene(row: Row, probe: string): Scene {
     "aria-selected": className.startsWith("aria-selected:") ? on : undefined,
     "aria-invalid": className.startsWith("invalid:") ? on : undefined,
   });
-  const plain = standard({ probe, props: stateProps });
+  const plain = probeScene({ probe, props: stateProps });
   let scene = plain;
   if (className.startsWith("has-")) {
     scene = (classes, on) =>
@@ -465,7 +469,7 @@ function variantScene(row: Row, probe: string): Scene {
         h(
           "view",
           { key: "o", onPress: () => undefined, "aria-label": "outer", className: "w-full" },
-          standard({ probe: cx(probe, "opacity-50"), focusable: false })(classes, on),
+          probeScene({ probe: cx(probe, "opacity-50"), focusable: false })(classes, on),
         ),
       );
   } else if (/^focus(?:-visible)?:/u.test(className)) {
@@ -484,7 +488,7 @@ function variantScene(row: Row, probe: string): Scene {
         "view",
         null,
         on ? null : h("view", { key: "s", className: "w-[32px] h-[16px]" }),
-        standard({ probe: cx(probe, "mt-[16px]") })(classes, on),
+        probeScene({ probe: cx(probe, "mt-[16px]") })(classes, on),
       );
   } else if (className.startsWith("group-")) {
     scene = (classes, on) =>
@@ -503,10 +507,10 @@ function variantScene(row: Row, probe: string): Scene {
 
 export function recipe(row: Row): Recipe {
   const name = utility(row.className);
-  const legacy = legacyProbe(row, name);
+  const defaults = defaultProbe(row, name);
   const isVariant = name !== row.className && row.className !== "*:p-2";
-  const special = custom(row);
-  const channelFixed: Channel | undefined =
+  const custom = customScene(row);
+  const forcedChannel: Channel | undefined =
     row.className === "z-10" || /^(?:fill|accent|caret)-/u.test(name)
       ? "paint"
       : row.className === "pointer-events-none"
@@ -519,13 +523,13 @@ export function recipe(row: Row): Recipe {
       !/(?:opacity|bg-|text-|outline|ring)/u.test(name)
       ? "geometry"
       : "paint"
-    : legacy.channel;
-  const channel = channelFixed ?? variantEvidence;
+    : defaults.channel;
+  const channel = forcedChannel ?? variantEvidence;
   const textual = row.category === "Typography" || /(?:truncate|line-clamp|ellipsis)/u.test(name);
-  const control = special?.control ?? (isVariant ? "" : (CONTROLS[name] ?? ""));
-  const { probe } = legacy;
+  const control = custom?.control ?? (isVariant ? "" : (CONTROLS[name] ?? ""));
+  const { probe } = defaults;
   let scene: Scene;
-  if (special !== null) scene = special.scene;
+  if (custom !== null) scene = custom.scene;
   else if (textual) {
     const short = /^text-(?:center|right)$/u.test(name);
     // Text wraps at word boundaries without any class; only a word wider than the box shows `break-words`.
@@ -541,7 +545,7 @@ export function recipe(row: Row): Recipe {
       (name === "text-ellipsis" ? " overflow-hidden whitespace-nowrap" : "");
     scene = (classes) => words(classes, base, content);
   } else if (isVariant) scene = variantScene(row, probe);
-  else scene = standard({ probe, on: legacy.first ? "first" : "probe" });
+  else scene = probeScene({ probe, on: defaults.first ? "first" : "probe" });
   let variant: Variant | null = null;
   if (isVariant) {
     const on = SIZES[row.className];
@@ -558,11 +562,11 @@ export function recipe(row: Row): Recipe {
   if (row.className === "sticky") variant = { act: scrolled };
   if (row.className === "pointer-coarse:p-4") variant = { activeOnly: true };
   if (row.className === "pointer-events-none") variant = { activeOnly: true, act: click };
-  const inner = scene;
+  const unrooted = scene;
   return {
     channel,
     control,
-    scene: (classes, on) => h("view", { className: ROOT }, inner(classes, on)),
+    scene: (classes, on) => h("view", { className: ROOT }, unrooted(classes, on)),
     variant,
   };
 }

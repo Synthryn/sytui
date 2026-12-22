@@ -22,39 +22,13 @@ export interface ProbeHarness {
   readonly calls: string[];
 }
 
-export interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  reject(reason: unknown): void;
-  resolve(value: Value): void;
-}
-
-export function deferred<Value>(): Deferred<Value> {
-  let rejectPromise: ((reason: unknown) => void) | undefined;
-  let resolvePromise: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve, reject) => {
-    resolvePromise = resolve;
-    rejectPromise = reject;
-  });
-  return {
-    promise,
-    reject(reason) {
-      if (rejectPromise === undefined) throw new Error("missing deferred rejecter");
-      rejectPromise(reason);
-    },
-    resolve(value) {
-      if (resolvePromise === undefined) throw new Error("missing deferred resolver");
-      resolvePromise(value);
-    },
-  };
-}
-
 export interface LifecycleSchedulerHarness {
   readonly scheduler: ProbeLifecycleScheduler;
   readonly timeouts: readonly ScheduledLifecycleTimeout[];
 }
 
 export interface ScheduledLifecycleTimeout {
-  readonly timeout: Deferred<void>;
+  readonly timeout: PromiseWithResolvers<void>;
   cancelled: boolean;
 }
 
@@ -63,7 +37,7 @@ export function lifecycleScheduler(): LifecycleSchedulerHarness {
   return {
     scheduler: {
       schedule() {
-        const timeout = deferred<void>();
+        const timeout = Promise.withResolvers<void>();
         const scheduled = { cancelled: false, timeout };
         timeouts.push(scheduled);
         return {
@@ -81,7 +55,7 @@ export function lifecycleScheduler(): LifecycleSchedulerHarness {
 export function lifecycleTimeout(
   harness: LifecycleSchedulerHarness,
   index: number,
-): Deferred<void> {
+): PromiseWithResolvers<void> {
   const timeout = harness.timeouts.filter((scheduled) => !scheduled.cancelled)[index]?.timeout;
   if (timeout === undefined) throw new Error("missing lifecycle timeout");
   return timeout;
@@ -118,6 +92,10 @@ export async function captureProbeError(action: () => Promise<unknown>): Promise
   throw new Error("expected probe broker error");
 }
 
+export function testLedger(): CapabilityLedger {
+  return new CapabilityLedger({ route: "terminal-route", routeGeneration: "1", epoch: "4" });
+}
+
 export function createHarness(): ProbeHarness {
   const contexts: ProbeLeaseContext[] = [];
   const queries: TerminalProbeQuery[] = [];
@@ -140,11 +118,7 @@ export function createHarness(): ProbeHarness {
       calls.push(`send:${context.leaseId}`);
     },
   };
-  const ledger = new CapabilityLedger({
-    route: "terminal-route",
-    routeGeneration: "1",
-    epoch: "4",
-  });
+  const ledger = testLedger();
   const broker = new ProbeBroker({ ledger, parserLeases, querySink });
   return { ledger, broker, contexts, queries, calls };
 }
@@ -169,7 +143,7 @@ export function capabilityProbe(
   };
 }
 
-export function currentContext(harness: ProbeHarness): ProbeLeaseContext {
+export function currentContext(harness: Pick<ProbeHarness, "contexts">): ProbeLeaseContext {
   const context = harness.contexts.at(-1);
   if (context === undefined) throw new Error("missing probe lease context");
   return context;

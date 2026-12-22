@@ -594,8 +594,6 @@ export function publishedSelectionCommit(runtime: {
   return runtime.lastNativeCommit;
 }
 
-export const noPublicationReentry = (): void => undefined;
-
 export type ProjectedSelectionFixture = Awaited<ReturnType<typeof projectedSelectionFixture>>;
 
 export const staleProjectionCustody: readonly (readonly [

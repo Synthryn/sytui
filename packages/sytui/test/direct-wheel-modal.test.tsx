@@ -21,7 +21,6 @@ interface PageOptions {
   readonly body?: ReactNode;
 }
 
-/** A scrollable list of rows, and a trigger whose modal dialog opens over it. */
 function page({ triggerInsideList = false, body = null }: PageOptions = {}): ReactElement {
   const trigger = h(
     DialogTrigger,

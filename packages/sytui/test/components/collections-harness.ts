@@ -2,8 +2,6 @@ import { createElement as h, useMemo, type ReactElement, type ReactNode } from "
 import { useListState, type Key, type ListState, type Node, type Selection } from "react-stately";
 import { useLocale } from "../../src/components/shared/i18n.ts";
 import {
-  Collection,
-  Header,
   ListKeyboardDelegate,
   assertUniqueKeys,
   defineCollectionItem,
@@ -19,14 +17,11 @@ import {
 import { toIntrinsicProps } from "../../src/components/shared/props-render.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
-export { Collection, Header };
-
 export interface HarnessItemProps extends ItemNodeProps {
   isDisabled?: boolean;
   children?: ReactNode;
 }
 
-/** The leaf item of the reference ListBox (test-only; the real one is `ListBoxItem`, slice A). */
 export const HarnessItem = defineCollectionItem(function HarnessItem(
   _props: HarnessItemProps,
 ): ReactElement | null {
@@ -43,7 +38,6 @@ export const HarnessSection = defineCollectionItem(function HarnessSection(
   return null;
 }, sectionNode);
 
-/** The item objects of dynamic harness lists. */
 export interface HarnessData {
   id: string;
   name: string;
@@ -100,28 +94,19 @@ function HarnessOption(props: {
   );
 }
 
-/** A minimal listbox over the F1 pieces: builder, keyboard delegate, selection manager, typeahead. */
 export function HarnessListBox(props: HarnessListBoxProps): ReactElement {
   const source = useCollectionSource<HarnessData>(props);
   const state = useListState<HarnessData>(
     omitUndefined({
       ...source,
       selectionMode: props.selectionMode ?? "single",
-      ...(props.selectionBehavior === undefined
-        ? {}
-        : { selectionBehavior: props.selectionBehavior }),
-      ...(props.selectedKeys === undefined ? {} : { selectedKeys: props.selectedKeys }),
-      ...(props.defaultSelectedKeys === undefined
-        ? {}
-        : { defaultSelectedKeys: props.defaultSelectedKeys }),
-      ...(props.onSelectionChange === undefined
-        ? {}
-        : { onSelectionChange: props.onSelectionChange }),
-      ...(props.disabledKeys === undefined ? {} : { disabledKeys: props.disabledKeys }),
-      ...(props.disabledBehavior === undefined ? {} : { disabledBehavior: props.disabledBehavior }),
-      ...(props.disallowEmptySelection === undefined
-        ? {}
-        : { disallowEmptySelection: props.disallowEmptySelection }),
+      selectionBehavior: props.selectionBehavior,
+      selectedKeys: props.selectedKeys,
+      defaultSelectedKeys: props.defaultSelectedKeys,
+      onSelectionChange: props.onSelectionChange,
+      disabledKeys: props.disabledKeys,
+      disabledBehavior: props.disabledBehavior,
+      disallowEmptySelection: props.disallowEmptySelection,
     }),
   );
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);

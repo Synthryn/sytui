@@ -5,7 +5,7 @@ import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
 
-describe("host fixes", () => {
+describe("press and focus targets", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;

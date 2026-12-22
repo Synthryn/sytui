@@ -180,10 +180,6 @@ export class FakeSignalSource {
     for (const listener of this.#listeners) listener();
   }
 
-  get listenerAttached(): boolean {
-    return this.#listeners.size > 0;
-  }
-
   listenerCount(): number {
     return this.#listeners.size;
   }
@@ -276,7 +272,6 @@ export function requireInputBytes(result: NodeTerminalHandleReadResult): Uint8Ar
   return result.input;
 }
 
-/** Reads until `count` input bytes arrived or a read is not byte input. */
 export async function readInputBytes(
   handle: { read(): Promise<unknown> },
   count: number,

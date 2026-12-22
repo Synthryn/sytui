@@ -18,7 +18,6 @@ const testOptions = Object.freeze({
   skip,
 });
 
-/** Run the child in a PTY and collect output until its in-band receipt arrives. */
 function runUntilReceipt(extraEnv = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
@@ -50,6 +49,11 @@ function runUntilReceipt(extraEnv = {}) {
   });
 }
 
+function receiptOf(output) {
+  const start = output.indexOf(RECEIPT) + RECEIPT.length;
+  return JSON.parse(output.slice(start, output.indexOf("\u0007", start)));
+}
+
 test(
   "app.clipboard.write sends OSC 52 after the first frame and reports an unconfirmed write",
   testOptions,
@@ -60,9 +64,11 @@ test(
     assert.ok(clipboardAt >= 0, "the clipboard sequence reached the terminal");
     // Cells are written one styled glyph at a time; the frame's text precedes the write.
     assert.ok(output.slice(0, clipboardAt).includes("q"), "the first frame precedes the write");
-    const receiptStart = output.indexOf(RECEIPT) + RECEIPT.length;
-    const receipt = JSON.parse(output.slice(receiptStart, output.indexOf("\u0007", receiptStart)));
-    assert.deepEqual(receipt, { ok: true, transport: "osc52", acceptance: "unconfirmed" });
+    assert.deepEqual(receiptOf(output), {
+      ok: true,
+      transport: "osc52",
+      acceptance: "unconfirmed",
+    });
   },
 );
 
@@ -84,8 +90,10 @@ test(
     // Every OSC 52 on a tmux route sits inside the passthrough, behind its doubled ESC.
     assert.equal(output.split(OSC52).length, 2);
     assert.equal(output[output.indexOf(OSC52) - 1], "\u001b");
-    const receiptStart = output.indexOf(RECEIPT) + RECEIPT.length;
-    const receipt = JSON.parse(output.slice(receiptStart, output.indexOf("\u0007", receiptStart)));
-    assert.deepEqual(receipt, { ok: true, transport: "osc52-tmux", acceptance: "unconfirmed" });
+    assert.deepEqual(receiptOf(output), {
+      ok: true,
+      transport: "osc52-tmux",
+      acceptance: "unconfirmed",
+    });
   },
 );

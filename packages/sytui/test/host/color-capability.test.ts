@@ -410,27 +410,24 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it.each(["unknown"])(
-    "keeps TERM=%s monochrome over SSH even with a proved observation",
-    (term) => {
-      const runtime = createColorApp({
-        inputIsTTY: true,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        remote: false,
-        noColor: false,
-        route: "ssh",
-        term,
-      });
-      runtime.app.setNativeObservation(provedSshObservation, {
-        session: provedSshSession(),
-        ...sshWitness,
-      });
-      expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
-      runtime.app.dispose();
-    },
-  );
+  it("keeps TERM=unknown monochrome over SSH even with a proved observation", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      noColor: false,
+      route: "ssh",
+      term: "unknown",
+    });
+    runtime.app.setNativeObservation(provedSshObservation, {
+      session: provedSshSession(),
+      ...sshWitness,
+    });
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    runtime.app.dispose();
+  });
 
   it("keeps NO_COLOR absolute even with same-session SSH proof", () => {
     const runtime = createColorApp({

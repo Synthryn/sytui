@@ -81,7 +81,7 @@ describe("Markdown", () => {
     expect(frame).not.toContain("[ ]");
     expect(frame).toContain("parse in Rust");
     const checked = view.cell("\u2713");
-    const [, unchecked] = view.frame().split("\n");
+    const [, unchecked] = frame.split("\n");
     expect(unchecked).toContain("ship the docs");
     // The checked box is filled with the primary colour, the open one with the border colour.
     expect(checked.background).not.toEqual(view.cellAt(1, 1).background);

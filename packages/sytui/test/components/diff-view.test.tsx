@@ -30,7 +30,6 @@ const rows = (view: { frame: () => string }): string[] =>
     .slice(1)
     .map((row) => row.trimEnd());
 
-/** `count` lines `line 1` .. `line count`, with line `changed` replaced when given. */
 const lines = (count: number, changed?: number): string =>
   Array.from({ length: count }, (_, i) =>
     i + 1 === changed ? "CHANGED" : `line ${String(i + 1)}`,
@@ -94,7 +93,7 @@ describe("DiffView", () => {
     expect(view.cell("+ const b").foreground).not.toEqual(view.cell("- const b").foreground);
   });
 
-  it("puts the token class on every run, so code stays monospace under any token table", async () => {
+  it("puts the token class on every run", async () => {
     expect(DIFF_VIEW_CLASSES.token).toContain("font-mono");
     const view = await mount(h(DiffView, { patch: PATCH, classes: { token: "italic" } }), SIZE);
     expect(["const a", "b", "3"].map((label) => view.cell(label).italic)).toEqual([

@@ -6,7 +6,7 @@ import type { MarkdownNode } from "../src/jsx/index.ts";
 import { isSafeHyperlinkUri } from "../src/core/link-policy.ts";
 import { MARKDOWN_CLASSES, MARKDOWN_DEFAULTS } from "../src/components/markdown/index.ts";
 import { renderBlock } from "../src/components/markdown/markdown-render.ts";
-import { createNativeTestHarness } from "./support/conformance/index.ts";
+import { createNativeTestHarness } from "./support/conformance/native-harness.ts";
 import { createHarness } from "./react/direct-helpers.ts";
 
 const OPEN = (url: string): string => `\u001b]8;;${url}\u001b\\`;

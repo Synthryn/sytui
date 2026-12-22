@@ -6,12 +6,8 @@ import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
 import { installInterruptHandlers } from "../dist/app-process-boundary.js";
 
-// Native-owned mouse reporting under four lifecycles. Markers travel in the
-// terminal stream so the parent can order them against the DEC mouse modes;
+// Markers travel in the terminal stream so the parent can order them against the DEC mouse modes;
 // the sidecar carries what a stalled terminal cannot.
-//   close            ready, one pointer report, ordinary close
-//   startup-failure  the first render throws, so the run never starts
-//   stalled          a live view whose terminal stops draining fails closed
 const mode = process.env.SYTUI_TEST_MOUSE_MODE ?? "close";
 const sidecar = process.env.SYTUI_TEST_MOUSE_SIDECAR;
 if (sidecar === undefined) throw new Error("SYTUI_TEST_MOUSE_SIDECAR is required");

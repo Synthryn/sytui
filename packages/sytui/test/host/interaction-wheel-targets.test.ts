@@ -49,10 +49,6 @@ function overlayRegion(pointerEvents: "auto" | "none" = "auto", disabled = false
   };
 }
 
-function toCell(value: { column: number; row: number }) {
-  return { column: Math.floor(value.column / 8), row: Math.floor(value.row / 16) };
-}
-
 function nestedFixture(canScrollChild: () => boolean) {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
@@ -236,15 +232,10 @@ describe("wheel target conformance", () => {
     expect(invocations).toEqual(["overlay.scroll", "content.scroll", "content.scroll"]);
   });
 
-  it("keeps cell hit targets stable across measured pixel conversion and resize fallback", () => {
+  it("keeps cell hit targets stable across a resize", () => {
     const fixture = nestedFixture(() => true);
     const cell = { column: 2, row: 2 };
-    const pixel = { column: cell.column * 8 + 4, row: cell.row * 16 + 8 };
     expect(fixture.host.dispatch(wheel(cell.column, cell.row))).toMatchObject({
-      ok: true,
-      value: { targetId: 3n },
-    });
-    expect(fixture.host.dispatch(wheel(toCell(pixel).column, toCell(pixel).row))).toMatchObject({
       ok: true,
       value: { targetId: 3n },
     });

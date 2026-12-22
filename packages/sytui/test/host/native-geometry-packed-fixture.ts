@@ -1,8 +1,5 @@
-/**
- * Packs object-form geometry entries (the camelCase native wire) into the record tables the
- * native event drain sends. Written from the layout documented on the native
- * `NativeGeometryPacked`, independently of the host decoder under test.
- */
+// Written from the layout documented on the native `NativeGeometryPacked`, independently of the
+// host decoder under test.
 
 type Wire = Readonly<Record<string, unknown>>;
 
@@ -100,7 +97,6 @@ export interface PackedGeometryWire {
   readonly shifts: Uint32Array;
 }
 
-/** One run of consecutive placements of the baseline list moved by an offset. */
 export interface ShiftRun {
   readonly start: number;
   readonly count: number;

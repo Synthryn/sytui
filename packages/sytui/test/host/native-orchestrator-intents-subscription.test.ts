@@ -31,7 +31,7 @@ import {
 } from "./native-orchestrator-support.ts";
 
 describe("native orchestrator", () => {
-  it("retains immutable motion intents while normalizing legacy results", () => {
+  it("copies results and bare submissions into frozen results", () => {
     const producerSubmission = Uint8Array.of(7);
     const producerIntents = [...cancelMotionIntents];
     const envelope: {
@@ -52,20 +52,20 @@ describe("native orchestrator", () => {
     expect(normalizedEnvelope.motionIntents).not.toBe(producerIntents);
     expect(Object.isFrozen(normalizedEnvelope.motionIntents)).toBe(true);
 
-    const legacyBytes = Uint8Array.of(7);
+    const bareBytes = Uint8Array.of(7);
     const nativeSubmission = Object.freeze({ bytes: Uint8Array.of(8) });
-    const normalizedBytes = normalizeNativeOrchestratorReconcileResult(legacyBytes);
+    const normalizedBytes = normalizeNativeOrchestratorReconcileResult(bareBytes);
     const normalizedSubmission = normalizeNativeOrchestratorReconcileResult(nativeSubmission);
     const normalizedNull = normalizeNativeOrchestratorReconcileResult(null);
-    expect(normalizedBytes.submission).toEqual(legacyBytes);
-    expect(normalizedBytes.submission).not.toBe(legacyBytes);
+    expect(normalizedBytes.submission).toEqual(bareBytes);
+    expect(normalizedBytes.submission).not.toBe(bareBytes);
     expect(normalizedSubmission.submission).toEqual(nativeSubmission);
     expect(normalizedSubmission.submission).not.toBe(nativeSubmission);
     expect(normalizedNull.submission).toBeNull();
 
-    const legacyResults = [normalizedBytes, normalizedSubmission, normalizedNull];
+    const bareResults = [normalizedBytes, normalizedSubmission, normalizedNull];
     const emptyIntents: unknown[] = [];
-    for (const normalized of legacyResults) {
+    for (const normalized of bareResults) {
       expect(Object.isFrozen(normalized)).toBe(true);
       expect(normalized.motionIntents).toEqual([]);
       expect(Object.isFrozen(normalized.motionIntents)).toBe(true);
@@ -642,7 +642,7 @@ describe("native orchestrator", () => {
     orchestrator.dispose();
   });
 
-  it("coalesces high-concurrency flush calls onto one native reconciliation", async () => {
+  it("coalesces concurrent flush calls into one reconciliation", async () => {
     const source = new FakeSource();
     const fixture = fakeSession();
     const reconcile = vi.fn<() => Uint8Array>(() => Uint8Array.of(1));

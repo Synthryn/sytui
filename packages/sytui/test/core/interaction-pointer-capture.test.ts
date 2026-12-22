@@ -1,19 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { HitTester, PointerRouter } from "../../src/core/interaction-pointer.ts";
-
-function target(nodeId: bigint): InteractionTarget {
-  return {
-    nodeId,
-    parentId: null,
-    layer: "content",
-    visible: true,
-    pointerEvents: "auto",
-    focusable: true,
-    disabled: false,
-  };
-}
+import { pointerTarget as target } from "./interaction-support.ts";
 
 function region(targetId: bigint, visible = true) {
   return {

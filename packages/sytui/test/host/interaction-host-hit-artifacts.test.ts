@@ -333,7 +333,7 @@ describe("SyTUI input interaction host", () => {
     expect(focus.state.focusedNodeId).toBe(2n);
   });
 
-  it("keeps text, resize, and terminal focus deterministic without swallowing errors", () => {
+  it("routes text, terminal focus and resize events and records them in the snapshot", () => {
     const text: string[] = [];
     const { host } = hostFixture({
       onText: (value) => {
@@ -438,7 +438,6 @@ describe("SyTUI input interaction host", () => {
         },
       ],
     };
-    expect(host.prepareArtifacts(valid)).toMatchObject({ ok: true });
     const first = preparedArtifact(host.prepareArtifacts(valid));
     const second = preparedArtifact(
       host.prepareArtifacts({

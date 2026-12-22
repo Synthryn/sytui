@@ -8,7 +8,6 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const TIMEOUT_MS = 20_000;
 const CHILD = fileURLToPath(new URL("./run-exit-pty-child.mjs", import.meta.url));
-// Alternate screen and mouse reporting that a native run enables and must restore.
 const ENTER_ALT = "\u001b[?1049h";
 const LEAVE_ALT = "\u001b[?1049l";
 
@@ -80,7 +79,7 @@ test(
   },
 );
 
-test("run() renders a 5,000-row list as one complete commit", testOptions, async (t) => {
+test("run() renders a 5,000-row list and exits cleanly", testOptions, async (t) => {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 60,
@@ -110,5 +109,4 @@ test("run() renders a 5,000-row list as one complete commit", testOptions, async
   assert.ok(output.includes("large-list-ready"), output);
   assert.ok(output.includes("SYTUI_RUN_EXIT:closed"), output);
   assert.ok(output.indexOf("large-list-ready") < output.lastIndexOf(LEAVE_ALT), output);
-  t.diagnostic(`5,000 rows PTY output: ${JSON.stringify(output.slice(-400))}`);
 });

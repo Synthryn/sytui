@@ -211,7 +211,7 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
     expect(view.cell("×").background).toEqual(view.cell("Ada").background);
   });
 
-  it("a keycap sits in a muted box and takes only its label width", async () => {
+  it("a keycap sits in a filled box", async () => {
     const view = await mount(h(Keyboard, null, "Ctrl K"), OPTIONS);
     expect(view.cell("Ctrl K").background).not.toBeNull();
   });
@@ -226,7 +226,7 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
       ),
       OPTIONS,
     );
-    const [toggle, button] = [boxes("button")[0], boxes("button")[1]];
+    const [toggle, button] = boxes("button");
     expect(toggle?.height).toBe(button?.height);
     const off = view.cell("Bold").background;
     await view.user.press(view.getByText("Bold"));

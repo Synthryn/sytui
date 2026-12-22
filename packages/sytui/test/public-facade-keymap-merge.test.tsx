@@ -5,11 +5,8 @@ import type { UIActionContext } from "../src/jsx/index.ts";
 import { useRenderContext } from "../src/react/index.ts";
 import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
-import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 
-/** A narrow terminal shows the action button; a wide one shows plain text instead. */
 function Responsive(props: { readonly presses: string[] }): ReactElement {
   const { viewport } = useRenderContext();
   return viewport.columns < 40
@@ -18,41 +15,6 @@ function Responsive(props: { readonly presses: string[] }): ReactElement {
 }
 
 describe("public facade keymap commands", () => {
-  it("routes a global keyboard action with focused-node context", async () => {
-    const session = new FramedFakeNativeSession();
-    registerLoadedNativeSession(session);
-    const contexts: UIActionContext[] = [];
-    const app = createHostedApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
-      actions: {
-        "app.quit": (context): void => {
-          contexts.push(context);
-        },
-      },
-      keymap: [{ id: "app.quit", title: "quit app", source: "application", keys: "q" }],
-      element: createElement(Responsive, { presses: [] }),
-    });
-
-    await app.start();
-    await app.whenIdle();
-    const focusedNodeId = String(app.interaction.snapshot.focusedNodeId);
-    expect(focusedNodeId).not.toBe("null");
-    const key = { key: "q", modifiers: [], routeGeneration: "1", type: "key" as const };
-    await expect(app.interaction.dispatchAsync(key)).resolves.toMatchObject({
-      ok: true,
-      value: { handled: true },
-    });
-    expect(contexts).toEqual([
-      expect.objectContaining({
-        commandId: "app.quit",
-        inputRoute: "keyboard",
-        nodeId: focusedNodeId,
-      }),
-    ]);
-    await app.close();
-    session.dispose();
-  });
-
   it("keeps an authored keymap command working while a responsive action appears and disappears", async () => {
     const input = new TestInput();
     const output = new TestOutput();

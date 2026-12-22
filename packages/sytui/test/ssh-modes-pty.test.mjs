@@ -17,10 +17,7 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 const testOptions = Object.freeze({ timeout: WAIT_MS + 15_000, skip });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Start the child in a PTY. `answers` makes the harness reply to DA1 like a
- * capable terminal; otherwise the terminal stays silent.
- */
+// `answers` replies to DA1 like a capable terminal; otherwise the terminal stays silent.
 function start({ ssh, answers, extraEnv = {} }) {
   const {
     NO_COLOR: _noColor,

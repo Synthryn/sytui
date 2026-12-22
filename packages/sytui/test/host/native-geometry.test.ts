@@ -164,14 +164,7 @@ describe("native geometry validation", () => {
     ).toThrow(/stale native visible child anchor/u);
   });
 
-  it("bounds hit regions and active conditions before reading entries", () => {
-    expect(() =>
-      parseNativeGeometry(
-        geometry({ hitRegions: Array.from({ length: 65_537 }) }),
-        "fixture",
-        fail,
-      ),
-    ).toThrow(/too many native geometry hit regions/u);
+  it("bounds active conditions before reading entries", () => {
     expect(() =>
       parseNativeGeometry(
         geometry({ activeConditions: Array.from({ length: NATIVE_WIRE_LIMITS.maxRecords + 1 }) }),
@@ -209,17 +202,13 @@ describe("native geometry validation", () => {
     expect(parsed?.activeConditions).toEqual(["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)]);
   });
 
-  it("rejects an oversized dense table before enumerating own keys", () => {
+  it("rejects an oversized hit region table before enumerating own keys", () => {
     const ownKeys = vi.spyOn(Reflect, "ownKeys");
     const hitRegions = Array.from({ length: 65_537 }, () => null);
-    try {
-      expect(() =>
-        parseNativeGeometry(geometry({ hitRegions: hitRegions }), "fixture", fail),
-      ).toThrow(/too many native geometry hit regions/u);
-      expect(ownKeys.mock.calls.some(([value]) => value === hitRegions)).toBe(false);
-    } finally {
-      ownKeys.mockRestore();
-    }
+    expect(() =>
+      parseNativeGeometry(geometry({ hitRegions: hitRegions }), "fixture", fail),
+    ).toThrow(/too many native geometry hit regions/u);
+    expect(ownKeys.mock.calls.some(([value]) => value === hitRegions)).toBe(false);
   });
 
   it("rejects sparse and accessor-backed geometry tables without invoking getters", () => {

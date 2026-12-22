@@ -763,7 +763,7 @@ describe("SyTUI stdio terminal boundary", () => {
     });
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
-    expect(signals.listenerAttached).toBe(true);
+    expect(signals.listenerCount()).toBe(1);
     signals.emit();
 
     await expect(handle.read()).resolves.toEqual({
@@ -771,7 +771,7 @@ describe("SyTUI stdio terminal boundary", () => {
       reason: "stdio interrupted",
     });
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
-    expect(signals.listenerAttached).toBe(false);
+    expect(signals.listenerCount()).toBe(0);
     expect(input.rawCalls).toEqual([true, false]);
     expect(output.writes).toHaveLength(2);
 

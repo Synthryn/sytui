@@ -1,7 +1,10 @@
 import { Activity, type ReactElement } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { DirectCommit } from "../../src/react/index.ts";
-import { createNativeTestHarness, type NativeTestHarness } from "../support/conformance/index.ts";
+import {
+  createNativeTestHarness,
+  type NativeTestHarness,
+} from "../support/conformance/native-harness.ts";
 import { tailwindClassPolicy } from "./direct-tailwind.ts";
 import { createHarness, decode, MirrorTree, type DirectHarness } from "./direct-helpers.ts";
 
@@ -98,7 +101,6 @@ it("keeps the native tree equal to the React tree through update, reorder, inser
   expect(step.output).toContain("alpha");
   expect(orderedBy(step.rowOf, [3, 1, 2])).toEqual([1, 2, 3]);
 
-  // Leaf update: one set-text.
   direct.root.render(list([entry(1, "alpha"), entry(2, "BRAVO!"), entry(3, "charlie")]));
   const update = direct.take();
   expect(update === null ? 0 : decode(update).length).toBe(2);
@@ -106,13 +108,11 @@ it("keeps the native tree equal to the React tree through update, reorder, inser
   expect(mirror.dump()).toBe(text("alpha", "BRAVO!", "charlie"));
   expect(step.output).toContain("BRAVO!");
 
-  // Keyed reorder.
   direct.root.render(list([entry(3, "charlie"), entry(1, "alpha"), entry(2, "BRAVO!")]));
   step = await apply(direct.take());
   expect(mirror.dump()).toBe(text("charlie", "alpha", "BRAVO!"));
   expect(orderedBy(step.rowOf, [1, 2, 3])).toEqual([3, 1, 2]);
 
-  // Insert before an existing sibling.
   direct.root.render(
     list([entry(3, "charlie"), entry(4, "delta"), entry(1, "alpha"), entry(2, "BRAVO!")]),
   );
@@ -121,14 +121,12 @@ it("keeps the native tree equal to the React tree through update, reorder, inser
   expect(orderedBy(step.rowOf, [1, 2, 3, 4])).toEqual([3, 4, 1, 2]);
   expect(step.nodeCount).toBe(6);
 
-  // Deletes and replaced keys in one commit.
   direct.root.render(list([entry(5, "echo"), entry(4, "delta"), entry(6, "foxtrot")]));
   step = await apply(direct.take());
   expect(mirror.dump()).toBe(text("echo", "delta", "foxtrot"));
   expect(orderedBy(step.rowOf, [4, 5, 6])).toEqual([5, 4, 6]);
   expect(step.nodeCount).toBe(5);
 
-  // Unmount, then dispose the root.
   direct.root.render(null);
   step = await apply(direct.take());
   expect(step.nodeCount).toBe(1);

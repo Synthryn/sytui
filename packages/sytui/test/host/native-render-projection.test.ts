@@ -69,7 +69,6 @@ describe("a rendered frame's interaction geometry", () => {
       }),
     );
 
-  /** A scrolling list of pressable rows, and the interaction host of the app that renders it. */
   async function mountList(prefix: string): Promise<[RenderResult, InputInteractionHost]> {
     const replaced = vi.spyOn(InputInteractionHost.prototype, "replaceArtifacts");
     mounted = await render(list(prefix), { columns: 30, rows: 10 });
@@ -109,7 +108,6 @@ describe("a rendered frame's interaction geometry", () => {
 interface Frame {
   readonly host: InputInteractionHost;
   readonly bridge: NativeInteractionRouteBridge;
-  /** The snapshot the renderer produced, which the facade assembles evidence from. */
   readonly source: InputInteractionArtifactSnapshot;
   readonly staged: NativeInteractionEvidence;
   readonly committed: InputInteractionArtifactSnapshot;
@@ -117,7 +115,6 @@ interface Frame {
   readonly published: NativeInteractionEvidence;
 }
 
-/** One render through native layout: prepare, stage, prepare the projection and commit it. */
 async function renderedFrame(
   stagedFor: (source: InputInteractionArtifactSnapshot) => NativeInteractionEvidence = evidence,
   scene: () => InputInteractionArtifactSnapshot = artifacts,
@@ -330,7 +327,6 @@ function commitRecord(
 // The assembler reuses its derived arrays only for the binding array it saw before.
 const NO_BINDINGS = Object.freeze([]);
 
-/** The evidence the facade assembles when native commits `layout` of `source` as `transaction`. */
 function assembled(
   source: InputInteractionArtifactSnapshot,
   layout: Layout,
@@ -539,7 +535,6 @@ const twoRegionsOfFirst = (): InputInteractionArtifactSnapshot => {
   };
 };
 
-/** A page target and a dialog (node 2) whose one focusable node (3) is its child. */
 const modalScene = (): InputInteractionArtifactSnapshot => {
   const scene = artifacts();
   return {
@@ -564,14 +559,14 @@ const modalScene = (): InputInteractionArtifactSnapshot => {
     ],
   };
 };
+
+/** Publishes the frame's evidence in arrays its render did not project, forcing a projection. */
 function projectAgain({ bridge, staged }: Frame): void {
   const again = { ...restamped(staged), hitRegions: [...(staged.hitRegions ?? [])] };
   expect(bridge.publish(again)).toEqual(ACCEPTED);
 }
 
 describe("projecting a frame's committed snapshot a second time", () => {
-  /** Publishes the frame's evidence in arrays its render did not project, forcing a projection. */
-
   const rectangles = (): NativeInteractionEvidence => ({
     ...evidence(),
     hitRegions: [

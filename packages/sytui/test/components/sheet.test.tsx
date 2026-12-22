@@ -1,16 +1,26 @@
 import { createElement as h, type CSSProperties, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { DialogTrigger } from "../../src/components/popover/index.ts";
 import { Sheet, type SheetSide } from "../../src/components/sheet/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { columns: 40, rows: 14 };
 
-function page(side: SheetSide | undefined, refs: { panel?: DirectHandle | null }, log: string[]) {
+/** Runs the pending slide (0 ms) or exit (200 ms) timer and commits what it set. */
+async function elapse(view: Mounted, element: ReactElement): Promise<void> {
+  vi.advanceTimersByTime(200);
+  await view.rerender(element);
+}
+
+function page(
+  side: SheetSide | undefined,
+  refs: { panel?: DirectHandle | null },
+  log: string[],
+): ReactElement {
   return h(
     "view",
     { className: "flex-col" },
@@ -35,7 +45,13 @@ function page(side: SheetSide | undefined, refs: { panel?: DirectHandle | null }
 }
 
 describe("Sheet", () => {
-  afterEach(unmountAll);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await unmountAll();
+  });
 
   it.each([
     ["left", { column: 0, row: 0, width: SIZE.columns / 2, height: SIZE.rows }],
@@ -77,7 +93,7 @@ describe("Sheet", () => {
         );
       const view = await mount(sheet(), SIZE);
       await view.user.press(view.getByText("open"));
-      await vi.waitFor(() => expect(styles.at(-1)?.transitionDuration).toBe("200ms"));
+      await elapse(view, sheet());
       expect(styles[0]).toEqual({ translate: from });
       expect(styles.at(-1)).toMatchObject({
         translate: "0px 0px",
@@ -96,7 +112,8 @@ describe("Sheet", () => {
 
   it("is a modal: focus goes in, the page is inert, Escape and the close slot return focus", async () => {
     const log: string[] = [];
-    const view = await mount(page("right", {}, log), SIZE);
+    const element = page("right", {}, log);
+    const view = await mount(element, SIZE);
     // The scrim takes the page's text out of the frame, so it is found before the sheet opens.
     const underlay = view.getByText("underlay");
     await view.user.keyboard("{Tab}");
@@ -106,11 +123,13 @@ describe("Sheet", () => {
     await view.user.press(underlay);
     expect(log).toEqual([]);
     await view.user.keyboard("{Escape}");
-    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+    await elapse(view, element);
+    expect(view.queryByText("Close")).toBeNull();
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
     await view.user.press(view.getByText("Close"));
-    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+    await elapse(view, element);
+    expect(view.queryByText("Close")).toBeNull();
   });
 
   it("keeps Tab and Shift+Tab inside the open sheet", async () => {
@@ -147,10 +166,12 @@ describe("Sheet", () => {
   });
 
   it("closes on a press beside the panel when dismissable", async () => {
-    const view = await mount(page("right", {}, []), SIZE);
+    const element = page("right", {}, []);
+    const view = await mount(element, SIZE);
     await view.user.press(view.getByText("open"));
     await view.user.pointer({ column: 1, row: 8 });
-    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+    await elapse(view, element);
+    expect(view.queryByText("Close")).toBeNull();
   });
 
   it.each([
@@ -160,7 +181,7 @@ describe("Sheet", () => {
     ["bottom", "0px 100%"],
   ] as const)("slides back out through the %s edge on close, then unmounts", async (side, to) => {
     const seen: { exiting: boolean; style: CSSProperties | undefined }[] = [];
-    const view = await mount(
+    const sheet = (): ReactElement =>
       h(
         DialogTrigger,
         null,
@@ -176,16 +197,17 @@ describe("Sheet", () => {
           },
           h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
         ),
-      ),
-      SIZE,
-    );
+      );
+    const view = await mount(sheet(), SIZE);
     await view.user.press(view.getByText("open"));
-    await vi.waitFor(() => expect(seen.at(-1)?.style?.transitionDuration).toBe("200ms"));
+    await elapse(view, sheet());
+    expect(seen.at(-1)?.style?.transitionDuration).toBe("200ms");
     expect(seen.some((entry) => entry.exiting)).toBe(false);
     await view.user.press(view.getByText("Close"));
     const exit = seen.find((entry) => entry.exiting);
     expect(exit?.style).toMatchObject({ translate: to, transitionDuration: "200ms" });
-    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+    await elapse(view, sheet());
+    expect(view.queryByText("Close")).toBeNull();
   });
 });
 

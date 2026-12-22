@@ -6,7 +6,6 @@ async function macrotask(): Promise<void> {
   await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
-/** An orchestrator whose render may invalidate the source, as the app decides per frame. */
 function fixture(options: { readonly invalidateWhileRendering: (frame: number) => boolean }) {
   const source = new FakeSource();
   const { session } = fakeSession({ appliedCommits: true });

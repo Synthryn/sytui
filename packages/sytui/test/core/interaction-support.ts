@@ -1,11 +1,11 @@
 import type { CommandRegistry } from "../../src/core/interaction-commands.ts";
-
+import type { InteractionTarget } from "../../src/core/interaction-events.ts";
 import type { KeyboardRouter } from "../../src/core/interaction-keyboard.ts";
-
-import {
-  type KeyboardUnhandledReason,
-  type CommandContext,
-  type CommandInvocation,
+import { DEEP_FROZEN } from "../../src/core/interaction-prepared-private.ts";
+import type {
+  KeyboardUnhandledReason,
+  CommandContext,
+  CommandInvocation,
 } from "../../src/core/interaction-shared.ts";
 
 export const context: CommandContext = {
@@ -24,17 +24,9 @@ export function stroke(
 
 export function pointerTarget(
   nodeId: bigint,
-  parentId: bigint | null,
+  parentId: bigint | null = null,
   disabled = false,
-): {
-  readonly nodeId: bigint;
-  readonly parentId: bigint | null;
-  readonly layer: "content";
-  readonly visible: true;
-  readonly pointerEvents: "auto";
-  readonly focusable: true;
-  readonly disabled: boolean;
-} {
+): InteractionTarget {
   return {
     nodeId,
     parentId,
@@ -46,17 +38,19 @@ export function pointerTarget(
   };
 }
 
+/** Freeze `value` all the way down and vouch for it, as the host does for a publication. */
+export function deepFrozen<Value>(value: Value): Value {
+  if (typeof value !== "object" || value === null) return value;
+  for (const child of Object.values(value)) deepFrozen(child);
+  DEEP_FROZEN.add(value);
+  return Object.freeze(value);
+}
+
 export function requireInvocation(
   result: ReturnType<CommandRegistry["dispatch"]>,
 ): CommandInvocation {
   if (!result.ok) throw new Error(`unexpected command dispatch failure: ${result.error.code}`);
   return result.value;
-}
-
-export function unhandled(
-  reason: KeyboardUnhandledReason,
-): Readonly<{ readonly unhandledReason: KeyboardUnhandledReason }> {
-  return { unhandledReason: reason };
 }
 
 export function unhandledResult(
@@ -65,6 +59,6 @@ export function unhandledResult(
 ): ReturnType<KeyboardRouter["dispatch"]> {
   return {
     ok: true,
-    value: { targetId, command: null, event: null, handled: false, ...unhandled(reason) },
+    value: { targetId, command: null, event: null, handled: false, unhandledReason: reason },
   };
 }

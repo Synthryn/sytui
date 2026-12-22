@@ -32,7 +32,6 @@ function defined<Value>(value: Value | undefined): Value {
 
 function fixture(onMouse?: (event: InputMouseEvent) => void) {
   const dispatcher = new EventDispatcher();
-  /** One entry per dispatch that reached the target or the key handler, in order. */
   const trace: string[] = [];
   const host = new InputInteractionHost(
     omitUndefined({

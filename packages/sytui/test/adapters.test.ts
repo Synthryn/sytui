@@ -87,22 +87,16 @@ describe("public takeover adapters", () => {
   it("bounds editor lifecycle with cancellation, single-flight, and disposal", async () => {
     const controller = new AbortController();
     let contextSignal: AbortSignal | undefined;
-    let release: (() => void) | undefined;
-    let markFinished: (() => void) | undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const finished = new Promise<void>((resolve) => {
-      markFinished = resolve;
-    });
+    const gate = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
     const adapter = createSytuiExternalEditorAdapter(async (_request, context) => {
       contextSignal = context?.signal;
-      contextSignal?.addEventListener("abort", () => release?.(), { once: true });
+      contextSignal?.addEventListener("abort", () => gate.resolve(), { once: true });
       try {
-        await gate;
+        await gate.promise;
         return { outcome: "completed" as const, content: "updated" };
       } finally {
-        markFinished?.();
+        finished.resolve();
       }
     });
     const pending = adapter.handoff(
@@ -122,9 +116,9 @@ describe("public takeover adapters", () => {
     ).toBe("SYTUI_EDITOR_BUSY");
     controller.abort();
     expect(contextSignal?.aborted).toBe(true);
-    release?.();
+    gate.resolve();
     expect(valueOf(await pending).outcome).toBe("cancelled");
-    await finished;
+    await finished.promise;
     await new Promise<void>((resolve) => setImmediate(resolve));
 
     const next = await adapter.handoff({
@@ -148,13 +142,10 @@ describe("public takeover adapters", () => {
   });
 
   it("returns a bounded timeout while retaining single-flight ownership", async () => {
-    let release: (() => void) | undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const gate = Promise.withResolvers<void>();
     const adapter = createSytuiExternalEditorAdapter(
       async () => {
-        await gate;
+        await gate.promise;
         return { outcome: "completed" as const, content: "late" };
       },
       { timeoutMs: 5 },
@@ -176,7 +167,7 @@ describe("public takeover adapters", () => {
         }),
       ),
     ).toBe("SYTUI_EDITOR_BUSY");
-    release?.();
+    gate.resolve();
     adapter.dispose();
   });
 
@@ -232,25 +223,19 @@ describe("public takeover adapters", () => {
 
   it("cancels transactions and rolls back work that started before abort", async () => {
     const controller = new AbortController();
-    let release: (() => void) | undefined;
-    let started: (() => void) | undefined;
-    const startedPromise = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const started = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
     let rollbackFailure: string | undefined;
     let rollbackSignalAborted: boolean | undefined;
     let executionFinished = false;
     const pending = runSytuiTransaction({
       action: "settings.save",
       execute: async (context) => {
-        started?.();
+        started.resolve();
         await new Promise<void>((resolve) => {
           context.signal.addEventListener("abort", () => resolve(), { once: true });
         });
-        await gate;
+        await gate.promise;
         executionFinished = true;
         return "late";
       },
@@ -261,7 +246,7 @@ describe("public takeover adapters", () => {
       signal: controller.signal,
       transactionId: "txn-cancel",
     });
-    await startedPromise;
+    await started.promise;
     controller.abort();
 
     let receiptSettled = false;
@@ -273,7 +258,7 @@ describe("public takeover adapters", () => {
     expect(receiptSettled).toBe(false);
     expect(executionFinished).toBe(false);
     expect(rollbackFailure).toBeUndefined();
-    release?.();
+    gate.resolve();
 
     const receipt = valueOf(await receiptPromise);
     expect(receipt.outcome).toBe("cancelled");

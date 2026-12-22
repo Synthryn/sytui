@@ -8,32 +8,6 @@ import {
   type WriterWriteResult,
 } from "../../src/host/index.ts";
 
-interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  resolve(value: Value): void;
-  reject(reason: unknown): void;
-}
-
-function deferred<Value>(): Deferred<Value> {
-  let resolvePromise: ((value: Value) => void) | undefined;
-  let rejectPromise: ((reason: unknown) => void) | undefined;
-  const promise = new Promise<Value>((resolve, reject) => {
-    resolvePromise = resolve;
-    rejectPromise = reject;
-  });
-  return {
-    promise,
-    resolve(value) {
-      if (resolvePromise === undefined) throw new Error("missing deferred resolver");
-      resolvePromise(value);
-    },
-    reject(reason) {
-      if (rejectPromise === undefined) throw new Error("missing deferred rejecter");
-      rejectPromise(reason);
-    },
-  };
-}
-
 async function settleMicrotasks(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
@@ -78,7 +52,7 @@ function partialThenFailWithShortRecoverySink(writes: Uint8Array[]): WriterSink 
 }
 
 function partialThenThrowingRecoverySink(
-  pending: Deferred<WriterWriteResult>,
+  pending: PromiseWithResolvers<WriterWriteResult>,
   writes: Uint8Array[],
 ): WriterSink {
   let calls = 0;
@@ -152,7 +126,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("settles admitted work when recovery validation throws", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const writes: Uint8Array[] = [];
     const writer = new SerializedWriter(partialThenThrowingRecoverySink(pending, writes));
     const active = writer.submit({
@@ -311,7 +285,7 @@ describe("SyTUI serialized writer", () => {
     await expect(writer.close()).resolves.toMatchObject({ state: "closed" });
   });
 
-  it("serializes queued transactions and keeps queue capacity bounded", async () => {
+  it("writes queued transactions in submission order", async () => {
     const order: string[] = [];
     const sink: WriterSink = {
       write(bytes, offset) {
@@ -322,13 +296,13 @@ describe("SyTUI serialized writer", () => {
     const writer = new SerializedWriter(sink, { maxQueuedTransactions: 1 });
 
     const first = writer.submit({ transactionId: "first", bytes: Uint8Array.of(1) });
-    const second = writer.submit({ transactionId: "second", bytes: Uint8Array.of(2) });
+    const second = writer.submit({ transactionId: "second", bytes: Uint8Array.of(2, 3) });
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-    expect(order).toEqual(["1:0", "1:0"]);
+    expect(order).toEqual(["1:0", "2:0"]);
   });
 
   it("rejects a submission once the bounded queued transaction count is full", async () => {
-    const firstWrite = deferred<WriterWriteResult>();
+    const firstWrite = Promise.withResolvers<WriterWriteResult>();
     const writer = new SerializedWriter(
       {
         write: () => firstWrite.promise,
@@ -367,7 +341,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("keeps a close state after an in-flight write resolves", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const calls: string[] = [];
     let sinkClosed = false;
     const writer = new SerializedWriter({
@@ -399,7 +373,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("joins concurrent close calls until sink teardown completes", async () => {
-    const sinkClosed = deferred<void>();
+    const sinkClosed = Promise.withResolvers<void>();
     let closeCalls = 0;
     const writer = new SerializedWriter({
       write(bytes, offset) {
@@ -442,7 +416,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("shares same-turn close callers before sink teardown starts", async () => {
-    const sinkClosed = deferred<void>();
+    const sinkClosed = Promise.withResolvers<void>();
     let closeCalls = 0;
     const writer = new SerializedWriter({
       write(bytes, offset) {
@@ -467,7 +441,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("does not tear down a sink before a reentrant write settles", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     let nestedClose: Promise<unknown> | undefined;
     let closeCalls = 0;
     const sink: WriterSink = {
@@ -499,7 +473,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("keeps a suspend state when uncertain progress resolves late", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const writer = new SerializedWriter({
       write() {
         return pending.promise;
@@ -528,7 +502,7 @@ describe("SyTUI serialized writer", () => {
       name: "sink rejection",
       expectedCode: "SYTUI_WRITER_SINK_FAILURE",
       expectedOffsets: [0, 0, 0],
-      settle(pending: Deferred<WriterWriteResult>): void {
+      settle(pending: PromiseWithResolvers<WriterWriteResult>): void {
         pending.reject(new Error("sink rejected"));
       },
     },
@@ -536,7 +510,7 @@ describe("SyTUI serialized writer", () => {
       name: "invalid result",
       expectedCode: "SYTUI_WRITER_INVALID_RESULT",
       expectedOffsets: [0, 0, 0],
-      settle(pending: Deferred<WriterWriteResult>): void {
+      settle(pending: PromiseWithResolvers<WriterWriteResult>): void {
         pending.resolve({ status: "accepted", acceptedBytes: 0 });
       },
     },
@@ -544,12 +518,12 @@ describe("SyTUI serialized writer", () => {
       name: "uncertain progress",
       expectedCode: "SYTUI_WRITER_DESYNCHRONIZED",
       expectedOffsets: [1, 0, 0],
-      settle(pending: Deferred<WriterWriteResult>): void {
+      settle(pending: PromiseWithResolvers<WriterWriteResult>): void {
         pending.resolve({ status: "uncertain", acceptedBytes: 1 });
       },
     },
   ])("fails all admitted queued work exactly once after $name during suspend", async (scenario) => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const writer = new SerializedWriter({
       write() {
         return pending.promise;
@@ -587,7 +561,7 @@ describe("SyTUI serialized writer", () => {
   });
 
   it("keeps a suspend state after an in-flight write resolves", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const writer = new SerializedWriter({
       write(bytes, offset) {
         return pending.promise.then((result) => ({

@@ -21,7 +21,7 @@ describe("backend watch", () => {
     const check = vi.fn<() => void>();
     const watch = createBackendWatch(check, () => false);
     watch.afterRead();
-    watch.afterRead(); // coalesced: no second timer
+    watch.afterRead();
     expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(10_000);
     expect(vi.getTimerCount()).toBe(0);

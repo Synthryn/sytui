@@ -60,7 +60,7 @@ describe("direct frame publisher", () => {
     publisher.stage(commit("two"));
     const next = publisher.publish(context);
     expect(texts(next)).toEqual(["one", "two"]);
-    // Aborting a frame that carried the lost mutations keeps them lost-and-found.
+    // The aborted frame carried the recovered mutations, so they are still owed.
     next.onAbort?.();
     const again = publisher.publish(context);
     expect(texts(again)).toEqual(["one", "two"]);
@@ -72,7 +72,6 @@ describe("direct frame publisher", () => {
     publisher.restage(commit("two"));
     const frame = publisher.publish(context);
     expect(texts(frame)).toEqual(["one", "two"]);
-    // Exactly one commit operation closes the merged batch.
     const kinds = operationKinds(frame);
     expect(kinds.filter((kind) => kind === "commit")).toHaveLength(1);
     expect(kinds.at(-1)).toBe("commit");
@@ -114,7 +113,6 @@ describe("direct frame publisher: a submission refused before native admitted it
     refused.direct?.restore();
     expect(texts(newer)).toEqual(["one", "two"]);
     expect(newer.direct?.changed).toBe(true);
-    // Restoring again, or aborting the refused frame, does not duplicate them.
     refused.direct?.restore();
     refused.onAbort?.();
     expect(texts(newer)).toEqual(["one", "two"]);

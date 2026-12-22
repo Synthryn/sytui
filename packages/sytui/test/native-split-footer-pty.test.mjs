@@ -35,7 +35,7 @@ test(
     t.after(() => terminal.kill("SIGKILL"));
     const exitCode = await Promise.race([
       exited,
-      new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS, "timeout")),
+      new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS, "timeout").unref()),
     ]);
     const summary = JSON.stringify(output.slice(-600));
     assert.equal(exitCode, 0, summary);

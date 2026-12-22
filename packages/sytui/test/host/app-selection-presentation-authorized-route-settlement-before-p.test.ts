@@ -13,10 +13,9 @@ import {
   modalEvidence,
   modalBridge,
   preparePaintLease,
-  noReentry,
   projectedSelectionFixture,
   publishedSelectionCommit,
-  noPublicationReentry,
+  noReentry,
   staleProjectionCustody,
   replaceInstalledProjection,
   changedInstalledFocus,
@@ -116,7 +115,7 @@ describe("native presentation receipt reentry", () => {
 });
 
 describe("ordinary native projection joins selection ownership", () => {
-  it("binds accepted semantic A1 after an earlier ACK against A0, before native projection B", async () => {
+  it("covers input only once a projection deferred past a semantic update is flushed", async () => {
     const state = await projectedSelectionFixture("ack-before-accept");
     const lease = preparePaintLease(state.interaction);
     try {
@@ -139,7 +138,7 @@ describe("ordinary native projection joins selection ownership", () => {
     }
   });
 
-  it("never rebinds the earlier ACK source custody when semantic A1 is accepted", async () => {
+  it("stays uncovered when the source changes along with that semantic update", async () => {
     const state = await projectedSelectionFixture("ack-before-accept");
     const lease = preparePaintLease(state.interaction);
     try {
@@ -158,7 +157,7 @@ describe("ordinary native projection joins selection ownership", () => {
     }
   });
 
-  it("accepts genuine cloned installation and pure same-scope focus ABA by complete final values", async () => {
+  it("covers input when a lifecycle callback moves focus away and back", async () => {
     const snapshots: FocusManager["state"][] = [];
     const state = await projectedSelectionFixture(
       "accepted-first",
@@ -202,7 +201,7 @@ describe("ordinary native projection joins selection ownership", () => {
     },
   );
 
-  it("leaves callback-installed C intact but never adopts it as native installation B", async () => {
+  it("keeps a replacement installed by a callback but does not cover input with it", async () => {
     const installed: InputInteractionHost["artifacts"][] = [];
     const state = await projectedSelectionFixture("accepted-first", undefined, (interaction) => {
       replaceInstalledProjection(interaction, installed);
@@ -269,7 +268,7 @@ describe("ordinary native projection joins selection ownership", () => {
       });
       publishAcknowledgedNativeCommit({
         ...state.options,
-        onAcceptedAppliedCommit: noPublicationReentry,
+        onAcceptedAppliedCommit: noReentry,
       });
       state.options.onPublished(commit);
       state.accept();
@@ -280,7 +279,7 @@ describe("ordinary native projection joins selection ownership", () => {
   });
 
   it("does not adopt a source update reentered from the publication notification", async () => {
-    let update = noPublicationReentry;
+    let update = noReentry;
     const state = await projectedSelectionFixture("projected-first", () => update());
     update = state.updateSource;
     try {

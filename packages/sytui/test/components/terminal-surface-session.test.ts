@@ -20,10 +20,7 @@ const SCREEN: ChildScreen = {
   lines: [[]],
 };
 
-/**
- * A child whose native side can end before the session has polled it, as a real PTY does: once
- * `end` runs, write and resize throw the native error while the session still believes it runs.
- */
+/** A real PTY can end before the session polls it: after `end`, write and resize throw while the session still believes the child runs. */
 function child(nativeState: ChildProcessState) {
   const closed = new Error("child PTY is closed");
   const state = { native: "running" as ChildProcessState, ended: false };
@@ -75,7 +72,6 @@ describe("ChildSession reaching a child that has just ended", () => {
     }).not.toThrow();
     expect(t.session.getSnapshot().state).toBe("exited");
     expect(t.onExit).toHaveBeenCalledWith({ code: 4, signal: null });
-    // A keystroke after the exit is not delivered and says so.
     expect(t.session.write(new Uint8Array([2]))).toBe(false);
     expect(t.writes).toEqual([new Uint8Array([1])]);
   });

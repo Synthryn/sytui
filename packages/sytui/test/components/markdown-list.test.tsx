@@ -8,7 +8,6 @@ const numbered = (from: number, count: number, tail = ""): string =>
     "\n",
   );
 
-/** The painted rows that hold `word`, trailing blanks dropped. */
 async function rowsWith(source: string, word: string): Promise<string[]> {
   const view = await mount(h(Markdown, { source }), { columns: 40, rows: 20 });
   return view

@@ -1,6 +1,4 @@
-// The cell route's structured result for the twenty most used classes (fixtures/tailwind-probe/
-// fidelity.ts): glyphs, rows and cell attributes, never an image. An `approximate` row also shows
-// the approximation: the class draws what a cheaper class draws.
+// Cell route: glyphs, rows and cell attributes. An `approximate` row draws what a cheaper class draws.
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fidelity } from "./fixtures/tailwind-probe/fidelity.ts";
@@ -11,13 +9,11 @@ const box = (className: string): ReactElement => h("view", { className }, text("
 const backdrop = (inner: ReactElement): ReactElement =>
   h("view", { className: "w-[320px] h-[128px] bg-zinc-800" }, inner);
 
-/** The frame's lines. */
 async function lines(element: ReactElement): Promise<string[]> {
   const view = await mount(element, { columns: 20, rows: 8, painted: true });
   return view.frame().split("\n");
 }
 
-/** The background colour of every cell of the first rows and rows of ten columns. */
 async function backgrounds(element: ReactElement) {
   const view = await mount(element, { columns: 20, rows: 8, painted: true });
   return Array.from({ length: 6 }, (_, row) =>
@@ -25,7 +21,6 @@ async function backgrounds(element: ReactElement) {
   );
 }
 
-/** The emphasis attributes of the painted "ab". */
 async function emphasis(className: string) {
   const view = await mount(h("view", {}, text(className)), { columns: 20, rows: 8, painted: true });
   const { bold, italic, underline } = view.cell("ab");

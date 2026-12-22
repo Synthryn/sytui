@@ -22,7 +22,7 @@ import {
 } from "./picker-support.ts";
 import doc from "../../../../showcase/src/docs/date-picker/date-picker.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
-import { instanceOfHandle, type DirectHandle } from "../../src/react/index.ts";
+import { instanceOfHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -123,10 +123,9 @@ describe("DatePicker", () => {
 });
 
 const focusedRole = (): unknown => {
-  const handle: DirectHandle | null = getFocused();
+  const handle = getFocused();
   return handle === null ? null : instanceOfHandle(handle)?.props.role;
 };
-const text = (view: Mounted): string => view.frame();
 const dateTime = new CalendarDateTime(2026, 6, 10, 14, 30);
 const spinbuttons = (view: Mounted): Record<string, string | null> =>
   Object.fromEntries(nodesOf(view, "spinbutton").map((node) => [node.name, node.value]));
@@ -231,7 +230,7 @@ describe("DatePicker behaviour", () => {
         }),
         { columns: 60, rows: 20 },
       );
-      expect(text(view)).toContain("Value must be 6/10/2026 or earlier.");
+      expect(view.frame()).toContain("Value must be 6/10/2026 or earlier.");
     });
 
     it("shows a value before minValue live with validationBehavior aria", async () => {
@@ -243,7 +242,7 @@ describe("DatePicker behaviour", () => {
         }),
         { columns: 60, rows: 20 },
       );
-      expect(text(view)).toContain("Value must be 6/10/2026 or later.");
+      expect(view.frame()).toContain("Value must be 6/10/2026 or later.");
     });
 
     it("flags an unavailable value", async () => {
@@ -255,7 +254,7 @@ describe("DatePicker behaviour", () => {
         }),
         { columns: 60, rows: 20 },
       );
-      expect(text(view)).toContain("Selected date unavailable.");
+      expect(view.frame()).toContain("Selected date unavailable.");
     });
 
     it("uses the custom validate", async () => {
@@ -267,7 +266,7 @@ describe("DatePicker behaviour", () => {
         }),
         { columns: 60, rows: 20 },
       );
-      expect(text(view)).toContain("Not on a Wednesday");
+      expect(view.frame()).toContain("Not on a Wednesday");
     });
 
     it("native: holds the error back, then shows it and blocks the submit", async () => {
@@ -281,10 +280,10 @@ describe("DatePicker behaviour", () => {
         ),
         { columns: 60, rows: 20 },
       );
-      expect(text(view)).not.toContain("Value must be");
+      expect(view.frame()).not.toContain("Value must be");
       await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
-      expect(text(view)).toContain("Value must be 6/10/2026 or earlier.");
+      expect(view.frame()).toContain("Value must be 6/10/2026 or earlier.");
       expect(firstLine(view)).toContain("[6]");
     });
 
@@ -297,7 +296,7 @@ describe("DatePicker behaviour", () => {
         ),
         SIZE,
       );
-      expect(text(view)).toContain("Taken");
+      expect(view.frame()).toContain("Taken");
     });
   });
 

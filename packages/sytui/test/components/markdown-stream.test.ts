@@ -9,7 +9,6 @@ const real = (() => {
   return provider;
 })();
 
-/** The real provider, recording how much text each parse was asked for. */
 function counting(): { provider: MarkupProvider; parsed: number[] } {
   const parsed: number[] = [];
   const provider: MarkupProvider = {

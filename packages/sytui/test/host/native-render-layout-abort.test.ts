@@ -90,7 +90,7 @@ describe("native render layout abort", () => {
     await Promise.resolve();
     expect(settled).toBe(false);
     failNativeRenderLayout(host, new Error("commit refused"), "2");
-    expect(await failure).toBeDefined();
+    expect(await failure).toMatchObject({ message: "commit refused" });
     expect(settled).toBe(true);
     await layout?.finish(true);
     layout?.retire();

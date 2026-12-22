@@ -16,7 +16,6 @@ import { unmountAll } from "./support.ts";
 const docPath = (name: string): string =>
   new URL(`../../../../showcase/src/docs/breadcrumbs/${name}.doc.tsx`, import.meta.url).pathname;
 
-/** The `aria-current` and `isDisabled` of every mounted link by its text. */
 function links(): Record<string, { current: unknown; disabled: unknown }> {
   const found: Record<string, { current: unknown; disabled: unknown }> = {};
   const walk = (instance: DirectInstance): void => {

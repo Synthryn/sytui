@@ -26,8 +26,10 @@ const docPath = (dir: string, file: string): string =>
 /** The styles an indicator was rendered with, in order (`undefined`: none of its own). */
 const styles: (CSSProperties | undefined)[] = [];
 
+const FILL = "absolute inset-0 bg-red-500";
+
 const watched: SelectionIndicatorProps = {
-  className: "absolute inset-0 bg-red-500",
+  className: FILL,
   style: ({ defaultStyle }) => {
     styles.push(defaultStyle);
     return defaultStyle ?? {};
@@ -79,7 +81,7 @@ const radio = (value: string): ReactElement =>
     Radio,
     { value, glyphs: "ascii", className: "relative flex flex-row gap-1", key: value },
     h("text", null, value),
-    h(SelectionIndicator, watched.className === undefined ? {} : { className: watched.className }),
+    h(SelectionIndicator, { className: FILL }),
   );
 
 const button = (id: string): ReactElement =>
@@ -87,7 +89,7 @@ const button = (id: string): ReactElement =>
     ToggleButton,
     { id, className: "relative flex px-2", key: id },
     h("text", null, id),
-    h(SelectionIndicator, watched.className === undefined ? {} : { className: watched.className }),
+    h(SelectionIndicator, { className: FILL }),
   );
 
 describe("SharedElement and SelectionIndicator", () => {

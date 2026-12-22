@@ -45,6 +45,5 @@ it("updates one leaf of a 2,000-node tree with one set-text and one commit", () 
   // Wire size: batch header 10 + set-text (tag 1 + handle 24 + length 4 + text) + commit 9.
   expect(update?.encoded.byteLength).toBe(10 + (1 + 24 + 4 + "row 731 changed".length) + 9);
   expect(update?.interaction).toBeNull();
-  // The update walked no classes: policy untouched, nothing else re-sent.
   expect(compiled.length).toBe(admitted);
 });

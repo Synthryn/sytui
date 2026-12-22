@@ -1,6 +1,6 @@
 import { createElement as h, type ReactElement } from "react";
 import { useTreeState, type Key, type Selection } from "react-stately";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/button.ts";
 import {
@@ -76,7 +76,6 @@ function collect(instance: DirectInstance, out: DirectInstance[]): DirectInstanc
   return out;
 }
 
-/** The committed props of every mounted treeitem, by its text without the chevron. */
 function rowProps(): Map<string, Readonly<Record<string, unknown>>> {
   const rows = (latestFocusHost()?.roots() ?? []).flatMap((root) => collect(root, []));
   return new Map(rows.map((row) => [textOf(row).replace(/^[-+ ]/u, ""), row.props]));
@@ -237,7 +236,7 @@ describe("Tree", () => {
     expect(changes).toEqual([["docs"], [], ["media"]]);
   });
 
-  it("selects by a press and Space per selectionMode; the chevron expands without selecting", async () => {
+  it("selects by a press and Space per selectionMode; the chevron collapses without selecting", async () => {
     const log: Set<Key>[] = [];
     const view = await mountList(
       tree({
@@ -311,7 +310,7 @@ describe("Tree", () => {
     expect(focusedLabel()).toBe("Notes");
     await pressChevron(view, "Docs");
     expect(labels(view)).toEqual(["Docs", "Media", "Readme"]);
-    // Focus is on the chevron of the ancestor, which is the tree's focused row now: Down continues from it.
+    // Focus lands on the ancestor's chevron, so Down continues from that row.
     expect(focusedText()).toBe("+");
     expect(await afterKeys(view, "{ArrowDown}")).toBe("Media");
   });
@@ -354,7 +353,6 @@ describe("Tree", () => {
   });
 });
 
-/** `branches` parents with `leaves` children each; with every parent expanded: branches * (leaves + 1) rows. */
 const forest = (branches: number, leaves: number): { id: string; kids: { id: string }[] }[] =>
   Array.from({ length: branches }, (_, branch) => ({
     id: `b${branch}`,
@@ -387,9 +385,9 @@ const dynamic = (branches: number, leaves: number, extra: object = {}): ReactEle
 describe("Tree at scale", () => {
   afterEach(unmountAll);
 
-  it("walks every one of 1,000 nodes down and back up in bounded time", async () => {
+  it("walks every one of 1,000 nodes down and back up visiting each a bounded number of times", async () => {
     let walked = 0;
-    let elapsed = Number.POSITIVE_INFINITY;
+    let lookups = 0;
     function Probe(): ReactElement {
       const source = useCollectionSource<{ id: string; kids: { id: string }[] }>({
         items: forest(10, 99),
@@ -416,7 +414,9 @@ describe("Tree at scale", () => {
         }),
       );
       const delegate = new ListKeyboardDelegate({ collection: state.collection });
-      const began = performance.now();
+      const spies = (["getItem", "getKeyAfter", "getKeyBefore"] as const).map((method) =>
+        vi.spyOn(state.collection, method),
+      );
       let key = delegate.getFirstKey();
       while (key !== null) {
         walked += 1;
@@ -427,22 +427,22 @@ describe("Tree at scale", () => {
         walked += 1;
         key = delegate.getKeyAbove(key);
       }
-      elapsed = performance.now() - began;
+      lookups = spies.reduce((total, spy) => total + spy.mock.calls.length, 0);
+      for (const spy of spies) spy.mockRestore();
       return h("text", null, "ok");
     }
     await mount(h(Probe));
     expect(walked).toBe(2_000);
-    expect(elapsed).toBeLessThan(500);
+    // A step that rescans the collection would take millions.
+    expect(lookups).toBeLessThan(10 * walked);
   });
 
-  it("steps through a mounted 1,000-node tree with the keyboard without slowing down", async () => {
+  it("steps through a mounted 1,000-node tree with the keyboard", async () => {
     const view = await mount(dynamic(10, 99), { columns: 20, rows: 30 });
     expect(names(view, "treeitem")).toHaveLength(1_000);
     await view.user.keyboard("{Tab}");
-    const began = performance.now();
     for (let step = 1; step <= 40; step += 1) await view.user.keyboard("{ArrowDown}");
     expect(focusedLabel()).toBe("b0.39");
-    expect((performance.now() - began) / 40).toBeLessThan(1_500);
     expect(await afterKeys(view, "{End}")).toBe("b9.98");
     expect(await afterKeys(view, "{Home}")).toBe("b0");
   }, 120_000);

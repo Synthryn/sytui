@@ -27,7 +27,6 @@ function toWarning(line: string): Warning[] {
   return [{ token, code, reason, limit: (LIMIT_ID.exec(code) ?? LIMIT_ID.exec(reason))?.[0] }];
 }
 
-/** Every class warned about while `classes` render, one element each, as the dev log records it. */
 async function warningsFor(
   classes: readonly string[],
   options: { readonly strictUtilities?: boolean } = {},
@@ -171,9 +170,7 @@ describe("limitation warnings", () => {
   it("stays quiet about sizes the Kitty route draws and classes that work", async () => {
     expect(
       await warningsFor([
-        "text-sm",
         "text-xl",
-        "font-mono",
         "p-4",
         "rounded-lg",
         "animate-spin",

@@ -353,7 +353,6 @@ describe("native facade mouse mode lease", () => {
     expect(dispatched).toEqual(["key", "focus"]);
     expect(interaction.snapshot.terminalFocused).toBe(false);
 
-    // The same press bytes arriving after the acknowledgement are dispatched.
     await feed(pressBytes, 5n);
     expect(session.offeredMouse).toBe(4);
     expect(dispatched).toEqual(["key", "focus", "mouse"]);

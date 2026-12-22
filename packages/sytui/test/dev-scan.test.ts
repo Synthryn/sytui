@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -25,11 +25,12 @@ describe("dev source snapshots", () => {
     return directory;
   }
 
-  it("sees an edit to a nested file even when the content is identical", async () => {
+  it("sees a touched nested file whose content did not change", async () => {
     const directory = tree();
-    expect(
-      await changed(directory, () => writeFileSync(join(directory, "src", "a.ts"), "one")),
-    ).toBe(true);
+    // Set the time outright: a coarse filesystem clock can stamp two quick writes alike.
+    expect(await changed(directory, () => utimesSync(join(directory, "src", "a.ts"), 0, 0))).toBe(
+      true,
+    );
   });
 
   it("sees a new file and a removed file", async () => {

@@ -41,67 +41,12 @@ function composePossiblyWhitespace(first: " " | "row"): ComposedClassName | unde
   return cx(first);
 }
 
-function checkStyleAuthoringTypes(): void {
-  {
-    const arbitraryClassName: string = "vendor:card not-a-built-in-utility";
-    const longClassName: string =
-      "row gap-1 p-1 bg-surface fg-text border-border opacity-50 rounded-md custom-token another-token";
-    const dynamicClassName = ["row", "gap-1", `theme-${literalTheme.id}`, "hover:custom"].join(" ");
-    const directProps: UICommonProps = { className: arbitraryClassName };
-    const longProps: UICommonProps = { className: longClassName };
-    const themedProps: UICommonPropsForTheme<typeof literalTheme> = {
-      className: dynamicClassName,
-    };
-    void [arbitraryClassName, longClassName, dynamicClassName, directProps, longProps, themedProps];
-  }
-
-  {
-    const utilityClassNames: readonly StyleClassName[] = [
-      "col gap-1 px-1",
-      "flex-row gap-1",
-      "flex-col gap-1 p-1",
-      "col gap-1 py-1",
-      "col gap-1 pt-1",
-      "col gap-1 pr-1",
-      "col gap-1 pb-1",
-      "col gap-1 pl-1",
-      "col gap-1 pbs-1",
-      "col gap-1 pbe-1",
-      "col gap-1 w-full",
-      "col gap-1 h-full",
-      "col gap-1 overflow-hidden",
-      "col gap-1 opacity-50",
-      "col gap-1 rounded-md",
-      "col gap-1 rounded-2",
-      "col gap-1 justify-start",
-      "col gap-1 justify-between",
-      "col gap-1 items-center",
-      "col gap-1 items-stretch",
-      "col gap-1 font-bold",
-      "col gap-1 text-left",
-      "col gap-1 text-end",
-    ];
-
-    // Runtime compilation remains authoritative for utility support.
-    const unsupportedLogicalPadding: StyleClassName = "ps-1";
-    const unsupportedLogicalPaddingEnd: StyleClassName = "pe-1";
-    void [utilityClassNames, unsupportedLogicalPadding, unsupportedLogicalPaddingEnd];
-  }
-
-  {
-    const misspelledUtility: StyleClassName = "roow";
-    const misspelledToken: StyleClassName = "fg-acccent";
-    const misspelledLaterToken: StyleClassName = "row gap-1 roow";
-    void [misspelledUtility, misspelledToken, misspelledLaterToken];
-  }
-}
-void checkStyleAuthoringTypes;
-
 describe("JSX style authoring types", () => {
   it("keeps compatibility class-name aliases open to arbitrary strings", () => {
     const className: StyleClassName = "row gap-1";
     const longerClassName: StyleClassName = "col gap-1 bg-canvas";
     const arbitraryClassName: StyleClassName = "vendor:card not-a-built-in-utility";
+    const commonProps: UICommonProps = { className: `theme-${literalTheme.id} hover:custom` };
     const parameterizedClassName: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
     const themedClassName: StyleClassNameForTheme<typeof literalTheme> = `theme-${literalTheme.id}`;
     const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
@@ -114,6 +59,7 @@ describe("JSX style authoring types", () => {
       className,
       longerClassName,
       arbitraryClassName,
+      commonProps,
       parameterizedClassName,
       themedClassName,
       customThemeUtility,

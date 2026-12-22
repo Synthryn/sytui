@@ -1,8 +1,5 @@
-// The twenty most used classes with how faithfully each route draws them. The probe only detects
-// a change; this says whether the change is what CSS means (`exact`) or a stand-in (`approximate`:
-// a line glyph for a border, a whole-cell length). `tailwind-fidelity.test.tsx` asserts the cell
-// route's structured output for every row; the generator turns an `approximate` row that the probe
-// measured as `works` into the `approximate` status of docs/tailwind-support.md.
+// `exact` means the route draws what CSS means; `approximate` means a stand-in (a line glyph for a
+// border, a whole-cell length). The probe itself only detects that something changed.
 export type Fidelity = "exact" | "approximate";
 
 export interface FidelityRow {

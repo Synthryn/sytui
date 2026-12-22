@@ -41,7 +41,6 @@ function placement(
   });
 }
 
-/** A list owner and `ITEMS` items under it, the item at each position shown when `shown` says so. */
 function listPlacements(shown: (item: number) => boolean, scrollHeight: number) {
   return Object.freeze([
     placement(OWNER, null, true, scrollHeight),
@@ -73,7 +72,6 @@ function scene(): InputInteractionArtifactSnapshot {
   };
 }
 
-/** The first twenty items but the third and fourth, and the two after them. */
 const shownAfterFlips = (item: number): boolean =>
   item < 20 ? item !== 2 && item !== 3 : item < 22;
 
@@ -119,7 +117,6 @@ describe("projecting targets of placements that came into or left view", () => {
     expect(shownRows(patched)).toEqual(shownRows(whole));
     expect(shownRows(patched)).not.toContain(2);
     expect(shownRows(patched)).toContain(20);
-    // The patch kept the targets of every placement that did not flip.
     expect(patchStep(patched.targets)?.base).toBe(first.targets);
     expect(patchStep(patched.targets)?.changed).toEqual([2, 3, 20, 21]);
   });

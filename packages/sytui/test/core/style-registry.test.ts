@@ -11,12 +11,9 @@ import {
   STYLE_REGISTRY_CONTRACT_ID,
   type StyleRegistryNativeRegistryAdapter,
   type StyleRegistryRegistrationInput,
-  type StylePropertyReference,
-  type StylePropertyReferenceMetadata,
 } from "../../src/core/style-registry.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
 import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
-import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const catalog: unknown = JSON.parse(
   readFileSync(
@@ -46,28 +43,6 @@ if (
 )
   throw new Error("invalid native extension contract");
 const nativeExtensionRevision = extensionManifest.revision;
-
-const validPropertyReferences: readonly StylePropertyReference[] = [
-  1,
-  "opacity",
-  { id: 1 },
-  { name: "opacity" },
-  { id: 1, name: undefined },
-  { id: undefined, name: "opacity" },
-];
-const validNestedUtilityReferences: StyleRegistryRegistrationInput = {
-  utilities: [
-    { name: "opacity-by-id", property: { id: 1, name: undefined } },
-    { name: "opacity-by-name", property: { id: undefined, name: "opacity" } },
-  ],
-};
-const validPropertyMetadata: readonly StylePropertyReferenceMetadata[] = [
-  omitUndefined({ id: 1, name: undefined }),
-  omitUndefined({ id: undefined, name: "opacity" }),
-];
-void validPropertyReferences;
-void validNestedUtilityReferences;
-void validPropertyMetadata;
 
 const property = {
   id: 2_147_483_649,

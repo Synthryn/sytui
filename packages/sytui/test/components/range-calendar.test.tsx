@@ -1,80 +1,44 @@
 import { createElement as h, type ReactElement } from "react";
 import { CalendarDate, type DateValue } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
-import { Button } from "../../src/components/button/button.ts";
 import {
   CalendarCell,
   CalendarGrid,
   CalendarGridBody,
-  CalendarGridHeader,
-  CalendarHeaderCell,
-  type CalendarCellRenderProps,
 } from "../../src/components/calendar/index.ts";
-import { Heading } from "../../src/components/heading/heading.ts";
 import {
   RangeCalendar,
   type RangeCalendarProps,
 } from "../../src/components/range-calendar/index.ts";
 import doc from "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx";
-import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { defineLeafCells } from "./matrix.ts";
+import { calendarParts, focusedDay, inLocale, selectedNames } from "./picker-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const june = (day: number): CalendarDate => new CalendarDate(2026, 6, day);
 const range = (start: number, end: number) => ({ start: june(start), end: june(end) });
 
-/** The focused cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
-const marked = ({ isFocused, formattedDate }: CalendarCellRenderProps): string =>
-  isFocused ? `[${formattedDate}]` : formattedDate;
-
 const calendar = (props: Partial<RangeCalendarProps<DateValue>> = {}): ReactElement =>
   h(
     RangeCalendar<DateValue>,
     { "aria-label": "Stay", defaultValue: range(8, 12), defaultFocusedValue: june(10), ...props },
-    h(
-      "view",
-      { className: "flex gap-4" },
-      h(Button, { slot: "previous" }, "<"),
-      h(Heading),
-      h(Button, { slot: "next" }, ">"),
-    ),
-    h(
-      CalendarGrid,
-      null,
-      h(CalendarGridHeader, { children: (name: string) => h(CalendarHeaderCell, null, name) }),
-      h(CalendarGridBody, {
-        children: (date: CalendarDate) => h(CalendarCell, { date, children: marked }),
-      }),
-    ),
+    ...calendarParts(),
   );
 
 const open = (props: Partial<RangeCalendarProps<DateValue>> = {}): Promise<Mounted> =>
   mount(calendar(props), { columns: 40, rows: 26 });
 
-/** The names of the gridcells the accessibility tree publishes as selected. */
-const selectedNames = (view: Mounted): string[] =>
-  view
-    .accessibility()
-    .nodes.filter((node) => node.role === "gridcell" && node.state.selected)
-    .map((node) => node.name);
+const day = (view: Mounted, text: string) => view.getByText(text);
 
 /** The days of the selected cells: "Monday, June 8, 2026" -> 8. */
 const selectedDays = (view: Mounted): number[] =>
   selectedNames(view).map((name) => Number(/(\d+), 2026$/u.exec(name)?.[1]));
-
-const day = (view: Mounted, text: string) => view.getByText(text);
-
-function focusedDay(view: Mounted): string | null {
-  return /\[(\d+)\]/u.exec(view.frame())?.[1] ?? null;
-}
 
 /** Two Tabs pass the previous and next buttons and land on the focused date. */
 const intoGrid = (view: Mounted): Promise<void> => view.user.keyboard("{Tab}{Tab}");
 
 const days = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
-
-const inLocale = (locale: string): ReactElement => h(I18nProvider, { locale }, calendar());
 
 describe("RangeCalendar", () => {
   afterEach(unmountAll);
@@ -288,7 +252,7 @@ describe("RangeCalendar", () => {
 
   describe("locales", () => {
     it("de-DE: German heading, date names and button names", async () => {
-      const view = await mount(inLocale("de-DE"), { columns: 40, rows: 26 });
+      const view = await mount(inLocale("de-DE", calendar()), { columns: 40, rows: 26 });
       view.getByRole("heading", { name: "Juni 2026" });
       view.getByRole("button", { name: "Zurück" });
       view.getByRole("button", { name: "Weiter" });
@@ -296,14 +260,14 @@ describe("RangeCalendar", () => {
     });
 
     it("ja-JP: Japanese heading, date names and button names", async () => {
-      const view = await mount(inLocale("ja-JP"), { columns: 40, rows: 26 });
+      const view = await mount(inLocale("ja-JP", calendar()), { columns: 40, rows: 26 });
       view.getByRole("heading", { name: "2026年6月" });
       view.getByRole("button", { name: "前へ" });
       expect(selectedNames(view)[0]).toBe("2026年6月8日月曜日");
     });
 
     it("he-IL (right to left): ArrowLeft extends the range to the next day", async () => {
-      const view = await mount(inLocale("he-IL"), { columns: 40, rows: 26 });
+      const view = await mount(inLocale("he-IL", calendar()), { columns: 40, rows: 26 });
       view.getByRole("button", { name: "הבא" });
       await intoGrid(view);
       expect(focusedDay(view)).toBe("10");

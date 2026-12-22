@@ -389,7 +389,7 @@ describe("useFocusable", () => {
     expect(getFocused()?.id).toBe("b");
   });
 
-  it("keeps an excluded element off the Tab walk but focusable by ref", async () => {
+  it("keeps an excluded element off the Tab walk", async () => {
     const { user, getByText } = await mount(
       h(
         "view",

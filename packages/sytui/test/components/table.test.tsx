@@ -66,7 +66,6 @@ function collect(instance: DirectInstance, role: string, into: DirectInstance[])
   for (const child of instance.children) collect(child, role, into);
 }
 
-/** The placement (terminal cells) of every mounted element with `role`, in tree order. */
 function rects(role: string): { column: number; row: number; width: number; height: number }[] {
   const found: DirectInstance[] = [];
   for (const root of latestFocusHost()?.roots() ?? []) collect(root, role, found);
@@ -115,12 +114,12 @@ describe("Table", () => {
   ] as const)(
     "documents %s",
     async (name, doc) => {
-      expect((await checkDoc(doc, docPath(name))).size).toBeGreaterThanOrEqual(0);
+      expect((await checkDoc(doc, docPath(name))).size).toBeGreaterThan(0);
     },
     DOC_TIMEOUT,
   );
 
-  it("documents what Alpha leaves out", () => {
+  it("documents the unsupported features", () => {
     const text = JSON.stringify([
       tableDoc.a11y.notes,
       columnDoc.a11y.notes,
@@ -158,12 +157,10 @@ describe("Table", () => {
     expect(await focusAfter(view, "{Home}")).toContain("Ann");
     expect(await focusAfter(view, "{PageDown}")).toContain("Cy");
     expect(await focusAfter(view, "{PageUp}")).toContain("Ann");
-    // On a cell, Home and End run along the row.
     await view.user.keyboard("{ArrowDown}{ArrowRight}");
     expect(focusedText()).toBe("Bob");
     expect(await focusAfter(view, "{End}")).toBe("42");
     expect(await focusAfter(view, "{Home}")).toBe("Bob");
-    // Ctrl goes to the corners of the table.
     expect(await focusAfter(view, "{Control>}{End}{/Control}")).toBe("27");
     expect(await focusAfter(view, "{Control>}{Home}{/Control}")).toBe("Ann");
   });
@@ -317,7 +314,7 @@ describe("Table", () => {
       await mount(sized(), { columns: 36, rows: 12 });
       const headers = rects("columnheader");
       const cells = rects("gridcell");
-      // A fixed column is exactly its width. The shares split what is left after the cells' padding, as flexbox does.
+      // Shares split what is left after the cells' padding, as flexbox does.
       expect(headers.map((rect) => rect.width)).toEqual([6, 18, 10]);
       expect(headers.map((rect) => rect.column)).toEqual([1, 7, 25]);
       for (const row of [0, 1]) {
@@ -326,7 +323,7 @@ describe("Table", () => {
         );
       }
       expect(headers.every((rect) => rect.row === 1)).toBe(true);
-      // The header takes rows 1 to 3 and every body row three more: a row is three cells tall, its divider on the last.
+      // Every row is three cells tall, its divider on the last.
       expect(cells.map((rect) => rect.row)).toEqual([4, 4, 4, 7, 7, 7]);
     });
 
@@ -355,11 +352,10 @@ describe("Table", () => {
 
     it("a selection column takes its own width ahead of the others", async () => {
       await mount(sized({ selectionMode: "multiple" }), { columns: 36, rows: 6 });
-      const [first, ...rest] = rects("columnheader");
       const headers = rects("columnheader");
+      const [first, second] = headers;
       expect([first?.column, first?.width]).toEqual([1, 4]);
-      expect(rest[0]?.width).toBe(6);
-      // The columns tile the row: each starts where the one before ends, up to the table's width.
+      expect(second?.width).toBe(6);
       expect(headers.map((rect) => rect.column)).toEqual(
         headers.map(
           (_, index) => 1 + headers.slice(0, index).reduce((sum, rect) => sum + rect.width, 0),
@@ -416,9 +412,7 @@ describe("Table in a Virtualizer", () => {
   const WINDOW = 1 + 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
 
   it("mounts a bounded window of 10,000 rows, scrolls with the focus and keeps the header on top", async () => {
-    const began = performance.now();
     const view = await mount(windowed({ selectionMode: "none" }), { columns: 30, rows: 10 });
-    expect(performance.now() - began).toBeLessThan(3_000);
     expect(lines(view)[1]).toContain("Name");
     expect(lines(view)[2]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
@@ -432,7 +426,6 @@ describe("Table in a Virtualizer", () => {
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
     expect(await focusAfter(view, "{Control>}{End}{/Control}")).toBe("R9999");
     expect(lines(view).at(-2)).toContain("R9999");
-    // Scrolled to the end, the header still sits on the first line of the table.
     expect(lines(view)[1]).toContain("Name");
     expect(rects("columnheader").every((rect) => rect.row === 1)).toBe(true);
     expect(await focusAfter(view, "{PageUp}")).toBe("R9992");

@@ -1,13 +1,11 @@
 import type { Box } from "./layout-support.ts";
 import type { Mounted } from "./support.ts";
 
-/** The value, or a failure naming what was missing. */
 export function must<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`${what} is missing`);
   return value;
 }
 
-/** The row and column of the first occurrence of `text` in the frame. */
 export function find(view: Mounted, text: string): { row: number; column: number } {
   const lines = view.frame().split("\n");
   const row = lines.findIndex((line) => line.includes(text));
@@ -18,7 +16,6 @@ export function find(view: Mounted, text: string): { row: number; column: number
 export const offCentre = (row: number, box: Box): number =>
   Math.abs(row - (box.row + (box.height - 1) / 2));
 
-/** The box whose columns hold `column`. */
 export function boxAround(boxes: readonly Box[], column: number): Box {
   return must(
     boxes.find((box) => box.column <= column && column < box.column + box.width),

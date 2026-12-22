@@ -152,7 +152,7 @@ test(
 );
 
 test(
-  "the direct run() path uploads Image, Canvas and Chart as Kitty graphics without the legacy bridge",
+  "the direct run() path uploads Image, Canvas and Chart as Kitty graphics",
   testOptions,
   async () => {
     const run = await runAgainstKitty({}, { child: DIRECT_CHILD, waitForGraphics: true });
@@ -420,14 +420,12 @@ async function runAgainstKitty(
   return run;
 }
 
-/** Graphics observed after one phase marker. */
 function phaseOf(run, name) {
   const phase = run.phases.get(name);
   assert.ok(phase, `no ${name} phase: ${run.summary()}`);
   return phase;
 }
 
-/** Phase names the child announced in `text` with OSC 9 markers. */
 function* phaseMarkers(text) {
   let index = text.indexOf(PHASE_PREFIX);
   while (index >= 0) {
@@ -464,7 +462,6 @@ const CSI_PATTERN = new RegExp(String.raw`${ESCAPE}\[[0-?]*[ -/]*[@-~]`, "gu");
 const SAVE_RESTORE_PATTERN = new RegExp(`${ESCAPE}[78=>]`, "gu");
 const OSC_PATTERN = new RegExp(`${ESCAPE}\\][^\\u0007${ESCAPE}]*(?:\\u0007|${ESCAPE}\\\\)`, "gu");
 
-/** Output with every complete escape sequence removed. */
 function visibleText(output) {
   return output
     .replaceAll(APC_PATTERN, "")
@@ -473,7 +470,6 @@ function visibleText(output) {
     .replaceAll(SAVE_RESTORE_PATTERN, "");
 }
 
-/** CSI sequences in `text`: ESC [ prefix? params $? final. */
 function* csiSequences(text) {
   let index = text.indexOf(`${ESCAPE}[`);
   while (index >= 0) {
@@ -490,7 +486,6 @@ function* csiSequences(text) {
   }
 }
 
-/** Index where a trailing, unterminated escape sequence starts, else the length. */
 function incompleteEscapeStart(text) {
   const escape = text.lastIndexOf(ESCAPE);
   if (escape < 0 || text.length - escape >= 32) return text.length;

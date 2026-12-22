@@ -22,12 +22,12 @@ describe("fuzzyMatch", () => {
     expect(score("a b c")).toBeGreaterThan(score("xaxbxcx"));
   });
 
-  it("filters ten thousand labels inside a frame's worth of time", () => {
+  it("filters ten thousand labels down to the ones holding the subsequence", () => {
     const labels = Array.from({ length: 10_000 }, (_, i) => `Command number ${String(i)} runs`);
-    const started = performance.now();
     const hits = labels.filter((label) => fuzzyMatch("cmd9", label) !== null);
-    // A 60 Hz frame is 16 ms; the bound leaves a slow CI machine room.
-    expect(performance.now() - started).toBeLessThan(100);
-    expect(hits.length).toBeGreaterThan(0);
+    // "cmd9" needs the c, m and d of "Command" and a 9 after them.
+    expect(hits).toEqual(
+      labels.filter((label) => label.slice("Command number ".length).includes("9")),
+    );
   });
 });

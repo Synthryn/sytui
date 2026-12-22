@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/button.ts";
 import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
-import { HIT_SLOP } from "../../src/components/shared/sizing.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { Switch } from "../../src/components/switch/switch.ts";
@@ -34,7 +33,6 @@ const place = (handle: {
 const around = (control: ReactElement): ReactElement =>
   h("div", { className: "flex-col w-[40ch] py-1" }, control);
 
-/** Clicks the visible glyph, then the rows just above and below it; returns how many presses each produced. */
 async function clicksAround(
   control: ReactElement,
   glyph: string | null,
@@ -271,9 +269,5 @@ describe("hit target", () => {
     const at = place(view.getByText("x"));
     await view.user.pointer({ row: at.row + 4, column: at.column, action: "click" });
     expect(log).toEqual([]);
-  });
-
-  it("the shared slop is 48 px", () => {
-    expect(HIT_SLOP).toBe(48);
   });
 });

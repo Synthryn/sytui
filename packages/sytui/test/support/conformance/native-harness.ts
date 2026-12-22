@@ -17,9 +17,6 @@ import {
 } from "../../../src/host/index.ts";
 import { serializeCanonicalJson, sha256Text, type JsonValue } from "../../../src/spec/index.ts";
 
-import { VirtualClock } from "./scenario.ts";
-import { omitUndefined } from "../../../src/runtime/optional.ts";
-
 export const NATIVE_TEST_HARNESS_REVISION = "0.1" as const;
 export const NATIVE_TEST_CAPTURE_SCHEMA = "sytui.native-test-capture:0.1" as const;
 export const DEFAULT_NATIVE_TEST_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
@@ -36,10 +33,7 @@ export interface NativeTestViewport {
 }
 
 export interface NativeTestHarnessOptions {
-  readonly artifactPath?: string | URL;
   readonly viewport?: NativeTestViewport;
-  readonly clock?: VirtualClock;
-  readonly initialMicros?: string;
   readonly maxDrain?: number;
   readonly maxCaptureBytes?: number;
 }
@@ -79,7 +73,7 @@ export class NativeTestHarnessError extends Error {
 }
 
 export interface NativeTestInputReceipt {
-  readonly kind: "bytes" | "key" | "text" | "paste";
+  readonly kind: "key" | "text" | "paste";
   readonly bytes: Uint8Array;
   /** Number of decoded native parser records admitted by this feed. */
   readonly count: number;
@@ -96,8 +90,6 @@ export interface NativeTestResizeReceipt {
 
 export interface NativeTestTerminal {
   readonly dimensions: NativeTestViewport;
-  inject(input: Uint8Array | string): NativeTestInputReceipt;
-  injectBytes(input: Uint8Array): NativeTestInputReceipt;
   key(key: string, modifiers?: readonly NativeTestModifier[]): NativeTestInputReceipt;
   text(input: string): NativeTestInputReceipt;
   paste(input: string): NativeTestInputReceipt;
@@ -221,14 +213,6 @@ function checkedViewport(viewport: NativeTestViewport | undefined): NativeTestVi
 
 function checkedInput(input: Uint8Array | string): Uint8Array {
   const bytes = typeof input === "string" ? TEXT_ENCODER.encode(input) : new Uint8Array(input);
-  if (!(input instanceof Uint8Array) && typeof input !== "string") {
-    throw new NativeTestHarnessError(
-      "SYTUI_NATIVE_TEST_INVALID_INPUT",
-      "UTF-8 text or Uint8Array input",
-      typeof input,
-      "inject terminal bytes or a string",
-    );
-  }
   if (bytes.byteLength > MAX_NATIVE_TEST_INPUT_BYTES) {
     throw new NativeTestHarnessError(
       "SYTUI_NATIVE_TEST_INVALID_INPUT",
@@ -240,34 +224,6 @@ function checkedInput(input: Uint8Array | string): Uint8Array {
   return bytes;
 }
 
-function checkedCommitBytes(input: Uint8Array): Uint8Array {
-  if (!(input instanceof Uint8Array)) {
-    throw new NativeTestHarnessError(
-      "SYTUI_NATIVE_TEST_INVALID_INPUT",
-      "mutation bytes as a Uint8Array",
-      typeof input,
-      "provide encoded native mutation bytes",
-    );
-  }
-  return new Uint8Array(input);
-}
-
-function checkedModifiers(modifiers: readonly NativeTestModifier[]): readonly NativeTestModifier[] {
-  const unique = new Set<NativeTestModifier>();
-  for (const modifier of modifiers) {
-    if (!(modifier in MODIFIER_CODES)) {
-      throw new NativeTestHarnessError(
-        "SYTUI_NATIVE_TEST_INVALID_INPUT",
-        "known terminal modifiers",
-        modifier,
-        "use shift, alt, ctrl, or meta",
-      );
-    }
-    unique.add(modifier);
-  }
-  return Object.freeze([...unique]);
-}
-
 function keyBytes(key: string, modifiers: readonly NativeTestModifier[]): Uint8Array {
   if (key.length === 0) {
     throw new NativeTestHarnessError(
@@ -277,7 +233,7 @@ function keyBytes(key: string, modifiers: readonly NativeTestModifier[]): Uint8A
       "provide a named key or one printable character",
     );
   }
-  const normalized = checkedModifiers(modifiers);
+  const normalized = [...new Set(modifiers)];
   const base = KEY_SEQUENCES[key];
   if (normalized.length === 0) return checkedInput(base ?? key);
   const arrow = { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" }[key];
@@ -322,14 +278,6 @@ function keyBytes(key: string, modifiers: readonly NativeTestModifier[]): Uint8A
   return checkedInput(base ?? key);
 }
 
-function copyBytes(bytes: Uint8Array): Uint8Array {
-  return new Uint8Array(bytes);
-}
-
-function freezeBytes(bytes: Uint8Array): Uint8Array {
-  return copyBytes(bytes);
-}
-
 function nativeJsonValue(value: unknown): JsonValue {
   if (value === null || typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "bigint") return value.toString();
@@ -348,23 +296,19 @@ function nativeJsonValue(value: unknown): JsonValue {
 }
 
 function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
+  return Buffer.from(bytes).toString("base64");
 }
 
-function createClock(options: NativeTestHarnessOptions): VirtualClock {
-  if (options.clock !== undefined) return options.clock;
-  const result = VirtualClock.create(options.initialMicros ?? "0");
-  if (!result.ok) {
-    throw new NativeTestHarnessError(
-      "SYTUI_NATIVE_TEST_INVALID_INPUT",
-      "initialMicros as a decimal uint64 string",
-      result.error.received.join(", "),
-      result.error.remedy,
-    );
+class VirtualClock {
+  #micros = 0n;
+
+  get nowMicros(): string {
+    return this.#micros.toString();
   }
-  return result.value;
+
+  advanceTo(micros: bigint): void {
+    this.#micros = micros;
+  }
 }
 
 class NativeTestTerminalImpl implements NativeTestTerminal {
@@ -393,14 +337,6 @@ class NativeTestTerminalImpl implements NativeTestTerminal {
 
   get dimensions(): NativeTestViewport {
     return this.#dimensions;
-  }
-
-  inject(input: Uint8Array | string): NativeTestInputReceipt {
-    return this.#injectBytes(checkedInput(input), "bytes");
-  }
-
-  injectBytes(input: Uint8Array): NativeTestInputReceipt {
-    return this.inject(input);
   }
 
   key(key: string, modifiers: readonly NativeTestModifier[] = []): NativeTestInputReceipt {
@@ -443,7 +379,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   #disposed = false;
 
   constructor(options: NativeTestHarnessOptions) {
-    this.clock = createClock(options);
+    this.clock = new VirtualClock();
     this.#maxDrain = checkedPositive(options.maxDrain, DEFAULT_NATIVE_TEST_MAX_DRAIN, "maxDrain");
     this.#maxCaptureBytes = checkedPositive(
       options.maxCaptureBytes,
@@ -451,9 +387,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       "maxCaptureBytes",
     );
     const viewport = checkedViewport(options.viewport);
-    const session = createNativeSession(
-      omitUndefined({ artifactPath: options.artifactPath, headless: true }),
-    );
+    const session = createNativeSession({ headless: true });
     this.session = session;
     try {
       this.terminal = new NativeTestTerminalImpl(session, this.clock, viewport, (bytes, kind) =>
@@ -472,16 +406,8 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 
   commit(submission: NativeTestCommit): NativeCommitAcknowledgement {
     ensureActive(this.session);
-    if (submission instanceof Uint8Array) return this.session.commit(copyBytes(submission));
-    if (submission === null || typeof submission !== "object") {
-      throw new NativeTestHarnessError(
-        "SYTUI_NATIVE_TEST_INVALID_INPUT",
-        "a mutation Uint8Array or contextual submission",
-        typeof submission,
-        "provide native mutation bytes",
-      );
-    }
-    const bytes = checkedCommitBytes(submission.bytes);
+    if (submission instanceof Uint8Array) return this.session.commit(new Uint8Array(submission));
+    const bytes = new Uint8Array(submission.bytes);
     if (submission.context !== undefined) {
       const contextual = this.session.commitWithContext;
       if (contextual === undefined) {
@@ -500,10 +426,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   drain(): NativeTestDrain {
     ensureActive(this.session);
     const readyCommitCount = this.readyCommitCount();
-    const canInspectOutput = this.session.peekOutputWithProvenance !== undefined;
-    const initialOutput = canInspectOutput
-      ? (this.session.peekOutputWithProvenance?.() ?? null)
-      : undefined;
+    const initialOutput = this.session.peekOutputWithProvenance?.();
     const commits = Object.freeze(
       (readyCommitCount === 0 ? [] : this.session.drainEvents(this.#maxDrain)).map((event) =>
         freezeCommit(event),
@@ -521,7 +444,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       atMicros: this.clock.nowMicros,
       commits,
       input,
-      output: freezeBytes(output),
+      output,
       diagnostics: this.session.diagnostics(),
     });
   }
@@ -554,10 +477,10 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       schema: NATIVE_TEST_CAPTURE_SCHEMA,
       harnessRevision: NATIVE_TEST_HARNESS_REVISION,
       atMicros: this.clock.nowMicros,
-      commits: Object.freeze(this.#commits.map((event) => freezeCommit(event))),
+      commits: Object.freeze([...this.#commits]),
       inputEvents: Object.freeze([...this.#inputEvents]),
       inputAdmissions: Object.freeze([...this.#inputAdmissions]),
-      output: freezeBytes(output),
+      output,
       outputBase64,
       outputText: TEXT_DECODER.decode(output),
       canonicalJson,
@@ -574,12 +497,12 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 
   private inject(bytes: Uint8Array, kind: NativeTestInputReceipt["kind"]): NativeTestInputReceipt {
     ensureActive(this.session);
-    const copy = copyBytes(bytes);
+    const copy = new Uint8Array(bytes);
     const admission = this.session.feedInputWithAdmission?.(copy);
     const count = admission?.count ?? this.session.feedInput(copy);
     return Object.freeze({
       kind,
-      bytes: freezeBytes(copy),
+      bytes: new Uint8Array(copy),
       count,
       admissionId: admission?.admissionId ?? null,
       atMicros: this.clock.nowMicros,
@@ -607,7 +530,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       bytes = this.session.drainInputEvents(this.#maxDrain);
     }
     const batch = bytes.byteLength === 0 ? EMPTY_EVENT_BATCH : decodeSemanticEventBatch(bytes);
-    return Object.freeze({ bytes: freezeBytes(bytes), admissions, batch });
+    return Object.freeze({ bytes, admissions, batch });
   }
 
   private readyCommitCount(): number {

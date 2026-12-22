@@ -1,7 +1,6 @@
 import type { Key, Selection } from "react-stately";
 import type { Mounted } from "./support.ts";
 
-/** The zero-based line of the frame showing `text` (-1 when none does). */
 export function lineOf(view: Mounted, text: string): number {
   return view
     .frame()
@@ -21,7 +20,6 @@ export function cellOf(
   return { row, column: line.indexOf(glyph, afterText ? line.indexOf(text) : 0) };
 }
 
-/** The keys of a selection (`"all"` stays as it is). */
 export function keysOf(selection: Selection): Key[] | "all" {
   return selection === "all" ? "all" : [...selection];
 }

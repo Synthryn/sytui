@@ -61,7 +61,7 @@ async function tick(view: Mounted, queue: ToastQueue<Content>, ms: number): Prom
   await view.rerender(app(queue));
 }
 
-async function at(placement: ToastPlacement): Promise<{ row: number; column: number }> {
+async function placedAt(placement: ToastPlacement): Promise<{ row: number; column: number }> {
   const queue = new ToastQueue<Content>();
   const region = (): ReactElement => h(ToastRegion<Content>, { queue, placement, children: Item });
   const view = await mount(region(), SIZE);
@@ -87,7 +87,6 @@ describe("Toast", () => {
     await view.rerender(app(queue));
     const toast = view.getByText("Saved", { exact: false });
     expect(toast.row).toBeGreaterThan(SIZE.rows - 5);
-    // The toast reaches the right edge: its close button sits in the last few columns.
     expect(view.getByText("x").column).toBeGreaterThan(SIZE.columns - 8);
     const nodes = view.accessibility().nodes;
     expect(nodes.find((entry) => entry.role === "region")?.name).toBe("Notifications");
@@ -95,12 +94,16 @@ describe("Toast", () => {
     expect(alert?.name).toBe("Saved");
   });
 
-  it("places the stack in the requested corner or centred, start and end ahead of each other", async () => {
-    const top = [await at("top start"), await at("top center"), await at("top end")] as const;
+  it("places the stack at the start, centre or end of the top or bottom edge", async () => {
+    const top = [
+      await placedAt("top start"),
+      await placedAt("top center"),
+      await placedAt("top end"),
+    ] as const;
     const bottom = [
-      await at("bottom start"),
-      await at("bottom center"),
-      await at("bottom end"),
+      await placedAt("bottom start"),
+      await placedAt("bottom center"),
+      await placedAt("bottom end"),
     ] as const;
     for (const place of top) expect(place.row).toBeLessThan(4);
     for (const place of bottom) expect(place.row).toBeGreaterThan(SIZE.rows - 5);
@@ -110,7 +113,7 @@ describe("Toast", () => {
     }
   });
 
-  it("leaves the page beside a centred stack pressable beside it", async () => {
+  it("leaves the page beside a centred stack pressable", async () => {
     const queue = new ToastQueue<Content>();
     const pressed: string[] = [];
     const page = (): ReactElement =>
@@ -192,26 +195,18 @@ describe("Toast", () => {
 
   it("moves focus into the region on F6 and back out on the next F6", async () => {
     const queue = new ToastQueue<Content>();
-    const view = await mount(
+    const page = (): ReactElement =>
       h(
         "view",
         { className: "w-full h-full flex-col" },
         h(Button, null, "Main"),
         h(ToastRegion<Content>, { queue, children: Item }),
-      ),
-      SIZE,
-    );
+      );
+    const view = await mount(page(), SIZE);
     await view.user.keyboard("{Tab}");
     expect(focusedText()).toBe("Main");
     queue.add({ title: "Saved" });
-    await view.rerender(
-      h(
-        "view",
-        { className: "w-full h-full flex-col" },
-        h(Button, null, "Main"),
-        h(ToastRegion<Content>, { queue, children: Item }),
-      ),
-    );
+    await view.rerender(page());
     await view.user.keyboard("{F6}");
     expect(focusedText()).toBe("x");
     await view.user.keyboard("{F6}");

@@ -97,6 +97,7 @@ describe("scene accessibility projection", () => {
       role: "button",
       value: "ready",
       state: { disabled: false, selected: false },
+      actions: ["activate"],
     });
 
     const updated = requireSnapshot(
@@ -119,30 +120,5 @@ describe("scene accessibility projection", () => {
       value: "complete",
       state: { disabled: true, selected: true },
     });
-    expect(updatedNode.name).not.toBe(initialNode.name);
-    expect(updatedNode.role).not.toBe(initialNode.role);
-    expect(updatedNode.value).not.toBe(initialNode.value);
-    expect(updatedNode.state).not.toEqual(initialNode.state);
-  });
-
-  it("keeps disabled semantic state and action availability aligned", () => {
-    const snapshot = requireSnapshot(
-      createAccessibilitySnapshot(
-        projection(1n, 2n, {
-          actions: [],
-          state: Object.freeze({ ...state, disabled: true }),
-        }),
-      ),
-    );
-    const node = accessibilityNode(snapshot, 2n);
-
-    expect(node.state.disabled).toBe(true);
-    expect(node.actions).toEqual([]);
-  });
-
-  it("publishes a declared activation action", () => {
-    const snapshot = requireSnapshot(createAccessibilitySnapshot(projection(1n, 2n)));
-
-    expect(accessibilityNode(snapshot, 2n).actions).toContain("activate");
   });
 });

@@ -122,7 +122,6 @@ describe("TextField", () => {
     await view.user.keyboard("{Tab}");
     await view.user.type("x".repeat(DIRECT_INPUT_MAX_BYTES + 4000));
     expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
-    // A full field takes nothing more, and a selection can still be replaced.
     await view.user.type("y");
     expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
     view.getByText("Name");
@@ -177,7 +176,7 @@ describe("TextField", () => {
 
   it("publishes aria-required and aria-invalid and exposes them as render props", async () => {
     const seen: unknown[] = [];
-    const view = await mount(
+    await mount(
       field({
         isRequired: true,
         isInvalid: true,
@@ -196,7 +195,6 @@ describe("TextField", () => {
       isDisabled: false,
       isReadOnly: false,
     });
-    await view.unmount();
   });
 
   it("publishes invalid, read-only and required state on the textbox through the contract", async () => {
@@ -206,7 +204,6 @@ describe("TextField", () => {
     const plain = await mount(field());
     plain.getByRole("textbox", { invalid: false, readOnly: false, required: false });
     expect(() => plain.getByRole("textbox", { required: true })).toThrow(/not found/u);
-    await plain.unmount();
   });
 
   it("reports focus-visible after a key and a plain focus after a pointer press", async () => {

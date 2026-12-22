@@ -13,6 +13,7 @@ import {
   FactoryInput,
   FactoryOutput,
   factoryOptions,
+  TTY_ENVIRONMENT,
   requireAddedResizeListener,
   withSshTty,
   requireStdioHandle,
@@ -131,14 +132,7 @@ describe("terminal app factory", () => {
     output.rows = 44;
     const runtime = createNodeTerminalApp({
       ...factoryOptions(new FactoryInput(), output),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
     });
 
     expect(runtime.interaction.snapshot.viewport).toEqual({ columns: 132, rows: 44 });
@@ -268,14 +262,7 @@ describe("terminal app factory", () => {
     const base = factoryOptions(input, output);
     const runtime = createNodeTerminalApp({
       ...base,
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       source: {
         ...base.source,
         render: (_state: string, context?: TerminalFrameRenderContext): string => {
@@ -317,14 +304,7 @@ describe("terminal app factory", () => {
     const base = factoryOptions(input, output);
     const runtime = createNodeTerminalApp({
       ...base,
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       source: {
         ...base.source,
         render: (_state: string, context?: TerminalFrameRenderContext): string => {
@@ -359,14 +339,7 @@ describe("terminal app factory", () => {
     const base = factoryOptions(input, output);
     const runtime = createNodeTerminalApp({
       ...base,
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       source: {
         ...base.source,
         render: (_state: string, context?: TerminalFrameRenderContext): string => {
@@ -402,14 +375,7 @@ describe("terminal app factory", () => {
     const base = factoryOptions(input, output);
     const runtime = createNodeTerminalApp({
       ...base,
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       source: {
         ...base.source,
         render: (_state: string, context?: TerminalFrameRenderContext): string => {
@@ -445,14 +411,7 @@ describe("terminal app factory", () => {
     void closedInteraction.close();
     const runtime = createNodeTerminalApp({
       ...factoryOptions(input, output),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       interaction: closedInteraction,
     });
 
@@ -507,14 +466,7 @@ describe("terminal app factory", () => {
     {
       options: {
         dimensions: { columns: 96, rows: 28 },
-        environment: {
-          inputIsTTY: true,
-          noColor: false,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-          term: "xterm-256color",
-        },
+        environment: TTY_ENVIRONMENT,
       },
     },
     {
@@ -570,14 +522,7 @@ describe("terminal app factory", () => {
     const output = new FactoryOutput();
     const runtime = createNodeTerminalApp({
       ...factoryOptions(input, output),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
     });
 
     expect(runtime.selection.kind).toBe("posix-tty");
@@ -615,14 +560,7 @@ describe("terminal app factory", () => {
     const input = new FactoryInput();
     const runtime = createNodeTerminalApp({
       ...factoryOptions(input, new FactoryOutput()),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
       rawMode: false,
     });
 
@@ -642,14 +580,7 @@ describe("terminal app factory", () => {
     const input = new FactoryInput();
     const options = {
       ...factoryOptions(input, new FactoryOutput()),
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
+      environment: TTY_ENVIRONMENT,
     };
     Reflect.set(options, "rawMode", "false");
 

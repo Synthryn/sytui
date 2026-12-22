@@ -47,7 +47,7 @@ describe("paint failure JS lifecycle model", () => {
     }
   });
 
-  it("retains real admitted T2 when eager foreign T3 fails its application guard", async () => {
+  it("keeps the admitted transaction when a foreign commit breaks its application guard", async () => {
     let beforeAdmission = NO_DISPOSAL_OBSERVER;
     const model = await paintFailureModel(undefined, { beforeAdmission: () => beforeAdmission() });
     beforeAdmission = () =>
@@ -70,7 +70,7 @@ describe("paint failure JS lifecycle model", () => {
     }
   });
 
-  it("retains admitted T2 when an actual source update invalidates its owner guard", async () => {
+  it("keeps the admitted transaction when a source update breaks its owner guard", async () => {
     let beforeAdmission = NO_DISPOSAL_OBSERVER;
     const model = await paintFailureModel(undefined, { beforeAdmission: () => beforeAdmission() });
     beforeAdmission = model.changeSource;

@@ -2,29 +2,36 @@ import { describe, expect, it, vi } from "vitest";
 
 import { nativeSessionHandle, type NativeSessionHandle } from "../../src/host/native.ts";
 
+function nativeStub() {
+  return {
+    commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+    dispose: (): void => undefined,
+    drainEvents: () => [],
+    drainInputEvents: () => new Uint8Array(),
+    drainOutput: () => new Uint8Array(),
+    feedInput: () => 0,
+    isDisposed: () => false,
+    lastFrameRevision: () => null,
+    pendingEvents: () => 0,
+    pendingInputEvents: () => 0,
+    pendingOutput: () => 0,
+    resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+    setWakeHandler: (_handler: (() => void) | null): void => undefined,
+    wakeCount: () => 0,
+  };
+}
+
 describe("native wake-handler boundary", () => {
   it("rejects invalid raw-JS handlers before native call or state mutation", () => {
     let nativeCalls = 0;
     let nativeHandler: (() => void) | null = null;
     let wakeCalls = 0;
     const native = {
-      commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
-      dispose: () => undefined,
-      drainEvents: () => [],
-      drainInputEvents: () => new Uint8Array(),
-      drainOutput: () => new Uint8Array(),
-      feedInput: () => 0,
-      isDisposed: () => false,
-      lastFrameRevision: () => null,
-      pendingEvents: () => 0,
-      pendingInputEvents: () => 0,
-      pendingOutput: () => 0,
-      resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+      ...nativeStub(),
       setWakeHandler: (handler: (() => void) | null): void => {
         nativeCalls += 1;
         nativeHandler = handler;
       },
-      wakeCount: () => 0,
     };
     const session = nativeSessionHandle(native, "wake-handler-test");
     const handler = (): void => {
@@ -58,6 +65,7 @@ describe("native wake-handler boundary", () => {
     let disposeCalls = 0;
     let session: NativeSessionHandle | undefined;
     const native = {
+      ...nativeStub(),
       commit: () => {
         throw new Error("native session is disposed");
       },
@@ -66,18 +74,7 @@ describe("native wake-handler boundary", () => {
         disposed = true;
         session?.close();
       },
-      drainEvents: () => [],
-      drainInputEvents: () => new Uint8Array(),
-      drainOutput: () => new Uint8Array(),
-      feedInput: () => 0,
       isDisposed: () => disposed,
-      lastFrameRevision: () => null,
-      pendingEvents: () => 0,
-      pendingInputEvents: () => 0,
-      pendingOutput: () => 0,
-      resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
-      setWakeHandler: () => undefined,
-      wakeCount: () => 0,
     };
     session = nativeSessionHandle(native, "reentrant-close-test");
 
@@ -100,22 +97,7 @@ describe("native wake-handler boundary", () => {
       .mockImplementationOnce(() => {
         disposed = true;
       });
-    const native = {
-      commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
-      dispose,
-      drainEvents: () => [],
-      drainInputEvents: () => new Uint8Array(),
-      drainOutput: () => new Uint8Array(),
-      feedInput: () => 0,
-      isDisposed: () => disposed,
-      lastFrameRevision: () => null,
-      pendingEvents: () => 0,
-      pendingInputEvents: () => 0,
-      pendingOutput: () => 0,
-      resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
-      setWakeHandler: () => undefined,
-      wakeCount: () => 0,
-    };
+    const native = { ...nativeStub(), dispose, isDisposed: () => disposed };
     const session = nativeSessionHandle(native, "retry-close-test");
 
     expect(() => session.close()).toThrow(failure);

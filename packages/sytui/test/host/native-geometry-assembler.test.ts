@@ -138,10 +138,7 @@ function fullWire(snapshot: Snapshot, transaction: number): Wire {
   };
 }
 
-/**
- * What the native drain sends: packed entries, a delta against the geometry last delivered or
- * else a full snapshot.
- */
+/** The native drain sends a delta against the last delivered geometry, else a full snapshot. */
 function nativeWire(
   snapshot: Snapshot,
   baseline: Snapshot | undefined,
@@ -283,7 +280,7 @@ const shiftedPlacement = (entry: Wire, rows: number): Wire => ({
   clippedRect: entry.clippedRect === null ? null : moveRows(entry.clippedRect, rows),
 });
 
-/** `entries` with those of the `[from, to)` range moved by `rows`, except one given as sent. */
+/** Moves the `[from, to)` range by `rows`, except the `sent` entry, which is taken as is. */
 function shiftedWith(
   entries: readonly Wire[],
   [from, to]: readonly [number, number],
@@ -308,7 +305,7 @@ const listOf = (geometry: ReturnType<NativeGeometryAssembler["apply"]>) =>
   geometry === null ? [] : geometry.placements;
 
 describe("native geometry delta assembly", () => {
-  it("rebuilds the snapshot the object parser reads for random update, add, remove, reorder, resize and reset sequences", () => {
+  it("rebuilds the object parser's snapshot across random geometry change sequences", () => {
     const totals = Array.from({ length: 150 }, (_, index) => runSequence(index + 1));
     expect(totals.flatMap((entry) => entry.assembled)).toStrictEqual(
       totals.flatMap((entry) => entry.expected),
@@ -468,13 +465,11 @@ describe("native geometry delta assembly", () => {
       };
       const after = assembler.apply(wire, "fixture", fail);
       expect(after).toStrictEqual(parseNativeGeometry(fullWire(expected, 2), "fixture", fail));
-      // Consumers learn what moved whole and what was rewritten from the list itself.
       expect(patchShifts(listOf(after), listOf(before))).toEqual([
         { start: 0, count: 20, columns: 0, rows: -3 },
         { start: 21, count: 19, columns: 0, rows: -3 },
       ]);
       expect(rewrittenPositions(listOf(after), listOf(before))).toEqual([20]);
-      // The next delta moves them again from what the last one left.
       const again = {
         ...nativeWire(expected, expected, 3),
         packed: packGeometry({

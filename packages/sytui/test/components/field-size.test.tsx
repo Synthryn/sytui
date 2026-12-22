@@ -241,12 +241,11 @@ describe("field size", () => {
   });
 
   it("a DateInput is three rows tall, and one row at the small size", async () => {
-    const date = new CalendarDate(2026, 6, 10);
     const view = await mount(
       column(
-        h(DateField, { "aria-label": "Start", defaultValue: date }, h(DateInput)),
+        h(DateField, { "aria-label": "Start", defaultValue: day }, h(DateInput)),
         h("text", null, "between"),
-        h(DateField, { "aria-label": "End", defaultValue: date }, h(DateInput, { size: "sm" })),
+        h(DateField, { "aria-label": "End", defaultValue: day }, h(DateInput, { size: "sm" })),
         h("text", null, "after"),
       ),
     );

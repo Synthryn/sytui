@@ -17,7 +17,7 @@ import {
   isRegisteredCustomSurfaceNativeSession,
   type CustomSurfaceNativeSessionCapability,
 } from "../../src/core/custom-surface-authority.ts";
-import { validateColorReference } from "../../src/core/style-validation.ts";
+import { validateColorReference } from "../../src/core/style-validation-primitives.ts";
 import type { StyleAttribute } from "../../src/core/style-types.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
@@ -29,7 +29,6 @@ const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;
 const MAX_OWNER_LENGTH = 128;
 const MAX_STYLE_ATTRIBUTES = 5;
-const MAX_CELLS = 65_536;
 const MAX_OUTPUT_SPANS = 65_536;
 const MAX_TEXT_UNITS = 1_000_000;
 const MAX_TEXT_BYTES = 4_194_304;
@@ -72,7 +71,6 @@ interface SnapshotInterval {
 
 interface AdmissionState {
   readonly occupied: Map<number, SnapshotInterval[]>;
-  outputSpans: number;
   textBytes: number;
   textUnits: number;
 }
@@ -147,7 +145,6 @@ export function admitCustomSurfaceSnapshot(
 
   const state: AdmissionState = {
     occupied: new Map<number, SnapshotInterval[]>(),
-    outputSpans: 0,
     textBytes: 0,
     textUnits: 0,
   };
@@ -179,7 +176,7 @@ export function admitCustomSurfaceSnapshot(
     invalid("accessible text matching custom surface content", accessibleText);
   }
   validateSnapshotStatus(metadata, cells, runs);
-  const admitted: CustomSurfaceSnapshot = Object.freeze({
+  return Object.freeze({
     accessibleText,
     alt: metadata.alt,
     cells: Object.freeze(cells),
@@ -197,7 +194,6 @@ export function admitCustomSurfaceSnapshot(
     runs: Object.freeze(runs),
     status: metadata.status,
   });
-  return admitted;
 }
 
 function readSnapshotMetadata(
@@ -225,8 +221,8 @@ function readSnapshotMetadata(
 
   const columns = requiredSnapshotNumber(source, "columns", "custom surface columns");
   const rows = requiredSnapshotNumber(source, "rows", "custom surface rows");
-  validateDimension(columns, "custom surface snapshot columns", MAX_CELLS);
-  validateDimension(rows, "custom surface snapshot rows", MAX_CELLS);
+  validateDimension(columns, "custom surface snapshot columns");
+  validateDimension(rows, "custom surface snapshot rows");
   const clip = normalizeSnapshotRect(snapshotProperty(source, "clip"), "surface clip");
   const origin = normalizeSnapshotPoint(snapshotProperty(source, "origin"), "surface origin");
   if (
@@ -531,7 +527,6 @@ function admitSnapshotCell(
   validateCoordinate(row, "cell row");
   validateVisible(options.clip, row, column, width, "cells");
   reserve(state, row, column, width);
-  pushOutput(state, output.length + 1);
   output.push(
     Object.freeze({
       column,
@@ -563,7 +558,6 @@ function admitSnapshotRun(
   validateCoordinate(row, "run row");
   validateVisible(options.clip, row, column, width, "runs");
   reserve(state, row, column, width);
-  pushOutput(state, output.length + 1);
   output.push(
     Object.freeze({
       column,
@@ -690,9 +684,9 @@ function validateIdentifier(value: string, label: string): void {
   if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
 }
 
-function validateDimension(value: number, label: string, maximum: number): void {
+function validateDimension(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) unsafe(label, value);
-  if (value > MAX_DIMENSION || value > maximum) limit(label, value);
+  if (value > MAX_DIMENSION) limit(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
@@ -734,11 +728,6 @@ function validateNoOverlaps(state: AdmissionState): void {
       }
     }
   }
-}
-
-function pushOutput(state: AdmissionState, next: number): void {
-  if (next > MAX_OUTPUT_SPANS) limit("custom surface output spans", next);
-  state.outputSpans = next;
 }
 
 function validateNativeEvidence(

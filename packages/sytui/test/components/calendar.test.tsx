@@ -21,10 +21,10 @@ import {
 import { Button } from "../../src/components/button/button.ts";
 import { Heading } from "../../src/components/heading/heading.ts";
 import { Text } from "../../src/components/text/text.ts";
-import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import doc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
 import { find, must } from "./centering-support.ts";
 import { boxes } from "./layout-support.ts";
+import { inLocale } from "./picker-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, STRESS_TIMEOUT_MS, unmountAll, type Mounted } from "./support.ts";
 
@@ -32,7 +32,6 @@ import { mount, STRESS_TIMEOUT_MS, unmountAll, type Mounted } from "./support.ts
 const marked: CalendarCellProps["children"] = ({ isFocused, formattedDate }) =>
   isFocused ? `[${formattedDate}]` : formattedDate;
 
-/** The names of the gridcells the accessibility tree publishes as selected. */
 const selectedNames = (view: Mounted): string[] =>
   view
     .accessibility()
@@ -52,7 +51,6 @@ const recordJune10 =
     return values.isSelected ? "bg-primary" : "";
   };
 
-/** A cell `children` that tallies today's date and the dates outside the month. */
 const tally =
   (todays: number[], outside: string[]) =>
   ({ isToday, isOutsideMonth, formattedDate }: CalendarCellRenderProps): string => {
@@ -61,7 +59,6 @@ const tally =
     return formattedDate;
   };
 
-/** A cell `className` that records the dates the pointer hovers. */
 const recordHover =
   (hovered: string[]) =>
   (values: CalendarCellRenderProps): string => {
@@ -102,22 +99,17 @@ const calendar = (
     grids,
   );
 
-const inLocale = (locale: string, element: ReactElement): ReactElement =>
-  h(I18nProvider, { locale }, element);
-
-/** The day number the host focus is on, read from the bracketed cell. */
 function focusedDay(view: Mounted): string | null {
   return /\[(\d+)\]/u.exec(view.frame())?.[1] ?? null;
 }
 
-/** A cell by its day number (June's 5 to 30 are unique on screen). */
 const day = (view: Mounted, text: string) => view.getByText(text);
 
 async function open(props: Partial<CalendarProps<DateValue>> = {}): Promise<Mounted> {
   return mount(calendar(props), { columns: 40, rows: 26 });
 }
 
-/** The first control takes focus on mount (D-33): two Tabs pass the next button and land on the focused date. */
+/** The first control takes focus on mount: two Tabs pass the next button and land on the focused date. */
 async function intoGrid(view: Mounted): Promise<void> {
   await view.user.keyboard("{Tab}{Tab}");
 }
@@ -447,31 +439,20 @@ describe("Calendar", () => {
     expect(focusedDay(view)).toBe("14");
   });
 
-  it("resolves className, style and children functions with the cell's render props", async () => {
+  it("passes the cell's render props to className", async () => {
     const seen: Record<string, boolean | string>[] = [];
-    const view = await mount(
-      calendar(
-        { defaultValue: new CalendarDate(2026, 6, 10) },
-        grid(
-          {},
-          {
-            className: recordJune10(seen),
-          },
-        ),
-      ),
-    );
+    await mount(calendar({}, grid({}, { className: recordJune10(seen) })));
     expect(seen.at(-1)).toEqual({ selected: true, outside: false, formatted: "10" });
-    expect(view.frame()).toContain("10");
   });
 
-  it("flags today, the outside month and the selection as render props and data attributes", async () => {
+  it("passes today and outside-month flags to cell children", async () => {
     const todays: number[] = [];
     const outside: string[] = [];
     // A pinned clock: June 2026 starts on a Monday, so it always has outside-month cells.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 15, 12));
-    const view = await mount(
-      // No `defaultValue`: the calendar opens on the current month, which is where today is.
+    // No `defaultValue`: the calendar opens on the current month, which is where today is.
+    await mount(
       h(
         Calendar<DateValue>,
         { "aria-label": "Date" },
@@ -481,7 +462,6 @@ describe("Calendar", () => {
     );
     expect(todays.length).toBeGreaterThan(0);
     expect(outside.length).toBeGreaterThan(0);
-    await view.unmount();
   });
 
   it(

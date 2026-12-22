@@ -195,8 +195,6 @@ describe("data-testid forwarding", () => {
     const frames: SytuiFrameAccessibility[] = [];
     await mount(element(), { ...SIZE, onFrameAccessibility: (frame) => frames.push(frame) });
     const found = frames.at(-1)?.nodes.find((node) => node.testId === "t");
-    expect(found, `${name} listed`).toBeDefined();
-    expect(found?.bounds, `${name} bounds`).not.toBeNull();
-    expect(found?.bounds?.width).toBeGreaterThan(0);
+    expect(found?.bounds?.width, name).toBeGreaterThan(0);
   });
 });

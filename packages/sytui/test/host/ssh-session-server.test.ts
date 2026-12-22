@@ -70,7 +70,7 @@ describe("SSH session-server contract", () => {
     expect(channel.destroyCalls).toBe(0);
   });
 
-  it("admit sessions independently and forwards only terminal environment", async () => {
+  it("admits sessions independently and forwards only terminal environment", async () => {
     const channelA = new FakeChannel();
     const channelB = new FakeChannel();
     const eventsA: string[] = [];

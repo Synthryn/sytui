@@ -9,13 +9,14 @@ import {
   fakeSession,
   failingDisposalSession,
   requireAggregateError,
-  duplicateContext,
+  fullFrameContext,
   queuedReconcile,
   fullFrameFailureFixture,
   fullFrameAdmissionFailureFixture,
   concurrentAdmissionFailureFixture,
   recoveryAdmissionCollisionFixture,
   recoveryFailureSession,
+  stubSession,
 } from "./native-scheduler-support.ts";
 
 describe("native slice scheduler", () => {
@@ -37,37 +38,16 @@ describe("native slice scheduler", () => {
       () => pending.length,
       () => pending.length,
     ];
-    const session: NativeSessionHandle = {
-      dispose: () => undefined,
-      close: () => undefined,
-      isDisposed: () => false,
-      commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
+    const { session } = stubSession({
       drainEvents: (maximum) => pending.splice(0, maximum),
       pendingEvents: () => {
         pendingCalls += 1;
         return at(pendingResponses, pendingCalls - 1)();
       },
-      feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
-      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
-      drainOutput: () => new Uint8Array(),
-      pendingOutput: () => 0,
-      lastFrameRevision: () => null,
-      diagnostics: () => ({
-        disposed: false,
-        pendingEvents: pending.length,
-        pendingInputEvents: 0,
-        pendingOutputBytes: 0,
-        wakeCount: 1,
-        lastFrameRevision: null,
-        frameWarnings: [],
-      }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;
       },
-      wakeCount: () => 1,
-    };
+    });
     const scheduler = new NativeSliceScheduler({
       session,
       maxDrain: 1,
@@ -104,32 +84,10 @@ describe("native slice scheduler", () => {
       },
     ] as const;
     let drainStep = 0;
-    const session: NativeSessionHandle = {
-      dispose: () => undefined,
-      close: () => undefined,
-      isDisposed: () => false,
-      commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
+    const { session } = stubSession({
       drainEvents: () => at(drainSteps, drainStep++)(),
       pendingEvents: () => pending,
-      feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
-      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
-      drainOutput: () => new Uint8Array(),
-      pendingOutput: () => 0,
-      lastFrameRevision: () => null,
-      diagnostics: () => ({
-        disposed: false,
-        pendingEvents: pending,
-        pendingInputEvents: 0,
-        pendingOutputBytes: 0,
-        wakeCount: 1,
-        lastFrameRevision: null,
-        frameWarnings: [],
-      }),
-      setWakeHandler: () => undefined,
-      wakeCount: () => 1,
-    };
+    });
     const scheduler = new NativeSliceScheduler({
       session,
       scheduleMacrotask: (task) => scheduled.push(task),
@@ -154,16 +112,7 @@ describe("native slice scheduler", () => {
     const scheduled: Array<() => void> = [];
     let pending = 1;
     let drainCalls = 0;
-    let disposed = false;
-    const session: NativeSessionHandle = {
-      dispose: () => {
-        disposed = true;
-      },
-      close: () => {
-        disposed = true;
-      },
-      isDisposed: () => disposed,
-      commit: () => ({ accepted: true, transaction: "2", queued: 1, woke: true }),
+    const { session } = stubSession({
       drainEvents: () => {
         drainCalls += 1;
         pending = 0;
@@ -171,26 +120,8 @@ describe("native slice scheduler", () => {
       },
       pendingEvents: () => pending,
       pendingReadyEvents: () => pending,
-      feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
       pendingReadyInputEvents: () => 0,
-      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
-      drainOutput: () => new Uint8Array(),
-      pendingOutput: () => 0,
-      lastFrameRevision: () => null,
-      diagnostics: () => ({
-        disposed,
-        pendingEvents: pending,
-        pendingInputEvents: 0,
-        pendingOutputBytes: 0,
-        wakeCount: 1,
-        lastFrameRevision: null,
-        frameWarnings: [],
-      }),
-      setWakeHandler: () => undefined,
-      wakeCount: () => 1,
-    };
+    });
     const scheduler = new NativeSliceScheduler({
       session,
       scheduleMacrotask: (task) => scheduled.push(task),
@@ -363,7 +294,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
@@ -391,7 +322,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
@@ -482,7 +413,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).rejects.toMatchObject({
@@ -514,7 +445,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: duplicateContext }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).rejects.toBe(failure);
@@ -560,7 +491,7 @@ describe("native slice scheduler", () => {
     }> = [];
     let terminalCallbacks = 0;
     const submissions = [
-      { bytes: Uint8Array.of(1), context: fixture.context },
+      { bytes: Uint8Array.of(1), context: fullFrameContext },
       { bytes: Uint8Array.of(2) },
     ] as const;
     let submissionIndex = 0;
@@ -632,7 +563,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
@@ -657,7 +588,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => ({ bytes: Uint8Array.of(1), context: fixture.context }),
+      reconcile: () => ({ bytes: Uint8Array.of(1), context: fullFrameContext }),
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ more: true });

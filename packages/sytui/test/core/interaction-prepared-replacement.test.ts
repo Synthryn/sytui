@@ -1,31 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
-import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { HitTester, type HitRegion } from "../../src/core/interaction-pointer.ts";
 import { type CommandDefinition } from "../../src/core/interaction-shared.ts";
-import {
-  DEEP_FROZEN,
-  replacementValidations,
-} from "../../src/core/interaction-prepared-private.ts";
-
-/** Freeze `value` all the way down and vouch for it, as the host does for a publication. */
-function deepFrozen<Value>(value: Value): Value {
-  if (typeof value !== "object" || value === null) return value;
-  for (const child of Object.values(value)) deepFrozen(child);
-  DEEP_FROZEN.add(value);
-  return Object.freeze(value);
-}
-
-const target = (nodeId: bigint, parentId: bigint | null = null): InteractionTarget => ({
-  nodeId,
-  parentId,
-  layer: "content",
-  visible: true,
-  pointerEvents: "auto",
-  focusable: true,
-  disabled: false,
-});
+import { replacementValidations } from "../../src/core/interaction-prepared-private.ts";
+import { deepFrozen, pointerTarget as target } from "./interaction-support.ts";
 
 const region = (targetId: bigint, column = Number(targetId) * 4): HitRegion => ({
   targetId,
@@ -84,7 +64,6 @@ describe("a replacement prepared from deeply frozen data", () => {
     expect(dispatcher.dispatch(1n, { kind: "programmatic", commandId: "ping" }).ok).toBe(true);
     expect(heard).toEqual(["programmatic"]);
 
-    // Anything else that changes the targets ends the shortcut.
     expect(dispatcher.unregisterTarget(1n).ok).toBe(true);
     expect(dispatcher.replaceTargets(targets).ok).toBe(true);
     expect(dispatcher.getTarget(1n)).toEqual(target(1n));
@@ -102,7 +81,6 @@ describe("a replacement prepared from deeply frozen data", () => {
     expect(replacementValidations.hitRegions).toBe(before + 2);
     expect(tester.hitTest(9, 1)).toMatchObject({ ok: true, value: { targetId: 2n } });
 
-    // A new array sharing one frozen region validates only the region that is new.
     const second = deepFrozen([kept, region(3n)]);
     expect(tester.replace(second).ok).toBe(true);
     expect(replacementValidations.hitRegions).toBe(before + 3);

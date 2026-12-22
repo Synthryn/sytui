@@ -12,7 +12,6 @@ import { mount } from "./support.ts";
 
 const DIGEST = "0".repeat(64);
 
-/** A frame of `columns` cells whose rows are `rows` texts (one span per character); the first row is red and bold. */
 function frame(rows: readonly string[], columns = 10): CellSurfaceFrame {
   const spans: CellSurfaceFrame["spans"][number][] = [];
   const cells: CellSurfaceFrame["cells"][number][] = [];
@@ -73,7 +72,6 @@ function restyled(
   };
 }
 
-/** The colors a cell shows, whichever way the terminal was told to swap them. */
 function shownColors(cell: VirtualCell): { ink: unknown; fill: unknown } {
   return cell.inverse
     ? { ink: cell.background, fill: cell.foreground }

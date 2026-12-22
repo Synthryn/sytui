@@ -405,7 +405,6 @@ function directSource(
   return { source, rootCommitSource, ready: assembly.ready, render, commit };
 }
 
-/** The source alone, for callers that publish their own roots. */
 function sourceFixture(listener: { current: (() => void) | null }): FrameSource<null> {
   return directSource(listener).source;
 }
@@ -432,7 +431,6 @@ function fakeOutputSourceFixture(): DirectSourceFixture {
   return fixture;
 }
 
-/** A fake root output that carries a real empty native commit and the fixture artifacts. */
 function fakeDirectOutput(
   extra: Omit<Partial<SytuiFramedRenderOutput>, "nativeOnly"> & {
     readonly nativeFrameId?: string;
@@ -661,8 +659,6 @@ export {
   nativeInputKeyRecord,
   nativeInteractionArtifacts,
   nativeOutputReceipt,
-  nativeOutputRoute,
-  nativeOutputRouteConfiguration,
   outputChunk,
   recoveryFacadeFixture,
   renderContext,

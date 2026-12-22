@@ -1,5 +1,5 @@
 import { createElement, useEffect, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
@@ -27,7 +27,6 @@ describe("an idle screen after a terminal resize", () => {
     await sleep(100);
     expect(mounted.frame().split("\n")).toHaveLength(1);
     await mounted.user.resize(10, 6);
-    await sleep(50);
-    expect(mounted.frame().split("\n").length).toBeGreaterThan(1);
+    await vi.waitFor(() => expect(mounted?.frame().split("\n").length).toBeGreaterThan(1));
   });
 });

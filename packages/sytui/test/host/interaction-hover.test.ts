@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
@@ -67,10 +68,6 @@ function hoverLifecycle(): HoverLifecycleFixture {
     },
   };
   return { controller, lifecycle, state };
-}
-
-function uninitializedMotionGate(): never {
-  throw new Error("first pointer motion gate was not initialized");
 }
 
 function createHost(
@@ -288,28 +285,16 @@ describe("SyTUI pointer hover host bridge", () => {
   });
 
   it("coalesces a raw motion flood behind one slow async callback", async () => {
-    let releaseFirst: () => void = uninitializedMotionGate;
-    const firstDone = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const first = Promise.withResolvers<void>();
     const events: InputMouseEvent[] = [];
-    let callbackIndex = 0;
-    const callbackGates: readonly [Promise<void>, Promise<void>, Promise<void>, Promise<void>] = [
-      firstDone,
-      Promise.resolve(),
-      Promise.resolve(),
-      Promise.resolve(),
-    ];
+    const gates = [first.promise];
     const host = createHost(() => undefined, {
       onMouseAsync: async (event) => {
         events.push(event);
-        const gate = callbackGates[Math.min(callbackIndex, callbackGates.length - 1)];
-        callbackIndex += 1;
-        await gate;
+        await gates[events.length - 1];
         return false;
       },
     });
-
     const batch = host.dispatchBatchAsync([
       mouse("move", 3, 1),
       mouse("move", 4, 1),
@@ -319,27 +304,23 @@ describe("SyTUI pointer hover host bridge", () => {
     await expect(batch).resolves.toHaveLength(4);
     expect(events.map(({ column }) => column)).toEqual([3]);
 
-    releaseFirst();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    first.resolve();
+    await setImmediate();
     expect(events.map(({ column }) => column)).toEqual([3, 6]);
   });
 
   it("cancels coalesced hover work at lifecycle abort without starting pending motion", async () => {
     const lifecycle = hoverLifecycle();
-    let releaseFirst: (() => void) | undefined;
-    const first = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const first = Promise.withResolvers<void>();
     const events: InputMouseEvent[] = [];
-    const signals: AbortSignal[] = [];
-    const missingContextSignal = new AbortController().signal;
-    const callbackGates = [first, Promise.resolve()];
+    const signals: (AbortSignal | undefined)[] = [];
+    const gates = [first.promise];
     const host = createHost(() => undefined, {
       lifecycle: lifecycle.lifecycle,
-      onMouseAsync: async (event, context = { signal: missingContextSignal }) => {
+      onMouseAsync: async (event, context) => {
         events.push(event);
-        signals.push(context.signal);
-        await callbackGates[events.length - 1];
+        signals.push(context?.signal);
+        await gates[events.length - 1];
         return false;
       },
     });
@@ -355,14 +336,15 @@ describe("SyTUI pointer hover host bridge", () => {
     expect(signals[0]?.aborted).toBe(true);
     expect(lifecycle.state.active).toBe(1);
 
-    releaseFirst?.();
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    first.resolve();
+    await setImmediate();
     expect(events.map(({ column }) => column)).toEqual([3]);
     await host.close();
     expect(lifecycle.state.active).toBe(0);
     await expect(host.dispatchAsync(mouse("move", 5, 1))).resolves.toMatchObject({ ok: true });
     expect(events.map(({ column }) => column)).toEqual([3]);
   });
+
   it("holds a bare-hover lease through host-only close without aborting its public signal", async () => {
     const source = hoverLifecycle(),
       release = Promise.withResolvers<void>();
@@ -453,6 +435,7 @@ describe("SyTUI pointer hover host bridge", () => {
     await handled.close();
     await failed.close();
   });
+
   it.each([
     ["close", false],
     ["pointer cancellation", true],

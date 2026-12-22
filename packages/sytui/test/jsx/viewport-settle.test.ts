@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createViewportElement, resolveViewportTree, Text, View } from "../../src/jsx/elements.ts";
 import type { UIElement, ViewportLayoutMeasure } from "../../src/jsx/types-element.ts";
 
-/** Layout that places every target at `columns`. */
 function placeAt(columns: number): ViewportLayoutMeasure {
   return (_tree, targets) => new Map(targets.map((target) => [target, columns]));
 }
@@ -25,7 +24,6 @@ const tree = (widths: number[]) =>
     ],
   });
 
-/** Layout that gives boxes `box` columns and real content `content`, per role. */
 const byRole = (box: () => number, content: () => number) =>
   vi.fn<ViewportLayoutMeasure>((_tree, targets, role) => {
     const placed = role === "box" ? box() : content();
@@ -205,11 +203,9 @@ describe("viewport factory settling", () => {
       seeded.render();
       // Seeded from 4 the passes run 4, 6, 8 and stop at the cap; the retry starts from 20.
       expect(seeded.widths).toEqual([4, 6, 8, 20, 10]);
-      // The same layout as a measure owner that never saw mode a.
       const fresh = owner(() => "b");
       fresh.render();
       expect(fresh.widths).toEqual([20, 10]);
-      // The converged result is remembered: the next commit starts from it.
       seeded.render();
       expect(seeded.widths).toEqual([10]);
     });
@@ -258,13 +254,11 @@ describe("viewport factory settling", () => {
       resolveViewportTree(tree(widths), at(20));
       expect(widths).toEqual([20, 10]);
       widths.length = 0;
-      // Content grows: the container now gives the factory more.
       box = 16;
       content = 16;
       resolveViewportTree(tree(widths), at(20));
       expect(widths).toEqual([10, 16]);
       widths.length = 0;
-      // Resize: a different size has its own seed.
       box = 30;
       content = 30;
       resolveViewportTree(tree(widths), at(40));

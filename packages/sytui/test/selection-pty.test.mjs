@@ -15,10 +15,6 @@ const testOptions = Object.freeze({
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const WAIT_MS = 15_000;
 
-/**
- * Resolve once `predicate()` holds. Rejects when the child exits first or after
- * WAIT_MS, with `describe()` as the message.
- */
 async function waitFor(session, predicate, describe) {
   const deadline = Date.now() + WAIT_MS;
   while (!predicate()) {
@@ -28,7 +24,6 @@ async function waitFor(session, predicate, describe) {
   }
 }
 
-/** Every SGR parameter written in `text`. */
 function sgrParameters(text) {
   const parameters = [];
   let index = text.indexOf("\u001b[");

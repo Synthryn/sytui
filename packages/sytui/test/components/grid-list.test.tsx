@@ -87,7 +87,6 @@ describe("GridList", () => {
     expect(await focusAfter(view, "{ArrowLeft}")).toContain("Apple");
     expect(await focusAfter(view, "{ArrowLeft}")).toContain("Apple");
     expect(await focusAfter(view, "{ArrowDown}")).toContain("Banana");
-    // From a button, Up and Down move to the neighbouring row.
     await view.user.keyboard("{ArrowRight}");
     expect(focusedText()).toBe("OpenB");
     expect(await focusAfter(view, "{ArrowDown}")).toContain("Cherry");

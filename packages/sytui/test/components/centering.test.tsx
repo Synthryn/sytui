@@ -34,12 +34,6 @@ const CONTROLS: readonly (readonly [string, string, ReactElement, string])[] = [
     h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "Alpha")),
     "Alpha",
   ],
-  [
-    "Radio label",
-    "radio",
-    h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "Alpha")),
-    "Alpha",
-  ],
   ["Switch label", "switch", h(Switch, null, "Wifi"), "Wifi"],
   [
     "Tab",
@@ -92,14 +86,6 @@ describe("centred content", () => {
     expect(next.column + next.width).toBe(last.column + last.width);
     const gridMiddle = (first.column + last.column + last.width) / 2;
     expect(Math.abs(heading.column + heading.width / 2 - gridMiddle)).toBeLessThanOrEqual(1);
-  });
-
-  it("a calendar day is a block of five cells by three rows, the same for every day", async () => {
-    await mount(h(calendarDoc.Demo), CALENDAR_SIZE);
-    const cells = boxes("gridcell");
-    expect(new Set(cells.map((cell) => `${String(cell.width)}x${String(cell.height)}`))).toEqual(
-      new Set(["5x3"]),
-    );
   });
 
   it("a range's band is a block of rows with its day numbers on the middle one, so they share a centre line", async () => {

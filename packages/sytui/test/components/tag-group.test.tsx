@@ -13,7 +13,6 @@ import tagDoc from "../../../../showcase/src/docs/tag-group/tag.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
-
 import { unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
@@ -186,7 +185,6 @@ describe("TagGroup", () => {
     const log: Key[][] = [];
     const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"], log }));
     await view.user.keyboard("{Tab}");
-    // The tag's text and the remove glyph share the centred row of the chip.
     const row = lineOf(view, "Banana");
     const line = String(view.frame().split("\n").at(row));
     const glyph = line.indexOf("x", line.indexOf("Banana"));

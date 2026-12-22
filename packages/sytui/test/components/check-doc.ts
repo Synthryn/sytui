@@ -1,7 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { API, type Project, SignatureKind } from "typescript/unstable/sync";
-import { afterAll, expect } from "vitest";
+import { expect } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import {
   DEMO_REGION,
@@ -14,10 +12,9 @@ import { mount, type Mounted } from "./support.ts";
 const COLUMNS = [40, 80, 150] as const;
 const ROWS = 12;
 
-/** Rendering every demo at three widths plus interaction is real work; the 3-CPU CI runner needs more than vitest's 5 s. */
+/** Every demo renders at three widths; the 3-CPU CI runner needs more than vitest's 5 s. */
 export const DOC_TIMEOUT = 60_000;
 
-/** Whether any cell of the first frame holds a glyph or a background of its own. */
 function paintsSomething(view: Mounted, columns: number): boolean {
   for (let row = 0; row < ROWS; row += 1) {
     for (let column = 0; column < columns; column += 1) {
@@ -28,7 +25,6 @@ function paintsSomething(view: Mounted, columns: number): boolean {
   return false;
 }
 
-/** The text between the region markers, as the showcase shows it. */
 export function regionText(file: string, marker: string = DEMO_REGION.start): string {
   const lines = readFileSync(file, "utf8").split("\n");
   const start = lines.findIndex((line) => line.trim() === marker);
@@ -49,48 +45,7 @@ function emitted(): Set<string> {
   return names;
 }
 
-const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
-
-let compiler: { api: API; project: Project } | undefined;
-
-/** One compiler server per test file, closed when the file ends: each `new API` spawns a native process with dozens of threads, so a pids-limited container cannot afford one per doc check nor one kept alive in every worker. */
-function sharedProject(): Project {
-  if (compiler === undefined) {
-    const api = new API({ cwd: PACKAGE });
-    afterAll(() => {
-      api.close();
-      compiler = undefined;
-    });
-    const project = api.updateSnapshot({ openProject: "tsconfig.json" }).getProjects()[0];
-    if (project === undefined) {
-      api.close();
-      throw new Error("tsconfig.json opened no project");
-    }
-    compiler = { api, project };
-  }
-  return compiler.project;
-}
-
-/**
- * Every prop of the component `name` exported from `file`, resolved through the type of its first
- * parameter (TypeScript's checker), so inherited props (`className`, `children`) count and nothing
- * needs redeclaring.
- */
-export function declaredProps(file: string, name: string): ReadonlySet<string> {
-  const { checker, program } = sharedProject();
-  const source = program.getSourceFile(file);
-  const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
-  const exported = module === undefined ? [] : checker.getExportsOfModule(module);
-  const component = exported.find((symbol) => symbol.name === name);
-  const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
-  const [signature] =
-    type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
-  const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
-  if (props === undefined) throw new Error(`${file} does not export a component ${name}`);
-  return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
-}
-
-/** The only button on screen; null when there is none or several (a query for one throws on several). */
+/** Null when there is none or several; a query for one throws on several. */
 function soleButton(view: Mounted): ReturnType<Mounted["queryByRole"]> {
   try {
     return view.queryByRole("button");
@@ -99,7 +54,7 @@ function soleButton(view: Mounted): ReturnType<Mounted["queryByRole"]> {
   }
 }
 
-/** The element holding `text`; null when none does or several do (a query for one throws on several). */
+/** Null when none or several hold `text`. */
 function textOnce(view: Mounted, text: string): ReturnType<Mounted["queryByText"]> {
   try {
     return view.queryByText(text, { exact: false });
@@ -108,14 +63,13 @@ function textOnce(view: Mounted, text: string): ReturnType<Mounted["queryByText"
   }
 }
 
-/** The first control of a row of several; null when its text is short enough to match elsewhere too. */
 function firstInRow(view: Mounted, line: string): ReturnType<Mounted["queryByText"]> {
   const [head, ...rest] = line.split(/\s{2,}/u);
   if (head === undefined || rest.length === 0) return null;
   return textOnce(view, head);
 }
 
-/** Reaches the states a static render does not show: focus (Tab), hover, a held pointer press over the first text, its release (a trigger opens its overlay) and the first button pressed. */
+/** Reaches the states a static render does not show: focus, hover, press, and what a press opens. */
 async function interact(view: Mounted, into: Set<string>, hoverDelay: number): Promise<void> {
   await view.user.keyboard("{Tab}");
   for (const name of emitted()) into.add(name);
@@ -147,11 +101,9 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
 }
 
 /**
- * Verifies a `ComponentDoc` against its files: required fields are filled, `props` are props of the
- * component's type (resolved with the TypeScript compiler API, so nothing is redeclared), `source`
- * equals the demo region of `file`, every demo renders and paints something at 40, 80 and 150
- * columns without the legacy bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
- * on hover, while a pointer press is held, or after a press opened an overlay). `file` is the doc module (`<name>.doc.tsx`).
+ * Verifies a `ComponentDoc` against its module `file`: `source` equals the demo region, every demo
+ * paints at 40, 80 and 150 columns, and every `data-*` attribute is emitted by some demo.
+ * `doc-props.test.ts` checks `props`.
  */
 export async function checkDoc(doc: ComponentDoc, file: string): Promise<ReadonlySet<string>> {
   expect(doc.name).not.toBe("");
@@ -168,17 +120,6 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
       );
     }
   }
-  const declared = declaredProps(
-    file
-      .replace("/showcase/src/docs/", "/packages/sytui/src/components/")
-      .replace(/\.doc\.tsx$/u, ".ts"),
-    doc.name,
-  );
-  for (const prop of doc.props) {
-    expect(prop.description.trim(), prop.name).not.toBe("");
-    expect(declared.has(prop.name), `prop ${prop.name} is declared`).toBe(true);
-  }
-
   const seen = new Set<string>();
   const demos = [doc.Demo, ...(doc.variants ?? []).map((variant) => variant.Demo)];
   for (const Demo of demos) {

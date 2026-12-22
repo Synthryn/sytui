@@ -204,7 +204,7 @@ describe("Select", () => {
     });
   });
 
-  it("localizes the placeholder and mirrors nothing else", async () => {
+  it("localizes the placeholder", async () => {
     const view = await mount(h(I18nProvider, { locale: "de" }, page()), SIZE);
     expect(view.getByText("Element auswählen")).toMatchObject({ text: "Element auswählen" });
   });

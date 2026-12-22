@@ -8,7 +8,6 @@ let mounted: RenderResult | null = null;
 const rows = new Map<number, DirectHandle>();
 const offsetOf = (list: DirectHandle | null): number => list?.getScroll()?.offset.row ?? -1;
 
-/** A list the way a web dev writes it: every row rendered, the selected one scrolled into view. */
 function List(props: {
   readonly count: number;
   readonly selected: number;

@@ -18,7 +18,7 @@ import {
 import { routeNativeInputRecords } from "../src/native-facade-input.ts";
 
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
-import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
+import type { UIElement } from "../src/public-types.ts";
 import {
   appFixture,
   createNativeOutputHost,
@@ -32,7 +32,6 @@ import {
   directSource,
   fakeDirectOutput,
   throwForCommitPhase,
-  withTimeout,
 } from "./native-facade-fixtures.ts";
 import {
   AbortAfterNativeAdmissionSession,
@@ -189,7 +188,7 @@ describe("native public facade bridge", () => {
     session.throwOnCommit = true;
     listener.current?.();
 
-    await expect(withTimeout(running)).rejects.toThrow("native commit failed");
+    await expect(running).rejects.toThrow("native commit failed");
     expect(fixture.disposeCalls()).toBe(1);
     expect(fixture.state()).toBe("closed");
     expect(session.isDisposed()).toBe(true);
@@ -427,58 +426,28 @@ describe("native public facade bridge", () => {
   });
 
   it("publishes a root only after the wrapped render commits", () => {
-    const first = element;
     const second: UIElement = Object.freeze({ ...element, key: "second" });
-    const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.6" },
-      frameId: "1",
-      sceneRevision: "1",
-      columns: 1,
-      rows: 1,
-      unicodeProfileHash: "1",
-      themeProfileHash: "1",
-      cursor: null,
-      styles: [],
-      links: [],
-      spans: [],
-      cells: [],
-      frameHash: "1",
-    };
-    const renderFailure = new Error("render failed");
-    let activeRenderRoot: SytuiRenderRoot = () => {
-      return { frame };
-    };
-    const renderRoot: SytuiRenderRoot = (root, context) => activeRenderRoot(root, context);
+    const renderRoot = vi.fn<SytuiRenderRoot>(() => ({ frame: nativeFrame("1") }));
     const tracked = trackNativeRoot(renderRoot);
+    const published: UIElement[] = [];
+    tracked.subscribe((commit) => {
+      published.push(commit.root);
+    });
 
-    const firstOutput = tracked.renderRoot(first, renderContext);
-    firstOutput.onCommit?.();
-
-    activeRenderRoot = () => {
-      throw renderFailure;
-    };
+    const output = tracked.renderRoot(element, renderContext);
+    expect(published).toEqual([]);
+    output.onCommit?.();
+    renderRoot.mockImplementation(() => {
+      throw new Error("render failed");
+    });
     expect(() => tracked.renderRoot(second, renderContext)).toThrow("render failed");
+    expect(published).toEqual([element]);
   });
 
   it("cancels prepared correlations before a retry and does not restage on commit", () => {
     const first = element;
     const second: UIElement = Object.freeze({ ...element, key: "retry" });
-    const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.6" },
-      frameId: "retry-frame",
-      sceneRevision: "1",
-      columns: 1,
-      rows: 1,
-      unicodeProfileHash: "1",
-      themeProfileHash: "1",
-      cursor: null,
-      styles: [],
-      links: [],
-      spans: [],
-      cells: [],
-      frameHash: "1",
-    };
-    const tracked = trackNativeRoot(() => ({ frame }));
+    const tracked = trackNativeRoot(() => ({ frame: nativeFrame("retry-frame") }));
     const commits: Array<{ readonly phase: string; readonly epoch: bigint }> = [];
     tracked.subscribe((commit) => {
       commits.push({ phase: commit.phase, epoch: commit.epoch });
@@ -502,22 +471,7 @@ describe("native public facade bridge", () => {
   });
 
   it("stages a prepared root once and cancels it when publication aborts", async () => {
-    const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.6" },
-      frameId: "bridge-frame",
-      sceneRevision: "1",
-      columns: 1,
-      rows: 1,
-      unicodeProfileHash: "1",
-      themeProfileHash: "1",
-      cursor: null,
-      styles: [],
-      links: [],
-      spans: [],
-      cells: [],
-      frameHash: "1",
-    };
-    const tracked = trackNativeRoot(() => ({ frame }));
+    const tracked = trackNativeRoot(() => ({ frame: nativeFrame("bridge-frame") }));
     const staged: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
     const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
     const bridge = createNativeFacadeBridge({

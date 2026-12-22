@@ -11,7 +11,6 @@ interface SpanAt {
   readonly text: string;
 }
 
-/** The text of `spans`, joined per row in row order. */
 function textByRow(spans: readonly SpanAt[]): string[] {
   const rows = new Map<number, string>();
   for (const span of spans) rows.set(span.row, `${rows.get(span.row) ?? ""}${span.text}`);
@@ -42,9 +41,7 @@ describe("copying code and Markdown", () => {
       createElement(CodeBlock, { code, language: "ts", lineNumbers: true }),
     );
     const copyable = spans.filter((span) => span.selectable);
-    // The text of the selectable spans, row by row, is the code and nothing else.
     expect(textByRow(copyable).map((row) => row.trim())).toEqual(["const a = 1;", "const b = 2;"]);
-    // The gutter is drawn but is not selectable.
     // Column 0 is the block's padding, 1 the number and 2 the gap; the code starts at column 3.
     const gutter = spans.filter(inGutter);
     expect(gutter.map((span) => span.text).join("")).toContain("1");

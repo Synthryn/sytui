@@ -179,12 +179,21 @@ describe("SyTUI input interaction host", () => {
   });
 
   it("matches a Kitty super key against commands like any other modifier", () => {
-    const { focus, host } = hostFixture();
+    const { commands, focus, host } = hostFixture();
+    expect(
+      commands.register({
+        id: "button.super",
+        title: "super button",
+        source: "focused-component",
+        targetId: 2n,
+        keyboardRoutes: [{ keys: [{ key: "q", modifiers: ["super"] }] }],
+      }),
+    ).toMatchObject({ ok: true });
     expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
 
     expect(
       host.dispatch({ type: "key", key: "q", modifiers: ["super"], routeGeneration: "0" }),
-    ).toMatchObject({ ok: true, value: { route: "keyboard" } });
+    ).toMatchObject({ ok: true, value: { command: { commandId: "button.super" } } });
   });
 
   it("keeps native IME commits on the text route for non-text targets", () => {

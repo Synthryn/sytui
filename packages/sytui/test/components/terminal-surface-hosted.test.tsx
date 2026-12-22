@@ -3,9 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TerminalSurface } from "../../src/components/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
-const shell = (script: string): readonly string[] => ["-c", script];
 const surface = (script: string, extra: Record<string, unknown> = {}) =>
-  h(TerminalSurface, { command: "sh", args: shell(script), columns: 40, rows: 6, ...extra });
+  h(TerminalSurface, { command: "sh", args: ["-c", script], columns: 40, rows: 6, ...extra });
 
 function alive(pid: number): boolean {
   try {
@@ -51,16 +50,10 @@ describe("TerminalSurface running a child process", () => {
   });
 
   it("resizes the child terminal when the box changes", async () => {
-    const view = await mount(
-      surface("echo SIZE=$(stty size); read x; echo SIZE=$(stty size); sleep 30"),
-    );
+    const script = "echo SIZE=$(stty size); read x; echo SIZE=$(stty size); sleep 30";
+    const view = await mount(surface(script));
     await vi.waitFor(() => expect(view.frame()).toContain("SIZE=6 40"));
-    await view.rerender(
-      surface("echo SIZE=$(stty size); read x; echo SIZE=$(stty size); sleep 30", {
-        columns: 50,
-        rows: 8,
-      }),
-    );
+    await view.rerender(surface(script, { columns: 50, rows: 8 }));
     await view.user.press(view.getByRole("region", { name: "terminal" }));
     await view.user.keyboard("{Enter}");
     await vi.waitFor(() => expect(view.frame()).toContain("SIZE=8 50"));

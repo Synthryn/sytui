@@ -22,12 +22,9 @@ describe("Group", () => {
     long: h(Group, { "aria-label": "G" }, h("text", null, "x".repeat(1000))),
   });
 
-  it("publishes a named group and parents its members under it", async () => {
+  it("publishes a group named by its aria-label", async () => {
     const view = await mount(h(Group, { "aria-label": "Formatting" }, ...buttons()));
-    view.getByRole("group", { name: "Formatting" });
-    const nodes = view.accessibility().nodes;
-    const group = nodes.find((node) => node.role === "group");
-    expect(group).toMatchObject({ name: "Formatting" });
+    expect(view.getByRole("group", { name: "Formatting" })).toMatchObject({ name: "Formatting" });
   });
 
   it("is named by aria-label, else by its text, and an empty unnamed group publishes nothing", async () => {

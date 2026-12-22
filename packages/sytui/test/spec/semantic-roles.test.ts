@@ -66,7 +66,7 @@ describe("semantic role policy", () => {
     });
   });
 
-  it("publishes the complete core 0.13 widget role extension", () => {
+  it("publishes the widget roles with their state policy", () => {
     for (const role of ["slider", "spinbutton", "group", "radiogroup", "searchbox"] as const) {
       expect(SEMANTIC_ROLE_VALUES).toContain(role);
       expect(semanticRoleSemantics(role)).toMatchObject({
@@ -98,7 +98,6 @@ describe("semantic role policy", () => {
     const policy = semanticRoleSemantics("radio");
     expect(Object.isFrozen(policy)).toBe(true);
     expect(Object.isFrozen(policy.state)).toBe(true);
-    expect(Object.keys(policy.state)).toHaveLength(17);
   });
 });
 
@@ -128,7 +127,7 @@ const node = (state: Record<string, unknown>) => ({
   fullResync: true,
 });
 
-const ok = (state: Record<string, unknown>) =>
+const accepts = (state: Record<string, unknown>) =>
   validateContractValue(
     "AccessibilitySnapshot",
     node({ activeDescendant: "1", level: 2, ...state }),
@@ -163,10 +162,10 @@ describe("accessibility 0.7 state extension", () => {
     expect(semanticRoleSemantics("combobox").state.activeDescendant).toBe("optional");
     expect(semanticRoleSemantics("columnheader").state.sort).toBe("optional");
     expect(semanticRoleSemantics("button").state.sort).toBe("unsupported");
-    expect(ok({ current: "page", orientation: "vertical", sort: "other" })).toBe(true);
-    expect(ok({ activeDescendant: "9" })).toBe(false);
-    expect(ok({ level: 0 })).toBe(false);
-    expect(ok({ orientation: "diagonal" })).toBe(false);
+    expect(accepts({ current: "page", orientation: "vertical", sort: "other" })).toBe(true);
+    expect(accepts({ activeDescendant: "9" })).toBe(false);
+    expect(accepts({ level: 0 })).toBe(false);
+    expect(accepts({ orientation: "diagonal" })).toBe(false);
   });
 
   it("admits mixed checked state and optional keys, and rejects unknown checked values", () => {

@@ -7,7 +7,6 @@ import { compileTailwindSnapshot } from "../src/tailwind/snapshot-compile.ts";
 import { withComponentTheme } from "../src/tailwind/default-compiler.ts";
 import { createHarness, decode } from "./react/direct-helpers.ts";
 
-/** The class names of the programs a commit registers. */
 function registered(commit: Parameters<typeof decode>[0]): string[] {
   return decode(commit).flatMap((op) =>
     op.kind === "register-programs" ? op.programs.map((p) => decodeProgramRecord(p).candidate) : [],

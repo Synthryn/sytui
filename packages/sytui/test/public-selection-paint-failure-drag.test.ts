@@ -16,8 +16,6 @@ import { createTestFrameSource } from "./support/host-source.ts";
 import {
   applicationSelection,
   pointer,
-  startupSelectionState,
-  completeStartupAssertions,
   NO_DISPOSAL_OBSERVER,
   modelSelectionFrame,
   observeSettlement,
@@ -241,75 +239,45 @@ describe("native-owned initial presentation availability", () => {
     const unsubscribe = controller.subscribe(() => {
       installations += 1;
     });
-    const asserted = await observeSettlement(
-      (async () => {
-        expect(app.textSelection).toBe(controller);
-        const started = await app.start();
-        const afterStart = startupSelectionState(app, session, controller, installations);
-        const committed = session.commits.length;
-        try {
-          await app.whenIdle();
-        } catch (cause: unknown) {
-          throw new Error(
-            `startup publication join failed: ${JSON.stringify({
-              started,
-              afterStart,
-              afterIdle: startupSelectionState(app, session, controller, installations),
-            })}`,
-            { cause },
-          );
-        }
-        const evidence = JSON.stringify({
-          started,
-          afterStart,
-          afterIdle: startupSelectionState(app, session, controller, installations),
-        });
-        expect(committed, evidence).toBeGreaterThan(0);
-        expect(installations, evidence).toBeGreaterThan(0);
-        expect(session.lastAppliedCommit()?.nativeFrame, evidence).toMatchObject({
-          columns: 20,
-          rows: 4,
-          spans: [{ text: "a", selectable: true }],
-        });
-        expect(controller.frame, evidence).toMatchObject({
-          columns: 20,
-          rows: 4,
-          spans: [{ text: "a", selectable: true }],
-        });
-        expect(controller.frame?.cells, evidence).toHaveLength(80);
-        expect(controller.frame?.cells?.[0], evidence).toMatchObject({
-          kind: "head",
-          spanId: "1",
-          selectable: true,
-        });
-
-        expect(app.lastError, evidence).toBeNull();
-        expect(session.commits, evidence).toHaveLength(committed);
-        expect(controller.snapshot.selection, evidence).toBeNull();
-        await app.whenIdle();
-        const afterSecondIdle = JSON.stringify(
-          startupSelectionState(app, session, controller, installations),
-        );
-        expect(app.lastError, afterSecondIdle).toBeNull();
-        expect(session.commits, afterSecondIdle).toHaveLength(committed);
-        expect(controller.snapshot.selection, afterSecondIdle).toBeNull();
-      })(),
-      NO_DISPOSAL_OBSERVER,
-    );
-    unsubscribe();
-    const closed = await observeSettlement(
-      (async () => {
-        await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
-        expect(app.lastError).toBeNull();
-        expect(session.disposeCalls()).toBe(0);
-      })(),
-      NO_DISPOSAL_OBSERVER,
-    );
-    const disposed = await Promise.allSettled([
-      Promise.resolve().then(() => session.dispose()),
-      Promise.resolve().then(() => controller.dispose()),
-    ]);
-    completeStartupAssertions([asserted, closed, ...disposed]);
+    try {
+      expect(app.textSelection).toBe(controller);
+      await app.start();
+      const committed = session.commits.length;
+      await app.whenIdle();
+      expect(committed).toBeGreaterThan(0);
+      expect(installations).toBeGreaterThan(0);
+      expect(session.lastAppliedCommit()?.nativeFrame).toMatchObject({
+        columns: 20,
+        rows: 4,
+        spans: [{ text: "a", selectable: true }],
+      });
+      expect(controller.frame).toMatchObject({
+        columns: 20,
+        rows: 4,
+        spans: [{ text: "a", selectable: true }],
+      });
+      expect(controller.frame?.cells).toHaveLength(80);
+      expect(controller.frame?.cells?.[0]).toMatchObject({
+        kind: "head",
+        spanId: "1",
+        selectable: true,
+      });
+      expect(app.lastError).toBeNull();
+      expect(session.commits).toHaveLength(committed);
+      expect(controller.snapshot.selection).toBeNull();
+      await app.whenIdle();
+      expect(app.lastError).toBeNull();
+      expect(session.commits).toHaveLength(committed);
+      expect(controller.snapshot.selection).toBeNull();
+      await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
+      expect(app.lastError).toBeNull();
+      expect(session.disposeCalls()).toBe(0);
+    } finally {
+      unsubscribe();
+      await app.close();
+      session.dispose();
+      controller.dispose();
+    }
   });
 
   it("keeps startup/no-op decisions and real range changes free of errors under native output", async () => {

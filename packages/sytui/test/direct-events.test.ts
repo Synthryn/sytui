@@ -242,7 +242,7 @@ describe("direct key events", () => {
     expect(seen).toEqual(["leaf:leaf"]);
   });
 
-  it("drops the event from legacy routing on preventDefault", async () => {
+  it("does not press when onKeyDown calls preventDefault", async () => {
     const log: string[] = [];
     const fixture = createFixture();
     fixture.render(preventTree(log, true));

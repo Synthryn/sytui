@@ -61,36 +61,20 @@ function resultValue<Value>(result: ThemeResult<Value>): Value {
   return result.value;
 }
 
-function composePossiblyWhitespace(first: " " | "col"): SytuiComposedClassName | undefined {
-  return cx(first);
-}
-
 describe("public theme authoring", () => {
-  it("composes Tailwind-like class values through the facade", () => {
-    const hoverClassName: SytuiStyleClassName = "hover:bg-accent";
-    const longerClassName: SytuiStyleClassName = "col gap-1 bg-surface";
-    const paintClassName: SytuiStyleClassName = "fg-text bg-canvas border-border";
-    const themedClassName: SytuiStyleClassNameForTheme<typeof theme> = "col gap-1 bg-brand";
-    expect(cx("col", false, ["gap-1", null, "bg-surface", hoverClassName])).toBe(
-      "col gap-1 bg-surface hover:bg-accent",
-    );
-    expect(longerClassName).toBe("col gap-1 bg-surface");
-    expect(paintClassName).toBe("fg-text bg-canvas border-border");
-    expect(themedClassName).toBe("col gap-1 bg-brand");
+  it("joins nested class values and drops falsy entries", () => {
+    const hover: SytuiStyleClassName = "hover:bg-accent";
+    const themed: SytuiStyleClassNameForTheme<typeof theme> = "col gap-1 bg-brand";
+    const composed: SytuiComposedClassName = cx("col", false, ["gap-1", null, "bg-surface", hover]);
+
+    expect(composed).toBe("col gap-1 bg-surface hover:bg-accent");
+    expect(cx(themed)).toBe("col gap-1 bg-brand");
   });
 
-  it("returns a required composed class for a present first literal", () => {
-    const composed: SytuiComposedClassName = cx("col", false, ["gap-1"]);
-    const maybeComposed: SytuiComposedClassName | undefined = cx(false, undefined);
-    const whitespaceOnly: SytuiComposedClassName | undefined = cx(" \t\n");
-    const maybeWhitespace = composePossiblyWhitespace(" ");
-
-    expect(composed).toBe("col gap-1");
-    expect(maybeComposed).toBeUndefined();
-    expect(whitespaceOnly).toBeUndefined();
+  it("returns no class when every input is empty", () => {
+    expect(cx(false, undefined)).toBeUndefined();
     expect(cx("")).toBeUndefined();
     expect(cx(" \t\n")).toBeUndefined();
-    expect(maybeWhitespace).toBeUndefined();
   });
 
   it("freezes a literal theme and preserves typed references", () => {
@@ -105,17 +89,15 @@ describe("public theme authoring", () => {
     expect(token("accent")).toBe("accent");
   });
 
-  it("resolves the theme through the canonical resolver", () => {
+  it("resolves tokens, aliases, glyphs and recipes for an ASCII terminal", () => {
     const provider: ThemeCompiler<typeof theme> = createThemeCompiler(theme);
-    const resolved = provider.resolve({ ascii: true });
+    const resolved = resultValue(provider.resolve({ ascii: true }));
 
-    expect(resolved).toMatchObject({ ok: true });
-    const resolvedTheme = resultValue(resolved);
-    expect(resolvedTheme.id).toBe("facade-theme-test");
-    expect(resolvedTheme.ascii).toBe(true);
-    expect(resolvedTheme.tokens.accent).toBe("cyan");
-    expect(resolvedTheme.tokenAliases.brand).toBe("accent");
-    expect(resolvedTheme.recipes).toHaveProperty("card");
-    expect(resolvedTheme.glyphs.marker).toEqual({ unicode: "◆", ascii: "+" });
+    expect(resolved.id).toBe("facade-theme-test");
+    expect(resolved.ascii).toBe(true);
+    expect(resolved.tokens.accent).toBe("cyan");
+    expect(resolved.tokenAliases.brand).toBe("accent");
+    expect(resolved.recipes).toHaveProperty("card");
+    expect(resolved.glyphs.marker).toEqual({ unicode: "◆", ascii: "+" });
   });
 });

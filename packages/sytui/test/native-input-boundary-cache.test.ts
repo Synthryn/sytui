@@ -210,7 +210,6 @@ function runEnvelopeSequence() {
     generation: "1",
   }));
   const base = baseArtifacts();
-  // Each swap replaces exactly one array, as a commit that touches one kind of data would.
   const swaps = new Map<number, () => void>([
     [5, () => (placements = placements.map((e, i) => (i === 2 ? placement(3, 1, 9) : e)))],
     [8, () => (hitRegions = hitRegions.map((e, i) => (i === 0 ? hitRegion(1, 1, 7) : e)))],
@@ -257,8 +256,6 @@ function runEnvelopeSequence() {
 }
 
 describe("native input boundary array reuse", () => {
-  // Text-only commits hand in new envelopes around the previous arrays; the evidence derived from
-  // them must equal a cold derivation over copies, and the derived arrays are shared.
   it("matches a cold derivation when only the envelopes change", () => {
     const { warm, cold, sharedTargets, accepted } = runEnvelopeSequence();
     expect(warm).toEqual(cold);
@@ -295,7 +292,6 @@ describe("native input boundary record reuse", () => {
     return nativeEvidence(commit, { ...baseArtifacts(), targets, focusScopes }, geometry, bindings);
   }
 
-  // A focus move publishes new target, scope and binding arrays around the previous records.
   it("returns the derived arrays of the previous commit for the same records in new arrays", () => {
     const input = scene();
     const first = derive(input);

@@ -416,7 +416,6 @@ describe("public image capability", () => {
 function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   readonly session: FramedFakeNativeSession;
   readonly witness: () => NativeVectorGraphicsWitness | null;
-  readonly proofFor: typeof nativeGraphicsProof;
   readonly setProof: (proof: unknown) => void;
   readonly invalidateOnResize: () => void;
   readonly mouseLeaseOperations: () => readonly ("acquire" | "release")[];
@@ -481,7 +480,6 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   return Object.freeze({
     session,
     witness: () => witness,
-    proofFor: nativeGraphicsProof,
     setProof: (next: unknown): void => {
       proof = next;
     },

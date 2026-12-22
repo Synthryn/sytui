@@ -37,6 +37,7 @@ describe("field demos", () => {
     const view = await mount(h(variantDemo("Empty")), { columns: 40, rows: 12 });
     expect(view.frame()).toMatch(/\uf002 +Find a component/u);
   });
+
   it("the date field shows its label above the bubble that holds the segments", async () => {
     const view = await mount(h(dateField.Demo), { columns: 50, rows: 14 });
     const rows = view.frame().split("\n");

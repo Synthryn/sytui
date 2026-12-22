@@ -168,8 +168,8 @@ describe("public native session injection", () => {
       resizeGeneration: "0",
     });
 
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), {
+    const app = createSourceApp(
+      appOptions(new TestInput(), new TestOutput(), {
         nativeSession: session,
         remote: false,
         environment: {
@@ -181,7 +181,7 @@ describe("public native session injection", () => {
           term: "xterm-256color",
         },
       }),
-    });
+    );
 
     await app.start();
     await app.whenIdle();
@@ -356,8 +356,8 @@ describe("public native session injection", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const native = provedSshNativeSession(false);
-    const app = createSourceApp({
-      ...appOptions(input, output, {
+    const app = createSourceApp(
+      appOptions(input, output, {
         nativeSession: () => native.session,
         remote: false,
         environment: {
@@ -370,7 +370,7 @@ describe("public native session injection", () => {
           term: "xterm-kitty",
         },
       }),
-    });
+    );
 
     await app.start();
     expect(app.styleEnvironment.colorDepth).toBe("truecolor");
@@ -401,9 +401,9 @@ describe("public native session injection", () => {
       const { session } = physicalNativeSession(...native);
       registerLoadedNativeSession(session);
       const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-      const app = createSourceApp({
-        ...appOptions(input, output, { nativeSession: factory, remote: false }),
-      });
+      const app = createSourceApp(
+        appOptions(input, output, { nativeSession: factory, remote: false }),
+      );
 
       [output.columns, output.rows] = host;
       await app.start();
@@ -429,8 +429,8 @@ describe("public native session injection", () => {
     const { session } = physicalNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createSourceApp({
-      ...appOptions(input, output, {
+    const app = createSourceApp(
+      appOptions(input, output, {
         nativeSession: factory,
         remote: false,
         environment: omitUndefined({
@@ -443,7 +443,7 @@ describe("public native session injection", () => {
           term: "xterm-256color",
         }),
       }),
-    });
+    );
 
     await app.start();
     await app.whenIdle();
@@ -460,9 +460,9 @@ describe("public native session injection", () => {
     const factory = vi.fn<() => FramedFakeNativeSession>(() => {
       throw new Error("native startup failed");
     });
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
-    });
+    const app = createSourceApp(
+      appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+    );
 
     expect(factory).not.toHaveBeenCalled();
     await expect(app.start()).rejects.toThrow("native startup failed");
@@ -504,9 +504,9 @@ describe("public native session injection", () => {
     const configured = staticSource(createElement("text", null, "ready"));
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    const first = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
-    });
+    const first = createSourceApp(
+      appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    );
     const second = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
       source: {

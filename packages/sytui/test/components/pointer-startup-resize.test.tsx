@@ -5,14 +5,12 @@ import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { mount, unmountAll } from "./support.ts";
 
-const CORNER_ID: object = { "data-testid": "corner" };
-
 /** A button pinned to the bottom-right corner, so a resize moves it under the pointer. */
 const page = (onPress: () => void) =>
   h(
     "view",
     { className: "flex flex-col h-full w-full justify-end" },
-    h("view", { className: "self-end" }, h(Button, { ...CORNER_ID, size: "sm", onPress }, "Go")),
+    h("view", { className: "self-end" }, h(Button, { size: "sm", onPress }, "Go")),
   );
 
 describe("pointer input around startup relayout", () => {

@@ -80,7 +80,7 @@ export function pointerInvocation(
   };
 }
 
-export function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"] {
+function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"] {
   return {
     spec: { contractId: "accessibility", revision: ACCESSIBILITY_REVISION },
     sessionGeneration: "0",
@@ -177,7 +177,7 @@ export function bridge(
   return options.onKey;
 }
 
-export type ActionCommandHandler = NonNullable<
+type ActionCommandHandler = NonNullable<
   NonNullable<ReturnType<typeof createActionInteractionOptions>>["onCommandAsync"]
 >;
 

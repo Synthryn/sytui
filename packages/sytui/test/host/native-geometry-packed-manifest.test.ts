@@ -44,10 +44,7 @@ function flagBits(record: string): [string, number][] {
 const RECT = { column: -2, row: -3, width: 2, height: 3 };
 const MASK = [1, 2, 3, 4, 5, 6];
 
-/**
- * One record written from the manifest layout alone, with the value each field must decode to.
- * Fields under an `absent` flag name are written as zero words.
- */
+/** Writes one record from the manifest layout alone; `absent` fields are zero words. */
 function encode(fields: readonly string[], flags: number, absent: readonly string[] = []) {
   const words: number[] = [];
   const expected = new Map<string, unknown>();

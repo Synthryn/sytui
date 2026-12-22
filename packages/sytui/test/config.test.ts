@@ -32,11 +32,13 @@ function runProject(files: Record<string, string>, options: object = {}) {
   vi.spyOn(process, "argv", "get").mockReturnValue(["node", join(root, "main.js")]);
   const input = new TestInput();
   const output = new TestOutput();
+  const committed = Promise.withResolvers<void>();
   const handle = run(createElement("text", null, "hi"), {
     advanced: appOptions(input, output).advanced ?? {},
+    onCommitted: () => committed.resolve(),
     ...options,
   });
-  return { root, handle, input };
+  return { root, handle, committed: committed.promise };
 }
 
 const printed = (output: TestOutput) => Buffer.from(output.bytes).toString("utf8");
@@ -51,13 +53,16 @@ function startObserved(output: TestOutput, onCommitted: () => void) {
 
 function startApp(root: string, id: string, text: string, frameBudgetMs: number) {
   const output = new TestOutput();
+  const committed = Promise.withResolvers<void>();
   const handle = run(createElement("text", null, text), {
     id,
+    onCommitted: () => committed.resolve(),
     advanced: appOptions(new TestInput(), output).advanced ?? {},
     frameBudgetMs,
     logging: { level: "trace", file: join(root, `${text}.jsonl`) },
   });
-  return { handle, output };
+  // The commit is reported before its frame is written; `whenIdle` covers the write.
+  return { handle, output, painted: committed.promise.then(() => handle.whenIdle()) };
 }
 
 describe("config", () => {
@@ -312,7 +317,6 @@ describe("config", () => {
     it("runs two apps in one process without cross-talk", async () => {
       vi.stubEnv("SYTUI_LOG", "");
       const root = project({ "package.json": "{}", "main.js": "" });
-      directories.push(root);
       const first = startApp(root, "first", "alpha", 5);
       const second = startApp(root, "second", "beta", 7);
       expect(first.handle.id).toBe("first");
@@ -320,10 +324,9 @@ describe("config", () => {
       expect(() => startApp(root, "first", "gamma", 1)).toThrow(/already running/u);
       expect((await first.handle.config).frameBudgetMs).toBe(5);
       expect((await second.handle.config).frameBudgetMs).toBe(7);
-      await vi.waitFor(() => {
-        expect(printed(first.output)).toContain("alpha");
-        expect(printed(second.output)).toContain("beta");
-      });
+      await Promise.all([first.painted, second.painted]);
+      expect(printed(first.output)).toContain("alpha");
+      expect(printed(second.output)).toContain("beta");
       expect(printed(first.output)).not.toContain("beta");
       expect(printed(second.output)).not.toContain("alpha");
       expect(logSetting()).toBe(`trace,file=${join(root, "alpha.jsonl")}`);
@@ -336,13 +339,12 @@ describe("config", () => {
     });
 
     it("applies the project file and restores SYTUI_LOG afterwards", async () => {
-      const log = join(mkdtempSync(join(tmpdir(), "sytui-config-log-")), "events.jsonl");
-      directories.push(join(log, ".."));
+      const log = join(project({}), "events.jsonl");
       vi.stubEnv("SYTUI_LOG", "");
-      const { handle } = runProject({
+      const { handle, committed } = runProject({
         "sytui.config.mjs": `export default { logging: { level: "trace", file: ${JSON.stringify(log)} } };`,
       });
-      await vi.waitFor(() => expect(logSetting()).not.toBe(""));
+      await committed;
       expect(logSetting()).toBe(`trace,file=${log}`);
       handle.exit();
       await handle.waitUntilExit();

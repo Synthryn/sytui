@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Slider, SliderThumb, SliderTrack } from "../../src/components/slider/index.ts";
 import { mount, unmountAll } from "./support.ts";
 
-/** Where the thumb glyph is in a frame. */
 function thumbAt(frame: string): { row: number; column: number } {
   const rows = frame.split("\n").map((line, row) => ({ row, column: line.indexOf("█") }));
   const found = rows.find((at) => at.column >= 0);

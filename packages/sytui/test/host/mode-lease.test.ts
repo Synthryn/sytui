@@ -12,32 +12,13 @@ interface ControllerState {
   readonly calls: string[];
 }
 
-interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  resolve(value: Value): void;
-}
-
-function deferred<Value>(): Deferred<Value> {
-  let resolvePromise: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve) => {
-    resolvePromise = resolve;
-  });
-  return {
-    promise,
-    resolve(value) {
-      if (resolvePromise === undefined) throw new Error("missing deferred resolver");
-      resolvePromise(value);
-    },
-  };
-}
-
 function controller(state: ControllerState): ModeController {
   return {
     read(mode) {
       return state.prior[mode] ?? "disabled";
     },
     set(mode, enabled) {
-      state.calls.push(`${mode}:${enabled ? "enabled" : "disabled"}`);
+      state.calls.push(modeCall(mode, enabled));
     },
   };
 }
@@ -126,7 +107,7 @@ describe("SyTUI mode leases", () => {
   });
 
   it("bounds queued logical surface entries independently of physical modes", async () => {
-    const read = deferred<ModePriorState>();
+    const read = Promise.withResolvers<ModePriorState>();
     const manager = new ModeLeaseManager(
       {
         read: () => read.promise,
@@ -152,34 +133,22 @@ describe("SyTUI mode leases", () => {
     });
   });
 
-  it("restores each TTY-global mode once across suspended surfaces", async () => {
+  it("restores each TTY-global mode once across suspended surfaces and reacquires it", async () => {
     const state: ControllerState = { prior: {}, calls: [] };
     const manager = new ModeLeaseManager(controller(state));
     await manager.acquire("mouse", { surfaceId: "first", surfaceKind: "fullscreen" });
     await manager.acquire("mouse", { surfaceId: "second", surfaceKind: "inline" });
 
     await expect(manager.suspend()).resolves.toMatchObject({ errors: [] });
+    expect(manager.snapshot.suspended).toBe(true);
     expect(state.calls).toEqual(["mouse:enabled", "mouse:disabled"]);
     await expect(manager.resume()).resolves.toMatchObject({ errors: [] });
+    expect(manager.snapshot.suspended).toBe(false);
     expect(state.calls).toEqual(["mouse:enabled", "mouse:disabled", "mouse:enabled"]);
   });
 
-  it("rejects an acquire queued after close", async () => {
-    const state: ControllerState = { prior: {}, calls: [] };
-    const manager = new ModeLeaseManager(controller(state));
-    const closing = manager.close();
-    const acquire = manager.acquire("mouse", {
-      surfaceId: "late",
-      surfaceKind: "fullscreen",
-    });
-
-    await expect(closing).resolves.toMatchObject({ errors: [] });
-    await expect(acquire).rejects.toMatchObject({ code: "SYTUI_MODE_CLOSED" });
-    expect(state.calls).toEqual([]);
-  });
-
   it("serializes a pending acquire before close restores and succeeds", async () => {
-    const read = deferred<ModePriorState>();
+    const read = Promise.withResolvers<ModePriorState>();
     const calls: string[] = [];
     const manager = new ModeLeaseManager({
       read: () => read.promise,
@@ -208,7 +177,7 @@ describe("SyTUI mode leases", () => {
   });
 
   it("rejects a late acquire while a close waits for an earlier operation", async () => {
-    const read = deferred<ModePriorState>();
+    const read = Promise.withResolvers<ModePriorState>();
     const calls: string[] = [];
     const manager = new ModeLeaseManager({
       read: () => read.promise,
@@ -299,18 +268,6 @@ describe("SyTUI mode leases", () => {
     await expect(
       manager.acquire("alternate-screen", { surfaceId: "inline", surfaceKind: "inline" }),
     ).rejects.toThrow("SYTUI_MODE_INVALID_SURFACE");
-  });
-
-  it("restores leases on suspend and reacquires them on resume", async () => {
-    const state: ControllerState = { prior: {}, calls: [] };
-    const manager = new ModeLeaseManager(controller(state));
-    await manager.acquire("mouse", { surfaceId: "app", surfaceKind: "fullscreen" });
-
-    await expect(manager.suspend()).resolves.toMatchObject({ errors: [] });
-    expect(manager.snapshot.suspended).toBe(true);
-    await expect(manager.resume()).resolves.toMatchObject({ errors: [] });
-    expect(manager.snapshot.suspended).toBe(false);
-    expect(state.calls).toEqual(["mouse:enabled", "mouse:disabled", "mouse:enabled"]);
   });
 
   it("retries a mode that failed to suspend instead of treating it as restored", async () => {

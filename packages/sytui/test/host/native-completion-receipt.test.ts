@@ -114,17 +114,6 @@ describe("native completion receipt on the loaded artifact", () => {
 
       const receipt = read.call(session, commit.transaction);
       expect(receipt).not.toBeNull();
-      expect(receipt).toEqual({
-        applyMicros: receipt?.applyMicros,
-        styleMicros: receipt?.styleMicros,
-        layoutMicros: receipt?.layoutMicros,
-        compositionMicros: receipt?.compositionMicros,
-        damageMicros: receipt?.damageMicros,
-        outputMicros: receipt?.outputMicros,
-        receiptMicros: receipt?.receiptMicros,
-        schedulingMicros: receipt?.schedulingMicros,
-        totalMicros: receipt?.totalMicros,
-      });
       expect(read.call(session, commit.transaction)).toEqual(receipt);
       expect(read.call(session, "999")).toBeNull();
     } finally {

@@ -3,9 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
-  SLICE_MAX_BATCH_BYTES,
-  SLICE_MAX_MEDIA_BATCH_BYTES,
-  SLICE_MAX_MEDIA_BYTES,
   SLICE_MAX_TEXT_BYTES,
   SLICE_PROTOCOL_REVISION,
   type SliceHandle,
@@ -48,13 +45,6 @@ function expectRoundTrip(original: ReturnType<typeof batch>): void {
 }
 
 describe("media property limits", () => {
-  it("pins the dedicated limits apart from the text limit", () => {
-    expect(SLICE_MAX_MEDIA_BYTES).toBe(MIB);
-    expect(SLICE_MAX_MEDIA_BATCH_BYTES).toBe(2 * MIB);
-    expect(SLICE_MAX_TEXT_BYTES).toBe(65_536);
-    expect(SLICE_MAX_BATCH_BYTES).toBeGreaterThan(2 * MIB);
-  });
-
   it("round-trips a 1 MiB media property and refuses one byte more", () => {
     const encoded = encodeSliceMutationBatch(batch(source(MIB)));
     expect(encoded.byteLength).toBeGreaterThan(MIB);

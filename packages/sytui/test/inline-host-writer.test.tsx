@@ -47,7 +47,6 @@ describe("inline footer on the host writer", () => {
       stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)));
     try {
       expect(await settles(() => written().includes("finished turn"))).toBe(true);
-      // The item reached scrollback above a footer that holds only the live row.
       expect(written()).toContain("\r\nfinished turn");
       expect(written()).toContain("live footer");
     } finally {

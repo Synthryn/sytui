@@ -44,7 +44,6 @@ const node = (view: Mounted, role: string) => {
   return found;
 };
 
-/** What a screen reader hears from the thumb. */
 const spoken = (view: Mounted): string | null => node(view, "slider").value ?? null;
 
 /** Whether the thumb's value text starts with hue `degrees` as the Arabic locale writes it. */
@@ -55,7 +54,6 @@ const heard = (view: Mounted, degrees: number): boolean =>
       .formatChannelValue("hue", "ar"),
   ) ?? false;
 
-/** The aria-label of the focused element. */
 const focusedName = (): unknown => {
   const focused = getFocused();
   return focused === null ? undefined : instanceOfHandle(focused)?.props["aria-label"];
@@ -63,11 +61,9 @@ const focusedName = (): unknown => {
 
 const clear = "{Backspace}".repeat(12);
 
-/** The channel of the colour a component last reported, rounded. */
 const lastChannel = (changes: Color[], channel: ColorChannel): number =>
   Math.round(changes.at(-1)?.getChannelValue(channel) ?? Number.NaN);
 
-/** The first thumb glyph in the top row of a painted frame. */
 function thumbColumn(view: Mounted, columns: number): number {
   const [found] = thumbAt(view, 0, columns);
   if (found === undefined) throw new Error("no thumb painted");
@@ -98,7 +94,6 @@ const thumbAt = (view: Mounted, row: number, columns: number, glyphs = "◆◈�
     glyphs.includes(view.cellAt(row, column).text),
   );
 
-/** The distinct backgrounds of cells `from` to `to` (inclusive) of row `row`. */
 const fills = (view: Mounted, row: number, from: number, to: number): Set<unknown> =>
   new Set(
     Array.from({ length: to - from + 1 }, (_, index) => view.cellAt(row, from + index).background),
@@ -633,7 +628,7 @@ describe("ColorField", () => {
     expect(changes.at(-1)?.toString("hex").toLowerCase()).toBe("#ff2030");
   });
 
-  it("is invalid for text that is not a colour once it commits, and by validate", async () => {
+  it("is invalid when validate rejects the committed colour", async () => {
     const view = await mount(field({ validate: tooBright }), { columns: 40, rows: 4 });
     await view.user.keyboard(`{Tab}${clear}#fff{Enter}`);
     expect(view.queryByRole("textbox", { invalid: true })).not.toBeNull();
@@ -863,7 +858,6 @@ describe("ColorPicker", () => {
     });
     const hex = parseColor("hsl(210, 100%, 50%)").toString("hex").toUpperCase();
     expect(input(view).value).toBe(hex);
-    expect(node(view, "group").name).toEqual(expect.any(String));
     const before = view.cell("S").background;
     // The host focuses the first focusable element on mount: the slider's thumb.
     await view.user.keyboard("{Shift>}{ArrowRight}{/Shift}");

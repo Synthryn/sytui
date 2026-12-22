@@ -143,7 +143,6 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
     );
     await until(() => output.includes("s1"));
     writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
-    await until(() => output.includes("s2"));
-    expect(output).toContain("s1");
+    await expect(until(() => output.includes("s2"))).resolves.toBeUndefined();
   });
 });

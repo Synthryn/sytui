@@ -84,7 +84,6 @@ function receipt(transaction: TerminalTransaction): NodeHostWriteReceipt {
   };
 }
 
-/** One host write of a native-only frame, held until the test presents or fails it. */
 interface Delivery {
   readonly frame: string;
   readonly present: () => void;
@@ -93,33 +92,19 @@ interface Delivery {
 
 type Context = Parameters<typeof stageNativeRenderLayout>[1];
 
-/**
- * A host whose terminal shows the fixture scene, and both sides of a native-only render of it:
- * the app's publication, and the test standing in for the native facade, which stages the
- * acknowledged layout and holds the host write until output is presented.
- */
+/** The fixture scene on screen, driven from both the app's publication and a stand-in native facade. */
 interface Scene {
   readonly host: InputInteractionHost;
   readonly bridge: NativeInteractionRouteBridge;
-  /** The snapshot the terminal shows before any render of this scene. */
   readonly presented: InputInteractionArtifactSnapshot | null;
-  /** Native frame ids of the candidates the publication retired without presenting. */
   readonly retired: readonly string[];
-  /** Native frame ids the host tried to write, in order. */
   readonly deliveries: readonly string[];
   readonly rendered: number;
-  /** The native frame id of the candidate rendered last. */
   readonly frame: string;
-  /**
-   * Starts one publication, each candidate a new snapshot from `source`. Settles to the cause
-   * the publication failed with, or to null once its frame is accepted.
-   */
+  /** Settles to the cause the publication failed with, or to null once its frame is accepted. */
   readonly publish: (source?: () => InputInteractionArtifactSnapshot) => Promise<unknown>;
-  /** The source snapshot of the candidate now waiting for its native layout. */
   readonly awaitingLayout: () => Promise<InputInteractionArtifactSnapshot>;
-  /** The host write the publication is now blocked on. */
   readonly delivery: () => Promise<Delivery>;
-  /** The native layout acknowledgement of the candidate rendered last, as the facade stages it. */
   readonly stage: (
     source: InputInteractionArtifactSnapshot,
     staged?: NativeInteractionEvidence,
@@ -129,7 +114,6 @@ interface Scene {
   readonly cancelOnceProjected: (source: InputInteractionArtifactSnapshot) => void;
   /** What a pointer would hit at [the old-only cell, the new-only cell]. */
   readonly hits: () => readonly (bigint | null)[];
-  /** Routes a whole click through the host and reports the target its press resolved. */
   readonly click: (at: Cell) => bigint | null;
 }
 
@@ -306,7 +290,6 @@ function presentedScene(): Scene {
   };
 }
 
-/** Hit testing, pointer routing and the committed snapshot are all still the presented frame's. */
 function expectPresentedGeometry(scene: Scene): void {
   expect(scene.host.artifacts).toBe(scene.presented);
   expect(scene.hits()).toEqual(OLD_GEOMETRY);
@@ -314,7 +297,6 @@ function expectPresentedGeometry(scene: Scene): void {
   expect(scene.click(NEW_ONLY)).toBeNull();
 }
 
-/** One more undisturbed frame of the fixture scene: rendered, staged, presented and committed. */
 async function presentNext(scene: Scene): Promise<void> {
   const publication = scene.publish();
   const source = await scene.awaitingLayout();
@@ -347,12 +329,11 @@ const abortBeforeDelivery: Discard = async (scene, source) => {
   const delivery = await scene.delivery();
   // Cancelling the root's output correlation is what fails the host write waiting on it.
   return () => {
-    delivery.fail(nativeOutputAbortError(delivery.frame, "1"));
+    delivery.fail(nativeOutputAbortError());
     decision?.complete();
   };
 };
 
-/** Native evidence of the fixture scene once its first target is gone. */
 const secondOnly = (): NativeInteractionEvidence =>
   omitUndefined({
     ...evidence(),
@@ -360,7 +341,6 @@ const secondOnly = (): NativeInteractionEvidence =>
     hitRegions: evidence().hitRegions?.slice(1),
   });
 
-/** The fixture evidence acknowledged under another commit stamp. */
 function stamped(
   commit: Partial<NativeInteractionEvidence["commit"]>,
   head: Partial<NativeInteractionEvidence> = {},

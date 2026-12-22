@@ -8,7 +8,6 @@ const FRAME_MS = 16;
 const SPIN = process.argv.includes("--spin");
 const RECEIPT = "\u001b]9;sytui-stream:";
 
-// The latest committed counters, for the in-band receipts; React state drives the frames.
 const counters = { ticks: 0, clicks: 0, keys: 0 };
 let publish = () => undefined;
 const update = (key) => {
@@ -33,7 +32,6 @@ function Screen() {
   return h(
     "view",
     { className: "flex-col" },
-    // The stream changes on every tick, so every frame is a new commit.
     h(Text, null, `streaming ${String(state.ticks).padStart(6, "0")}`),
     h(
       Button,
@@ -58,10 +56,8 @@ function Screen() {
   );
 }
 
-let app;
 let timer;
-
-app = createHostedApp({
+const app = createHostedApp({
   element: h(Screen),
   advanced: {
     environment: {

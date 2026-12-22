@@ -4,35 +4,11 @@ import {
   createNativeOrchestrator,
   type NativeCommitContext,
   type NativeMotionFrame,
-  type NativeOrchestratorSource,
-  type NativeOrchestratorSourceCommit,
   type NativeSessionHandle,
 } from "../../src/host/index.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 import type { NativeMotionStartIntent } from "../../src/jsx/index.ts";
-
-class MotionSource implements NativeOrchestratorSource {
-  #listener: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
-
-  subscribe(listener: (commit: NativeOrchestratorSourceCommit) => void): () => void {
-    this.#listener = listener;
-    return () => {
-      this.#listener = null;
-    };
-  }
-
-  emit(): void {
-    this.#listener?.({ revision: 1n, changes: [{ kind: "source" }] });
-  }
-
-  whenIdle(): Promise<void> {
-    return Promise.resolve();
-  }
-
-  dispose(): void {
-    this.#listener = null;
-  }
-}
+import { FakeSource } from "./native-orchestrator-fixtures.ts";
 
 function required<Value>(value: Value | undefined, name: string): Value {
   if (value === undefined) throw new Error(`expected ${name}`);
@@ -203,7 +179,6 @@ function commitContext(revision: string): NativeCommitContext {
   };
 }
 
-/** Collect only wakes scheduled with `delay`; all others are never fired. */
 function retryWakeScheduler(
   delay: number,
   retries: Array<() => void>,
@@ -236,7 +211,7 @@ describe("native orchestrator motion commit context", () => {
       frame: "root-frame-4",
       targetBindings: [{ publicNode: "11", nativeNode: "23", generation: "2" }],
     };
-    const source = new MotionSource();
+    const source = new FakeSource();
     const contexts: NativeCommitContext[] = [];
     const contextQueue = [initialContext, updatedContext];
     const intentQueue = [[motionIntent()], [] as NativeMotionStartIntent[]];
@@ -264,7 +239,7 @@ describe("native orchestrator motion commit context", () => {
     });
 
     await orchestrator.flush();
-    source.emit();
+    source.emit(1n);
     await orchestrator.flush();
     required(motionWake, "motion wake")();
 
@@ -275,7 +250,7 @@ describe("native orchestrator motion commit context", () => {
   });
 
   it("holds a reconcile commit until a deferred motion frame is admitted", async () => {
-    const source = new MotionSource();
+    const source = new FakeSource();
     const commitLog: string[] = [];
     const retries: Array<() => void> = [];
     const contextQueue = [commitContext("3"), commitContext("4")];
@@ -300,7 +275,7 @@ describe("native orchestrator motion commit context", () => {
 
     await orchestrator.flush();
     expect(commitLog).toEqual(["10", "refused"]);
-    source.emit();
+    source.emit(1n);
     // Real timers: the reconcile backpressure wait is a platform timer, and no event
     // signals "deferred again"; a fixed wait spans several of its retry rounds.
     await new Promise((resolve) => setTimeout(resolve, 60));

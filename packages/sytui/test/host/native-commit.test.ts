@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { nativeAppliedCommit } from "../../src/host/native-commit.ts";
+import { nativeAppliedCommit } from "../../src/host/native-applied-commit.ts";
 import {
   isOwnedNativeCellOpacityError,
   isOwnedNativeCursorCapabilityError,
 } from "../../src/host/native-cell-opacity-error.ts";
 import { nativeSessionHandle, type NativeCommitContext } from "../../src/host/native.ts";
-import { nativeAppliedCommit as nativeSessionAppliedCommit } from "../../src/host/native-session-witness.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);
-const nativeAppliedCommitParsers = [nativeAppliedCommit, nativeSessionAppliedCommit] as const;
 const witness = {
   transaction: "1",
   sessionGeneration: "1",
@@ -64,24 +62,11 @@ describe("native applied commit validation", () => {
     };
     const session = nativeSessionHandle(
       {
-        commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+        ...nativeSessionValue(),
         commitWithContext: () => {
           nativeCalls += 1;
           return { accepted: true, queued: 0, transaction: "1", woke: false };
         },
-        dispose: () => undefined,
-        drainEvents: () => [],
-        drainInputEvents: () => new Uint8Array(),
-        drainOutput: () => new Uint8Array(),
-        feedInput: () => 0,
-        isDisposed: () => false,
-        lastFrameRevision: () => null,
-        pendingEvents: () => 0,
-        pendingInputEvents: () => 0,
-        pendingOutput: () => 0,
-        resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
-        setWakeHandler: () => undefined,
-        wakeCount: () => 0,
       },
       "native-context-test",
     );
@@ -109,23 +94,10 @@ describe("native applied commit validation", () => {
     const nativeFailure = new Error(marker);
     const session = nativeSessionHandle(
       {
-        commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+        ...nativeSessionValue(),
         commitWithContext: () => {
           throw nativeFailure;
         },
-        dispose: () => undefined,
-        drainEvents: () => [],
-        drainInputEvents: () => new Uint8Array(),
-        feedInput: () => 0,
-        isDisposed: () => false,
-        lastFrameRevision: () => null,
-        pendingEvents: () => 0,
-        pendingInputEvents: () => 0,
-        pendingOutput: () => 0,
-        resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
-        drainOutput: () => new Uint8Array(),
-        setWakeHandler: () => undefined,
-        wakeCount: () => 0,
       },
       "native-cursor-capability-test",
     );
@@ -223,29 +195,16 @@ describe("native applied commit validation", () => {
     unrelatedSession.dispose();
   });
 
-  it("keeps commit and session-witness parsers in parity", () => {
-    const value = {
-      ...witness,
-      ansiSpans: [{ row: 0, column: 0, width: 1, start: 0, end: 1 }],
-    };
-    const [commit, session] = nativeAppliedCommitParsers.map((parse) =>
-      parse(value, "fixture", fail),
-    );
-    expect(session).toEqual(commit);
-  });
-
-  it("preserves the viewport bounds and identical failure message", () => {
+  it("rejects a span outside the viewport", () => {
     const invalidWitness = {
       ...witness,
       columns: 2,
       ansiSpans: [{ row: 1, column: 0, width: 1, start: 0, end: 1 }],
     };
 
-    for (const parse of nativeAppliedCommitParsers) {
-      expect(() => parse(invalidWitness, "fixture", fail)).toThrowError(
-        new Error("the artifact returned malformed native ANSI span fields (fixture)"),
-      );
-    }
+    expect(() => nativeAppliedCommit(invalidWitness, "fixture", fail)).toThrowError(
+      new Error("the artifact returned malformed native ANSI span fields (fixture)"),
+    );
   });
 
   it("accepts dense spans beyond a one-cell viewport", () => {
@@ -257,13 +216,10 @@ describe("native applied commit validation", () => {
       start,
       end: start + 1,
     }));
-    const value = { ...witness, ansiSpans };
-    const [commit, session] = nativeAppliedCommitParsers.map((parse) =>
-      parse(value, "fixture", fail),
-    );
+
+    const commit = nativeAppliedCommit({ ...witness, ansiSpans }, "fixture", fail);
 
     expect(commit?.ansiSpans).toHaveLength(spanCount);
-    expect(session).toEqual(commit);
   });
 
   it("accepts the inclusive ANSI byte ceiling", () => {
@@ -271,12 +227,10 @@ describe("native applied commit validation", () => {
       ...witness,
       ansiSpans: [{ row: 0, column: 0, width: 1, start: 0, end: maxNativeAnsiBytes }],
     };
-    const [commit, session] = nativeAppliedCommitParsers.map((parse) =>
-      parse(value, "fixture", fail),
-    );
+
+    const commit = nativeAppliedCommit(value, "fixture", fail);
 
     expect(commit?.ansiSpans?.[0]?.end).toBe(maxNativeAnsiBytes);
-    expect(session).toEqual(commit);
   });
 
   it("rejects spans beyond the byte and span-count ceilings", () => {
@@ -288,13 +242,11 @@ describe("native applied commit validation", () => {
     overSpanCount.length = maxNativeAnsiBytes + 1;
     const overSpanCountWitness = { ...witness, ansiSpans: overSpanCount };
 
-    for (const parse of nativeAppliedCommitParsers) {
-      expect(() => parse(overByteCeiling, "fixture", fail)).toThrowError(
-        new Error("the artifact returned malformed native ANSI span fields (fixture)"),
-      );
-      expect(() => parse(overSpanCountWitness, "fixture", fail)).toThrowError(
-        new Error("the artifact returned an invalid native ANSI span list (fixture)"),
-      );
-    }
+    expect(() => nativeAppliedCommit(overByteCeiling, "fixture", fail)).toThrowError(
+      new Error("the artifact returned malformed native ANSI span fields (fixture)"),
+    );
+    expect(() => nativeAppliedCommit(overSpanCountWitness, "fixture", fail)).toThrowError(
+      new Error("the artifact returned an invalid native ANSI span list (fixture)"),
+    );
   });
 });

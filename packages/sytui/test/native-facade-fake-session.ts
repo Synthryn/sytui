@@ -38,7 +38,6 @@ export function requireNativeOutputWatermark(
   return watermark;
 }
 
-/** The native node ids of every mounted overlay root and its descendants. */
 export function overlayNodes(source: FrameSource<null>): string[] {
   const nodes: string[] = [];
   const visit = (instance: DirectInstance): void => {
@@ -64,8 +63,6 @@ function commitTransaction(bytes: Uint8Array): string {
 export class FakeNativeSession implements NativeSessionHandle {
   readonly headless: boolean;
   readonly commits: Uint8Array[] = [];
-  readonly presented: string[] = [];
-  readonly discarded: string[] = [];
   readonly #preparedOutput = new Map<string, Uint8Array>();
   #deferredPresentation = false;
   readonly contexts: NativeCommitContext[] = [];
@@ -109,7 +106,6 @@ export class FakeNativeSession implements NativeSessionHandle {
     this.headless = headless;
   }
 
-  /** Job-control calls in order, as the session sees them. */
   readonly terminalControl: string[] = [];
 
   suspendTerminal(): void {
@@ -151,11 +147,7 @@ export class FakeNativeSession implements NativeSessionHandle {
     const output = this.#preparedOutput.get(transaction);
     if (output === undefined) throw new Error("fixture presentation transaction is stale");
     this.#preparedOutput.delete(transaction);
-    if (discard) this.discarded.push(transaction);
-    else {
-      this.presented.push(transaction);
-      this.output.push(output);
-    }
+    if (!discard) this.output.push(output);
     return Promise.resolve();
   }
 

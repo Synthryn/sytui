@@ -2,30 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { HitTester, PointerRouter } from "../../src/core/interaction-pointer.ts";
-
-function pointerTarget(
-  nodeId: bigint,
-  parentId: bigint | null,
-  disabled = false,
-): {
-  readonly nodeId: bigint;
-  readonly parentId: bigint | null;
-  readonly layer: "content";
-  readonly visible: true;
-  readonly pointerEvents: "auto";
-  readonly focusable: true;
-  readonly disabled: boolean;
-} {
-  return {
-    nodeId,
-    parentId,
-    layer: "content",
-    visible: true,
-    pointerEvents: "auto",
-    focusable: true,
-    disabled,
-  };
-}
+import { pointerTarget } from "./interaction-support.ts";
 
 describe("SyTUI pointer interaction integration", () => {
   it("hits only visible owner spans in final layer/paint order and activates on matching release", () => {

@@ -23,7 +23,7 @@ import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 
 export const escape = String.fromCharCode(0x1b);
 
-export function registerButton(
+function registerButton(
   dispatcher: EventDispatcher,
   focus: FocusManager,
   commands: CommandRegistry,

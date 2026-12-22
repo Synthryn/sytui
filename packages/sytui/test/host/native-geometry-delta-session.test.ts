@@ -33,7 +33,6 @@ const root = (labels: readonly string[]): ReactElement =>
     labels.map((label, index) => button(index + 1, label)),
   );
 
-/** A scroll container inside a scroll container; both hold more rows than they show. */
 const nestedScrollRoot = (labels: readonly string[]): ReactElement =>
   column("root", "", [
     column("outer", "h-20 overflow-y-scroll", [
@@ -47,12 +46,8 @@ const nestedScrollRoot = (labels: readonly string[]): ReactElement =>
     ]),
   ]);
 
-/**
- * Commits each scene and returns, per commit, the geometry the event drain hands the host and the
- * session's own snapshot of the same commit. The snapshot is read before the drain: afterwards the
- * adapter answers that read with the drained witness itself. Bindings come from the frame before,
- * as a host derives them, so every commit after the first carries hit regions.
- */
+// The snapshot is read before the drain: afterwards the adapter answers with the drained witness.
+// Bindings come from the previous frame, so every commit after the first carries hit regions.
 function drainedAndSnapshot(scenes: readonly (() => Uint8Array)[]) {
   const session = createNativeSession({ headless: true });
   const commitWithContext = bound(session, session.commitWithContext, "commitWithContext");
@@ -114,7 +109,7 @@ describe("native geometry deltas through a real session", () => {
     }
   });
 
-  it("decodes packed nested scroll containers, clipped entries and hit regions to the session's own snapshot", async () => {
+  it("decodes packed nested scroll containers to the session's own snapshot", async () => {
     const scene = await createDirectScene();
     const commits = [
       ["one", "two", "three", "four"],

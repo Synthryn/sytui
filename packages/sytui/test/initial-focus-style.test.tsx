@@ -25,12 +25,11 @@ function tree(): ReactElement {
 function hostedApp(output: TestOutput, interactionOptions?: SytuiInteractionOptions) {
   output.columns = 30;
   output.rows = 6;
-  const app = createHostedApp({
+  return createHostedApp({
     ...appOptions(new TestInput(), output),
     ...(interactionOptions === undefined ? {} : { interactionOptions }),
     element: tree(),
   });
-  return app;
 }
 
 function renderedScreen(output: TestOutput): VirtualScreenSnapshot {

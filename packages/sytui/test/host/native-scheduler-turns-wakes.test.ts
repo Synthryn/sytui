@@ -13,9 +13,10 @@ import {
   wrapWakeHandler,
   invokeWakeHandler,
   oneResizeBatch,
-  duplicateContext,
+  fullFrameContext,
   queuedReconcile,
   duplicateAdmissionFixture,
+  stubSession,
 } from "./native-scheduler-support.ts";
 
 describe("native slice scheduler", () => {
@@ -23,11 +24,11 @@ describe("native slice scheduler", () => {
     [
       "ordinary before full-frame",
       { bytes: Uint8Array.of(1) },
-      { bytes: Uint8Array.of(2), context: duplicateContext },
+      { bytes: Uint8Array.of(2), context: fullFrameContext },
     ],
     [
       "full-frame before ordinary",
-      { bytes: Uint8Array.of(1), context: duplicateContext },
+      { bytes: Uint8Array.of(1), context: fullFrameContext },
       { bytes: Uint8Array.of(2) },
     ],
   ] as const satisfies readonly (readonly [
@@ -254,18 +255,9 @@ describe("native slice scheduler", () => {
 
   it("stays responsive while a native worker render is delayed", async () => {
     let ready = 0;
-    const wakeHandler: { current: (() => void) | null } = { current: null };
+    const wakeHandler: WakeHandlerRef = { current: null };
     let drainCalls = 0;
-    let disposed = false;
-    const session: NativeSessionHandle = {
-      dispose: () => {
-        disposed = true;
-      },
-      close: () => {
-        disposed = true;
-      },
-      isDisposed: () => disposed,
-      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+    const { session } = stubSession({
       drainEvents: () => {
         drainCalls += 1;
         ready = 0;
@@ -273,30 +265,13 @@ describe("native slice scheduler", () => {
       },
       pendingEvents: () => 1,
       pendingReadyEvents: () => ready,
-      feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
       pendingReadyInputEvents: () => 0,
-      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
-      drainOutput: () => new Uint8Array(),
-      pendingOutput: () => 0,
-      lastFrameRevision: () => null,
-      diagnostics: () => ({
-        disposed,
-        pendingEvents: 1,
-        pendingInputEvents: 0,
-        pendingOutputBytes: 0,
-        wakeCount: 1,
-        lastFrameRevision: null,
-        frameWarnings: [],
-      }),
       setWakeHandler: (handler) => {
         wakeHandler.current = wrapWakeHandler(handler, () => {
           ready = 1;
         });
       },
-      wakeCount: () => 1,
-    };
+    });
     const routed: string[] = [];
     const scheduler = new NativeSliceScheduler({
       session,
@@ -322,17 +297,8 @@ describe("native slice scheduler", () => {
     const failure = new Error("native worker completion failed");
     let ready = 0;
     let pending = 1;
-    let disposed = false;
     const wakeHandler: WakeHandlerRef = { current: null };
-    const session: NativeSessionHandle = {
-      dispose: () => {
-        disposed = true;
-      },
-      close: () => {
-        disposed = true;
-      },
-      isDisposed: () => disposed,
-      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+    const { session } = stubSession({
       drainEvents: () => {
         pending = 0;
         ready = 0;
@@ -340,28 +306,11 @@ describe("native slice scheduler", () => {
       },
       pendingEvents: () => pending,
       pendingReadyEvents: () => ready,
-      feedInput: () => 0,
-      drainInputEvents: () => new Uint8Array(),
-      pendingInputEvents: () => 0,
       pendingReadyInputEvents: () => 0,
-      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
-      drainOutput: () => new Uint8Array(),
-      pendingOutput: () => 0,
-      lastFrameRevision: () => null,
-      diagnostics: () => ({
-        disposed,
-        pendingEvents: pending,
-        pendingInputEvents: 0,
-        pendingOutputBytes: 0,
-        wakeCount: 1,
-        lastFrameRevision: null,
-        frameWarnings: [],
-      }),
       setWakeHandler: (handler) => {
         wakeHandler.current = handler;
       },
-      wakeCount: () => 1,
-    };
+    });
     const scheduler = new NativeSliceScheduler({ session });
 
     await scheduler.wake();

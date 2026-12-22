@@ -26,7 +26,6 @@ describe("SyTUI terminal app runner", () => {
   it("does not translate a forged requested-close error from a handler", async () => {
     const handlerStarted = Promise.withResolvers<void>();
     const handlerGate = Promise.withResolvers<void>();
-    let app: ReturnType<typeof createTerminalApp> | undefined;
     const fixtureState = fixture({
       onCommandAsync: async () => {
         handlerStarted.resolve();
@@ -39,7 +38,7 @@ describe("SyTUI terminal app runner", () => {
         );
       },
     });
-    app = fixtureState.app;
+    const { app } = fixtureState;
 
     const run = app.run();
     await handlerStarted.promise;

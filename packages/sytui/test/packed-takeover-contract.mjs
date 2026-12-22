@@ -65,7 +65,7 @@ for (const [surface, name] of [
   ["mobile-accessibility", "createSytuiAccessibilityHost"],
   ["trusted-performance", "createSytuiPerformanceReceipt"],
 ]) {
-  assert.equal(name in takeoverFacade, false, surface + ": deferred row invented a facade export");
+  assert.equal(name in takeoverFacade, false, surface + ": unexpected facade export");
 }
 assert.equal("Terminal" in takeoverFacade, false, "terminal ownership leaked as a singleton");
 assert.equal("createSytuiRenderRoot" in takeoverFacade, false, "the legacy render root is not public");
@@ -180,7 +180,6 @@ async function until(predicate, label) {
   assert.fail("packed takeover timed out waiting for " + label);
 }
 
-// The public run() on injected terminal streams: what a consumer application does.
 function packedRun(element, input, output) {
   return takeoverFacade.run(element, {
     advanced: {
@@ -200,7 +199,6 @@ function packedRun(element, input, output) {
   });
 }
 
-// Terminal bytes reach the focused control the way a real terminal delivers them.
 async function typeBytes(input, bytes) {
   await until(() => input.listenerCount("data") > 0, "the terminal input subscription");
   input.emit("data", Buffer.from(bytes));

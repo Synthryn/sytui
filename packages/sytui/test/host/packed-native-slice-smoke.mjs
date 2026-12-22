@@ -1,4 +1,4 @@
-// Packed-consumer smoke for the native wake path (D-16): installs the packed `@synthryn/sytui` tarball and drives
+// Packed-consumer smoke for the native wake path: installs the packed `@synthryn/sytui` tarball and drives
 // the bundled `@synthryn/sytui/testing` entry through a commit that only a native-session wake can deliver.
 // The scheduler and raw-session wake semantics are covered in-repo by `native-slice-smoke.mjs`; the
 // packed archive publishes no host entry, so this consumer proves the same path through public API.

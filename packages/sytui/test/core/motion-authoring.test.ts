@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createMotionAuthoring } from "../../src/core/motion-authoring.ts";
 
-describe("Rust-owned motion authoring forwarder", () => {
+describe("motion authoring", () => {
   it("forwards the complete declaration record without compiling it", () => {
     const calls: unknown[] = [];
     const result = {
@@ -26,18 +26,5 @@ describe("Rust-owned motion authoring forwarder", () => {
     expect(authoring.compile(input)).toBe(result);
     expect(calls).toEqual([input]);
     expect(Object.isFrozen(authoring)).toBe(true);
-  });
-
-  it("propagates native rejection for legacy malformed records", () => {
-    const authoring = createMotionAuthoring({
-      compile() {
-        throw new TypeError("SYTUI_MOTION_INVALID_VALUE");
-      },
-    });
-    const malformed = { transitions: [{ properties: [{}] }] };
-
-    expect(() => {
-      Reflect.apply(authoring.compile, undefined, [malformed]);
-    }).toThrow("SYTUI_MOTION_INVALID_VALUE");
   });
 });

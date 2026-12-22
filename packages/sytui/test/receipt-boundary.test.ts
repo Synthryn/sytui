@@ -546,9 +546,5 @@ function requireInputError(value: unknown): SytuiInputErrorEvent {
 }
 
 function isInputError(value: unknown): value is SytuiInputErrorEvent {
-  return isRecord(value) && value.type === "error";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && "type" in value && value.type === "error";
 }

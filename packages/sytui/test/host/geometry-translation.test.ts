@@ -32,7 +32,6 @@ function placementOf(
   });
 }
 
-/** What a field-by-field copy must equal: the placement with its three boxes replaced. */
 const moved = (
   placement: NativeGeometryPlacement,
   boxes: Pick<NativeGeometryPlacement, "rect" | "contentRect" | "clippedRect">,
@@ -87,7 +86,6 @@ describe("shiftPlacement", () => {
     expect(result.clippedRect).toBe(result.rect);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.rect)).toBe(true);
-    // The source record is immutable and untouched.
     expect(leaf.rect.row).toBe(8);
   });
 });

@@ -79,7 +79,7 @@ describe("Input", () => {
     expect(moves.length).toBeGreaterThan(0);
   });
 
-  it("is a read-only controlled input that keeps its text", async () => {
+  it("keeps its text while read-only", async () => {
     const view = await mount(
       h(Input, { "aria-label": "Ro", isReadOnly: true, defaultValue: "same" }),
     );

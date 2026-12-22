@@ -54,7 +54,6 @@ function hitRegion(
   };
 }
 
-/** One overlay element, native node 100 and semantic node 42, projected as `projectionId`. */
 function plan(): NativeOverlayPlan {
   return {
     overlays: [],

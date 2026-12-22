@@ -79,20 +79,17 @@ test(
 );
 
 test(
-  "the size the host sends at start keeps the startup probes and the first frame never waits for them",
+  "the size the host sends at start does not restart the startup probes",
   testOptions,
   async () => {
     const run = await runChild({ answer: "tracked-da1" });
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
-    // One challenge when the session starts and one when the host binds its route, which
-    // changes the route generation. The viewport matches the terminal the probes were armed
-    // with, so its size asks nothing again. The first frame is not held for them (8.50): it
-    // follows the first query by at most the render, not the probe chain.
+    // One challenge when the session starts and one when the host binds its route, which changes
+    // the route generation. The viewport matches the size the probes were armed with.
     assert.equal(run.probes.length, 2, run.summary());
     for (const query of ["\u001b[14t", "\u001b[16t", "\u001b_G"]) {
       assert.ok(run.output.includes(query), `the ${JSON.stringify(query)} probe is still sent`);
     }
-    assert.ok(run.headerAt !== null, "the first frame is painted");
   },
 );
 
@@ -156,11 +153,10 @@ for (const { route, environment } of [
 }
 
 /**
- * Run the child in a PTY whose peer tracks the cursor through DECSC, DECRC and
- * CUP and answers `CSI 6n` according to `answer`: `tracked` reports the
- * tracked position, `tracked-da1` also answers every DA1 (and nothing else), `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet, `held` answers every
- * query, CPR and DA1, only after HELD_REPLY_MS. `resizeAfterMs` resizes the terminal that long
- * after the spawn.
+ * Run the child in a PTY that tracks the cursor through DECSC, DECRC and CUP. `answer` picks its
+ * replies: `tracked` answers `CSI 6n` with that position, `tracked-da1` also answers DA1,
+ * `tracked-late` reports after 400 ms, `ignores-cup` reports home, `silent` stays quiet, and
+ * `held` answers CPR and DA1 only after HELD_REPLY_MS.
  */
 async function runChild({
   answer,

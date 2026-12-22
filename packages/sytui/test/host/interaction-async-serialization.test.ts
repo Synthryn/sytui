@@ -16,22 +16,6 @@ import {
 import type { InputMouseEvent, InputEvent, InputTextEvent } from "../../src/host/input-types.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
-interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  readonly resolve: (value: Value) => void;
-}
-
-function deferred<Value>(): Deferred<Value> {
-  let settle: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve) => {
-    settle = resolve;
-  });
-  return {
-    promise,
-    resolve: (value) => settle?.(value),
-  };
-}
-
 function text(
   composition: NonNullable<InputTextEvent["composition"]>,
   routeGeneration = "0",
@@ -119,8 +103,8 @@ function fixture(
 }
 
 function compositionHandler(
-  started: Deferred<void>,
-  release: Deferred<void>,
+  started: PromiseWithResolvers<void>,
+  release: PromiseWithResolvers<void>,
   phases: string[],
 ): InputInteractionAsyncTextHandler {
   return async (event) => {
@@ -139,8 +123,8 @@ interface SerializedHandlerState {
 }
 
 function serializedHandler(
-  started: Deferred<void>,
-  release: Deferred<void>,
+  started: PromiseWithResolvers<void>,
+  release: PromiseWithResolvers<void>,
   phases: string[],
   state: SerializedHandlerState,
 ): InputInteractionAsyncTextHandler {
@@ -158,8 +142,8 @@ function serializedHandler(
 }
 
 function closePointerHandler(
-  compositionStarted: Deferred<void>,
-  compositionRelease: Deferred<void>,
+  compositionStarted: PromiseWithResolvers<void>,
+  compositionRelease: PromiseWithResolvers<void>,
   phases: string[],
 ): InputInteractionAsyncTextHandler {
   return async (event) => {
@@ -174,8 +158,8 @@ function closePointerHandler(
 }
 
 function holdOldText(
-  started: Deferred<void>,
-  release: Deferred<void>,
+  started: PromiseWithResolvers<void>,
+  release: PromiseWithResolvers<void>,
   calls: string[],
 ): InputInteractionAsyncTextHandler {
   return async (event) => {
@@ -208,8 +192,8 @@ function nativeGuardFor(current: () => boolean): () => InteractionResult<boolean
 
 describe("SyTUI async interaction serialization", () => {
   it("rejects synchronous input while an async dispatch owns host state", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { focus, host } = fixture(compositionHandler(started, release, phases));
 
@@ -238,8 +222,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("holds the async lock across every event in a batch", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { focus, host } = fixture(compositionHandler(started, release, phases));
 
@@ -260,8 +244,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("cancels queued dispatch admission when the interaction host closes", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { host } = fixture(compositionHandler(started, release, phases));
 
@@ -299,8 +283,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("keeps a dispatch submitted after cancellation behind the active callback", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const state: SerializedHandlerState = { active: 0, maximumActive: 0 };
     const { host } = fixture(serializedHandler(started, release, phases, state));
@@ -331,8 +315,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("does not focus a pointer target after an awaited cancellation observes close", async () => {
-    const compositionStarted = deferred<void>();
-    const compositionRelease = deferred<void>();
+    const compositionStarted = Promise.withResolvers<void>();
+    const compositionRelease = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { focus, host } = fixture(
       closePointerHandler(compositionStarted, compositionRelease, phases),
@@ -431,8 +415,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("serializes composition and pointer focus across an awaited handler", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { focus, host } = fixture(compositionHandler(started, release, phases));
 
@@ -454,8 +438,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("commits a route replacement only after an in-flight composition settles", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { host } = fixture(compositionHandler(started, release, phases));
 
@@ -478,8 +462,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("cancels composition before a concurrently queued suspend", async () => {
-    const started = deferred<void>();
-    const release = deferred<void>();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const phases: string[] = [];
     const { host } = fixture(compositionHandler(started, release, phases));
 
@@ -521,8 +505,8 @@ describe("SyTUI async interaction serialization", () => {
     await independent.host.close();
   });
   it("keeps the actual callback lease and close join until an aborted handler really settles", async () => {
-    const started = deferred<void>(),
-      release = deferred<void>();
+    const started = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
     const lateFailure = new Error("late handler failure");
     let leases = 0,
       releases = 0,
@@ -562,8 +546,8 @@ describe("SyTUI async interaction serialization", () => {
   });
 
   it("does not advance new ordinary input past actual work during reusable queue cancellation", async () => {
-    const started = deferred<void>(),
-      release = deferred<void>();
+    const started = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
     const calls: string[] = [];
     const { host } = fixture(holdOldText(started, release, calls));
     const old = host.dispatchAsync({ type: "text", text: "old", routeGeneration: "0" });
@@ -599,8 +583,8 @@ describe("SyTUI async interaction serialization", () => {
 
   it("keeps native-wrapper ownership host-private when two hosts share one public lifecycle", async () => {
     const source = new AbortController(),
-      entered = deferred<void>(),
-      release = deferred<void>();
+      entered = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
     let active = 0,
       closed = false;
     const lifecycle: InputInteractionLifecycle = {

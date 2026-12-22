@@ -1,8 +1,8 @@
 import { createAccessibilitySnapshot } from "../../src/core/accessibility.ts";
+import { DEEP_FROZEN } from "../../src/core/interaction-prepared-private.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  DEEP_FROZEN,
   freezeArtifactSnapshot,
   sameArtifactData,
 } from "../../src/host/interaction-artifact-sharing.ts";
@@ -70,7 +70,6 @@ describe("sameArtifactData", () => {
         base,
       ),
     ).toBe(false);
-    // The same number of keys under different names is not the same record, either way round.
     expect(sameArtifactData(record({ a: 1, b: 2 }), record({ a: 1, c: 2 }))).toBe(false);
     expect(sameArtifactData(record({ a: 1, c: 2 }), record({ a: 1, b: 2 }))).toBe(false);
     expect(sameArtifactData(record({ a: 1 }), record({ a: 1, b: undefined }))).toBe(false);

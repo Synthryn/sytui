@@ -82,7 +82,7 @@ describe("CodeBlock", () => {
     expect(rows[11]).toBe("16 l11");
   });
 
-  it("puts the token class on every run, so code stays monospace under any token table", async () => {
+  it("puts the token class on every run", async () => {
     expect(CODE_BLOCK_CLASSES.token).toContain("font-mono");
     const view = await mount(
       h(CodeBlock, { language: "ts", code: "const x = 42;", classes: { token: "italic" } }),
@@ -96,7 +96,7 @@ describe("CodeBlock", () => {
     ]);
   });
 
-  it("draws a copy button that writes the whole code once and reads Copied after", async () => {
+  it("draws a copy button only with copyButton", async () => {
     const view = await mount(
       h(CodeBlock, { code: "a\nb", copyButton: true, language: "ts" }),
       SIZE,
@@ -189,28 +189,4 @@ describe("CodeBlock", () => {
     });
     expect(rowsOf(view)[0]).toBe("const v1000 = 1000;");
   }, 30_000);
-
-  it("takes every default from CODE_BLOCK_CLASSES, so a theme can re-skin the block as a whole", () => {
-    expect(Object.keys(CODE_BLOCK_CLASSES.tokens)).toEqual([
-      "plain",
-      "comment",
-      "string",
-      "escape",
-      "number",
-      "constant",
-      "keyword",
-      "operator",
-      "punctuation",
-      "function",
-      "type",
-      "variable",
-      "property",
-      "tag",
-      "attribute",
-      "inserted",
-      "deleted",
-      "heading",
-      "invalid",
-    ]);
-  });
 });

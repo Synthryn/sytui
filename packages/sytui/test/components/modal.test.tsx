@@ -32,7 +32,6 @@ interface PageOptions {
   dialog?: { role?: "dialog" | "alertdialog"; "aria-label"?: string };
 }
 
-/** An underlay button, then a trigger with a titled dialog in a modal. */
 function page(options: PageOptions = {}): ReactElement {
   const { refs = {}, log = [] } = options;
   return h(
@@ -172,7 +171,7 @@ describe("Modal and Dialog", () => {
   });
 
   describe("footer", () => {
-    it("separates the description from a medium close button that does not stretch", async () => {
+    it("leaves a blank row between the description and the close button", async () => {
       const refs: Refs = {};
       const view = await mount(page({ refs, body: footerBody(refs) }), SIZE);
       await open(view);
@@ -200,9 +199,9 @@ describe("Modal and Dialog", () => {
         return background;
       };
       const undimmed = await mount(page(), { ...SIZE, painted: true });
-      const page0 = undimmed.cellAt(0, 1).background;
+      const plain = undimmed.cellAt(0, 1).background;
       await unmountAll();
-      expect(await behind("#00000000")).toEqual(page0);
+      expect(await behind("#00000000")).toEqual(plain);
       expect(await behind("#ff0000")).toBe(9);
     });
   });

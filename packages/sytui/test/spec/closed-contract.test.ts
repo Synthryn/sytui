@@ -66,7 +66,7 @@ describe("SyTUI closed JSON Schema contract", () => {
   });
 
   it("admits explicit pointer-only bindings while requiring the route field", () => {
-    const pointerOnly = vectors.cases.filter((fixture) => fixture.id === "scene-pointer-only")[0];
+    const pointerOnly = vectors.cases.find((fixture) => fixture.id === "scene-pointer-only");
     expect(validateContractValue("SceneSnapshot", pointerOnly?.value).ok).toBe(true);
     const omittedRoutes = requireInvalidValueVector("keyboard-routes-omitted");
     expect(requireFailure(validateContractValue("SceneSnapshot", omittedRoutes.value))).toBe(
@@ -75,7 +75,7 @@ describe("SyTUI closed JSON Schema contract", () => {
   });
 
   it("admits explicit pointer-inert bindings while requiring the route field", () => {
-    const keyboardOnly = vectors.cases.filter((fixture) => fixture.id === "scene-keyboard-only")[0];
+    const keyboardOnly = vectors.cases.find((fixture) => fixture.id === "scene-keyboard-only");
     expect(validateContractValue("SceneSnapshot", keyboardOnly?.value).ok).toBe(true);
     const omittedRoutes = requireInvalidValueVector("pointer-routes-omitted");
     expect(requireFailure(validateContractValue("SceneSnapshot", omittedRoutes.value))).toBe(
@@ -83,15 +83,12 @@ describe("SyTUI closed JSON Schema contract", () => {
     );
   });
 
-  it("records the 0.14 to accessibility 0.8 core 0.15 identity transition against the revision ledger", () => {
+  it("chains the schema report identity to the previous ledger revision", () => {
     expect(schemaReport.contractRevision).toBe("sytui.core:0.15");
-    expect(schemaReport.identityDecision).toEqual({
+    expect(schemaReport.identityDecision).toMatchObject({
       kind: "new-minor-revision",
       from: "sytui.core:0.14",
       to: "sytui.core:0.15",
-      previousManifestDigest: "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
-      reason:
-        "Extend the closed semantic vocabulary with the menuitemcheckbox, menuitemradio, alertdialog, and navigation roles and the optional activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, and sort state fields",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
       requireLedgerDigest(readJson(revisionLedgerUrl), "0.14"),

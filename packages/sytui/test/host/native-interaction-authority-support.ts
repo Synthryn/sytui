@@ -42,13 +42,13 @@ export function noPublication(): void {
   return undefined;
 }
 
-export type Delivery = "semantic" | "records";
+type Delivery = "semantic" | "records";
 
-export type Input = "key" | "pointer";
+type Input = "key" | "pointer";
 
-export type Invalidation = "publish" | "cancel" | "route" | "close";
+type Invalidation = "publish" | "cancel" | "route" | "close";
 
-export type InteractionTestHost = ReturnType<typeof authorityFixture>["host"];
+type InteractionTestHost = ReturnType<typeof authorityFixture>["host"];
 
 export const hostRevocationCases = [
   {

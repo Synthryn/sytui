@@ -14,14 +14,14 @@ import { dirname, join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { loadVerifiedNativeArtifact } from "../../src/host/native-artifact-load-loading.ts";
 import {
   createNativeBindingCache,
   nativeBindingAdmissionSnapshot,
-  loadVerifiedNativeArtifact,
   nativeBindingFileFingerprints,
   nativeBindingFingerprintPaths,
-  readVerifiedNativeArtifact,
-} from "../../src/host/native-artifact-load.ts";
+} from "../../src/host/native-artifact-load-provenance.ts";
+import { readVerifiedNativeArtifact } from "../../src/host/native-artifact-load-validation.ts";
 import { NATIVE_BUILD_CONFIGURATION } from "../../src/host/native-artifact.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "../../src/host/native-provenance.ts";
 
@@ -35,7 +35,10 @@ function requiredNativeBindingFingerprints(
 }
 
 function runPatchedMapCacheChild() {
-  const artifactLoadUrl = new URL("../../src/host/native-artifact-load.ts", import.meta.url).href;
+  const artifactLoadUrl = new URL(
+    "../../src/host/native-artifact-load-provenance.ts",
+    import.meta.url,
+  ).href;
   return spawnSync(
     process.execPath,
     [
@@ -255,7 +258,7 @@ describe("native artifact loading", () => {
     },
   );
 
-  it("invalidates when compatibility provenance appears after path selection and is tampered", () => {
+  it("invalidates when tracked compatibility provenance is tampered", () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-race-"));
     const nativeDirectory = join(root, "dist/native");
     const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeTerminalApp, type NativeCommitContext } from "../src/host/index.ts";
 import { detectEnvironment } from "../src/terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "../src/terminal-services/hyperlinks.ts";
-import { createNativeTestHarness } from "./support/conformance/index.ts";
+import { createNativeTestHarness } from "./support/conformance/native-harness.ts";
 import { createHarness } from "./react/direct-helpers.ts";
 import {
   ambientTerminalEnvironment,

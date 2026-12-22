@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CapabilityLedger,
-  ProbeBroker,
-  ProbeBrokerError,
-  type ProbeLeaseContext,
-} from "../../src/host/index.ts";
+import { ProbeBroker, ProbeBrokerError, type ProbeLeaseContext } from "../../src/host/index.ts";
 import {
   oversizedPrivateCause,
   assertRedactedError,
@@ -14,6 +9,7 @@ import {
   currentContext,
   activeProbe,
   reply,
+  testLedger,
 } from "./probe-support.ts";
 
 describe("SyTUI capability probe broker resolution and redaction", () => {
@@ -217,11 +213,7 @@ describe("SyTUI capability probe broker resolution and redaction", () => {
 
   it("redacts oversized private causes from parser lease acquisition failures", async () => {
     const privateValue = oversizedPrivateCause();
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -241,11 +233,7 @@ describe("SyTUI capability probe broker resolution and redaction", () => {
 
   it("redacts oversized private causes from query submission failures", async () => {
     const privateValue = oversizedPrivateCause();
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -269,11 +257,7 @@ describe("SyTUI capability probe broker resolution and redaction", () => {
 
   it("redacts oversized private causes from lease release failures", async () => {
     const privateValue = oversizedPrivateCause();
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const contexts: ProbeLeaseContext[] = [];
     const broker = new ProbeBroker({
       ledger,
@@ -292,7 +276,7 @@ describe("SyTUI capability probe broker resolution and redaction", () => {
     });
     broker.markFirstUsableFrame("1");
     await broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     const error = await captureProbeError(() => broker.handleReply(reply(context)));
     expect(error.code).toBe("SYTUI_PROBE_LEASE_FAILURE");
@@ -333,11 +317,7 @@ describe("SyTUI capability probe broker resolution and redaction", () => {
   });
 
   it("fails closed when exclusive parser ownership cannot be restored", async () => {
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {

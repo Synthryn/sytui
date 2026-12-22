@@ -414,7 +414,6 @@ describe("native public facade bridge", () => {
     expect(session.isDisposed()).toBe(true);
     expect(replaceArtifacts).not.toHaveBeenCalled();
     expect(commandsSeen).toEqual([]);
-    expect(replaceArtifacts).not.toHaveBeenCalled();
   });
 
   it("discards a stale queued native publication after a newer commit", () => {

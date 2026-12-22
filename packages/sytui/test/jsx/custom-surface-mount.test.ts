@@ -96,20 +96,12 @@ function nativeSnapshot(
 
 function admitSnapshot(
   descriptor: CustomSurfaceRenderDescriptor,
-): ContractResult<CustomSurfaceSnapshot> {
-  return { ok: true, value: nativeSnapshot(descriptor) };
-}
-
-function admitSnapshotWithRunWidths(
-  descriptor: CustomSurfaceRenderDescriptor,
-  runWidths: readonly number[],
+  runWidths?: readonly number[],
 ): ContractResult<CustomSurfaceSnapshot> {
   return { ok: true, value: nativeSnapshot(descriptor, runWidths) };
 }
 
-const second: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
-
-const first: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
+const otherAdmission: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
 
 describe("mountCustomSurface", () => {
   it("uses admitted native widths for graphemes and ambiguous-width profiles", () => {
@@ -136,15 +128,13 @@ describe("mountCustomSurface", () => {
       }),
     );
     const mounted = mountCustomSurface(surface, null, {
-      nativeAdmission: (descriptor) =>
-        admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 2, 1, 2, 1]),
+      nativeAdmission: (descriptor) => admitSnapshot(descriptor, [1, 1, 2, 1, 2, 1, 2, 1]),
       profile: "sytui-unicode-17-cjk-wide-v1",
     });
     const resolved = resolveViewportElement(mounted, { viewport: { columns: 4, rows: 4 } });
     const defaultResolved = resolveViewportElement(
       mountCustomSurface(surface, null, {
-        nativeAdmission: (descriptor) =>
-          admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 1, 1, 1, 1]),
+        nativeAdmission: (descriptor) => admitSnapshot(descriptor, [1, 1, 2, 1, 1, 1, 1, 1]),
       }),
       { viewport: { columns: 4, rows: 4 } },
     );
@@ -278,9 +268,9 @@ describe("mountCustomSurface", () => {
 
   it("keeps admission authority out of the public JSX context and prevents overwrite", () => {
     const options = {};
-    withNativeAdmission(options, first);
-    expect(() => withNativeAdmission(options, second)).toThrow(/cannot be overwritten/u);
-    expect(() => withNativeAdmission(options, first)).not.toThrow();
+    withNativeAdmission(options, admitSnapshot);
+    expect(() => withNativeAdmission(options, otherAdmission)).toThrow(/cannot be overwritten/u);
+    expect(() => withNativeAdmission(options, admitSnapshot)).not.toThrow();
     expect(publicJsx).not.toHaveProperty("createRenderContext");
     expect(publicJsx).not.toHaveProperty("withNativeAdmission");
 
@@ -289,7 +279,7 @@ describe("mountCustomSurface", () => {
       observed = context;
       return Text({ text: "app" });
     });
-    resolveViewportElement(mounted, createRenderContext({ columns: 20, rows: 1 }, first));
+    resolveViewportElement(mounted, createRenderContext({ columns: 20, rows: 1 }, admitSnapshot));
     expect(observed).toEqual({ viewport: { columns: 20, rows: 1 } });
   });
 

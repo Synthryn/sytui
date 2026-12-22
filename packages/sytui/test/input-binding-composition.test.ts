@@ -42,25 +42,36 @@ function compositionEvent(
   });
 }
 
+function ownership(
+  focused: () => SytuiInputBinding,
+  bindings: readonly SytuiInputBinding[],
+): Parameters<typeof installInputCompositionInteractionOptions>[2] {
+  return {
+    getFocusedBinding: focused,
+    getInputBindings: () => bindings,
+    dispatchComposition: (current, event) =>
+      dispatchInputController(current.controller, textControllerInput(event)),
+    cancelComposition: (current) =>
+      dispatchInputController(current.controller, { kind: "command", commandId: "input.blur" }),
+  };
+}
+
 describe("public composition binding ownership", () => {
   it("rejects a stale update or end after controller focus transfer", () => {
     const first = new TextInputController();
     const second = new TextInputController();
     const firstBinding = binding(1n, first);
     const secondBinding = binding(2n, second);
-    const bindings = [firstBinding, secondBinding] as const;
+    const bindings = [firstBinding, secondBinding];
     let focused = firstBinding;
     const options: {
       onComposition?: (event: SytuiInputTextEvent) => boolean | void;
     } = {};
-    installInputCompositionInteractionOptions(options, undefined, {
-      getFocusedBinding: () => focused,
-      getInputBindings: () => bindings,
-      dispatchComposition: (current, event) =>
-        dispatchInputController(current.controller, textControllerInput(event)),
-      cancelComposition: (current) =>
-        dispatchInputController(current.controller, { kind: "command", commandId: "input.blur" }),
-    });
+    installInputCompositionInteractionOptions(
+      options,
+      undefined,
+      ownership(() => focused, bindings),
+    );
 
     expect(options.onComposition?.(compositionEvent("start", "1"))).toBe(true);
     expect(first.snapshot.composition).not.toBeNull();
@@ -83,17 +94,11 @@ describe("public composition binding ownership", () => {
       onFocus?: (event: SytuiInputFocusEvent) => void;
       onSignal?: (event: SytuiInputSignalEvent) => void;
     } = {};
-    installInputCompositionInteractionOptions(options, undefined, {
-      getFocusedBinding: () => current,
-      getInputBindings: () => [current],
-      dispatchComposition: (bindingValue, event) =>
-        dispatchInputController(bindingValue.controller, textControllerInput(event)),
-      cancelComposition: (bindingValue) =>
-        dispatchInputController(bindingValue.controller, {
-          kind: "command",
-          commandId: "input.blur",
-        }),
-    });
+    installInputCompositionInteractionOptions(
+      options,
+      undefined,
+      ownership(() => current, [current]),
+    );
     expect(options.onComposition?.(compositionEvent("start", "1"))).toBe(true);
     options.onFocus?.({ type: "focus", focused: false, routeGeneration: "1" });
     expect(controller.snapshot.composition).toBeNull();
@@ -124,17 +129,11 @@ describe("public composition binding ownership", () => {
       onFocusAsync?: (event: SytuiInputFocusEvent) => void | Promise<void>;
       onSignalAsync?: (event: SytuiInputSignalEvent) => void | Promise<void>;
     } = {};
-    installInputCompositionInteractionOptions(options, existing, {
-      getFocusedBinding: () => current,
-      getInputBindings: () => [current],
-      dispatchComposition: (bindingValue, event) =>
-        dispatchInputController(bindingValue.controller, textControllerInput(event)),
-      cancelComposition: (bindingValue) =>
-        dispatchInputController(bindingValue.controller, {
-          kind: "command",
-          commandId: "input.blur",
-        }),
-    });
+    installInputCompositionInteractionOptions(
+      options,
+      existing,
+      ownership(() => current, [current]),
+    );
     await expect(options.onCompositionAsync?.(compositionEvent("start", "1"))).resolves.toBe(true);
     await options.onFocusAsync?.({ type: "focus", focused: false, routeGeneration: "1" });
     expect(controller.snapshot.composition).toBeNull();

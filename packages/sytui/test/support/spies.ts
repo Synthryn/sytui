@@ -5,7 +5,6 @@ import { FocusManager } from "../../src/core/interaction-focus.ts";
 import { HitTester } from "../../src/core/interaction-pointer.ts";
 import { TestOutputStream } from "../../src/testing-streams.ts";
 
-/** The four registries an interaction publication replaces; each spy calls through. */
 export function spyOnRegistryReplacements() {
   return {
     targets: vi.spyOn(EventDispatcher.prototype, "replaceTargets"),
@@ -55,7 +54,6 @@ export interface SegmentationStats {
   maximumInputLength: number;
 }
 
-/** Counts `Intl.Segmenter#segment` calls and the longest text segmented, calling through. */
 export function spyOnSegmentation(stats: SegmentationStats): MockInstance {
   return vi.spyOn(Intl.Segmenter.prototype, "segment").mockImplementation(function (
     this: Intl.Segmenter,

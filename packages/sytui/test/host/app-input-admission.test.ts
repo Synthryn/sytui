@@ -26,7 +26,7 @@ const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
 
 describe("terminal app host input admission", () => {
-  it("filters a pending native-owner pointer against the route current after read", async () => {
+  it("filters a pointer read across a route change against the new route", async () => {
     const readStarted = Promise.withResolvers<void>();
     const readGate = Promise.withResolvers<void>();
     const terminalRoute = route();
@@ -37,7 +37,7 @@ describe("terminal app host input admission", () => {
     const policyRoutes: TerminalAppInputRouteIdentity[] = [];
     const policy: TerminalAppInputAdmissionPolicy = (events, currentRoute) => {
       policyRoutes.push(currentRoute);
-      return removeUnacknowledgedNativePointers(events, currentRoute);
+      return dropStalePointers(events, currentRoute);
     };
     const handle: NodeTerminalHandle = {
       open: () => ({ outcome: "opened" }),
@@ -137,19 +137,12 @@ function routeConfiguration(routeEvidence: RouteEvidence): PosixTtyRouteConfigur
   };
 }
 
-function removeUnacknowledgedNativePointers(
+function dropStalePointers(
   events: readonly InputEvent[],
   currentRoute: TerminalAppInputRouteIdentity,
 ): readonly InputEvent[] {
-  const admission: Readonly<{
-    readonly owner: "host" | "native";
-    readonly lease: "acknowledged" | "not-required" | "unacknowledged";
-  }> = { owner: "native", lease: "unacknowledged" };
   const admitted = events.filter(
-    (event) =>
-      event.type !== "mouse" ||
-      (event.routeGeneration === currentRoute.routeGeneration &&
-        (admission.owner === "host" || admission.lease !== "unacknowledged")),
+    (event) => event.type !== "mouse" || event.routeGeneration === currentRoute.routeGeneration,
   );
   return admitted.length === events.length ? events : Object.freeze(admitted);
 }

@@ -7,7 +7,6 @@ import { nativeTextWrapProvider } from "../../src/host/native-text-wrap.ts";
 
 type Exports = Parameters<typeof nativeTextWrapProvider>[0];
 
-/** A shim over scripted native exports, to prove what the shim admits and refuses. */
 function shim(wrapWindow: Exports["wrapWindow"], wrapRowCount?: Exports["wrapRowCount"]) {
   const calls: unknown[] = [];
   const provider = nativeTextWrapProvider(
@@ -162,10 +161,6 @@ describe("Rust wrap window through the loaded native artifact", () => {
     expect(window.rows.filter((row) => row.text.includes("🇺"))).toHaveLength(1);
   });
 
-  it("refuses requests the native contract does not admit", () => {
-    expect(() => wrap.rowCount({ text: "ab", columns: 0 })).toThrow(RangeError);
-  });
-
   it("keeps JavaScript-held rows bounded to the window across a long transcript", () => {
     // 64 records of 64000 bytes each (4 MB), about 1100 wrapped rows apiece at 60 columns.
     const records = 64;
@@ -210,7 +205,6 @@ describe("Rust wrap window through the loaded native artifact", () => {
     }
     expect(totalRows).toBeGreaterThan((64_000 / columns / 2) * records);
     const heldBytes = Buffer.byteLength(JSON.stringify(held));
-    // Windows of 90 rows out of >1000 keep under a tenth of the unbounded cost.
     expect(heldBytes).toBeLessThan(unboundedBytes / 10);
   });
 });

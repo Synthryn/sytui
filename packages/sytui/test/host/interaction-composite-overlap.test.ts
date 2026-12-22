@@ -17,7 +17,6 @@ const ENTER: InputEvent = {
   routeGeneration: "0",
 };
 
-/** A host whose focusable targets each bind `enter`, as a page of buttons does. */
 function overlappingHost(count: number): InputInteractionHost {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();

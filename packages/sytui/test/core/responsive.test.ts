@@ -59,7 +59,7 @@ function multilineNode(
   return { ...node, text: "ready\r\nwaiting\nagain" };
 }
 
-describe("SyTUI responsive and accessibility core", () => {
+describe("accessibility snapshot", () => {
   it("creates a validated sibling accessibility snapshot and opens a text view", () => {
     const snapshot = requireValue(createAccessibilitySnapshot(projection()));
     const view = requireValue(accessibility.openView(snapshot));

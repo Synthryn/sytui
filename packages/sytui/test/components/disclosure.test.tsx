@@ -38,7 +38,6 @@ function group(props: object = {}): ReactElement {
   );
 }
 
-/** The `data-state` of every mounted element that has one. */
 function states(): string[] {
   const found: string[] = [];
   const walk = (instance: DirectInstance): void => {
@@ -137,7 +136,7 @@ describe("Disclosure", () => {
     expect(states()).toEqual(["expanded"]);
   });
 
-  it("throws a panel outside a Disclosure", async () => {
+  it("throws for a panel outside a Disclosure", async () => {
     await expect(mountList(h(DisclosurePanel, null, "x"))).rejects.toThrow(/inside a Disclosure/u);
   });
 });

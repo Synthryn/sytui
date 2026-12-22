@@ -14,8 +14,7 @@ import { frame } from "./frame-fixture.ts";
 import { fixture, resource, type AppFixture } from "./app-fixture.ts";
 
 export function consumeDelay(queue: Promise<void>[]): Promise<void> {
-  const next = queue.shift();
-  return next === undefined ? Promise.resolve() : next;
+  return queue.shift() ?? Promise.resolve();
 }
 
 export function expectCombinedFailure(
@@ -100,7 +99,7 @@ export function withSessionGeneration(
   };
 }
 
-export function buttonBinding(): CommandDefinition {
+function buttonBinding(): CommandDefinition {
   return {
     id: "button.activate",
     title: "activate button",
@@ -111,7 +110,7 @@ export function buttonBinding(): CommandDefinition {
   };
 }
 
-export function childBinding(): CommandDefinition {
+function childBinding(): CommandDefinition {
   return {
     id: "child.activate",
     title: "activate child",
@@ -122,7 +121,7 @@ export function childBinding(): CommandDefinition {
   };
 }
 
-export function legacyBinding(): CommandDefinition {
+function legacyBinding(): CommandDefinition {
   return {
     id: "legacy.activate",
     title: "activate legacy",

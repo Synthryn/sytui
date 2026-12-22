@@ -13,7 +13,7 @@ import {
 } from "../../src/host/index.ts";
 import type { NativeCommitSubmission } from "../../src/host/native.ts";
 
-export const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
+const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
   kind: "cancel",
   identity: "root",
   handle: target,

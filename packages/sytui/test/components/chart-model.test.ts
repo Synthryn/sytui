@@ -8,7 +8,6 @@ import {
   MAX_CHART_POINTS_PER_SERIES,
   MAX_CHART_SERIES,
   createChartScales,
-  decimateChartPoints,
   decimateChartPointsDetailed,
   decimateChartModel,
   deriveChartDomain,
@@ -214,15 +213,7 @@ describe("chart series, domain, and scale model", () => {
     expect(invertChartValue(0.5, scales.y)).toBe(0);
   });
 
-  it("preserves deterministic output for repeated input", () => {
-    const input = [
-      {
-        id: "stable",
-        kind: "area" as const,
-        points: [{ value: 1 }, { value: null }, { value: 3 }],
-      },
-    ];
-    expect(normalizeChart(input)).toEqual(normalizeChart(input));
+  it("keeps domains ordered and every point for varied inputs", () => {
     for (let seed = 0; seed < 64; seed += 1) {
       const values = Array.from({ length: seed % 9 }, (_, index) => ({
         x: index,
@@ -323,24 +314,6 @@ describe("chart series, domain, and scale model", () => {
 
     expect(invalid.state).toBe("invalid");
     expect(missing.state).toBe("empty");
-  });
-
-  it("returns the same identities for repeated decimation", () => {
-    const points = firstSeries(
-      normalizeChart([
-        {
-          id: "stable",
-          kind: "line",
-          points: Array.from({ length: 32 }, (_, index) => ({
-            id: `point-${String(index)}`,
-            value: ((index * 7) % 19) - 9,
-          })),
-        },
-      ]),
-    ).points;
-    expect(decimateChartPoints(points, 7).map(({ id }) => id)).toEqual(
-      decimateChartPoints(points, 7).map(({ id }) => id),
-    );
   });
 });
 

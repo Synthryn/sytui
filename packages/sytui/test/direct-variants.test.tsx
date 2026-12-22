@@ -396,7 +396,7 @@ describe("direct variants on a real native cell session", () => {
     await result.user.keyboard("{Tab}");
     const ringed = edge();
     await result.user.press(result.getByText("Go"));
-    expect(idle).toBeDefined();
+    expect(idle).toBeTypeOf("string");
     expect(ringed).not.toEqual(idle);
     expect(edge()).toEqual(idle);
   });

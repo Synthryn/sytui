@@ -182,7 +182,7 @@ describe("Menu", () => {
     expect(focusedText()).toBe("Share\u203a");
   });
 
-  it("moves with arrows (skipping disabled items, wrapping) and typeahead", async () => {
+  it("moves with arrows, skipping disabled items and wrapping", async () => {
     const view = await mount(page(), SIZE);
     await view.user.keyboard("{Enter}");
     await pressKeys(view, "{ArrowDown}", "{ArrowDown}");

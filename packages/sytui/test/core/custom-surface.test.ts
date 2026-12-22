@@ -468,7 +468,7 @@ describe("SyTUI app-local custom surfaces", () => {
     ).toMatchObject({ error: { code: "SYTUI_BOUNDARY_UNSAFE_NUMBER" }, ok: false });
   });
 
-  it("leaves CellSurface resource admission to the native renderer", () => {
+  it("passes output span and run limits through the render descriptor", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "bounded",
@@ -706,7 +706,7 @@ describe("SyTUI app-local custom surfaces", () => {
     });
   });
 
-  it("preserves semantic failures for native admission", () => {
+  it("leaves owner and profile validation to native admission", () => {
     const surface = requireSurface(
       createCustomSurface({
         alt: "native semantic checks",

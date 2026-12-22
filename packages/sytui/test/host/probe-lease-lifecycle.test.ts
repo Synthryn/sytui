@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  CapabilityLedger,
   ProbeBroker,
   type ProbeLeaseContext,
   type ProbeParserLeaseToken,
   type ProbeReplyReceipt,
 } from "../../src/host/index.ts";
 import {
-  deferred,
   lifecycleScheduler,
   lifecycleTimeout,
   settleMicrotasks,
@@ -20,6 +18,7 @@ import {
   requireValue,
   activeProbe,
   reply,
+  testLedger,
 } from "./probe-support.ts";
 
 describe("SyTUI capability probe broker lease lifecycle", () => {
@@ -54,13 +53,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("reserves parser ownership while an asynchronous lease is pending", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
     const contexts: ProbeLeaseContext[] = [];
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -78,27 +73,17 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
       outcome: "busy",
     });
     expect(contexts).toHaveLength(1);
-    const context = currentContext({
-      ledger,
-      broker,
-      contexts,
-      queries: [],
-      calls: [],
-    });
+    const context = currentContext({ contexts });
     pendingLease.resolve({ ...context, release: () => undefined });
 
     await expect(first).resolves.toMatchObject({ outcome: "started", leaseId: context.leaseId });
   });
 
   it("invalidates a pending lease on route change and releases it once", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
     const contexts: ProbeLeaseContext[] = [];
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -111,7 +96,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     });
     broker.markFirstUsableFrame("1");
     const first = broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     let changedCompleted = false;
     const changed = broker.beginRoute("next-route", "2", "0", 2).then((snapshot) => {
@@ -136,14 +121,10 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("waits for a pending lease before completing an epoch transition", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
     const contexts: ProbeLeaseContext[] = [];
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -156,7 +137,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     });
     broker.markFirstUsableFrame("1");
     const first = broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     let changedCompleted = false;
     const changed = broker.beginEpoch("5", 2).then((snapshot) => {
@@ -181,14 +162,10 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("invalidates a pending lease on close and releases it once", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
     const contexts: ProbeLeaseContext[] = [];
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -201,7 +178,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     });
     broker.markFirstUsableFrame("1");
     const first = broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     let closeCompleted = false;
     const closed = broker.close().then((snapshot) => {
@@ -226,13 +203,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("waits for an in-flight query send before completing a route transition", async () => {
-    const pendingSend = deferred<void>();
+    const pendingSend = Promise.withResolvers<void>();
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -269,14 +242,10 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("quarantines replies emitted while a probe query is still sending", async () => {
-    const pendingSend = deferred<void>();
+    const pendingSend = Promise.withResolvers<void>();
     const brokerRef: { value: ProbeBroker | null } = { value: null };
     let earlyReply: Promise<ProbeReplyReceipt> | null = null;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -310,15 +279,11 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("fails closed on a bounded stalled acquire and releases a late lease exactly once", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
     const lifecycle = lifecycleScheduler();
     const contexts: ProbeLeaseContext[] = [];
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       lifecycleScheduler: lifecycle.scheduler,
@@ -341,7 +306,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     expect(broker.snapshot).toMatchObject({ cleanupState: "uncertain", closed: true });
     await expect(broker.close()).rejects.toMatchObject({ code: "SYTUI_PROBE_LIFECYCLE_TIMEOUT" });
 
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
     pendingLease.resolve({
       ...context,
       release() {
@@ -355,16 +320,12 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("bounds a late release after a stalled acquire without releasing twice", async () => {
-    const pendingLease = deferred<ProbeParserLeaseToken>();
-    const pendingRelease = deferred<void>();
+    const pendingLease = Promise.withResolvers<ProbeParserLeaseToken>();
+    const pendingRelease = Promise.withResolvers<void>();
     const lifecycle = lifecycleScheduler();
     const contexts: ProbeLeaseContext[] = [];
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       lifecycleScheduler: lifecycle.scheduler,
@@ -384,7 +345,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     lifecycleTimeout(lifecycle, 0).resolve();
     await expect(starting).rejects.toMatchObject({ code: "SYTUI_PROBE_LIFECYCLE_TIMEOUT" });
 
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
     pendingLease.resolve({
       ...context,
       release() {
@@ -411,13 +372,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
 
   it("bounds a route transition during a stalled send without releasing the lease early", async () => {
     const lifecycle = lifecycleScheduler();
-    const pendingSend = deferred<void>();
+    const pendingSend = Promise.withResolvers<void>();
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       lifecycleScheduler: lifecycle.scheduler,
@@ -455,14 +412,10 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
 
   it("bounds late release after a transition times out a pending send", async () => {
     const lifecycle = lifecycleScheduler();
-    const pendingSend = deferred<void>();
-    const pendingRelease = deferred<void>();
+    const pendingSend = Promise.withResolvers<void>();
+    const pendingRelease = Promise.withResolvers<void>();
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       lifecycleScheduler: lifecycle.scheduler,
@@ -510,13 +463,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
 
   it("bounds a stalled lease release and keeps the uncertain cleanup visible", async () => {
     const lifecycle = lifecycleScheduler();
-    const pendingRelease = deferred<void>();
+    const pendingRelease = Promise.withResolvers<void>();
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       lifecycleScheduler: lifecycle.scheduler,
@@ -563,11 +512,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("propagates a fatal lease restoration error through the transition tail", async () => {
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -593,14 +538,10 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("propagates one redacted cleanup failure to overlapping transition and close callers", async () => {
-    const pendingRelease = deferred<void>();
+    const pendingRelease = Promise.withResolvers<void>();
     const privateValue = oversizedPrivateCause();
     let releases = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const broker = new ProbeBroker({
       ledger,
       parserLeases: {
@@ -633,13 +574,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("does not commit a reply when close joins an in-flight settlement", async () => {
-    const pendingRelease = deferred<void>();
+    const pendingRelease = Promise.withResolvers<void>();
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const contexts: ProbeLeaseContext[] = [];
     const broker = new ProbeBroker({
       ledger,
@@ -659,7 +596,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     });
     broker.markFirstUsableFrame("1");
     await broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     const resolving = broker.handleReply(reply(context));
     let closeCompleted = false;
@@ -681,13 +618,9 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
   });
 
   it("does not commit a reply when an epoch change joins settlement", async () => {
-    const pendingRelease = deferred<void>();
+    const pendingRelease = Promise.withResolvers<void>();
     let releaseCount = 0;
-    const ledger = new CapabilityLedger({
-      route: "terminal-route",
-      routeGeneration: "1",
-      epoch: "4",
-    });
+    const ledger = testLedger();
     const contexts: ProbeLeaseContext[] = [];
     const broker = new ProbeBroker({
       ledger,
@@ -707,7 +640,7 @@ describe("SyTUI capability probe broker lease lifecycle", () => {
     });
     broker.markFirstUsableFrame("1");
     await broker.start(capabilityProbe(), 1);
-    const context = currentContext({ ledger, broker, contexts, queries: [], calls: [] });
+    const context = currentContext({ contexts });
 
     const resolving = broker.handleReply(reply(context));
     let changedCompleted = false;

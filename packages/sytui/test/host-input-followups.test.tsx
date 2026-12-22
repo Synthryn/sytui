@@ -22,7 +22,6 @@ const preventWhen =
     then?.();
   };
 
-/** A focusable box that records its handle and focus events. */
 const focusStop =
   (handles: Map<string, DirectHandle>, log: string[]) =>
   (id: string, extra: Record<string, unknown> = {}): ReactElement =>
@@ -77,7 +76,7 @@ const stops = (log: string[]): ReactElement =>
     ),
   );
 
-describe("host input follow-ups", () => {
+describe("host keyboard input", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;

@@ -515,6 +515,7 @@ describe("pointer capture publication invalidation", () => {
     });
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel", "press"]);
   });
+
   it.each([
     [
       "occlusion",
@@ -608,7 +609,6 @@ describe("terminal publication ownership", () => {
     expect(() => subscribeAcceptedRenderPublication(state.host, () => undefined)).toThrow(
       /already registered/u,
     );
-    // Watching is not consuming: an observer sees every accepted publication beside the consumer.
     const observed: RenderPublicationAttempt[] = [];
     observeAcceptedRenderPublication(state.host, (attempt) => observed.push(attempt));
     expect(() => getPreparingRenderPublication({})).toThrow(/unrecognized/u);
@@ -756,6 +756,7 @@ describe("terminal publication ownership", () => {
     stop();
     await state.host.close();
   });
+
   it.each([
     ["successful", null, [{ status: "fulfilled", value: undefined }]],
     [
@@ -816,6 +817,7 @@ describe("terminal publication ownership", () => {
     expect(state.written).toEqual(["2"]);
     await host.close();
   });
+
   it("quarantines only the exact current accepted attempt without waiting on its caller", async () => {
     const entered = Promise.withResolvers<void>(),
       release = Promise.withResolvers<void>();

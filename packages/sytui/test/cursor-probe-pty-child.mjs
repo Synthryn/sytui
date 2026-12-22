@@ -4,10 +4,8 @@ import { createElement, useState } from "react";
 import { createNativeSession } from "../dist/host/index.js";
 import { run } from "../dist/index.js";
 
-// A direct route whose host declares (or withholds) cursor authority. Only the
-// native CSI 6n / CUP challenge can prove absolute addressing to the terminal
-// owner, which then repaints once and updates incrementally. Markers tell the
-// parent which phase each following byte belongs to.
+// Only the native CSI 6n / CUP challenge can prove absolute addressing. Markers tell the parent
+// which phase the bytes after them belong to.
 const marker = (name, detail = {}) =>
   process.stdout.write(`\u001b]9;sytui-cursor-probe:${JSON.stringify({ name, ...detail })}\u0007`);
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));

@@ -288,7 +288,6 @@ try {
       mouseCapture: "capture",
       onRead: observeRead,
     },
-    // `Text selectable` makes text selectable on the direct path.
     element: createElement(Text, { selectable: true }, SOURCE),
     textSelection: initialSelection,
     render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },

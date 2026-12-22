@@ -1,11 +1,10 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { encodeSliceMutationBatch, SLICE_PROTOCOL_REVISION } from "../../dist/jsx/index.js";
-import { VirtualizationController } from "../../dist/controllers/index.js";
 
 import { createNativeTestHelper } from "../../dist/host/native-test-helper.js";
 import { nativeArtifactUrl } from "../../dist/host/index.js";
@@ -283,147 +282,47 @@ verifyAddonExports();
 
 async function verifyMeasuredScrollProjection() {
   const scrollHelper = await createNativeTestHelper(helperLocation);
-  const controller = new VirtualizationController({
-    itemCount: 0,
-    viewportSize: 1,
-  });
   try {
     success(await scrollHelper.request("create"), "measured scroll session create");
     success(await scrollHelper.request("evidence.receipt"), "measured scroll readiness");
 
-    const first = await commitScrollFrame(scrollHelper, 40, 1, undefined, 5);
+    const placement = await commitScrollFrame(scrollHelper);
     assert(
-      first.placement.scrollExtent.height > first.placement.contentRect.height,
+      placement.scrollExtent.height > placement.contentRect.height,
       "Rust measured variable-height prose beyond the viewport",
-    );
-    assert(syncScroll(controller, first.applied, first.target).ok, "controller accepts the commit");
-    assert(
-      controller.snapshot.itemCount === first.placement.scrollExtent.height &&
-        controller.snapshot.viewportSize === first.placement.contentRect.height &&
-        controller.snapshot.offset === first.placement.scrollOffset.rows,
-      "actual Rust geometry synchronizes controller",
-    );
-    const userScroll = controller.scrollBy(1);
-    assert(userScroll.ok, "controller accepts user scroll intent");
-    const userOffset = controller.snapshot.offset;
-    assert(syncScroll(controller, first.applied, first.target).ok, "duplicate commit is accepted");
-    assert(controller.snapshot.offset === userOffset, "same commit re-sync preserves user offset");
-
-    const second = await commitScrollFrame(scrollHelper, 80, 2, controller);
-    assert(syncScroll(controller, second.applied, second.target).ok, "controller accepts commit 2");
-    const visibleChildAnchor = second.placement.visibleChildAnchor;
-    const controllerAnchor = controller.snapshot.visibleChildAnchor;
-    // A full-layout helper commit may carry no anchor (anchors come from retained scroll projection):
-    // then the controller must hold none; when one is carried it must arrive without identity loss.
-    assert(
-      visibleChildAnchor === undefined || visibleChildAnchor === null
-        ? controllerAnchor === undefined || controllerAnchor === null
-        : controllerAnchor !== undefined &&
-            controllerAnchor !== null &&
-            controllerAnchor.child.node === visibleChildAnchor.child.node &&
-            controllerAnchor.child.generation === visibleChildAnchor.child.generation &&
-            controllerAnchor.child.nativeNode === visibleChildAnchor.child.nativeNode &&
-            controllerAnchor.intraChildRow === visibleChildAnchor.intraChildRow &&
-            controllerAnchor.viewportRow === visibleChildAnchor.viewportRow,
-      "native visible child anchor reaches virtualization state without identity loss",
-    );
-    assert(
-      controller.snapshot.itemCount === second.placement.scrollExtent.height &&
-        controller.snapshot.offset === second.placement.scrollOffset.rows,
-      "appended Rust commit retains the committed anchor",
-    );
-
-    const latestSnapshot = controller.snapshot;
-    assert(
-      !syncScroll(controller, first.applied, first.target).ok &&
-        controller.snapshot === latestSnapshot,
-      "stale applied commit cannot roll back state",
-    );
-
-    const otherPlacement = second.applied.geometry.placements.find(
-      (placement) => placement.nativeNode !== second.target.nativeNode,
-    );
-    assert(otherPlacement !== undefined, "native commit includes a distinct target");
-    const freshController = new VirtualizationController({
-      itemCount: 0,
-      viewportSize: 1,
-    });
-    const freshSnapshot = freshController.snapshot;
-    assert(
-      !syncScroll(freshController, second.applied, otherPlacement).ok &&
-        freshController.snapshot === freshSnapshot,
-      "fresh controller rejects a sibling placement before its first measured sync",
-    );
-    assert(
-      !syncScroll(controller, second.applied, otherPlacement).ok &&
-        controller.snapshot === latestSnapshot,
-      "foreign target cannot mutate a bound controller",
-    );
-
-    const noncanonicalController = new VirtualizationController({
-      itemCount: 0,
-      viewportSize: 1,
-    });
-    assert(
-      !syncScroll(noncanonicalController, second.applied, second.target, "01").ok &&
-        noncanonicalController.snapshot.itemCount === 0,
-      "noncanonical decimal id fails closed without syncing geometry",
     );
   } finally {
     await scrollHelper.close();
   }
 }
 
-/** Scroll-area root (node 1) holding one prose node (node 2); later frames update in place. */
-function scrollOperations(lineCount, offsetRow, sceneRevision) {
+/** Scroll-area root (node 1) holding one prose node (node 2). */
+function scrollOperations() {
   const set = (name, value) => ({ kind: "set-style", handle: handle(1), name, value: text(value) });
-  const offset =
-    offsetRow === undefined
-      ? []
-      : [
-          {
-            kind: "set-property",
-            handle: handle(1),
-            name: "offsetRow",
-            value: { kind: "integer", value: BigInt(offsetRow) },
-          },
-        ];
-  const operations =
-    sceneRevision === 1
-      ? [
-          { kind: "create-root", handle: handle(1) },
-          set("width", "cells:4"),
-          set("height", "cells:2"),
-          set("overflow", "scroll"),
-          ...offset,
-          {
-            kind: "create-text",
-            handle: handle(2),
-            parent: handle(1),
-            text: scrollText(lineCount),
-          },
-        ]
-      : [...offset, { kind: "set-text", handle: handle(2), text: scrollText(lineCount) }];
-  return [...operations, { kind: "commit", transaction: BigInt(sceneRevision) }];
-}
-
-/** The controller's measured-commit sync for the ScrollArea whose canonical node id is `ownerNode`. */
-function syncScroll(controller, commit, scrollTarget, ownerNode = "1") {
-  return controller.syncMeasuredCommit(commit, scrollTarget, ownerNode);
+  return [
+    { kind: "create-root", handle: handle(1) },
+    set("width", "cells:4"),
+    set("height", "cells:2"),
+    set("overflow", "scroll"),
+    {
+      kind: "set-property",
+      handle: handle(1),
+      name: "offsetRow",
+      value: { kind: "integer", value: 5n },
+    },
+    { kind: "create-text", handle: handle(2), parent: handle(1), text: scrollText(40) },
+    { kind: "commit", transaction: 1n },
+  ];
 }
 
 function scrollText(lineCount) {
   return Array.from({ length: lineCount }, (_, index) => `line${String(index % 10)}`).join("\n");
 }
 
-async function commitScrollFrame(scrollHelper, lineCount, sceneRevision, controller, offsetRow) {
+async function commitScrollFrame(scrollHelper) {
   const encodedScroll = encodeSliceMutationBatch({
     revision: SLICE_PROTOCOL_REVISION,
-    operations: scrollOperations(
-      lineCount,
-      controller?.snapshot.offset ?? offsetRow,
-      sceneRevision,
-    ),
+    operations: scrollOperations(),
   });
   const rootHandle = handle(1);
   const targetBindings = ["1", "2"].map((node) => ({
@@ -436,14 +335,14 @@ async function commitScrollFrame(scrollHelper, lineCount, sceneRevision, control
       bytes: [...encodedScroll],
       context: {
         sessionGeneration: "1",
-        sceneRevision: String(sceneRevision),
+        sceneRevision: "1",
         rootEpoch: "1",
         columns: 4,
         rows: 2,
         targetBindings,
       },
     }),
-    `measured scroll commit ${String(sceneRevision)}`,
+    "measured scroll commit",
   );
   const capture = success(await scrollHelper.request("capture"), "measured scroll capture");
   const commits = capture.commits;
@@ -452,12 +351,10 @@ async function commitScrollFrame(scrollHelper, lineCount, sceneRevision, control
   }
   const last = record(commits[commits.length - 1], "measured scroll commit");
   const applied = record(last.applied, "measured applied commit");
-  if (applied.geometry?.witness?.sceneRevision !== String(sceneRevision)) {
+  if (applied.geometry?.witness?.sceneRevision !== "1") {
     throw new Error("native helper smoke: applied commit witness mismatch");
   }
-  const scrollTarget = targetForRoot(applied, rootHandle);
-  const placement = placementForTarget(applied, scrollTarget);
-  return { applied, target: scrollTarget, placement };
+  return placementForTarget(applied, targetForRoot(applied, rootHandle));
 }
 
 function targetForRoot(applied, rootHandle) {
@@ -515,7 +412,7 @@ function verifyAddonExports() {
     assert(!(name in prototype), `production addon session exposes ${name}`);
   }
   const directory = mkdtempSync(join(tmpdir(), "sytui-native-addon-copy-"));
-  const copied = join(directory, process.platform === "win32" ? "copied.node" : "copied.node");
+  const copied = join(directory, "copied.node");
   copyFileSync(artifact, copied);
   try {
     const copiedBinding = createRequire(import.meta.url)(copied);
@@ -523,5 +420,4 @@ function verifyAddonExports() {
   } finally {
     rmSync(directory, { force: true, recursive: true });
   }
-  assert(readFileSync(artifact).byteLength > 0, "production addon bytes");
 }

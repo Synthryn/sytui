@@ -111,7 +111,6 @@ describe("Tabs", () => {
     expect(await focusAfter(view, "{Home}")).toBe("Alpha");
     // The default selection reports itself first.
     expect(changes).toEqual(["a", "b", "c", "a", "c", "a"]);
-    // Up and Down belong to the vertical orientation.
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Alpha");
     expect(await focusAfter(view, "{Tab}")).toBe("after");
   });

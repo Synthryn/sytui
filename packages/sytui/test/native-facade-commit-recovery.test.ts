@@ -44,7 +44,27 @@ import {
 } from "./native-facade-fake-session.ts";
 
 import { requireArtifactPreparation, requireError, overlayTree } from "./native-facade-support.ts";
-import { omitUndefined } from "../src/runtime/optional.ts";
+
+function appliedRootCommit(): {
+  readonly context: NativeCommitContext;
+  readonly applied: NativeAppliedCommit;
+} {
+  const context = { ...nativeCommitContext("1", "1"), frame: "frame-1" };
+  const witness = {
+    transaction: "1",
+    sessionGeneration: context.sessionGeneration,
+    sceneRevision: context.sceneRevision,
+    rootEpoch: context.rootEpoch,
+    columns: context.columns,
+    rows: context.rows,
+  };
+  const applied = {
+    ...witness,
+    frame: context.frame,
+    geometry: { geometryHash: "geometry-1", placements: [], witness },
+  };
+  return { context, applied };
+}
 
 describe("native public facade bridge", () => {
   it("commits source updates and suppresses duplicate resizes through one native session", async () => {
@@ -288,27 +308,7 @@ describe("native public facade bridge", () => {
   });
 
   it("discards a superseded natural overlay output before publishing it", async () => {
-    const context: NativeCommitContext = {
-      ...nativeCommitContext("1", "1"),
-      frame: "frame-1",
-    };
-    const witness = {
-      transaction: "1",
-      sessionGeneration: context.sessionGeneration,
-      sceneRevision: context.sceneRevision,
-      rootEpoch: context.rootEpoch,
-      columns: context.columns,
-      rows: context.rows,
-    };
-    const applied: NativeAppliedCommit = {
-      ...witness,
-      ...omitUndefined({ frame: context.frame }),
-      geometry: {
-        geometryHash: "geometry-1",
-        placements: [],
-        witness,
-      },
-    };
+    const { context, applied } = appliedRootCommit();
     const pending: NativeFacadePendingCommit = Object.freeze({
       artifacts: nativeInteractionArtifacts(),
       bytes: Uint8Array.of(1),
@@ -384,27 +384,7 @@ describe("native public facade bridge", () => {
   });
 
   it("rechecks an overlay drain when its root aborts while output is pending", async () => {
-    const context: NativeCommitContext = {
-      ...nativeCommitContext("1", "1"),
-      frame: "frame-1",
-    };
-    const witness = {
-      transaction: "1",
-      sessionGeneration: context.sessionGeneration,
-      sceneRevision: context.sceneRevision,
-      rootEpoch: context.rootEpoch,
-      columns: context.columns,
-      rows: context.rows,
-    };
-    const applied: NativeAppliedCommit = {
-      ...witness,
-      ...omitUndefined({ frame: context.frame }),
-      geometry: {
-        geometryHash: "geometry-1",
-        placements: [],
-        witness,
-      },
-    };
+    const { context, applied } = appliedRootCommit();
     const pending = Object.freeze({
       artifacts: nativeInteractionArtifacts(),
       bytes: Uint8Array.of(1),
@@ -477,23 +457,7 @@ describe("native public facade bridge", () => {
   });
 
   it("continues discarding an aborted commit when its cancellation observer throws", async () => {
-    const context: NativeCommitContext = {
-      ...nativeCommitContext("1", "1"),
-      frame: "frame-1",
-    };
-    const witness = {
-      transaction: "1",
-      sessionGeneration: context.sessionGeneration,
-      sceneRevision: context.sceneRevision,
-      rootEpoch: context.rootEpoch,
-      columns: context.columns,
-      rows: context.rows,
-    };
-    const applied: NativeAppliedCommit = {
-      ...witness,
-      ...omitUndefined({ frame: context.frame }),
-      geometry: { geometryHash: "geometry-1", placements: [], witness },
-    };
+    const { context, applied } = appliedRootCommit();
     const pending = Object.freeze({ bytes: Uint8Array.of(1), context });
     const pendingCommits = new Map([["1", pending]]);
     const queued: boolean[] = [];

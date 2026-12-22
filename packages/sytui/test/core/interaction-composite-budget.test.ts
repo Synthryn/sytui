@@ -5,8 +5,7 @@ import { CompositeKeyRouter, KeyboardRouter } from "../../src/core/interaction-k
 import { MAX_COMPOSITE_KEYS } from "../../src/core/interaction-shared.ts";
 import { context, pointerTarget, stroke } from "./interaction-support.ts";
 
-// Each pressable owns Enter and Space, so more than half the composite budget
-// in pressables used to fail every keyboard route of the scene.
+// Each pressable binds Enter and Space, so this many would overflow a budget counting single keys.
 const PRESSABLES = MAX_COMPOSITE_KEYS / 2 + 44;
 
 describe("composite key budget", () => {

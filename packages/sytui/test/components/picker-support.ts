@@ -65,7 +65,6 @@ export const firstLine = (view: Mounted): string =>
 export const focusedDay = (view: Mounted): string | null =>
   /\[(\d+)\]/u.exec(view.frame())?.[1] ?? null;
 
-/** The accessibility nodes of a role. */
 export const nodesOf = (view: Mounted, role: string) =>
   view.accessibility().nodes.filter((node) => node.role === role);
 

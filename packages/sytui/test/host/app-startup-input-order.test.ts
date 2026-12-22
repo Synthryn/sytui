@@ -22,9 +22,8 @@ import { invokeRender, heldRunFixture, consumeDelay } from "./app-support.ts";
 
 describe("SyTUI terminal app runner", () => {
   it("runs the pre-close hook while the terminal host is still active", async () => {
-    let fixtureState: AppFixture;
     const hostStates: string[] = [];
-    fixtureState = fixture({
+    const fixtureState: AppFixture = fixture({
       beforeHostClose: () => {
         hostStates.push(fixtureState.host.snapshot.state);
       },
@@ -48,7 +47,8 @@ describe("SyTUI terminal app runner", () => {
     });
     await fixtureState.app.start();
     const closing = fixtureState.app.close();
-    await started.promise.then(() => gate.resolve());
+    await started.promise;
+    gate.resolve();
     await expect(closing).rejects.toThrow("native output cleanup failed");
   });
 
@@ -67,12 +67,11 @@ describe("SyTUI terminal app runner", () => {
   });
 
   it("drains native output before closing the host on EOF", async () => {
-    let fixtureState: AppFixture;
     const hookStarted = Promise.withResolvers<void>();
     const hookGate = Promise.withResolvers<void>();
     const hostStates: string[] = [];
     const nativeBytes = Uint8Array.from([0x1b, 0x5b, 0x32, 0x4a]);
-    fixtureState = fixture({
+    const fixtureState: AppFixture = fixture({
       reads: [{ outcome: "eof" }],
       beforeHostClose: async () => {
         hostStates.push(fixtureState.host.snapshot.state);
@@ -221,21 +220,17 @@ describe("SyTUI terminal app runner", () => {
       },
     });
 
-    try {
-      const starting = app.start();
-      const closing = app.close();
-      openGate.resolve(openedSnapshot);
+    const starting = app.start();
+    const closing = app.close();
+    openGate.resolve(openedSnapshot);
 
-      await expect(closing).resolves.toMatchObject({ outcome: "closed" });
-      await expect(starting).rejects.toMatchObject({
-        code: "SYTUI_APP_INVALID_STATE",
-      });
-      expect(renders).toBe(0);
-      expect(writes).toBe(0);
-      expect(app.snapshot).toMatchObject({ framesWritten: 0, state: "closed" });
-    } finally {
-      vi.restoreAllMocks();
-    }
+    await expect(closing).resolves.toMatchObject({ outcome: "closed" });
+    await expect(starting).rejects.toMatchObject({
+      code: "SYTUI_APP_INVALID_STATE",
+    });
+    expect(renders).toBe(0);
+    expect(writes).toBe(0);
+    expect(app.snapshot).toMatchObject({ framesWritten: 0, state: "closed" });
   });
 
   it("counts each input event once for single-event and batched reads", async () => {

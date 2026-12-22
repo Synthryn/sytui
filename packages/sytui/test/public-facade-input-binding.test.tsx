@@ -25,7 +25,6 @@ interface Around {
   readonly trail?: ReactNode;
 }
 
-/** One focusable `input` per value, between an optional lead and trail element. */
 function inputs(values: Values, around: Around): ReactNode {
   return createElement(
     "view",
@@ -36,7 +35,6 @@ function inputs(values: Values, around: Around): ReactNode {
   );
 }
 
-/** A source that renders the controllers' values and repaints whenever one of them changes. */
 function boundSource(
   controllers: readonly TextInputController[],
   around: Around,
@@ -51,10 +49,8 @@ function boundSource(
 }
 
 /**
- * The source for `controllers` and the native nodes of its focus order (lead, inputs, trail), read
- * from a throwaway app that replays the same tree: node ids are allocated in tree order from a
- * fresh session, so they match the real app's. Probe inputs carry a value because an empty
- * input does not take initial focus.
+ * Node ids are allocated in tree order, so a throwaway app replaying the same tree yields the ids
+ * of the real one. Probe inputs need a value: an empty input does not take initial focus.
  */
 async function bound(controllers: readonly TextInputController[], around: Around = {}) {
   const probe = createSourceApp({

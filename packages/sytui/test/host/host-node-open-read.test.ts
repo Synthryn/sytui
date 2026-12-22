@@ -3,7 +3,6 @@ import {
   ESC,
   StalledInputDecoder,
   CountingInputDecoder,
-  deferred,
   queuedHandleReads,
   queuedHandleReadFactories,
   oneInputThen,
@@ -64,8 +63,8 @@ describe("SyTUI Node host", () => {
   });
 
   it("flushes one Escape after the parser deadline without leaking its timer", async () => {
-    const deadline = deferred<void>();
-    const followup = deferred<NodeTerminalHandleReadResult>();
+    const deadline = Promise.withResolvers<void>();
+    const followup = Promise.withResolvers<NodeTerminalHandleReadResult>();
     let readCalls = 0;
     let cancellations = 0;
     let now = 10;
@@ -191,7 +190,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("invalidates a delayed open and closes the acquired handle exactly once", async () => {
-    const handleOpen = deferred<NodeTerminalHandleOpenResult>();
+    const handleOpen = Promise.withResolvers<NodeTerminalHandleOpenResult>();
     let handleCloseCalls = 0;
     const harness = createHarness({
       handleOpen: () => handleOpen.promise,
@@ -223,8 +222,8 @@ describe("SyTUI Node host", () => {
   });
 
   it("settles close at its deadline and retires a handle acquired afterward", async () => {
-    const handleOpen = deferred<NodeTerminalHandleOpenResult>();
-    const expiration = deferred<void>();
+    const handleOpen = Promise.withResolvers<NodeTerminalHandleOpenResult>();
+    const expiration = Promise.withResolvers<void>();
     let handleCloseCalls = 0;
     const harness = createHarness({
       handleOpen: () => handleOpen.promise,
@@ -293,8 +292,8 @@ describe("SyTUI Node host", () => {
   });
 
   it("serializes reads, latches EOF, and preserves invocation order", async () => {
-    const firstRead = deferred<NodeTerminalHandleReadResult>();
-    const secondRead = deferred<NodeTerminalHandleReadResult>();
+    const firstRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
+    const secondRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
     const harness = createHarness({
       handleRead: queuedHandleReads([firstRead.promise, secondRead.promise]),
     });
@@ -418,7 +417,7 @@ describe("SyTUI Node host", () => {
 
   it("does not duplicate a pending read after a deadline clock rollback", async () => {
     let clockNow = 10;
-    const followup = deferred<NodeTerminalHandleReadResult>();
+    const followup = Promise.withResolvers<NodeTerminalHandleReadResult>();
     const handleCalls: number[] = [];
     const harness = createHarness({
       clockNow: () => clockNow,
@@ -516,7 +515,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("settles an active handle read on close and records unconfirmed late cleanup", async () => {
-    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    const delayedRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
     const harness = createHarness({ handleRead: () => delayedRead.promise });
     await harness.host.open();
 
@@ -558,7 +557,7 @@ describe("SyTUI Node host", () => {
   });
 
   it("fences a delayed handle read and rejects new reads during explicit close", async () => {
-    const delayedRead = deferred<NodeTerminalHandleReadResult>();
+    const delayedRead = Promise.withResolvers<NodeTerminalHandleReadResult>();
     let handleReads = 0;
     const parser = new CountingInputDecoder();
     const harness = createHarness({
@@ -668,10 +667,10 @@ describe("SyTUI Node host", () => {
 
   it("uses one teardown deadline and records late cleanup failures", async () => {
     const secret = "api_key=late-test-secret";
-    const expiration = deferred<void>();
-    const probeClose = deferred<ProbeBrokerSnapshot>();
-    const sessionClose = deferred<SessionCloseReport>();
-    const handleClose = deferred<NodeTerminalHandleCloseResult>();
+    const expiration = Promise.withResolvers<void>();
+    const probeClose = Promise.withResolvers<ProbeBrokerSnapshot>();
+    const sessionClose = Promise.withResolvers<SessionCloseReport>();
+    const handleClose = Promise.withResolvers<NodeTerminalHandleCloseResult>();
     const scheduled: number[] = [];
     let cancellations = 0;
     const scheduler: NodeHostTeardownScheduler = {

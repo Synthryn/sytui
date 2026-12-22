@@ -6,10 +6,6 @@ import { FakeSource, fakeSession } from "./native-orchestrator-fixtures.ts";
 const MAX_PENDING = 64;
 const RESIZES = 200;
 
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
-}
-
 describe("a storm of resizes with commits in flight", () => {
   it("waits for drains instead of exhausting admission capacity", async () => {
     const source = new FakeSource();
@@ -19,10 +15,7 @@ describe("a storm of resizes with commits in flight", () => {
     let maxInFlight = 0;
     let size = 0;
     let frames = 0;
-    let stormed!: () => void;
-    const done = new Promise<void>((resolve) => {
-      stormed = resolve;
-    });
+    const stormed = Promise.withResolvers<void>();
     // Every frame is followed by the next resize, so the orchestrator's loop is fed from
     // microtasks alone and the event loop that drains native events never gets a turn by itself.
     const nextResize = (): void => {
@@ -45,7 +38,7 @@ describe("a storm of resizes with commits in flight", () => {
           await Promise.resolve();
           maxInFlight = Math.max(maxInFlight, fixture.commits.length - acknowledged);
           frames += 1;
-          const remaining = [nextResize, stormed][Number(frames >= RESIZES)];
+          const remaining = [nextResize, stormed.resolve][Number(frames >= RESIZES)];
           remaining?.();
           return Uint8Array.of(size);
         },
@@ -56,8 +49,7 @@ describe("a storm of resizes with commits in flight", () => {
     // The native worker lags: it finishes commits on its own clock, in batches.
     const worker = setInterval(() => fixture.releaseDelayedCommits(), 5);
     try {
-      await done;
-      await sleep(30);
+      await stormed.promise;
       await orchestrator.flush();
     } finally {
       clearInterval(worker);

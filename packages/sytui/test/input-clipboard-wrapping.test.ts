@@ -28,7 +28,6 @@ describe("clipboard cleanup ownership across interaction option wrapping", () =>
       () => null,
       () => null,
     );
-    expect(inner).toEqual(expect.any(Object));
     const outer = createActionInteractionOptions(
       inner,
       {},

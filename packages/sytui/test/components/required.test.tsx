@@ -115,7 +115,7 @@ const CASES: readonly Case[] = [
   },
 ];
 
-/** A native `Form` around the component; the `Form` is native too, as its default. */
+/** A native-validation `Form` around the component. */
 function formed(
   locale: string,
   element: ReactElement,

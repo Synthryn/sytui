@@ -50,7 +50,6 @@ const spoken = (view: Mounted): Record<string, string | null> =>
       .map((node) => [node.name, node.value]),
   );
 
-/** The names of the spinbuttons the accessibility tree publishes as invalid. */
 const invalidNames = (view: Mounted): string[] =>
   view
     .accessibility()

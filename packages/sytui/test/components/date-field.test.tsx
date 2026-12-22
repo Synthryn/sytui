@@ -17,11 +17,11 @@ import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Form } from "../../src/components/form/form.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Text } from "../../src/components/text/text.ts";
-import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import dateFieldDoc from "../../../../showcase/src/docs/date-field/date-field.doc.tsx";
 import dateInputDoc from "../../../../showcase/src/docs/date-field/date-input.doc.tsx";
 import dateSegmentDoc from "../../../../showcase/src/docs/date-field/date-segment.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
+import { inLocale } from "./picker-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 /** The focused segment shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
@@ -38,9 +38,6 @@ const field = (
   extra?: ReactElement,
 ): ReactElement => h(DateField<DateValue>, { "aria-label": "Date", ...props }, input(), extra);
 
-const inLocale = (locale: string, element: ReactElement): ReactElement =>
-  h(I18nProvider, { locale }, element);
-
 async function open(
   props: Partial<DateFieldProps<DateValue>> = {},
   locale = "en-US",
@@ -48,7 +45,6 @@ async function open(
   return mount(inLocale(locale, field(props)), { columns: 50, rows: 8 });
 }
 
-/** The segments of the field on one line, the focused one in brackets. */
 const shown = (view: Mounted): string =>
   view
     .frame()
@@ -73,7 +69,6 @@ async function typeKeys(view: Mounted, keys: string): Promise<void> {
   for (const key of keys) await view.user.keyboard(key);
 }
 
-/** The accessibility values of the spinbuttons by name. */
 const spoken = (view: Mounted): Record<string, string | null> =>
   Object.fromEntries(
     view
@@ -84,7 +79,6 @@ const spoken = (view: Mounted): Record<string, string | null> =>
 
 const june10 = new CalendarDate(2026, 6, 10);
 
-/** The names of the spinbuttons the accessibility tree publishes as invalid. */
 const invalidNames = (view: Mounted): string[] =>
   view
     .accessibility()
@@ -94,7 +88,6 @@ const invalidNames = (view: Mounted): string[] =>
 const docFile = (name: string): string =>
   new URL(`../../../../showcase/src/docs/date-field/${name}.doc.tsx`, import.meta.url).pathname;
 
-/** A field with the default segments, for the cells every primitive shares. */
 const plain = (): ReactElement =>
   h(
     DateField<DateValue>,

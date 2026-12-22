@@ -62,6 +62,8 @@ interface Calls {
   readonly read: unknown[];
 }
 
+let artifacts = 0;
+
 function session(
   reader: (request: unknown) => unknown,
   calls: Calls = { enabled: [], read: [] },
@@ -102,7 +104,7 @@ function session(
       nativeMessages: fixtureNativeMessages,
       create: () => base,
     },
-    `native-frame-inspection-${Math.random().toString(16).slice(2)}`,
+    `native-frame-inspection-${(artifacts += 1)}`,
   ).create();
 }
 

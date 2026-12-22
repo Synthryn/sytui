@@ -32,7 +32,6 @@ const spin = (view: Mounted) => {
   return node;
 };
 
-/** Mounts the field with the input focused. */
 async function focused(props: NumberFieldProps = {}, steppers = true): Promise<Mounted> {
   const view = await mount(field(props, steppers), { columns: 40, rows: 4 });
   await view.user.keyboard("{Tab}");

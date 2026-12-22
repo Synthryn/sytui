@@ -120,7 +120,7 @@ function runSequences() {
       pairs.push([cached, fresh]);
     }
   }
-  return { reused, accepted: accepted, pairs };
+  return { reused, accepted, pairs };
 }
 
 describe("native evidence reuse", () => {
@@ -189,7 +189,6 @@ describe("native evidence array reuse", () => {
   });
 });
 
-/** Projects one native region for node 1 onto the fixture's published region for node 1. */
 function projectOntoPublished(overrides: Partial<NativeInteractionHitRegion>) {
   const snapshot = baseArtifacts();
   const ref = identity(1, 1);

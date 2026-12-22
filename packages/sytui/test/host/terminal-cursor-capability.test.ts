@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { compiledTerminfo } from "./terminfo-fixture.ts";
 
@@ -150,6 +150,7 @@ describe("physical cursor capability configuration", () => {
   describe("unrecognized TERM names", () => {
     const home = mkdtempSync(join(tmpdir(), "sytui-terminfo-"));
     afterEach(() => vi.unstubAllEnvs());
+    afterAll(() => rmSync(home, { recursive: true, force: true }));
 
     it("seeds native cursor evidence when ~/.terminfo resolves cursor addressing", () => {
       mkdirSync(join(home, ".terminfo", "77"), { recursive: true });
@@ -174,7 +175,6 @@ describe("physical cursor capability configuration", () => {
       expect(runtime.selection.modes.cursor).toBe(true);
       expect(runtime.capabilities.get("cursor")).toMatchObject({ state: "unknown" });
       runtime.app.dispose();
-      rmSync(home, { recursive: true, force: true });
     });
   });
 });

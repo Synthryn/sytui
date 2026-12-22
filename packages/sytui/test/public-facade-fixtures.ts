@@ -226,7 +226,6 @@ function assertNoInternalFacadeFields<Fields extends never>(fields: Fields | nul
   return fields;
 }
 
-/** The native node of the accessibility entry called `name` (a `Button`'s text, an input's label). */
 function namedNodeId(
   app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
   name: string,
@@ -236,7 +235,6 @@ function namedNodeId(
   return BigInt(node.id);
 }
 
-/** The only native node whose hit region starts on `row`, for elements with no accessibility entry. */
 function nodeIdOnRow(
   app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
   row: number,

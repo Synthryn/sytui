@@ -104,7 +104,6 @@ const range = (a: number, b: number): { start: CalendarDate; end: CalendarDate }
   start: june(a),
   end: june(b),
 });
-const text = (view: Mounted): string => view.frame();
 const WIDE = { columns: 70, rows: 20 };
 const spinbuttons = (view: Mounted): string[] => nodesOf(view, "spinbutton").map((n) => n.name);
 const show = (r: { start: DateValue; end: DateValue } | null): string =>
@@ -213,7 +212,7 @@ describe("DateRangePicker behaviour", () => {
         picker({ defaultValue: range(12, 10), validationBehavior: "aria" }),
         WIDE,
       );
-      expect(text(view)).toContain("Start date must be before end date.");
+      expect(view.frame()).toContain("Start date must be before end date.");
       const invalid = nodesOf(view, "spinbutton").filter((node) => node.state.invalid === true);
       expect(invalid.length).toBe(spinbuttons(view).length);
     });
@@ -225,7 +224,7 @@ describe("DateRangePicker behaviour", () => {
         picker({ defaultValue: range(10, 25), maxValue: june(20), validationBehavior: "aria" }),
         WIDE,
       );
-      expect(text(view)).toContain("Value must be 6/20/2026 or earlier.");
+      expect(view.frame()).toContain("Value must be 6/20/2026 or earlier.");
     });
 
     it("a range before minValue is invalid", async () => {
@@ -233,7 +232,7 @@ describe("DateRangePicker behaviour", () => {
         picker({ defaultValue: range(2, 12), minValue: june(5), validationBehavior: "aria" }),
         WIDE,
       );
-      expect(text(view)).toContain("Value must be 6/5/2026 or later.");
+      expect(view.frame()).toContain("Value must be 6/5/2026 or later.");
     });
 
     it("a range ending on an unavailable date is invalid", async () => {
@@ -245,11 +244,10 @@ describe("DateRangePicker behaviour", () => {
         }),
         WIDE,
       );
-      expect(text(view)).toContain("Selected date unavailable.");
+      expect(view.frame()).toContain("Selected date unavailable.");
     });
 
-    // React Aria validates the two ends only: a range whose inside holds an unavailable date is
-    // valid (the calendar is what keeps a pick contiguous), so this does not flag it either.
+    // React Aria validates only the two ends; the calendar is what keeps a pick contiguous.
     it("a range crossing an unavailable date is valid, as in React Aria", async () => {
       const view = await mount(
         picker({
@@ -259,7 +257,7 @@ describe("DateRangePicker behaviour", () => {
         }),
         WIDE,
       );
-      expect(text(view)).not.toContain("Selected date unavailable.");
+      expect(view.frame()).not.toContain("Selected date unavailable.");
       expect(nodesOf(view, "spinbutton").some((node) => node.state.invalid === true)).toBe(false);
     });
 
@@ -277,7 +275,7 @@ describe("DateRangePicker behaviour", () => {
         }),
         WIDE,
       );
-      expect(text(view)).toContain("Too short");
+      expect(view.frame()).toContain("Too short");
     });
 
     it("shows the server's errors under the start name", async () => {
@@ -289,7 +287,7 @@ describe("DateRangePicker behaviour", () => {
         ),
         WIDE,
       );
-      expect(text(view)).toContain("Booked");
+      expect(view.frame()).toContain("Booked");
     });
 
     it("native: blocks the submit of an invalid range", async () => {
@@ -308,10 +306,10 @@ describe("DateRangePicker behaviour", () => {
         ),
         WIDE,
       );
-      expect(text(view)).not.toContain("Value must be");
+      expect(view.frame()).not.toContain("Value must be");
       await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
-      expect(text(view)).toContain("Value must be 6/20/2026 or earlier.");
+      expect(view.frame()).toContain("Value must be 6/20/2026 or earlier.");
     });
   });
 
@@ -398,7 +396,7 @@ describe("DateRangePicker behaviour", () => {
       expect(view.queryByRole("dialog")).toBeNull();
     });
 
-    it("isOpen true shows the popover and Escape asks to close and restores nothing else", async () => {
+    it("isOpen true shows the popover and Escape asks to close", async () => {
       const asked: boolean[] = [];
       const view = await mount(
         picker({

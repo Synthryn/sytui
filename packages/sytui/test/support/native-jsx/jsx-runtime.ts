@@ -1,7 +1,4 @@
-/**
- * Test-only JSX runtime for tests that describe a native tree as plain `{ kind, props, children }`
- * records for `artifactsFor`. It renders nothing and never reaches the application runtime.
- */
+// JSX to plain records for `artifactsFor`; renders nothing.
 export interface NativeNode {
   readonly kind: string;
   readonly key: null;

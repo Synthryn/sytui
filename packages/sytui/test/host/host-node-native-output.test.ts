@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  wm,
+  watermark,
   createHarness,
   transaction,
   stageNativeTransaction,
@@ -11,6 +11,15 @@ import { NodeTerminalHostError } from "../../src/host/index.ts";
 import { NativeOutputBarrierQueue } from "../../src/host/native-output.ts";
 import { NativeOutputCorrelationRegistry } from "../../src/host/native-output-correlation.ts";
 import { frame } from "./host-frame-fixture.ts";
+
+function settlement(promise: Promise<unknown>): () => boolean {
+  let settled = false;
+  const mark = () => {
+    settled = true;
+  };
+  void promise.then(mark, mark);
+  return () => settled;
+}
 
 describe("SyTUI Node host native output", () => {
   it("uses unique accepted baselines for native output on the host writer", async () => {
@@ -41,7 +50,7 @@ describe("SyTUI Node host native output", () => {
     expect(receipt.session.outcome).toBe("completed");
     expect(harness.written).toEqual([]);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), wm("1"));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("1"));
     expect(harness.written).toEqual([0x41]);
     await harness.host.close();
   });
@@ -56,62 +65,14 @@ describe("SyTUI Node host native output", () => {
     await harness.host.open();
 
     const pending = harness.host.writeNativeOnly(nativeTransaction(harness, "1"));
-    let settled = false;
-    void pending.then(
-      () => {
-        settled = true;
-        return undefined;
-      },
-      () => {
-        settled = true;
-        return undefined;
-      },
-    );
+    const settled = settlement(pending);
     await Promise.resolve();
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
     expect(starts).toBe(1);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "native-1",
-      frame: "1",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("native-1", "1"));
     await expect(pending).resolves.toMatchObject({ session: { outcome: "completed" } });
-    await harness.host.close();
-  });
-
-  it("holds refresh receipts behind the next accepted native output", async () => {
-    const harness = createHarness();
-    harness.host.enableNativeOutputAuthority();
-    await harness.host.open();
-
-    await harness.host.write(nativeTransaction(harness, "1"));
-    const refresh = harness.host.write(nativeTransaction(harness, "2"));
-    let settled = false;
-    void refresh.then(
-      () => {
-        settled = true;
-        return undefined;
-      },
-      () => {
-        settled = true;
-        return undefined;
-      },
-    );
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(settled).toBe(false);
-
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "2",
-      frame: "2",
-      rootEpoch: "0",
-    });
-    await expect(refresh).resolves.toMatchObject({
-      session: { outcome: "completed" },
-    });
-    expect(settled).toBe(true);
     await harness.host.close();
   });
 
@@ -123,31 +84,13 @@ describe("SyTUI Node host native output", () => {
     const first = harness.host.write(nativeTransaction(harness, "1"));
     const second = harness.host.write(nativeTransaction(harness, "2"));
     await expect(first).resolves.toMatchObject({ session: { outcome: "completed" } });
-    let secondSettled = false;
-    void second.then(
-      () => {
-        secondSettled = true;
-        return undefined;
-      },
-      () => {
-        secondSettled = true;
-        return undefined;
-      },
-    );
+    const secondSettled = settlement(second);
     await Promise.resolve();
-    expect(secondSettled).toBe(false);
+    expect(secondSettled()).toBe(false);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "1",
-      frame: "1",
-      rootEpoch: "0",
-    });
-    expect(secondSettled).toBe(false);
-    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
-      transaction: "2",
-      frame: "2",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("1"));
+    expect(secondSettled()).toBe(false);
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("2"));
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
     await harness.host.close();
   });
@@ -160,45 +103,17 @@ describe("SyTUI Node host native output", () => {
     await harness.host.write(nativeTransaction(harness, "1"));
     const second = harness.host.write(nativeTransaction(harness, "2"));
     const third = harness.host.write(nativeTransaction(harness, "3"));
-    let secondSettled = false;
-    let thirdSettled = false;
-    void second.then(
-      () => {
-        secondSettled = true;
-        return undefined;
-      },
-      () => {
-        secondSettled = true;
-        return undefined;
-      },
-    );
-    void third.then(
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-    );
+    const secondSettled = settlement(second);
+    const thirdSettled = settlement(third);
     await Promise.resolve();
     await Promise.resolve();
-    expect(secondSettled).toBe(false);
-    expect(thirdSettled).toBe(false);
+    expect(secondSettled()).toBe(false);
+    expect(thirdSettled()).toBe(false);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "2",
-      frame: "2",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("2"));
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
-    expect(thirdSettled).toBe(false);
-    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
-      transaction: "3",
-      frame: "3",
-      rootEpoch: "0",
-    });
+    expect(thirdSettled()).toBe(false);
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("3"));
     await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
     await harness.host.close();
   });
@@ -208,41 +123,19 @@ describe("SyTUI Node host native output", () => {
     harness.host.enableNativeOutputAuthority();
     await harness.host.open();
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "native-a",
-      frame: "1",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("native-a", "1"));
 
     const later = harness.host.write(nativeTransaction(harness, "20", "2"));
-    let settled = false;
-    void later.then(
-      () => {
-        settled = true;
-        return undefined;
-      },
-      () => {
-        settled = true;
-        return undefined;
-      },
-    );
+    const settled = settlement(later);
     await Promise.resolve();
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
 
-    harness.host.acknowledgeNativeOutput({
-      transaction: "native-a",
-      frame: "1",
-      rootEpoch: "0",
-    });
+    harness.host.acknowledgeNativeOutput(watermark("native-a", "1"));
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
 
-    harness.host.acknowledgeNativeOutput({
-      transaction: "20",
-      frame: "2",
-      rootEpoch: "0",
-    });
+    harness.host.acknowledgeNativeOutput(watermark("20", "2"));
     await expect(later).resolves.toMatchObject({ session: { outcome: "completed" } });
     await harness.host.close();
   });
@@ -256,44 +149,18 @@ describe("SyTUI Node host native output", () => {
     const second = harness.host.write(nativeTransaction(harness, "2"));
     await Promise.resolve();
     await Promise.resolve();
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), {
-      transaction: "1",
-      frame: "1",
-      rootEpoch: "0",
-    });
-    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
-      transaction: "2",
-      frame: "2",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("1"));
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("2"));
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
 
     const third = harness.host.write(nativeTransaction(harness, "3"));
+    const thirdSettled = settlement(third);
     await Promise.resolve();
     await Promise.resolve();
-    harness.host.acknowledgeNativeOutput({
-      transaction: "1",
-      frame: "1",
-      rootEpoch: "0",
-    });
+    harness.host.acknowledgeNativeOutput(watermark("1"));
     await Promise.resolve();
-    let thirdSettled = false;
-    void third.then(
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-    );
-    expect(thirdSettled).toBe(false);
-    harness.host.acknowledgeNativeOutput({
-      transaction: "3",
-      frame: "3",
-      rootEpoch: "0",
-    });
+    expect(thirdSettled()).toBe(false);
+    harness.host.acknowledgeNativeOutput(watermark("3"));
     await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
     await harness.host.close();
   });
@@ -307,28 +174,14 @@ describe("SyTUI Node host native output", () => {
     const pending = harness.host.write(nativeTransaction(harness, "20", "2"));
     await Promise.resolve();
 
-    let settled = false;
-    void pending.then(
-      () => {
-        settled = true;
-        return undefined;
-      },
-      () => {
-        settled = true;
-        return undefined;
-      },
-    );
-    await harness.host.writeNativeOutput(Uint8Array.of(0x41), wm("native-10", "1"));
+    const settled = settlement(pending);
+    await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("native-10", "1"));
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
 
-    await harness.host.writeNativeOutput(Uint8Array.of(0x42), {
-      transaction: "native-20",
-      frame: "1",
-      rootEpoch: "0",
-    });
+    await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("native-20", "1"));
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
 
     const close = harness.host.close();
     await expect(pending).rejects.toMatchObject({ code: "SYTUI_HOST_INVALID_STATE" });
@@ -345,10 +198,10 @@ describe("SyTUI Node host native output", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const watermark = wm("2");
-    const first = await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark);
+    const repeated = watermark("2");
+    const first = await harness.host.writeNativeOutput(Uint8Array.of(0x41), repeated);
     await expect(refresh).resolves.toMatchObject({ session: { outcome: "completed" } });
-    const second = await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark);
+    const second = await harness.host.writeNativeOutput(Uint8Array.of(0x42), repeated);
 
     expect(first.session.targetFrameId).toBe("native-1");
     expect(second.session.targetFrameId).toBe("native-2");
@@ -372,19 +225,9 @@ describe("SyTUI Node host native output", () => {
       rootEpoch: "1",
     });
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
-    let thirdSettled = false;
-    void third.then(
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-      () => {
-        thirdSettled = true;
-        return undefined;
-      },
-    );
+    const thirdSettled = settlement(third);
     await Promise.resolve();
-    expect(thirdSettled).toBe(false);
+    expect(thirdSettled()).toBe(false);
 
     harness.host.acknowledgeNativeOutput({
       transaction: "3",
@@ -401,21 +244,11 @@ describe("SyTUI Node host native output", () => {
     queue.complete({ transaction: "seed", frame: "native-seed", rootEpoch: "0" });
     queue.register("native-tx", "native-frame", "1");
     const pending = queue.wait("native-tx");
-    let settled = false;
-    void pending.then(
-      () => {
-        settled = true;
-        return undefined;
-      },
-      () => {
-        settled = true;
-        return undefined;
-      },
-    );
+    const settled = settlement(pending);
 
     queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "0" });
     await Promise.resolve();
-    expect(settled).toBe(false);
+    expect(settled()).toBe(false);
 
     queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "1" });
     await expect(pending).resolves.toBeUndefined();
@@ -430,21 +263,13 @@ describe("SyTUI Node host native output", () => {
     queue.register("second", "native-second", "1");
     const first = queue.wait("first");
     const second = queue.wait("second");
-    let firstSettled = false;
-    let secondSettled = false;
-    void first.then(() => {
-      firstSettled = true;
-      return undefined;
-    });
-    void second.then(() => {
-      secondSettled = true;
-      return undefined;
-    });
+    const firstSettled = settlement(first);
+    const secondSettled = settlement(second);
 
     queue.complete({ transaction: "second", frame: "native-second", rootEpoch: "1" });
     await Promise.resolve();
-    expect(firstSettled).toBe(false);
-    expect(secondSettled).toBe(false);
+    expect(firstSettled()).toBe(false);
+    expect(secondSettled()).toBe(false);
 
     queue.complete({ transaction: "first", frame: "native-first", rootEpoch: "1" });
     await expect(first).resolves.toBeUndefined();

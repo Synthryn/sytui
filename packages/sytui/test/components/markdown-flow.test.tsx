@@ -9,7 +9,6 @@ const LINK = "See the [page](https://example.com/x) for more options and **bold 
 const WIDTHS = [30, 40, 60, 90, 150];
 const PATH = "/Users/someone/projects/very/long/path/to/some/deeply/nested/file-name.tsx";
 
-/** The painted rows of `source` at `columns`, trailing blanks and empty rows dropped. */
 async function rowsOf(source: string, columns: number): Promise<string[]> {
   const view = await mount(h(Markdown, { source }), { painted: true, columns, rows: 12 });
   return view
@@ -19,7 +18,6 @@ async function rowsOf(source: string, columns: number): Promise<string[]> {
     .filter((row) => row !== "");
 }
 
-/** The words that follow `anchor` on the row `anchor` is on. */
 const afterOnRow = (rows: readonly string[], anchor: string): string =>
   rows.find((row) => row.includes(anchor))?.split(anchor)[1] ?? "";
 
@@ -75,11 +73,11 @@ describe("Markdown code span longer than the line", () => {
       });
       const rows = view.frame().split("\n");
       expect(
-        rows.every((row) => row.length <= columns),
+        rows.filter((row) => row.length > columns),
         `at ${columns}`,
-      ).toBe(true);
+      ).toEqual([]);
       const text = rows.join("").replace(/\s+/gu, "");
-      expect(text, `at ${columns}`).toContain(PATH.replaceAll(" ", ""));
+      expect(text, `at ${columns}`).toContain(PATH);
       expect(text, `at ${columns}`).toContain("a_long_snake_case_name.method");
       await view.unmount();
     }

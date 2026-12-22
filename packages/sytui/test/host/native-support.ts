@@ -26,6 +26,9 @@ export function testArtifactFailure(code: string, message: string, path?: string
   return new Error(`${code}: ${message}${location}`);
 }
 
+/** `src` trees the loader never imports, and most of the files: not worth copying per fixture. */
+const UNLOADED_SOURCE = /[\\/]src[\\/](?:components|controllers|react|tailwind)$/u;
+
 export function createNativeManifestFixture() {
   const root = fs.mkdtempSync(join(tmpdir(), "sytui-native-manifest-fixture-"));
   try {
@@ -38,7 +41,10 @@ export function createNativeManifestFixture() {
     ]) {
       fs.copyFileSync(join(PACKAGE_ROOT, file), join(root, file));
     }
-    fs.cpSync(join(PACKAGE_ROOT, "src"), join(root, "src"), { recursive: true });
+    fs.cpSync(join(PACKAGE_ROOT, "src"), join(root, "src"), {
+      recursive: true,
+      filter: (source) => !UNLOADED_SOURCE.test(source),
+    });
     fs.cpSync(join(PACKAGE_ROOT, "dist/native"), join(root, "dist/native"), {
       recursive: true,
     });
@@ -58,7 +64,7 @@ export function createNativeManifestFixture() {
   }
 }
 
-export let nativeManifestFixture: ReturnType<typeof createNativeManifestFixture> | undefined;
+let nativeManifestFixture: ReturnType<typeof createNativeManifestFixture> | undefined;
 
 export function getNativeManifestFixture() {
   return (nativeManifestFixture ??= createNativeManifestFixture());
@@ -91,7 +97,7 @@ export const signalCapability = (): number => 0;
 export const compositionCapability = (): number => 0;
 
 // Selection coverage must not shrink with the set of packaged artifacts.
-export const NATIVE_SELECTION_CELLS = Object.freeze([
+const NATIVE_SELECTION_CELLS = Object.freeze([
   {
     id: "darwin-arm64",
     os: "darwin",
@@ -184,18 +190,14 @@ export const NATIVE_SELECTION_CELLS = Object.freeze([
   },
 ] as const);
 
-export function canonicalNativeArtifactCells(): readonly NativeArtifactCell[] {
-  return NATIVE_SELECTION_CELLS;
-}
-
 export function declaredNativeArtifactCell(id: string): NativeArtifactCell {
-  const cell = canonicalNativeArtifactCells().find((candidate) => candidate.id === id);
+  const cell = NATIVE_SELECTION_CELLS.find((candidate) => candidate.id === id);
   if (cell === undefined) throw new Error(`native artifact fixture is missing: ${id}`);
   return cell;
 }
 
 export function declaredNativeArtifactCellForArtifact(artifact: string): NativeArtifactCell {
-  const cell = canonicalNativeArtifactCells().find((candidate) => candidate.artifact === artifact);
+  const cell = NATIVE_SELECTION_CELLS.find((candidate) => candidate.artifact === artifact);
   if (cell === undefined) throw new Error(`native artifact fixture is missing: ${artifact}`);
   return cell;
 }
@@ -330,7 +332,7 @@ export function producerToolchain(target: string): Record<string, unknown> {
   return cloneRecord(identity);
 }
 
-export function gnuLinkerConfiguration(target: string): Record<string, unknown> {
+function gnuLinkerConfiguration(target: string): Record<string, unknown> {
   const configurations = NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations;
   if (!isRecord(configurations) || !isRecord(configurations[target])) {
     throw new Error(`fixture GNU producer is missing: ${target}`);
@@ -338,7 +340,7 @@ export function gnuLinkerConfiguration(target: string): Record<string, unknown> 
   return cloneRecord(configurations[target]);
 }
 
-export function darwinLinkerConfiguration(target: string): Record<string, unknown> {
+function darwinLinkerConfiguration(target: string): Record<string, unknown> {
   const configuration = NATIVE_PROVENANCE_SCHEMA.build.darwinApple;
   const targetArch = target === "aarch64-apple-darwin" ? "arm64" : "x64";
   const files = configuration.requiredFiles.map((path) => ({
@@ -439,7 +441,7 @@ export function validProvenanceCellFixture(): Record<string, unknown> {
   const attestation = validAttestationFixture();
   const attestationCell = nestedRecord(attestation, "cell");
   const build = nestedRecord(attestation, "build");
-  const cell = {
+  return {
     schemaVersion: NATIVE_PROVENANCE_SCHEMA.buildProvenanceSchemaVersion,
     packageName: NATIVE_PROVENANCE_SCHEMA.packageName,
     crate: NATIVE_PROVENANCE_SCHEMA.crate,
@@ -491,7 +493,6 @@ export function validProvenanceCellFixture(): Record<string, unknown> {
       ),
     },
   };
-  return cell;
 }
 
 export function alternateProvenanceCellFixture(
@@ -553,7 +554,7 @@ export function fixtureString(value: Record<string, unknown>, field: string): st
   return fieldValue;
 }
 
-export function fixtureNumber(value: Record<string, unknown>, field: string): number {
+function fixtureNumber(value: Record<string, unknown>, field: string): number {
   const fieldValue = value[field];
   if (typeof fieldValue !== "number") throw new Error(`fixture field ${field} is not a number`);
   return fieldValue;
@@ -570,7 +571,7 @@ export function nestedRecord(
   return nested;
 }
 
-export function recordArrayField(
+function recordArrayField(
   value: Record<string, unknown>,
   field: string,
 ): Record<string, unknown>[] {
@@ -594,7 +595,7 @@ export function firstRecord(
   return first;
 }
 
-/** An object that inherits from `prototype` (default `witness`) and is typed as `witness`: it models a forged receiver. */
+/** Builds a forged receiver: typed as `witness`, inheriting from `prototype`. */
 export function forgeFrom<T extends object>(witness: T, prototype: object | null = witness): T {
   const forged: unknown = Object.create(prototype);
   const hasPrototype = (value: unknown): value is T =>

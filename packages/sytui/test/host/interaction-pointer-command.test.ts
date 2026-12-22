@@ -140,11 +140,8 @@ describe("SyTUI parent-owned pointer command routing", () => {
       const result = fixture.host.dispatch(mouse("release", 3));
       expect(result).toMatchObject({
         ok: true,
-        value: {
-          handled: true,
-        },
+        value: { handled: true, command: expectedCommand },
       });
-      expect(result).toMatchObject({ value: { command: expectedCommand } });
       expect(fixture.invocations).toHaveLength(expectedInvocations);
     },
   );

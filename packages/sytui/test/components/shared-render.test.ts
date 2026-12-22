@@ -70,7 +70,6 @@ describe("dataAttrs", () => {
   });
 });
 
-/** `useRenderProps` is a hook: run it in the render of a mounted component. */
 async function resolve(input: UseRenderPropsInput<RenderValues>): Promise<ResolvedRenderProps> {
   let resolved: ResolvedRenderProps | undefined;
   const Probe = (): ReactElement => {

@@ -6,8 +6,7 @@ type Transitions<Properties> = {
   readonly transitions: readonly [{ readonly properties: Properties }];
 };
 
-// These declarations must stay aligned with the canonical StyleIR records;
-// the Rust boundary rejects them before any motion compilation occurs.
+// Mirrors what the Rust motion boundary accepts.
 test("motion authoring input rejects ambiguous references", () => {
   expectTypeOf<
     Transitions<readonly [{ readonly name: "opacity" }]>

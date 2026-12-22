@@ -118,10 +118,8 @@ describe("inline public surface", () => {
     let result: Promise<unknown> | undefined;
     function Clear(): ReactElement {
       const app = useApp();
-      const [done] = useState(
-        () => (result = app.clearScrollback().catch((cause: unknown) => cause)),
-      );
-      void done;
+      const [done] = useState(() => app.clearScrollback().catch((cause: unknown) => cause));
+      result = done;
       return createElement("text", null, "x");
     }
     const view = await render(createElement(Clear), { columns: 40, rows: 12 });

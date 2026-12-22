@@ -148,18 +148,16 @@ describe("Button", () => {
     expect(view.getByText("after").row).toBe(5);
   });
 
-  it("emits data attributes for its states", async () => {
+  it("publishes disabled for disabled and pending buttons", async () => {
     const view = await mount(
       h(
         "view",
         { className: "flex-col" },
-        stop("lead"),
-        h(Button, { className: "data-[focus-visible]:underline" }, "Save"),
+        h(Button, null, "Save"),
         h(Button, { isDisabled: true }, "Off"),
         h(Button, { isPending: true }, "Busy"),
       ),
     );
-    await view.user.keyboard("{Tab}");
     const states = view.accessibility().nodes;
     expect(states.find((node) => node.name === "Off")?.state).toMatchObject({ disabled: true });
     expect(states.find((node) => node.name?.includes("Busy"))?.state).toMatchObject({

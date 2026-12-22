@@ -16,9 +16,9 @@ describe("native terminal ownership", () => {
   it("leaves borrowed native mode restoration to the caller", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
-    });
+    const app = createSourceApp(
+      appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    );
 
     await app.start();
     await app.close();
@@ -34,9 +34,9 @@ describe("native terminal ownership", () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
-    });
+    const app = createSourceApp(
+      appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+    );
 
     await app.start();
     await app.close();

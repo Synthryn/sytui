@@ -14,7 +14,6 @@ const stop = (id: string, extra: Record<string, unknown> = {}): ReactElement =>
     createElement("text", null, id),
   );
 
-/** A modal sheet. */
 function Sheet({ generation = 0 }: { readonly generation?: number }): ReactElement {
   return createElement(
     "overlay",

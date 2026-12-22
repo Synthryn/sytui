@@ -55,7 +55,6 @@ describe("native interaction route bridge", () => {
     expect(host.requestFocus(1n).ok).toBe(true);
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
     expect(bridge.publish(commit("1")).ok).toBe(true);
-    // Same control and routes; only the command's eligibility changed.
     expect(host.replaceArtifacts(focusedArtifacts("2"))).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(

@@ -23,12 +23,10 @@ const REPORTS = 5;
 const CHANGED_AFTER = 2;
 
 /**
- * Five queued wheel reports over node 2 on the native record route. `claimed` gives node 2 a wheel
- * command; otherwise the host's mouse handler takes every report. `change` runs once, inside the
- * command or inside the handler of report `CHANGED_AFTER`.
+ * Five queued wheel reports over node 2. `claimed` gives node 2 a wheel command, otherwise the mouse
+ * handler takes them. `change` runs once, in the command or in the handler of report `CHANGED_AFTER`.
  */
 function fixture(claimed: boolean) {
-  /** `wheel:<rows>` per dispatch to node 2, `command:<rows>` per command, `mouse` per handled report. */
   const trace: string[] = [];
   const scene: { change: () => void } = { change: () => undefined };
   let handled = 0;
@@ -99,7 +97,6 @@ function fixture(claimed: boolean) {
   if (fourth === undefined) throw new Error("the fixture has no fourth report");
   attachNativeRecordRouteCancellation(fourth, cancellation);
 
-  /** What can end a run the host has already taken, and what the refused reports then say. */
   const changes = {
     "a later report is cancelled": {
       apply: (): void => cancellation.cancel(),
@@ -160,7 +157,6 @@ describe("a wheel run whose guard starts failing after the host has taken it", (
     async (change) => {
       const { changes, route, trace } = fixture(false);
       const results = await route(change);
-      // The run reached node 2 once, summed, and the handler took two reports before the change.
       expect(trace).toEqual([`wheel:${REPORTS}`, "mouse", "mouse"]);
       const refused = { ok: false, received: [changes[change].received] };
       expect(results).toEqual([

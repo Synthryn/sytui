@@ -16,7 +16,7 @@ function project(state: AccessibilitySourceNode["state"]) {
   return result.value.nodes[0]?.state;
 }
 
-describe("accessibility 0.7 state projection", () => {
+describe("accessibility state projection", () => {
   it("publishes mixed checked and the true-only flags", () => {
     expect(
       project({

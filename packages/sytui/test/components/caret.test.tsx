@@ -17,7 +17,7 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { painted: true, columns: 30, rows: 8 } as const;
 
-/** The caret is a terminal cursor placed on the text of the focused input; the box border and padding take two columns. */
+/** The box border and padding take the first two columns. */
 async function caretAfter(element: ReturnType<typeof h>, keys: string[]) {
   const view = await mount(element, SIZE);
   for (const key of keys) await view.user.keyboard(key);
@@ -53,7 +53,6 @@ describe("caret in text inputs", () => {
 const fruit = (): ReturnType<typeof h>[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name, key: name }, name));
 
-/** The painted row up to, not including, the caret cell; the caret must be shown. */
 function textBeforeCaret(view: Mounted): string {
   const cursor = view.cursor();
   expect(cursor.visible).toBe(true);

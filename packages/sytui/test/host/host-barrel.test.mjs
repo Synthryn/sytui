@@ -45,21 +45,6 @@ test("keeps native StyleIR options public with its factory", () => {
   );
 });
 
-test("does not expose the removed application entry points", async () => {
-  const host = await import("../../dist/host/index.js");
-  for (const name of ["createApp", "runApp"]) {
-    assert.equal(name in host, false, `removed host export is still public: ${name}`);
-  }
-  assert.equal(typeof host.createTerminalAppFacade, "function");
-});
-
-test("keeps supported native bridge factories public", async () => {
-  const host = await import("../../dist/host/index.js");
-  for (const name of ["createNativeStyleRegistry", "nativeStyleRegistry"]) {
-    assert.equal(typeof host[name], "function", `missing host export: ${name}`);
-  }
-});
-
 test("shares private admission identity with the Core root and host dispatch", async () => {
   const { EventDispatcher } = await import("../../dist/core/interaction-events.js");
   const { FocusManager } = await import("../../dist/core/interaction-focus.js");

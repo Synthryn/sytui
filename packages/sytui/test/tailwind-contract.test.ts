@@ -15,6 +15,7 @@ interface Fixture {
 }
 const fixtures = readdirSync(directory)
   .filter((name) => name.endsWith(".json"))
+  .toSorted()
   .map((name): Fixture => {
     const parsed: unknown = JSON.parse(readFileSync(new URL(name, directory), "utf8"));
     return Object.assign({ candidate: "", programs: [] }, parsed);

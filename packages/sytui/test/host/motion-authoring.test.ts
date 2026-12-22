@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createNativeMotionAuthoring, nativeMotionAuthoring } from "../../src/host/index.ts";
 
 describe("native motion authoring adapter", () => {
-  it("keeps the native compile operation as the only host behavior", () => {
+  it("passes input through to native compile and freezes the adapter", () => {
     const calls: unknown[] = [];
     const raw = {
       compile(input: unknown): unknown {

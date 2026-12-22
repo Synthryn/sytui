@@ -24,10 +24,8 @@ const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
 /**
- * Each surface: its name, the key that opens it, the page, and the frames its close presents.
- * Each opens in one presented frame and closes in one, except a sheet: it stays up through its exit transition with the page showing, dimmed, under
- * its scrim. Focus returns to the trigger the moment it is dismissed, so its focus ring is one
- * visible frame and the scrim leaving is the next.
+ * Name, opening key, page, and frames the close presents. A sheet takes two: the focus ring returns
+ * to the trigger as it is dismissed, then its scrim leaves after the exit transition.
  */
 const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
   [

@@ -79,6 +79,15 @@ export const terminalResourceProfile: TerminalResourceProfile = {
   writeBoundaries: 256,
 };
 
+export const TTY_ENVIRONMENT = Object.freeze({
+  inputIsTTY: true,
+  noColor: false,
+  outputIsTTY: true,
+  platform: "linux",
+  rawModeAvailable: true,
+  term: "xterm-256color",
+});
+
 export function advancedInputs(): Readonly<{
   readonly assembly: NodeTerminalAppAdvancedAssembly;
   readonly host: NodeTerminalHost;
@@ -96,15 +105,7 @@ export function advancedInputs(): Readonly<{
     routeGeneration: terminalRoute.routeGeneration,
     surfaceId: "factory-test",
   });
-  const probes = new ProbeBroker({
-    ledger: capabilities,
-    parserLeases: {
-      acquire(context) {
-        return Object.freeze({ ...context, release: () => undefined });
-      },
-    },
-    querySink: { send: () => undefined },
-  });
+  const probes = probeBroker(capabilities);
   const handle: NodeTerminalHandle = {
     open: () => ({ outcome: "opened" }),
     read: () => ({ outcome: "eof" }),
@@ -206,7 +207,7 @@ export function withUnsupportedPosixProfile(
   };
 }
 
-export function alternateProbe(capabilities: CapabilityLedger): ProbeBroker {
+export function probeBroker(capabilities: CapabilityLedger): ProbeBroker {
   return new ProbeBroker({
     ledger: capabilities,
     parserLeases: {

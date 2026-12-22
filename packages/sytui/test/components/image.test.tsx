@@ -19,7 +19,7 @@ describe("Image", () => {
     token: null,
   });
 
-  it("retains the decoded bytes, fit and box as native properties on a custom-free view", async () => {
+  it("retains the decoded bytes, fit and box as native properties of a view", async () => {
     await mount(
       h(Image, {
         alt: "Swatch",
@@ -72,6 +72,12 @@ describe("Image", () => {
     expect(
       () => void Reflect.apply(Image, undefined, [{ alt: "x", bounds, fit: "stretch" }]),
     ).toThrow("fit");
+    expect(
+      () => void Reflect.apply(Image, undefined, [{ alt: "x", bounds, fit: ["cover"] }]),
+    ).toThrow("fit");
+    expect(() => void Reflect.apply(Image, undefined, [{ alt: "x", bounds, crop: null }])).toThrow(
+      "crop",
+    );
     expect(() =>
       Image({ alt: "x", bounds, source, crop: { x: 0, y: 0, width: 99, height: 1 } }),
     ).toThrow("crop");

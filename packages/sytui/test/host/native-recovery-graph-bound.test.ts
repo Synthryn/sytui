@@ -7,7 +7,6 @@ import {
 } from "../../src/host/native-recovery-snapshot.ts";
 import type { NativeCommitContext } from "../../src/host/native-context.ts";
 
-/** A commit context shaped like a mounted document: one binding and one style state per node. */
 function documentContext(nodes: number): NativeCommitContext {
   const ids = Array.from({ length: nodes }, (_, index) => String(index + 1));
   return {

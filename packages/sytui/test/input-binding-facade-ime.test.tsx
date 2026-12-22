@@ -3,7 +3,7 @@ import { TextInputController } from "../src/controllers/index.ts";
 import { TerminalInputDecoder, type InputModifier, type InputEvent } from "../src/host/index.ts";
 import { createElement } from "react";
 
-import { type SytuiTextInputController } from "../src/index.ts";
+import type { SytuiInteraction, SytuiTextInputController } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
@@ -55,6 +55,14 @@ async function inputNodeId(): Promise<bigint> {
   } finally {
     await probe.close();
   }
+}
+
+function dispatchKey(
+  app: { readonly interaction: SytuiInteraction },
+  key: string,
+  modifiers: readonly InputModifier[] = [],
+) {
+  return app.interaction.dispatchAsync({ key, modifiers, routeGeneration: "1", type: "key" });
 }
 
 describe("public input facade editor routes", () => {
@@ -168,15 +176,16 @@ describe("public input facade editor routes", () => {
     });
 
     await app.start();
-    for (const event of [
-      { key: "home", modifiers: [] },
-      { key: "right", modifiers: [] },
-      { key: "right", modifiers: ["shift"] },
-      { key: "right", modifiers: ["shift"] },
-    ] satisfies readonly { readonly key: string; readonly modifiers: readonly InputModifier[] }[]) {
-      await expect(
-        app.interaction.dispatchAsync({ ...event, routeGeneration: "1", type: "key" }),
-      ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    for (const [key, ...modifiers] of [
+      ["home"],
+      ["right"],
+      ["right", "shift"],
+      ["right", "shift"],
+    ] satisfies [string, ...InputModifier[]][]) {
+      await expect(dispatchKey(app, key, modifiers)).resolves.toMatchObject({
+        ok: true,
+        value: { handled: true },
+      });
     }
     expect(controller.snapshot.selectedText).toBe("bc");
 
@@ -190,14 +199,10 @@ describe("public input facade editor routes", () => {
     expect(controller.snapshot).toMatchObject({ value: "a日d", composition: null });
     expect(commandIds).toContain("input.composition-end");
 
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "z",
-        modifiers: ["ctrl"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(dispatchKey(app, "z", ["ctrl"])).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
     await app.whenIdle();
     expect(controller.snapshot).toMatchObject({ value: "abcd", selectedText: "bc" });
     expect(commandIds.at(-1)).toBe("keyboard:z");
@@ -239,51 +244,31 @@ describe("public input facade editor routes", () => {
     });
 
     await app.start();
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "home",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "right",
-        modifiers: ["shift"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(dispatchKey(app, "home")).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    await expect(dispatchKey(app, "right", ["shift"])).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
     expect(controller.snapshot.selectedText).toBe("A");
 
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "c",
-        modifiers: ["ctrl"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "x",
-        modifiers: ["ctrl"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: false } });
+    await expect(dispatchKey(app, "c", ["ctrl"])).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    await expect(dispatchKey(app, "x", ["ctrl"])).resolves.toMatchObject({
+      ok: true,
+      value: { handled: false },
+    });
     expect(controller.snapshot).toMatchObject({ value: "A😀B", selectedText: "A" });
 
     acceptCut = true;
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "x",
-        modifiers: ["ctrl"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(dispatchKey(app, "x", ["ctrl"])).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
     expect(clipboard).toEqual(["copy:A", "cut:A", "cut:A"]);
     expect(controller.snapshot).toMatchObject({ value: "😀B", selectedText: "" });
     await app.close();
@@ -310,12 +295,7 @@ describe("public input facade editor routes", () => {
     });
 
     await app.start();
-    await app.interaction.dispatchAsync({
-      key: "left",
-      modifiers: ["shift"],
-      routeGeneration: "1",
-      type: "key",
-    });
+    await dispatchKey(app, "left", ["shift"]);
     expect(controller.snapshot.selectedText).toBe("b");
     const paste = required(
       new TerminalInputDecoder({ routeGeneration: "1" }).feed("\x1b[200~Z\x1b[201~", {

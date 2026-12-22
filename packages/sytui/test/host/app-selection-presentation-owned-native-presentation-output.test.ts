@@ -146,7 +146,7 @@ describe("terminal step selection-only rendering", () => {
 });
 
 describe("same-owner native authority presentation", () => {
-  it("certifies the installed clone, not its candidate, and consumes only exact one-use authority", async () => {
+  it("consumes only the exact installation receipt, once", async () => {
     const { host, bridge, modalScopeId } = await modalBridge();
     const before = host.artifacts;
     const next = modalEvidence("2");
@@ -315,7 +315,7 @@ describe("same-owner native authority presentation", () => {
   });
 });
 
-describe("actual private host write-tail admission", () => {
+describe("queued host writes", () => {
   it("revokes queued paint before the actual session.send behind another host write", async () => {
     const state = queuedHostFixture(),
       owner = { active: true };
@@ -437,7 +437,7 @@ describe("selection input occurrence coverage", () => {
     expect(shouldRenderTerminalInput(app, [selectedReceipt(deferred)], true)).toBe(true);
   });
 
-  it("retains the ordinary real-step command even with a selection continuation mark", async () => {
+  it("still renders a step that ran a command despite a selection mark", async () => {
     const state = fixture();
     try {
       await state.app.start();

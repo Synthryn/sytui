@@ -48,25 +48,19 @@ function collect(element: UIElement, parentId: bigint | null, out: Node[]): void
   }
 }
 
-/**
- * Interaction artifacts for a tree of elements with numeric ids: each identified element is
- * one full-width row, in tree order. Tests of the input-binding bridge need targets, hit
- * regions and accessibility nodes, not a rendered frame.
- */
+// One full-width row per element that has a numeric id, in tree order; no frame is rendered.
 export function artifactsFor(root: UIElement): InputInteractionArtifactSnapshot {
   const nodes: Node[] = [];
   collect(root, null, nodes);
   const accessibility = createAccessibilitySnapshot({
     focusedNodeId: null,
     fullResync: true,
-    nodes: nodes.map(({ id, parentId, element }) => {
-      return {
-        id,
-        parentId,
-        ...semanticsOf(element),
-        state: { checked: null, disabled: false, expanded: null, selected: false },
-      };
-    }),
+    nodes: nodes.map(({ id, parentId, element }) => ({
+      id,
+      parentId,
+      ...semanticsOf(element),
+      state: { checked: null, disabled: false, expanded: null, selected: false },
+    })),
     revision: 0n,
     sessionGeneration: 0n,
   });

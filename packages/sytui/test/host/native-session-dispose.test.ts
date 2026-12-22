@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 import { disposeNativeSessionWithRetry } from "../../src/host/native-session-dispose.ts";
@@ -25,8 +25,10 @@ describe("disposeNativeSessionWithRetry", () => {
 
   it("rethrows the incomplete-shutdown error once the window elapses", () => {
     const session = flakySession(Number.POSITIVE_INFINITY);
+    // Time moves only with the attempts, so a stalled runner cannot close the window early.
+    vi.spyOn(performance, "now").mockImplementation(() => session.calls * 10);
     expect(() => disposeNativeSessionWithRetry(session, 30)).toThrow(/did not complete/);
-    expect(session.calls).toBeGreaterThan(1);
+    expect(session.calls).toBe(3);
   });
 
   it("does not retry a different error", () => {

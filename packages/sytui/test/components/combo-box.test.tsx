@@ -53,7 +53,6 @@ const page = (props: Props = {}): ReactElement =>
 const nodeOf = (view: Mounted, role: string) =>
   view.accessibility().nodes.find((node) => node.role === role);
 
-/** The id the input names in aria-activedescendant, or undefined. */
 const active = (): unknown => inputProps()["aria-activedescendant"];
 const text = (): unknown => inputProps().value;
 
@@ -71,7 +70,6 @@ const escape = async (view: Mounted): Promise<void> => {
 /** The id suffix of the focused option: the virtual focus ids end with the option's key. */
 const activeKey = (): string | undefined => String(active()).split("-").at(-1);
 
-/** The text of an option by key (`""` for none). */
 const textOf = (key: string | number | null): string =>
   FRUIT.find((name) => name.toLowerCase() === key) ?? "";
 

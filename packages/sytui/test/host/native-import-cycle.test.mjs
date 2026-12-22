@@ -91,20 +91,15 @@ void test("host source has no runtime import cycles", () => {
   );
 });
 
-void test("native facade, loader, and binding import without cycle failures", async () => {
-  const [native, loader, binding, runtime, errors] = await Promise.all([
+void test("the built native facade re-exports the loader, runtime and error instances", async () => {
+  const [native, loader, runtime, errors] = await Promise.all([
     import("../../dist/host/native.js"),
     import("../../dist/host/native-loader.js"),
-    import("../../dist/host/native-binding.js"),
     import("../../dist/host/native-session-runtime-private.js"),
     import("../../dist/host/native-loader-error.js"),
   ]);
   assert.equal(native.loadNativeBinding, loader.loadNativeBinding);
-  // The facade no longer re-exports `asNativeBinding` (938af36d); the binding
-  // module owns it and the loader consumes it directly.
-  assert.equal(typeof binding.asNativeBinding, "function");
   assert.equal(native.nativeSessionHandle, runtime.nativeSessionHandle);
-  assert.equal(native.NativeLoaderError, errors.NativeLoaderError);
   assert.equal(
     errors.isOwnedNativeLoaderError(
       new native.NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", "cycle smoke"),

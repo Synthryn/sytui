@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -90,7 +91,7 @@ describe("native callback registry", () => {
 
     expect(report).toMatchObject({ accepted: 1, ignored: 1, dropped: 0 });
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
     expect(calls).toEqual([second.token]);
     expect(first.disposed).toBe(true);
     registry.close();
@@ -170,7 +171,7 @@ describe("native callback registry", () => {
 
     registry.enqueue(batch(key(first.token), key(second.token, { ...target, node: 12n })));
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
 
     expect(errors).toHaveLength(1);
     expect(calls).toEqual([second.token]);
@@ -179,27 +180,24 @@ describe("native callback registry", () => {
 
   it("aborts queued work while an active callback remains application-owned", async () => {
     const scheduled: Array<() => void> = [];
-    let release: (() => void) | undefined;
-    const started = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const held = Promise.withResolvers<void>();
     const calls: bigint[] = [];
     const registry = new NativeCallbackRegistry({
       scheduleMacrotask: (task) => scheduled.push(task),
     });
     const first = registry.register(target, async (event) => {
       calls.push(event.token);
-      await started;
+      await held.promise;
     });
     const second = registry.register({ ...target, node: 12n }, (event) => {
       calls.push(event.token);
     });
     registry.enqueue(batch(key(first.token), key(second.token, { ...target, node: 12n })));
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
     registry.close();
-    release?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    held.resolve();
+    await nextTurn();
 
     expect(calls).toEqual([first.token]);
     expect(registry.pending).toBe(0);
@@ -220,12 +218,12 @@ describe("native callback registry", () => {
     });
     registry.enqueue(batch(key(first.token), key(second.token, { ...target, node: 12n })));
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
 
     expect(calls).toEqual([first.token]);
     expect(scheduled).toHaveLength(1);
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
     expect(calls).toEqual([first.token, second.token]);
     registry.close();
   });
@@ -233,17 +231,14 @@ describe("native callback registry", () => {
   it("services later callbacks while an earlier callback remains pending", async () => {
     const scheduled: Array<() => void> = [];
     const calls: bigint[] = [];
-    let releaseFirst: (() => void) | undefined;
-    const firstPending = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
+    const releaseFirst = Promise.withResolvers<void>();
     const registry = new NativeCallbackRegistry({
       maxCallbacksPerTurn: 1,
       scheduleMacrotask: (task) => scheduled.push(task),
     });
     const first = registry.register(target, async (event) => {
       calls.push(event.token);
-      await firstPending;
+      await releaseFirst.promise;
     });
     const second = registry.register({ ...target, node: 12n }, (event) => {
       calls.push(event.token);
@@ -251,15 +246,15 @@ describe("native callback registry", () => {
 
     registry.enqueue(batch(key(first.token), key(second.token, { ...target, node: 12n })));
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
     expect(calls).toEqual([first.token]);
 
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
     expect(calls).toEqual([first.token, second.token]);
 
-    releaseFirst?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    releaseFirst.resolve();
+    await nextTurn();
     expect(registry.pending).toBe(0);
     registry.close();
   });
@@ -320,7 +315,7 @@ describe("native callback registry", () => {
     wake.handler?.();
     await scheduler.wake();
     scheduled.shift()?.();
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await nextTurn();
 
     expect(observedOutsideNativeLock).toBe(true);
     scheduler.dispose();

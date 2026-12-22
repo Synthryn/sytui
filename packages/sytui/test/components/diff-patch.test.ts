@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parsePatch } from "../../src/components/diff-view/diff-patch.ts";
 import { diffRows } from "../../src/components/diff-view/diff-rows.ts";
 
-/** The one item of a list the test expects to hold at least one. */
 function head<T>(items: readonly T[]): T {
   const [item] = items;
   if (item === undefined) throw new Error("expected an item");

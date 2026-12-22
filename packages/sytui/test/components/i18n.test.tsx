@@ -9,12 +9,7 @@ import { ProgressBar } from "../../src/components/progress-bar/index.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { Slider, SliderThumb, SliderTrack } from "../../src/components/slider/index.ts";
 import { Toolbar } from "../../src/components/toolbar/index.ts";
-import {
-  DEFAULT_LOCALE,
-  I18nProvider,
-  directionOf,
-  useLocale,
-} from "../../src/components/shared/i18n.ts";
+import { I18nProvider, directionOf, useLocale } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -81,7 +76,6 @@ describe("I18nProvider", () => {
         within("ar-EG", h("view", { className: "flex-col" }, h(Probe), within("de-DE", h(Probe)))),
       ),
     );
-    expect(DEFAULT_LOCALE).toBe("en-US");
     expect(view.queryByText("en-US:ltr")).not.toBeNull();
     expect(view.queryByText("ar-EG:rtl")).not.toBeNull();
     expect(view.queryByText("de-DE:ltr")).not.toBeNull();

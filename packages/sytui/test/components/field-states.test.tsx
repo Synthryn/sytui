@@ -41,7 +41,6 @@ const OPTIONS = {
   tailwind: { theme: componentThemeCss() },
 } as const;
 
-/** The description is always there; the error message is what an app shows while the field is invalid. */
 const hints = (states: States): ReactElement[] => [
   h(Text, { key: "d", slot: "description" }, "Hint"),
   ...(states.isInvalid === true ? [h(Text, { key: "e", slot: "errorMessage" }, "Bad value")] : []),
@@ -159,7 +158,6 @@ describe.each(FIELDS)("%s states", (_name, build) => {
 
 const choices = h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "a" }, "Apple")));
 
-/** Every other field that names itself with a `Label`: the marker follows `isRequired` on each. */
 const LABELLED: readonly (readonly [string, (props: States) => ReactElement])[] = [
   ["ComboBox", (p) => h(ComboBox, p, h(Label, null, "Name"), h(Group, null, h(Input)), choices)],
   [

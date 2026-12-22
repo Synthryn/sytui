@@ -396,7 +396,7 @@ describe("direct renderer limits and errors", () => {
     expect(String(wide.errors[0])).toContain("property count");
   });
 
-  it("rejects unsafe numeric properties and unknown host types", () => {
+  it("rejects a non-integer numeric property", () => {
     const h = createHarness();
     h.root.render(createElement("view", { ratio: 0.5 }));
     h.take();

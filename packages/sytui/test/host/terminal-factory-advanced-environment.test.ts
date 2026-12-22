@@ -22,7 +22,7 @@ import {
   inputs,
   advancedOptions,
   withUnsupportedPosixProfile,
-  alternateProbe,
+  probeBroker,
   emptySink,
   interaction,
   FactoryInput,
@@ -30,10 +30,17 @@ import {
   ThrowingTTYInput,
   FactoryOutput,
   factoryOptions,
+  TTY_ENVIRONMENT,
   withProcessEnvironment,
   frame,
   ambientTerminalEnvironment,
 } from "./terminal-factory-support.ts";
+
+const ASCII_ENVIRONMENTS = [
+  { label: "redirected output", environment: { ...TTY_ENVIRONMENT, outputIsTTY: false } },
+  { label: "a no-color terminal", environment: { ...TTY_ENVIRONMENT, noColor: true } },
+  { label: "TERM=dumb", environment: { ...TTY_ENVIRONMENT, term: "dumb" } },
+];
 
 describe("terminal app factory", () => {
   beforeEach(() => {
@@ -107,7 +114,7 @@ describe("terminal app factory", () => {
     });
     const assembly = {
       ...injected.assembly,
-      probes: alternateProbe(alternateCapabilities),
+      probes: probeBroker(alternateCapabilities),
     };
 
     expect(() => createNodeTerminalApp(advancedOptions(assembly))).toThrowError(
@@ -441,41 +448,7 @@ describe("terminal app factory", () => {
     runtime.app.dispose();
   });
 
-  it.each([
-    {
-      label: "redirected output",
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: false,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-    },
-    {
-      label: "a no-color terminal",
-      environment: {
-        inputIsTTY: true,
-        noColor: true,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-    },
-    {
-      label: "TERM=dumb",
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "dumb",
-      },
-    },
-  ])("defaults semantic glyphs to ASCII for $label", ({ environment }) => {
+  it.each(ASCII_ENVIRONMENTS)("defaults semantic glyphs to ASCII for $label", ({ environment }) => {
     const runtime = createNodeTerminalApp({
       ...factoryOptions(new FactoryInput(), new FactoryOutput()),
       environment,
@@ -532,41 +505,7 @@ describe("terminal app factory", () => {
     ).toThrowError(expect.objectContaining({ code: "SYTUI_APP_INVALID_STATE" }));
   });
 
-  it.each([
-    {
-      label: "redirected output",
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: false,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-    },
-    {
-      label: "a no-color terminal",
-      environment: {
-        inputIsTTY: true,
-        noColor: true,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-    },
-    {
-      label: "TERM=dumb",
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "dumb",
-      },
-    },
-  ])("rejects ASCII opt-outs for $label", ({ environment }) => {
+  it.each(ASCII_ENVIRONMENTS)("rejects ASCII opt-outs for $label", ({ environment }) => {
     expect(() =>
       createNodeTerminalApp({
         ...factoryOptions(new FactoryInput(), new FactoryOutput()),

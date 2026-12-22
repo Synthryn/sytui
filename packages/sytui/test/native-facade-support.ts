@@ -22,7 +22,6 @@ export function requireAggregateError(value: unknown): AggregateError {
   return value;
 }
 
-/** A background with a modal overlay over it. */
 export function overlayTree(background: string): ReactElement {
   return createElement(
     "view",

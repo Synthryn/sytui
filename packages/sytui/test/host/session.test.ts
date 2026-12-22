@@ -20,37 +20,15 @@ interface SessionHarness {
   readonly writeOffsets: number[];
 }
 
-interface Deferred<Value> {
-  readonly promise: Promise<Value>;
-  resolve(value: Value): void;
-  reject(reason: unknown): void;
-}
-
-function deferred<Value>(): Deferred<Value> {
-  let resolvePromise: ((value: Value) => void) | undefined;
-  let rejectPromise: ((reason: unknown) => void) | undefined;
-  const promise = new Promise<Value>((resolve, reject) => {
-    resolvePromise = resolve;
-    rejectPromise = reject;
-  });
-  return {
-    promise,
-    resolve(value) {
-      if (resolvePromise === undefined) throw new Error("missing deferred resolver");
-      resolvePromise(value);
-    },
-    reject(reason) {
-      if (rejectPromise === undefined) throw new Error("missing deferred rejecter");
-      rejectPromise(reason);
-    },
-  };
-}
-
 async function settleMicrotasks(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
 }
+
+const acceptingSink: WriterSink = {
+  write: (bytes, offset) => ({ status: "accepted", acceptedBytes: bytes.byteLength - offset }),
+};
 
 function modeCall(mode: TerminalMode, enabled: boolean): string {
   return `${mode}:${enabled ? "enabled" : "disabled"}`;
@@ -66,7 +44,7 @@ function createSession(
   const controller: ModeController = {
     read: (_mode: TerminalMode): ModePriorState => "disabled",
     set(mode, enabled) {
-      modeCalls.push(`${mode}:${enabled ? "enabled" : "disabled"}`);
+      modeCalls.push(modeCall(mode, enabled));
     },
   };
   const sink: WriterSink = {
@@ -175,29 +153,21 @@ describe("SyTUI terminal session", () => {
       () =>
         new TerminalSession({
           parser: new TerminalInputDecoder(),
-          writer: new SerializedWriter({
-            write(bytes, offset) {
-              return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-            },
-          }),
+          writer: new SerializedWriter(acceptingSink),
           externalOutputMode: "capture-stdout",
         }),
     ).toThrow('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
   });
 
   it("shares concurrent open callers while mode acquisition is pending", async () => {
-    const priorState = deferred<ModePriorState>();
+    const priorState = Promise.withResolvers<ModePriorState>();
     const modes = new ModeLeaseManager({
       read: () => priorState.promise,
       set: () => undefined,
     });
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
-      writer: new SerializedWriter({
-        write(bytes, offset) {
-          return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-        },
-      }),
+      writer: new SerializedWriter(acceptingSink),
       modes,
       initialModes: ["raw"],
     });
@@ -231,11 +201,7 @@ describe("SyTUI terminal session", () => {
   it("returns bounded parser remainder metadata through the session", async () => {
     const session = new TerminalSession({
       parser: new TerminalInputDecoder({ limits: { maxInputBytes: 2 } }),
-      writer: new SerializedWriter({
-        write(bytes, offset) {
-          return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-        },
-      }),
+      writer: new SerializedWriter(acceptingSink),
     });
     await session.open();
 
@@ -352,11 +318,7 @@ describe("SyTUI terminal session", () => {
     });
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
-      writer: new SerializedWriter({
-        write(bytes, offset) {
-          return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-        },
-      }),
+      writer: new SerializedWriter(acceptingSink),
       modes,
       initialModes: ["raw", "mouse", "bracketed-paste"],
     });
@@ -385,7 +347,7 @@ describe("SyTUI terminal session", () => {
   });
 
   it("fails an opening session closed while a mode acquisition is pending", async () => {
-    const read = deferred<ModePriorState>();
+    const read = Promise.withResolvers<ModePriorState>();
     const modeCalls: string[] = [];
     const modes = new ModeLeaseManager({
       read: () => read.promise,
@@ -395,11 +357,7 @@ describe("SyTUI terminal session", () => {
     });
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
-      writer: new SerializedWriter({
-        write(bytes, offset) {
-          return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-        },
-      }),
+      writer: new SerializedWriter(acceptingSink),
       modes,
       initialModes: ["raw"],
     });
@@ -435,7 +393,7 @@ describe("SyTUI terminal session", () => {
   });
 
   it("keeps suspension state when an in-flight send resolves late", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
@@ -470,7 +428,7 @@ describe("SyTUI terminal session", () => {
   });
 
   it("fails closed when an in-flight write rejects during suspend", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
@@ -514,7 +472,7 @@ describe("SyTUI terminal session", () => {
   });
 
   it("settles queued sends when an active write rejects during suspend", async () => {
-    const pending = deferred<WriterWriteResult>();
+    const pending = Promise.withResolvers<WriterWriteResult>();
     const session = new TerminalSession({
       parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
@@ -539,7 +497,6 @@ describe("SyTUI terminal session", () => {
     pending.reject(new Error("sink rejected"));
 
     const receipts = await Promise.all([active, ...queued, suspending]);
-    expect(receipts.slice(0, 3)).toHaveLength(3);
     for (const receipt of receipts.slice(0, 3)) {
       expect(receipt).toMatchObject({
         outcome: "failed",

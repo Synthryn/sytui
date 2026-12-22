@@ -188,20 +188,12 @@ function createHarness(): Harness {
   return { app, calls, failCleanup, interactionOptions };
 }
 
-function requireAggregate(value: unknown): AggregateError {
-  if (!(value instanceof AggregateError)) throw new Error("expected aggregate cleanup failure");
-  return value;
-}
-
 describe("input binding lifecycle cleanup", () => {
   it("attempts app close when binding cleanup fails and retries the failed disposer", async () => {
     const harness = createHarness();
     const app = bindInputBindingLifecycle(harness.app, harness.interactionOptions);
 
-    await expect(app.close()).rejects.toSatisfy((cause: unknown) => {
-      requireAggregate(cause);
-      return true;
-    });
+    await expect(app.close()).rejects.toBeInstanceOf(AggregateError);
     expect(harness.calls).toEqual({ close: 1, run: 0, unsubscribe: 1 });
 
     harness.failCleanup.value = false;
@@ -215,10 +207,7 @@ describe("input binding lifecycle cleanup", () => {
     const harness = createHarness();
     const app = bindInputBindingLifecycle(harness.app, harness.interactionOptions);
 
-    await expect(app.run()).rejects.toSatisfy((cause: unknown) => {
-      requireAggregate(cause);
-      return true;
-    });
+    await expect(app.run()).rejects.toBeInstanceOf(AggregateError);
     expect(harness.calls).toEqual({ close: 1, run: 1, unsubscribe: 1 });
 
     harness.failCleanup.value = false;

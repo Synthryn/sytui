@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EventDispatcher, type InteractionTarget } from "../../src/core/interaction-events.ts";
-
-const target = (nodeId: bigint, parentId: bigint | null): InteractionTarget => ({
-  nodeId,
-  parentId,
-  layer: "content",
-  visible: true,
-  pointerEvents: "auto",
-  focusable: true,
-  disabled: false,
-});
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { pointerTarget as target } from "./interaction-support.ts";
 
 // Ancestry is walked once per target: a chain stops at a target already walked to its root.
 describe("target replacement ancestry", () => {

@@ -24,7 +24,6 @@ export type RouteName = "cell" | "kitty";
  */
 export type Verdict = "works" | "partial" | "no effect" | "rejected";
 
-/** A probe finding other than `works`, with the verdict the baseline records for the row. */
 class Finding extends Error {
   readonly verdict: Exclude<Verdict, "works">;
   constructor(verdict: Exclude<Verdict, "works">, message: string) {
@@ -33,21 +32,18 @@ class Finding extends Error {
   }
 }
 
-function hold(condition: boolean, verdict: Exclude<Verdict, "works">, message: string): void {
+function check(condition: boolean, verdict: Exclude<Verdict, "works">, message: string): void {
   if (!condition) throw new Finding(verdict, message);
 }
 
 interface Evidence {
-  /** Everything two observations are compared by. */
   readonly shape: string;
   /** SGR codes written while the scene was shown; only the cell route compares paint by them. */
   readonly sgr: readonly string[];
   readonly summary: object;
 }
-/** One application showing a probe scene. */
 interface Session {
   readonly actor: Actor;
-  /** Replace the scene by its active or inactive form. */
   show(on: boolean): Promise<void>;
   resize(columns: number, rows: number): Promise<void>;
   evidence(): Evidence;
@@ -56,8 +52,8 @@ interface Session {
 interface Route {
   /** Why the route leaves the row out of its measurement, or null when it probes it. */
   exclusion(row: Row): string | null;
-  /** The verdict of a row the route verifies another way than candidate versus control, else null. */
-  special(row: Row): Promise<void> | null;
+  /** Runs a row the route verifies another way than candidate versus control, else null. */
+  ownCheck(row: Row): Promise<void> | null;
   open(row: Row, spec: Recipe, classes: string, on: boolean): Promise<Session>;
   close(): Promise<void>;
 }
@@ -83,24 +79,8 @@ export interface Measurement {
 
 const root = new URL("../../../../../", import.meta.url);
 const suffix = (route: RouteName): string => (route === "cell" ? "" : `-${route}`);
-// Unique per run: the matrix and gate tests may measure in parallel.
+// Unique per run: the matrix and Kitty tests may measure in parallel.
 const logPath = fileURLToPath(new URL(`.cache/tailwind-probe-${randomUUID()}.jsonl`, root));
-const C8_FAMILIES: Readonly<Record<string, true>> = {
-  Transforms: true,
-  Transitions: true,
-  Animations: true,
-};
-// D-29 scopes by feature, not by inventory category: these rows exercise transforms,
-// transitions or animations through another family's variant or property. Every row is measured;
-// the scope only keeps the rows the C3 gate leaves out apart. Rows with a `motionVerifiers`
-// entry execute on the native motion clock and count in C3.
-const C8_ROWS: Readonly<Record<string, true>> = {
-  "translate-x-2": true,
-  "-translate-x-2": true,
-  "active:scale-95": true,
-};
-const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
-  (row.category in C8_FAMILIES || row.className in C8_ROWS) && !(row.className in motionVerifiers);
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 // OSC 12 sets the terminal's cursor colour, OSC 112 resets it: the caret colour is only written there.
 const CURSOR_COLOR = new RegExp(`${String.fromCharCode(27)}\\](?:12;#[0-9a-f]{6}|112)`, "gu");
@@ -162,7 +142,7 @@ function cellRoute(): Route {
   };
   return {
     exclusion: (row) => row.exclusion,
-    special: (row) => {
+    ownCheck: (row) => {
       const motion = motionVerifiers[row.className];
       if (motion !== undefined) {
         // A motion verifier fails when its samples over time do not differ as the utility says.
@@ -233,7 +213,7 @@ async function kittyRoute(): Promise<Route> {
   );
   return {
     exclusion: (row) => row.kittyExclusion,
-    special: (row) => {
+    ownCheck: (row) => {
       const motion = kittyMotionVerifiers[row.className];
       if (motion !== undefined) {
         return motion({ terminal, user, row: row.id }).catch((cause: unknown) => {
@@ -369,9 +349,9 @@ async function verify(
   diagnostics: string[],
   seen: { -readonly [Key in keyof Outcome]: Outcome[Key] },
 ): Promise<void> {
-  const special = route.special(row);
-  if (special !== null) {
-    await special;
+  const ownCheck = route.ownCheck(row);
+  if (ownCheck !== null) {
+    await ownCheck;
     return;
   }
   const look = (classes: string, on: boolean, sink: string[] | null): Promise<Evidence> =>
@@ -379,7 +359,7 @@ async function verify(
   if (spec.variant === null) {
     seen.control = await look(spec.control, false, null);
     seen.inactive = await look(row.className, false, diagnostics);
-    hold(
+    check(
       differs(seen.inactive, seen.control, spec.channel),
       "no effect",
       `${spec.channel} contrasts with control`,
@@ -390,7 +370,7 @@ async function verify(
   if (variant.activeOnly === true) {
     seen.control = await look(spec.control, true, null);
     seen.active = await look(row.className, true, diagnostics);
-    hold(
+    check(
       differs(seen.active, seen.control, spec.channel),
       "no effect",
       "active variant differs from control",
@@ -401,17 +381,17 @@ async function verify(
   seen.control = await look(spec.control, true, null);
   seen.inactive = await look(row.className, false, diagnostics);
   seen.active = await look(row.className, true, diagnostics);
-  hold(
+  check(
     differs(seen.active, seen.control, spec.channel),
     "no effect",
     "active variant differs from control",
   );
-  hold(seen.inactive.shape === controlOff.shape, "partial", "inactive variant equals the control");
+  check(seen.inactive.shape === controlOff.shape, "partial", "inactive variant equals the control");
   const live = await toggle(route, row, spec, row.className);
   if (live === null) return;
   seen.restored = live.restored;
-  hold(differs(live.on, live.off, spec.channel), "partial", "live activation changes evidence");
-  hold(live.restored.shape === live.off.shape, "partial", "variant restores the inactive frame");
+  check(differs(live.on, live.off, spec.channel), "partial", "live activation changes evidence");
+  check(live.restored.shape === live.off.shape, "partial", "variant restores the inactive frame");
 }
 
 async function probeRow(
@@ -450,7 +430,6 @@ async function probeRow(
     verdict,
     entry: {
       ...row,
-      scope: isC8(row) ? "C8" : "C3",
       result: failure === null ? "pass" : "fail",
       verdict,
       failure,
@@ -499,8 +478,6 @@ export async function measure(routeName: RouteName = "cell"): Promise<Measuremen
   const verdicts: Record<string, Verdict> = {};
   const failing: { className: string; failure: string }[] = [];
   let excluded = 0;
-  let c3Eligible = 0;
-  let c3Pass = 0;
   try {
     for (const row of inventory) {
       const family = families.get(row.category) ?? {
@@ -520,15 +497,12 @@ export async function measure(routeName: RouteName = "cell"): Promise<Measuremen
         continue;
       }
       family.eligible += 1;
-      const c3 = !isC8(row);
-      if (c3) c3Eligible += 1;
       const { failure, verdict, entry } = await probeRow(route, row, compiler);
       results.push(entry);
       verdicts[row.className] = verdict;
       if (failure === null) {
         family.pass += 1;
         passing.push(row.className);
-        if (c3) c3Pass += 1;
       } else {
         family.fail += 1;
         failing.push({ className: row.className, failure });
@@ -546,10 +520,6 @@ export async function measure(routeName: RouteName = "cell"): Promise<Measuremen
     pass: passing.length,
     fail: eligible - passing.length,
     fullRatio: passing.length / eligible,
-    c3Eligible,
-    c3Pass,
-    c3Fail: c3Eligible - c3Pass,
-    c3Ratio: c3Pass / c3Eligible,
   };
   const familyTotals = Object.fromEntries(families);
   writeFileSync(

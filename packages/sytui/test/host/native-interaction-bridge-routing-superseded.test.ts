@@ -311,8 +311,6 @@ describe("native interaction route bridge", () => {
   });
 
   it("uses the Rust hit receipt instead of selecting the TypeScript hit map", async () => {
-    const { bridge, host } = bridgeFixture();
-    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
     const hitTester = new HitTester();
     const spy = vi.spyOn(hitTester, "hitTest");
     const nativeHost = new InputInteractionHost({
@@ -377,7 +375,6 @@ describe("native interaction route bridge", () => {
       [nativeInputAdmission(4)],
     );
     expect(stale).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
-    await host.close();
     await nativeHost.close();
   });
 
@@ -405,7 +402,6 @@ describe("native interaction route bridge", () => {
     );
     expect(routed).toMatchObject({ ok: true });
     expect(typed).toEqual(["a"]);
-    // A record carrying a native target witness routes too while that control is unchanged.
     const [targeted] = await bridge.dispatchInputRecordsBatchAsync(
       [
         {
@@ -427,7 +423,6 @@ describe("native interaction route bridge", () => {
       [admitted(3, "2")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
-    // A commit never published stays refused, for keys and pointers alike.
     const [unknown] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(4, text("c"))],
       [admitted(4, "9")],
@@ -474,7 +469,6 @@ describe("native interaction route bridge", () => {
       routeGeneration: "native-source",
     };
     expect(bridge.publish(commit("1")).ok).toBe(true);
-    // The next frame publishes before the click read under frame 1 is routed.
     expect(bridge.publish(commit("2")).ok).toBe(true);
     const [routed] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(1, press, at12(nativeHitTest(2n, 1)))],
@@ -604,7 +598,6 @@ describe("native interaction route bridge", () => {
     expect(host.requestFocus(1n).ok).toBe(true);
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
     expect(bridge.publish(commit("1")).ok).toBe(true);
-    // Same node, action and focus: only the key that activates it moved.
     const moved = focusedArtifacts("2");
     expect(
       host.replaceArtifacts({

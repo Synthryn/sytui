@@ -41,13 +41,13 @@ describe("copyOnSelect policy", () => {
     expect(copiesOnSelect("auto", [], detect({ TMUX: "x" }))).toBe(true);
   });
 
-  it("validates the notifications setting", () => {
+  it("rejects an unknown notifications route", () => {
     expect(validateConfig({ notifications: "osc9" })).toEqual({ notifications: "osc9" });
     expect(resolveConfig({ argument: { notifications: "off" } }).notifications).toBe("off");
     expect(() => validateConfig({ notifications: "osc1" })).toThrow(/notifications/u);
   });
 
-  it("validates the settings", () => {
+  it("rejects unknown copyOnSelect values and copy hosts", () => {
     expect(validateConfig({ copyOnSelect: false, copyHosts: ["screen"] })).toEqual({
       copyOnSelect: false,
       copyHosts: ["screen"],

@@ -1,6 +1,5 @@
-// The Kitty route's structured result for the twenty most used classes (fixtures/tailwind-probe/
-// fidelity.ts): the cell grid and the image placements a Kitty terminal would show, never a
-// picture. The probe scene of each class is compared with its contrasting control.
+// Grades the cell grid and image placements a Kitty terminal would show, each class against a
+// contrasting control.
 import { describe, expect, it } from "vitest";
 import { fidelity } from "./fixtures/tailwind-probe/fidelity.ts";
 import { inventory } from "./fixtures/tailwind-probe/inventory.ts";

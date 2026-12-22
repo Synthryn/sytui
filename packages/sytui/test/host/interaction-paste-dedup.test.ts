@@ -177,6 +177,5 @@ describe("input paste and associated text routing", () => {
     }
     expect(keys).toEqual(["a"]);
     expect(texts).toEqual(["legacy", "e\u0301"]);
-    expect(texts.join("")).toBe("legacye\u0301");
   });
 });

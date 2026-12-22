@@ -41,7 +41,6 @@ function statesOf(cache: DirectContextCache, evidence: StyleEvidenceMap, snapsho
   return cache.styleStates(bindings, snapshot, idle, evidence, generationOf, null);
 }
 
-/** One random write to `live`: delete or set a bound node, the unbound node, or a missing one. */
 function randomWrite(live: StyleEvidenceMap, next: () => number, label: string): void {
   const node = BigInt([1, 2, 3, 7, 40, 900, 901].at(Math.floor(next() * 7)) ?? 1);
   if (next() >= 0.35) live.set(node, evidenceOf(label));
@@ -120,7 +119,6 @@ describe("direct style states", () => {
       return seed / 4_294_967_296;
     };
     for (let step = 0; step < 300; step += 1) {
-      // One to three writes: a bound node, the unbound live node, or a node that does not exist.
       for (let write = 0; write < 1 + Math.floor(next() * 3); write += 1) {
         randomWrite(live, next, `v${step}-${write}`);
       }

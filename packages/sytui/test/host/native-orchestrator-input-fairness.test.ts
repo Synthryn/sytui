@@ -7,7 +7,6 @@ import {
 import { getNativeInputPublicationTransport } from "../../src/host/native-input-publication-private.ts";
 import { FakeSource, fakeSession } from "./native-orchestrator-fixtures.ts";
 
-/** Commits a streaming app may complete between a keystroke arriving and its delivery. */
 const MAX_COMMITS_BEFORE_DELIVERY = 3;
 const KEYS = ["a", "b", "c", "d", "e"];
 
@@ -93,7 +92,6 @@ function streamingFixture() {
       queued.push(text);
       fixture.enqueueInput(Uint8Array.of(1));
     },
-    /** Completes the in-flight native commit, as the worker would, and lets the host react. */
     commitFrame: async () => {
       fixture.releaseDelayedCommits();
       await macrotask();

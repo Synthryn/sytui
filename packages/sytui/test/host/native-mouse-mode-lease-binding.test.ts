@@ -156,7 +156,7 @@ describe("native mouse mode lease binding", () => {
     invalid.dispose();
   });
 
-  it("does not fabricate restoration evidence when the native artifact lacks the method", () => {
+  it("leaves restore status absent when the native artifact lacks the method", () => {
     const session = loadedSession(() => Promise.resolve());
     expect(session.mouseModeRestoreStatus).toBeUndefined();
     session.dispose();

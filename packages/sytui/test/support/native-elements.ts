@@ -2,7 +2,6 @@ import {
   Input as NativeInput,
   Text,
   View,
-  retainInputController,
   type InputProps,
   type UIActionBinding,
   type UIChild,
@@ -10,11 +9,7 @@ import {
   type UICommonProps,
 } from "../../src/jsx/index.ts";
 
-/**
- * Minimal focusable elements for tests of the native facade host. They build
- * plain native `view`/`input` elements, so these tests exercise host behaviour
- * (focus, routing, publication) without a component catalogue.
- */
+// Plain `view`/`input` elements, so host tests need no component catalogue.
 
 export interface ButtonProps extends UICommonProps {
   readonly commandId?: string;
@@ -92,7 +87,7 @@ export function Input(props: FocusInputProps): UIElement {
       },
     ],
   } as InputProps);
-  return controller === undefined ? element : retainInputController(element, controller, multiline);
+  return element;
 }
 
 export { Text, View };

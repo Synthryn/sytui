@@ -326,7 +326,6 @@ describe("SyTUI capability ledger", () => {
     expect(error.received).not.toContain(control);
     expect(error.received).toBe("control-containing value");
     expect(error.cause).toBeUndefined();
-    expect(error.causeMetadata).toBeNull();
   });
 
   it("bounds private oversized capability diagnostics", () => {
@@ -340,6 +339,5 @@ describe("SyTUI capability ledger", () => {
     expect(error.received).not.toContain(privateValue);
     expect(error.received).toBe("<redacted>");
     expect(error.cause).toBeUndefined();
-    expect(error.causeMetadata).toBeNull();
   });
 });

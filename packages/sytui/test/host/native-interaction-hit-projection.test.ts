@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEEP_FROZEN } from "../../src/host/interaction-artifact-sharing.ts";
+import { DEEP_FROZEN } from "../../src/core/interaction-prepared-private.ts";
 import { projectedHitRegion } from "../../src/host/native-interaction-hit-projection.ts";
 import type { InteractionTarget } from "../../src/core/interaction-events.ts";
 import type { HitRegion } from "../../src/core/interaction-pointer.ts";

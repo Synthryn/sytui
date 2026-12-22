@@ -27,7 +27,11 @@ describe("keyboardControllerInput Emacs keys", () => {
       key: "b",
       modifiers: ["alt"],
     });
-    expect(keyboardControllerInput(press("f", ["alt"]), false)).toBeDefined();
+    expect(keyboardControllerInput(press("f", ["alt"]), false)).toEqual({
+      kind: "keyboard",
+      key: "f",
+      modifiers: ["alt"],
+    });
     expect(keyboardControllerInput(press("b", ["ctrl", "alt"]), false)).toBeUndefined();
   });
 });

@@ -4,7 +4,6 @@ import { createTailwindCompiler } from "../../src/tailwind/compiler.ts";
 import { encodeProgramRecord } from "../../src/tailwind/contract.ts";
 import { createHarness } from "../react/direct-helpers.ts";
 
-/** Renders React elements through the production direct root with the real Tailwind compiler. */
 export async function createDirectScene(options: { readonly fitHeight?: boolean } = {}): Promise<{
   readonly render: (element: ReactElement) => DirectCommit;
 }> {
@@ -32,8 +31,8 @@ interface TargetBinding {
 }
 
 /**
- * The session keeps the native id as the public id of a node no binding names, so a test that picks small
- * public ids must bind the other native nodes (the root, text children) to ids that cannot collide.
+ * A node no binding names keeps its native id as public id, so tests that pick small public ids move
+ * the other native nodes (root, text children) out of the way.
  */
 export function withSpareBindings(bindings: readonly TargetBinding[]): readonly TargetBinding[] {
   const taken = new Set(bindings.map((binding) => binding.nativeNode));

@@ -28,14 +28,12 @@ const labelled = (label: string, props: FieldProps = {}): ReactElement =>
 
 const needsAt = (value: string): string | null => (value.includes("@") ? null : "Needs an @");
 
-/** `element` while `shown`, else a plain placeholder text. */
 const optional = (shown: boolean, element: ReactElement): ReactElement =>
   shown ? element : h("text", null, "gone");
 
 const form = (props: FormProps, ...fields: ReactElement[]): ReactElement =>
   h(Form, { "aria-label": "Form", ...props }, ...fields);
 
-/** A control outside any field that drives the form the way a submit/reset button would. */
 function Controls(): ReactElement {
   const state = useContext(FormStateContext);
   return h(
@@ -59,8 +57,7 @@ const tabTo = async (view: Mounted, id: string): Promise<void> => {
     await view.user.keyboard("{Tab}");
 };
 
-const treeSurvives100FieldMount = (shown: boolean): ReactElement =>
-  form({}, optional(shown, labelled("Name")));
+const nameForm = (shown: boolean): ReactElement => form({}, optional(shown, labelled("Name")));
 
 describe("Form", () => {
   defineLeafCells({
@@ -276,7 +273,7 @@ describe("Form", () => {
     expect(inputProps().value).toBe("");
   });
 
-  it("submits and resets from a control outside any field through FormStateContext", async () => {
+  it("submits from a control outside any field through FormStateContext", async () => {
     const submitted: unknown[] = [];
     const view = await mount(
       h(
@@ -318,15 +315,15 @@ describe("Form", () => {
 
   it("registers and unregisters fields as they mount and unmount", async () => {
     const submitted: unknown[] = [];
-    const treeRegistersAndUnregistersFields = (showSecond: boolean): ReactElement =>
+    const twoFields = (showSecond: boolean): ReactElement =>
       form(
         { onSubmit: (event) => submitted.push(event.data) },
         labelled("One", { defaultValue: "1" }),
         optional(showSecond, labelled("Two", { defaultValue: "2" })),
       );
-    const view = await mount(treeRegistersAndUnregistersFields(true));
+    const view = await mount(twoFields(true));
     await view.user.keyboard("{Tab}{Enter}");
-    await view.rerender(treeRegistersAndUnregistersFields(false));
+    await view.rerender(twoFields(false));
     await view.user.keyboard("{Enter}");
     expect(submitted).toEqual([{ one: "1", two: "2" }, { one: "1" }]);
   });
@@ -349,10 +346,9 @@ describe("Form", () => {
   });
 
   it("survives 100 field mount/unmount cycles and 200 rapid keys", async () => {
-    const view = await mount(treeSurvives100FieldMount(true));
-    for (let index = 0; index < 100; index += 1)
-      await view.rerender(treeSurvives100FieldMount(index % 2 === 1));
-    await view.rerender(treeSurvives100FieldMount(true));
+    const view = await mount(nameForm(true));
+    for (let index = 0; index < 100; index += 1) await view.rerender(nameForm(index % 2 === 1));
+    await view.rerender(nameForm(true));
     await view.user.type("a".repeat(200));
     expect(String(inputProps().value)).toBe("a".repeat(200));
   });

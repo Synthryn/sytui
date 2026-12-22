@@ -82,7 +82,7 @@ describe("React application ownership", () => {
         advanced: { footerHeight: 0, screenMode: "split-footer" },
       }),
     ).toThrow(Error);
-    // The first render waits for the lazily built Tailwind compiler (D-33), so the rejected
+    // The first render waits for the lazily built Tailwind compiler, so the rejected
     // tree never runs an effect; any effect that did run would be cleaned exactly once.
     expect(mounts).toBe(0);
     expect(cleanups).toBe(mounts);
@@ -326,7 +326,7 @@ describe("React application ownership", () => {
           },
         },
       });
-      await vi.waitFor(() => expect(controls.suspend).toBeDefined(), { timeout: 1000 });
+      await vi.waitFor(() => expect(controls.suspend).toBeTypeOf("function"), { timeout: 1000 });
       await handle.whenIdle();
       controls.suspend?.();
       expect(stop).toHaveBeenCalledTimes(1);

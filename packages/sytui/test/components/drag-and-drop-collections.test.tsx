@@ -18,7 +18,6 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const ORDER = ["Apple", "Banana", "Cherry", "Date"];
 
-/** `order` after moving `keys` before or after `target`. */
 function moved(order: readonly string[], keys: ReadonlySet<Key>, target: DropTarget): string[] {
   if (target.type !== "item") return [...order];
   const rest = order.filter((name) => !keys.has(name));
@@ -34,7 +33,6 @@ interface Log {
   targets: string[];
 }
 
-/** The reorder hooks of a collection over `order`: the new order is state, the targets are logged. */
 function useReorder(order: readonly string[], setOrder: (order: string[]) => void, log: Log) {
   return useDragAndDrop({
     getItems: (keys) =>

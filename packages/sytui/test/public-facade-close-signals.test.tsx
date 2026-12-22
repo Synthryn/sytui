@@ -44,9 +44,7 @@ describe("sytui public facade", () => {
     const firstOutput = new TestOutput();
     expect(() =>
       createSourceApp({
-        ...appOptions(firstInput, firstOutput),
-        advanced: {
-          ...appOptions(firstInput, firstOutput).advanced,
+        ...appOptions(firstInput, firstOutput, {
           environment: {
             inputIsTTY: true,
             noColor: false,
@@ -55,7 +53,7 @@ describe("sytui public facade", () => {
             rawModeAvailable: true,
             term: "dumb",
           },
-        },
+        }),
         source: ready(),
         styleEnvironment: { ascii: false },
       }),
@@ -65,9 +63,7 @@ describe("sytui public facade", () => {
     const secondOutput = new TestOutput();
     expect(() =>
       createSourceApp({
-        ...appOptions(secondInput, secondOutput),
-        advanced: {
-          ...appOptions(secondInput, secondOutput).advanced,
+        ...appOptions(secondInput, secondOutput, {
           environment: {
             inputIsTTY: false,
             noColor: false,
@@ -76,7 +72,7 @@ describe("sytui public facade", () => {
             rawModeAvailable: false,
             term: "xterm-256color",
           },
-        },
+        }),
         source: ready(),
         styleEnvironment: { mouse: true },
       }),
@@ -337,10 +333,8 @@ describe("sytui public facade", () => {
   it("honors explicit environment dimensions before stream dimensions", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
+    const app = createSourceApp(
+      appOptions(input, output, {
         environment: {
           dimensions: { columns: 132, rows: 44 },
           inputIsTTY: true,
@@ -350,8 +344,8 @@ describe("sytui public facade", () => {
           rawModeAvailable: true,
           term: "xterm-256color",
         },
-      },
-    });
+      }),
+    );
 
     expect(app.interaction.snapshot.viewport).toEqual({ columns: 132, rows: 44 });
     await app.close();
@@ -373,8 +367,7 @@ describe("sytui public facade", () => {
       term: "xterm-256color",
     } as const;
     const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: { ...appOptions(input, output).advanced, environment },
+      ...appOptions(input, output, { environment }),
       render: { defaultViewport: { columns: 0, rows: 0 } },
     });
 
@@ -408,10 +401,7 @@ describe("sytui public facade", () => {
       rawModeAvailable: true,
       term: "xterm-256color",
     } as const;
-    const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: { ...appOptions(input, output).advanced, environment },
-    });
+    const app = createSourceApp(appOptions(input, output, { environment }));
 
     expect(app.interaction.snapshot.viewport).toEqual({ columns: 73, rows: 23 });
     await app.dispose();
@@ -506,15 +496,13 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const callbackError = new Error("input observer failed");
-    const running = runSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
+    const running = runSourceApp(
+      appOptions(input, output, {
         onRead: () => {
           throw callbackError;
         },
-      },
-    });
+      }),
+    );
 
     await waitForInput(input);
     input.emit("data", Uint8Array.from([0x03]));
@@ -623,11 +611,7 @@ describe("sytui public facade", () => {
     const source = trackedSource(events);
 
     const failure = await runSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
-        interrupts: { process: processHooks },
-      },
+      ...appOptions(input, output, { interrupts: { process: processHooks } }),
       source,
     }).then(
       () => null,

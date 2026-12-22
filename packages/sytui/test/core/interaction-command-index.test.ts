@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import type { CommandDefinition } from "../../src/core/interaction-shared.ts";
@@ -19,24 +19,24 @@ function press(id: string) {
 }
 
 describe("CommandRegistry signature index", () => {
-  it("registers 2,000 keyed commands in linear time", () => {
+  it("registers 2,000 keyed commands without comparing them to each other", () => {
     const registry = new CommandRegistry();
     const definitions = Array.from({ length: 2_000 }, (_, index) =>
       keyed(`item.${index}`, `k${index}`),
     );
-    const started = performance.now();
+    // Each command compared against a new one costs `includes` calls: scanning all of them is millions.
+    const compared = vi.spyOn(Array.prototype, "includes");
     expect(registry.replace(definitions)).toEqual({ ok: true, value: true });
-    // The scan-every-command implementation needed several seconds here; the index needs milliseconds.
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(compared.mock.calls.length).toBeLessThan(2 * definitions.length);
     expect(registry.size).toBe(2_000);
   });
 
   it("registers 2,000 targeted pointer commands without overlap conflicts", () => {
     const registry = new CommandRegistry();
     const definitions = Array.from({ length: 2_000 }, (_, index) => press(`press.${index}`));
-    const started = performance.now();
+    const compared = vi.spyOn(Array.prototype, "includes");
     expect(registry.replace(definitions).ok).toBe(true);
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(compared.mock.calls.length).toBeLessThan(2 * definitions.length);
     expect(registry.diagnostics()).toEqual([]);
   });
 

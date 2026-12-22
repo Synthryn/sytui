@@ -22,26 +22,19 @@ import {
 } from "../../src/components/chart/chart-model.ts";
 
 describe("chart renderer", () => {
-  it("renders a deterministic bounded grid for block and braille modes", () => {
+  it("renders a bounded grid for block and braille modes", () => {
     const model = chartModel();
     const blocks = renderChartCells(model, {
       height: 6,
       mode: "blocks",
-      showLegend: true,
       width: 16,
     });
     const braille = renderChartCells(model, { height: 3, mode: "braille", width: 8 });
 
-    expect(blocks.rows).toHaveLength(6);
-    expect(blocks.rows.every((row) => row.length === 16)).toBe(true);
-    expect(blocks.rows[0]).toContain("line");
-    expect(blocks.rows[0]).toContain("bars");
-    expect(blocks.rows[0]).toContain("area");
-    expect(braille.rows).toHaveLength(3);
-    expect(braille.rows.every((row) => row.length === 8)).toBe(true);
-    expect(
-      renderChartCells(model, { height: 6, mode: "blocks", showLegend: true, width: 16 }),
-    ).toEqual(blocks);
+    expect(blocks).toHaveLength(6);
+    expect(blocks.every((row) => row.length === 16)).toBe(true);
+    expect(braille).toHaveLength(3);
+    expect(braille.every((row) => row.length === 8)).toBe(true);
   });
 
   it.each([
@@ -138,9 +131,9 @@ describe("chart renderer", () => {
       ]),
       12,
       5,
-      { showAxes: false, showTicks: false },
+      { showAxes: false },
     );
-    const line = shapes.find((shape) => shape.stroke !== undefined);
+    const line = shapes.findLast((shape) => shape.stroke !== undefined);
     const { plot } = geometry;
 
     expect(line?.path).toEqual([
@@ -205,9 +198,9 @@ describe("chart renderer", () => {
       ]),
       20,
       6,
-      { showAxes: false, showTicks: false },
+      { showAxes: false },
     );
-    const stroked = shapes.find((shape) => shape.stroke !== undefined);
+    const stroked = shapes.findLast((shape) => shape.stroke !== undefined);
 
     expect(commandsOf(stroked).map((command) => command[0])).toEqual(["M", "L", "M", "L"]);
   });
@@ -224,20 +217,19 @@ describe("chart renderer", () => {
     expect(() => encodeCanvasShapes(shapes)).not.toThrow();
   });
 
-  it("preserves profiles and truncates/pads fallback text at grapheme cell boundaries", () => {
+  it("truncates and pads fallback text at grapheme cell boundaries", () => {
     const profile = "sytui-unicode-17-cjk-wide-v1" as const;
     const frame = renderChartCells(
       normalizeChart([{ id: "wide", kind: "line", points: [{ label: "界😀", value: 1 }] }]),
       { height: 2, mode: "table", profile, width: 6 },
     );
 
-    expect(frame.profile).toBe(profile);
-    expect(truncateChartText("界😀x", 3, profile)).toBe("界");
-    expect(padChartText("界", 3, profile)).toBe("界 ");
-    expect(truncateChartText("e\u0301界😀", 1, profile)).toBe("e\u0301");
-    expect(padChartText("e\u0301", 2, profile)).toBe("e\u0301 ");
-    expect(frame.rows).toHaveLength(2);
-    for (const row of frame.rows) {
+    expect(truncateChartText("界😀x", 3)).toBe("界");
+    expect(padChartText("界", 3)).toBe("界 ");
+    expect(truncateChartText("e\u0301界😀", 1)).toBe("e\u0301");
+    expect(padChartText("e\u0301", 2)).toBe("e\u0301 ");
+    expect(frame).toHaveLength(2);
+    for (const row of frame) {
       expect(
         graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0),
       ).toBeLessThanOrEqual(6);
@@ -261,8 +253,8 @@ describe("chart renderer", () => {
       description: "a�b",
       label: "a�b",
     });
-    expect(frame.rows).toEqual(["a�b"]);
-    const row = frame.rows.join("");
+    expect(frame).toEqual(["a�b"]);
+    const row = frame.join("");
     expect(graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0)).toBe(3);
     expect(truncateChartText(value, 3)).toBe("a�b");
     expect(padChartText(value, 3)).toBe("a�b");
@@ -279,7 +271,7 @@ describe("chart renderer", () => {
     const frame = renderChartCells(expanded, { height: 4, mode: "blocks", width: 12 });
 
     expect(bounded.series.length).toBe(MAX_CHART_SERIES);
-    expect(frame.legend.entries.length).toBeLessThanOrEqual(MAX_CHART_SERIES);
+    expect(frame).toHaveLength(4);
   });
 });
 

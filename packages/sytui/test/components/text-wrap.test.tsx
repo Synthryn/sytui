@@ -15,7 +15,6 @@ const rowsOf = async (element: ReactElement): Promise<string[]> =>
 
 const widest = (rows: readonly string[]): number => Math.max(...rows.map((row) => row.length));
 
-/** The words survive the wrap in order, whatever the line breaks. */
 const wordsOf = (rows: readonly string[]): string => rows.join(" ").replace(/\s+/gu, " ").trim();
 
 describe("flow text wrapping", () => {

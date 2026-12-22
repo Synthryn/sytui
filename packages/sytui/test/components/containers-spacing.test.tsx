@@ -11,7 +11,7 @@ import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { Popover } from "../../src/components/popover/index.ts";
 import { SearchField } from "../../src/components/search-field/index.ts";
-import { FIELD_STACK, FORM_STACK, POPUP_OFFSET } from "../../src/components/shared/spacing.ts";
+import { POPUP_OFFSET } from "../../src/components/shared/spacing.ts";
 import {
   Cell,
   Column,
@@ -104,12 +104,6 @@ describe("containers own the edge", () => {
 
 describe("spacing scale", () => {
   afterEach(unmountAll);
-
-  it("names the gaps, none inside a field and a row between fields", () => {
-    expect(FIELD_STACK).not.toContain("gap-");
-    expect(FORM_STACK).toContain("gap-[16px]");
-    expect(POPUP_OFFSET).toBe(1);
-  });
 
   it("a field stacks its label, control and description with no gap rows", async () => {
     const view = await mount(

@@ -20,7 +20,6 @@ type Entry = { id: string; name: string };
 const entries = (list: readonly string[]): Entry[] =>
   list.map((name) => ({ id: name.toLowerCase(), name }));
 
-/** `order` after moving `keys` before or after `target`. */
 function moved(order: readonly Entry[], keys: ReadonlySet<Key>, target: DropTarget): Entry[] {
   if (target.type !== "item") return [...order];
   const taken = order.filter((entry) => keys.has(entry.id));
@@ -88,7 +87,6 @@ function Headed(): ReactElement {
   );
 }
 
-/** The text of the live status the drag announces with. */
 const spoken = (view: Mounted): string =>
   view
     .accessibility()
@@ -305,7 +303,6 @@ describe("drag and drop", () => {
     const view = await mount(h(Pair, { log }), { columns: 50, rows: 10 });
     const options = (): string[] => names(view, "option");
     expect(options()).toEqual(["One", "Two", "Three", "Red", "Green"]);
-    // Pointer: One onto the second row of the right list, its second half (after Red... row 1 is Green, first half).
     await view.user.pointer({ column: 2, row: 0, action: "down" });
     await view.user.pointer({ column: 3, row: 0, action: "move" });
     await view.user.pointer({ column: 25, row: 1, action: "move" });

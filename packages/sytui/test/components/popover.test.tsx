@@ -10,7 +10,7 @@ import {
 } from "../../src/components/popover/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { useHandleRef } from "../../src/components/shared/utils.ts";
-import { resolvePlacement } from "../../src/components/shared/overlay/index.ts";
+import { resolvePlacement } from "../../src/components/shared/overlay/use-overlay-position.ts";
 import doc from "../../../../showcase/src/docs/popover/popover.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";

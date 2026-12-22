@@ -45,7 +45,7 @@ async function warnedTokens(env: string): Promise<unknown[]> {
   }
 }
 
-describe("honest diagnostics", () => {
+describe("style and failure diagnostics", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
@@ -68,7 +68,6 @@ describe("honest diagnostics", () => {
       const warnings = lines
         .filter((line) => line.includes(`"event":"sytui.style.unsupported"`))
         .map((line): unknown => JSON.parse(line));
-      // `flex` is a known utility (official Tailwind CSS); only the unknown token is reported, once.
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toMatchObject({
         level: "warn",
