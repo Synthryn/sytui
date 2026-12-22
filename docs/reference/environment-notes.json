@@ -23,7 +23,7 @@
     "SYTUI_GRAPHICS": {
       "values": "`kitty`",
       "default": "unset",
-      "effect": "Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it."
+      "effect": "Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`."
     },
     "SYTUI_IMAGE_COLOR_SPACE": {
       "values": "`srgb`, `display-p3`",
@@ -246,8 +246,8 @@
       "fix": "Register the command in `actions`, or set `actionPolicy` to \"allow-unmanaged\"."
     },
     "SYTUI_APP_ARTIFACT_FAILURE": {
-      "cause": "The app could not read or write a build artifact it needs (for example the native addon).",
-      "fix": "Rebuild with `pnpm run build` and check file permissions."
+      "cause": "The host rejected the interaction artifacts of a render: they were missing after an earlier complete publication, their scene revision or session generation did not match the frame or app, or they failed validation.",
+      "fix": "Derive the frame and its interaction artifacts from the same scene and session; set `reuseArtifacts` only when the scene revision is unchanged."
     },
     "SYTUI_APP_ENCODE_FAILURE": {
       "cause": "The app could not encode a frame into terminal output.",
@@ -258,24 +258,24 @@
       "fix": "Read the attached cause, fix the failing component or handler, and run again."
     },
     "SYTUI_APP_INPUT_FAILURE": {
-      "cause": "Input arrived faster than the interaction queue can dispatch it.",
-      "fix": "Await pending dispatches before sending more input."
+      "cause": "An input event could not be dispatched: it is not supported, or more arrived than the interaction queue can hold.",
+      "fix": "Send supported input and await pending dispatches before sending more."
     },
     "SYTUI_APP_INVALID_STATE": {
-      "cause": "Input was sent while the app was closing or already closed.",
-      "fix": "Await app close and do not dispatch input afterwards."
+      "cause": "A call was made in an app lifecycle state that does not allow it, such as input while the app is closing or closed, or an app option conflicts with the call (`clearScrollback` without `screenMode: \"split-footer\"`).",
+      "fix": "Read the message; await pending work, and do not use an app after it closes."
     },
     "SYTUI_APP_RENDER_FAILURE": {
       "cause": "The app could not be assembled or rendered with the given options.",
       "fix": "Read the message for the invalid option and correct it."
     },
     "SYTUI_APP_WRITE_FAILURE": {
-      "cause": "Writing to the terminal failed; the native cursor capability is unavailable.",
-      "fix": "Run in a terminal that supports cursor control, or select a plain streaming profile."
+      "cause": "Writing to the terminal failed, or the terminal has no usable cursor addressing.",
+      "fix": "Check the output stream. For cursor errors, install the terminfo entry for `TERM`, or run in a terminal that answers the cursor position report."
     },
     "SYTUI_BOUNDARY_CYCLE": {
-      "cause": "A theme token alias points back to itself through other aliases.",
-      "fix": "Remove the alias cycle from the theme."
+      "cause": "A value given as JSON contains an object that refers back to itself.",
+      "fix": "Remove the object cycle; refer to other items by id."
     },
     "SYTUI_BOUNDARY_DUPLICATE_KEY": {
       "cause": "A JSON document at a trust boundary repeats an object key.",
@@ -335,7 +335,7 @@
     },
     "SYTUI_CLIPBOARD_UNAVAILABLE": {
       "cause": "Clipboard writes need a native physical terminal and none is attached.",
-      "fix": "Run the app in a real terminal rather than a headless or SSH-less test host."
+      "fix": "Run the app in a real terminal rather than a headless or test host."
     },
     "SYTUI_CLIPBOARD_UNSUPPORTED": {
       "cause": "The terminal does not speak the Kitty clipboard protocol (OSC 5522), or the route drops it (Mosh).",
@@ -418,8 +418,8 @@
       "fix": "Use a whole number of milliseconds within the documented maximum."
     },
     "SYTUI_EVENT_INVALID_INPUT": {
-      "cause": "The semantic event decoder received something that is not a byte buffer.",
-      "fix": "Pass the Uint8Array from the native session unchanged."
+      "cause": "The semantic event decoder received something other than a byte buffer, or a limit option that is not a positive integer.",
+      "fix": "Pass the Uint8Array from the native session unchanged, and use positive integer limits."
     },
     "SYTUI_EVENT_INVALID_MAGIC": {
       "cause": "The event buffer does not start with the expected header.",
@@ -490,8 +490,8 @@
       "fix": "Check the host state and arguments, then retry with a fresh handle."
     },
     "SYTUI_HOST_INVALID_STATE": {
-      "cause": "A host call was made in a state that does not allow it (for example closing before native input is attached).",
-      "fix": "Attach native input before closing the terminal host."
+      "cause": "A host call was made in a state that does not allow it (for example opening a closed host), or the teardown timeout is out of range.",
+      "fix": "Check call order and the timeout option; create a new host after close."
     },
     "SYTUI_HOST_OPEN_FAILURE": {
       "cause": "The terminal host could not be opened.",
@@ -514,8 +514,8 @@
       "fix": "Run `reset` in the terminal before using it again."
     },
     "SYTUI_HOST_TRANSACTION_INVALID": {
-      "cause": "A native-only render was written with no native output attached.",
-      "fix": "Attach a native output bridge before writing a native-only render."
+      "cause": "A terminal transaction was invalid or stale: the terminal state changed after it was built, or a native-only write had no matching native frame.",
+      "fix": "Build a new transaction from the current terminal state."
     },
     "SYTUI_ICON_UNKNOWN": {
       "cause": "The icon name does not exist, so only its text label is drawn.",
@@ -543,7 +543,7 @@
     },
     "SYTUI_INPUT_MALFORMED_UTF8": {
       "cause": "The input stream contains invalid UTF-8.",
-      "fix": "Check the terminal encoding; the bytes were replaced."
+      "fix": "Check the terminal encoding; the bad bytes produce no text."
     },
     "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED": {
       "cause": "Input from an earlier route was set aside after the route changed.",
@@ -582,12 +582,12 @@
       "fix": "Acquire modes from a live terminal route."
     },
     "SYTUI_MODE_CONTROLLER_FAILURE": {
-      "cause": "The mode controller failed while setting or restoring a terminal mode.",
-      "fix": "Restore the mode manager through a fresh terminal route."
+      "cause": "The mode controller failed, returned an unknown state, or was asynchronous where a synchronous call was needed.",
+      "fix": "Read the message; return a known mode state, use `acquire()` for asynchronous controllers, or start a fresh terminal route."
     },
     "SYTUI_MODE_INVALID_SURFACE": {
-      "cause": "A mode lease named a surface that does not exist.",
-      "fix": "Acquire the lease for a surface the app owns."
+      "cause": "A mode lease had an empty or too long surface id, or asked for the alternate screen from a surface that is not fullscreen.",
+      "fix": "Use a surface id of 1 to 128 characters; use a fullscreen surface for the alternate screen."
     },
     "SYTUI_MODE_LIMIT_EXCEEDED": {
       "cause": "Too many mode leases are held at once.",
@@ -690,8 +690,8 @@
       "fix": "Update the addon, or avoid the feature on this platform."
     },
     "SYTUI_NATIVE_API_UNSUPPORTED": {
-      "cause": "The loaded native addon lacks an API this package needs.",
-      "fix": "Rebuild or reinstall so the addon and package versions match."
+      "cause": "The native addon lacks an API this package needs, or the Node or Bun version is outside the supported range.",
+      "fix": "Use a supported runtime version, and rebuild or reinstall so the addon and package versions match."
     },
     "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED": {
       "cause": "The native addon file does not match its recorded checksum.",
@@ -727,7 +727,7 @@
     },
     "SYTUI_NATIVE_LOAD_FAILED": {
       "cause": "The native addon could not be loaded for this platform.",
-      "fix": "Build it from a checkout with `pnpm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
+      "fix": "Check the platform and checksum, then reinstall, or build from a checkout with `pnpm run build`."
     },
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED": {
       "cause": "No native addon is shipped for this OS, CPU or libc.",
@@ -834,12 +834,12 @@
       "fix": "Run `reset` in the terminal."
     },
     "SYTUI_SESSION_ROUTE_MISMATCH": {
-      "cause": "A session call used a route that is not the session's route.",
+      "cause": "A session call used a route that is not the session's route, or a route generation that is empty or too long.",
       "fix": "Use the route of the current session."
     },
     "SYTUI_SESSION_WRITE_FAILURE": {
-      "cause": "Writing session output failed.",
-      "fix": "Check that the output stream is open and writable."
+      "cause": "The session could not write output: the output stream failed, or the output is missing ids or has the wrong payload type.",
+      "fix": "Check that the stream is writable and the output has the declared fields."
     },
     "SYTUI_SSH_CALLBACK_FAILURE": {
       "cause": "A caller-supplied callback of the SSH session threw.",
@@ -862,8 +862,8 @@
       "fix": "Provide a route from the authenticated caller."
     },
     "SYTUI_SSH_INVALID_STATE": {
-      "cause": "Incompatible SSH session options were combined (`modes` with `modeController`).",
-      "fix": "Pass only one of them."
+      "cause": "The SSH session got incompatible options (`modes` with `modeController`), a viewport that is not positive, a listener that is not a function, or a call its lifecycle state does not allow.",
+      "fix": "Read the message and correct the option or call order."
     },
     "SYTUI_SSH_INVALID_STREAM": {
       "cause": "The stream given to the SSH session is not a usable duplex stream.",
@@ -902,8 +902,8 @@
       "fix": "Provide a route and duplex stream from the authenticated caller."
     },
     "SYTUI_SSH_SERVER_LIMIT": {
-      "cause": "The server already holds its maximum number of channels.",
-      "fix": "Close an active session or raise the session limit."
+      "cause": "The server already holds its maximum number of channels, or the configured maximum is out of range.",
+      "fix": "Close an active session, or set a valid session limit."
     },
     "SYTUI_SSH_STREAM_IN_USE": {
       "cause": "The stream already belongs to another remote session.",
@@ -1022,8 +1022,8 @@
       "fix": "Remove the utility; see the Limitations page."
     },
     "SYTUI_STYLE_NO_EFFECT": {
-      "cause": "The class is accepted but has no effect on the active route.",
-      "fix": "See the Limitations page for the cause and an alternative."
+      "cause": "The class is accepted but has no effect on the element or render route, such as a flex property on a block element.",
+      "fix": "Add `flex` or `grid`, or see the Limitations page."
     },
     "SYTUI_STYLE_ROUTE_LIMITED": {
       "cause": "The class is valid but has no effect on the active render route.",
@@ -1118,8 +1118,8 @@
       "fix": "Use a supported function; see the Tailwind support page."
     },
     "SYTUI_STYLE_UNSUPPORTED_PROPERTY": {
-      "cause": "The property is known but has no terminal equivalent.",
-      "fix": "See the Limitations page."
+      "cause": "The property has no terminal equivalent, or the active renderer cannot draw this value, such as partial opacity on ANSI cells.",
+      "fix": "Read the message; see the Limitations page."
     },
     "SYTUI_STYLE_UNSUPPORTED_SYNTAX": {
       "cause": "The class uses CSS syntax the compiler does not support.",
@@ -1178,8 +1178,8 @@
       "fix": "Check that the stream is open and writable."
     },
     "SYTUI_WRITER_INVALID_RESULT": {
-      "cause": "The output sink returned something the writer cannot interpret.",
-      "fix": "Make the sink return the documented result."
+      "cause": "The writer got a result or argument it cannot use: a bad sink result, transaction id or queue limit, or `recover` when no recovery is pending.",
+      "fix": "Read the message and correct the sink or the call."
     },
     "SYTUI_WRITER_QUEUE_LIMIT": {
       "cause": "Too many bytes are queued for writing.",

@@ -1,0 +1,56 @@
+# Environment variables
+
+Generated from the source by `scripts/docs/reference.mjs`; descriptions live in
+`docs/reference/environment-notes.json`. Variables used only by tests, benchmarks,
+CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_GNU_*`,
+`SYTUI_NATIVE_*`, `SYTUI_CI_*`, `SYTUI_CHECK_*`) are maintainer-only and not listed.
+
+| Variable | Read by | Values | Default | Effect |
+| --- | --- | --- | --- | --- |
+| `SYTUI_LOG` | typescript | `<level>[,file=<path>]`; level `error` to `trace`, or `off` | off | Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session. |
+| `SYTUI_PROFILE` | typescript | `1`, `0`, or a frame budget in milliseconds | off | Turns the developer profiling overlay on. |
+| `SYTUI_RENDERER` | typescript | `auto`, `cell`, `kitty` | `auto` | `cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session. |
+| `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
+| `SYTUI_GRAPHICS` | rust | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
+| `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
+| `SYTUI_DEV` | - | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
+| `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, connects react-devtools-core to the child. |
+| `NO_COLOR` | rust, typescript | any non-empty value | unset | Disables color. |
+| `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |
+| `COLORTERM` | rust, typescript | `truecolor`, `24bit`, ... | unset | Color depth evidence. |
+| `TERM_PROGRAM` | rust | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |
+| `LC_ALL` | rust, typescript | locale such as `de_DE.UTF-8` | unset | First choice for the locale and the character-set evidence. |
+| `LC_CTYPE` | rust | locale | unset | Character-set evidence. |
+| `LC_MESSAGES` | typescript | locale | unset | Locale fallback after `LC_ALL`. |
+| `LANG` | rust, typescript | locale | unset | Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale. |
+| `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |
+| `HOME` | rust | path | unset | Fallback for the default log directory. |
+| `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
+| `TMUX` | typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
+| `STY` | typescript | non-empty | unset | Marks a GNU screen session. |
+| `ZELLIJ` | typescript | non-empty | unset | Marks a Zellij session. |
+| `MOSH_CONNECTION` | - | non-empty | unset | With `MOSH_IP` and `MOSH_PORT`, marks mosh, which drops clipboard and notification sequences: they are never wrapped for a multiplexer. |
+| `MOSH_IP` | - | non-empty | unset | See `MOSH_CONNECTION`. |
+| `MOSH_PORT` | - | non-empty | unset | See `MOSH_CONNECTION`. |
+| `NODE_ENV` | typescript | `production` | unset | Switches development-only warnings off. |
+| `SSH_CONNECTION` | - | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
+| `SSH_CLIENT` | - | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
+| `ZELLIJ_SESSION_NAME` | - | session name | unset | Marks a Zellij session, as `ZELLIJ` does, for `useEnvironment()`. |
+| `HERDR_PANE_ID` | - | non-empty | unset | Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: "auto"` leaves copying to it. |
+| `HERDR_WORKSPACE_ID` | - | non-empty | unset | Marks a Herdr workspace, as `HERDR_PANE_ID` does. |
+| `CMUX_SURFACE_ID` | - | non-empty | unset | Marks a cmux surface; `useEnvironment()` reports the cmux multiplexer. |
+| `CMUX_WORKSPACE_ID` | - | non-empty | unset | Marks a cmux workspace, as `CMUX_SURFACE_ID` does. |
+| `REX_BLOCK` | - | non-empty | unset | Marks a Rex block; `useEnvironment()` reports Rex as terminal and multiplexer. |
+| `REX_SESSION` | - | non-empty | unset | Marks a Rex session; `useEnvironment()` reports the Rex multiplexer and `copyOnSelect: "auto"` leaves copying to it. |
+| `REX_SERVER` | - | non-empty | unset | Marks a Rex session, as `REX_SESSION` does. |
+| `KITTY_WINDOW_ID` | - | non-empty | unset | Terminal identity evidence: Kitty. Behind a multiplexer or SSH it may name the terminal that started the session, so it is only inferred there. |
+| `GHOSTTY_RESOURCES_DIR` | - | path | unset | Terminal identity evidence: Ghostty. |
+| `WEZTERM_PANE` | - | non-empty | unset | Terminal identity evidence: WezTerm. |
+| `WEZTERM_EXECUTABLE` | - | path | unset | Terminal identity evidence: WezTerm. |
+| `ITERM_SESSION_ID` | - | non-empty | unset | Terminal identity evidence: iTerm2. |
+| `LC_TERMINAL` | - | terminal name | unset | `iTerm2` is terminal identity evidence for iTerm2, and survives SSH where `TERM_PROGRAM` does not. |
+| `ALACRITTY_SOCKET` | - | path | unset | Terminal identity evidence: Alacritty. |
+| `WT_SESSION` | - | non-empty | unset | Terminal identity evidence: Windows Terminal. |
+| `KONSOLE_VERSION` | - | version | unset | Terminal identity evidence: Konsole. |
+| `VTE_VERSION` | - | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
+| `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | 1500 | How long a frame, probe, setup or control write waits with zero bytes drained before the run fails closed and restores the terminal; every drained byte renews the wait. |
