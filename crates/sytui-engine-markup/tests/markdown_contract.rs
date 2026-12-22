@@ -248,3 +248,11 @@ fn nesting_past_the_limit_keeps_all_text_in_order() {
         assert_eq!(found, expected);
     }
 }
+
+#[test]
+fn a_link_past_the_nesting_limit_does_not_swallow_later_addresses() {
+    let source =
+        format!("> {}[deep](https://deep.example)\n\nhttps://example.com", "- ".repeat(32));
+    let last = parse(&source).pop().expect("a paragraph after the quote");
+    assert_eq!(last.children.first().map(|node| node.kind), Some(Kind::Link));
+}
