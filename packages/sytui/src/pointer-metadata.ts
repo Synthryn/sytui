@@ -5,10 +5,6 @@ import type {
 } from "./public-types.ts";
 import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
-export function pointerSign(value: number): -1 | 0 | 1 {
-  return value < 0 ? -1 : value > 0 ? 1 : 0;
-}
-
 /** Legacy host wheel events only carry `delta`, which is the vertical delta. */
 export function normalizePublicMouseEvent(event: SytuiInputMouseEvent): SytuiInputPointerEvent {
   const pointer = {

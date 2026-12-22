@@ -1,4 +1,9 @@
-import { invalidInput, type ControllerError, type ControllerResult } from "./shared.ts";
+import {
+  invalidInput,
+  TEXT_LIMIT_EXPECTED,
+  type ControllerError,
+  type ControllerResult,
+} from "./shared.ts";
 import { cursorBoundary } from "./text-input-graphemes.ts";
 import {
   lineIndexAt,
@@ -44,7 +49,7 @@ export function setTextInputValue(
     return failure(invalidInput("input.set-value", typeof value, "text"));
   }
   if (value.length > context.snapshot.maxLength) {
-    return failure(invalidInput("input.set-value", String(value.length), "text within maxLength"));
+    return failure(invalidInput("input.set-value", String(value.length), TEXT_LIMIT_EXPECTED));
   }
   if (!value.isWellFormed()) {
     return failure(
@@ -227,7 +232,7 @@ export function insertTextInput(
   const retainedLength = selectionStart + value.length - selectionEnd;
   if (text.length > context.snapshot.maxLength - retainedLength) {
     return failure(
-      invalidInput(operation, String(retainedLength + text.length), "text within maxLength"),
+      invalidInput(operation, String(retainedLength + text.length), TEXT_LIMIT_EXPECTED),
     );
   }
   context.history.pushUndo(context.historySnapshot());

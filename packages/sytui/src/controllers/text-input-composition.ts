@@ -1,5 +1,10 @@
 import { cursorBoundary, graphemeBoundaries } from "./text-input-graphemes.ts";
-import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
+import {
+  COMPOSITION_LIMIT_PREFIX,
+  invalidInput,
+  isFiniteInteger,
+  type ControllerResult,
+} from "./shared.ts";
 import { success, failure } from "../runtime/result.ts";
 
 const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;
@@ -41,7 +46,7 @@ export function validateCompositionCursor(
       invalidInput(
         operation,
         String(text.length),
-        `well-formed text no longer than ${MAX_TEXT_INPUT_COMPOSITION_LENGTH}`,
+        `${COMPOSITION_LIMIT_PREFIX}${MAX_TEXT_INPUT_COMPOSITION_LENGTH}`,
       ),
     );
   }

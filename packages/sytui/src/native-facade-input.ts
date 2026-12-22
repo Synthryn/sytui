@@ -15,6 +15,7 @@ import type {
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+import { pointerSign } from "./runtime/sign.ts";
 import {
   routeNativeInputRecordsInOrder,
   tolerateNativeRouteRejection,
@@ -622,8 +623,8 @@ function nativeReadEvent(event: SemanticEvent, routeGeneration: string): InputEv
         button: event.button,
         column: event.column,
         row: event.row,
-        delta: signedNativeDelta(event.deltaRow),
-        deltaColumn: signedNativeDelta(event.deltaColumn),
+        delta: pointerSign(event.deltaRow),
+        deltaColumn: pointerSign(event.deltaColumn),
         modifiers: Object.freeze(
           event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
         ),
@@ -695,10 +696,6 @@ function nativeKeyParts(event: Extract<SemanticEvent, { readonly kind: "key" }>)
       ...event.modifiers.filter((modifier) => modifier !== "control"),
     ]),
   });
-}
-
-function signedNativeDelta(value: number): -1 | 0 | 1 {
-  return value < 0 ? -1 : value > 0 ? 1 : 0;
 }
 
 function nativePointerId(value: bigint): number {

@@ -6,9 +6,9 @@ import {
 } from "../core/style-registry.ts";
 
 import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
-import type {
-  NativeStyleRegistryHandle,
-  NativeStyleRegistryRegistrationInput,
+import {
+  isNativeStyleRegistry,
+  type NativeStyleRegistryRegistrationInput,
 } from "./native-style-registry-private.ts";
 
 export type NativeStyleRegistryOptions = NativeLoaderOptions & StyleRegistryOptions;
@@ -47,19 +47,4 @@ export function nativeStyleRegistry(value: unknown): StyleRegistryNativeRegistry
   return Object.freeze({
     register: (registration: NativeStyleRegistryRegistrationInput) => handle.register(registration),
   });
-}
-
-function isNativeStyleRegistry(value: unknown): value is NativeStyleRegistryHandle {
-  if (value === null || typeof value !== "object") return false;
-  return typeof nativeStyleRegistryMethod(value, "register") === "function";
-}
-
-function nativeStyleRegistryMethod(value: object, key: string): unknown {
-  let current: object | null = value;
-  while (current !== null) {
-    const descriptor = Object.getOwnPropertyDescriptor(current, key);
-    if (descriptor !== undefined) return "value" in descriptor ? descriptor.value : undefined;
-    current = Reflect.getPrototypeOf(current);
-  }
-  return undefined;
 }

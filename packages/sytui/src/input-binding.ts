@@ -1,4 +1,5 @@
 import { actionPointerForInvocation, UIActionRegistry } from "./jsx/index.ts";
+import { COMPOSITION_LIMIT_PREFIX, TEXT_LIMIT_EXPECTED } from "./controllers/shared.ts";
 import type { SytuiAppOptions } from "./facade-types.ts";
 import type {
   SytuiCommandInvocation,
@@ -44,7 +45,8 @@ import {
   type SytuiInputClipboard,
   type SytuiInputClipboardWriter,
 } from "./input-clipboard.ts";
-import { isPrintableControllerKey, supportedControllerInputModifiers } from "./input-text-utils.ts";
+import { supportedControllerInputModifiers } from "./input-text-utils.ts";
+import { isPrintableControllerKey } from "./runtime/text.ts";
 import { pressCommandNode } from "./direct-interaction-props.ts";
 import { inputFailure, missingActionHandler } from "./input-binding-errors.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
@@ -194,63 +196,61 @@ export function createActionInteractionOptions(
   }
   const options: MutablePartial<SytuiInputInteractionOptions> = { ...existing };
   const pointerSelections = new WeakMap<SytuiTextInputController, PointerSelectionState>();
-  if (actions !== undefined || hasInputBindings || resolvedActionPolicy !== "allow-unmanaged") {
-    options.onCommandAsync = async (invocation, interactionContext) => {
-      const artifacts = getArtifacts();
-      const context = actionContext(invocation, artifacts, interactionContext?.signal);
-      const target = commandTargetForInvocation(invocation, artifacts);
-      const targetNode = accessibilityNodeForTarget(target, artifacts);
-      const focusedNodeId = getFocusedNodeId();
-      const invalidLinkTarget =
-        isStaleInputTarget(invocation, target, artifacts, focusedNodeId) ||
-        (targetNode?.role === "link" && context.link === undefined);
-      const bindings = getInputBindings();
-      const handler =
-        actions === undefined
-          ? undefined
-          : actions instanceof UIActionRegistry
-            ? (actions.getHandler(context.commandId) ?? actions.getHandler(invocation.commandId))
-            : (actions[context.commandId] ?? actions[invocation.commandId]);
-      const pointer = (invocation as SytuiCommandInvocationWithPointer).pointer;
-      const binding =
-        pointer !== undefined || context.commandId === "input.focus"
-          ? inputBindingForNode(bindings, context.nodeId)
-          : undefined;
-      const canFocusBinding =
-        pointer === undefined &&
-        binding !== undefined &&
-        isTextInputTarget(artifacts, context.nodeId);
-      const pointerHandled =
-        binding === undefined
-          ? false
-          : handlePointerInvocation(binding, invocation, artifacts, pointerSelections);
-      if (existing?.onCommandAsync !== undefined) {
-        await existing.onCommandAsync(
-          normalizePublicCommandInvocation(invocation),
-          interactionContext,
-        );
-      } else {
-        existing?.onCommand?.(normalizePublicCommandInvocation(invocation));
-      }
-      if (invalidLinkTarget) return;
-      if (typeof handler === "function") {
-        await handler(context, interactionContext ?? getInteractionContext?.());
-      } else if (canFocusBinding) {
-        dispatchInputController(binding.controller, {
-          kind: "command",
-          commandId: "input.focus",
-        });
-      } else if (
-        resolvedActionPolicy === "strict" &&
-        !pointerHandled &&
-        // An uncontrolled <Input> has no controller to focus; the host already moved focus.
-        !(context.commandId === "input.focus" && binding === undefined) &&
-        pressCommandNode(context.commandId) === null
-      ) {
-        throw missingActionHandler(context);
-      }
-    };
-  }
+  options.onCommandAsync = async (invocation, interactionContext) => {
+    const artifacts = getArtifacts();
+    const context = actionContext(invocation, artifacts, interactionContext?.signal);
+    const target = commandTargetForInvocation(invocation, artifacts);
+    const targetNode = accessibilityNodeForTarget(target, artifacts);
+    const focusedNodeId = getFocusedNodeId();
+    const invalidLinkTarget =
+      isStaleInputTarget(invocation, target, artifacts, focusedNodeId) ||
+      (targetNode?.role === "link" && context.link === undefined);
+    const bindings = getInputBindings();
+    const handler =
+      actions === undefined
+        ? undefined
+        : actions instanceof UIActionRegistry
+          ? (actions.getHandler(context.commandId) ?? actions.getHandler(invocation.commandId))
+          : (actions[context.commandId] ?? actions[invocation.commandId]);
+    const pointer = (invocation as SytuiCommandInvocationWithPointer).pointer;
+    const binding =
+      pointer !== undefined || context.commandId === "input.focus"
+        ? inputBindingForNode(bindings, context.nodeId)
+        : undefined;
+    const canFocusBinding =
+      pointer === undefined &&
+      binding !== undefined &&
+      isTextInputTarget(artifacts, context.nodeId);
+    const pointerHandled =
+      binding === undefined
+        ? false
+        : handlePointerInvocation(binding, invocation, artifacts, pointerSelections);
+    if (existing?.onCommandAsync !== undefined) {
+      await existing.onCommandAsync(
+        normalizePublicCommandInvocation(invocation),
+        interactionContext,
+      );
+    } else {
+      existing?.onCommand?.(normalizePublicCommandInvocation(invocation));
+    }
+    if (invalidLinkTarget) return;
+    if (typeof handler === "function") {
+      await handler(context, interactionContext ?? getInteractionContext?.());
+    } else if (canFocusBinding) {
+      dispatchInputController(binding.controller, {
+        kind: "command",
+        commandId: "input.focus",
+      });
+    } else if (
+      resolvedActionPolicy === "strict" &&
+      !pointerHandled &&
+      // An uncontrolled <Input> has no controller to focus; the host already moved focus.
+      !(context.commandId === "input.focus" && binding === undefined) &&
+      pressCommandNode(context.commandId) === null
+    ) {
+      throw missingActionHandler(context);
+    }
+  };
   if (hasInputBindings) {
     addInputBindingInteractionOptions(
       options,
@@ -656,8 +656,7 @@ function isIgnorableTextLimitFailure(commandId: string, expected: readonly strin
     return false;
   }
   return expected.some(
-    (value) =>
-      value === "text within maxLength" || value.startsWith("well-formed text no longer than "),
+    (value) => value === TEXT_LIMIT_EXPECTED || value.startsWith(COMPOSITION_LIMIT_PREFIX),
   );
 }
 

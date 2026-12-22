@@ -711,7 +711,7 @@ function nativeOverlayFollowupFor(
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
   const geometry = applied.geometry;
-  if (geometry === undefined || geometry.witness === undefined) {
+  if (geometry === undefined) {
     throw new Error("native applied commit is missing its geometry witness");
   }
   if (

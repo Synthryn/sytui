@@ -63,8 +63,7 @@ export async function runSourceApp<State>(
   let processFailure: { readonly cause: unknown } | null = null;
   let outcome:
     | Readonly<{ readonly kind: "fulfilled"; readonly value: SytuiRunReceipt }>
-    | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>
-    | null = null;
+    | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>;
   try {
     removeSignals = installInterruptHandlers(
       app,
@@ -95,13 +94,6 @@ export async function runSourceApp<State>(
     outcome = Object.freeze({ kind: "rejected", cause: failure });
   }
   outcome = cleanupRunHandlers(outcome, removeSignals, removeProcessFailures);
-  if (outcome === null) {
-    throw new SytuiAppError({
-      code: "SYTUI_APP_INVALID_STATE",
-      message: "an empty run outcome",
-      remedy: "retry the application run",
-    });
-  }
   const pendingProcessFailure = processFailure as {
     readonly cause: unknown;
   } | null;

@@ -27,7 +27,6 @@ export {
   STYLE_REGISTRY_CONTRACT_ID,
 } from "./style-registry-constants.ts";
 
-const freeze = Object.freeze;
 const MAX_STYLE_NESTING = 16;
 const REGISTRATION_LIMITS = Object.freeze({
   registry: MAX_STYLE_REGISTRY_BYTES,
@@ -372,7 +371,7 @@ export function createStyleRegistry(
     }
   };
   const registry: StyleRegistry = { register };
-  return freeze(registry);
+  return Object.freeze(registry);
 }
 
 function nativeRegistrationInput(
@@ -395,15 +394,17 @@ function nativeRegistrationInput(
     ...range,
     ...(range.namespace === undefined ? { namespace } : {}),
   }));
-  return freeze({
+  return Object.freeze({
     namespace,
     revision: input.revision ?? defaults.revision,
     extensionRevision: input.extensionRevision ?? defaults.extensionRevision,
-    ...(normalizedRanges === undefined ? {} : { extensionRanges: freeze(normalizedRanges) }),
-    ...(normalizedProperties === undefined ? {} : { properties: freeze(normalizedProperties) }),
+    ...(normalizedRanges === undefined ? {} : { extensionRanges: Object.freeze(normalizedRanges) }),
+    ...(normalizedProperties === undefined
+      ? {}
+      : { properties: Object.freeze(normalizedProperties) }),
     ...(input.utilities === undefined
       ? {}
-      : { utilities: freeze(input.utilities.map(cloneUtility)) }),
+      : { utilities: Object.freeze(input.utilities.map(cloneUtility)) }),
     ...(input.variants === undefined ? {} : { variants: input.variants }),
     ...(singularProperty === undefined ? {} : { property: singularProperty }),
     ...(input.utility === undefined ? {} : { utility: cloneUtility(input.utility) }),
@@ -424,7 +425,7 @@ function nativePropertyInput(
   if (property.valueType.kind === "enum" && !Array.isArray(property.valueType.values)) {
     throw new TypeError("style registry enum vocabulary must be an array");
   }
-  return freeze({ ...property, ...(property.namespace === undefined ? { namespace } : {}) });
+  return Object.freeze({ ...property, ...(property.namespace === undefined ? { namespace } : {}) });
 }
 
 function cloneUtility(utility: StyleUtilityRegistration): StyleUtilityRegistration {
@@ -432,5 +433,5 @@ function cloneUtility(utility: StyleUtilityRegistration): StyleUtilityRegistrati
     throw new TypeError("style registry utility must be an object");
   }
   const value = utility.value ?? utility.fixedValue;
-  return freeze({ ...utility, ...(value === undefined ? {} : { value }) });
+  return Object.freeze({ ...utility, ...(value === undefined ? {} : { value }) });
 }

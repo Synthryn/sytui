@@ -11,6 +11,7 @@ import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 import type { ContractResult } from "../spec/index.ts";
 
 import { logSuppressedFailure } from "../core/logging.ts";
+import { isRecord, isUnknownArray } from "../runtime/guards.ts";
 import { createElement, createViewportElement } from "./elements.ts";
 import { nativeAdmissionFor, type NativeSurfaceAdmission } from "./native-admission.ts";
 import { UIInputError } from "./shared.ts";
@@ -627,7 +628,7 @@ function normalizeKeyboardRoutes(
   return Object.freeze(
     routes.map((route) => {
       const source: unknown = route;
-      if (!recordValue(source) || !unknownArray(source.keys)) {
+      if (!isRecord(source) || !isUnknownArray(source.keys)) {
         throw new UIInputError("custom surface keyboard routes require key arrays");
       }
       return Object.freeze({
@@ -664,7 +665,7 @@ function normalizePointerRoutes(
   return Object.freeze(
     routes.map((route) => {
       const source: unknown = route;
-      if (!recordValue(source)) {
+      if (!isRecord(source)) {
         throw new UIInputError("custom surface pointer routes require objects");
       }
       const gesture = source.gesture;
@@ -692,14 +693,6 @@ function normalizePointerRoutes(
       });
     }),
   );
-}
-
-function recordValue(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function unknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 function styleForEntry(

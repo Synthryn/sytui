@@ -102,13 +102,11 @@ interface NativeGeometryMask {
 /** Bounded native placement geometry captured by one applied frame. */
 export interface NativeInteractionGeometry {
   readonly geometryHash: string;
-  /** Optional for compatibility with pre-witness native artifacts. */
-  readonly witness?: NativeGeometryWitness;
+  readonly witness: NativeGeometryWitness;
   /** Responsive conditions selected by the native layout solve. */
   readonly activeConditions?: readonly string[];
   readonly placements: readonly NativeGeometryPlacement[];
-  /** Native hit geometry is present on witness-capable artifacts. */
-  readonly hitRegions?: readonly NativeGeometryHitRegion[];
+  readonly hitRegions: readonly NativeGeometryHitRegion[];
 }
 
 export const MAX_NATIVE_GEOMETRY_PLACEMENTS = 65_536;
@@ -265,7 +263,7 @@ function nativeGeometryTarget(
     false,
   );
   const nativeNode = nativeUint64(
-    value.nativeNode ?? value.node,
+    value.nativeNode,
     `${label}.nativeNode`,
     artifactPath,
     fail,
@@ -341,8 +339,7 @@ function nativeGeometryHitRegion(
   if (!isRecord(scrollValue)) {
     throw fail(`native hit region ${index} scroll offset is not an object`, artifactPath);
   }
-  const columns = scrollValue.columns ?? scrollValue.column;
-  const rows = scrollValue.rows ?? scrollValue.row;
+  const { columns, rows } = scrollValue;
   const paintOrder = value.paintOrder;
   const backdrop = value.backdrop;
   const modalScopeValue = value.modalScope;
@@ -538,10 +535,8 @@ function nativeGeometryPlacementFields(
   const backdrop = value.backdrop;
   const extentWidth = isRecord(scrollExtent) ? scrollExtent.width : undefined;
   const extentHeight = isRecord(scrollExtent) ? scrollExtent.height : undefined;
-  const scrollColumns = isRecord(scrollOffset)
-    ? (scrollOffset.columns ?? scrollOffset.column)
-    : undefined;
-  const scrollRows = isRecord(scrollOffset) ? (scrollOffset.rows ?? scrollOffset.row) : undefined;
+  const scrollColumns = isRecord(scrollOffset) ? scrollOffset.columns : undefined;
+  const scrollRows = isRecord(scrollOffset) ? scrollOffset.rows : undefined;
   if (
     contentRect === undefined ||
     scrollExtent === undefined ||
@@ -604,7 +599,7 @@ function nativeGeometryPlacement(
     false,
   );
   const nativeNode = nativeUint64(
-    value.nativeNode ?? value.node,
+    value.nativeNode,
     `geometry placement ${index} native node`,
     artifactPath,
     fail,
@@ -622,7 +617,7 @@ function nativeGeometryPlacement(
     ownerValue === null
       ? null
       : nativeUint64(ownerValue, `geometry placement ${index} owner`, artifactPath, fail, false);
-  const nativeOwnerValue = value.nativeOwner ?? ownerValue;
+  const nativeOwnerValue = value.nativeOwner ?? null;
   const nativeOwner =
     nativeOwnerValue === null
       ? null
@@ -699,7 +694,7 @@ export type NativeGeometryFailure = (
 
 interface NativeGeometryEnvelope {
   readonly geometryHash: string;
-  readonly witness?: NativeGeometryWitness;
+  readonly witness: NativeGeometryWitness;
   readonly activeConditions?: readonly string[];
 }
 
@@ -710,11 +705,7 @@ export function nativeGeometryEnvelope(
 ): NativeGeometryEnvelope {
   const hash = value.geometryHash;
   const geometryHash = nativeUint64(hash, "native geometry hash", artifactPath, fail);
-  const witnessValue = value.witness;
-  const witness =
-    witnessValue === undefined
-      ? undefined
-      : nativeGeometryWitness(witnessValue, artifactPath, fail);
+  const witness = nativeGeometryWitness(value.witness, artifactPath, fail);
   const activeConditionsValue = value.activeConditions;
   const activeConditionValues =
     activeConditionsValue === undefined
@@ -739,7 +730,7 @@ export function nativeGeometryEnvelope(
         );
   return {
     geometryHash,
-    ...(witness === undefined ? {} : { witness }),
+    witness,
     ...(activeConditions === undefined
       ? {}
       : { activeConditions: Object.freeze(activeConditions) }),
@@ -793,11 +784,7 @@ export function parseNativeGeometry(
   }
   const placements = nativeGeometryPlacements(value.placements, artifactPath, fail);
   const envelope = nativeGeometryEnvelope(value, artifactPath, fail);
-  const hitRegionsValue = value.hitRegions;
-  const hitRegions =
-    hitRegionsValue === undefined
-      ? undefined
-      : nativeGeometryHitRegions(hitRegionsValue, artifactPath, fail);
+  const hitRegions = nativeGeometryHitRegions(value.hitRegions, artifactPath, fail);
   return nativeGeometrySnapshot(envelope, placements, hitRegions, artifactPath, fail);
 }
 
@@ -805,7 +792,7 @@ export function parseNativeGeometry(
 export function nativeGeometrySnapshot(
   envelope: NativeGeometryEnvelope,
   placements: NativeGeometryPlacement[],
-  hitRegions: NativeGeometryHitRegion[] | undefined,
+  hitRegions: NativeGeometryHitRegion[],
   artifactPath: string,
   fail: NativeGeometryFailure,
 ): NativeInteractionGeometry {
@@ -831,6 +818,6 @@ export function nativeGeometrySnapshot(
   return Object.freeze({
     ...envelope,
     placements: Object.freeze(placements),
-    ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
+    hitRegions: Object.freeze(hitRegions),
   });
 }

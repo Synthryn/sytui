@@ -1,5 +1,6 @@
 import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-private.ts";
 import { colorLiteralPayload, looksLikeColorLiteral } from "../core/style-validation-primitives.ts";
+import { ANSI16_COLOR_NAME_SET } from "../core/style-validation-constants.ts";
 
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
@@ -8,25 +9,6 @@ const I32_MIN = -2_147_483_648;
 const I32_MAX = 2_147_483_647;
 const U32_MAX = 4_294_967_295;
 const CUSTOM_SURFACE_OWNER = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
-const ANSI16_COLOR_NAMES = [
-  "black",
-  "red",
-  "green",
-  "yellow",
-  "blue",
-  "magenta",
-  "cyan",
-  "white",
-  "bright-black",
-  "bright-red",
-  "bright-green",
-  "bright-yellow",
-  "bright-blue",
-  "bright-magenta",
-  "bright-cyan",
-  "bright-white",
-] as const;
-const ANSI16_COLOR_NAME_SET = new Set<string>(ANSI16_COLOR_NAMES);
 const CUSTOM_SURFACE_STYLE_ATTRIBUTES = new Set(["bold", "dim", "inverse", "italic", "underline"]);
 
 export interface NativeCustomSurfaceRecord {

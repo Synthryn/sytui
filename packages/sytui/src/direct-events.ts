@@ -52,11 +52,6 @@ export interface DirectStyleNodes {
   readonly focusWithin?: readonly bigint[];
 }
 
-/**
- * The two seams `native-facade-input.ts` calls around host routing. All four
- * take the native shape of the event (a decoded semantic event, or a parser
- * record) so the facade needs no normalisation of its own.
- */
 export interface DirectInputHooks {
   /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */
   preRouteEvent(event: SemanticEvent): boolean;

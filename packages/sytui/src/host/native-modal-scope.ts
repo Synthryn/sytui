@@ -190,13 +190,13 @@ export function validateNativeModalGeometry(
   try {
     const scopeNodes = new Set<string>();
     validatePlacementScopes(geometry.placements, artifacts, index, scopeNodes);
-    validateHitScopes(geometry.hitRegions ?? [], artifacts, index, scopeNodes);
+    validateHitScopes(geometry.hitRegions, artifacts, index, scopeNodes);
     if (scopeNodes.size === 0) {
-      assertNoVisibleModal(geometry.placements, geometry.hitRegions ?? [], artifacts);
+      assertNoVisibleModal(geometry.placements, geometry.hitRegions, artifacts);
       return success(true);
     }
     validatePlacementAssignments(geometry.placements, artifacts, scopeNodes);
-    validateHitAssignments(geometry.hitRegions ?? [], artifacts, scopeNodes);
+    validateHitAssignments(geometry.hitRegions, artifacts, scopeNodes);
     return success(false);
   } catch (cause: unknown) {
     return modalScopeError(cause);
@@ -217,7 +217,7 @@ export function validateNativeModalGeometryDelta(
   regionPositions: readonly number[],
 ): InteractionResult<boolean> | undefined {
   const placements = placementPositions.flatMap((position) => geometry.placements[position] ?? []);
-  const regions = regionPositions.flatMap((position) => geometry.hitRegions?.[position] ?? []);
+  const regions = regionPositions.flatMap((position) => geometry.hitRegions[position] ?? []);
   try {
     const scopeNodes = new Set<string>();
     validatePlacementScopes(placements, artifacts, index, scopeNodes);

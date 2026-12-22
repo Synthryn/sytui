@@ -16,6 +16,7 @@ import {
 } from "./platform-selection.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
 import { hasExactOwnDataProperties, isNonProxyRecord } from "./host-node-validation-primitives.ts";
+import { isPositiveCount } from "../runtime/guards.ts";
 
 const ADAPTER_VERSION = "0.1";
 const CONFIGURATION_REVISION = "0.1";
@@ -361,8 +362,8 @@ export function parseTerminalDimensions(value: unknown): TerminalDimensions | nu
   if (
     !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["columns", "rows"]) ||
-    !isPositiveDimension(value.columns) ||
-    !isPositiveDimension(value.rows)
+    !isPositiveCount(value.columns) ||
+    !isPositiveCount(value.rows)
   ) {
     return null;
   }
@@ -377,16 +378,12 @@ export function readStreamDimensions(value: unknown): TerminalDimensions | null 
   try {
     const columns = Reflect.get(value, "columns") as unknown;
     const rows = Reflect.get(value, "rows") as unknown;
-    if (!isPositiveDimension(columns) || !isPositiveDimension(rows)) return null;
+    if (!isPositiveCount(columns) || !isPositiveCount(rows)) return null;
     return Object.freeze({ columns, rows });
   } catch {
     // A throwing getter means the size is unreadable.
     return null;
   }
-}
-
-function isPositiveDimension(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 export function isPosixProfileSelectionConsistent(selection: PlatformProfileSelection): boolean {

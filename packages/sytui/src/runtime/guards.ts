@@ -8,6 +8,10 @@ export function isSafeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+export function isPositiveCount(value: unknown): value is number {
+  return isSafeCount(value) && value > 0;
+}
+
 export function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
 }

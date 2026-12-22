@@ -10,7 +10,7 @@ import {
 } from "../jsx/index.ts";
 
 import { invalidNativeArtifact } from "./native-loader-error.ts";
-import { isRecord } from "../runtime/guards.ts";
+import { isRecord, isUint32 } from "../runtime/guards.ts";
 
 const MAX_U32 = 0xffff_ffff;
 const UTF8 = new TextEncoder();
@@ -41,7 +41,7 @@ export function nativeTextWrapProvider(
     rowCount(request: TextWrapRowCountRequest): number {
       const checked = checkedText(request);
       const rows = exports.wrapRowCount(nativeRequest(checked));
-      if (!isU32(rows)) throw invalid("the artifact returned an invalid wrap row count");
+      if (!isUint32(rows)) throw invalid("the artifact returned an invalid wrap row count");
       return rows;
     },
     window(request: TextWrapWindowRequest): TextWrapWindow {
@@ -88,10 +88,6 @@ function checkedText(request: TextWrapRowCountRequest): CheckedText {
   return { text, byteLength, columns, initialColumn };
 }
 
-function isU32(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_U32;
-}
-
 function checkedWindow(
   output: unknown,
   checked: CheckedText,
@@ -103,7 +99,7 @@ function checkedWindow(
     throw invalid("the artifact returned an invalid wrap window");
   }
   const { totalRows } = output;
-  if (!isU32(totalRows) || output.firstRow !== firstRow) {
+  if (!isUint32(totalRows) || output.firstRow !== firstRow) {
     throw invalid("the artifact returned an inconsistent wrap window");
   }
   const rows = output.rows as readonly unknown[];
@@ -139,11 +135,11 @@ function checkedRow(row: unknown, invalid: (message: string) => Error): TextWrap
   const { width, hardBreak, overflow } = row;
   if (
     typeof text !== "string" ||
-    !isU32(sourceStart) ||
-    !isU32(sourceEnd) ||
-    !isU32(sourceStartUtf16) ||
-    !isU32(sourceEndUtf16) ||
-    !isU32(width) ||
+    !isUint32(sourceStart) ||
+    !isUint32(sourceEnd) ||
+    !isUint32(sourceStartUtf16) ||
+    !isUint32(sourceEndUtf16) ||
+    !isUint32(width) ||
     typeof hardBreak !== "boolean" ||
     typeof overflow !== "boolean"
   ) {

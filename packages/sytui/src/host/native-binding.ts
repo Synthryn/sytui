@@ -19,9 +19,10 @@ import {
   registerLoadedNativeSession,
 } from "./native-session-runtime-private.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
-import type {
-  NativeStyleRegistryHandle,
-  NativeStyleRegistryRegistrationInput,
+import {
+  isNativeStyleRegistry,
+  type NativeStyleRegistryHandle,
+  type NativeStyleRegistryRegistrationInput,
 } from "./native-style-registry-private.ts";
 import {
   isNativeMotionAuthoring,
@@ -360,21 +361,6 @@ function loadedNativeMotionAuthoring(
   Object.freeze(LoadedNativeMotionAuthoring.prototype);
   Object.freeze(LoadedNativeMotionAuthoring);
   return LoadedNativeMotionAuthoring;
-}
-
-function isNativeStyleRegistry(value: unknown): value is NativeStyleRegistryHandle {
-  if (value === null || typeof value !== "object") return false;
-  return typeof nativeMethod(value, "register") === "function";
-}
-
-function nativeMethod(value: object, key: string): unknown {
-  let current: object | null = value;
-  while (current !== null) {
-    const descriptor = Object.getOwnPropertyDescriptor(current, key);
-    if (descriptor !== undefined) return "value" in descriptor ? descriptor.value : undefined;
-    current = Reflect.getPrototypeOf(current);
-  }
-  return undefined;
 }
 
 export function asNativeBinding(

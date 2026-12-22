@@ -31,7 +31,6 @@ import type {
   StyleVariantSource,
 } from "./style-registry.ts";
 
-const freeze = Object.freeze;
 const MAX_BYTE_COUNT = 4_096;
 const DECIMAL_PATTERN = /^(?:0|-?[1-9]\d*)$/u;
 const UNSIGNED_DECIMAL_PATTERN = /^(?:0|[1-9]\d*)$/u;
@@ -93,7 +92,7 @@ export function normalizeSnapshot(
   const provenanceValue = sourceValue(source, "provenance");
   const provenance =
     provenanceValue === undefined || provenanceValue === null
-      ? freeze({
+      ? Object.freeze({
           catalogRevision,
           extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
           extensionRevision,
@@ -112,19 +111,19 @@ export function normalizeSnapshot(
   ) {
     throw new TypeError("native style registry provenance disagreed with its snapshot");
   }
-  return freeze({
+  return Object.freeze({
     catalogRevision,
     extensionBytes,
     extensionIdentity,
-    extensionRanges: freeze(extensionRanges),
+    extensionRanges: Object.freeze(extensionRanges),
     namespace,
-    properties: freeze(properties),
+    properties: Object.freeze(properties),
     provenance,
     registryBytes,
     registryIdentity,
     registryRevision,
-    utilities: freeze(utilities),
-    variants: freeze(variants),
+    utilities: Object.freeze(utilities),
+    variants: Object.freeze(variants),
     extensionRevision,
     extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     registryContractId: STYLE_REGISTRY_CONTRACT_ID,
@@ -157,7 +156,7 @@ function normalizeProvenance(value: unknown): StyleRegistryProvenance {
   if (extensionContractId !== STYLE_EXTENSION_CONTRACT_ID) {
     throw new TypeError("native style extension provenance was not canonical");
   }
-  return freeze({
+  return Object.freeze({
     catalogRevision: revisionField(source, "catalogRevision"),
     extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionRevision: revisionField(source, "extensionRevision"),
@@ -169,7 +168,7 @@ function normalizeProvenance(value: unknown): StyleRegistryProvenance {
 
 function normalizeRange(value: unknown): StyleExtensionRange {
   const source = record(value, "native style extension range");
-  return freeze({
+  return Object.freeze({
     end: numberField(source, "end"),
     namespace: stringField(source, "namespace"),
     start: numberField(source, "start"),
@@ -178,7 +177,7 @@ function normalizeRange(value: unknown): StyleExtensionRange {
 
 function normalizeProperty(value: unknown): StylePropertyMetadata {
   const source = record(value, "native style property");
-  return freeze({
+  return Object.freeze({
     access: enumField(source, "access", ["authorable", "context-only"] as const),
     dependency: enumField(source, "dependency", [
       "none",
@@ -255,29 +254,29 @@ function normalizeValueType(value: unknown): StyleRegistryValueType {
     case "semantic-color":
     case "gradient":
     case "shadow":
-      return freeze({ kind });
+      return Object.freeze({ kind });
     case "integer":
-      return freeze({
+      return Object.freeze({
         kind,
         max: decimalField(source, "max"),
         min: decimalField(source, "min"),
       });
     case "fixed-point":
-      return freeze({
+      return Object.freeze({
         kind,
         maxRaw: decimalField(source, "maxRaw"),
         minRaw: decimalField(source, "minRaw"),
         scale: numberField(source, "scale"),
       });
     case "fraction":
-      return freeze({
+      return Object.freeze({
         kind,
         maxDenominator: unsignedDecimalField(source, "maxDenominator"),
         maxNumerator: decimalField(source, "maxNumerator"),
         minNumerator: decimalField(source, "minNumerator"),
       });
     case "length":
-      return freeze({
+      return Object.freeze({
         kind,
         maxFixed: numberField(source, "maxFixed"),
         maxFlexWeight: numberField(source, "maxFlexWeight"),
@@ -285,9 +284,12 @@ function normalizeValueType(value: unknown): StyleRegistryValueType {
       });
     case "text":
     case "bytes":
-      return freeze({ kind, maxBytes: numberField(source, "maxBytes") });
+      return Object.freeze({ kind, maxBytes: numberField(source, "maxBytes") });
     case "enum":
-      return freeze({ kind, values: freeze(stringArray(sourceValue(source, "values"))) });
+      return Object.freeze({
+        kind,
+        values: Object.freeze(stringArray(sourceValue(source, "values"))),
+      });
     default:
       throw new TypeError(`native style value type ${kind} was unsupported`);
   }
@@ -301,27 +303,30 @@ function normalizeInitialValue(value: unknown): StyleInitialValue {
     case "shadow":
       return normalizeRichInitialValue(kind, source, normalizeSemanticColor);
     case "boolean":
-      return freeze({ kind, value: booleanValue(sourceValue(source, "value", "boolean")) });
+      return Object.freeze({ kind, value: booleanValue(sourceValue(source, "value", "boolean")) });
     case "integer":
-      return freeze({ kind, value: decimalValue(sourceValue(source, "value", "integer")) });
+      return Object.freeze({ kind, value: decimalValue(sourceValue(source, "value", "integer")) });
     case "fixed-point":
-      return freeze({
+      return Object.freeze({
         kind,
         raw: decimalValue(sourceValue(source, "raw")),
         scale: numberField(source, "scale"),
       });
     case "fraction":
-      return freeze({
+      return Object.freeze({
         denominator: unsignedDecimalValue(sourceValue(source, "denominator")),
         kind,
         numerator: decimalValue(sourceValue(source, "numerator")),
       });
     case "length":
-      return freeze({ kind, value: normalizeLength(sourceValue(source, "value", "length")) });
+      return Object.freeze({
+        kind,
+        value: normalizeLength(sourceValue(source, "value", "length")),
+      });
     case "color":
-      return freeze({ kind, value: normalizeColor(sourceValue(source, "value", "color")) });
+      return Object.freeze({ kind, value: normalizeColor(sourceValue(source, "value", "color")) });
     case "semantic-color":
-      return freeze({
+      return Object.freeze({
         kind,
         value: normalizeSemanticColor(
           sourceValue(source, "value") ??
@@ -330,11 +335,17 @@ function normalizeInitialValue(value: unknown): StyleInitialValue {
         ),
       });
     case "text":
-      return freeze({ kind, value: stringValue(sourceValue(source, "value", "text")) });
+      return Object.freeze({ kind, value: stringValue(sourceValue(source, "value", "text")) });
     case "bytes":
-      return freeze({ kind, value: freeze(byteArray(sourceValue(source, "value", "bytes"))) });
+      return Object.freeze({
+        kind,
+        value: Object.freeze(byteArray(sourceValue(source, "value", "bytes"))),
+      });
     case "enum":
-      return freeze({ kind, value: stringValue(sourceValue(source, "value", "enumeration")) });
+      return Object.freeze({
+        kind,
+        value: stringValue(sourceValue(source, "value", "enumeration")),
+      });
     default:
       throw new TypeError(`native style initial value ${kind} was unsupported`);
   }
@@ -346,11 +357,11 @@ function normalizeLength(value: unknown): StyleLengthValue {
   switch (kind) {
     case "fixed":
     case "percent":
-      return freeze({ kind, value: numberField(source, "value") });
+      return Object.freeze({ kind, value: numberField(source, "value") });
     case "auto":
-      return freeze({ kind });
+      return Object.freeze({ kind });
     case "flex":
-      return freeze({
+      return Object.freeze({
         grow: numberField(source, "grow"),
         kind,
         shrink: numberField(source, "shrink"),
@@ -367,7 +378,7 @@ function normalizeColor(value: unknown): Readonly<{
   readonly alpha: number;
 }> {
   const source = record(value, "native style color");
-  return freeze({
+  return Object.freeze({
     alpha: numberField(source, "alpha"),
     blue: numberField(source, "blue"),
     green: numberField(source, "green"),
@@ -383,7 +394,7 @@ function normalizeSemanticColor(value: unknown): StyleSemanticColor {
   const source = record(value, "native style semantic color");
   const kindValue = sourceValue(source, "kind");
   if (kindValue === undefined && sourceValue(source, "red") !== undefined) {
-    return freeze({ ...normalizeColor(source), kind: "rgba" });
+    return Object.freeze({ ...normalizeColor(source), kind: "rgba" });
   }
   const kind = stringField(source, "kind");
   if (kind === "terminal-default") return "terminal-default";
@@ -391,34 +402,34 @@ function normalizeSemanticColor(value: unknown): StyleSemanticColor {
     const index = numberField(source, "index");
     if (!Number.isInteger(index) || index < 0 || index > (kind === "ansi16" ? 15 : 255))
       throw new TypeError("native semantic color index was out of range");
-    return freeze({ kind, index });
+    return Object.freeze({ kind, index });
   }
-  if (kind === "token") return freeze({ kind, name: stringField(source, "name") });
-  if (kind === "rgba") return freeze({ ...normalizeColor(source), kind });
+  if (kind === "token") return Object.freeze({ kind, name: stringField(source, "name") });
+  if (kind === "rgba") return Object.freeze({ ...normalizeColor(source), kind });
   throw new TypeError(`native semantic color ${kind} was unsupported`);
 }
 
 function normalizeUtility(value: unknown): StyleUtilityMetadata {
   const source = record(value, "native style utility");
-  return freeze({
+  return Object.freeze({
     expansion: nullableString(sourceValue(source, "expansion")),
     name: stringField(source, "name"),
     property: normalizePropertyReference(sourceValue(source, "property")),
     value: nullableString(sourceValue(source, "value")),
-    values: freeze(stringArray(sourceValue(source, "values"))),
+    values: Object.freeze(stringArray(sourceValue(source, "values"))),
   });
 }
 
 function normalizePropertyReference(value: unknown): StylePropertyReferenceMetadata | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "number")
-    return freeze({ id: numberValue(value, "style property reference") });
-  if (typeof value === "string") return freeze({ name: value });
+    return Object.freeze({ id: numberValue(value, "style property reference") });
+  if (typeof value === "string") return Object.freeze({ name: value });
   const source = record(value, "native style property reference");
   const id = sourceValue(source, "id");
   if (id !== undefined && id !== null)
-    return freeze({ id: numberValue(id, "style property reference") });
-  return freeze({ name: stringField(source, "name") });
+    return Object.freeze({ id: numberValue(id, "style property reference") });
+  return Object.freeze({ name: stringField(source, "name") });
 }
 
 function normalizeVariant(value: unknown): StyleVariantMetadata {
@@ -432,7 +443,7 @@ function normalizeVariant(value: unknown): StyleVariantMetadata {
     "route",
     "reduced-motion",
   ] as const);
-  return freeze({
+  return Object.freeze({
     dependency,
     generation: enumField(source, "generation", [
       "static",
@@ -466,15 +477,15 @@ function normalizeVariantSource(value: unknown): StyleVariantSource {
   const kind = stringField(source, "kind");
   switch (kind) {
     case "catalog":
-      return freeze({ kind, prefix: stringField(source, "catalog", "prefix") });
+      return Object.freeze({ kind, prefix: stringField(source, "catalog", "prefix") });
     case "context":
-      return freeze({
+      return Object.freeze({
         kind,
         property: numberField(source, "property"),
         value: normalizeInitialValue(sourceValue(source, "value")),
       });
     case "capability":
-      return freeze({
+      return Object.freeze({
         capability: enumField(source, "capability", [
           "none",
           "truecolor",
@@ -489,7 +500,7 @@ function normalizeVariantSource(value: unknown): StyleVariantSource {
         kind,
       });
     case "selector":
-      return freeze({ kind, selector: stringField(source, "selector") });
+      return Object.freeze({ kind, selector: stringField(source, "selector") });
     default:
       throw new TypeError(`native style variant source ${kind} was unsupported`);
   }

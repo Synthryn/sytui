@@ -15,9 +15,8 @@ import {
 } from "../jsx/index.ts";
 
 import { invalidNativeArtifact } from "./native-loader-error.ts";
-import { isRecord } from "../runtime/guards.ts";
+import { isRecord, isUint32 } from "../runtime/guards.ts";
 
-const MAX_U32 = 0xffff_ffff;
 const MAX_DEPTH = 256;
 
 const NODE_KINDS: ReadonlySet<unknown> = new Set<MarkdownNodeKind>([
@@ -92,13 +91,13 @@ export function nativeMarkupProvider(
       const { language, code, firstLine, lineLimit, parseBudget } = request;
       if (typeof language !== "string") throw new TypeError("highlight language must be a string");
       admitText(code, "highlight code", HIGHLIGHT_MAX_BYTES);
-      if (!isU32(firstLine)) throw new RangeError("highlight firstLine must be a uint32");
-      if (!isU32(lineLimit) || lineLimit < 1 || lineLimit > HIGHLIGHT_MAX_WINDOW_LINES) {
+      if (!isUint32(firstLine)) throw new RangeError("highlight firstLine must be a uint32");
+      if (!isUint32(lineLimit) || lineLimit < 1 || lineLimit > HIGHLIGHT_MAX_WINDOW_LINES) {
         throw new RangeError(
           `highlight lineLimit must be 1..=${String(HIGHLIGHT_MAX_WINDOW_LINES)}`,
         );
       }
-      if (!isU32(parseBudget)) throw new RangeError("highlight parseBudget must be a uint32");
+      if (!isUint32(parseBudget)) throw new RangeError("highlight parseBudget must be a uint32");
       const output = exports.highlightCode({ language, code, firstLine, lineLimit, parseBudget });
       return checkedHighlight(output, firstLine, lineLimit, invalid);
     },
@@ -115,10 +114,6 @@ function admitText(text: unknown, label: string, maxBytes: number): asserts text
       `${label} is ${String(bytes)} bytes; the native limit is ${String(maxBytes)}`,
     );
   }
-}
-
-function isU32(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_U32;
 }
 
 function checkedNode(
@@ -141,10 +136,10 @@ function checkedNode(
     !isNodeKind(kind) ||
     typeof text !== "string" ||
     typeof info !== "string" ||
-    !isU32(level) ||
+    !isUint32(level) ||
     typeof flag !== "boolean" ||
-    !isU32(start) ||
-    !isU32(end) ||
+    !isUint32(start) ||
+    !isUint32(end) ||
     !Array.isArray(children)
   ) {
     throw invalid("the artifact returned an invalid markdown node");
@@ -165,7 +160,7 @@ function checkedHighlight(
     throw invalid("the artifact returned an invalid highlight window");
   }
   const { language, totalLines, complete } = output;
-  if (typeof language !== "string" || !isU32(totalLines) || typeof complete !== "boolean") {
+  if (typeof language !== "string" || !isUint32(totalLines) || typeof complete !== "boolean") {
     throw invalid("the artifact returned an invalid highlight window");
   }
   const rawLines = output.lines as readonly unknown[];

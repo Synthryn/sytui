@@ -3,7 +3,7 @@ import { graphemeMetrics, lineRanges } from "./controllers/index.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
 import type { SytuiInputMouseEvent, SytuiPointerMetadata } from "./public-types.ts";
-import { pointerSign } from "./pointer-metadata.ts";
+import { pointerSign } from "./runtime/sign.ts";
 import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
 export interface SytuiInputHitRegion {

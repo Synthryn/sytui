@@ -19,8 +19,6 @@ import {
   type ChartModel,
 } from "./chart-model.ts";
 
-const FREEZE = Object.freeze;
-
 export type ChartCellMode = "text" | "blocks" | "braille" | "table";
 export type ChartUnicodeProfile = "unicode" | "ascii" | UnicodeProfileId;
 
@@ -50,7 +48,7 @@ export function boundChartModel(model: ChartModel): ChartModel {
       });
 }
 
-const BRAILLE_DOTS = FREEZE([
+const BRAILLE_DOTS = Object.freeze([
   [0, 0, 1],
   [0, 1, 2],
   [0, 2, 4],

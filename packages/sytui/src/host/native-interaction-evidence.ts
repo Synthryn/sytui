@@ -1,5 +1,4 @@
 import { patchedPositions, rewrittenPositions } from "../runtime/array-patch.ts";
-import { geometryHasModalScope } from "./native-modal-presence.ts";
 import { incrementalIndex } from "./incremental-index.ts";
 import { RecentMemo } from "./recent-memo.ts";
 import type { FocusDirection, FocusScopeDefinition } from "../core/interaction-focus.ts";
@@ -111,7 +110,7 @@ export function hasNativeModalGeometry(
     geometry?.placements.some(
       (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
     ) === true ||
-    geometry?.hitRegions?.some(
+    geometry?.hitRegions.some(
       (region) =>
         (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
     ) === true
@@ -177,14 +176,6 @@ function validateCommitEvidence(
         `${columns}x${rows}`,
       );
     const witness = commit.geometry?.witness;
-    const hasModalScope = geometryHasModalScope(commit.geometry);
-    if (hasModalScope && witness === undefined) {
-      return targetError(
-        "interaction.native.evidence.commit",
-        "a transaction-bound witness for modal geometry",
-        "missing geometry witness",
-      );
-    }
     if (
       witness !== undefined &&
       (witness.transaction !== transaction ||

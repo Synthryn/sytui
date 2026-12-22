@@ -1,6 +1,7 @@
 import { invalidInput, type ControllerInput, type ControllerResult } from "./shared.ts";
 import { success, failure } from "../runtime/result.ts";
 import { omitUndefined } from "../runtime/optional.ts";
+import { isPrintableControllerKey } from "../runtime/text.ts";
 
 export type MovementKind =
   | "left"
@@ -411,7 +412,7 @@ function keyboardInsertion(
   if (key === "Enter" && !control && !meta && !alt) {
     return { kind: "insert", commandId: "input.insert", text: "\n" };
   }
-  if (!isPrintableText(key) || control || meta || alt) {
+  if (!isPrintableControllerKey(key) || control || meta || alt) {
     return undefined;
   }
   return { kind: "insert", commandId: "input.insert", text: key };
@@ -425,15 +426,4 @@ function isModifier(modifier: string): boolean {
   return (
     modifier === "shift" || modifier === "control" || modifier === "meta" || modifier === "alt"
   );
-}
-
-function isPrintableText(value: string): boolean {
-  if (value.length === 0 || !value.isWellFormed()) return false;
-  let hasNonAscii = false;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f)) return false;
-    if (codePoint > 0x7f) hasNonAscii = true;
-  }
-  return value.length === 1 || hasNonAscii;
 }

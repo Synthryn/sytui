@@ -136,6 +136,11 @@ function activeError(operation: string): ControllerError {
   );
 }
 
+// Input bindings drop these rejections silently. Custom controllers report them too, so they are
+// recognised by value rather than by identity.
+export const TEXT_LIMIT_EXPECTED = "text within maxLength";
+export const COMPOSITION_LIMIT_PREFIX = "well-formed text no longer than ";
+
 export function invalidInput(
   operation: string,
   received: string,

@@ -67,15 +67,14 @@ export function directOverlaysKey(overlays: DirectOverlays): string {
 export function planDirectOverlays(
   overlays: DirectOverlays,
   natural: NativeOverlayNaturalCommit,
-  viewport: { readonly columns: number; readonly rows: number },
 ): NativeOverlayPlan | null {
   if (orderedRoots(overlays.roots).length === 0) return null;
   const geometry = natural.applied.geometry;
   if (geometry === undefined) {
     throw new Error("native overlay planning requires natural geometry evidence");
   }
-  const columns = geometry.witness?.columns ?? viewport.columns;
-  const rows = geometry.witness?.rows ?? viewport.rows;
+  const columns = geometry.witness.columns;
+  const rows = geometry.witness.rows;
   const placements = new Map(
     geometry.placements.map((placement) => [placement.nativeNode, placement] as const),
   );

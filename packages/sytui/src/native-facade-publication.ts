@@ -151,7 +151,7 @@ function acknowledgedNativeEvidence(
   applied: NativeAppliedCommit,
 ): NativeInteractionEvidence {
   const geometry = applied.geometry;
-  if (geometry === undefined || geometry.witness === undefined) {
+  if (geometry === undefined) {
     throw new Error("native applied commit is missing its geometry witness");
   }
   const nativeFrame = applied.nativeFrame;
@@ -299,7 +299,7 @@ function validateNativeMotionWitness(options: {
     throw new Error("native motion applied witness does not match its semantic context");
   }
   const geometry = applied.geometry;
-  if (geometry === undefined || geometry.witness === undefined) {
+  if (geometry === undefined) {
     throw new Error("native motion applied commit is missing its geometry witness");
   }
   if (

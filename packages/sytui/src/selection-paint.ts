@@ -276,7 +276,7 @@ export class NativeSelectionPaintTicket {
       applied.columns !== context.columns ||
       applied.rows !== context.rows ||
       applied.frame !== context.frame ||
-      geometry?.witness?.transaction !== applied.transaction ||
+      geometry?.witness.transaction !== applied.transaction ||
       frame === undefined ||
       pending.artifacts === undefined ||
       this.#baseline.nativeFrame === undefined ||

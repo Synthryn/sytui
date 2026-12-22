@@ -10,8 +10,6 @@ import {
   nativeMotionAuthoring as adaptNativeMotionAuthoring,
 } from "./native-motion-private.ts";
 
-const freeze = Object.freeze;
-
 export type NativeMotionAuthoringOptions = NativeLoaderOptions;
 
 export function createNativeMotionAuthoring(
@@ -35,5 +33,5 @@ export function nativeMotionAuthoring(value: unknown): MotionAuthoringNativeAdap
       "the native motion authoring handle has an invalid shape",
     );
   }
-  return freeze(adaptNativeMotionAuthoring(value));
+  return Object.freeze(adaptNativeMotionAuthoring(value));
 }

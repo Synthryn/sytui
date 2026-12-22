@@ -48,8 +48,8 @@ import {
   hasExactOwnDataProperties,
   isPromiseLike,
   isNonProxyRecord,
-  isUint64String,
 } from "./host-node-validation-primitives.ts";
+import { isCanonicalUint64, isPositiveCount, isSafeCount } from "../runtime/guards.ts";
 
 export function assertActiveHost(state: NodeTerminalHostState): void {
   if (state !== "active") {
@@ -84,8 +84,8 @@ export function requireHandleReadResult(value: unknown): NodeTerminalHandleReadR
   if (
     hasExactOwnDataProperties(value, ["columns", "outcome", "rows"]) &&
     value.outcome === "resize" &&
-    isPositiveSafeInteger(value.columns) &&
-    isPositiveSafeInteger(value.rows)
+    isPositiveCount(value.columns) &&
+    isPositiveCount(value.rows)
   ) {
     return Object.freeze({ outcome: "resize", columns: value.columns, rows: value.rows });
   }
@@ -209,11 +209,11 @@ function validateSessionCloseReport(value: unknown): SessionCloseReportValidatio
   if (
     !(
       isWriterState(value.writer.state) &&
-      isNonNegativeSafeInteger(value.writer.queuedTransactions) &&
-      isNonNegativeSafeInteger(value.writer.queuedBytes) &&
+      isSafeCount(value.writer.queuedTransactions) &&
+      isSafeCount(value.writer.queuedBytes) &&
       (value.writer.activeTransactionId === null ||
         isBoundedString(value.writer.activeTransactionId, 128)) &&
-      isNonNegativeSafeInteger(value.writer.activeAcceptedByteOffset)
+      isSafeCount(value.writer.activeAcceptedByteOffset)
     )
   ) {
     return Object.freeze({ kind: "invalid" });
@@ -253,12 +253,12 @@ function isProbeBrokerSnapshot(value: unknown): value is ProbeBrokerSnapshot {
       "routeGeneration",
     ]) &&
     isContractIdentifier(value.route) &&
-    isUint64String(value.routeGeneration) &&
-    isUint64String(value.epoch) &&
+    isCanonicalUint64(value.routeGeneration) &&
+    isCanonicalUint64(value.epoch) &&
     typeof value.firstUsableFrame === "boolean" &&
     (value.active === null ||
       isActiveProbeSnapshot(value.active, value.routeGeneration, value.epoch)) &&
-    isNonNegativeSafeInteger(value.quarantinedReplies) &&
+    isSafeCount(value.quarantinedReplies) &&
     typeof value.cleanupPending === "boolean" &&
     (value.cleanupState === "clean" ||
       value.cleanupState === "failed" ||
@@ -293,16 +293,16 @@ function isActiveProbeSnapshot(
     isContractIdentifier(value.probeId) &&
     isContractIdentifier(value.feature) &&
     isContractIdentifier(value.leaseId) &&
-    isUint64String(value.routeGeneration) &&
+    isCanonicalUint64(value.routeGeneration) &&
     value.routeGeneration === routeGeneration &&
-    isUint64String(value.epoch) &&
+    isCanonicalUint64(value.epoch) &&
     value.epoch === epoch &&
-    isNonNegativeSafeInteger(value.startedAtMs) &&
-    isNonNegativeSafeInteger(value.deadlineMs) &&
+    isSafeCount(value.startedAtMs) &&
+    isSafeCount(value.deadlineMs) &&
     value.deadlineMs >= value.startedAtMs &&
     value.deadlineMs - value.startedAtMs <= MAX_PROBE_TIMEOUT_MS &&
-    isNonNegativeSafeInteger(value.replyCount) &&
-    isPositiveSafeInteger(value.maxReplies) &&
+    isSafeCount(value.replyCount) &&
+    isPositiveCount(value.maxReplies) &&
     value.maxReplies <= MAX_ACTIVE_PROBE_REPLIES &&
     value.replyCount <= value.maxReplies &&
     (value.phase === "waiting" || (value.phase === "sending" && value.replyCount === 0))
@@ -554,14 +554,6 @@ function readClosedArray(value: unknown, maximumLength: number): ClosedArrayRead
     values.push(descriptor.value);
   }
   return Object.freeze({ kind: "accepted", values: Object.freeze(values) });
-}
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isBoundedString(value: unknown, maximumLength: number): value is string {

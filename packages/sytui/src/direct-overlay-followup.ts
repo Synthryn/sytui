@@ -79,10 +79,7 @@ export function directOverlayFollowup(options: {
     if (attempted) return null;
     attempted = true;
     const direct = options.overlays[0];
-    const plan =
-      direct === undefined
-        ? null
-        : planDirectOverlays(direct.overlays, { applied }, options.context);
+    const plan = direct === undefined ? null : planDirectOverlays(direct.overlays, { applied });
     if (plan === null) return null;
     options.remember({
       key: directOverlayKey(options.context),

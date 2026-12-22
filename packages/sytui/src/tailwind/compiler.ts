@@ -350,7 +350,6 @@ function hash(text: string): string {
 class Session implements TailwindCompiler {
   readonly stylesheet: string;
   private official: Official;
-  private readonly source: string;
   private spare: Promise<void> | undefined;
   private spareReady: Official | undefined;
   private readonly makeSpare: () => Promise<Official>;
@@ -381,7 +380,6 @@ class Session implements TailwindCompiler {
   constructor(
     official: Official,
     makeSpare: () => Promise<Official>,
-    source: string,
     stylesheet: string,
     maxCandidates: number,
     maxStrings: number,
@@ -391,7 +389,6 @@ class Session implements TailwindCompiler {
     this.store = store;
     this.official = official;
     this.makeSpare = makeSpare;
-    this.source = source;
     this.stylesheet = stylesheet;
     this.maxCandidates = maxCandidates;
     this.maxStrings = maxStrings;
@@ -836,7 +833,6 @@ function snapshotSession(
     return new Session(
       official,
       () => Promise.resolve(workerOfficial(source)),
-      source,
       stylesheet,
       bounds[0],
       bounds[1],
@@ -885,7 +881,6 @@ export async function createTailwindCompiler(
   return new Session(
     await officialCompiler(source),
     () => officialCompiler(source),
-    source,
     stylesheet,
     maxCandidates,
     maxStrings,

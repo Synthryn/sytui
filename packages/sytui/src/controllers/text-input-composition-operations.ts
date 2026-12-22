@@ -13,7 +13,7 @@ import {
 } from "./text-input-history.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputViewport } from "./text-input-viewport.ts";
-import { invalidInput, type ControllerResult } from "./shared.ts";
+import { invalidInput, TEXT_LIMIT_EXPECTED, type ControllerResult } from "./shared.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
 import { success, failure } from "../runtime/result.ts";
 
@@ -244,11 +244,7 @@ function updateComposition(
   const snapshot = context.getSnapshot();
   const retainedLength = active.start + snapshot.value.length - active.end;
   if (text.length > snapshot.maxLength - retainedLength) {
-    return invalidComposition(
-      operation,
-      String(retainedLength + text.length),
-      "text within maxLength",
-    );
+    return invalidComposition(operation, String(retainedLength + text.length), TEXT_LIMIT_EXPECTED);
   }
   const nextValue = `${snapshot.value.slice(0, active.start)}${text}${snapshot.value.slice(active.end)}`;
   const nextEnd = active.start + text.length;
@@ -285,11 +281,7 @@ function commitStandaloneComposition(
   const snapshot = context.getSnapshot();
   const retainedLength = snapshot.selectionStart + snapshot.value.length - snapshot.selectionEnd;
   if (text.length > snapshot.maxLength - retainedLength) {
-    return invalidComposition(
-      operation,
-      String(retainedLength + text.length),
-      "text within maxLength",
-    );
+    return invalidComposition(operation, String(retainedLength + text.length), TEXT_LIMIT_EXPECTED);
   }
   if (text.length === 0) {
     context.setPreferredColumn(undefined);

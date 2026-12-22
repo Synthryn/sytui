@@ -16,7 +16,6 @@ export const MAX_TEARDOWN_TIMEOUT_MS = 5_000;
 export const MAX_SESSION_CLOSE_ERRORS = 32;
 export const MAX_MODE_RESTORE_RECORDS = 64;
 export const MAX_ACTIVE_PROBE_REPLIES = 64;
-export const UINT64_MAX = 18_446_744_073_709_551_615n;
 
 export const HANDLE_OPEN_REFUSAL = "injected terminal handle refused the open request";
 export const HANDLE_READ_UNAVAILABLE = "injected terminal handle reported input unavailable";

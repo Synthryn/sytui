@@ -100,10 +100,10 @@ function retainEqual<Entry>(
 export class NativeGeometryAssembler {
   readonly #placements = new Map<string, NativeGeometryPlacement>();
   readonly #nodes = new Map<string, string>();
-  #hitRegions: Map<string, NativeGeometryHitRegion> | undefined;
+  readonly #hitRegions = new Map<string, NativeGeometryHitRegion>();
   #primed = false;
   #placementList: readonly NativeGeometryPlacement[] = Object.freeze([]);
-  #hitRegionList: readonly NativeGeometryHitRegion[] | undefined;
+  #hitRegionList: readonly NativeGeometryHitRegion[] = Object.freeze([]);
   /** Where each native node (hit region key) sits in its list; built when a patch first needs it. */
   #placementPositions: Map<string, number> | undefined;
   #hitRegionPositions: Map<string, number> | undefined;
@@ -111,8 +111,8 @@ export class NativeGeometryAssembler {
   reset(): void {
     this.#placements.clear();
     this.#nodes.clear();
-    this.#hitRegions = undefined;
-    this.#hitRegionList = undefined;
+    this.#hitRegions.clear();
+    this.#hitRegionList = Object.freeze([]);
     this.#placementList = Object.freeze([]);
     this.#placementPositions = undefined;
     this.#hitRegionPositions = undefined;
@@ -156,12 +156,6 @@ export class NativeGeometryAssembler {
     if (!this.#primed) {
       throw fail("the artifact returned a geometry delta without a baseline", artifactPath);
     }
-    if (
-      this.#hitRegions === undefined &&
-      (packed.hitRegions.length > 0 || packed.removedHitRegions.length > 0)
-    ) {
-      throw fail("the artifact returned a hit region delta without a baseline", artifactPath);
-    }
     if (packed.shifts.length > 0 && packed.removedPlacements.length > 0) {
       throw fail("the artifact shifted placements of a list it also removed from", artifactPath);
     }
@@ -191,13 +185,13 @@ export class NativeGeometryAssembler {
         fail,
       );
     }
-    if (hitRegionsChanged && this.#hitRegions !== undefined) {
+    if (hitRegionsChanged) {
       this.#refreshHitRegions(hitRegions, packed.removedHitRegions);
     }
     return Object.freeze({
       ...envelope,
       placements: this.#placementList,
-      ...(this.#hitRegionList === undefined ? {} : { hitRegions: this.#hitRegionList }),
+      hitRegions: this.#hitRegionList,
     });
   }
 
@@ -205,13 +199,9 @@ export class NativeGeometryAssembler {
     const placements = retainEqual(full.placements, this.#placementList, (placement) =>
       this.#placements.get(placement.nativeNode),
     );
-    const known = this.#hitRegions;
-    const hitRegions =
-      full.hitRegions === undefined
-        ? undefined
-        : retainEqual(full.hitRegions, this.#hitRegionList, (region) =>
-            known?.get(hitRegionKey(region)),
-          );
+    const hitRegions = retainEqual(full.hitRegions, this.#hitRegionList, (region) =>
+      this.#hitRegions.get(hitRegionKey(region)),
+    );
     this.reset();
     for (const placement of placements) {
       this.#placements.set(placement.nativeNode, placement);
@@ -219,17 +209,13 @@ export class NativeGeometryAssembler {
     }
     this.#placementList = placements;
     this.#primed = true;
-    if (hitRegions !== undefined) {
-      const regions = new Map<string, NativeGeometryHitRegion>();
-      for (const region of hitRegions) regions.set(hitRegionKey(region), region);
-      this.#hitRegions = regions;
-      this.#hitRegionList = hitRegions;
-      // A repeated key cannot be addressed by a delta; native never sends one for it.
-      if (regions.size !== hitRegions.length) this.#primed = false;
-    }
+    for (const region of hitRegions) this.#hitRegions.set(hitRegionKey(region), region);
+    this.#hitRegionList = hitRegions;
+    // A repeated key cannot be addressed by a delta; native never sends one for it.
+    if (this.#hitRegions.size !== hitRegions.length) this.#primed = false;
     return placements === full.placements && hitRegions === full.hitRegions
       ? full
-      : Object.freeze({ ...full, placements, ...(hitRegions === undefined ? {} : { hitRegions }) });
+      : Object.freeze({ ...full, placements, hitRegions });
   }
 
   /**
@@ -320,13 +306,10 @@ export class NativeGeometryAssembler {
     removed: readonly string[],
   ): void {
     const previous = this.#hitRegionList;
-    const positions =
-      previous === undefined || removed.length > 0
-        ? undefined
-        : this.#positions(previous, "hitRegion");
+    const positions = removed.length > 0 ? undefined : this.#positions(previous, "hitRegion");
     const replaced = positions === undefined ? undefined : replacedPositions(changed, positions);
-    if (previous === undefined || replaced === undefined) {
-      this.#hitRegionList = Object.freeze([...(this.#hitRegions?.values() ?? [])]);
+    if (replaced === undefined) {
+      this.#hitRegionList = Object.freeze([...this.#hitRegions.values()]);
       this.#hitRegionPositions = undefined;
       return;
     }
@@ -405,7 +388,7 @@ export class NativeGeometryAssembler {
     fail: NativeGeometryFailure,
   ): boolean {
     const regions = this.#hitRegions;
-    if (regions === undefined || (changed.length === 0 && removed.length === 0)) return false;
+    if (changed.length === 0 && removed.length === 0) return false;
     for (const key of removed) {
       if (!regions.delete(key)) {
         throw fail(`the artifact removed unknown native hit region ${key}`, artifactPath);
