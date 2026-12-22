@@ -24,6 +24,7 @@ import {
 } from "../../direct-focus.ts";
 import { isTabStop } from "../../direct-interaction-props.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
+import { isWithin } from "./list-collection.ts";
 import { useMergedRefProp } from "./utils.ts";
 
 export type FocusManagerOptions = DirectFocusMoveOptions;
@@ -120,9 +121,13 @@ export function useFocusScope(
   useLayoutEffect(() => focusOnMount(), []);
   useLayoutEffect(
     () => () => {
-      if (restoreTo !== null) restoreTo.focus();
+      if (restoreTo === null) return;
+      // A non-modal scope lets focus leave: a press that took it elsewhere keeps it.
+      const focused = getFocused();
+      if (!contain && focused !== null && !isWithin(focused, root.current)) return;
+      restoreTo.focus();
     },
-    [restoreTo],
+    [restoreTo, contain, root],
   );
   const onKeyDownCapture = (event: DirectKeyEvent): void => {
     // The host names keys in lower case; a terminal's Shift+Tab arrives as `previous`.
