@@ -26,7 +26,7 @@ export function readySelectionFrame(frame: TextSelectionFrame | null): TextSelec
   return { read: () => frame };
 }
 
-/** Defers `source()` and its validation until a consumer reads the frame; a commit nobody reads pays nothing. */
+/** Defers `source()` and its validation until the frame is read. */
 export function lazySelectionFrame(
   source: () => TextSelectionFrame | null,
 ): TextSelectionFrameSlot {
@@ -49,7 +49,6 @@ export interface TextSelectionRuntime {
   readonly listeners: Set<(snapshot: TextSelectionSnapshot) => void>;
   readonly listenerSubscriptions: Map<(snapshot: TextSelectionSnapshot) => void, number>;
   frameSlot: TextSelectionFrameSlot;
-  /** The current frame, materializing a lazily supplied one. */
   readonly frame: TextSelectionFrame | null;
   selection: TextSelectionRange | null;
   granularity: TextSelectionGranularity;

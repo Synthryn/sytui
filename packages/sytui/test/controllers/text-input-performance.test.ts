@@ -4,10 +4,7 @@ import { spyOnSegmentation, type SegmentationStats } from "../support/spies.ts";
 
 const segmentation: SegmentationStats = { calls: 0, maximumInputLength: 0 };
 
-function dispatch(
-  controller: TextInputController,
-  input: "Home" | "Delete" | "Backspace" | "ArrowLeft",
-): void {
+function dispatch(controller: TextInputController, input: "Home" | "Delete" | "ArrowLeft"): void {
   const result = controller.dispatch({ kind: "keyboard", key: input });
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);
 }

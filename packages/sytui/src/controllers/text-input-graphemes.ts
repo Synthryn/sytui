@@ -33,7 +33,7 @@ export interface GraphemeSegment {
   readonly text: string;
 }
 
-/** Segment caller text at runtime grapheme boundaries without terminal geometry. */
+/** Runtime grapheme boundaries, without terminal geometry. */
 export function graphemeSegments(value: string): readonly GraphemeSegment[] {
   if (!value.isWellFormed()) throw new RangeError("text contains malformed UTF-16");
   return Object.freeze(
@@ -47,7 +47,6 @@ export function graphemeSegments(value: string): readonly GraphemeSegment[] {
   );
 }
 
-/** Segment once when callers need both edit boundaries and terminal-cell widths. */
 export function graphemeMetrics(
   value: string,
   profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE,
@@ -119,18 +118,9 @@ function spliceIndependentBoundaries(
   insertedLength: number,
 ): readonly number[] {
   const removedLength = end - start;
-  const nextLength = boundaries.length - removedLength + insertedLength;
   const next: number[] = [];
-  next.length = nextLength;
-  let index = 0;
-  while (index <= start) {
-    next[index] = index;
-    index += 1;
-  }
-  while (index <= start + insertedLength) {
-    next[index] = index;
-    index += 1;
-  }
+  next.length = boundaries.length - removedLength + insertedLength;
+  for (let index = 0; index <= start + insertedLength; index += 1) next[index] = index;
   const delta = insertedLength - removedLength;
   for (let oldIndex = end + 1; oldIndex < boundaries.length; oldIndex += 1) {
     next[oldIndex + delta] = at(boundaries, oldIndex) + delta;
@@ -216,10 +206,7 @@ export function nextBoundary(boundaries: readonly number[], cursor: number): num
 }
 
 export function cursorBoundary(boundaries: readonly number[], cursor: number): number {
-  const index = lowerBound(boundaries, cursor);
-  return boundaries[index] === cursor
-    ? cursor
-    : (boundaries[index] ?? boundaries[boundaries.length - 1] ?? cursor);
+  return boundaries[lowerBound(boundaries, cursor)] ?? boundaries[boundaries.length - 1] ?? cursor;
 }
 
 export function floorGraphemeBoundary(boundaries: readonly number[], cursor: number): number {
@@ -227,25 +214,30 @@ export function floorGraphemeBoundary(boundaries: readonly number[], cursor: num
   return ceiling === cursor ? cursor : previousBoundary(boundaries, ceiling);
 }
 
-function lowerBound(boundaries: readonly number[], value: number): number {
-  let start = 0;
-  let end = boundaries.length;
-  while (start < end) {
-    const middle = start + Math.floor((end - start) / 2);
-    const boundary = boundaries[middle];
-    if (boundary === undefined || boundary >= value) end = middle;
-    else start = middle + 1;
+export function lowerBound(
+  values: readonly number[],
+  target: number,
+  start = 0,
+  end = values.length,
+): number {
+  let first = start;
+  let last = end;
+  while (first < last) {
+    const middle = first + Math.floor((last - first) / 2);
+    const value = values[middle];
+    if (value === undefined || value >= target) last = middle;
+    else first = middle + 1;
   }
-  return start;
+  return first;
 }
 
-function upperBound(boundaries: readonly number[], value: number): number {
+export function upperBound(values: readonly number[], target: number): number {
   let start = 0;
-  let end = boundaries.length;
+  let end = values.length;
   while (start < end) {
     const middle = start + Math.floor((end - start) / 2);
-    const boundary = boundaries[middle];
-    if (boundary === undefined || boundary > value) end = middle;
+    const value = values[middle];
+    if (value === undefined || value > target) end = middle;
     else start = middle + 1;
   }
   return start;

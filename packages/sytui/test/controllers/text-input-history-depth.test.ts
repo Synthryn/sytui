@@ -23,7 +23,7 @@ function historyState(value: string) {
   );
 }
 
-describe("TextInputController history focus state", () => {
+describe("TextInputController history", () => {
   it("restores focus through undo and redo", () => {
     const controller = new TextInputController({ value: "draft" });
 

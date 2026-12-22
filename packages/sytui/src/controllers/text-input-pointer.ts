@@ -16,9 +16,8 @@ import {
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
 import { failure } from "../runtime/result.ts";
-import { lowerBound } from "./text-input-viewport.ts";
+import { lowerBound } from "./text-input-graphemes.ts";
 
-/** Cell-relative pointer coordinates accepted by a text input controller. */
 interface TextInputPointerPosition {
   readonly column: number;
   readonly row: number;
@@ -26,11 +25,9 @@ interface TextInputPointerPosition {
 
 export interface TextInputPointerContext {
   readonly snapshot: TextInputSnapshot;
-  readonly disabled: boolean;
   readonly navigation: TextInputNavigationCache;
   readonly metrics: TextInputMetricsCache;
-  /** Visual rows supplied by a wrapping textarea; logical rows otherwise. */
-  readonly lines?: readonly TextLineRange[];
+  readonly lines: readonly TextLineRange[];
   readonly wordPolicy: TextInputWordPolicy;
   readonly anchor: number;
   readonly pointerAnchor: number | undefined;
@@ -55,14 +52,14 @@ export function dispatchTextInputPointer(
   context: TextInputPointerContext,
   input: TextInputPointer,
 ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
-  const validation = validatePointerInput(input);
-  if (validation !== undefined) return failure(validation);
-  const before = context.snapshot;
   const phase = pointerPhase(input.phase);
   if (phase === undefined) {
     return failure(invalidInput("input.pointer", String(input.phase), "a supported pointer phase"));
   }
-  if (context.disabled) return textInputDispatchResult("input.pointer", before, before);
+  const validation = validatePointerInput(input);
+  if (validation !== undefined) return failure(validation);
+  const before = context.snapshot;
+  if (before.disabled) return textInputDispatchResult("input.pointer", before, before);
   if (phase === "wheel") {
     return failure(invalidInput("input.pointer", "wheel", "a caret or selection pointer phase"));
   }
@@ -90,9 +87,6 @@ export function dispatchTextInputPointer(
 }
 
 function validatePointerInput(input: TextInputPointer) {
-  if (pointerPhase(input.phase) === undefined) {
-    return invalidInput("input.pointer", String(input.phase), "a supported pointer phase");
-  }
   const modifiers = input.modifiers ?? [];
   if (
     !Array.isArray(modifiers) ||
@@ -200,7 +194,7 @@ function pointerOffset(
   return textInputOffsetAt(
     { column, row },
     context.snapshot.viewport,
-    context.lines ?? context.navigation.lines(value),
+    context.lines,
     metrics.boundaries,
     metrics.widths,
     value,
@@ -208,11 +202,7 @@ function pointerOffset(
   );
 }
 
-/**
- * Resolve a cell-relative pointer position to a UTF-16 grapheme boundary.
- * Coordinates are relative to the input viewport; callers own hit-region
- * validation, while this helper keeps wide clusters and scrolled lines safe.
- */
+// Coordinates are viewport-relative; the caller has already hit-tested the region.
 function textInputOffsetAt(
   position: TextInputPointerPosition,
   viewport: Readonly<{
@@ -222,8 +212,8 @@ function textInputOffsetAt(
   lines: readonly TextLineRange[],
   boundaries: readonly number[],
   widths: readonly number[],
-  value = "",
-  columns = Number.MAX_SAFE_INTEGER,
+  value: string,
+  columns: number,
 ): number | undefined {
   if (
     !Number.isSafeInteger(position.column) ||

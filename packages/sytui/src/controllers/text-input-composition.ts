@@ -2,28 +2,19 @@ import { cursorBoundary, graphemeBoundaries } from "./text-input-graphemes.ts";
 import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
 import { success, failure } from "../runtime/result.ts";
 
-/** Bounded composing text keeps IME previews from becoming an untracked buffer. */
 const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;
 
 export interface TextInputComposition {
-  /** UTF-16 range currently owned by the composing text. */
   readonly start: number;
   readonly end: number;
   readonly text: string;
-  /** Absolute UTF-16 caret offset at a grapheme boundary in the composed value. */
+  /** UTF-16 offset in the composed value, not in the preedit text. */
   readonly cursor: number;
-  /** UTF-16 selected-range start within the preedit text. */
+  /** UTF-16 offset within the preedit text, as is `selectionEnd`. */
   readonly selectionStart: number;
-  /** UTF-16 selected-range end within the preedit text. */
   readonly selectionEnd: number;
 }
 
-/**
- * Capabilities a host may rely on when routing editor input.
- *
- * Paste and composition are commands rather than guessed keyboard sequences:
- * hosts that have a native parser can forward their bounded text directly.
- */
 export interface TextInputCapabilities {
   readonly multiline: true;
   readonly selection: true;
@@ -43,11 +34,8 @@ export const TEXT_INPUT_CAPABILITIES: TextInputCapabilities = Object.freeze({
 export function validateCompositionCursor(
   text: string,
   cursor: number,
-  operation = "input.composition-update",
+  operation: string,
 ): ControllerResult<number> {
-  if (typeof text !== "string") {
-    return failure(invalidInput(operation, typeof text, "text"));
-  }
   if (!text.isWellFormed() || text.length > MAX_TEXT_INPUT_COMPOSITION_LENGTH) {
     return failure(
       invalidInput(
@@ -75,7 +63,7 @@ export function validateCompositionSelection(
   text: string,
   selectionStart: number,
   selectionEnd: number,
-  operation = "input.composition-update",
+  operation: string,
 ): ControllerResult<Readonly<{ readonly start: number; readonly end: number }>> {
   const start = validateCompositionCursor(text, selectionStart, operation);
   if (!start.ok) return start;

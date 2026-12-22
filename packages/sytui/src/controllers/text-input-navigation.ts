@@ -1,15 +1,13 @@
+import { lowerBound, upperBound } from "./text-input-graphemes.ts";
+
 export interface TextLineRange {
   readonly start: number;
   readonly end: number;
 }
 
-/** A grapheme-safe visual row derived from one logical line. */
 export interface TextVisualLineRange extends TextLineRange {
-  /** Logical line containing this visual row. */
   readonly logicalLine: number;
-  /** Terminal cells occupied by the row before clipping. */
   readonly width: number;
-  /** True when the row ends because of the soft-wrap width. */
   readonly softWrap: boolean;
 }
 
@@ -25,23 +23,21 @@ export interface TextWordRange {
 }
 
 /**
- * Word movement is explicit because host text systems disagree about what a
- * word is.  `unicode` follows the runtime's Unicode word-break tables and
- * keeps punctuation as separate stops; `whitespace` treats every non-space
- * run as one word, which is useful for shell-like input.
+ * `unicode` follows Unicode word-break tables and stops at punctuation; `whitespace` treats each
+ * non-space run as one word, as a shell does.
  */
 export type TextInputWordPolicy = "unicode" | "whitespace";
 
 export const DEFAULT_TEXT_INPUT_WORD_POLICY: TextInputWordPolicy = "unicode";
 
 export class TextInputNavigationCache {
-  #value: string | undefined;
-  #lines: readonly TextLineRange[] | undefined;
+  #value = "";
+  #lines = lineRanges("");
   #words: readonly TextWordSegment[] | undefined;
 
   lines(value: string): readonly TextLineRange[] {
     this.reset(value);
-    return this.#lines ?? [];
+    return this.#lines;
   }
 
   words(value: string): readonly TextWordSegment[] {
@@ -105,7 +101,6 @@ function lineBreakLength(value: string, index: number): number {
     : 0;
 }
 
-/** Segment a value once so repeated word motions do not re-scan its prefix. */
 function wordSegments(value: string): readonly TextWordSegment[] {
   return Object.freeze(
     [...wordSegmenter().segment(value)].map((segment) =>
@@ -141,7 +136,6 @@ export function lineColumn(
   return Math.max(0, Math.min(current - first, last - first));
 }
 
-/** Return the terminal-cell column for a grapheme-safe cursor. */
 export function lineCellColumn(
   boundaries: readonly number[],
   widths: readonly number[],
@@ -171,8 +165,7 @@ function cursorAtColumn(
   return boundaries[target] ?? line.end;
 }
 
-/** Resolve a terminal-cell column without placing a cursor inside a grapheme. */
-export function cursorAtCellColumn(
+function cursorAtCellColumn(
   boundaries: readonly number[],
   widths: readonly number[],
   line: TextLineRange,
@@ -195,14 +188,12 @@ export function cursorAtCellColumn(
   return boundaries[last] ?? line.end;
 }
 
-/** A cluster that belongs to a word: anything but whitespace. */
 function isWordCluster(value: string, boundaries: readonly number[], index: number): boolean {
   const start = boundaries[index];
   const end = boundaries[index + 1];
   return start !== undefined && end !== undefined && /\S/u.test(value.slice(start, end));
 }
 
-/** Build visual rows while retaining hard-newline and source-offset semantics. */
 export function visualLineRanges(
   value: string,
   boundaries: readonly number[],
@@ -281,7 +272,7 @@ export function visualLineRanges(
   return Object.freeze(visual);
 }
 
-/** Find a visual row, keeping a wrap boundary attached to the preceding row. */
+/** A wrap boundary belongs to the preceding row. */
 export function visualLineIndexAt(lines: readonly TextVisualLineRange[], cursor: number): number {
   if (lines.length === 0) return 0;
   let index = lineIndexAt(lines, cursor);
@@ -295,7 +286,6 @@ export function visualLineIndexAt(lines: readonly TextVisualLineRange[], cursor:
   return index;
 }
 
-/** Move between visual rows while preserving a terminal-cell preferred column. */
 export function moveVerticallyVisual(
   lines: readonly TextVisualLineRange[],
   boundaries: readonly number[],
@@ -446,7 +436,6 @@ export function findWordForward(
   return nextCursor;
 }
 
-/** Resolve a double-click position to one bounded, non-empty word range. */
 export function wordRangeAt(
   text: string,
   cursor: number,
@@ -624,7 +613,7 @@ function findWordForwardUncached(text: string, cursor: number): number {
   let nextCursor = cursor;
   while (!next.done) {
     const segment = next.value;
-    if (segment === undefined || !isWhitespace(segment.segment)) break;
+    if (!isWhitespace(segment.segment)) break;
     nextCursor += segment.segment.length;
     next = iterator.next();
   }
@@ -637,7 +626,7 @@ function findWordForwardUncached(text: string, cursor: number): number {
   if (isWhitespace(first.segment)) return nextCursor;
   while (!next.done) {
     const segment = next.value;
-    if (segment === undefined || segment.isWordLike || isWhitespace(segment.segment)) break;
+    if (segment.isWordLike || isWhitespace(segment.segment)) break;
     nextCursor += segment.segment.length;
     next = iterator.next();
   }
@@ -645,7 +634,7 @@ function findWordForwardUncached(text: string, cursor: number): number {
 }
 
 function isWhitespace(value: string): boolean {
-  return value.length > 0 && /^\s+$/u.test(value);
+  return /^\s+$/u.test(value);
 }
 
 function findWhitespaceBackward(text: string, cursor: number): number {
@@ -711,28 +700,4 @@ function nextCodePoint(
 function boundedTextOffset(text: string, cursor: number): number {
   if (!Number.isFinite(cursor)) return 0;
   return Math.min(text.length, Math.max(0, Math.trunc(cursor)));
-}
-
-function lowerBound(values: readonly number[], value: number): number {
-  let start = 0;
-  let end = values.length;
-  while (start < end) {
-    const middle = start + Math.floor((end - start) / 2);
-    const current = values[middle];
-    if (current === undefined || current >= value) end = middle;
-    else start = middle + 1;
-  }
-  return start;
-}
-
-function upperBound(values: readonly number[], value: number): number {
-  let start = 0;
-  let end = values.length;
-  while (start < end) {
-    const middle = start + Math.floor((end - start) / 2);
-    const current = values[middle];
-    if (current === undefined || current > value) end = middle;
-    else start = middle + 1;
-  }
-  return start;
 }

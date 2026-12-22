@@ -11,7 +11,6 @@ import {
   keyboardTextSelection,
   pointerTextSelection,
   selectTextSelection,
-  selectAllTextSelection,
   setTextSelection,
   setTextSelectionFrame,
   setTextSelectionFrameSource,
@@ -35,21 +34,8 @@ import {
 import type { ControllerError, ControllerResult } from "./shared.ts";
 
 export type { TextSelectionFrame } from "./text-selection-frame.ts";
-export type {
-  TextSelectionControllerOptions,
-  TextSelectionDispatch,
-  TextSelectionGranularity,
-  TextSelectionKeyboardInput,
-  TextSelectionPoint,
-  TextSelectionPointerInput,
-  TextSelectionRange,
-  TextSelectionSnapshot,
-} from "./text-selection-snapshot.ts";
 
-/**
- * Renderer-wide selection state. It consumes already materialized grapheme
- * spans, so pointer and copy operations never split a wide or combining glyph.
- */
+/** Works on whole grapheme spans, so copy never splits a wide or combining glyph. */
 export class TextSelectionController {
   readonly #state: TextSelectionRuntime;
 
@@ -81,12 +67,10 @@ export class TextSelectionController {
     return this.#state.disposed;
   }
 
-  /** Explicitly give renderer-wide interaction precedence over no other input. */
   focus(): TextSelectionSnapshot {
     return focusTextSelection(this.#state);
   }
 
-  /** Return keyboard/pointer fallback to the focused widget or host. */
   blur(): TextSelectionSnapshot {
     return blurTextSelection(this.#state);
   }
@@ -136,9 +120,7 @@ export class TextSelectionController {
   }
 
   select(point: TextSelectionPoint, granularity?: TextSelectionGranularity): TextSelectionSnapshot {
-    return granularity === undefined
-      ? selectTextSelection(this.#state, point)
-      : selectTextSelection(this.#state, point, granularity);
+    return selectTextSelection(this.#state, point, granularity);
   }
 
   extend(point: TextSelectionPoint): TextSelectionSnapshot {
@@ -154,14 +136,10 @@ export class TextSelectionController {
   }
 
   dispatchKeyboard(input: TextSelectionKeyboardInput): TextSelectionDispatch {
-    return dispatchTextSelectionKeyboard(this.#state, input, () => this.selectAll());
+    return dispatchTextSelectionKeyboard(this.#state, input);
   }
 
   keyboard(input: TextSelectionKeyboardInput): TextSelectionSnapshot {
-    return keyboardTextSelection(this.#state, input, () => this.selectAll());
-  }
-
-  private selectAll(): TextSelectionSnapshot {
-    return selectAllTextSelection(this.#state);
+    return keyboardTextSelection(this.#state, input);
   }
 }

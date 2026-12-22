@@ -1,5 +1,6 @@
 import { invalidInput, type ControllerInput, type ControllerResult } from "./shared.ts";
 import { success, failure } from "../runtime/result.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 
 export type MovementKind =
   | "left"
@@ -51,7 +52,10 @@ export type TextCommand =
 
 type CommandKind = TextCommand["kind"];
 
-const COMMAND_KINDS: Readonly<Record<string, CommandKind>> = Object.freeze({
+// Commands that carry required text are matched before this table.
+const COMMAND_KINDS: Readonly<
+  Record<string, Exclude<CommandKind, "insert" | "paste" | "composition-update">>
+> = Object.freeze({
   "input.focus": "focus",
   "input.blur": "blur",
   "input.delete-backward": "delete-backward",
@@ -60,9 +64,7 @@ const COMMAND_KINDS: Readonly<Record<string, CommandKind>> = Object.freeze({
   "input.delete-word-forward": "delete-word-forward",
   "input.delete-line-backward": "delete-line-backward",
   "input.delete-line-forward": "delete-line-forward",
-  "input.paste": "paste",
   "input.composition-start": "composition-start",
-  "input.composition-update": "composition-update",
   "input.composition-end": "composition-end",
   "input.composition-cancel": "composition-cancel",
   "input.left": "left",
@@ -244,19 +246,13 @@ function commandInput(
             : "composition-update",
       commandId,
       text,
-      ...(commandId === "input.composition-update" && compositionCursor !== undefined
-        ? { compositionCursor }
-        : {}),
-      ...(commandId === "input.composition-update" && compositionSelectionStart !== undefined
-        ? { compositionSelectionStart }
-        : {}),
-      ...(commandId === "input.composition-update" && compositionSelectionEnd !== undefined
-        ? { compositionSelectionEnd }
+      ...(commandId === "input.composition-update"
+        ? omitUndefined({ compositionCursor, compositionSelectionStart, compositionSelectionEnd })
         : {}),
     });
   }
   const kind = COMMAND_KINDS[commandId];
-  if (kind === undefined || kind === "insert") {
+  if (kind === undefined) {
     return failure(invalidInput("input.command", commandId, "an input command"));
   }
   if (
@@ -268,24 +264,23 @@ function commandInput(
     kind === "clear-selection" ||
     kind === "composition-cancel"
   ) {
-    return success({ kind, commandId: canonicalCommandId(kind) });
+    return success({ kind, commandId: COMMAND_IDS[kind] });
   }
   if (kind === "composition-start" || kind === "composition-end") {
     return success({
       kind,
-      commandId: canonicalCommandId(kind),
-      ...(text === undefined ? {} : { text }),
-      ...(compositionCursor === undefined ? {} : { compositionCursor }),
-      ...(compositionSelectionStart === undefined ? {} : { compositionSelectionStart }),
-      ...(compositionSelectionEnd === undefined ? {} : { compositionSelectionEnd }),
+      commandId: COMMAND_IDS[kind],
+      ...omitUndefined({
+        text,
+        compositionCursor,
+        compositionSelectionStart,
+        compositionSelectionEnd,
+      }),
     });
-  }
-  if (kind === "paste" || kind === "composition-update") {
-    return failure(invalidInput(commandId, "missing text", "bounded text"));
   }
   return success({
     kind,
-    commandId: canonicalCommandId(kind),
+    commandId: COMMAND_IDS[kind],
     extend: commandId.startsWith("input.select-"),
   });
 }
@@ -310,7 +305,7 @@ function keyboardCommand(key: string, modifiers: readonly string[]): TextCommand
   const lower = key.toLowerCase();
   if (alt && !control && !meta && (lower === "b" || lower === "f")) {
     const kind = lower === "b" ? "word-left" : "word-right";
-    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   return (
     keyboardShortcut(key, shift, control, meta) ??
@@ -340,7 +335,7 @@ function keyboardShortcut(
   if (control && lower === "y") return { kind: "redo", commandId: "input.redo" };
   if (meta && (key === "Home" || key === "End")) {
     const kind = key === "Home" ? "document-home" : "document-end";
-    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   return undefined;
 }
@@ -363,7 +358,7 @@ function keyboardNavigation(
         : key === "ArrowLeft"
           ? "left"
           : "right";
-    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   if (key === "ArrowUp" || key === "ArrowDown") {
     const kind = documentModifier
@@ -373,11 +368,11 @@ function keyboardNavigation(
       : key === "ArrowUp"
         ? "up"
         : "down";
-    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   if (key === "Home" || key === "End") {
     const kind = key === "Home" ? "document-home" : "document-end";
-    return { kind, commandId: canonicalCommandId(kind), extend: shift };
+    return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   return undefined;
 }
@@ -391,7 +386,7 @@ function keyboardDeletion(key: string, wordModifier: boolean): TextCommand | und
     : key === "Backspace"
       ? "delete-backward"
       : "delete-forward";
-  return { kind, commandId: canonicalCommandId(kind), extend: false };
+  return { kind, commandId: COMMAND_IDS[kind], extend: false };
 }
 
 function keyboardControlEdit(
@@ -404,7 +399,7 @@ function keyboardControlEdit(
   if (!control || meta || alt) return undefined;
   const kind = CONTROL_EDIT_COMMANDS[key.toLowerCase()];
   if (kind === undefined) return undefined;
-  return { kind, commandId: canonicalCommandId(kind), extend: isMovement(kind) && shift };
+  return { kind, commandId: COMMAND_IDS[kind], extend: isMovement(kind) && shift };
 }
 
 function keyboardInsertion(
@@ -420,10 +415,6 @@ function keyboardInsertion(
     return undefined;
   }
   return { kind: "insert", commandId: "input.insert", text: key };
-}
-
-function canonicalCommandId(kind: CommandKind): string {
-  return COMMAND_IDS[kind];
 }
 
 function canonicalKey(key: string): string {

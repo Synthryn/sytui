@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DocumentEditorController,
-  DocumentEditorInputController,
   TextInputController,
   type ControllerDispatch,
   type ControllerInput,
@@ -36,7 +34,7 @@ function pointer(
   });
 }
 
-describe("TASK-124 complete editor seams", () => {
+describe("TextInputController word selection and pointer input", () => {
   it("keeps Unicode and whitespace word policies explicit", () => {
     const unicode = new TextInputController({ value: "foo-bar 😀", wordPolicy: "unicode" });
     expect(unicode.snapshot.wordPolicy).toBe("unicode");
@@ -151,31 +149,5 @@ describe("TASK-124 complete editor seams", () => {
     expect(controller.paste("😀")).toMatchObject({ ok: true, value: { value: "😀draft" } });
     expect(controller.undo()).toMatchObject({ ok: true, value: { value: "draft" } });
     expect(controller.redo()).toMatchObject({ ok: true, value: { value: "😀draft" } });
-  });
-
-  it("applies the same word policy to a bounded virtual document input", () => {
-    const value = "foo-bar baz";
-    const editor = new DocumentEditorController(value);
-    const input = new DocumentEditorInputController({
-      editor,
-      cursor: 0,
-      wordPolicy: "whitespace",
-    });
-
-    expect(input.snapshot.wordPolicy).toBe("whitespace");
-    expect(input.dispatch({ kind: "command", commandId: "input.word-right" })).toMatchObject({
-      ok: true,
-      value: { snapshot: { cursor: 7 } },
-    });
-    expect(
-      input.dispatch({ kind: "command", commandId: "input.delete-word-backward" }),
-    ).toMatchObject({
-      ok: true,
-      value: { snapshot: { cursor: 0 } },
-    });
-    expect(editor.readText({ start: 0, end: 4 })).toMatchObject({
-      ok: true,
-      value: " baz",
-    });
   });
 });

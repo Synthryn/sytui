@@ -1,11 +1,7 @@
 import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import { type TextInputNavigationCache, visualLineRanges } from "./text-input-navigation.ts";
-import {
-  textInputCaretFor,
-  textInputLayoutLines,
-  type TextInputWrap,
-} from "./text-input-layout.ts";
+import { textInputCaretFor, type TextInputWrap } from "./text-input-layout.ts";
 import {
   clampTextInputViewport,
   MAX_TEXT_INPUT_VIEWPORT_DIMENSION,
@@ -38,17 +34,16 @@ export function initialTextInputViewport(
   wrap: TextInputWrap,
   navigation: TextInputNavigationCache,
 ): Readonly<{ readonly caret: TextInputCaret; readonly viewport: TextInputViewport }> {
-  const lines = textInputLayoutLines(value, boundaries, widths, width, wrap, navigation);
   const visualLines = wrap
     ? visualLineRanges(value, boundaries, widths, width, wrap === "word")
     : undefined;
+  const lines = visualLines ?? navigation.lines(value);
   const caret = textInputCaretFor(
     value,
     boundaries,
     widths,
     value.length,
     lines,
-    wrap,
     width,
     visualLines,
   );
@@ -56,7 +51,6 @@ export function initialTextInputViewport(
     Object.freeze({ topLine: 0, leftColumn: 0, width, height }),
     caret,
     lines.length,
-    value,
     { boundaries, widths },
     lines,
   );
@@ -84,14 +78,6 @@ export function resizeTextInputViewport(
     );
   }
   const metrics = context.metrics.get(context.snapshot.value);
-  const lines = textInputLayoutLines(
-    context.snapshot.value,
-    metrics.boundaries,
-    metrics.widths,
-    width,
-    context.wrap,
-    context.navigation,
-  );
   const visualLines = context.wrap
     ? visualLineRanges(
         context.snapshot.value,
@@ -101,13 +87,13 @@ export function resizeTextInputViewport(
         context.wrap === "word",
       )
     : undefined;
+  const lines = visualLines ?? context.navigation.lines(context.snapshot.value);
   const caret = textInputCaretFor(
     context.snapshot.value,
     metrics.boundaries,
     metrics.widths,
     context.snapshot.cursor,
     lines,
-    context.wrap,
     width,
     visualLines,
   );
@@ -120,7 +106,6 @@ export function resizeTextInputViewport(
     }),
     caret,
     lines.length,
-    context.snapshot.value,
     metrics,
     lines,
   );
@@ -162,16 +147,19 @@ export function scrollTextInputViewport(
       ),
     );
   }
+  const metrics = context.metrics.get(context.snapshot.value);
+  const lines = context.wrap
+    ? visualLineRanges(
+        context.snapshot.value,
+        metrics.boundaries,
+        metrics.widths,
+        context.viewport.width,
+        context.wrap === "word",
+      )
+    : context.navigation.lines(context.snapshot.value);
   const viewport = clampTextInputViewport(
     context.viewport,
-    textInputLayoutLines(
-      context.snapshot.value,
-      context.metrics.get(context.snapshot.value).boundaries,
-      context.metrics.get(context.snapshot.value).widths,
-      context.viewport.width,
-      context.wrap,
-      context.navigation,
-    ).length,
+    lines.length,
     topLine,
     context.wrap ? 0 : leftColumn,
   );

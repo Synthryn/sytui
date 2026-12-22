@@ -149,9 +149,10 @@ export function unitAt(
 }
 
 export function extractSelection(frame: TextSelectionFrame, selection: TextSelectionRange): string {
-  const start = orderedPoint(selection.anchor, selection.extent);
-  const end =
-    comparePoint(selection.anchor, selection.extent) <= 0 ? selection.extent : selection.anchor;
+  const [start, end] =
+    comparePoint(selection.anchor, selection.extent) <= 0
+      ? [selection.anchor, selection.extent]
+      : [selection.extent, selection.anchor];
   const lines: string[] = [];
   for (let row = start.row; row <= end.row; row += 1) {
     const left = row === start.row ? start.column : 0;
@@ -168,10 +169,6 @@ export function extractSelection(frame: TextSelectionFrame, selection: TextSelec
     lines.push(line.join("").trimEnd());
   }
   return lines.join("\n");
-}
-
-function orderedPoint(left: TextSelectionPoint, right: TextSelectionPoint): TextSelectionPoint {
-  return comparePoint(left, right) <= 0 ? left : right;
 }
 
 function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {

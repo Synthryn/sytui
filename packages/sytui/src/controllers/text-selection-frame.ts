@@ -2,12 +2,10 @@ import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profi
 import { utf8ByteLength } from "../runtime/text.ts";
 
 export interface TextSelectionFrame {
-  /** Canonical profile that produced all span widths in this frame. */
   readonly unicodeProfile: UnicodeProfileId;
   readonly columns: number;
   readonly rows: number;
   readonly spans: readonly TextSelectionSpan[];
-  /** Optional native cell table used to validate span/cell identity. */
   readonly cells?: readonly TextSelectionCell[];
 }
 
@@ -17,10 +15,10 @@ interface TextSelectionSpan {
   readonly column: number;
   readonly width: number;
   readonly text: string;
-  /** Omitted spans remain selectable for renderer-neutral/headless frames. */
+  /** Defaults to true. */
   readonly selectable?: boolean;
   readonly selected?: boolean;
-  /** Renderer-wide selection state, distinct from source/widget selection. */
+  /** Renderer-wide selection, as opposed to a widget's own. */
   readonly rendererSelected?: boolean;
 }
 
@@ -75,7 +73,7 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
     }
     validateSpanBudget(span, index, frame.columns, frame.rows, budget);
   }
-  const spans = frame.spans.map((span, index) => normalizeSpan(span, index));
+  const spans = frame.spans.map(normalizeSpan);
   spans.sort((left, right) => left.row - right.row || left.column - right.column);
   rejectOverlappingSpans(spans);
   const cells =
@@ -136,10 +134,7 @@ function validateSpanBudget(
   budget.spanCells += span.width;
 }
 
-function normalizeSpan(span: TextSelectionSpan, index: number): TextSelectionSpan {
-  if (span.text === "") {
-    throw new RangeError(`text selection span ${String(index)} has no text`);
-  }
+function normalizeSpan(span: TextSelectionSpan): TextSelectionSpan {
   return Object.freeze({
     ...(span.id === undefined ? {} : { id: span.id }),
     row: span.row,
@@ -258,10 +253,11 @@ function normalizeCell(
     ) {
       throw new RangeError(`text selection cell ${String(index)} claims an unused position`);
     }
-  } else if (!cellMatchesSpan(cell, expectedCell, byId, selectable, selected, rendererSelected)) {
+    return EMPTY_CELL;
+  }
+  if (!cellMatchesSpan(cell, expectedCell, byId, selectable, selected, rendererSelected)) {
     throw new RangeError(`text selection cell ${String(index)} does not match its span`);
   }
-  if (expectedCell === undefined) return EMPTY_CELL;
   return Object.freeze({
     kind: cell.kind,
     spanId: cell.spanId,

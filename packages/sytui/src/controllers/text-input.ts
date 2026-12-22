@@ -62,7 +62,8 @@ import {
   type ActiveTextInputComposition,
   type TextHistory,
 } from "./text-input-history.ts";
-import { TextInputMetricsCache, type UnicodeProfileId } from "./text-input-metrics.ts";
+import { TextInputMetricsCache } from "./text-input-metrics.ts";
+import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 import {
   cursorBoundary,
   floorGraphemeBoundary,
@@ -100,9 +101,7 @@ export interface TextInputSnapshot extends ControllerSnapshot {
   readonly focused: boolean;
   readonly disabled: boolean;
   readonly readOnly: boolean;
-  /** Whether logical lines are soft-wrapped to the viewport width. */
   readonly wrap: boolean;
-  /** Whether wrapping breaks before whole words rather than at the overflowing cell. */
   readonly wordWrap: boolean;
   readonly maxLength: number;
   readonly wordPolicy: TextInputWordPolicy;
@@ -118,9 +117,8 @@ export interface TextInputControllerOptions {
   readonly value?: string;
   readonly disabled?: boolean;
   readonly readOnly?: boolean;
-  /** Opt into multiline surface metadata; defaults to single-line. */
   readonly multiline?: boolean;
-  /** Soft-wrap logical lines; defaults to `multiline`. */
+  /** Defaults to `multiline`. */
   readonly wrap?: boolean;
   /** When wrapping, move a word that would straddle the row end to the next row. */
   readonly wordWrap?: boolean;
@@ -129,7 +127,6 @@ export interface TextInputControllerOptions {
   readonly maxHistory?: number;
   readonly maxHistoryBytes?: number;
   readonly wordPolicy?: TextInputWordPolicy;
-  /** Unicode cell-width profile used for wrapping and caret geometry. */
   readonly unicodeProfile?: UnicodeProfileId;
 }
 
@@ -282,15 +279,12 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   setSelection(start: number, end: number): ControllerResult<TextInputSnapshot> {
     return setTextInputSelection(this.editContext(), start, end);
   }
-  /** Move the caret to a validated grapheme boundary without selecting text. */
   setCaret(offset: number): ControllerResult<TextInputSnapshot> {
     return this.setSelection(offset, offset);
   }
-  /** Select the Unicode-aware word (or whitespace token) at a grapheme boundary. */
   selectWordAt(offset: number): ControllerResult<TextInputSnapshot> {
     return selectTextInputWordAt(this.editContext(), offset);
   }
-  /** Select the logical line containing a validated grapheme boundary. */
   selectLineAt(offset: number): ControllerResult<TextInputSnapshot> {
     return selectTextInputLineAt(this.editContext(), offset);
   }
@@ -310,14 +304,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     selectionStart?: number,
     selectionEnd?: number,
   ): ControllerResult<TextInputSnapshot> {
-    return this.composition(
-      "composition-start",
-      text,
-      cursor,
-      selectionStart,
-      selectionEnd,
-      "input.composition-start",
-    );
+    return this.composition("composition-start", text, cursor, selectionStart, selectionEnd);
   }
   updateComposition(
     text: string,
@@ -325,14 +312,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     selectionStart?: number,
     selectionEnd?: number,
   ): ControllerResult<TextInputSnapshot> {
-    return this.composition(
-      "composition-update",
-      text,
-      cursor,
-      selectionStart,
-      selectionEnd,
-      "input.composition-update",
-    );
+    return this.composition("composition-update", text, cursor, selectionStart, selectionEnd);
   }
   endComposition(
     text?: string,
@@ -340,24 +320,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     selectionStart?: number,
     selectionEnd?: number,
   ): ControllerResult<TextInputSnapshot> {
-    return this.composition(
-      "composition-end",
-      text,
-      cursor,
-      selectionStart,
-      selectionEnd,
-      "input.composition-end",
-    );
+    return this.composition("composition-end", text, cursor, selectionStart, selectionEnd);
   }
   cancelComposition(): ControllerResult<TextInputSnapshot> {
-    return this.composition(
-      "composition-cancel",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      "input.composition-cancel",
-    );
+    return this.composition("composition-cancel");
   }
   resizeViewport(width: number, height: number): ControllerResult<TextInputSnapshot> {
     return resizeTextInputViewport(this.viewportContext(), width, height);
@@ -377,7 +343,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       return dispatchTextInputPointer(
         {
           snapshot: this.snapshot,
-          disabled: this.snapshot.disabled,
           navigation: this.#navigation,
           metrics: this.#metrics,
           lines: this.layoutLines(this.snapshot.value),
@@ -440,7 +405,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       const inserted =
         command.value.kind === "paste"
           ? this.paste(command.value.text)
-          : this.insert(command.value.text, "input.insert");
+          : insertTextInput(this.editContext(), command.value.text);
       if (!inserted.ok) return inserted;
       return textInputDispatchResult(command.value.commandId, before, inserted.value);
     }
@@ -518,10 +483,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     return textInputDispatchResult(command.commandId, before, next.value);
   }
 
-  private insert(text: string, operation = "input.insert"): ControllerResult<TextInputSnapshot> {
-    return insertTextInput(this.editContext(), text, operation);
-  }
-
   private move(kind: MovementKind, extend: boolean): ControllerResult<TextInputSnapshot> {
     const { cursor, selectionStart, selectionEnd, value } = this.snapshot;
     const hasSelection = selectionStart !== selectionEnd;
@@ -558,13 +519,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       if (line !== undefined) {
         target = kind === "home" ? line.start : floorGraphemeBoundary(boundaries, line.end);
       }
-      this.#preferredColumn = undefined;
     } else if (kind === "document-home") {
       target = 0;
-      this.#preferredColumn = undefined;
     } else if (kind === "document-end") {
       target = value.length;
-      this.#preferredColumn = undefined;
     } else {
       const lines = this.layoutLines(value);
       const vertical = this.#wrap
@@ -615,10 +573,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         ? floorGraphemeBoundary(boundaries, end)
         : cursorBoundary(boundaries, end);
     if (start === end) return success(this.snapshot);
-    return this.deleteRange(start, end);
-  }
-
-  private deleteRange(start: number, end: number): ControllerResult<TextInputSnapshot> {
     return deleteTextInputRange(this.editContext(), start, end);
   }
 
@@ -637,8 +591,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       metrics: this.#metrics,
       navigation: this.#navigation,
       wordPolicy: this.#wordPolicy,
-      disabled: this.snapshot.disabled,
-      readOnly: this.snapshot.readOnly,
       compositionActive: this.#composition !== null,
       history: this.#history,
       historySnapshot: this.#historySnapshot,
@@ -657,10 +609,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
 
   private composition(
     kind: TextInputCompositionKind,
-    text: string | undefined,
-    compositionCursor: number | undefined,
-    compositionSelectionStart: number | undefined,
-    compositionSelectionEnd: number | undefined,
+    text?: string,
+    compositionCursor?: number,
+    compositionSelectionStart?: number,
+    compositionSelectionEnd?: number,
     operation = `input.${kind}`,
     focusOverride?: boolean,
   ): ControllerResult<TextInputSnapshot> {
@@ -754,16 +706,16 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const selectionStart = Math.min(normalizedAnchor, normalizedCursor);
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
     const metrics = this.#metrics.get(value);
-    const lines = this.layoutLines(value, metrics);
+    const rows = this.#wrap ? this.visualRows(value, metrics) : undefined;
+    const lines = rows ?? this.#navigation.lines(value);
     const caret = textInputCaretFor(
       value,
       boundaries,
       metrics.widths,
       normalizedCursor,
       lines,
-      this.#wrap,
       this.#viewport.width,
-      this.#wrap ? this.visualRows(value, metrics) : undefined,
+      rows,
     );
     if (revealCaret) {
       const revealed = revealTextInputCaret(
@@ -773,7 +725,6 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         }),
         caret,
         lines.length,
-        value,
         metrics,
         lines,
       );

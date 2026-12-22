@@ -8,7 +8,7 @@ import {
 } from "./text-input-navigation.ts";
 import type { TextInputHistory, TextHistory } from "./text-input-history.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
-import type { TextInputSnapshot } from "./text-input.ts";
+import type { TextInputClipboardWriter, TextInputSnapshot } from "./text-input.ts";
 import { success, failure } from "../runtime/result.ts";
 
 export interface TextInputEditContext {
@@ -16,8 +16,6 @@ export interface TextInputEditContext {
   readonly metrics: TextInputMetricsCache;
   readonly navigation: TextInputNavigationCache;
   readonly wordPolicy: TextInputWordPolicy;
-  readonly disabled: boolean;
-  readonly readOnly: boolean;
   readonly compositionActive: boolean;
   readonly history: TextInputHistory;
   readonly historySnapshot: () => TextHistory;
@@ -70,7 +68,7 @@ export function setTextInputReadOnly(
   if (!active.ok) return active;
   if (typeof readOnly !== "boolean")
     return failure(invalidInput("input.set-read-only", typeof readOnly, "a boolean"));
-  if (context.readOnly === readOnly) return success(context.snapshot);
+  if (context.snapshot.readOnly === readOnly) return success(context.snapshot);
   if (context.compositionActive)
     return failure(invalidInput("input.set-read-only", "active composition", "no composition"));
   return context.commitState(
@@ -91,20 +89,12 @@ export function setTextInputSelection(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.set-selection");
   if (blocked !== undefined) return failure(blocked);
-  if (context.disabled) return success(context.snapshot);
+  if (context.snapshot.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (
-    !Number.isFinite(start) ||
-    !Number.isInteger(start) ||
-    !Number.isFinite(end) ||
-    !Number.isInteger(end) ||
-    start < 0 ||
-    end < 0 ||
-    start > value.length ||
-    end > value.length ||
-    cursorBoundary(boundaries, start) !== start ||
-    cursorBoundary(boundaries, end) !== end
+    !isCursorBoundary(start, value.length, boundaries) ||
+    !isCursorBoundary(end, value.length, boundaries)
   ) {
     return failure(
       invalidInput(
@@ -129,7 +119,7 @@ export function selectTextInputWordAt(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.select-word");
   if (blocked !== undefined) return failure(blocked);
-  if (context.disabled) return success(context.snapshot);
+  if (context.snapshot.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (!isCursorBoundary(offset, value.length, boundaries)) {
@@ -154,7 +144,7 @@ export function selectTextInputLineAt(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.select-line");
   if (blocked !== undefined) return failure(blocked);
-  if (context.disabled) return success(context.snapshot);
+  if (context.snapshot.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (!isCursorBoundary(offset, value.length, boundaries)) {
@@ -180,7 +170,7 @@ export function pasteTextInput(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.paste");
   if (blocked !== undefined) return failure(blocked);
-  if (context.disabled || context.readOnly) return success(context.snapshot);
+  if (context.snapshot.disabled || context.snapshot.readOnly) return success(context.snapshot);
   return insertTextInput(context, text, "input.paste");
 }
 
@@ -192,17 +182,15 @@ export function copyTextInput(context: TextInputEditContext): ControllerResult<s
   return success(context.snapshot.selectedText);
 }
 
-export type TextInputEditClipboardWriter = (text: string) => boolean | undefined;
-
 export function cutTextInput(
   context: TextInputEditContext,
-  writer: TextInputEditClipboardWriter,
+  writer: TextInputClipboardWriter,
 ): ControllerResult<TextInputSnapshot> {
   const active = context.active("input.cut");
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.cut");
   if (blocked !== undefined) return failure(blocked);
-  if (context.disabled || context.readOnly) return success(context.snapshot);
+  if (context.snapshot.disabled || context.snapshot.readOnly) return success(context.snapshot);
   if (typeof writer !== "function") {
     return failure(invalidInput("input.cut", typeof writer, "a clipboard writer function"));
   }
@@ -213,7 +201,6 @@ export function cutTextInput(
   try {
     accepted = writer(context.snapshot.selectedText) === true;
   } catch {
-    // A throwing host writer is reported as invalid input; its error is host-controlled.
     return failure(
       invalidInput("input.cut", "clipboard writer threw", "a non-throwing clipboard writer"),
     );
@@ -283,7 +270,6 @@ function compositionError(
 
 function isCursorBoundary(offset: number, length: number, boundaries: readonly number[]): boolean {
   return (
-    Number.isFinite(offset) &&
     Number.isInteger(offset) &&
     offset >= 0 &&
     offset <= length &&

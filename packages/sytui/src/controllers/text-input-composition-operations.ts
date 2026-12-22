@@ -94,7 +94,7 @@ export function applyTextInputComposition(
       const cursor = compositionCursor ?? text.length;
       const validCursor = validateCompositionCursor(text, cursor, "input.composition-end");
       if (!validCursor.ok) return validCursor;
-      const selection = validateSelection(
+      const selection = validateCompositionSelection(
         text,
         compositionSelectionStart ?? cursor,
         compositionSelectionEnd ?? cursor,
@@ -122,7 +122,7 @@ export function applyTextInputComposition(
   if (kind === "composition-cancel") {
     return cancelComposition(context, active, focusOverride);
   }
-  if (context.getSnapshot().value !== context.getComposition()?.baseValue) {
+  if (context.getSnapshot().value !== active.baseValue) {
     context.history.pushUndo(
       textHistoryState(
         active.baseValue,
@@ -166,7 +166,7 @@ function startComposition(
   const initialCursor = compositionCursor ?? initialText.length;
   const validCursor = validateCompositionCursor(initialText, initialCursor, operation);
   if (!validCursor.ok) return validCursor;
-  const selection = validateSelection(
+  const selection = validateCompositionSelection(
     initialText,
     compositionSelectionStart ?? initialCursor,
     compositionSelectionEnd ?? initialCursor,
@@ -211,13 +211,10 @@ function updateComposition(
   selectionEnd: number | undefined,
   operation: string,
 ): ControllerResult<TextInputSnapshot> {
-  if (typeof text !== "string") {
-    return invalidComposition(operation, typeof text, "text");
-  }
   const resolvedCursor = cursor ?? text.length;
   const validCursor = validateCompositionCursor(text, resolvedCursor, operation);
   if (!validCursor.ok) return validCursor;
-  const validSelection = validateSelection(
+  const validSelection = validateCompositionSelection(
     text,
     selectionStart ?? validCursor.value,
     selectionEnd ?? validCursor.value,
@@ -356,15 +353,6 @@ function cancelWithoutComposition(
   return context.commitState(
     Object.freeze({ ...snapshot, revision: context.nextRevision(), focused: focusOverride }),
   );
-}
-
-function validateSelection(
-  text: string,
-  selectionStart: number,
-  selectionEnd: number,
-  operation: string,
-): ControllerResult<Readonly<{ readonly start: number; readonly end: number }>> {
-  return validateCompositionSelection(text, selectionStart, selectionEnd, operation);
 }
 
 function invalidComposition(

@@ -191,7 +191,7 @@ export function dispatchTextSelectionPointer(
 ): TextSelectionDispatch {
   const before = createTextSelectionSnapshot(state);
   if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
-  // A wheel report, and a move or release outside a drag, change nothing; they must not materialize a lazy frame.
+  // Idle wheel, move and release change nothing and must not materialize a lazy frame.
   const idleAction =
     input.action === "move" || input.action === "release" || input.action === undefined;
   if (input.action === "wheel" || (idleAction && !state.dragging)) {
@@ -199,14 +199,11 @@ export function dispatchTextSelectionPointer(
   }
   const after = pointerTextSelection(state, input);
   const action = input.action ?? "release";
-  const point =
-    state.frame === null
-      ? null
-      : checkedPoint({ column: input.column, row: input.row }, state.frame);
+  const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
   const selectablePoint =
-    point !== null && state.frame !== null
-      ? unitAt(selectionRow(state.frame, point.row).units, point.column)?.unit.selectable === true
-      : false;
+    point !== null &&
+    state.frame !== null &&
+    unitAt(selectionRow(state.frame, point.row).units, point.column)?.unit.selectable === true;
   return Object.freeze({
     handled:
       before.frame !== null &&
@@ -295,12 +292,10 @@ export function pointerTextSelection(
 export function dispatchTextSelectionKeyboard(
   state: TextSelectionRuntime,
   input: TextSelectionKeyboardInput,
-  selectAll: () => TextSelectionSnapshot = (): TextSelectionSnapshot =>
-    selectAllTextSelection(state),
 ): TextSelectionDispatch {
   const before = createTextSelectionSnapshot(state);
   if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
-  const after = keyboardTextSelection(state, input, selectAll);
+  const after = keyboardTextSelection(state, input);
   const key = input.key.toLowerCase();
   const handled =
     (key === "c" || key === "insert") &&
@@ -318,8 +313,6 @@ export function dispatchTextSelectionKeyboard(
 export function keyboardTextSelection(
   state: TextSelectionRuntime,
   input: TextSelectionKeyboardInput,
-  selectAll: () => TextSelectionSnapshot = (): TextSelectionSnapshot =>
-    selectAllTextSelection(state),
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   if (input === null || typeof input !== "object" || typeof input.key !== "string") {
@@ -332,18 +325,16 @@ export function keyboardTextSelection(
     (key === "c" || key === "insert") &&
     (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
   ) {
-    if (!engaged(state)) return createTextSelectionSnapshot(state);
     return createTextSelectionSnapshot(state);
   }
   if (key === "escape")
     return engaged(state) ? clearTextSelection(state) : createTextSelectionSnapshot(state);
-  if (state.frame === null) return createTextSelectionSnapshot(state);
-  if (!engaged(state)) return createTextSelectionSnapshot(state);
+  if (state.frame === null || !engaged(state)) return createTextSelectionSnapshot(state);
   if (
     (key === "a" || key === "selectall") &&
     (hasModifier(modifiers, "control") || hasModifier(modifiers, "meta"))
   ) {
-    return selectAll();
+    return selectAllTextSelection(state);
   }
   return keyboardNavigate(state, key, modifiers);
 }
@@ -377,7 +368,7 @@ function keyboardNavigate(
   return selectTextSelection(state, target, "cell");
 }
 
-export function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
+function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnapshot {
   if (state.frame === null) return createTextSelectionSnapshot(state);
   const first = firstPoint(state.frame);
   const last = lastPoint(state.frame);
@@ -404,12 +395,10 @@ function clickCountFor(
     }
     return input.clickCount;
   }
-  if (previous !== null && thisPointEqual(point, previous)) return Math.min(3, previousCount + 1);
+  if (previous !== null && point.column === previous.column && point.row === previous.row) {
+    return Math.min(3, previousCount + 1);
+  }
   return 1;
-}
-
-function thisPointEqual(left: TextSelectionPoint, right: TextSelectionPoint): boolean {
-  return left.column === right.column && left.row === right.row;
 }
 
 function hasModifier(modifiers: readonly string[] | undefined, value: string): boolean {

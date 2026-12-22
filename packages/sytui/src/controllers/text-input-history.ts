@@ -2,6 +2,7 @@ import type { TextInputViewport } from "./text-input-viewport.ts";
 import type { TextInputComposition } from "./text-input-composition.ts";
 import { ControllerInputError, isFiniteInteger, type ControllerResult } from "./shared.ts";
 import { success } from "../runtime/result.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 const MAX_TEXT_INPUT_HISTORY = 512;
 const MAX_TEXT_INPUT_HISTORY_BYTES = 16 * 1024 * 1024;
@@ -165,7 +166,7 @@ export class TextInputHistory {
 
   private entry(state: TextHistory): HistoryEntry {
     const entry = {
-      bytes: historyByteLength(state),
+      bytes: utf8ByteLength(state.value),
       sequence: this.#nextSequence,
       state,
     } satisfies HistoryEntry;
@@ -209,21 +210,4 @@ interface HistoryEntry {
   readonly bytes: number;
   readonly sequence: bigint;
   readonly state: TextHistory;
-}
-
-function historyByteLength(state: TextHistory): number {
-  let bytes = 0;
-  for (let index = 0; index < state.value.length; index += 1) {
-    const code = state.value.charCodeAt(index);
-    if (code <= 0x7f) bytes += 1;
-    else if (code <= 0x7ff) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < state.value.length) {
-      const next = state.value.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        index += 1;
-      } else bytes += 3;
-    } else bytes += 3;
-  }
-  return bytes;
 }

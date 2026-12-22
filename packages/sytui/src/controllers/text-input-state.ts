@@ -2,7 +2,6 @@ import { sameComposition } from "./text-input-composition.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
 import { sameTextInputCaret, sameTextInputViewport } from "./text-input-viewport.ts";
 
-/** Return whether a candidate text-input snapshot changes observable state. */
 export function sameTextInputState(current: TextInputSnapshot, next: TextInputSnapshot): boolean {
   return (
     current.value === next.value &&

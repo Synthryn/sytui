@@ -12,9 +12,6 @@ import {
 } from "../core/unicode-profile.ts";
 import { ControllerInputError } from "./shared.ts";
 
-export type { UnicodeProfileId };
-
-/** Keeps grapheme boundaries and terminal-cell widths coherent across edits. */
 export class TextInputMetricsCache {
   readonly #profile: UnicodeProfileId;
   #value: string | undefined;
@@ -29,9 +26,7 @@ export class TextInputMetricsCache {
 
   get(value: string): TextInputCachedMetrics {
     if (this.#value === value && this.#metrics !== undefined) return this.#metrics;
-    const metrics = graphemeMetrics(value, this.#profile);
-    this.set(value, metrics);
-    return this.#metrics ?? cacheMetrics(metrics, value);
+    return this.cache(value, graphemeMetrics(value, this.#profile));
   }
 
   set(value: string, metrics: GraphemeMetrics): void {
@@ -43,8 +38,7 @@ export class TextInputMetricsCache {
     ) {
       return;
     }
-    this.#value = value;
-    this.#metrics = cacheMetrics(metrics, value);
+    this.cache(value, metrics);
   }
 
   edit(
@@ -69,12 +63,17 @@ export class TextInputMetricsCache {
     this.set(nextValue, next);
     return next;
   }
+  private cache(value: string, metrics: GraphemeMetrics): TextInputCachedMetrics {
+    const cached = cacheMetrics(metrics, value);
+    this.#value = value;
+    this.#metrics = cached;
+    return cached;
+  }
 }
 
 export interface TextInputCachedMetrics extends GraphemeMetrics {
   /** Prefix terminal-cell offsets, indexed by grapheme boundary. */
   readonly cellOffsets: readonly number[];
-  /** True when every source code unit is an independent printable ASCII cell. */
   readonly independentAscii: boolean;
 }
 

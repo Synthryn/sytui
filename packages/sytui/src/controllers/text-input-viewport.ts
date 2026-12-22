@@ -1,29 +1,19 @@
-import {
-  lineColumn,
-  lineIndexAt,
-  lineRanges,
-  type TextLineRange,
-} from "./text-input-navigation.ts";
-import { ControllerInputError, isFiniteInteger } from "./shared.ts";
-import { graphemeMetrics, isIndependentAscii } from "./text-input-graphemes.ts";
+import { lineColumn, lineIndexAt, type TextLineRange } from "./text-input-navigation.ts";
+import { isFiniteInteger } from "./shared.ts";
+import { lowerBound } from "./text-input-graphemes.ts";
 
-/** Safe upper bound for editor viewport dimensions. */
 export const MAX_TEXT_INPUT_VIEWPORT_DIMENSION = 65_536;
 
-/** Defaults used until a host supplies the measured editor rectangle. */
 export const DEFAULT_TEXT_INPUT_VIEWPORT = Object.freeze({
   width: 80,
   height: 24,
 });
 
 export interface TextInputViewport {
-  /** First visual line visible in the editor (logical when wrapping is off). */
   readonly topLine: number;
-  /** First grapheme column visible on each logical line. */
+  /** Counted in graphemes, not cells. */
   readonly leftColumn: number;
-  /** Editor width measured in terminal cells. */
   readonly width: number;
-  /** Editor height measured in terminal rows. */
   readonly height: number;
 }
 
@@ -33,18 +23,16 @@ export interface TextInputViewportSize {
 }
 
 export interface TextInputCaret {
-  /** Zero-based visual line containing the caret (logical when wrapping is off). */
+  /** Visual line; the logical line when wrapping is off. */
   readonly line: number;
-  /** Grapheme column, or terminal-cell column for a wrapped visual line. */
+  /** Grapheme column, or terminal-cell column on a wrapped line. */
   readonly column: number;
 }
 
 export interface TextInputVisualMetrics {
   readonly boundaries: readonly number[];
   readonly widths: readonly number[];
-  /** Optional prefix terminal-cell offsets for O(log n) caret reveal. */
   readonly cellOffsets?: readonly number[];
-  /** Optional cached source classification to avoid rescanning long values. */
   readonly independentAscii?: boolean;
 }
 
@@ -59,14 +47,12 @@ export function textInputViewport(
   });
 }
 
-/** Keep an editor viewport within its document and reveal the active caret. */
 export function revealTextInputCaret(
   viewport: TextInputViewport,
   caret: TextInputCaret,
   lineCount: number,
-  value?: string,
-  metrics?: TextInputVisualMetrics,
-  lines?: readonly TextLineRange[],
+  metrics: TextInputVisualMetrics,
+  lines: readonly TextLineRange[],
 ): TextInputViewport {
   const maxTopLine = Math.max(0, lineCount - viewport.height);
   const topLine = Math.min(
@@ -77,10 +63,7 @@ export function revealTextInputCaret(
         ? caret.line - viewport.height + 1
         : viewport.topLine,
   );
-  const leftColumn =
-    value === undefined
-      ? revealGraphemeColumn(viewport, caret)
-      : revealVisualColumn(viewport, caret, value, metrics, lines);
+  const leftColumn = revealVisualColumn(viewport, caret, metrics, lines);
   return Object.freeze({ ...viewport, topLine, leftColumn });
 }
 
@@ -92,37 +75,28 @@ function revealGraphemeColumn(viewport: TextInputViewport, caret: TextInputCaret
       : viewport.leftColumn;
 }
 
-/**
- * Keep the logical grapheme offset aligned with the terminal-cell viewport.
- * A controller snapshot cannot expose a cell column because the public caret
- * contract is grapheme based; measuring the active line here prevents wide
- * clusters from placing the caret past the editor's right edge.
- */
+// The public caret counts graphemes, so wide clusters must be measured in cells here or the
+// caret ends up past the right edge.
 function revealVisualColumn(
   viewport: TextInputViewport,
   caret: TextInputCaret,
-  value: string,
-  metrics: TextInputVisualMetrics | undefined,
-  cachedLines: readonly TextLineRange[] | undefined,
+  metrics: TextInputVisualMetrics,
+  lines: readonly TextLineRange[],
 ): number {
-  if (metrics?.independentAscii === true || (metrics === undefined && isIndependentAscii(value))) {
-    return revealGraphemeColumn(viewport, caret);
-  }
-  const lines = cachedLines ?? lineRanges(value);
+  if (metrics.independentAscii === true) return revealGraphemeColumn(viewport, caret);
   const line = lines[caret.line];
   if (line === undefined) return revealGraphemeColumn(viewport, caret);
-  const visual = visualLineMetrics(value, line, metrics);
-  if (visual === undefined) return revealGraphemeColumn(viewport, caret);
+  const visual = visualLineMetrics(line, metrics);
   const count = visual.endIndex - visual.startIndex;
   const caretIndex = Math.min(caret.column, count);
   const currentIndex = Math.min(viewport.leftColumn, count);
-  const baseCell = visual.cellOffsets[visual.startIndex] ?? visual.baseCell;
+  const baseCell = visual.cellOffsets[visual.startIndex] ?? 0;
   const caretCell = (visual.cellOffsets[visual.startIndex + caretIndex] ?? baseCell) - baseCell;
   const currentCell = (visual.cellOffsets[visual.startIndex + currentIndex] ?? baseCell) - baseCell;
   if (caretCell < currentCell) return caret.column;
   if (caretCell - currentCell < viewport.width) return currentIndex;
   const targetCell = baseCell + caretCell - viewport.width + 1;
-  const startIndex = lowerBoundRange(
+  const startIndex = lowerBound(
     visual.cellOffsets,
     targetCell,
     visual.startIndex,
@@ -135,79 +109,25 @@ interface VisualLineMetrics {
   readonly startIndex: number;
   readonly endIndex: number;
   readonly cellOffsets: readonly number[];
-  readonly baseCell: number;
 }
 
 function visualLineMetrics(
-  value: string,
   line: TextLineRange,
-  metrics: TextInputVisualMetrics | undefined,
-): VisualLineMetrics | undefined {
-  if (metrics === undefined || metrics.boundaries.length !== metrics.widths.length + 1) {
-    let segmented;
-    try {
-      segmented = graphemeMetrics(value.slice(line.start, line.end));
-    } catch (error: unknown) {
-      if (error instanceof ControllerInputError) return undefined;
-      throw error;
-    }
-    const offsets = Array.from<number>({ length: segmented.widths.length + 1 });
-    offsets[0] = 0;
-    for (let index = 0; index < segmented.widths.length; index += 1) {
-      offsets[index + 1] = (offsets[index] ?? 0) + (segmented.widths[index] ?? 0);
-    }
-    return {
-      startIndex: 0,
-      endIndex: segmented.widths.length,
-      cellOffsets: offsets,
-      baseCell: 0,
-    };
-  }
+  metrics: TextInputVisualMetrics,
+): VisualLineMetrics {
   const start = lowerBound(metrics.boundaries, line.start);
   const end = lowerBound(metrics.boundaries, line.end);
-  if (start > end || end > metrics.widths.length) return undefined;
-  const cachedOffsets = metrics.cellOffsets;
-  if (cachedOffsets !== undefined && cachedOffsets.length === metrics.boundaries.length) {
-    return { startIndex: start, endIndex: end, cellOffsets: cachedOffsets, baseCell: 0 };
+  if (metrics.cellOffsets !== undefined) {
+    return { startIndex: start, endIndex: end, cellOffsets: metrics.cellOffsets };
   }
   const offsets = Array.from<number>({ length: end - start + 1 });
   offsets[0] = 0;
   for (let index = start; index < end; index += 1) {
     offsets[index - start + 1] = (offsets[index - start] ?? 0) + (metrics.widths[index] ?? 0);
   }
-  return { startIndex: 0, endIndex: end - start, cellOffsets: offsets, baseCell: 0 };
+  return { startIndex: 0, endIndex: end - start, cellOffsets: offsets };
 }
 
-export function lowerBound(values: readonly number[], target: number): number {
-  let start = 0;
-  let end = values.length;
-  while (start < end) {
-    const middle = start + Math.floor((end - start) / 2);
-    const value = values[middle];
-    if (value === undefined || value >= target) end = middle;
-    else start = middle + 1;
-  }
-  return start;
-}
-
-function lowerBoundRange(
-  values: readonly number[],
-  target: number,
-  start: number,
-  end: number,
-): number {
-  let first = start;
-  let last = end;
-  while (first < last) {
-    const middle = first + Math.floor((last - first) / 2);
-    const value = values[middle];
-    if (value === undefined || value >= target) last = middle;
-    else first = middle + 1;
-  }
-  return first;
-}
-
-/** Clamp an explicitly requested scroll position without moving the caret. */
 export function clampTextInputViewport(
   viewport: TextInputViewport,
   lineCount: number,
@@ -221,12 +141,11 @@ export function clampTextInputViewport(
   });
 }
 
-/** Derive a logical caret position from a UTF-16 offset and grapheme boundaries. */
 export function textInputCaret(
   value: string,
   boundaries: readonly number[],
   cursor: number,
-  lines = lineRanges(value),
+  lines: readonly TextLineRange[],
 ): TextInputCaret {
   const lineIndex = lineIndexAt(lines, cursor);
   const line = lines[lineIndex] ?? ({ start: 0, end: value.length } satisfies TextLineRange);
