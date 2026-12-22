@@ -22,15 +22,16 @@ What has been run on each platform and terminal is in [Platforms](../platforms.m
 The route is chosen from evidence. `$TERM` or an emulator name never proves that an optional control
 sequence is safe.
 
-| Route                         | Behaviour                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Direct POSIX TTY              | Raw mode; alternate screen, bracketed paste, cursor and mouse when the route permits them.                                            |
-| Windows                       | Not supported: no native package is released.                                                                                         |
-| Pipe, redirected, non-TTY     | Plain, control-free output. No raw or interactive modes.                                                                              |
-| `TERM=dumb`                   | Plain output.                                                                                                                         |
-| `tmux`, `zellij`, `screen`    | Conservative: optional mouse and bracketed paste stay off unless evidence enables them. Test your multiplexer before relying on them. |
-| SSH                           | Same conservative defaults; stale bytes are quarantined.                                                                              |
-| Unknown or malformed evidence | Plain output.                                                                                                                         |
+| Route                        | Behaviour                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Direct POSIX TTY             | Raw mode; alternate screen, bracketed paste, cursor and mouse when the route permits them.                                            |
+| Windows                      | Not supported: no native package is released.                                                                                         |
+| Pipe, redirected, non-TTY    | Plain, control-free output. No raw or interactive modes.                                                                              |
+| `TERM=dumb`                  | Plain output.                                                                                                                         |
+| `tmux`, `zellij`, `screen`   | Conservative: optional mouse and bracketed paste stay off unless evidence enables them. Test your multiplexer before relying on them. |
+| SSH                          | Same conservative defaults; stale bytes are quarantined.                                                                              |
+| Unrecognized `TERM` name     | Treated as xterm-compatible: draws cells.                                                                                             |
+| `TERM=unknown`, bad evidence | Plain output (also without raw mode).                                                                                                 |
 
 [Platforms](../platforms.md) lists the emulators that have been run; others are untested. SyTUI does not promise emulator-specific graphics or every OSC feature; keyboard protocol
 features are capability-gated and fall back to classic input.

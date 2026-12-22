@@ -445,7 +445,7 @@ function Agree() {
 const view = await render(<Agree />, { columns: 20, rows: 4 });
 try {
   await view.user.press(view.getByRole("checkbox", { name: "agree" }));
-  assert.match(view.frame(), /agreed/u);
+  assert.match(view.frame(), /^agreed\s*$/mu);
   await view.user.keyboard("{Tab}{Tab}");
   await view.user.resize(40, 4);
 } finally {

@@ -9,7 +9,8 @@ Rules for the style, protocol and session layers that a change must keep.
 - Canonical opacity is in thousandths (0.5 is 500). The retained host `opacity` key stays byte alpha.
 - Text emphasis is a set, emitted in `bold dim inverse italic underline` order. Array order from
   TypeScript is not preserved.
-- Unsupported values are refused, never dropped silently: `overline` and `line-through` are errors.
+- Unsupported wire values are refused, never dropped silently: the emphasis set has no `overline` or
+  `line-through`. The class compiler is separate: it draws `line-through` as strikethrough.
 - ANSI16 and ANSI256 colours keep their palette identity until the renderer projects them.
 - An explicit `none` differs from removing a declaration.
 - Wire admission does not replace the lifetime accounting of retained and render memory.

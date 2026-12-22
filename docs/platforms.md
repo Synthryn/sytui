@@ -22,15 +22,20 @@ An untested platform may work or may not.
 The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
 name. This table lists the terminals someone has actually run.
 
-| Terminal and host                        | Route          | Result                                                                                                                                |
-| ---------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Kitty 0.49.2, macOS arm64                | Kitty graphics | Pass: images upload, draw and clean up; pixels checked.                                                                               |
-| Ghostty 1.3.1, macOS arm64               | Kitty graphics | Pass, same checks as Kitty.                                                                                                           |
-| SSH session to Debian 13 (Node 22.22.1)  | Kitty graphics | Pass: images draw and clean up after a resize; the cell fallback works.                                                               |
-| WezTerm 20240203 on Windows 11, over SSH | Cell           | Draws cells. The app ran on macOS, so this covers the terminal, not a Windows app.                                                    |
-| WezTerm 20240203 through ConPTY          | Cell           | Draws cells: the replies to the graphics query do not reach the app through ConPTY.                                                   |
-| tmux, screen, Zellij                     | Cell           | Not recorded. tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)); screen and Zellij always use cells. |
-| Any other terminal                       | Cell           | Not tested. Its layout equals the Kitty route.                                                                                        |
+| Terminal and host                            | Route          | Result                                                                                                    |
+| -------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------- |
+| Kitty 0.49.2, macOS arm64                    | Kitty graphics | Pass: images upload, draw and clean up; pixels checked.                                                   |
+| Ghostty 1.3.1, macOS arm64                   | Kitty graphics | Pass, same checks as Kitty.                                                                               |
+| SSH session to Debian 13 (Node 22.22.1)      | Kitty graphics | Pass: images draw and clean up after a resize; the cell fallback works.                                   |
+| WezTerm 20240203 on Windows 11, over SSH     | Cell           | Draws cells. The app ran on macOS, so this covers the terminal, not a Windows app.                        |
+| WezTerm 20240203 through ConPTY              | Cell           | Draws cells: the replies to the graphics query do not reach the app through ConPTY.                       |
+| tmux 3.7c over Kitty 0.48.1, macOS arm64     | Cell           | Byte capture only: no graphics by default. With `allow-passthrough on` they are forwarded (experimental). |
+| Zellij 0.45.1 over Kitty 0.48.1, macOS arm64 | Cell           | Byte capture only: the graphics query is answered, but placement is refused, so cells are used.           |
+| screen                                       | Cell           | Not recorded.                                                                                             |
+| Any other terminal                           | Cell           | Not tested. Its layout equals the Kitty route.                                                            |
+
+tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)); screen and Zellij
+always use cells.
 
 See [Limitations](limitations.md) for what the cell route cannot draw and
 [Environment variables](reference/environment.md) for the settings that force a route.

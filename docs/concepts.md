@@ -14,7 +14,7 @@ output. Input comes back as semantic events, which reach your handlers as `onPre
 
 HTML tags such as `div`, `span`, `button` and `input` are the primitives, and `className`
 utilities decide the rest. Behaviour (menus, dialogs, tables, pickers) comes from the
-[components](components/index.md), which expose their state as `data-*` attributes and render
+[components](https://synthryn.com/sytui/docs/components/), which expose their state as `data-*` attributes and render
 props. The [API guide](guides/api.md#html-elements) lists what each tag does.
 
 ## Styling is Tailwind
