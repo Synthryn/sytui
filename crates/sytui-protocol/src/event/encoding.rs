@@ -20,7 +20,6 @@ impl EventBatch {
     /// # Errors
     ///
     /// Returns an error when an event violates `limits` or the encoded size overflows.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         let encoded_size = validate_events(self.revision, &self.events, limits)?;
         let count = u16::try_from(self.events.len()).map_err(|_| CodecError::LengthOverflow)?;
@@ -136,7 +135,6 @@ fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
     put_u64(bytes, handle.generation().get());
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let payload = text.as_bytes();
     let length = u32::try_from(payload.len()).map_err(|_| CodecError::LengthOverflow)?;

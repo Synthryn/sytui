@@ -412,7 +412,6 @@ impl BorderBox {
     }
 
     #[expect(clippy::too_many_arguments, reason = "one border line needs its whole paint context")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn line_surface(
         &self,
         text: &str,

@@ -21,7 +21,6 @@ use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 #[cfg(test)]
 use sytui_engine::GraphicsFramePlan;
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn lock_state(
     state: &Mutex<SessionState>,
 ) -> BindingResult<MutexGuard<'_, SessionState>> {

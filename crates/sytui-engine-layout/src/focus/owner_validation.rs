@@ -231,7 +231,6 @@ pub(super) fn validate_placement(placement: &LayoutPlacement) -> Result<(), Geom
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
     let _ = rect
         .x

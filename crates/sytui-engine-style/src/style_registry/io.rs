@@ -97,7 +97,6 @@ impl<'a> Reader<'a> {
         ]))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn string(&mut self, maximum: usize) -> Result<String, StyleRegistryError> {
         let length = usize::try_from(self.u32()?)
             .map_err(|_| invalid_encoding("string length cannot be represented"))?;

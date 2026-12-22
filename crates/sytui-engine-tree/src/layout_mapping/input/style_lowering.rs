@@ -241,7 +241,6 @@ impl LayoutMapper {
         Ok(true)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn lower_box_key(
         &self,
         key: &str,

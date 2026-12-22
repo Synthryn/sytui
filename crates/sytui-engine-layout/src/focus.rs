@@ -429,7 +429,6 @@ fn scrolled(current: u32, delta: i64, max: u32) -> u32 {
     u32::try_from((i64::from(current) + delta).max(0)).map_or(max, |next| next.min(max))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
     let exceeds = || FocusGeometryError::overflow("focus target translation exceeds range");
     Ok(LayoutRect {

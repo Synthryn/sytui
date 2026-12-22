@@ -267,7 +267,6 @@ impl GraphicsResourceLedger {
         self.resident_bytes = 0;
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn allocate_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, GraphicsResourceError> {
         let mut owned = Vec::new();
         owned

@@ -141,7 +141,6 @@ impl TerminalIo for ConstrainedRemoteSink {
         clippy::disallowed_methods,
         reason = "The test-only constrained-link adapter injects one bounded physical delay profile."
     )]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let count = bytes.len().min(self.profile.bytes_per_write);
         let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
@@ -198,7 +197,6 @@ impl RemoteFeedSink {
 }
 
 impl TerminalIo for RemoteFeedSink {
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         let count = buffer.len().min(state.input.len());
@@ -210,7 +208,6 @@ impl TerminalIo for RemoteFeedSink {
         if count == 0 { Err(TerminalIoError::WouldBlock) } else { Ok(count) }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         state.writes.push(bytes.to_vec());
@@ -218,7 +215,6 @@ impl TerminalIo for RemoteFeedSink {
         Ok(bytes.len())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         state.flushes = state.flushes.saturating_add(1);
@@ -248,7 +244,6 @@ impl TerminalPlatform for RemotePlatform {
         TerminalCapabilities::unavailable()
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         self.size.lock().map(|size| *size).map_err(|_| PlatformError::Failed)
     }

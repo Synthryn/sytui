@@ -378,7 +378,6 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn subtree_fingerprint(&self, node: &LayoutNode) -> Result<u64, LayoutError> {
         let mut hash = 14_695_981_039_346_656_037_u64;
         fingerprint_u64(&mut hash, node.id);

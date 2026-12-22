@@ -56,7 +56,6 @@ impl Engine {
         Ok(frame)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn build_cell_frame(
         &mut self,
         options: &FramePipelineOptions,
@@ -273,7 +272,6 @@ impl Engine {
         Ok((graphics, text.into_sidecar()))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn build_graphics_frame(
         &mut self,
         options: &FramePipelineOptions,

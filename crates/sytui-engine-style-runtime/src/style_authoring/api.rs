@@ -108,7 +108,6 @@ pub fn compile_style_authoring(
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn compile_inner(
     node: &StyleAuthoring<'_>,
     theme: &StyleAuthoring<'_>,

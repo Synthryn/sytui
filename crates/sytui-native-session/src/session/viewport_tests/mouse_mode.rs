@@ -478,7 +478,6 @@ fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error:
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
 -> Result<(), Box<dyn std::error::Error>> {
     use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};

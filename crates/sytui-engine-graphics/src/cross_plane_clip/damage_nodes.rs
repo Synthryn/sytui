@@ -172,7 +172,6 @@ impl CustomDamageContext {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn compose_damage_transforms(
     parent: PaintTransform,
     child: PaintTransform,

@@ -192,7 +192,6 @@ impl StyleValueType {
     /// # Errors
     ///
     /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn text(max_bytes: usize) -> Result<Self, StyleRegistryError> {
         let max_bytes =
             u32::try_from(max_bytes).map_err(|_| limit_error("text schema bound is too large"))?;
@@ -209,7 +208,6 @@ impl StyleValueType {
     /// # Errors
     ///
     /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn bytes(max_bytes: usize) -> Result<Self, StyleRegistryError> {
         let max_bytes =
             u32::try_from(max_bytes).map_err(|_| limit_error("bytes schema bound is too large"))?;

@@ -30,7 +30,6 @@ impl NativePresentationCompletion {
     /// # Errors
     ///
     /// Returns the native output error or a worker/disposal interruption.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn wait_handle(&self) -> BindingResult<()> {
         self.receiver.recv().map_err(|_| {
             BindingError::invalid_state("native presentation interrupted by worker disposal")

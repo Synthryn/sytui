@@ -158,7 +158,6 @@ impl RgbaSurfaceLayout {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn checked_layout(
     width: u64,
     height: u64,

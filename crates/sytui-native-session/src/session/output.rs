@@ -18,7 +18,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
@@ -59,7 +58,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn preview_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
@@ -85,7 +83,6 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn preview_output_records_with_provenance_handle(
         &self,
         maximum: u32,
@@ -125,7 +122,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn drain_output_with_provenance_handle(
         &self,
         maximum: u32,

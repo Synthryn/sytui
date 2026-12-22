@@ -189,7 +189,6 @@ pub struct ThemeScopes {
 }
 
 /// The node identity a consumer is keyed under; consumers are retained nodes, never zero.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn consumer_id(consumer: ThemeConsumer) -> Result<NodeId, ThemeScopeError> {
     NodeId::new(consumer.0).map_err(|_| ThemeScopeError::Invalid)
 }

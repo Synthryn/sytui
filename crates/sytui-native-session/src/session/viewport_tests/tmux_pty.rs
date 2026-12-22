@@ -36,7 +36,6 @@ pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
     use super::mouse_mode::open_pty;
     use rustix::termios::{Winsize, tcsetwinsize};

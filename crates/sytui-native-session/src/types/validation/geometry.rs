@@ -419,7 +419,6 @@ fn bound_hit_regions(
         .collect()
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_geometry_placement(
     placement: &LayoutPlacement,
     backdrop_ids: &BTreeSet<u64>,

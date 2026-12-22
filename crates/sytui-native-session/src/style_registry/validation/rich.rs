@@ -123,7 +123,6 @@ pub(super) fn parse_shadow(object: &Object<'_>) -> BindingResult<StyleValue> {
         .map_err(|error| registry_binding_error(&error))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn position(object: &Object<'_>) -> BindingResult<u16> {
     let position = number_value(object, &["position"], "gradient position")?;
     if position > u32::from(sytui_protocol::MAX_STYLE_PAINT_POSITION) {

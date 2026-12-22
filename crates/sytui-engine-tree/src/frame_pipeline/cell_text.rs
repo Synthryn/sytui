@@ -181,7 +181,6 @@ pub(crate) fn build_cell_sidecar(
     Ok(sidecar)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn text_frame_for_node(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -360,7 +359,6 @@ impl ProportionalShape<'_> {
 /// Text rewritten by the flow policy layout measured (clip, ellipsis, line-clamp, and for
 /// proportional text the line breaks too); `None` keeps the node text. Source-mapped text and
 /// inputs paint unchanged because rewriting would detach their source offsets.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn painted_flow_text(
     node: &crate::node::RetainedNode,
     text: &str,
@@ -480,7 +478,6 @@ struct OverlayPaintPlan {
     estimated_frame_bytes: usize,
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn plan_overlay_paint(
     state: &EngineState,
     layout: &LayoutResult,
@@ -579,7 +576,6 @@ fn plan_overlay_paint(
     Ok(plans)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn retained_paint_source<'state>(
     state: &'state EngineState,
     placement: &crate::LayoutPlacement,
@@ -605,7 +601,6 @@ fn retained_paint_source<'state>(
     Ok(Some(node))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn overlay_paint_key(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -626,7 +621,6 @@ fn overlay_paint_key(
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn materialization_rows(
     placement: &crate::LayoutPlacement,
     content_clip: LayoutRect,
@@ -766,7 +760,6 @@ fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineErr
     Ok(ranges)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError> {
     let value = value.ok_or_else(invalid_source_map_error)?;
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {

@@ -362,7 +362,6 @@ fn merge_keyed<T: Clone>(
     Ok(Arc::new(merged))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_context_dimensions(columns: u32, rows: u32) -> BindingResult<(u16, u16)> {
     let columns = u16::try_from(columns)
         .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;

@@ -84,7 +84,6 @@ fn run_physical_suspend_child() -> Result<(), String> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn suspend_leaves_the_alternate_screen_and_resume_returns_to_it()
 -> Result<(), Box<dyn std::error::Error>> {
     use std::process::{Command, Stdio};

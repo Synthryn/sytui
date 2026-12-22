@@ -41,7 +41,6 @@ pub fn parse_kitty_reply_payload(
 ///
 /// Returns [`KittyProbeError::MalformedDeviceAttributes`] when the record is
 /// not a bounded CSI `c` reply with numeric fields.
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn parse_device_attributes(
     record: &TerminalInputEvent,
 ) -> Result<KittyDeviceAttributes, KittyProbeError> {
@@ -71,7 +70,6 @@ pub fn is_device_attributes(record: &TerminalInputEvent) -> bool {
     parse_device_attributes(record).is_ok()
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_command_id(command: &str) -> Result<KittyQueryId, KittyProbeError> {
     let value = command.strip_prefix("Gi=").ok_or(KittyProbeError::MalformedReply)?;
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {

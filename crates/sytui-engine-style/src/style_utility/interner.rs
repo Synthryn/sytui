@@ -127,7 +127,6 @@ impl StyleUtilityInterner {
     ///
     /// Returns [`UtilityParseError`] when the source is malformed, exceeds a
     /// grammar bound, or the interner has reached its entry limit.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn intern(&mut self, source: &str) -> Result<InternedUtilityList, UtilityParseError> {
         if source.len() > MAX_CLASS_NAME_LENGTH {
             return Err(UtilityParseError::new(

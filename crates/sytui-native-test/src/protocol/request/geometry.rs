@@ -116,7 +116,6 @@ fn geometry_id(text: &str, name: &str) -> Result<NativeId, RequestError> {
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_hit_test_mask(
     object: &Map<String, Value>,
 ) -> Result<NativeHitTestMask, RequestError> {

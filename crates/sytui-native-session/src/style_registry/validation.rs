@@ -86,7 +86,6 @@ fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     .map_err(|error| registry_binding_error(&error))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     StyleValueType::fixed_point(
         u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
@@ -191,7 +190,6 @@ pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueT
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
     ensure_record(object, "style initial value")?;
     let kind =

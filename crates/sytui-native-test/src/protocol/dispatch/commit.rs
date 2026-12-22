@@ -72,7 +72,6 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
     Ok(commit_ack_json(&acknowledgement))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn await_commit_completion(
     server: &mut Server,
     response_id: &str,
@@ -220,7 +219,6 @@ pub(crate) fn output_metadata_json(metadata: &OutputMetadata) -> Value {
     })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn preview_output_metadata(
     session: &NativeSession,
     transaction: &str,
@@ -248,7 +246,6 @@ pub(crate) fn preview_output_metadata(
     }))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_output_metadata(
     server: &mut Server,
     transaction: &str,

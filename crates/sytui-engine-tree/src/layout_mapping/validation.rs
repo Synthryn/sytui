@@ -1,7 +1,5 @@
 //! Parsing and validation of retained style lengths and keywords into layout values.
 
-#![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-
 use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;

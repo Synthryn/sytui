@@ -227,7 +227,6 @@ impl WorkerHandle {
         Ok(())
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn stop_and_join(&self) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
@@ -272,7 +271,6 @@ impl WorkerHandle {
         join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn try_join_finished(&self) -> BindingResult<bool> {
         let mut join_slot = self
             .join

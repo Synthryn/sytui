@@ -294,7 +294,6 @@ pub(super) fn is_default_ignorable(c: char) -> bool {
 }
 
 impl ShapedText {
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn push_run(
         &mut self,
         text: &str,

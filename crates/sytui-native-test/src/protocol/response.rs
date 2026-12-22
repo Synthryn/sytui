@@ -184,7 +184,6 @@ pub(crate) fn event_values(events: &[NativeEvent]) -> Result<Vec<Value>, Request
     Ok(values)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_events_into_capture(
     server: &mut Server,
     maximum: u32,

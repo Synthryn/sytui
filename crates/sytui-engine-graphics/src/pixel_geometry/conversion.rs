@@ -103,7 +103,6 @@ pub(super) fn project_bounds(
     Ok(PixelBounds { logical, device: project_rect(logical, witness)? })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn project_rect(
     logical: LayoutRect,
     witness: &PixelGeometryWitness,
@@ -133,7 +132,6 @@ fn project_rect(
     Ok(PixelRect { x, y, width, height })
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGeometryError> {
     // Scale edges, not widths, so nested boxes share one pixel boundary.
     let scaled = i128::from(edge)

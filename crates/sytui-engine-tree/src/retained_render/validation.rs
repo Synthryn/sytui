@@ -234,7 +234,6 @@ pub(super) fn computed_style(
     .map_err(style_error)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_opacity(node: &crate::node::RetainedNode) -> Result<OpacityIntent, FramePipelineError> {
     Ok(match node.styles.get(STYLE_OPACITY) {
         None => OpacityIntent::default(),
@@ -349,7 +348,6 @@ fn style_axis(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_length(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -385,7 +383,6 @@ fn style_length(
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(0),
@@ -396,7 +393,6 @@ fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePi
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_padding_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -503,7 +499,6 @@ fn border_width_value<'node>(
         .or_else(|| node.styles.get(STYLE_BORDER_WIDTH_CLASS))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_border_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -603,7 +598,6 @@ fn parse_hex_color(value: &str) -> Option<PaintColor> {
     ))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_gradient(
     node: &crate::node::RetainedNode,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
@@ -640,7 +634,6 @@ fn style_gradient(
         .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_shadow(
     node: &crate::node::RetainedNode,
     chain: &[FilterFn],
@@ -750,7 +743,6 @@ fn snap_zero(value: f64) -> f64 {
     if value.abs() < 1e-9 { 0.0 } else { value }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn end_point(
     bounds: PaintRect,
     axis: &str,

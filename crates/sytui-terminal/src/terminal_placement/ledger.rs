@@ -152,7 +152,6 @@ impl TerminalPlacementLedger {
             .retain(|_, entry| validate_image(images, session_generation, entry.image).is_ok());
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn allocate_id(&mut self) -> Result<KittyQueryId, TerminalPlacementError> {
         if self.id_exhausted {
             return Err(TerminalPlacementError::IdExhausted);

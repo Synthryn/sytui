@@ -264,7 +264,6 @@ pub(super) fn text_bytes(operation: &Mutation) -> usize {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_len(bytes: &mut Vec<u8>, length: usize) -> Result<(), ProtocolError> {
     put_u32(bytes, u32::try_from(length).map_err(|_| CodecError::LengthOverflow)?);
     Ok(())

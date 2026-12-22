@@ -231,7 +231,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn commit_with_context_handle(
         &self,
         bytes: &[u8],
@@ -292,7 +291,6 @@ impl NativeSession {
         .inspect(|_| *base = next_base)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn commit_admitted_with_context_handle(
         &self,
         transaction: u64,
@@ -452,7 +450,6 @@ impl NativeSession {
             .transpose()
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn drain_events_with(&self, maximum: u32, delta: bool) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
@@ -525,7 +522,6 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn preview_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("event preview count is out of range"))?;

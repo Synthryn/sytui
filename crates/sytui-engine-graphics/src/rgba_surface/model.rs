@@ -249,7 +249,6 @@ impl RgbaSurface {
     /// # Errors
     ///
     /// Returns an error when dimensions, arithmetic, or memory limits fail.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn with_limits<W, H>(
         width: W,
         height: H,

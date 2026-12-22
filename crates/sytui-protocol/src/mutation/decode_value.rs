@@ -104,7 +104,6 @@ pub(super) fn read_style_parameter_value(
     Ok(value)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn read_property_value(
     bytes: &[u8],
     cursor: &mut usize,

@@ -501,7 +501,6 @@ pub(super) fn style_program_values_inner(
     Ok(styles)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn retained_style_length(
     value: &crate::StyleLength,
 ) -> EngineResult<sytui_protocol::BoundedText> {
