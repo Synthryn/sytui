@@ -152,6 +152,10 @@ describe("NumberField", () => {
     const fine = await focused({ defaultValue: 0.07, step: 0.01, onChange }, false);
     await fine.user.keyboard("{PageUp}");
     expect(changes.at(-1)).toBe(0.17);
+    await fine.unmount();
+    const noisy = await focused({ defaultValue: 0, step: 0.07, onChange }, false);
+    await noisy.user.keyboard("{PageUp}");
+    expect(changes.at(-1)).toBe(0.7);
   });
 
   it("starts from the minimum when empty and from typed text, not the last committed value", async () => {
