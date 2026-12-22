@@ -622,3 +622,33 @@ fn a_slow_over_limit_paste_is_discarded_to_its_end() {
     ));
     assert_eq!(parser.state(), InputParserState::Ground);
 }
+
+#[test]
+fn a_lone_ctrl_c_ends_the_discard_of_a_broken_paste() {
+    for ctrl_c in [&b"\x03"[..], b"\x1b[99;5u", b"\x1b[99;133u"] {
+        let mut stalled = InputParser::new();
+        stalled.feed(b"\x1b[200~head", 0);
+        stalled.advance(5_000);
+        assert_eq!(stalled.feed(b"late\x03", 6_000).events, []);
+        let mut over_limit = InputParser::with_limits(InputParserLimits {
+            max_paste_bytes: 3,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        over_limit.feed(b"\x1b[200~abcd", 6_000);
+        for parser in [&mut stalled, &mut over_limit] {
+            let events = parser.feed(ctrl_c, 6_001).events;
+            assert!(
+                matches!(
+                    events.as_slice(),
+                    [TerminalInputEvent { event: InputEvent::Key(key), .. }]
+                        if matches!(key.key, Key::Character('c') | Key::Control('c'))
+                ),
+                "{ctrl_c:?} {:?} {events:?}",
+                parser.state()
+            );
+            assert_eq!(parser.state(), InputParserState::Ground);
+            assert_eq!(parser.pending_deadline_at_ms(), None);
+        }
+    }
+}

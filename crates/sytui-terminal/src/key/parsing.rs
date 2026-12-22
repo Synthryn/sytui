@@ -419,6 +419,7 @@ impl InputParser {
         if !self.continue_lone_escape(bytes, at_ms) {
             self.check_timeout(at_ms, &mut events);
         }
+        self.end_paste_discard_on_interrupt(bytes);
         let admitted = bytes.len().min(self.limits.max_input_bytes);
         let mut offset = 0;
         let mut stream_offset_exhausted = false;
