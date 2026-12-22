@@ -19,7 +19,7 @@ import {
 
 export type FormRenderProps = RenderValues;
 
-/** What `onSubmit` receives: the value of every field that has a `name` (the `FormData` of the web). */
+/** What `onSubmit` receives: the value of every registered field that has a `name` (see `Form`). */
 export interface FormSubmitEvent {
   readonly type: "submit";
   readonly data: Readonly<Record<string, string>>;
@@ -60,8 +60,10 @@ const FORM_CLASS_NAME = FORM_STACK;
 
 /**
  * Groups fields. Enter in a `TextField` or `SearchField` submits it; `FormStateContext` lets any
- * control submit or reset it. With `validationBehavior="native"` (the default) an invalid field
- * blocks the submit, calls `onInvalid` and takes focus.
+ * control submit or reset it. `TextField`, `TextArea`, `SearchField`, `ComboBox`, `Select` and
+ * the date and time fields and pickers register with it; `NumberField`, `Checkbox`, `RadioGroup`
+ * and `Switch` do not. With `validationBehavior="native"` (the default) an invalid registered
+ * field blocks the submit, calls `onInvalid` and takes focus.
  */
 export function Form(props: FormProps): ReactElement {
   const [merged, ref] = useContextProps(props, FormContext);
