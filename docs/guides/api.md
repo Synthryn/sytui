@@ -244,6 +244,7 @@ later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns wi
 the explicit `id` of the target element. The host applies the request when the
 next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
+`ref.blur()` on the focused element leaves nothing focused until focus is given again.
 
 ### Pointer and touch input
 
@@ -526,8 +527,9 @@ and a bound is inclusive (`@md` applies at 28 cells). The viewport variants `sm:
 
 `defineConfig` types a project config file; `run(app, config)` accepts the same
 keys. `run` loads `sytui.config.ts`, `.mts`, `.js` or `.mjs` (first match in that
-order) from the nearest `package.json` directory of the entry script, or from
-`process.cwd()` when there is none, and default-exports one object:
+order) from the nearest `package.json` directory of the entry script; with none,
+no config file is loaded, and `process.cwd()` is not a fallback. The file
+default-exports one object:
 
 ```ts
 // sytui.config.ts

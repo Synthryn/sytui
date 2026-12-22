@@ -185,6 +185,18 @@ The terminal is the user agent, and the engine evaluates these against it.
   are evaluated; others are rejected with a diagnostic.
 - `aspect-ratio` (`aspect-square`, `aspect-video`, `aspect-[w/h]`) is a supported property.
 
+### Element depth
+
+The element tree can be at most 48 levels deep, counted from the app root; a deeper tree fails
+with `element tree depth exceeds the limit`. `Markdown` draws deeply nested quotes and lists
+flat instead: once they take 12 element levels (a quote takes one, a list three), further
+quotes lose their frame and further lists their indentation.
+
+### Pasting
+
+A paste that stalls for 5 s without its end marker has lost it: the paste is discarded, and so
+is the input that follows, until input is silent for 5 s or Ctrl+C is pressed.
+
 ### Scrolling
 
 - The engine owns scrolling. Rust picks the container and the rows of a wheel

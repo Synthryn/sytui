@@ -106,9 +106,10 @@ await run(
 ## Forms
 
 `Form` groups fields: Enter in a text field submits it, native validation
-blocks an invalid submit, and server errors reach the fields by `name`. A
-field is a `TextField` that composes `Label`, `Input`, a description and
-`FieldError`:
+blocks an invalid submit, and server errors reach the fields by `name`.
+`NumberField`, `Checkbox`, `RadioGroup` and `Switch` are not submitted and do
+not block a submit. A field is a `TextField` that composes `Label`, `Input`, a
+description and `FieldError`:
 
 ```tsx
 import { useState } from "react";
