@@ -193,7 +193,17 @@ async function startChild(t, mode, columns) {
   const directory = createOwnedDirectory("sytui-mouse-restore-");
   t.after(() => removeOwnedDirectory(directory));
   const sidecar = join(directory, "sidecar.jsonl");
-  const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+  // A multiplexer marker inherited from the developer's terminal turns the probes off.
+  const {
+    NO_COLOR: _noColor,
+    TMUX: _tmux,
+    SSH_CONNECTION: _ssh,
+    REX_BLOCK: _rexBlock,
+    REX_SERVER: _rexServer,
+    REX_SESSION: _rexSession,
+    TERM_PROGRAM: _program,
+    ...inherited
+  } = process.env;
   const command = [
     "stty sane",
     // PENDIN is a kernel retype-pending-input flag that a bounded restoration on
