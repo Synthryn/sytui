@@ -634,6 +634,10 @@ impl<'a> Projector<'a> {
                 self.has_emphasis = true;
                 self.emphasis[2] = word.split(' ').any(|part| part == "underline");
                 self.emphasis[3] = word.split(' ').any(|part| part == "line-through");
+                // No terminal attribute draws an overline.
+                if word.split(' ').any(|part| part == "overline") {
+                    return Retention::Pair(None);
+                }
                 return Retention::Handled;
             }
             "z-index" => text(word).map(|value| ("z-index", value)),
