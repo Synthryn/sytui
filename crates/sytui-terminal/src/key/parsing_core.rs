@@ -37,9 +37,12 @@ impl InputParser {
             return true;
         }
         if self.state == InputParserState::Paste {
+            // Paste limits are idle limits: a slow link must not turn pasted text into keys.
+            self.sequence_started_at = Some(timestamp);
             return self.process_paste_byte(byte, events);
         }
         if self.state == InputParserState::PasteDiscard {
+            self.sequence_started_at = Some(timestamp);
             return self.process_paste_discard_byte(byte);
         }
         if self.state == InputParserState::X10Mouse {
