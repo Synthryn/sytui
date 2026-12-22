@@ -5,15 +5,15 @@ use std::fmt::Display;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-#[path = "plain_ssh_poc/physical_parse.rs"]
+#[path = "plain_ssh_transfer/physical_parse.rs"]
 mod physical_parse;
-#[path = "plain_ssh_poc/physical_scene.rs"]
+#[path = "plain_ssh_transfer/physical_scene.rs"]
 mod physical_scene;
-#[path = "plain_ssh_poc/physical_tests.rs"]
+#[path = "plain_ssh_transfer/physical_tests.rs"]
 mod physical_tests;
-#[path = "plain_ssh_poc/scenes.rs"]
+#[path = "plain_ssh_transfer/scenes.rs"]
 mod scenes;
-#[path = "plain_ssh_poc/transfer_tests.rs"]
+#[path = "plain_ssh_transfer/transfer_tests.rs"]
 mod transfer_tests;
 use physical_parse::*;
 use physical_scene::*;
