@@ -21,6 +21,9 @@ exact-version `optionalDependencies`.
 2. `pnpm run changelog` (git-cliff, from the commits since the last `v*` tag).
 3. Commit, merge to `master`, and tag that commit `v<version>`.
 
+A v* tag must be on `master`, or the release fails before building. After publishing, the release
+workflow creates the GitHub release with git-cliff notes.
+
 A rerun of a failed release skips what is already published.
 
 The nightly job publishes even without changes, because SyPi pins the version of the same date. It

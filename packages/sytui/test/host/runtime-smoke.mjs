@@ -70,7 +70,8 @@ function packageTarball(directory, destination) {
       env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
     },
   );
-  const filename = JSON.parse(output)[0]?.filename;
+  // npm 10 reports an array, npm 12 an object keyed by package name.
+  const filename = Object.values(JSON.parse(output))[0]?.filename;
   if (typeof filename !== "string") {
     throw new Error(`sytui-runtime: npm pack returned no tarball for ${directory}`);
   }

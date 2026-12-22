@@ -377,20 +377,23 @@ function packPackage(
   }
   let records;
   try {
-    records = JSON.parse(
-      withStagedManifest(entry, (directory) =>
-        runCommand(
-          npm.command,
-          [
-            ...npm.args,
-            "pack",
-            "--ignore-scripts",
-            "--pack-destination",
-            destination,
-            "--json",
-            "--loglevel=error",
-          ],
-          { cwd: directory, env: environment, label: `packing ${entry.manifest.name}` },
+    // npm 10 reports an array, npm 12 an object keyed by package name.
+    records = Object.values(
+      JSON.parse(
+        withStagedManifest(entry, (directory) =>
+          runCommand(
+            npm.command,
+            [
+              ...npm.args,
+              "pack",
+              "--ignore-scripts",
+              "--pack-destination",
+              destination,
+              "--json",
+              "--loglevel=error",
+            ],
+            { cwd: directory, env: environment, label: `packing ${entry.manifest.name}` },
+          ),
         ),
       ),
     );

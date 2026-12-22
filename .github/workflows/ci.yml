@@ -96,3 +96,32 @@ jobs:
           cargo install cargo-audit --locked --version 0.23.0
       - name: Run the tier
         run: bash scripts/ci/hermetic.sh pnpm run "check:$TIER"
+
+  # Site build with dead-link checks. A push to master deploys it once the Cloudflare secrets
+  # exist; everything else is a Worker dry run.
+  docs-site:
+    name: Documentation site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: "false"
+          gnu-closure: "false"
+          install-args: --ignore-scripts
+      - run: pnpm --dir web install --frozen-lockfile
+      - name: Build the documentation and check its links
+        run: pnpm run docs:build
+      - name: Deploy the Worker, or validate it
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -n "$CLOUDFLARE_API_TOKEN" && "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/master ]]; then
+            pnpm --dir web run deploy
+          else
+            pnpm --dir web run deploy:dry-run
+          fi

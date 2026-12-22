@@ -330,7 +330,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
 
 test("requires both runtimes to consume the verified Linux package closure", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const runtime = workflowSection(workflow, "runtime-partitions", "kitty-xvfb");
+  const runtime = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
   assert.match(runtime, /cell: \[linux-x64-gnu\]/u);
   assert.match(runtime, /runtime: \[node, bun\]/u);
   assert.match(runtime, /SYTUI_TEST_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
@@ -443,7 +443,7 @@ test("unsets Cargo variables before the native reproducible build", () => {
 
 test("does not rebuild or repack the downloaded closure in runtime jobs", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const section = workflowSection(workflow, "runtime-partitions", "kitty-xvfb");
+  const section = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
   assert.match(section, /^    needs: \[tier, native-artifact-aggregate\]$/mu);
   assert.match(section, /name: sytui-linux-native/u);
   assert.match(section, /name: sytui-packaged-closure/u);
@@ -596,24 +596,27 @@ test("preserves release metadata in the packed manifest without publishing it", 
   const workspace = mkdtempSync(join(tmpdir(), "sytui-metadata-pack-"));
   const cache = mkdtempSync(join(tmpdir(), "sytui-metadata-cache-"));
   try {
-    const records = JSON.parse(
-      execFileSync(
-        NPM_COMMAND,
-        [
-          "pack",
-          "--ignore-scripts",
-          "--pack-destination",
-          workspace,
-          "--cache",
-          cache,
-          "--json",
-          "--loglevel=error",
-        ],
-        {
-          cwd: PACKAGE_ROOT,
-          encoding: "utf8",
-          env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
-        },
+    // npm 10 reports an array, npm 12 an object keyed by package name.
+    const records = Object.values(
+      JSON.parse(
+        execFileSync(
+          NPM_COMMAND,
+          [
+            "pack",
+            "--ignore-scripts",
+            "--pack-destination",
+            workspace,
+            "--cache",
+            cache,
+            "--json",
+            "--loglevel=error",
+          ],
+          {
+            cwd: PACKAGE_ROOT,
+            encoding: "utf8",
+            env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+          },
+        ),
       ),
     );
     const filename = records[0]?.filename;
