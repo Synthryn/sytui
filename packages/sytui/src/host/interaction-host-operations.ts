@@ -157,7 +157,8 @@ export class InputInteractionHostOperations {
     }
     const beforeFocus = authorize?.();
     if (beforeFocus !== undefined && !beforeFocus.ok) return beforeFocus;
-    const focused = this.#options.focus.focus(nodeId);
+    const focused =
+      nodeId === null ? this.#options.focus.release() : this.#options.focus.focus(nodeId);
     if (!focused.ok) return focused;
     const lifecycle = finishDirectInteractionLifecycle(
       this.#options.elementLifecycle,

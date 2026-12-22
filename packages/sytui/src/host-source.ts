@@ -32,6 +32,8 @@ export interface DirectHostBindings {
   readonly isInputBound: (node: bigint) => boolean;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
+  /** Leaves nothing focused (`ref.blur()`). */
+  readonly blur: () => void;
   /** The presentation inputs the host styles with. */
   readonly style: () => Readonly<{
     theme: SytuiTheme | undefined;

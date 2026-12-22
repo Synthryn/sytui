@@ -73,6 +73,8 @@ export class FocusManager {
   readonly #rootScopeId: string;
   #focusedNodeId: NodeId | null = null;
   #activeScopeId: string;
+  /** Focus was cleared on purpose: publications must not re-seat it. */
+  #released = false;
 
   constructor(
     options: Readonly<{
@@ -99,6 +101,16 @@ export class FocusManager {
 
   get limits(): Readonly<{ readonly maxScopes: number; readonly rootScopeId: string }> {
     return Object.freeze({ maxScopes: this.#maxScopes, rootScopeId: this.#rootScopeId });
+  }
+
+  get released(): boolean {
+    return this.#released;
+  }
+
+  release(): InteractionResult<null> {
+    this.#focusedNodeId = null;
+    this.#released = true;
+    return success(null);
   }
 
   get state(): FocusState {
@@ -176,14 +188,16 @@ export class FocusManager {
         ? this.#activeScopeId
         : (this.scopeForNodeIn(checked.value, this.#focusedNodeId)?.id ?? this.#rootScopeId));
     const activeScope = checked.value.get(activeScopeId) ?? checked.value.get(this.#rootScopeId);
-    const focusedNodeId = focusedNodeForReplacement(
-      activeScope,
-      activeScopeId,
-      this.#activeScopeId,
-      this.#focusedNodeId,
-      previousActiveScope,
-      previousInvoker,
-    );
+    const focusedNodeId = this.#released
+      ? null
+      : focusedNodeForReplacement(
+          activeScope,
+          activeScopeId,
+          this.#activeScopeId,
+          this.#focusedNodeId,
+          previousActiveScope,
+          previousInvoker,
+        );
     const available = new Set<string>();
     for (const scope of checked.value.values()) {
       for (const nodeId of scope.nodeIds) available.add(decimalId(nodeId));
@@ -312,6 +326,7 @@ export class FocusManager {
     this.#modalInvokers.set(scopeId, restore);
     const first = scope.nodeIds[0] ?? null;
     this.#focusedNodeId = first;
+    this.#released = false;
     this.#escapeStack.push(Object.freeze({ id: `modal:${scopeId}`, kind: "modal", scopeId }));
     return success(restore);
   }
@@ -343,6 +358,7 @@ export class FocusManager {
         ? invoker
         : (active?.nodeIds[0] ?? null);
     this.#focusedNodeId = restore;
+    this.#released = false;
     return success(restore);
   }
 
@@ -364,6 +380,7 @@ export class FocusManager {
       );
     }
     this.#focusedNodeId = nodeId;
+    this.#released = false;
     this.#activeScopeId = scope.id;
     return success(nodeId);
   }
@@ -379,6 +396,7 @@ export class FocusManager {
       scope.nodeIds.some((nodeId) => nodeId === directionalTarget)
     ) {
       this.#focusedNodeId = directionalTarget;
+      this.#released = false;
       return success(directionalTarget);
     }
     const nodes = [...scope.nodeIds].filter(
@@ -395,6 +413,7 @@ export class FocusManager {
           : nodes.length - 1
         : (current + offset + nodes.length) % nodes.length;
     this.#focusedNodeId = nodes[index] ?? null;
+    this.#released = false;
     return success(this.#focusedNodeId);
   }
 

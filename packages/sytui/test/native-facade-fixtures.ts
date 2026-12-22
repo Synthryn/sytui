@@ -357,6 +357,7 @@ function directSource(
     focusedNode: () => null,
     defaultFocusTarget: () => null,
     isInputBound: () => false,
+    blur: () => undefined,
     focus: () => undefined,
     style: () => FIXTURE_STYLE,
   });

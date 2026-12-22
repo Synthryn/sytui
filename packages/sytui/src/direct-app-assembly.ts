@@ -139,6 +139,7 @@ function createHostLink() {
       if (host === null) throw new TypeError("this host does not accept focus requests");
       host.focus(node);
     },
+    releaseFocus: () => host?.blur(),
   });
   return {
     focusedNode,

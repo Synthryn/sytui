@@ -156,6 +156,7 @@ function reconcileFocus(
     if (!requested.ok) return requested;
     return success(true);
   }
+  if (registries.focus.released) return success(true);
   const upgraded = upgradeFallbackFocus(registries, intent, eligible);
   if (upgraded !== null) {
     outcome.chosen = true;

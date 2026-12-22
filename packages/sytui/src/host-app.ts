@@ -83,6 +83,7 @@ function bindDirectHost<State>(
       source.invalidate?.("controller");
       throw new TypeError("focus is waiting for the next publication");
     },
+    blur: () => void interactionState.current?.focusNode(null),
     style: () => ({
       theme,
       styleEnvironment: assemblyState.assembled?.app.styleEnvironment,
