@@ -126,7 +126,7 @@ impl std::error::Error for ThemeScopeError {}
 pub enum ThemeScopeDiagnosticCode {
     /// Variables reference each other in a cycle; every member is invalid.
     Cycle,
-    /// A referenced variable is not declared and had no fallback.
+    /// A referenced variable is not declared, even when a fallback covered it.
     Missing,
     /// Substitution nested deeper than [`MAX_THEME_RESOLUTION_DEPTH`].
     Depth,
