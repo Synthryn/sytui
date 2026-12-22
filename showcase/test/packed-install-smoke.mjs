@@ -595,7 +595,7 @@ async function assertFixtureContract() {
   const packageFile = JSON.parse(
     await readFile(path.join(showcaseDirectory, "package.json"), "utf8"),
   );
-  if (packageFile.dependencies?.sytui !== "0.0.0") {
+  if (packageFile.dependencies?.["@synthryn/sytui"] !== packageFile.version) {
     throw new Error("showcase runtime must depend on the public sytui package");
   }
 

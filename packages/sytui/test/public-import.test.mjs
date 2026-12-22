@@ -202,6 +202,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "RootMenuTriggerStateContext",
     "Row",
     "SEPARATOR_CLASS_NAMES",
+    "Scrollback",
     "SearchField",
     "SearchFieldContext",
     "Select",
