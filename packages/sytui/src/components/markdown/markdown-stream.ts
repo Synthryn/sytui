@@ -37,11 +37,16 @@ export class MarkdownStream {
       closed > 0 &&
       this.#openStart <= source.length &&
       source.startsWith(this.#source.slice(0, this.#openStart));
-    const from = incremental ? this.#openStart : 0;
-    const parsed = this.#markup.parseMarkdown(from === 0 ? source : source.slice(from));
+    let from = incremental ? this.#openStart : 0;
+    let parsed = this.#markup.parseMarkdown(from === 0 ? source : source.slice(from));
+    // Text without a block of its own (a link definition) would leave a closed block as the last.
+    if (from > 0 && parsed.length === 0) {
+      from = 0;
+      parsed = this.#markup.parseMarkdown(source);
+    }
     const last = parsed.at(-1);
     // A result is a snapshot: a later update never changes the list a caller holds.
-    this.#blocks = incremental ? this.#blocks.slice(0, closed).concat(parsed) : parsed.slice();
+    this.#blocks = from > 0 ? this.#blocks.slice(0, closed).concat(parsed) : parsed.slice();
     this.#openStart = last === undefined ? from : lineStart(source, from + last.start);
     this.#source = source;
     this.#streaming = streaming;
