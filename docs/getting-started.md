@@ -5,7 +5,7 @@ you write React components styled with Tailwind classes, and a Rust engine
 renders them, preferring Kitty graphics and falling back to terminal cells.
 
 This page covers install, a first app and tests; every component has its own page under
-[Components](components/index.md). SyTUI is alpha: the `0.x` API can change between releases.
+[Components](https://synthryn.com/sytui/docs/components/). SyTUI is alpha: the `0.x` API can change between releases.
 
 ## Requirements
 

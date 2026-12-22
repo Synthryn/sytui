@@ -52,6 +52,6 @@ per route.
 
 ## For agents
 
-The site publishes [`llms.txt`](llms.txt), an index of every page with a Markdown copy next
-to each page. The [SyTUI agent skill](skills/sytui/SKILL.md) teaches a coding agent to build
+The site publishes [`llms.txt`](https://synthryn.com/sytui/docs/llms.txt), an index of every page with a Markdown copy next
+to each page. The [SyTUI agent skill](https://synthryn.com/sytui/docs/skills/sytui/SKILL.md) teaches a coding agent to build
 SyTUI apps; its source is [`skills/sytui/SKILL.md`](../skills/sytui/SKILL.md) in the repository.
