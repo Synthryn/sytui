@@ -405,22 +405,13 @@ impl InputParser {
     ) -> (InputFeedResult, Vec<Option<u64>>) {
         self.event_sequence_offsets.clear();
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
+        if !self.advance_clock(at_ms, &mut events) {
             let offsets = self.take_event_sequence_offsets(events.len());
             return (
                 InputFeedResult { events, accepted_bytes: 0, remainder: bytes.to_vec() },
                 offsets,
             );
         }
-        self.last_timestamp = at_ms;
         if !self.continue_lone_escape(bytes, at_ms) {
             self.check_timeout(at_ms, &mut events);
         }
@@ -483,22 +474,30 @@ impl InputParser {
     ) -> (Vec<TerminalInputEvent>, Vec<Option<u64>>) {
         self.event_sequence_offsets.clear();
         let mut events = Vec::new();
+        if !self.advance_clock(at_ms, &mut events) {
+            let offsets = self.take_event_sequence_offsets(events.len());
+            return (events, offsets);
+        }
+        self.check_timeout(at_ms, &mut events);
+        let offsets = self.take_event_sequence_offsets(events.len());
+        (events, offsets)
+    }
+
+    /// Move the clock to `at_ms`; a backwards timestamp is reported and refused.
+    fn advance_clock(&mut self, at_ms: u64, events: &mut Vec<TerminalInputEvent>) -> bool {
         if at_ms < self.last_timestamp {
             self.emit_error(
-                &mut events,
+                events,
                 InputErrorCode::InvalidTimestamp,
                 InputErrorClass::InvalidInput,
                 "monotonic timestamp",
                 "timestamp moved backwards",
                 "provide a finite timestamp that does not move backwards",
             );
-            let offsets = self.take_event_sequence_offsets(events.len());
-            return (events, offsets);
+            return false;
         }
         self.last_timestamp = at_ms;
-        self.check_timeout(at_ms, &mut events);
-        let offsets = self.take_event_sequence_offsets(events.len());
-        (events, offsets)
+        true
     }
 
     fn take_event_sequence_offsets(&mut self, event_count: usize) -> Vec<Option<u64>> {
@@ -537,18 +536,9 @@ impl InputParser {
     /// Change route generation, cancelling incomplete controls and active IME.
     pub fn begin_route(&mut self, route_generation: &str, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
+        if !self.advance_clock(at_ms, &mut events) {
             return events;
         }
-        self.last_timestamp = at_ms;
         if route_generation.is_empty() || route_generation.len() > 64 {
             self.emit_error(
                 &mut events,
@@ -604,17 +594,10 @@ impl InputParser {
         new_generation: bool,
     ) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
-        } else if columns == 0 || rows == 0 {
-            self.last_timestamp = at_ms;
+        if !self.advance_clock(at_ms, &mut events) {
+            return events;
+        }
+        if columns == 0 || rows == 0 {
             self.emit_error(
                 &mut events,
                 InputErrorCode::MalformedControl,
@@ -624,7 +607,6 @@ impl InputParser {
                 "provide positive terminal dimensions",
             );
         } else {
-            self.last_timestamp = at_ms;
             self.flush_text(&mut events);
             self.abort_pending_in_stream(at_ms);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
@@ -641,18 +623,9 @@ impl InputParser {
     /// Admit one normalized process signal.
     pub fn signal(&mut self, signal: TerminalSignal, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
+        if !self.advance_clock(at_ms, &mut events) {
             return events;
         }
-        self.last_timestamp = at_ms;
         self.flush_text(&mut events);
         self.abort_pending_in_stream(at_ms);
         if signal == TerminalSignal::Suspend {
@@ -671,18 +644,9 @@ impl InputParser {
         at_ms: u64,
     ) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
+        if !self.advance_clock(at_ms, &mut events) {
             return events;
         }
-        self.last_timestamp = at_ms;
         if !valid_utf16_offset(preedit, cursor) {
             self.emit_error(
                 &mut events,
@@ -731,18 +695,9 @@ impl InputParser {
     /// Finish a stream, reporting and clearing any incomplete sequence.
     pub fn eof(&mut self, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
-        if at_ms < self.last_timestamp {
-            self.emit_error(
-                &mut events,
-                InputErrorCode::InvalidTimestamp,
-                InputErrorClass::InvalidInput,
-                "monotonic timestamp",
-                "timestamp moved backwards",
-                "provide a finite timestamp that does not move backwards",
-            );
+        if !self.advance_clock(at_ms, &mut events) {
             return events;
         }
-        self.last_timestamp = at_ms;
         if let Some(held) = self.provisional.take() {
             self.reread_provisional(held, at_ms, &mut events);
         }
