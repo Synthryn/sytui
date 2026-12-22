@@ -3,7 +3,8 @@
 ## Setup
 
 - Node.js 22.22.1+, 24.15+ or 26.
-- pnpm 12. `corepack enable` picks up the version pinned in `package.json`.
+- pnpm 12. `corepack enable` picks up the version pinned in `package.json`
+  (on Node 26, install Corepack first: `npm install -g corepack`).
 - Rust 1.100.1 with exactly `rustfmt` and `clippy`:
 
   ```sh
@@ -58,3 +59,5 @@ covers faster tiers and focused commands.
   network or credentials.
 - No new lint suppressions or TODO markers (`pnpm run check` rejects them), and no skipped tests.
 - Update the docs when public behavior changes.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as described in
+  [SECURITY.md](SECURITY.md), not in a public issue.
