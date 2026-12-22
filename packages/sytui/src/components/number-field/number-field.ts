@@ -71,12 +71,6 @@ const NUMBER_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;
 
-/** Rounds a sum to its operands' decimal places, which drops binary noise (`0.07 + 0.1`). */
-function roundSum(left: number, right: number): number {
-  const places = Math.max(decimalPlaces(left), decimalPlaces(right));
-  return Number((left + right).toFixed(Math.min(places, 100)));
-}
-
 function decimalPlaces(value: number): number {
   const [mantissa = "", exponent = "0"] = value.toExponential().split("e");
   return Math.max(0, mantissa.replace(/^-?\d\.?/u, "").length - Number(exponent));
@@ -98,7 +92,9 @@ export function handleKey(
   const page = (direction: 1 | -1): void => {
     const current = state.numberValue;
     const base = Number.isNaN(current) ? ((direction > 0 ? minValue : maxValue) ?? 0) : current;
-    let next = roundSum(base, direction * PAGE_STEPS * pageStep);
+    // The step's own decimal places: `10 * 0.07` already carries binary noise.
+    const places = Math.min(Math.max(decimalPlaces(base), decimalPlaces(pageStep)), 100);
+    let next = Number((base + direction * PAGE_STEPS * pageStep).toFixed(places));
     if (minValue !== undefined) next = Math.max(next, minValue);
     if (maxValue !== undefined) next = Math.min(next, maxValue);
     state.setNumberValue(next);
