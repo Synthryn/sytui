@@ -625,13 +625,22 @@ function dynamicDependencyCheck(artifactPath, cell, gnuProducer) {
   if (result.status !== 0) {
     fail("SYTUI_NATIVE_DEPENDENCY_INVALID", `readelf could not inspect ${cell.id}`);
   }
-  const libraries = [...result.stdout.matchAll(/\(NEEDED\).*\[([^\]]+)\]/gu)].map(
+  assertNeededLibraries(result.stdout, configuration.dynamicDependencies, cell.id);
+}
+
+function sorted(names) {
+  return JSON.stringify(names.toSorted((left, right) => left.localeCompare(right)));
+}
+
+/** Order is the linker's choice and changes between toolchains; only the libraries matter. */
+export function assertNeededLibraries(readelfOutput, expected, id) {
+  const libraries = [...readelfOutput.matchAll(/\(NEEDED\).*\[([^\]]+)\]/gu)].map(
     (match) => match[1],
   );
-  if (JSON.stringify(libraries) !== JSON.stringify(configuration.dynamicDependencies)) {
+  if (sorted(libraries) !== sorted(expected)) {
     fail(
       "SYTUI_NATIVE_DEPENDENCY_INVALID",
-      `${cell.id} depends on ${JSON.stringify(libraries)}, expected ${JSON.stringify(configuration.dynamicDependencies)}`,
+      `${id} depends on ${JSON.stringify(libraries)}, expected ${JSON.stringify(expected)}`,
     );
   }
 }
