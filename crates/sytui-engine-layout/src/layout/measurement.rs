@@ -60,18 +60,7 @@ impl IntrinsicMeasurementCache {
     /// Construct an empty cache with default protocol-aligned budgets.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            limits: IntrinsicMeasurementLimits::default(),
-            entries: BTreeMap::new(),
-            eviction_order: None,
-            by_node: BTreeMap::new(),
-            weight: 0,
-            tick: 0,
-            hits: 0,
-            misses: 0,
-            evictions: 0,
-            visits: 0,
-        }
+        Self::unvalidated(IntrinsicMeasurementLimits::default())
     }
 
     /// Construct an empty cache with injected budgets.
@@ -149,29 +138,9 @@ impl IntrinsicMeasurementCache {
 
     /// Invalidate every generation of one stable node identity.
     pub fn invalidate_identity(&mut self, node_id: u64) {
-        let Some(keys) = self.by_node.remove(&node_id) else { return };
-        for key in &keys {
-            self.remove_indexed(key);
+        for key in self.by_node.remove(&node_id).unwrap_or_default() {
+            self.remove_entry(&key);
         }
-    }
-
-    /// Invalidate one generation-checked node identity.
-    pub fn invalidate_node(&mut self, node_id: u64, generation: u64) {
-        let Some(keys) = self.by_node.get(&node_id) else { return };
-        let doomed: Vec<_> =
-            keys.iter().filter(|key| key.generation == generation).copied().collect();
-        for key in &doomed {
-            self.remove_entry(key);
-        }
-    }
-
-    /// Remove an entry whose `by_node` slot the caller already took.
-    fn remove_indexed(&mut self, key: &IntrinsicMeasurementKey) {
-        let Some(entry) = self.entries.remove(key) else { return };
-        if let Some(eviction_order) = self.eviction_order.as_mut() {
-            eviction_order.remove(&(entry.last_used, *key));
-        }
-        self.weight = self.weight.saturating_sub(entry.weight);
     }
 
     fn remove_entry(&mut self, key: &IntrinsicMeasurementKey) -> Option<IntrinsicCacheEntry> {

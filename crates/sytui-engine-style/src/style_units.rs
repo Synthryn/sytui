@@ -1,12 +1,8 @@
 //! Typed, context-dependent style lengths.
 //!
-//! [`LayoutLength`](crate::LayoutLength) remains the canonical representation
-//! for intrinsic, cell, percentage, and flex values.  This module only adds
-//! the context-bearing values that cannot be admitted by the layout wire
-//! value yet (logical pixels, viewport sizes, container sizes, and a bounded
-//! min/max range).  Resolution is deliberately separate from parsing: a
-//! compiled style carries these typed values into the layout or paint hot
-//! path, so unsupported string units cannot be silently reinterpreted there.
+//! [`LayoutLength`](crate::LayoutLength) covers intrinsic, cell, percentage and
+//! flex values. This module adds the ones the layout wire value cannot carry:
+//! logical pixels, viewport and container sizes, and a min/max range.
 
 use std::fmt;
 
@@ -18,7 +14,7 @@ use crate::{
 mod resolution;
 pub(crate) use resolution::{FALLBACK_CELL_HEIGHT_PIXELS, FALLBACK_CELL_WIDTH_PIXELS};
 use resolution::{
-    clamp_resolved, resolve_cells, resolve_layout_length, resolve_pixel_logical, resolve_relative,
+    clamp_resolved, resolve_basis, resolve_cells, resolve_layout_length, resolve_pixel_logical,
     validate_layout_length, validate_size,
 };
 
@@ -73,10 +69,8 @@ impl StyleUnitAxis {
 
 /// A compiled style length.
 ///
-/// The `Layout` variant intentionally delegates the already-established
-/// `LayoutLength` vocabulary rather than defining a second auto/cell/percent/
-/// flex encoding.  The remaining variants are context-dependent and are
-/// resolved only with a [`StyleResolutionContext`].
+/// Variants other than `Layout` depend on context and are resolved only with a
+/// [`StyleResolutionContext`].
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleLength {
     /// A canonical layout value such as auto, cells, percent, or flex.
@@ -98,11 +92,8 @@ pub enum StyleLength {
         /// Percentage in basis points (`10_000` is 100%).
         basis_points: u32,
     },
-    /// Clamp the containing extent between two typed bounds.
-    ///
-    /// Min/max track distribution is intentionally not implemented here.  A
-    /// range resolves to the containing extent clamped to its two bounds;
-    /// grid or flex algorithms may use the same typed bounds later.
+    /// The containing extent clamped to two typed bounds; not a grid or flex
+    /// min/max track distribution.
     MinMax {
         /// Inclusive lower bound.
         minimum: Box<Self>,
@@ -158,12 +149,6 @@ impl StyleLength {
     #[must_use]
     pub const fn viewport_width(basis_points: u32) -> Self {
         Self::viewport(StyleUnitAxis::Width, basis_points)
-    }
-
-    /// Construct a viewport-height percentage.
-    #[must_use]
-    pub const fn viewport_height(basis_points: u32) -> Self {
-        Self::viewport(StyleUnitAxis::Height, basis_points)
     }
 
     /// Construct a container-relative value.
@@ -332,8 +317,7 @@ impl StyleLength {
             | Self::PixelLogical(_)
             | Self::Viewport { .. }
             | Self::Container { .. }
-            // The containing extent is the preferred value for a range, even
-            // when both bounds are fixed.
+            // The containing extent is the preferred value for a range, even with fixed bounds.
             | Self::MinMax { .. } => true,
             Self::Layout(LayoutLength::Fixed(_) | LayoutLength::Flex { .. }) => false,
         }
@@ -378,10 +362,9 @@ impl StyleLength {
 
     /// Resolve this value for a layout or native-pixel consumer.
     ///
-    /// Resolution performs no string parsing.  Cell mode emits integer
-    /// terminal cells; native mode emits integer logical pixels.  Missing
-    /// runtime observations return an explicit [`ResolvedStyleLength::Unresolved`]
-    /// value instead of guessing a unit conversion.
+    /// Cell mode emits integer terminal cells; native mode emits integer
+    /// logical pixels. Missing runtime observations return
+    /// [`ResolvedStyleLength::Unresolved`] instead of guessing a conversion.
     ///
     /// # Errors
     ///
@@ -410,20 +393,6 @@ impl StyleLength {
         axis: StyleUnitAxis,
     ) -> Result<ResolvedStyleLength, StyleUnitError> {
         self.resolve(context, axis, StyleResolutionTarget::Cell)
-    }
-
-    /// Resolve directly to native logical pixels.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid values, invalid context, or checked
-    /// arithmetic overflow.
-    pub fn resolve_native(
-        &self,
-        context: &StyleResolutionContext,
-        axis: StyleUnitAxis,
-    ) -> Result<ResolvedStyleLength, StyleUnitError> {
-        self.resolve(context, axis, StyleResolutionTarget::Native)
     }
 
     /// Resolve and clamp this value using optional typed min/max bounds.
@@ -469,18 +438,14 @@ impl StyleLength {
         match self {
             Self::Layout(length) => resolve_layout_length(*length, context, axis, target),
             Self::PixelLogical(value) => resolve_pixel_logical(*value, context, axis, target),
-            Self::Viewport { axis: unit_axis, basis_points } => resolve_relative(
-                *unit_axis,
-                *basis_points,
-                context.viewport_size(),
-                context,
-                target,
-            ),
+            Self::Viewport { axis: unit_axis, basis_points } => {
+                resolve_basis(*unit_axis, *basis_points, context.viewport_size(), context, target)
+            }
             Self::Container { axis: unit_axis, basis_points } => {
                 let Some(container) = context.container else {
                     return Ok(ResolvedStyleLength::Unresolved(StyleUnresolved::MissingContainer));
                 };
-                resolve_relative(*unit_axis, *basis_points, container, context, target)
+                resolve_basis(*unit_axis, *basis_points, container, context, target)
             }
             Self::MinMax { minimum, maximum } => {
                 let minimum = minimum.resolve_at_depth(context, axis, target, depth + 1)?;

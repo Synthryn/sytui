@@ -10,8 +10,7 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
 }
 
 fn add_document_rows(builder: &mut CatalogBuilder) {
-    // Browser/document semantics are represented, but never silently
-    // approximated. They remain useful to diagnostics and compiler tools.
+    // Browser semantics are listed so diagnostics can name them; they are never approximated.
     unsupported_enum(
         builder,
         "float",
@@ -74,8 +73,8 @@ fn add_document_rows(builder: &mut CatalogBuilder) {
             "CSS pagination and fragmentation are unsupported",
         );
     }
-    // Catalog IDs 122 and 125 stay in place: authored typography is accepted
-    // here between the still-unsupported browser font rows.
+    // Push order assigns ids (see STYLE_CATALOG_ID_NAME_LOCK), so the accepted `font-family` and
+    // `font-size` rows sit among the unsupported ones.
     push_text(
         builder,
         "font-family",

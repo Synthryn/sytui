@@ -1,5 +1,3 @@
-//! Incremental layout mapping must lower exactly what a from-scratch mapping lowers.
-
 use std::collections::BTreeMap;
 
 use sytui_protocol::{Mutation, PropertyValue};

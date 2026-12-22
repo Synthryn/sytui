@@ -1,10 +1,3 @@
-//! A persistent ordered map keyed by node identity.
-//!
-//! Entries live in fixed-width id ranges ("chunks") that clones share, so copying the map costs
-//! one pointer per chunk and an edit copies only the chunk it touches. Each chunk carries a
-//! cache value `C` that is reset whenever the chunk is edited, so a caller can keep per-chunk
-//! summaries (the newest dirty revision, byte totals) that are recomputed only for edited chunks.
-
 use std::{collections::BTreeMap, sync::Arc};
 
 use sytui_protocol::NodeId;
@@ -44,6 +37,10 @@ impl<V, C> Chunk<V, C> {
 }
 
 /// An ordered `NodeId` map with cheap whole-map clones.
+///
+/// Entries live in fixed-width id ranges that clones share, so an edit copies only the chunk it
+/// touches. Each chunk carries a cache `C`, reset on every edit of the chunk, for per-chunk
+/// summaries (newest dirty revision, byte totals).
 #[derive(Clone, Debug)]
 pub struct ChunkedMap<V, C = ()> {
     chunks: BTreeMap<u64, Arc<Chunk<V, C>>>,

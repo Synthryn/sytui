@@ -1,6 +1,5 @@
 use super::StyleUtilityContract;
 
-/// Gradient and shadow utilities.
 pub(super) const PAINT_UTILITIES: &[StyleUtilityContract] = &[
     StyleUtilityContract {
         utility: "bg-gradient-to-t",

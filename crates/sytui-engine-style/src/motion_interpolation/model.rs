@@ -174,10 +174,6 @@ pub enum MotionTimelinePhase {
 }
 
 /// Stateless result of applying scheduler elapsed time to motion timing.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "The sample exposes independent scheduler pause, direction, and terminal facts."
-)]
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MotionTimingSample {
     pub(super) phase: MotionTimelinePhase,
@@ -185,7 +181,6 @@ pub struct MotionTimingSample {
     pub(super) progress: u16,
     pub(super) eased_progress: u16,
     pub(super) reversed: bool,
-    pub(super) paused: bool,
     pub(super) has_iteration: bool,
     pub(super) terminal: bool,
 }
@@ -199,9 +194,8 @@ impl MotionTimingSample {
 
     /// Return the zero-based iteration index, saturated at `u32::MAX`.
     ///
-    /// Infinite timelines retain their exact `u64` iteration internally so
-    /// direction parity remains correct, while this accessor preserves the
-    /// original public result representation.
+    /// Infinite timelines keep the exact `u64` iteration internally so
+    /// direction parity stays correct past `u32::MAX`.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the explicit upper-bound check makes this narrowing cast safe"
@@ -227,12 +221,6 @@ impl MotionTimingSample {
     #[must_use]
     pub const fn is_reversed(self) -> bool {
         self.reversed
-    }
-
-    /// Return whether the owning scheduler has paused this timeline.
-    #[must_use]
-    pub const fn is_paused(self) -> bool {
-        self.paused
     }
 
     /// Return whether a real iteration exists (a zero-repeat timeline has none).

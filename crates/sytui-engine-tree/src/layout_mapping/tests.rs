@@ -198,7 +198,7 @@ fn rejects_out_of_bounds_percent_and_integer_values() {
 }
 
 #[test]
-fn maps_measurement_tokens_and_synthetic_root() {
+fn a_mapped_state_hangs_its_roots_under_a_synthetic_root() {
     let session = SessionId::new(1).expect("session");
     let generation = NodeGeneration::new(1).expect("generation");
     let root_id = NodeId::new(1).expect("root");

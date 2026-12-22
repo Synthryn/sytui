@@ -1,4 +1,4 @@
-//! Layout requests built from the retained tree, and the commit fork that reuses layout state.
+//! Layout solving over the retained tree, and the commit fork that reuses layout state.
 
 use super::{
     BTreeMap, CommittedFrame, Engine, IntrinsicMeasurementStats, LayoutAdapter, LayoutError,
@@ -7,11 +7,7 @@ use super::{
 };
 
 impl Engine {
-    /// Builds a bounded engine-owned layout request from visible retained roots.
-    ///
-    /// Measurement tokens attached to retained properties are consumed by the
-    /// mapper; the returned request contains no protocol or layout-runtime
-    /// handles.
+    /// Builds the layout request for the visible retained roots.
     ///
     /// # Errors
     ///
@@ -29,10 +25,7 @@ impl Engine {
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
     }
 
-    /// Solve the retained tree through the native bounded layout path.
-    ///
-    /// Layout cache updates are committed only when the solve succeeds. A
-    /// malformed request therefore cannot change the retained engine state.
+    /// Solve the retained tree. The layout cache changes only when the solve succeeds.
     ///
     /// # Errors
     ///
@@ -58,7 +51,7 @@ impl Engine {
             let dirtied = self
                 .state
                 .settle_program_containers(&result)
-                .map_err(|error| LayoutError::invalid_owned(error.message()))?;
+                .map_err(|error| LayoutError::invalid(error.message()))?;
             if !dirtied {
                 break;
             }
@@ -69,7 +62,6 @@ impl Engine {
 
     fn solve_layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         self.diagnostics.enter(crate::FramePhase::Layout);
-        let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
         if dirty_ids.is_empty()
             && self.state.pending_scroll_intents.is_empty()
@@ -79,46 +71,11 @@ impl Engine {
             return Ok(result);
         }
         let _span = crate::Span::start(crate::Stage::Layout);
-        let (root, mapped_nodes) = LayoutMapper::new(limits)
-            .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .with_display_fonts(
-                std::rc::Rc::clone(&self.text_fonts),
-                self.state.display_font_cell(),
-            )
-            .map_state_with_count(
-                &self.state,
-                &BTreeMap::new(),
-                viewport,
-                self.state.layout_cache.mapping_base(viewport, &dirty_ids),
-            )
-            .map_err(LayoutError::from)?;
-        let request =
-            LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
-        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
-        let result = LayoutAdapter::with_limits_and_measurement_limits(
-            limits,
-            self.state.intrinsic_measurements.limits(),
-        )
-        .solve_incremental_with_cache_and_intents(
-            std::borrow::Cow::Owned(request),
-            &mut self.state.layout_cache,
-            &dirty_ids,
-            &scroll_intents,
-            &mut self.state.intrinsic_measurements,
-        )?;
-        self.state.pending_scroll_intents.clear();
-        self.state.render_cache.clear();
-        self.state.layout_cache.record_mapped_nodes(mapped_nodes);
-        self.state.layout_revision = self.state.revision;
-        Ok(result)
+        self.map_and_solve(viewport, Vec::new(), &dirty_ids)
     }
 
-    /// Solve the retained tree with explicit overlays for the next frame.
-    ///
-    /// Overlay owners are retained nodes and provide both the clipping owner
-    /// and paint source for each admitted overlay. The solved request remains
-    /// in the layout cache so [`Self::commit_frame`] consumes the same
-    /// geometry and paint ordering.
+    /// Solve the retained tree with overlays, each clipped and painted by its retained owner node.
+    /// The request stays cached, so [`Self::commit_frame`] uses the same geometry and order.
     ///
     /// # Errors
     ///
@@ -144,9 +101,18 @@ impl Engine {
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
         self.diagnostics.enter(crate::FramePhase::Layout);
-        let limits = self.state.layout_limits();
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
+        self.map_and_solve(viewport, overlays, &dirty_ids)
+    }
+
+    fn map_and_solve(
+        &mut self,
+        viewport: LayoutViewport,
+        overlays: Vec<LayoutOverlay>,
+        dirty_ids: &[u64],
+    ) -> Result<LayoutResult, LayoutError> {
+        let limits = self.state.layout_limits();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
             .with_display_fonts(
@@ -157,7 +123,7 @@ impl Engine {
                 &self.state,
                 &BTreeMap::new(),
                 viewport,
-                self.state.layout_cache.mapping_base(viewport, &dirty_ids),
+                self.state.layout_cache.mapping_base(viewport, dirty_ids),
             )
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
@@ -169,7 +135,7 @@ impl Engine {
         .solve_incremental_with_cache_and_intents(
             std::borrow::Cow::Owned(request),
             &mut self.state.layout_cache,
-            &dirty_ids,
+            dirty_ids,
             &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;

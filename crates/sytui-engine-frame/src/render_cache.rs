@@ -1,4 +1,4 @@
-//! Bounded retained-frame cache with logarithmic lookups and eviction.
+//! Bounded LRU cache of composed frames.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -53,24 +53,6 @@ impl RenderCacheKey {
             crate::AnsiColorDepth::TrueColor => 3,
         };
         self
-    }
-
-    /// Return the accepted revision represented by this key.
-    #[must_use]
-    pub const fn revision(self) -> u64 {
-        self.revision
-    }
-
-    /// Return the target viewport width.
-    #[must_use]
-    pub const fn columns(self) -> u16 {
-        self.columns
-    }
-
-    /// Return the profile hash used by this key.
-    #[must_use]
-    pub const fn profile_hash(self) -> &'static str {
-        self.profile_hash
     }
 }
 
@@ -166,12 +148,6 @@ impl RenderCache {
             });
         }
         Ok(Self { max_entries, max_weight, ..Self::default() })
-    }
-
-    /// Return the maximum resident entry count.
-    #[must_use]
-    pub const fn max_entries(&self) -> usize {
-        self.max_entries
     }
 
     /// Return the weighted resident-byte limit.

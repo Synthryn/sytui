@@ -4,7 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Native cell policy.
     for (name, initial) in [
         ("cell-width", 1),
         ("cell-height", 1),

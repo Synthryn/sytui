@@ -4,64 +4,47 @@ use super::super::{
     push_text, unsupported_enum, unsupported_integer, unsupported_text,
 };
 
+const TRANSITION_UNSUPPORTED: &str =
+    "transition declarations require a typed runtime timeline not present in the current StyleIR";
+const KEYFRAME_UNSUPPORTED: &str =
+    "keyframe playback requires a typed runtime timeline not present in the current StyleIR";
+const EASINGS: &[&str] =
+    &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"];
+
 pub(super) fn add(builder: &mut CatalogBuilder) {
     add_declaration_rows(builder);
     add_playback_rows(builder);
 }
 
 fn add_declaration_rows(builder: &mut CatalogBuilder) {
-    // Motion contracts are bounded declarations.  S09 owns interpolation
-    // and clock policy; this catalog only admits their typed inputs.
     unsupported_text(
         builder,
         "transition-property",
         StylePropertyFamily::Motion,
         "none",
-        "transition declarations require a typed runtime timeline not present in the current StyleIR",
+        TRANSITION_UNSUPPORTED,
     );
-    unsupported_integer(
-        builder,
-        "transition-duration",
-        StylePropertyFamily::Motion,
-        0,
-        "transition declarations require a typed runtime timeline not present in the current StyleIR",
-    );
-    unsupported_integer(
-        builder,
-        "transition-delay",
-        StylePropertyFamily::Motion,
-        0,
-        "transition declarations require a typed runtime timeline not present in the current StyleIR",
-    );
+    for name in ["transition-duration", "transition-delay"] {
+        unsupported_integer(builder, name, StylePropertyFamily::Motion, 0, TRANSITION_UNSUPPORTED);
+    }
     unsupported_enum(
         builder,
         "transition-timing-function",
         StylePropertyFamily::Motion,
-        &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
+        EASINGS,
         "ease",
-        "transition declarations require a typed runtime timeline not present in the current StyleIR",
+        TRANSITION_UNSUPPORTED,
     );
     unsupported_text(
         builder,
         "animation-name",
         StylePropertyFamily::Motion,
         "none",
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
-    unsupported_integer(
-        builder,
-        "animation-duration",
-        StylePropertyFamily::Motion,
-        0,
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
-    );
-    unsupported_integer(
-        builder,
-        "animation-delay",
-        StylePropertyFamily::Motion,
-        0,
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
-    );
+    for name in ["animation-duration", "animation-delay"] {
+        unsupported_integer(builder, name, StylePropertyFamily::Motion, 0, KEYFRAME_UNSUPPORTED);
+    }
 }
 
 fn add_playback_rows(builder: &mut CatalogBuilder) {
@@ -69,16 +52,16 @@ fn add_playback_rows(builder: &mut CatalogBuilder) {
         builder,
         "animation-timing-function",
         StylePropertyFamily::Motion,
-        &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
+        EASINGS,
         "ease",
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
     unsupported_integer(
         builder,
         "animation-iteration-count",
         StylePropertyFamily::Motion,
         1,
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
     unsupported_enum(
         builder,
@@ -86,7 +69,7 @@ fn add_playback_rows(builder: &mut CatalogBuilder) {
         StylePropertyFamily::Motion,
         &["alternate", "alternate-reverse", "normal", "reverse"],
         "normal",
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
     unsupported_enum(
         builder,
@@ -94,7 +77,7 @@ fn add_playback_rows(builder: &mut CatalogBuilder) {
         StylePropertyFamily::Motion,
         &["backwards", "both", "forwards", "none"],
         "none",
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
     unsupported_enum(
         builder,
@@ -102,7 +85,7 @@ fn add_playback_rows(builder: &mut CatalogBuilder) {
         StylePropertyFamily::Motion,
         &["paused", "running"],
         "running",
-        "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
+        KEYFRAME_UNSUPPORTED,
     );
     push_bool(
         builder,

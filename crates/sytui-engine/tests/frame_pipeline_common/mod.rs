@@ -1,5 +1,5 @@
 use sytui_engine::{
-    Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
+    Engine, FramePipelineOptions, LayoutResult, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
@@ -32,6 +32,27 @@ pub(crate) fn lay_out(engine: &mut Engine, columns: u16, rows: u32) {
     engine.layout(LayoutViewport { columns: u32::from(columns), rows }).expect("layout");
 }
 
+/// Kitty geometry observed for `layout` on a terminal with `cell`-pixel cells.
+pub(crate) fn observed_geometry(layout: &LayoutResult, cell: (u32, u32)) -> PixelGeometry {
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(cell.0, cell.1),
+        observed(layout.viewport.columns * cell.0, layout.viewport.rows * cell.1),
+    )
+    .expect("geometry witness");
+    PixelGeometry::from_observed(layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry")
+}
+
 /// Commit `batch` on an observed 8x16-pixel-cell Kitty geometry.
 pub(crate) fn commit_kitty_frame(
     batch: &MutationBatch,
@@ -43,25 +64,11 @@ pub(crate) fn commit_kitty_frame(
     let layout = graphics
         .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(rows) })
         .expect("graphics layout");
-    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 16).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(u32::from(columns) * 8, u32::from(rows) * 16).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("geometry witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel geometry")
-        .expect("observed geometry");
     graphics
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(columns), geometry)
+        .commit_frame_with_pixel_geometry(
+            FramePipelineOptions::new(columns),
+            observed_geometry(&layout, (8, 16)),
+        )
         .expect("graphics frame")
 }
 

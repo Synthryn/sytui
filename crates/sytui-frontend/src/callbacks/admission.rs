@@ -1,12 +1,11 @@
 use super::{
     Admission, BatchAdmission, CallbackEntry, CallbackRegistry, CallbackRegistryError,
-    CallbackToken, InFlightCallback, QueuedCallback, SemanticEvent, ensure_open, route,
+    CallbackToken, InFlightCallback, QueuedCallback, SemanticEvent, route,
 };
 
 impl CallbackRegistry {
     pub(crate) fn admit(&self, event: SemanticEvent) -> Result<Admission, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
-        ensure_open(&state)?;
         let Some((token, registration, target)) = route(&state, &event)? else {
             return Ok(Admission::Ignored);
         };
@@ -21,21 +20,17 @@ impl CallbackRegistry {
 
     /// Admit a batch atomically.
     ///
-    /// The caller's iterator may itself read this registry (for example
-    /// through `callbacks().pending()`), so no registry borrow is held while
-    /// the iterator runs. Each event is routed under a brief borrow, and the
-    /// whole staged batch is revalidated (open state, capacity, registration
-    /// identity) under one final borrow before it is committed.
+    /// The caller's iterator may itself read or change this registry, so no
+    /// borrow is held while it runs and the staged batch is rechecked before
+    /// it is committed.
     pub(crate) fn admit_batch(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
     ) -> Result<BatchAdmission, CallbackRegistryError> {
-        ensure_open(&self.state.borrow())?;
         let mut ignored = 0_usize;
         let mut queued = Vec::new();
         for event in events {
             let state = self.state.borrow();
-            ensure_open(&state)?;
             let available = state.limits.max_pending.saturating_sub(state.queue.len());
             let Some((token, registration, _)) = route(&state, &event)? else {
                 ignored = ignored.saturating_add(1);
@@ -49,7 +44,6 @@ impl CallbackRegistry {
             queued.push(QueuedCallback { event, token, registration });
         }
         let mut state = self.state.borrow_mut();
-        ensure_open(&state)?;
         let available = state.limits.max_pending.saturating_sub(state.queue.len());
         if queued.len() > available {
             return Err(CallbackRegistryError::PendingLimitExceeded {
@@ -74,7 +68,6 @@ impl CallbackRegistry {
 
     pub(crate) fn begin_dispatch(&self) -> Result<usize, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
-        ensure_open(&state)?;
         if state.dispatching {
             return Err(CallbackRegistryError::Reentrant);
         }
@@ -115,7 +108,7 @@ impl CallbackRegistry {
     pub(crate) fn restore_callback(&self, token: CallbackToken, entry: CallbackEntry) {
         let mut state = self.state.borrow_mut();
         state.in_flight.remove(&token);
-        if state.closed || state.entries.contains_key(&token) {
+        if state.entries.contains_key(&token) {
             return;
         }
         if state.cancelled.remove(&(token, entry.registration)) {
@@ -126,5 +119,9 @@ impl CallbackRegistry {
 
     pub(crate) fn max_pending(&self) -> usize {
         self.state.borrow().limits.max_pending
+    }
+
+    pub(crate) fn max_per_dispatch(&self) -> usize {
+        self.state.borrow().limits.max_per_dispatch
     }
 }

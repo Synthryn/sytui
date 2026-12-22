@@ -1,8 +1,5 @@
-//! Contract for the bounded Rust-canonical wrap window.
-//!
-//! The oracle for row content is the unwindowed `wrap_text` algorithm; the
-//! oracle for UTF-16 offsets is an independent `encode_utf16` count over the
-//! original source prefix.
+//! Windowed wrapping checked against two oracles: unwindowed `wrap_text` for row content and
+//! an `encode_utf16` count of the source prefix for UTF-16 offsets.
 
 use sytui_engine::{
     LineLayoutError, MAX_UNICODE_INPUT_BYTES, MAX_WRAP_WINDOW_ROWS, WrapWindowRequest,

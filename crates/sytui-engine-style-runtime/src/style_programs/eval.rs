@@ -244,7 +244,6 @@ impl ProgramEval {
         self.container_columns.remove(&node);
     }
 
-    /// Queue a diagnostic unless this `(program, code)` was already reported.
     pub(crate) fn report(&mut self, diagnostic: StyleDiagnostic) {
         if self.seen.insert((diagnostic.program_id, diagnostic.code.to_owned())) {
             self.diagnostics.push(diagnostic);
@@ -416,7 +415,7 @@ fn validity_states(name: &str, value: &str) -> &'static [ConditionState] {
 ///
 /// # Errors
 ///
-/// Returns [`ConditionError`] when the input or the current state is rejected.
+/// Returns [`ConditionError`] when the evidence exceeds a condition bound.
 pub fn condition_evidence(
     context: &StyleLocalVariantContext,
 ) -> Result<ConditionNodeEvidence, ConditionError> {

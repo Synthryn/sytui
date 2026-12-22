@@ -12,21 +12,16 @@ use super::model::{
     MAX_STYLE_EXTENSION_EXPANSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_UTILITIES,
     MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
-    STYLE_EXTENSION_MAGIC, StyleExtensionDefinition, StyleExtensionError, StyleExtensionErrorKind,
-    StyleExtensionIdentity, StyleExtensionRegistry, StyleExtensionVariantContract,
-    StyleUtilityDefinition, StyleVariantDefinition, StyleVariantSource,
+    STYLE_EXTENSION_MAGIC, StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity,
+    StyleExtensionRegistry, StyleExtensionVariantContract, StyleUtilityDefinition,
+    StyleVariantDefinition, StyleVariantSource,
 };
 use super::validation::{
-    is_canonical_utility, is_canonical_variant, utility_languages_overlap, validate_namespace,
+    is_canonical_utility, is_canonical_variant, require_revision, utility_languages_overlap,
+    validate_namespace,
 };
 
 impl StyleExtensionRegistry {
-    /// Construct an empty registry with the default extension namespace.
-    #[must_use]
-    pub fn empty() -> Self {
-        Self::default()
-    }
-
     /// Construct a registry for one extension-owned namespace.
     ///
     /// # Errors
@@ -38,12 +33,7 @@ impl StyleExtensionRegistry {
     ) -> Result<Self, StyleExtensionError> {
         let namespace = namespace.into();
         validate_namespace(&namespace)?;
-        CURRENT_STYLE_EXTENSION_REVISION.require_compatible(revision).map_err(|error| {
-            StyleExtensionError::new(
-                StyleExtensionErrorKind::IncompatibleRevision,
-                format!("style extension revision is incompatible: {error}"),
-            )
-        })?;
+        require_revision(revision)?;
         Ok(Self { namespace, revision, utilities: BTreeMap::new(), variants: BTreeMap::new() })
     }
 
@@ -54,24 +44,6 @@ impl StyleExtensionRegistry {
     /// Returns an error when the namespace is malformed or oversized.
     pub fn with_namespace(namespace: impl Into<String>) -> Result<Self, StyleExtensionError> {
         Self::new(namespace, CURRENT_STYLE_EXTENSION_REVISION)
-    }
-
-    /// Construct a registry with revision-first argument ordering.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the namespace or revision is not admissible.
-    pub fn with_revision(
-        revision: Revision,
-        namespace: impl Into<String>,
-    ) -> Result<Self, StyleExtensionError> {
-        Self::new(namespace, revision)
-    }
-
-    /// Return the owning namespace.
-    #[must_use]
-    pub fn namespace(&self) -> &str {
-        &self.namespace
     }
 
     /// Return the consumed contract revision.
@@ -93,7 +65,7 @@ impl StyleExtensionRegistry {
         definition.values.sort_unstable();
         definition.validate()?;
         if is_canonical_utility(&definition.name) {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::ConflictingDefinition,
                 format!(
                     "custom utility {:?} conflicts with the canonical utility inventory",
@@ -102,7 +74,7 @@ impl StyleExtensionRegistry {
             ));
         }
         if self.utilities.contains_key(&definition.name) {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::DuplicateUtility,
                 format!("custom utility {:?} is already registered", definition.name),
             ));
@@ -112,7 +84,7 @@ impl StyleExtensionRegistry {
             .keys()
             .any(|existing| utility_languages_overlap(existing, &definition.name))
         {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::ConflictingDefinition,
                 format!(
                     "custom utility {:?} overlaps an existing utility match language",
@@ -147,21 +119,6 @@ impl StyleExtensionRegistry {
         Ok(())
     }
 
-    /// Register either a utility or variant declaration.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the declaration is not admissible.
-    pub fn register<D>(&mut self, definition: D) -> Result<(), StyleExtensionError>
-    where
-        D: Into<StyleExtensionDefinition>,
-    {
-        match definition.into() {
-            StyleExtensionDefinition::Utility(definition) => self.register_utility(definition),
-            StyleExtensionDefinition::Variant(definition) => self.register_variant(definition),
-        }
-    }
-
     /// Register one custom variant definition.
     ///
     /// # Errors
@@ -174,7 +131,7 @@ impl StyleExtensionRegistry {
     ) -> Result<(), StyleExtensionError> {
         definition.validate()?;
         if is_canonical_variant(&definition.name) {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::ConflictingDefinition,
                 format!(
                     "custom variant {:?} conflicts with the canonical variant inventory",
@@ -183,7 +140,7 @@ impl StyleExtensionRegistry {
             ));
         }
         if self.variants.contains_key(&definition.name) {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::DuplicateVariant,
                 format!("custom variant {:?} is already registered", definition.name),
             ));
@@ -215,36 +172,14 @@ impl StyleExtensionRegistry {
         Ok(())
     }
 
-    /// Return a registered custom utility.
-    #[must_use]
-    pub fn utility(&self, name: &str) -> Option<&StyleUtilityDefinition> {
-        self.utilities.get(name)
-    }
-
-    /// Return a registered custom variant.
-    #[must_use]
-    pub fn variant(&self, name: &str) -> Option<&StyleVariantDefinition> {
-        self.variants.get(name)
-    }
-
     /// Return utilities in deterministic name order.
     pub fn utilities(&self) -> impl Iterator<Item = &StyleUtilityDefinition> {
         self.utilities.values()
     }
 
-    /// Return custom utility contracts in deterministic order.
-    pub fn utility_contracts(&self) -> impl Iterator<Item = &StyleUtilityDefinition> {
-        self.utilities()
-    }
-
     /// Return variants in deterministic name order.
     pub fn variants(&self) -> impl Iterator<Item = &StyleVariantDefinition> {
         self.variants.values()
-    }
-
-    /// Return custom variant contracts in deterministic order.
-    pub fn variant_contracts(&self) -> impl Iterator<Item = &StyleVariantDefinition> {
-        self.variants()
     }
 
     /// Resolve one custom variant's canonical predicate metadata.
@@ -264,20 +199,6 @@ impl StyleExtensionRegistry {
         Ok(Some(self.build_variant_contract(catalog, name, &mut Vec::new())?))
     }
 
-    /// Return the number of custom utilities.
-    #[must_use]
-    pub fn utility_count(&self) -> usize {
-        self.utilities.len()
-    }
-
-    /// Return the number of custom variants.
-    #[must_use]
-    pub fn variant_count(&self) -> usize {
-        self.variants.len()
-    }
-}
-
-impl StyleExtensionRegistry {
     /// Return a deterministic versioned identity for these declarations.
     pub fn identity(&self) -> StyleExtensionIdentity {
         StyleExtensionIdentity::new(self.revision, stable_digest(&self.canonical_bytes_unchecked()))
@@ -313,18 +234,13 @@ impl StyleExtensionRegistry {
         }
         let mut reader = Reader::new(bytes);
         if reader.take(4)? != STYLE_EXTENSION_MAGIC {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension magic is invalid",
             ));
         }
         let revision = Revision::new(reader.u16()?, reader.u16()?);
-        CURRENT_STYLE_EXTENSION_REVISION.require_compatible(revision).map_err(|error| {
-            StyleExtensionError::new(
-                StyleExtensionErrorKind::IncompatibleRevision,
-                format!("style extension revision is incompatible: {error}"),
-            )
-        })?;
+        require_revision(revision)?;
         let namespace = reader.string(MAX_STYLE_EXTENSION_NAMESPACE_BYTES)?;
         let utility_count = reader.count(MAX_STYLE_EXTENSION_UTILITIES)?;
         let mut registry = Self::new(namespace, revision)?;
@@ -353,7 +269,7 @@ impl StyleExtensionRegistry {
                 0 => StyleVariantSource::Catalog(reader.string(MAX_STYLE_EXTENSION_NAME_BYTES)?),
                 1 => StyleVariantSource::Context {
                     property: StylePropertyId::new(reader.u32()?).map_err(|error| {
-                        StyleExtensionError::invalid(
+                        StyleExtensionError::new(
                             StyleExtensionErrorKind::InvalidEncoding,
                             error.to_string(),
                         )
@@ -362,7 +278,7 @@ impl StyleExtensionRegistry {
                 },
                 2 => StyleVariantSource::Capability(capability_from_tag(reader.u8()?).ok_or_else(
                     || {
-                        StyleExtensionError::invalid(
+                        StyleExtensionError::new(
                             StyleExtensionErrorKind::InvalidEncoding,
                             "unknown style extension capability tag",
                         )
@@ -370,7 +286,7 @@ impl StyleExtensionRegistry {
                 )?),
                 3 => StyleVariantSource::Selector(reader.string(MAX_STYLE_EXTENSION_VALUE_BYTES)?),
                 _ => {
-                    return Err(StyleExtensionError::invalid(
+                    return Err(StyleExtensionError::new(
                         StyleExtensionErrorKind::InvalidEncoding,
                         "unknown style extension variant source tag",
                     ));
@@ -379,14 +295,14 @@ impl StyleExtensionRegistry {
             registry.register_variant(StyleVariantDefinition { name, source })?;
         }
         if !reader.is_empty() {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension payload has trailing bytes",
             ));
         }
         let canonical = registry.canonical_bytes()?;
         if canonical != bytes {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension payload is not canonical",
             ));

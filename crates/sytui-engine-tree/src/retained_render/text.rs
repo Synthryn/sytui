@@ -1,12 +1,8 @@
 //! Text drawn as pixels into promoted raster surfaces.
 //!
-//! Cells stay the default text path. A promoted context draws its text into
-//! the surface when terminal cells cannot reproduce it exactly: group opacity,
-//! rounded or partial clips, transforms, and authored display typography.
-//! Lines break exactly where the cell layout breaks them; each run is shaped
-//! by the engine's long-lived [`FontSystem`] and drawn through its
-//! [`GlyphAtlas`] at the device scale. Selection and copy keep reading the
-//! source text carried by the paint anchors, never these pixels.
+//! Cells stay the default text path. A promoted context draws its text into the surface only when
+//! terminal cells cannot reproduce it exactly, and lines break where the cell layout breaks them.
+//! Selection and copy read the source text on the paint anchors, never these pixels.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -108,7 +104,6 @@ const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
     }
 }
 
-/// Resolve how a node's text looks as pixels.
 fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPaint {
     let table = AnsiStyleTable::new();
     let rgb = |color| match color {
@@ -333,7 +328,6 @@ fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4], margin: (u32, u32))
     })
 }
 
-/// Everything needed to draw promoted text for one graphics frame.
 pub(crate) struct TextRaster<'a> {
     state: &'a EngineState,
     layout: &'a LayoutResult,
@@ -441,7 +435,6 @@ impl<'a> TextRaster<'a> {
         text_frame_for_node(node, &scaled, true, self.options.profile, None)
     }
 
-    /// Draw one anchor's text into `canvas`, restricted by `mask`.
     pub(super) fn draw(
         &mut self,
         canvas: &mut RasterCanvas,
@@ -570,7 +563,6 @@ impl<'a> TextRaster<'a> {
     }
 }
 
-/// Draw the glyph shadow copy of `paint` under the glyphs at `(x, y)`.
 fn draw_shadow(
     canvas: &mut RasterCanvas,
     atlas: &mut GlyphAtlas,
@@ -619,7 +611,6 @@ fn draw_rules(
     Ok(())
 }
 
-/// One styled stretch of a text line.
 struct Run {
     row: usize,
     column: usize,
@@ -737,7 +728,6 @@ fn lead_pixels(lead: Option<i32>, cell_width: i64) -> i64 {
     })
 }
 
-/// Fill the cells behind one text run (`left`, `top`, `width`, `height` in device pixels).
 fn fill_run_cells(
     canvas: &mut RasterCanvas,
     [red, green, blue, alpha]: [u8; 4],

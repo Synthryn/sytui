@@ -1,58 +1,33 @@
-//! Bounded, redacted inspection projections for style and paint decisions.
-//!
-//! Inspection is deliberately a projection rather than a debug dump.  It
-//! retains stable identities, decision codes, and small scalar summaries while
-//! omitting source tokens, theme values, paint payloads, resource bytes, and
-//! terminal protocol data.  Every collection is hard bounded so this API is
-//! safe to leave available in production builds.
-
 pub(in crate::inspection) use std::{collections::BTreeMap, fmt};
 
 pub(in crate::inspection) use sytui_protocol::Revision;
 
 pub(in crate::inspection) use crate::{
-    CompiledStyleValue, ComputedStyle, CrossPlaneDamage, CrossPlaneDamagePlan, GraphicsFramePlan,
-    LayoutLength, PaintIR, PaintNode, PaintNodeKind, PaintOrder, PaintRect, PaintResourceKind,
-    PaintResourceRef, RasterPromotionFallback, RasterPromotionPlan, StyleCapabilityRequirement,
-    StyleCascadeLayer, StyleCascadeProvenance, StyleCatalog, StyleCatalogDependency,
-    StyleCatalogEntry, StyleComputedStyle, StyleContextGeneration, StyleEnvironment,
-    StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation,
-    StyleRelationshipProgram, StyleThemeDiagnosticCode, StyleValue, StyleValueOrigin,
-    StyleValueProvenance, StyleVariantReasonCode, TypedComputedStyle,
+    CompiledStyleValue, LayoutLength, StyleCapabilityRequirement, StyleCascadeLayer, StyleCatalog,
+    StyleCatalogDependency, StyleCatalogEntry, StyleComputedStyle, StyleContextGeneration,
+    StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyId, StyleThemeDiagnosticCode,
+    StyleValue, StyleValueOrigin, StyleValueProvenance,
 };
 
+mod helpers;
 mod merge;
 mod model;
 mod projection;
 mod queries;
-mod snapshots;
-mod validation;
 
 use crate::{StyleLengthInspection, StyleValueInspection};
 pub use merge::{
     MAX_STYLE_MERGE_NAME_BYTES, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
 };
 pub use model::{
-    CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_CONTEXTS,
-    MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
-    MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, ResolvedStyleInspection,
+    CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_DIAGNOSTICS,
+    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_VARIANTS, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
     StyleInspectionErrorKind, StyleProgramSourceInspection, StyleProgramSourceKind,
     StylePropertyInspection, StyleVariantInspection, StyleVariantInspectionSource,
     StyleWinnerInspection, VariantInspectionSnapshot,
 };
-pub use projection::StyleInspectionProjectionPlan;
-pub use projection::build_canonical_projection;
-pub use projection::plan_canonical_projection;
-pub use queries::inspect_token_variants;
-pub use queries::{
-    inspect_environment_variants, inspect_graphics_frame, inspect_paint_ir,
-    inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
-    inspect_responsive_variants, inspect_style_cascade, inspect_style_program, inspect_theme_style,
-    inspect_typed_cascade, inspect_typed_style,
+pub use projection::{
+    StyleInspectionProjectionPlan, build_canonical_projection, plan_canonical_projection,
 };
-pub use snapshots::{
-    DamageInspection, GraphicsInspectionSnapshot, PaintContextInspection, PaintInspectionSnapshot,
-    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
-    PaintResourceInspection, PaintTextSourceCategory,
-};
+pub use queries::{inspect_style_program, inspect_theme_style, inspect_token_variants};

@@ -181,12 +181,13 @@ fn color(out: &mut Vec<u8>, color: PaintColor) {
 }
 struct Reader<'a>(&'a [u8]);
 impl Reader<'_> {
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn take<const N: usize>(&mut self) -> Result<[u8; N], PaintError> {
-        let bytes = self.0.get(..N).ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
-        let value = bytes.try_into().map_err(|_| PaintError::invalid("truncated canvas path"))?;
-        self.0 = &self.0[N..];
-        Ok(value)
+        let (value, rest) = self
+            .0
+            .split_first_chunk::<N>()
+            .ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
+        self.0 = rest;
+        Ok(*value)
     }
     fn byte(&mut self) -> Result<u8, PaintError> {
         Ok(self.take::<1>()?[0])

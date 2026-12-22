@@ -1,6 +1,4 @@
-//! Paint-family lowering: colour, border, radius, shadow, gradient, opacity.
-//! Colour references were produced independently with lightningcss (CSS Color 4 conversion);
-//! the cascade fixtures are the real tailwindcss 4.3.5 declarations.
+//! Expected colours come from lightningcss's CSS Color 4 conversion, not from the engine.
 mod style_css_common;
 
 use style_css_common::{
@@ -13,7 +11,6 @@ use sytui_engine::style_css::{
 
 #[test]
 fn oklch_theme_colours_match_independent_conversion() -> TestResult {
-    // tailwind red-500 / blue-500 theme values
     assert_close(color("oklch(63.7% 0.237 25.331)")?, [0xfb, 0x2c, 0x36, 255], 1);
     // blue-500 lies slightly outside sRGB; CSS Color 4 chroma-reduction mapping gives the
     // published Tailwind v4 sRGB value #2b7fff (a plain clip, as in lightningcss, gives #3080ff)
@@ -27,8 +24,6 @@ fn oklch_theme_colours_match_independent_conversion() -> TestResult {
 
 #[test]
 fn out_of_gamut_colours_are_mapped_into_srgb_not_wrapped() -> TestResult {
-    // CSS Color 4 gamut mapping keeps lightness and hue (OKLab distance to the authored colour
-    // is small and the result is clearly not a wrapped/saturated-channel artifact).
     for (css, lch) in [
         ("oklch(0.7 0.3 150)", [0.7, 0.3, 150.0]),
         ("oklch(0.5 0.4 30)", [0.5, 0.4, 30.0]),
@@ -44,7 +39,6 @@ fn out_of_gamut_colours_are_mapped_into_srgb_not_wrapped() -> TestResult {
         assert!((hue - lch[2]).abs() < 8.0, "{css}: hue {hue}");
         assert!(a.hypot(b) < want_a.hypot(want_b), "{css}: chroma must shrink into gamut");
     }
-    // lightness at or beyond the extremes maps to white/black whatever the chroma
     assert_close(color("oklch(1.5 0.4 30)")?, [255, 255, 255, 255], 0);
     assert_close(color("oklch(0 0.4 30)")?, [0, 0, 0, 255], 0);
     Ok(())
@@ -92,7 +86,6 @@ fn legacy_and_modern_srgb_syntaxes() -> TestResult {
 
 #[test]
 fn color_mix_premultiplies_alpha_and_normalizes_percentages() -> TestResult {
-    // `bg-red-500/50` forms: mixing with transparent keeps the colour and halves alpha
     assert_close(
         color("color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent)")?,
         [0xfb, 0x2c, 0x36, 0x80],
@@ -105,9 +98,9 @@ fn color_mix_premultiplies_alpha_and_normalizes_percentages() -> TestResult {
     );
     assert_close(color("color-mix(in oklab, red 25%, blue)")?, [0x51, 0x47, 0xd2, 255], 1);
     assert_close(color("color-mix(in srgb, red, blue)")?, [0x80, 0x00, 0x80, 255], 1);
-    assert_close(color("color-mix(in oklch, red 30%, blue)")?, [0x86, 0x00, 0xe4, 255], 6); // out of gamut: mapping differs slightly between engines
-    // hue methods (CSS Color 5): hues 20deg and 80deg meet at 50 (shorter), 230 (longer),
-    // 50 (increasing) and 230 (decreasing)
+    // Out of gamut: the engines' mappings differ slightly, hence the tolerance.
+    assert_close(color("color-mix(in oklch, red 30%, blue)")?, [0x86, 0x00, 0xe4, 255], 6);
+    // CSS Color 5 hue methods, mixing hues 20deg and 80deg.
     for (method, hue) in
         [("", 50), ("longer hue", 230), ("increasing hue", 50), ("decreasing hue", 230)]
     {
@@ -120,7 +113,6 @@ fn color_mix_premultiplies_alpha_and_normalizes_percentages() -> TestResult {
     assert_close(color("color-mix(in srgb, white 30%, black 30%)")?, [0x80, 0x80, 0x80, 0x99], 1);
     // the second percentage is the complement when omitted
     assert_close(color("color-mix(in srgb, white, black 25%)")?, [0xbf, 0xbf, 0xbf, 255], 1);
-    // var() inside color-mix resolves from the theme (dark:/opacity modifier forms)
     let set = lower(&[(
         "background-color",
         "color-mix(in oklab, var(--color-red-500) 50%, transparent)",
@@ -135,7 +127,6 @@ fn current_color_and_its_alpha_modifier() -> TestResult {
         value(&lower(&[("color", "currentColor")]), "color")?,
         &LoweredValue::Color(Color::CurrentColor { alpha: 255 })
     );
-    // `bg-current/50`
     assert_eq!(
         value(
             &lower(&[("background-color", "color-mix(in oklab, currentcolor 50%, transparent)")]),
@@ -194,13 +185,11 @@ fn colour_rejections() {
 
 #[test]
 fn colour_properties_and_borders() -> TestResult {
-    // `[color:rebeccapurple]`
     assert_close(color("rebeccapurple")?, [0x66, 0x33, 0x99, 255], 0);
     let set = lower(&[("background-color", "red"), ("outline-color", "#00f")]);
     assert_close(rgba(value(&set, "background-color")?)?, [255, 0, 0, 255], 0);
     assert_close(rgba(value(&set, "outline-color")?)?, [0, 0, 255, 255], 0);
 
-    // `border`: style from --tw-border-style (default solid), width 1px; four sides each
     let set = lower(&[("border-style", "var(--tw-border-style)"), ("border-width", "1px")]);
     assert_eq!(set.diagnostics, []);
     assert_eq!(set.declarations.len(), 8);
@@ -212,7 +201,6 @@ fn colour_properties_and_borders() -> TestResult {
     assert_close(rgba(value(&set, "border-left-color")?)?, [0, 0, 255, 255], 0);
     assert_close(rgba(value(&set, "border-bottom-color")?)?, [255, 0, 0, 255], 0);
     assert_close(rgba(value(&set, "border-top-color")?)?, [255, 255, 255, 255], 0);
-    // `border-x`, `border-s`: logical sides map to left/right under LTR
     let set = lower(&[("border-inline-width", "2px"), ("border-inline-start-style", "dashed")]);
     assert_eq!(keys(&set), ["border-left-width", "border-right-width", "border-left-style"]);
     assert_eq!(value(&set, "border-left-style")?, &LoweredValue::Keyword("dashed"));
@@ -235,7 +223,6 @@ fn colour_properties_and_borders() -> TestResult {
 
 #[test]
 fn radius_forms() -> TestResult {
-    // `rounded-full`
     let set = lower(&[("border-radius", "calc(infinity * 1px)")]);
     assert_eq!(
         keys(&set),
@@ -261,7 +248,6 @@ fn radius_forms() -> TestResult {
     assert_eq!(value(&set, "border-bottom-left-radius")?, &px(2.0));
     let set = lower(&[("border-radius", "1px 2px 3px")]);
     assert_eq!(value(&set, "border-bottom-left-radius")?, &px(2.0));
-    // logical corners (`rounded-s`): start-start is top-left under LTR
     let set = lower(&[
         ("border-start-start-radius", "4px"),
         ("border-end-end-radius", "calc(infinity * 1px)"),
@@ -311,7 +297,6 @@ fn black(alpha: u8) -> Color {
 
 #[test]
 fn shadow_md_resolves_atomically_and_drops_transparent_layers() -> TestResult {
-    // shadow-md: --tw-shadow with a colour-fallback var, then box-shadow composing five layers.
     let set = lower(&[
         (
             "--tw-shadow",
@@ -343,7 +328,6 @@ fn shadow_md_resolves_atomically_and_drops_transparent_layers() -> TestResult {
 
 #[test]
 fn shadow_colour_override_and_alpha_variable() -> TestResult {
-    // `shadow-md shadow-red-500`: --tw-shadow-color replaces the fallback colour
     let set = lower(&[
         ("--tw-shadow", "0 1px 2px var(--tw-shadow-color, #000)"),
         (
@@ -364,7 +348,6 @@ fn shadow_colour_override_and_alpha_variable() -> TestResult {
 
 #[test]
 fn ring_shadow_inset_toggle_and_current_color_default() -> TestResult {
-    // ring-2: spread = 2px + ring offset width, colour defaults to currentcolor
     let ring = "var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor)";
     let set = lower(&[("--tw-ring-shadow", ring), ("box-shadow", "var(--tw-ring-shadow)")]);
     let LoweredValue::Shadows(shadows) = value(&set, "box-shadow")? else {
@@ -374,7 +357,6 @@ fn ring_shadow_inset_toggle_and_current_color_default() -> TestResult {
     assert!(!shadows[0].inset);
     assert_eq!(shadows[0].spread.to_bits(), 2.0_f64.to_bits());
     assert_eq!(shadows[0].color, Color::CurrentColor { alpha: 255 });
-    // `ring-inset` sets --tw-ring-inset to `inset`
     let set = lower(&[
         ("--tw-ring-inset", "inset"),
         ("--tw-ring-shadow", ring),
@@ -429,7 +411,6 @@ fn grad(set: &sytui_engine::style_css::LoweredSet) -> Result<&Gradient, String> 
 
 #[test]
 fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestResult {
-    // bg-linear-to-r from-red-500 to-blue-500 = the four real fixture programs of one set.
     let utility = record(
         1,
         &[
@@ -473,11 +454,9 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
     assert_close(first, [0xfb, 0x2c, 0x36, 255], 1);
     assert_close(last, [0x2b, 0x7f, 0xff, 255], 1);
 
-    // without the later override the plain `to right` (srgb) branch applies
     let set = lower_programs(&[&utility, &from, &to], None);
     assert_eq!(grad(&set)?.space, InterpolationSpace::Srgb);
 
-    // `to-blue-500` alone: from defaults to transparent (#0000), fading to blue
     let set = lower_programs(&[&utility, &to], None);
     let gradient = grad(&set)?;
     assert_eq!(gradient.stops[0].color, black(0));
@@ -486,7 +465,6 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
 
 #[test]
 fn cascade_winner_decides_custom_property_value() -> TestResult {
-    // The later rule order wins over the earlier; !important beats both; unlayered beats layered.
     let mut a = record(1, &[("--x", "10px"), ("width", "var(--x)")]);
     let mut b = record(2, &[("--x", "20px")]);
     b.declarations[0].rule_order = 50;
@@ -515,20 +493,16 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
     assert_eq!(g.space, InterpolationSpace::Srgb);
     assert_eq!(g.stops.iter().map(|s| s.position).collect::<Vec<_>>(), [0.0, 50.0, 100.0]);
 
-    // unpositioned stops are spaced evenly between positioned neighbours
     let set = lower(&[("background-image", "linear-gradient(red, yellow, lime, blue)")]);
     let positions: Vec<f64> = grad(&set)?.stops.iter().map(|s| s.position).collect();
     for (got, want) in positions.iter().zip([0.0, 100.0 / 3.0, 200.0 / 3.0, 100.0]) {
         assert!((got - want).abs() < 1e-9, "{positions:?}");
     }
-    // default direction is `to bottom`; descending positions are clamped up
     let set = lower(&[("background-image", "linear-gradient(red 60%, blue 20%)")]);
     assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(180.0)));
     assert_eq!(grad(&set)?.stops[1].position.to_bits(), 60.0_f64.to_bits());
-    // two positions on one colour make two stops
     let set = lower(&[("background-image", "linear-gradient(red 10% 30%, blue)")]);
     assert_eq!(grad(&set)?.stops.len(), 3);
-    // corners keep their aspect-dependent meaning; units and turns normalize
     let set = lower(&[("background-image", "linear-gradient(to left top, red, blue)")]);
     assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Corner("top-left")));
     let set = lower(&[("background-image", "linear-gradient(0.25turn in oklch, red, blue)")]);
@@ -620,7 +594,6 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     );
     assert_eq!(set.diagnostics.len(), 1);
     assert_eq!(set.diagnostics[0].reason.code(), "SYTUI_STYLE_ROUTE_LIMITED");
-    // `drop-shadow()` is drawn (as a box shadow layer), so it is not route-limited.
     let set = lower(&[("filter", "drop-shadow(0 3px 3px rgb(0 0 0 / .12))")]);
     assert_eq!(set.diagnostics.len(), 0);
     assert!(
@@ -633,7 +606,6 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     }
     let set = lower(&[("mix-blend-mode", "normal")]);
     assert!(set.declarations.is_empty() && set.diagnostics.is_empty());
-    // `text-shadow` is drawn on the pixel route: it lowers to shadow layers, `none` to none.
     for (css, layers) in [("0 1px 1px red", 1), ("none", 0)] {
         let set = lower(&[("text-shadow", css)]);
         assert!(set.diagnostics.is_empty(), "{css}");

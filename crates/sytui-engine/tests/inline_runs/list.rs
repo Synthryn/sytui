@@ -1,8 +1,6 @@
-//! A list's marker column on the pixel route: each item is a row of a marker and a body.
-
 use super::*;
 
-/// The markers of an ordered list reaching two digits: proportional widths differ per digit.
+/// Ordered markers reaching two digits: proportional widths differ per digit.
 const MARKERS: [&str; 6] = ["9.", "10.", "11.", "12.", "13.", "20."];
 
 /// A column of items, each a row (gap of one cell) of a marker text and a body text; the marker
@@ -29,12 +27,7 @@ fn list(marker_style: &[(&str, PropertyValue)]) -> Engine {
         }
         mutations.extend(sans(handle(102 + 10 * index), item, "body", "pre"));
     }
-    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
-    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
-    let mut engine = Engine::new();
-    engine.apply_batch(&batch).expect("batch applies");
-    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
-    engine
+    pixel_engine(mutations)
 }
 
 /// The cell each item's body starts at.
@@ -56,8 +49,8 @@ fn marker_ink_end(frame: &CommittedFrame, index: u32, body: i32) -> i64 {
 
 #[test]
 fn bodies_follow_the_proportional_width_of_unsized_markers() {
-    // The cause of the ragged list: "10." and "12." are wider than "11." and "13." in the
-    // proportional face, so the cells a marker rounds up to differ and push the body along.
+    // "10." and "12." are wider than "11." and "13." in the proportional face, so their rounded-up
+    // cells differ and push the body along.
     let mut engine = list(&[]);
     let columns = body_columns(&mut engine);
     assert!(columns.windows(2).any(|pair| pair[0] != pair[1]), "bodies start at {columns:?}");
@@ -88,7 +81,7 @@ fn right_aligned_markers_end_on_one_pixel_column() {
 
 #[test]
 fn a_marker_column_that_changes_moves_every_body_with_it() {
-    // A list that grows from nine items to ten widens its column: bodies already drawn follow.
+    // Going from nine items to ten widens the column; bodies already drawn must follow.
     let mut engine = list(&[("width", PropertyValue::Integer(2))]);
     assert!(body_columns(&mut engine).iter().all(|column| *column == 3));
     let mut mutations: Vec<Mutation> = (0_u64..)

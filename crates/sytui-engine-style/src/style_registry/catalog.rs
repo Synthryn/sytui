@@ -379,12 +379,4 @@ impl StyleExtensionRange {
     pub const fn contains(&self, id: StylePropertyId) -> bool {
         id.get() >= self.start.get() && id.get() <= self.end.get()
     }
-
-    /// Return whether this range fully contains `other` for the same owner.
-    #[must_use]
-    pub fn contains_range(&self, other: &Self) -> bool {
-        self.namespace == other.namespace
-            && self.start.get() <= other.start.get()
-            && self.end.get() >= other.end.get()
-    }
 }

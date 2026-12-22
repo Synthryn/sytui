@@ -171,12 +171,11 @@ proptest! {
             {
                 prohibited("LB11")?;
             }
-            // LB12: never break after a no-break space.
+            // LB12.
             if left_text.ends_with('\u{a0}') {
                 prohibited("LB12")?;
             }
-            // LB13: never break before closing punctuation, `!`, `?` or an infix separator that
-            // follows an ordinary letter.
+            // LB13: no break before closing punctuation or an infix separator after a letter.
             if left_text.chars().all(|character| character.is_ascii_alphanumeric())
                 && matches!(right_text, ")" | "!" | "," | "." | "/")
             {
@@ -200,8 +199,7 @@ proptest! {
         }
         prop_assert!(text.starts_with(&prefix));
         if let Some(next) = text[prefix.len()..].graphemes(true).next() {
-            // One more grapheme would not fit. When the first one is wider than the viewport the
-            // prefix is empty.
+            // One more grapheme would not fit, even when the prefix is empty.
             let longer = &text[..prefix.len() + next.len()];
             prop_assert!(cells(profile, longer) > columns, "{prefix:?} then {next:?}");
         }

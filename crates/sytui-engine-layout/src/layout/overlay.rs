@@ -70,7 +70,7 @@ impl SolveContext<'_, '_> {
                         .find(|placement| placement.id == overlay.owner_id && !placement.is_overlay)
                 })
                 .ok_or_else(|| {
-                    LayoutError::invalid_owned(format!(
+                    LayoutError::invalid(format!(
                         "overlay owner {} does not exist",
                         overlay.owner_id
                     ))
@@ -196,7 +196,7 @@ fn translated(rect: LayoutRect, dx: i64, dy: i64) -> Result<LayoutRect, LayoutEr
     })
 }
 
-// Cache natural placements intact; suppress their paint and hit visibility only in published results.
+// Overlay sources are hidden only in published results, so the cached placements stay intact.
 pub(super) fn presentation_result(
     mut result: LayoutResult,
     overlays: &[LayoutOverlay],

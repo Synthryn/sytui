@@ -21,8 +21,7 @@ fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
 }
 
-fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });

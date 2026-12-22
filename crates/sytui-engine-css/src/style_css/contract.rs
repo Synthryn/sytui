@@ -1,4 +1,4 @@
-//! Version 0.4 compiler and inline record boundary. CSS semantics belong to lowering.
+//! Binary decoding of compiled program records (record version 4). Lowering owns CSS semantics.
 use std::fmt;
 
 /// Largest accepted program packet, in bytes.
@@ -172,23 +172,6 @@ pub struct ProgramRecord<'a> {
     pub custom_property_defaults: Vec<CustomPropertyDefault<'a>>,
     /// Provenance of the program.
     pub source: Source<'a>,
-}
-/// Frozen operation model, not an advertised session capability until cutover.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ProgramMutation<'a> {
-    /// Adds program records to the registry.
-    RegisterPrograms(Vec<ProgramRecord<'a>>),
-    /// Attaches registered programs to a host node.
-    AttachPrograms {
-        /// Node the programs attach to.
-        handle: sytui_protocol::HostHandle,
-        /// Programs to attach.
-        program_ids: Vec<u32>,
-        /// Theme scope the programs resolve in.
-        theme_scope_id: u32,
-    },
-    /// Removes programs by identifier.
-    RetirePrograms(Vec<u32>),
 }
 struct Reader<'a> {
     bytes: &'a [u8],

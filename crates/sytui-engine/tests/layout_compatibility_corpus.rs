@@ -141,7 +141,7 @@ fn overlay_fixture() -> LayoutRequest {
 }
 
 #[test]
-fn current_layout_corpus_is_explicit_and_stable_across_two_solves() {
+fn layout_fixtures_solve_to_fixed_geometry_deterministically() {
     let cases = [flow_fixture(), flex_fixture(), overflow_fixture(), overlay_fixture()];
 
     for request in cases {
@@ -214,7 +214,7 @@ fn current_layout_corpus_is_explicit_and_stable_across_two_solves() {
 }
 
 #[test]
-fn current_focus_and_hit_corpus_preserves_semantic_geometry() {
+fn focus_and_hit_testing_follow_layout_geometry() {
     let request = flow_fixture();
     let result = LayoutAdapter::new().solve(&request).expect("focus corpus should solve");
     let placements = result.placements;
@@ -256,7 +256,7 @@ fn handle(node: u64) -> sytui_protocol::HostHandle {
 }
 
 #[test]
-fn current_retained_style_and_text_corpus_lowers_to_native_geometry() {
+fn retained_styles_and_text_lower_to_native_geometry() {
     let root = handle(1);
     let text = handle(2);
     let bounded = |value: &str| {

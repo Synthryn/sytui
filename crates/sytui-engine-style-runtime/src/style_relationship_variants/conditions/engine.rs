@@ -140,8 +140,6 @@ impl StyleConditionEngine {
         outcome.generation == self.generation
     }
 
-    // -- read access for the evaluator ------------------------------------------------
-
     pub(super) fn evidence(&self, node: NodeId) -> Option<&ConditionNodeEvidence> {
         self.nodes.get(&node)?.evidence.as_ref()
     }
@@ -174,8 +172,6 @@ impl StyleConditionEngine {
             .children(record.handle)
             .map_or_default(|children| children.into_iter().map(RelationshipNode::id).collect())
     }
-
-    // -- topology ---------------------------------------------------------------------
 
     /// Apply one retained-tree mutation from the shared relationship topology.
     ///
@@ -301,8 +297,6 @@ impl StyleConditionEngine {
         Ok(invalidation)
     }
 
-    // -- evidence ---------------------------------------------------------------------
-
     fn record_mut(&mut self, node: RelationshipNode) -> Result<&mut NodeRecord, ConditionError> {
         let record = self.nodes.get_mut(&node.id()).ok_or(ConditionError::Missing)?;
         if record.handle != node {
@@ -322,11 +316,11 @@ impl StyleConditionEngine {
     ) -> Result<ConditionInvalidation, ConditionError> {
         let id = node.id();
         let record = self.record_mut(node)?;
-        let old = record.evidence.replace(evidence);
+        let old = record.evidence.take();
+        let new = record.evidence.insert(evidence);
         let Some(old) = old else {
             return Ok(self.finish([Dep::Evidence(id), Dep::Marker(id)]));
         };
-        let new = self.evidence(id).cloned().unwrap_or_default();
         let mut deps = Vec::new();
         for state in STATES {
             if old.state(state) != new.state(state) {
@@ -406,8 +400,6 @@ impl StyleConditionEngine {
         Ok(self.finish([Dep::ContainerColumns(node.id())]))
     }
 
-    // -- environment ------------------------------------------------------------------
-
     /// Commit the viewport width in columns.
     pub fn set_columns(&mut self, columns: Option<u32>) -> ConditionInvalidation {
         let changed = std::mem::replace(&mut self.environment.columns, columns) != columns;
@@ -455,8 +447,6 @@ impl StyleConditionEngine {
         self.finish((before != verdict).then(|| Dep::Supports(query.to_owned())))
     }
 
-    // -- evaluation -------------------------------------------------------------------
-
     /// Evaluate `condition` for `target`, replacing the target's recorded dependencies.
     ///
     /// # Errors
@@ -469,11 +459,11 @@ impl StyleConditionEngine {
         self.evaluate_with_dark(target, condition, None)
     }
 
-    /// Scope-local color scheme; scope invalidation is owned by the program store.
+    /// Like [`Self::evaluate`], with `dark` overriding the environment's color scheme.
     ///
     /// # Errors
     ///
-    /// Returns [`ConditionError`] when the input or the current state is rejected.
+    /// Same as [`Self::evaluate`].
     pub fn evaluate_with_dark(
         &mut self,
         target: ConditionTarget,

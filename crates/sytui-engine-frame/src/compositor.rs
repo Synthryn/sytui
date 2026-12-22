@@ -158,10 +158,11 @@ impl PaintSurface {
     pub fn with_clip(mut self, clip: CompositeClip) -> Self {
         self.clip = Some(clip);
         self.mask = None;
+        let bound = LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height };
         self.visibility = Some(crate::CrossPlaneLogicalVisibility::from_resolved_bound(
-            LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
-            Some(LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height }),
-            Some(LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height }),
+            bound,
+            Some(bound),
+            Some(bound),
             false,
             None,
         ));
@@ -207,30 +208,6 @@ impl PaintSurface {
         self.visibility = Some(visibility);
         self.mask = None;
         self.empty = visibility.is_empty() || visibility.requires_mask();
-        self
-    }
-
-    /// Attach a logical visibility together with its exact rounded mask.
-    #[must_use]
-    pub fn with_logical_visibility_and_mask(
-        mut self,
-        visibility: crate::CrossPlaneLogicalVisibility,
-        mask: Option<crate::CrossPlaneClipMask>,
-    ) -> Self {
-        self.clip = visibility.visible_bounds().map(CompositeClip::from);
-        self.visibility = Some(visibility);
-        self.mask = mask;
-        self.empty = visibility.visible_bounds().is_none()
-            || (visibility.requires_mask() && self.mask.is_none())
-            || self.mask.as_ref().is_some_and(crate::CrossPlaneClipMask::is_empty)
-            || self.mask.as_ref().is_some_and(|mask| {
-                visibility
-                    .visible_bounds()
-                    .map(|rect| crate::PaintRect::new(rect.x, rect.y, rect.width, rect.height))
-                    != Some(mask.bounds())
-                    || (visibility.requires_mask()
-                        && mask.shape_generation() != visibility.shape_generation())
-            });
         self
     }
 
@@ -359,10 +336,6 @@ impl PaintSurface {
     pub const fn origin(&self) -> (i32, i32) {
         (self.origin_x, self.origin_y)
     }
-
-    const fn is_positioned(&self) -> bool {
-        self.positioned
-    }
 }
 
 /// The composed screen and the top-most visible cursor.
@@ -412,12 +385,6 @@ impl CompositeFrame {
     #[must_use]
     pub fn copy_selection(&self, selection: crate::ScreenSelection) -> String {
         self.screen.copy_selection(selection)
-    }
-
-    /// Return the bounded resident storage estimate for the composed screen.
-    #[must_use]
-    pub fn memory_bytes(&self) -> usize {
-        self.screen.memory_bytes()
     }
 }
 
@@ -509,7 +476,7 @@ pub fn compose(
         if surface.is_empty() && surface.background.is_none() {
             continue;
         }
-        if !surface.is_positioned()
+        if !surface.positioned
             && (surface.frame().columns() != columns || surface.frame().rows() != rows)
         {
             return Err(CompositorError::FrameDimensions {

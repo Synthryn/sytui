@@ -3,10 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Repeated class commits must not grow rich residency: superseded class
-//! programs, cache entries and paint are replaced or released, so the resident
-//! charge at steady state is a function of the live class list only.
-
 use sytui_engine::{Engine, EngineError, EngineResult, RichStyleBudget};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -40,8 +36,7 @@ fn handle(node: u64) -> HostHandle {
     )
 }
 
-fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });

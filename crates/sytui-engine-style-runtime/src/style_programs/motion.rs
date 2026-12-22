@@ -1,9 +1,8 @@
-//! Cell-route motion owned by the style evaluator: colour, opacity, translate and scale
-//! transitions, and Tailwind's four default keyframe animations with their cell fallbacks.
+//! Cell-route motion: colour, opacity, translate and scale transitions, and Tailwind's default
+//! keyframe animations with their cell fallbacks.
 //!
-//! Time is injected ([`ProgramMotion::now_micros`]); nothing here reads a clock. A node costs
-//! state only while it declares a transition or animation, and [`ProgramMotion::wake_delay`] is
-//! `None` whenever nothing plays, so an idle session schedules no work.
+//! Time is injected ([`ProgramMotion::now_micros`]), and [`ProgramMotion::wake_delay`] is `None`
+//! when nothing plays, so an idle session schedules no work.
 use std::collections::BTreeMap;
 use sytui_engine_core::SaturatingFrom;
 
@@ -124,7 +123,7 @@ fn easing(text: &str) -> Option<MotionEasing> {
     if let Some(args) = text.strip_prefix("cubic-bezier(").and_then(|rest| rest.strip_suffix(')')) {
         let points: Vec<f64> = args.split(',').filter_map(|part| part.parse().ok()).collect();
         let [x1, y1, x2, y2] = points.as_slice() else { return None };
-        #[expect(clippy::cast_possible_truncation, reason = "bounded by the contract below")]
+        #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
         let basis = |value: &f64| (value.clamp(-1.0, 2.0) * 10_000.0).round() as i16;
         return MotionEasing::cubic_bezier(basis(x1), basis(y1), basis(x2), basis(y2)).ok();
     }
@@ -322,8 +321,6 @@ impl NodeMotion {
         if sample.phase() == MotionTimelinePhase::BeforeDelay || sample.is_terminal() {
             return None;
         }
-        // The keyframe curves below are authored over the iteration, so ease it linearly here
-        // and apply the declared curve to the iteration position the sampler reports.
         Some((kind, u32::from(sample.eased_progress())))
     }
 

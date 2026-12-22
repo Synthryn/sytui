@@ -1,6 +1,5 @@
-//! Consecutive sans runs of a row are one line on the pixel route: each box ends where the text so
-//! far rounds to and each run's glyphs start at their exact shaped offset, so no run rounds its own
-//! width up to whole cells. A cell-only run (a code chip) keeps its cells and ends the line.
+//! Consecutive sans runs of a row are one line on the pixel route: no run rounds its own width up
+//! to whole cells. A cell-only run (a code chip) keeps its cells and ends the line.
 
 use super::*;
 use std::collections::BTreeSet;
@@ -14,7 +13,6 @@ use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, TransactionId,
 };
 
-/// One child of the row.
 #[derive(Clone, Copy)]
 enum Run<'a> {
     /// Sans text, a child of the row.
@@ -78,6 +76,10 @@ fn row(runs: &[Run<'_>]) -> Engine {
             }
         }
     }
+    pixel_engine(mutations)
+}
+
+fn pixel_engine(mut mutations: Vec<Mutation>) -> Engine {
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
     let mut engine = Engine::new();
@@ -94,7 +96,6 @@ fn placements(engine: &mut Engine) -> Vec<LayoutPlacement> {
         .to_vec()
 }
 
-/// The placement of run `index`'s text.
 fn text_of(all: &[LayoutPlacement], runs: &[Run<'_>], index: usize) -> LayoutPlacement {
     let node = match runs[index] {
         Run::Boxed(_) => 50,
@@ -273,7 +274,6 @@ fn a_run_draws_the_ink_that_runs_past_the_cells_of_its_box() {
     }
 }
 
-/// Rows of the wide screens.
 const TALL: u16 = 6;
 
 /// A screen `columns` wide with a row at its top; `build` returns the mutations that fill it.
@@ -292,15 +292,9 @@ fn wide(columns: u16, wrapped: bool, build: impl FnOnce(HostHandle) -> Vec<Mutat
         mutations.push(style(row, "flex-wrap", text("wrap")));
     }
     mutations.extend(build(row));
-    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
-    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
-    let mut engine = Engine::new();
-    engine.apply_batch(&batch).expect("batch applies");
-    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
-    engine
+    pixel_engine(mutations)
 }
 
-/// Preformatted sans text, one child of `parent`.
 fn sans(node: HostHandle, parent: HostHandle, label: &str, white_space: &str) -> Vec<Mutation> {
     vec![
         Mutation::CreateText { handle: node, parent, text: bounded(label) },
@@ -309,7 +303,6 @@ fn sans(node: HostHandle, parent: HostHandle, label: &str, white_space: &str) ->
     ]
 }
 
-/// A row of sans `parts` under one `white-space`.
 fn spaced(parts: &[&str], columns: u16, white_space: &str) -> Engine {
     wide(columns, false, |row| {
         (0..)
@@ -319,8 +312,7 @@ fn spaced(parts: &[&str], columns: u16, white_space: &str) -> Engine {
     })
 }
 
-/// What the showcase's `Rich` lays out: a wrapped row of words, each a row of parts; a part is
-/// sans text or, as `Run::Mono`, a padded code chip.
+/// A wrapped row of words, each a row of parts; a `Run::Mono` part is a padded code chip.
 fn rich(words: &[&[Run<'_>]], columns: u16, white_space: &str) -> Engine {
     wide(columns, true, |row| {
         let mut mutations = Vec::new();
@@ -350,7 +342,7 @@ fn wide_frame(engine: &mut Engine, columns: u16) -> CommittedFrame {
     frame_sized(engine, CELL, (columns, TALL))
 }
 
-/// The pixel columns the glyph ink of cell row `row` covers, across every text surface.
+/// The pixel columns that glyph ink covers in cell row `row`.
 fn ink_columns(frame: &CommittedFrame, row: u32) -> BTreeSet<i64> {
     let (top, bottom) = (i64::from(row * CELL.1), i64::from((row + 1) * CELL.1));
     let mut columns = BTreeSet::new();
@@ -374,8 +366,7 @@ fn ink_columns(frame: &CommittedFrame, row: u32) -> BTreeSet<i64> {
     columns
 }
 
-/// That two drawings of one line put their glyphs within a pixel of each other: a space lost,
-/// doubled or moved leaves ink where the other drawing has none.
+/// Two drawings of one line must put their glyphs within a pixel of each other.
 fn assert_same_ink(many: &BTreeSet<i64>, one: &BTreeSet<i64>, context: &str) {
     let apart = |from: &BTreeSet<i64>, to: &BTreeSet<i64>| -> Vec<i64> {
         from.iter().copied().filter(|x| (x - 1..=x + 1).all(|near| !to.contains(&near))).collect()
@@ -477,7 +468,6 @@ fn a_code_chip_between_words_keeps_one_space_each_side() {
     );
 }
 
-/// The text the cells of a frame's first row hold, in column order.
 fn held_text(frame: &CommittedFrame, columns: u16) -> String {
     (0..usize::from(columns))
         .filter(|&column| {

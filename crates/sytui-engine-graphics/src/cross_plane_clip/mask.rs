@@ -1,6 +1,6 @@
 //! Bounded binary coverage mask for a rounded cross-plane clip.
 
-use super::geometry::fingerprint_rect;
+use super::geometry::intersect_paint;
 use super::mask_build::mask_pixel_count;
 use super::{
     CellSpan, CrossPlaneClipError, CrossPlaneClipErrorKind, MAX_CROSS_PLANE_MASK_BYTES, PaintRect,
@@ -8,11 +8,8 @@ use super::{
 
 /// A bounded binary coverage mask for a rounded cross-plane clip.
 ///
-/// The mask is allocated only for the smallest outer intersection that can
-/// contain output. Coordinates exposed by [`Self::pixel`] are local to
-/// [`Self::bounds`]; [`Self::pixel_at`] is the absolute-coordinate spelling.
-/// A value of `u8::MAX` means that the pixel is retained and zero means that
-/// it is clipped. Rounded clips currently have binary coverage by design.
+/// `u8::MAX` keeps a pixel and zero clips it. [`Self::pixel`] takes coordinates
+/// local to [`Self::bounds`], [`Self::pixel_at`] absolute ones.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CrossPlaneClipMask {
     pub(super) bounds: PaintRect,
@@ -86,28 +83,10 @@ impl CrossPlaneClipMask {
         self.bounds.height
     }
 
-    /// Return the number of clip entries used by this mask.
-    #[must_use]
-    pub const fn depth(&self) -> usize {
-        self.depth
-    }
-
     /// Return the admitted rounded-shape generation used to build this mask.
     #[must_use]
     pub const fn shape_generation(&self) -> u64 {
         self.shape_generation
-    }
-
-    /// Return the number of mask pixels.
-    #[must_use]
-    pub fn pixels(&self) -> usize {
-        self.pixels.len()
-    }
-
-    /// Return the resident mask bytes.
-    #[must_use]
-    pub fn byte_len(&self) -> usize {
-        self.pixels.len()
     }
 
     /// Return whether every pixel is clipped by the rounded shape.
@@ -174,36 +153,17 @@ impl CrossPlaneClipMask {
         })
     }
 
-    /// Return a stable fingerprint for mask-aware damage and caches.
-    #[must_use]
-    pub fn geometry_hash(&self) -> u64 {
-        let mut hash = 14_695_981_039_346_656_037_u64;
-        fingerprint_rect(&mut hash, self.bounds);
-        hash ^= u64::try_from(self.depth).unwrap_or(u64::MAX);
-        hash = hash.wrapping_mul(1_099_511_628_211);
-        hash ^= self.shape_generation;
-        hash = hash.wrapping_mul(1_099_511_628_211);
-        for coverage in self.pixels.iter().copied() {
-            hash ^= u64::from(coverage);
-            hash = hash.wrapping_mul(1_099_511_628_211);
-        }
-        hash
-    }
-
     /// Apply this mask to an isolated raster surface in absolute coordinates.
     ///
-    /// Pixels outside the mask's retained coverage become transparent black;
-    /// retained pixels keep their RGB channels while their alpha is scaled by
-    /// binary coverage. The target may be larger than the mask, but no pixels
-    /// outside the mask bounds are touched.
+    /// Clipped pixels become transparent black. The surface may be larger than
+    /// the mask; pixels outside the mask bounds are not touched.
     ///
     /// # Errors
     ///
     /// Returns an error when target geometry cannot be intersected safely.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn apply_to(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
-        let target =
-            crate::cross_plane_clip::intersect_paint_rects(self.bounds, surface.absolute_bounds())?;
+        let target = intersect_paint(self.bounds, Some(surface.absolute_bounds()))?;
         let Some(target) = target else { return Ok(()) };
         if self.bounds == surface.absolute_bounds()
             && self.pixels.len().checked_mul(crate::RGBA_BYTES_PER_PIXEL)

@@ -52,9 +52,8 @@ impl Engine {
         release_rich(&mut budget, previous_bytes)
     }
 
-    /// Mutate this engine directly. A failed operation may leave it partly
-    /// applied, so only an engine its caller discards on error may use this;
-    /// it spares the second full clone `update_rich_candidate` would hold.
+    /// Mutate this engine directly, sparing the second clone `update_rich_candidate` holds. A
+    /// failed operation may leave it partly applied, so the caller must then discard it.
     pub(super) fn update_rich_in_place(
         &mut self,
         budget: &mut dyn RichStyleBudget,
@@ -88,8 +87,7 @@ impl Engine {
         self.state.rich_style_bytes(RichStyleMeasure::Clone)
     }
 
-    /// Reserve rich ownership before cloning; the caller retains the charge
-    /// until the returned engine is dropped or transferred to another owner.
+    /// Reserve rich ownership, then clone. The caller holds the charge as long as the clone.
     ///
     /// # Errors
     /// Refuses quota exhaustion or unrepresentable ownership before allocation.
@@ -98,10 +96,8 @@ impl Engine {
         Ok(self.clone())
     }
 
-    /// [`Self::try_clone_rich`] for a clone that is about to be solved and committed in this
-    /// engine's place: the retained layout tree moves into the clone instead of being deep-copied
-    /// by the clone's first solve. This engine keeps its scene and loses its layout reuse state, so
-    /// the clone must replace it, or a failed commit leaves it to rebuild on its next solve.
+    /// [`Self::try_clone_rich`] for a clone that will replace this engine: the retained layout
+    /// tree moves into the clone, so a failed commit leaves this engine to rebuild it.
     ///
     /// # Errors
     /// Refuses quota exhaustion or unrepresentable ownership before allocation.

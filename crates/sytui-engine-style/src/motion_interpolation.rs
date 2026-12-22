@@ -1,9 +1,3 @@
-//! Pure, deterministic sampling for compiled motion declarations.
-//!
-//! The scheduler owns the monotonic clock and supplies elapsed milliseconds.
-//! This module only maps that value to a typed keyframe value. It never reads
-//! time, mutates a scene, or lowers a value to a terminal protocol.
-
 mod curves;
 mod model;
 mod sampling;

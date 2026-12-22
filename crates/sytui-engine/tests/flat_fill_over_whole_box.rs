@@ -3,10 +3,8 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A box that is pixels as a whole (it has a shadow, a gradient or its own opacity) still shows
-//! the flat fills painted over it: the background of a text run, a flat box, and under a
-//! shadow the box's own fill. The terminal draws an image above every cell background, so
-//! those fills cannot stay cells under the box; they are part of its image.
+//! The terminal draws an image above every cell background, so flat fills painted over a box
+//! that is pixels as a whole cannot stay cells: they are part of its image.
 
 use sytui_engine::{
     AnsiColor, AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport,
@@ -362,10 +360,8 @@ fn row_text(frame: &CommittedFrame, row: usize) -> String {
         .collect()
 }
 
-/// The flat box, its text and the later sibling are one surface with cell text between them
-/// in painter order, and cells draw glyphs above every image. The text does not show over
-/// the sibling because the sibling is still painted into the cells too, which drops the
-/// glyphs it covers.
+/// Cells draw glyphs above every image, so the sibling is also painted into the cells, which
+/// drops the text it covers.
 #[test]
 fn a_later_sibling_hides_the_text_it_covers_and_shows_its_own() {
     for whole in SCENES {

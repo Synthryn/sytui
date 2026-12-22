@@ -3,9 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A host that wants the terminal's own font everywhere turns pixel text off on a graphics
-//! route: every label stays cells (bold and italic as cell attributes, sizes ignored), and the
-//! rounded box under it is still drawn in pixels.
+//! With pixel text off the terminal's own font draws every label, even on a graphics route.
 
 use sytui_engine::{AnsiStyleTable, CellRole, CommittedFrame, Engine, GraphicsFrameResource};
 use sytui_protocol::PropertyValue;
@@ -83,12 +81,10 @@ fn with_pixel_text_off_a_display_label_in_a_rounded_box_is_cell_text() {
         "no glyph raster: {:?}",
         frame.graphics().placements()
     );
-    // The size is ignored by layout: five characters, five cells.
     let layout =
         engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 5 }).expect("layout");
     let label = layout.placements.iter().find(|placement| placement.id == 2).expect("card");
     assert_eq!((label.rect.width, label.rect.height), (12, 2));
-    // The rounded box is still one pixel surface under the cells: transparent corner, card fill.
     let [placement] = frame.graphics().placements() else { panic!("one surface") };
     assert_eq!(
         (placement.destination().width, placement.destination().height),

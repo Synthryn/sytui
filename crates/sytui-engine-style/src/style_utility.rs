@@ -1,9 +1,8 @@
 //! Frontend-neutral tokenization for ordered style utility class lists.
 //!
-//! This module deliberately stops at lexical admission.  It does not know
-//! about a host language, a style catalog, or a typed value compiler.  The
-//! source is retained so every parsed component can report an exact UTF-8
-//! byte span and a stable token can be interned once before frame work begins.
+//! Purely lexical: no catalog or value compiler. The source is retained so
+//! every component can report an exact UTF-8 byte span, and each list is
+//! interned once, before frame work begins.
 
 use std::{
     collections::HashMap,
@@ -33,11 +32,6 @@ pub const MAX_ARBITRARY_NESTING: usize = 8;
 /// Maximum parsed class lists retained by the default interner.
 pub const MAX_UTILITY_INTERNED_LISTS: usize = 1_024;
 
-/// Important markers are intentionally not part of the current TS utility
-/// grammar.  An unescaped `!` is therefore rejected instead of acquiring a
-/// second, frontend-specific precedence rule.
-pub const IMPORTANT_MARKERS_ACCEPTED: bool = false;
-
 static NEXT_INTERNER_ID: AtomicU64 = AtomicU64::new(1);
 
 fn next_interner_id() -> u64 {
@@ -58,10 +52,8 @@ impl ByteSpan {
         if start <= end { Some(Self { start, end }) } else { None }
     }
 
+    // Only the scanner calls this, and it keeps `start <= end`.
     const fn from_ordered(start: usize, end: usize) -> Self {
-        // All spans are produced by the byte scanner, which maintains this
-        // invariant.  Keeping construction private avoids unchecked caller
-        // supplied ranges at the public boundary.
         Self { start, end }
     }
 
@@ -241,15 +233,6 @@ impl UtilityVariantPrefix {
         self.kind
     }
 
-    /// Return whether this is an arbitrary bracket or parenthesis prefix.
-    #[must_use]
-    pub const fn is_arbitrary(&self) -> bool {
-        matches!(
-            self.kind,
-            UtilityPrefixKind::ArbitraryBracket | UtilityPrefixKind::ArbitraryParenthesis
-        )
-    }
-
     /// Return the spelling with lexical escapes removed.
     #[must_use]
     pub fn unescaped(&self) -> String {
@@ -307,12 +290,6 @@ impl UtilityToken {
     #[must_use]
     pub fn has_no_variants(&self) -> bool {
         self.prefixes.is_empty()
-    }
-
-    /// Important markers are not admitted by this grammar.
-    #[must_use]
-    pub const fn is_important(&self) -> bool {
-        false
     }
 
     /// Return a compact source-oriented provenance record.
@@ -404,48 +381,6 @@ impl ParsedUtilityList {
     }
 }
 
-/// Stateless parser for the bounded utility grammar.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct StyleUtilityParser;
-
-impl StyleUtilityParser {
-    /// Construct the parser.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-
-    /// Tokenize one ordered class list.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UtilityParseError`] when the source violates a bounded
-    /// class-list, token, escape, delimiter, or identifier rule.
-    pub fn tokenize(self, source: &str) -> Result<ParsedUtilityList, UtilityParseError> {
-        tokenize_utility_list(source)
-    }
-
-    /// Parse one ordered class list.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UtilityParseError`] when the source violates a bounded
-    /// class-list, token, escape, delimiter, or identifier rule.
-    pub fn parse(self, source: &str) -> Result<ParsedUtilityList, UtilityParseError> {
-        self.tokenize(source)
-    }
-
-    /// Parse a source expected to contain exactly one utility token.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`UtilityParseError`] when the source is malformed or contains
-    /// more than one token.
-    pub fn token(self, source: &str) -> Result<UtilityToken, UtilityParseError> {
-        parse_utility_token(source)
-    }
-}
-
 /// Tokenize one ordered class list with exact source provenance.
 ///
 /// # Errors
@@ -506,10 +441,4 @@ pub fn parse_utility_token(source: &str) -> Result<UtilityToken, UtilityParseErr
         Some(token) => Ok(token),
         None => Err(UtilityParseError::new(UtilityParseErrorKind::EmptyUtility, source_span)),
     }
-}
-
-/// Whether an unescaped important marker is admitted by this grammar.
-#[must_use]
-pub const fn important_markers_accepted() -> bool {
-    IMPORTANT_MARKERS_ACCEPTED
 }

@@ -60,6 +60,12 @@ fn observe(engine: &mut Engine) -> FrameProducerInspection {
     engine.frame_inspection().expect("armed engine records the frame")
 }
 
+fn armed_scene(background: Option<&str>) -> Engine {
+    let mut engine = scene(background);
+    engine.set_frame_inspection(true);
+    engine
+}
+
 #[test]
 fn disarmed_engines_record_nothing() {
     let mut engine = scene(Some("blue"));
@@ -71,8 +77,7 @@ fn disarmed_engines_record_nothing() {
 
 #[test]
 fn encoder_counts_are_the_committed_frames_own_counts() {
-    let mut engine = scene(None);
-    engine.set_frame_inspection(true);
+    let mut engine = armed_scene(None);
     let layout = engine.layout(viewport()).expect("layout");
     let frame = engine.commit_frame(COLUMNS).expect("frame");
     let observed = engine.frame_inspection().expect("record");
@@ -88,8 +93,7 @@ fn encoder_counts_are_the_committed_frames_own_counts() {
 
 #[test]
 fn an_unchanged_frame_is_observed_as_a_noop_with_only_a_noop_solve() {
-    let mut engine = scene(None);
-    engine.set_frame_inspection(true);
+    let mut engine = armed_scene(None);
     let first = observe(&mut engine);
     assert!(first.layout.solves >= 1);
 
@@ -112,11 +116,7 @@ fn arming_late_reports_layout_only_from_the_moment_of_arming() {
 
 #[test]
 fn compact_decisions_separate_default_background_and_foreground_cells() {
-    let plain = observe(&mut {
-        let mut engine = scene(None);
-        engine.set_frame_inspection(true);
-        engine
-    });
+    let plain = observe(&mut armed_scene(None));
     assert_eq!(plain.compact.cells, u64::from(COLUMNS) * 2);
     assert_eq!(plain.compact.compact_background_cells, 0);
     assert_eq!(plain.compact.table_cells, 0);
@@ -126,11 +126,7 @@ fn compact_decisions_separate_default_background_and_foreground_cells() {
         "every cell is classified exactly once"
     );
 
-    let filled = observe(&mut {
-        let mut engine = scene(Some("blue"));
-        engine.set_frame_inspection(true);
-        engine
-    });
+    let filled = observe(&mut armed_scene(Some("blue")));
     assert!(
         filled.compact.compact_background_cells >= 5,
         "the blue view covers at least its five text cells"

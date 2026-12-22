@@ -74,12 +74,7 @@ fn validate_semantic_content(
             format!("runs {} > {}", input.runs.len(), input.limits.max_runs),
         ));
     }
-    let semantic_entries = input.cells.len().checked_add(input.runs.len()).ok_or_else(|| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "semantic entry count overflowed",
-        )
-    })?;
+    let semantic_entries = input.cells.len() + input.runs.len();
     if semantic_entries > input.limits.max_output_spans {
         return Err(CustomSurfaceError::structured(
             CellSurfaceErrorKind::LimitExceeded,
@@ -185,7 +180,7 @@ fn validate_text_budget(
     Ok(())
 }
 
-fn add_metadata_budget(
+pub(super) fn add_metadata_budget(
     total: &mut usize,
     style: Option<&CustomSurfaceStyle>,
     semantic_owner: Option<&String>,
@@ -205,10 +200,7 @@ fn add_metadata_budget(
     Ok(())
 }
 
-pub(super) fn checked_metadata_add(
-    total: usize,
-    amount: usize,
-) -> Result<usize, CustomSurfaceError> {
+fn checked_metadata_add(total: usize, amount: usize) -> Result<usize, CustomSurfaceError> {
     let total = total.checked_add(amount).ok_or_else(|| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::ArithmeticOverflow,

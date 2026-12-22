@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `cell_degradation_contract` contract, group `opacity`; shared fixtures live in `cell_degradation_common`.
 
 mod cell_degradation_common;
 use cell_degradation_common::*;
@@ -45,9 +44,7 @@ fn at_depth(color: (u8, u8, u8), depth: AnsiColorDepth) -> AnsiColor {
 
 #[test]
 fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth() {
-    // Backdrop (0, 0, 255); a group at alpha 128 holds a (255, 0, 0) fill and
-    // white text. Blending is (over * 128 + under * 127 + 127) / 255:
-    //   fill  -> (128, 0, 127)   text -> (255, 127, 255)... per channel below.
+    // Each channel blends as (over * alpha + under * (255 - alpha) + 127) / 255.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -68,11 +65,11 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
             |column: usize| table.get(frame.screen().cell(0, column).expect("cell").style());
         assert_eq!(frame.screen().text_at(0, 0), Some("h"));
         assert!(frame.warnings().is_empty(), "a known backdrop composites: {:?}", frame.warnings());
-        // With no colors there is nothing to composite; the content shows as authored.
-        if depth != AnsiColorDepth::Monochrome {
-            // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
-            // (0, 0) and (0*128 + 255*127 + 127)/255 = 127.
-            // A depth below 24-bit shows the nearest palette entry of each blend.
+        if depth == AnsiColorDepth::Monochrome {
+            assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
+            assert!(ansi.contains('h') && ansi.contains('i'), "text survives NO_COLOR: {ansi:?}");
+        } else {
+            // Red at alpha 128 over blue; below 24-bit, the nearest palette entry.
             let faded_red = at_depth((128, 0, 127), depth);
             assert_eq!(style_at(0).background, faded_red);
             assert_eq!(style_at(1).background, faded_red);
@@ -81,14 +78,8 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
                 at_depth((0, 0, 255), depth),
                 "outside the group the backdrop is untouched"
             );
-            // White text fades toward the backdrop: (255*128 + 0*127 + 127)/255 = 128 for
-            // red and green, (255*128 + 255*127 + 127)/255 = 255 for blue.
+            // White text fades toward the same backdrop.
             assert_eq!(style_at(0).foreground, at_depth((128, 128, 255), depth));
-        }
-        if depth == AnsiColorDepth::Monochrome {
-            assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
-            assert!(ansi.contains('h') && ansi.contains('i'), "text survives NO_COLOR: {ansi:?}");
-        } else {
             let colored = sgr_lists(&ansi).iter().flatten().any(|part| {
                 part == "48"
                     || part
@@ -102,11 +93,8 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
 
 #[test]
 fn sibling_opacity_swatches_composite_against_their_parent_not_each_other() {
-    // A blue backdrop holds four adjacent (255, 0, 0) swatches at alpha 255,
-    // 191, 128 and 64, in a row with one cell between them. Each swatch fades
-    // into the blue behind it: (255*a + 0*(255-a) + 127)/255 for red and
-    // (0*a + 255*(255-a) + 127)/255 for blue. The opaque swatch must not
-    // become the backdrop of the ones after it.
+    // The opaque first swatch must not become the backdrop of the ones after it: each fades
+    // into the blue behind it.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         style(handle(1), "background", word("truecolor:0000ff")),
@@ -146,9 +134,7 @@ fn sibling_opacity_swatches_composite_against_their_parent_not_each_other() {
 
 #[test]
 fn group_opacity_without_a_known_backdrop_shows_unfaded_with_a_warning() {
-    // The terminal's default background is unknown, so there is nothing to fade
-    // into: the group's red fill and white text show as authored, and the frame
-    // commits with one non-fatal warning instead of failing.
+    // The terminal's default background is unknown, so there is nothing to fade into.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -203,8 +189,6 @@ fn a_translucent_gradient_without_a_known_backdrop_shows_unfaded_with_a_warning(
 
 #[test]
 fn group_opacity_under_no_color_shows_its_content_without_a_diagnostic() {
-    // With no colors there is nothing to composite: the group's text stays
-    // readable and the frame is not an error.
     let mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded("dim") },
@@ -391,8 +375,6 @@ fn a_custom_paint_shows_its_authored_text_fallback_in_its_colors() {
 
 #[test]
 fn a_custom_paint_without_a_cell_fallback_reads_as_its_semantic_summary() {
-    // An image-like or chart-like visual that declares no cell form still
-    // reserves its box and says what it is, as alt text does.
     for (fallback, role, label, value, expected) in [
         (
             Some(CustomPaintFallback::Unsupported {
@@ -485,11 +467,8 @@ fn a_wide_terminal_default_border_is_reverse_video_cells() {
 
 #[test]
 fn a_border_color_without_a_width_is_a_rounded_line_in_the_padding_of_a_rounded_box() {
-    // A bare border color is a one-pixel border on the graphics route, drawn
-    // only for rounded boxes (square sub-cell edges stay unpainted on both
-    // routes) and reserving no layout cell. On cells a rounded box gets its
-    // one-cell rounded line in the padding cell of each side, where it cannot
-    // cover content; a box without padding has no cell to draw it in.
+    // Graphics draws a bare border color as a one-pixel line on rounded boxes only. Cells draw
+    // it in the padding cell, so an unpadded box has nowhere to put it.
     let card = |padding: i64, radius: i64| {
         let mut mutations = bordered_card(Some("truecolor:94a3b8"), 1);
         mutations.remove(2);
@@ -520,7 +499,6 @@ fn a_border_color_without_a_width_is_a_rounded_line_in_the_padding_of_a_rounded_
 
 #[test]
 fn a_border_without_a_declared_visible_color_paints_no_edge() {
-    // Width alone, or an explicit `transparent`, declares no line to draw.
     for color in [None, Some("transparent")] {
         for depth in DEPTHS {
             let (_, frame) = render(engine_for(bordered_card(color, 1), 6, 4), 6, depth);

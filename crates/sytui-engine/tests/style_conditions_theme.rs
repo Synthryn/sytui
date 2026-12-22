@@ -131,7 +131,6 @@ fn cycles_are_invalid_with_fallback_semantics_and_diagnostics() {
     // A cycle member stays invalid even though its own fallback could succeed.
     assert_eq!(value(&s, 0, "--soft"), None);
     assert_eq!(value(&s, 0, "--soft2"), None);
-    // Readers use the fallback of the var() that touches the cycle.
     assert_eq!(text(&s, 0, "var(--a, fallback)").as_deref(), Some("fallback"));
     assert_eq!(value(&s, 0, "--reader").as_deref(), Some("ok"));
     assert_eq!(text(&s, 0, "var(--self, 1) var(--plain)").as_deref(), Some("1 fine"));
@@ -213,7 +212,6 @@ fn value_updates_bump_generation_and_dirty_only_readers_through_the_scope() {
     );
     assert_eq!(value(&s, 2, "--color").as_deref(), Some("shadow"));
 
-    // Updating a scope below only dirties readers at or below it.
     let shadow = s.apply(update(2, 1, &[("--color", "darker")])).expect("update");
     assert_eq!(shadow.dirty, vec![shadow_c]);
     let child = s.apply(update(1, 0, &[("--gap", "9")])).expect("update");
@@ -274,7 +272,6 @@ fn depth_variable_and_value_bounds_hold() {
         parent = scope;
     }
     assert_eq!(s.apply(update(900, parent, &[])), Err(ThemeScopeError::Limit));
-    // Reparenting a subtree beneath the deepest scope would exceed the bound too.
     s.apply(update(901, 0, &[])).expect("sibling");
     s.apply(update(902, 901, &[])).expect("child");
     assert_eq!(s.apply(update(901, parent, &[])), Err(ThemeScopeError::Limit));
@@ -289,7 +286,6 @@ fn depth_variable_and_value_bounds_hold() {
     }
     let huge = "x".repeat(8193);
     assert_eq!(s.apply(update(1, 0, &[("--big", &huge)])), Err(ThemeScopeError::Limit));
-    // A substitution that grows past the value bound is invalid, not truncated.
     let big = "y".repeat(5000);
     s.apply(update(1, 0, &[("--big", &big)])).expect("big value");
     let grown = s.resolve_text(id(1), "var(--big)var(--big)").expect("resolve");

@@ -3,12 +3,8 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Linear gradient direction, rendered through the retained graphics path.
-//!
-//! Expected channels follow the CSS gradient line: it runs through the box
-//! center, and its length makes the 0% and 100% lines touch the far corners.
-//! A pixel's value is its center's projection onto that line, so a black to
-//! white gradient has channel `255 * t`. Endpoints snap to device pixels.
+//! Expected channels follow the CSS gradient line: a pixel's value is its center's projection
+//! onto it (black to white, channel `255 * t`), with endpoints snapped to device pixels.
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,

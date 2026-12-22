@@ -1,8 +1,7 @@
 //! Projection of cascade-winning lowered declarations onto the retained host style keys.
 //!
-//! Lengths keep their unquantized `sum()/min()/max()` text so the layout-time resolver
-//! converts them once geometry is known; colours use the `truecolor:` text the paint paths
-//! parse. A winner with no retained representation is reported, never dropped silently.
+//! Lengths keep their unquantized `sum()/min()/max()` text for the layout-time resolver. A winner
+//! with no retained representation is reported, never dropped silently.
 use std::collections::BTreeMap;
 
 use sytui_protocol::{
@@ -102,8 +101,8 @@ const NO_CELL_EFFECT: [&str; 5] = [
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 /// Retained keys of the shadow layers (value, inset flag).
 ///
-/// The first is the one the style IR holds, the rest are the extra layers of a multi-layer `box-shadow` such as a ring plus a
-/// drop shadow (Tailwind composes at most five).
+/// The first is the one the style IR holds; the others are the extra layers of a multi-layer
+/// `box-shadow`, such as a ring plus a drop shadow (Tailwind composes at most five).
 pub const SHADOW_KEYS: [(&str, &str); 5] = [
     ("shadow", "shadowInset"),
     ("shadow-layer-1", "shadow-layer-1-inset"),
@@ -365,7 +364,6 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"pointer-events" => "pointer-events",
         // The retained key the glyph-profile inheritance reads.
         b"glyph-profile" => "glyphProfile",
-        // Forms a stacking context for the paint order.
         b"isolation" => "isolation",
         b"white-space" => "white-space",
         b"text-wrap" => "text-wrap",
@@ -496,8 +494,7 @@ impl<'a> Projector<'a> {
             }
             return true;
         }
-        // D-30: these resolve but change nothing on cells (no glyph metrics, no SVG fill, no
-        // widget accent).
+        // These resolve but change nothing on cells: no glyph metrics, SVG fill or widget accent.
         if !NO_CELL_EFFECT.contains(&key) {
             return false;
         }

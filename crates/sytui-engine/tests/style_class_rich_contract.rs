@@ -3,14 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Rust class runtime parity with the TypeScript compiler for Tailwind
-//! gradients, shadow presets and side/corner radii.
-//!
-//! Expectations restate the TypeScript contract (`style-utility-background`,
-//! `utility-effects`, `style-utility-borders`): Tailwind radius scale in logical
-//! pixels, directed gradients with opaque from/via/to stops at 0/50/100%,
-//! elevation presets with a flag-only inset, and unsupported spellings failing
-//! the whole class list with no partial state.
+//! Expectations follow the TypeScript class compiler, which the Rust class runtime must match.
 
 use std::collections::BTreeMap;
 
@@ -72,10 +65,6 @@ fn gradient(stops: &[(u16, StylePaintColor)]) -> PropertyValue {
     ))
 }
 
-fn direction(value: &str) -> PropertyValue {
-    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
-}
-
 fn radii(source: &str) -> BTreeMap<&'static str, i64> {
     let styles = styles(source);
     ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"]
@@ -116,7 +105,6 @@ fn side_and_corner_radii_map_to_the_tailwind_scale_and_logical_corners() {
 fn shared_radius_resets_corner_overrides_and_corners_override_in_source_order() {
     let (tl, tr, br, bl) =
         ("radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft");
-    // A shared radius replaces every earlier corner, as the CSS shorthand resets longhands.
     assert_eq!(radii("rounded-t-xl rounded-lg"), BTreeMap::from([("radius", 8)]));
     assert_eq!(
         radii("rounded-lg rounded-t-xl"),
@@ -126,7 +114,6 @@ fn shared_radius_resets_corner_overrides_and_corners_override_in_source_order() 
         radii("rounded-md rounded-s-none rounded-ee-3xl"),
         BTreeMap::from([("radius", 6), (tl, 0), (bl, 0), (br, 24)])
     );
-    // Later corner utilities win over earlier ones on the same corner.
     assert_eq!(radii("rounded-t-xl rounded-tl-none"), BTreeMap::from([(tr, 12)]));
     assert_eq!(radii("rounded-tl-none rounded-t-xl"), BTreeMap::from([(tl, 12), (tr, 12)]));
 }
@@ -154,20 +141,17 @@ fn directed_gradients_compose_opaque_stops_in_source_order() {
     ] {
         let styles = styles(&format!("{source} from-[#ff0000] to-[#0000ff]"));
         assert_eq!(styles.get("gradient"), Some(&expected_two), "{source}");
-        assert_eq!(styles.get("gradientDirection"), Some(&direction(direction_text)), "{source}");
+        assert_eq!(styles.get("gradientDirection"), Some(&text(direction_text)), "{source}");
     }
-    // Stops and direction compose independently of their order.
     assert_eq!(
         styles("to-[#0000ff] from-[#ff0000] bg-gradient-to-r").get("gradient"),
         Some(&expected_two)
     );
-    // `via` sits at 50%; the last utility of one role wins.
     assert_eq!(
         styles("bg-gradient-to-r from-[#ff0000] via-[#00ff00] to-[#0000ff] from-[#0000ff]")
             .get("gradient"),
         Some(&gradient(&[(0, blue), (5_000, green), (10_000, blue)]))
     );
-    // A direction without stops, or stops without a direction, draws nothing.
     assert!(styles("bg-gradient-to-r").is_empty());
     assert!(styles("from-[#ff0000] to-[#0000ff]").is_empty());
 }
@@ -205,7 +189,6 @@ fn shadow_presets_use_the_elevation_scale_and_only_inner_is_inset() {
             "{source}"
         );
     }
-    // Every preset replaces the whole shadow, including the inset flag.
     let replaced = styles("shadow-inner shadow-md");
     assert_eq!(replaced.get("shadow"), Some(&shadow(4, 8, 0x73)));
     assert!(!replaced.contains_key("shadowInset"));
@@ -217,7 +200,6 @@ fn shadow_presets_use_the_elevation_scale_and_only_inner_is_inset() {
 #[test]
 fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
     let unsupported = [
-        // Stops without an opaque rich literal.
         "bg-gradient-to-r from-current",
         "bg-gradient-to-r from-inherit",
         "bg-gradient-to-r from-transparent",
@@ -226,7 +208,6 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         "bg-gradient-to-r from-[#ff000080]",
         "bg-gradient-to-r from-[rgb(1,2,3)]",
         "via-none",
-        // Gradient shapes and modifiers the renderer cannot draw.
         "bg-linear-45.5 from-[#ff0000]",
         "bg-linear-1000000 from-[#ff0000]",
         "bg-gradient-to-r/oklch from-[#ff0000]",
@@ -235,7 +216,6 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         "bg-radial-sm from-[#ff0000]",
         "bg-conic from-[#ff0000]",
         "bg-gradient-to-x from-[#ff0000]",
-        // Shadow spellings outside the presets.
         "shadow-outline",
         "shadow-black",
         "inset-shadow-sm",
@@ -244,17 +224,12 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         let error = apply(source).expect_err(source);
         assert!(error.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"), "{source}: {error}");
     }
-    // Atomic: one bad stop discards the valid utilities beside it.
     apply("rounded-lg bg-gradient-to-r from-current").unwrap_err();
     for source in ["rounded-t-banana", "rounded-t-", "rounded-zz-xl"] {
         assert!(apply(source).is_err(), "{source}");
     }
 }
 
-/// The TypeScript compiler lowers Tailwind palette colors to opaque truecolor
-/// literals (`style-utility-paint.test.ts`, `style-utility-background.test.ts`);
-/// the Rust class runtime must produce the identical values from its default
-/// theme.
 #[test]
 fn tailwind_palette_utilities_match_the_typescript_truecolor_literals() {
     for (source, key, literal) in [
@@ -290,14 +265,12 @@ fn radial_gradients_retain_a_shape_instead_of_a_direction_and_the_last_shape_win
     assert_eq!(radial.get("gradient"), Some(&stops));
     assert_eq!(radial.get("gradientShape"), Some(&text("radial")));
     assert_eq!(radial.get("gradientDirection"), None);
-    // Stops compose independently of order; palette stops resolve as in TypeScript.
     let palette = styles("to-blue-500 from-red-500 bg-radial");
     assert_eq!(
         palette.get("gradient"),
         Some(&gradient(&[(0, rgb(0xfb, 0x2c, 0x36)), (10_000, rgb(0x2b, 0x7f, 0xff))]))
     );
     assert_eq!(palette.get("gradientShape"), Some(&text("radial")));
-    // The later of bg-radial and bg-linear-* decides the shape; the loser leaves no key.
     let radial_last = styles("bg-linear-to-r bg-radial from-[#ff0000] to-[#0000ff]");
     assert_eq!(radial_last.get("gradientShape"), Some(&text("radial")));
     assert_eq!(radial_last.get("gradientDirection"), None);
@@ -308,17 +281,15 @@ fn radial_gradients_retain_a_shape_instead_of_a_direction_and_the_last_shape_win
     ] {
         let linear = styles(&format!("{source} from-[#ff0000] to-[#0000ff]"));
         assert_eq!(linear.get("gradient"), Some(&stops), "{source}");
-        assert_eq!(linear.get("gradientDirection"), Some(&direction(expected)), "{source}");
+        assert_eq!(linear.get("gradientDirection"), Some(&text(expected)), "{source}");
         assert_eq!(linear.get("gradientShape"), None, "{source}");
     }
-    // A shape without stops draws nothing.
     assert!(styles("bg-radial").is_empty());
     assert!(styles("bg-radial bg-linear-to-r").is_empty());
 }
 
-/// Unshaded `red`/`green`/`yellow`/`blue`/`magenta`/`cyan`/`gray` are terminal
-/// slots in every namespace (Tailwind defines no such utilities); other CSS names
-/// such as `fuchsia` are truecolor. The TypeScript compiler agrees (`tailwindColorToTerminalLiteral`).
+/// Tailwind has no unshaded `red`, `gray` and the like: they name terminal slots, while other
+/// CSS names such as `fuchsia` are truecolor, as in the TypeScript compiler.
 #[test]
 fn unshaded_color_names_bind_to_terminal_slots_in_every_namespace() {
     for (source, key, value) in [

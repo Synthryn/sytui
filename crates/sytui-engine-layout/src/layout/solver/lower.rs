@@ -190,8 +190,8 @@ fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<La
     }
 }
 
-/// Flex item rules that are not plain CSS: fractions, fixed-size minimums and
-/// scroll-container shrink behaviour retained from the terminal contract.
+/// Flex item rules that are not plain CSS: fractions, fixed-size minimums and how a
+/// scroll container's items shrink.
 fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) {
     let main_length = match parent.axis {
         LayoutAxis::Row => node.width,

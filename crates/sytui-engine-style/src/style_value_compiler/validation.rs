@@ -12,8 +12,7 @@ use super::{
     parsing::function_nesting,
 };
 
-// These inventory spellings are canonical unsupported variants even though
-// the Rust catalog has no executable contract for them.
+// Unsupported variants the Rust catalog has no contract for.
 const MAPPED_UNSUPPORTED_VARIANTS_WITHOUT_CATALOG_CONTRACT: &[&str] =
     &["first-letter", "first-line", "placeholder"];
 

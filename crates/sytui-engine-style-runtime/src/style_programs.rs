@@ -1,15 +1,8 @@
-//! Session-owned store of official Tailwind program records, per-node attachments and theme
-//! scopes (native wire 0.16 program mutations).
+//! One session's official Tailwind program records, per-node attachments and theme scopes.
 //!
-//! Records arrive as frozen `sytui.tailwind.records` packets. Each packet is decoded once for
-//! admission and kept as an owned, reference-counted copy, so cloning the store for an atomic
-//! batch candidate shares the packet bytes. Registering an identity again replaces its record and
-//! marks every node attached to it dirty. A node's attachment replaces its previous program set;
-//! an empty set detaches. Retirement refuses unknown, duplicate and still-attached identities, so
-//! a live attachment can never miss its declarations.
-//!
-//! Evaluation and cascade integration read this store through [`ProgramStore::attached`] and
-//! [`ProgramStore::scope_of`] and drain [`ProgramStore::take_dirty`].
+//! Each packet is decoded once for admission and kept as a reference-counted copy, so cloning the
+//! store for an atomic batch candidate shares the bytes. Retirement refuses still-attached
+//! identities, so a live attachment can never miss its declarations.
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -88,7 +81,6 @@ fn scope_error(error: ThemeScopeError) -> EngineError {
     }
 }
 
-/// Program identity from a packet already admitted by the protocol layer.
 fn packet_id(packet: &[u8]) -> EngineResult<u32> {
     decode_program_record(packet)
         .map(|record| record.program_id)
@@ -193,12 +185,11 @@ impl ProgramStore {
         self.scopes.watch(consumer, reads).map_err(scope_error)
     }
 
-    /// Nodes currently attached to a program identity.
     pub(crate) fn nodes_of_program(&self, id: u32) -> impl Iterator<Item = NodeId> + '_ {
         self.by_program.get(&id).into_iter().flat_map(|nodes| nodes.iter()).copied()
     }
 
-    /// Program identity of a packet; used to find the nodes a re-registration affects.
+    /// Nodes attached to the program a packet carries, which re-registering it affects.
     #[must_use]
     pub fn nodes_of_packet(&self, packet: &[u8]) -> Vec<NodeId> {
         packet_id(packet).map_or_else(|_| Vec::new(), |id| self.nodes_of_program(id).collect())

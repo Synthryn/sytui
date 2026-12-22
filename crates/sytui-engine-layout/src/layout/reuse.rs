@@ -7,7 +7,7 @@ use super::helpers::{intersect, is_visible};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
-use super::types::{NodeBox, NodePlacement};
+use super::types::{NodeBox, NodeGeometry, NodePlacement};
 use super::work::LayoutSnapshot;
 
 /// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
@@ -26,6 +26,36 @@ fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
 
 const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
     NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
+}
+
+fn shift_from(old: &LayoutPlacement, geometry: &NodeGeometry) -> (i64, i64) {
+    (
+        i64::from(geometry.rect.x) - i64::from(old.rect.x),
+        i64::from(geometry.rect.y) - i64::from(old.rect.y),
+    )
+}
+
+/// Whether `old`, moved by `shift`, is the box `geometry` describes. A moved box is clipped
+/// anew as it is copied, so only an unmoved one has to match the clip.
+fn same_box(old: &LayoutPlacement, geometry: &NodeGeometry, shift: (i64, i64)) -> bool {
+    if shift == (0, 0) {
+        old.rect == geometry.rect
+            && old.content_rect == geometry.content_rect
+            && old.clipped_rect == geometry.clipped_rect
+            && old.visible == is_visible(geometry.clipped_rect)
+    } else {
+        geometry.rect.width == old.rect.width
+            && geometry.rect.height == old.rect.height
+            && translated(old.content_rect, shift) == Some(geometry.content_rect)
+    }
+}
+
+fn same_block(
+    previous: Option<&Option<NodeBox>>,
+    current: Option<NodeBox>,
+    shift: (i64, i64),
+) -> bool {
+    previous.is_some_and(|block| block.map(|block| translated_box(block, shift)) == current)
 }
 
 impl<'previous> SolveContext<'_, 'previous> {
@@ -88,6 +118,34 @@ impl SolveContext<'_, '_> {
         true
     }
 
+    /// Append a reused run of placements at its new position and source order; `false`, with
+    /// nothing appended, when it has to be placed anew.
+    fn append_reused(
+        &mut self,
+        previous: &LayoutSnapshot,
+        previous_placements: &[LayoutPlacement],
+        clip: Option<LayoutRect>,
+        shift: (i64, i64),
+    ) -> bool {
+        if shift != (0, 0) {
+            return self.copy_translated(previous, previous_placements, clip, shift);
+        }
+        if previous_placements
+            .first()
+            .is_some_and(|first| first.source_order == self.placements.len())
+        {
+            // The run keeps its position in the result, so every source order is already right.
+            self.placements.extend_from_slice(previous_placements);
+        } else {
+            for old in previous_placements {
+                let mut copied = *old;
+                copied.source_order = self.placements.len();
+                self.placements.push(copied);
+            }
+        }
+        true
+    }
+
     pub(crate) fn place_or_reuse(
         &mut self,
         node: &LayoutNode,
@@ -100,7 +158,7 @@ impl SolveContext<'_, '_> {
         self.place_node(node, node_box, placement)
     }
 
-    pub(crate) fn try_reuse(
+    fn try_reuse(
         &mut self,
         node: &LayoutNode,
         node_box: NodeBox,
@@ -151,61 +209,30 @@ impl SolveContext<'_, '_> {
         let Some(previous_placement) = previous.result.placements.get(start).copied() else {
             return Ok(false);
         };
-        let shift = (
-            i64::from(geometry.rect.x) - i64::from(previous_placement.rect.x),
-            i64::from(geometry.rect.y) - i64::from(previous_placement.rect.y),
-        );
-        let moved = shift != (0, 0);
-        let same_box = if moved {
-            geometry.rect.width == previous_placement.rect.width
-                && geometry.rect.height == previous_placement.rect.height
-                && translated(previous_placement.content_rect, shift) == Some(geometry.content_rect)
-        } else {
-            previous_placement.rect == geometry.rect
-                && previous_placement.content_rect == geometry.content_rect
-                && previous_placement.clipped_rect == geometry.clipped_rect
-                && previous_placement.visible == is_visible(geometry.clipped_rect)
-        };
-        let previous_block = previous.containing_blocks.get(&node.id).copied();
-        let same_block = if moved {
-            previous_block.map(|block| block.map(|block| translated_box(block, shift)))
-                == Some(placement.containing_block)
-        } else {
-            previous_block == Some(placement.containing_block)
-        };
+        let shift = shift_from(&previous_placement, &geometry);
         if previous_placement.id != node.id
             || previous_placement.owner_id != placement.owner_id
-            || !same_box
+            || !same_box(&previous_placement, &geometry, shift)
             || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
-            || !same_block
+            || !same_block(
+                previous.containing_blocks.get(&node.id),
+                placement.containing_block,
+                shift,
+            )
         {
             return Ok(false);
         }
         let Some(previous_placements) = previous.result.placements.get(start..end) else {
             return Ok(false);
         };
-        if moved {
-            if !self.copy_translated(previous, previous_placements, placement.inherited_clip, shift)
-            {
-                return Ok(false);
-            }
-        } else if previous_placements
-            .first()
-            .is_some_and(|first| first.source_order == self.placements.len())
-        {
-            // The run keeps its position in the result, so every source order is already right.
-            self.placements.extend_from_slice(previous_placements);
-        } else {
-            for old in previous_placements {
-                let mut copied = *old;
-                copied.source_order = self.placements.len();
-                self.placements.push(copied);
-            }
+        if !self.append_reused(previous, previous_placements, placement.inherited_clip, shift) {
+            return Ok(false);
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)
     }
 }
+
 #[cfg(test)]
 thread_local! {
     /// How many runs of a stacked column's children a test solve copied whole.
@@ -266,48 +293,18 @@ impl SolveContext<'_, '_> {
             return Ok(0);
         };
         let Some(old) = previous.result.placements.get(from).copied() else { return Ok(0) };
-        let shift = (
-            i64::from(geometry.rect.x) - i64::from(old.rect.x),
-            i64::from(geometry.rect.y) - i64::from(old.rect.y),
-        );
-        let moved = shift != (0, 0);
-        let same_box = if moved {
-            geometry.rect.width == old.rect.width
-                && geometry.rect.height == old.rect.height
-                && translated(old.content_rect, shift) == Some(geometry.content_rect)
-        } else {
-            old.rect == geometry.rect
-                && old.content_rect == geometry.content_rect
-                && old.clipped_rect == geometry.clipped_rect
-                && old.visible == is_visible(geometry.clipped_rect)
-        };
-        let previous_block = previous.containing_blocks.get(&first.id).copied();
-        let same_block = if moved {
-            previous_block.map(|block| block.map(|block| translated_box(block, shift)))
-        } else {
-            previous_block
-        } == Some(Some(run.block));
+        let shift = shift_from(&old, &geometry);
         if old.id != first.id
             || old.owner_id != Some(run.node.id)
-            || !same_box
-            || !same_block
+            || !same_box(&old, &geometry, shift)
+            || !same_block(previous.containing_blocks.get(&first.id), Some(run.block), shift)
             || previous.inherited_clips.get(&first.id).copied() != Some(run.clip)
         {
             return Ok(0);
         }
         let Some(slice) = previous.result.placements.get(from..to) else { return Ok(0) };
-        if moved {
-            if !self.copy_translated(previous, slice, run.clip, shift) {
-                return Ok(0);
-            }
-        } else if slice.first().is_some_and(|first| first.source_order == self.placements.len()) {
-            self.placements.extend_from_slice(slice);
-        } else {
-            for old in slice {
-                let mut copied = *old;
-                copied.source_order = self.placements.len();
-                self.placements.push(copied);
-            }
+        if !self.append_reused(previous, slice, run.clip, shift) {
+            return Ok(0);
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(to - from);
         #[cfg(test)]

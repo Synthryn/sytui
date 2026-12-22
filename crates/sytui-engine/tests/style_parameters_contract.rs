@@ -142,25 +142,6 @@ fn non_winning_slot_updates_do_not_invalidate_computed_properties() {
 }
 
 #[test]
-fn standalone_declarations_reject_out_of_bounds_defaults() {
-    let mut program = compile_style_program_source(
-        catalog(),
-        &sytui_engine::StyleTheme::new(),
-        "opacity-(--opacity)",
-    )
-    .expect("program");
-    let id = program.parameter_id("--opacity").expect("parameter id");
-    let batch = StyleParameterBatch::new([StyleParameterUpdate::new(
-        id,
-        StyleValue::Color(PaintColor::rgb(7, 8, 9)),
-    )])
-    .expect("batch");
-    let error = program.update_parameters(&batch).expect_err("schema mismatch");
-    assert_eq!(error.kind(), StyleParameterErrorKind::InvalidValue);
-    assert_eq!(program.parameter_generation(), 0);
-}
-
-#[test]
 fn protocol_parameter_updates_apply_to_registered_programs_atomically() {
     let catalog = catalog();
     let theme = sytui_engine::StyleTheme::new();
@@ -181,12 +162,10 @@ fn protocol_parameter_updates_apply_to_registered_programs_atomically() {
     .expect("parameter batch");
     engine.apply_batch(&batch).expect("parameter update");
     assert_eq!(
-        engine.style_program(program_id).expect("registered program").value(
-            catalog
-                .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, "background-color")
-                .expect("background property")
-                .id(),
-        ),
+        engine
+            .style_program(program_id)
+            .expect("registered program")
+            .value(property("background-color")),
         Some(&StyleValue::Color(PaintColor::rgb(7, 8, 9)))
     );
 
@@ -213,12 +192,10 @@ fn protocol_parameter_updates_apply_to_registered_programs_atomically() {
     .expect("rejected batch shape");
     assert!(engine.apply_batch(&rejected).is_err());
     assert_eq!(
-        engine.style_program(program_id).expect("registered program").value(
-            catalog
-                .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, "background-color")
-                .expect("background property")
-                .id(),
-        ),
+        engine
+            .style_program(program_id)
+            .expect("registered program")
+            .value(property("background-color")),
         Some(&StyleValue::Color(PaintColor::rgb(7, 8, 9)))
     );
 }

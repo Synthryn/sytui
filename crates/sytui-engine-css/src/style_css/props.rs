@@ -4,12 +4,12 @@ use super::{
     filter::parse_filter,
     grid::{parse_auto_flow, parse_placement, parse_tracks},
     length::{
-        BASIS, LenRule, MAX_SIZE, RADIUS, SIGNED_AUTO, SIGNED_NO_PERCENT, SIZE, UNSIGNED,
+        LenRule, MAX_SIZE, RADIUS, SIGNED_AUTO, SIGNED_NO_PERCENT, SIZE, UNSIGNED,
         UNSIGNED_NO_PERCENT, parse_length,
     },
     math::{self, Calc},
     paint::{parse_gradient, parse_shadows},
-    tokens::Tok,
+    tokens::{Tok, split_commas},
     value::{Length, LengthExpr, LengthSum, LoweredValue, Reason, Res, fail, invalid, unsupported},
 };
 
@@ -226,7 +226,7 @@ fn lower_flex_grid(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "flex" => flex_shorthand(tokens),
         "flex-grow" => flex_weight("flex-grow", tokens),
         "flex-shrink" => flex_weight("flex-shrink", tokens),
-        "flex-basis" => length("flex-basis", tokens, BASIS),
+        "flex-basis" => length("flex-basis", tokens, SIZE),
         "order" => one("order", LoweredValue::Integer(integer(tokens, -MAX_Z_INDEX, MAX_Z_INDEX)?)),
         "justify-content" => {
             one("justify-content", LoweredValue::Keyword(justify_content(word(tokens)?)?))
@@ -471,7 +471,7 @@ fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "text-shadow" => one("text-shadow", LoweredValue::Shadows(parse_shadows(tokens)?)),
         other => fail(
             Reason::UnsupportedProperty,
-            format!("property `{other}` is outside the C3.1 lowering set"),
+            format!("property `{other}` is outside the supported set"),
         ),
     }
 }
@@ -575,8 +575,4 @@ fn placement_pair(keys: [&'static str; 2], tokens: &[Tok]) -> Res<Fields> {
         None => "auto".to_owned(),
     };
     Ok(vec![(keys[0], LoweredValue::Text(start_text)), (keys[1], LoweredValue::Text(end_text))])
-}
-
-fn split_commas(tokens: &[Tok]) -> Vec<&[Tok]> {
-    tokens.split(|token| matches!(token, Tok::Comma)).collect()
 }

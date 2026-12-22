@@ -296,7 +296,6 @@ impl<'a> MotionCompiler<'a> {
         &self,
         declarations: &MotionDeclarations,
     ) -> Result<CompiledMotionTimeline, MotionCompileError> {
-        self.limits.validate()?;
         let timeline_count = declarations
             .transitions()
             .len()
@@ -356,6 +355,7 @@ impl<'a> MotionCompiler<'a> {
         })
     }
 }
+
 fn extend_unique(diagnostics: &mut Vec<MotionDiagnostic>, additions: &[MotionDiagnostic]) {
     for diagnostic in additions {
         if !diagnostics.contains(diagnostic) {

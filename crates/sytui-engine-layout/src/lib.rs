@@ -1,7 +1,6 @@
-//! Layout model and solver, container queries, responsive variants, focus and scroll feel.
+//! Layout model and solver, responsive ranges, focus and scroll feel.
 #![deny(missing_docs)]
 
-mod container_query;
 mod focus;
 mod interaction_rect;
 mod layout;
@@ -10,18 +9,9 @@ mod scroll_feel;
 
 use sytui_engine_core::{EngineError, EngineResult};
 use sytui_engine_text::{
-    MAX_LINE_COLUMNS, UnicodeProfile, default_unicode_profile, hard_bound, segment_utf8, wrap_text,
+    MAX_LINE_COLUMNS, default_unicode_profile, hard_bound, segment_utf8, wrap_text,
 };
 
-pub use container_query::{
-    ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
-    ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
-    ContainerQueryError, ContainerQueryErrorKind, ContainerQueryEvaluation, ContainerQueryLimits,
-    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResult,
-    ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
-    MAX_CONTAINER_QUERY_CONTAINERS, MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES,
-    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES,
-};
 pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
     FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
@@ -43,24 +33,14 @@ pub use layout::{
     MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
     PixelDimensions, TextMeasure,
 };
-pub use responsive_variant::{
-    ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,
-    ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
-    ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
-    compile_responsive_variants,
-};
+pub use responsive_variant::{MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange};
 pub use scroll_feel::{
     DEFAULT_NOTCH_ROWS, GLIDE_FRAME_MICROS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
     ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
     ease_out_cubic, glide_duration_micros,
 };
 
-// Sibling seam, not re-exported by `sytui-engine`.
-pub use focus::{
-    GeometryFailure, GeometryLookup, geometry_eligible, validate_owners, validate_placement,
-    validate_target,
-};
 pub use layout::{
-    LayoutInline, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_TOTAL_NODES,
-    MappingBase, paint_text, single_line_advance,
+    LayoutInline, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
+    single_line_advance,
 };

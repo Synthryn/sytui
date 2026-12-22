@@ -180,8 +180,7 @@ fn parent_context(node: &LayoutNode) -> ParentContext {
 /// align to the cross start instead of synthesizing a baseline from their bottom
 /// edge, which has no meaning for terminal cells.
 ///
-/// ponytail: the recursive scan is O(depth) per baseline-aligned item; cache the
-/// answer on the mirrored entry if deep baseline trees become hot.
+/// The scan is O(depth) per baseline-aligned item.
 pub(super) fn baseline_evidence(node: &LayoutNode) -> bool {
     if node.baseline.is_some() {
         return true;
@@ -246,15 +245,13 @@ impl LayoutTree {
         self.candidates.clear();
         self.release_unchecked_stacks()?;
         self.culprit = None;
-        let mut root_node = self.walk(root, viewport)?.0;
-        let mut visited = self.walk_visited;
-        if visited != self.entries.len() && !self.full_walk {
+        let mut root_node = self.walk(root, viewport)?;
+        if self.walk_visited != self.entries.len() && !self.full_walk {
             // Entries lie outside the walk: nodes left the tree. An unchanged subtree the walk
             // skipped keeps its entries' epochs, so a full walk must mark every live entry
             // before the stale ones are swept.
             self.full_walk = true;
-            root_node = self.walk(root, viewport)?.0;
-            visited = self.walk_visited;
+            root_node = self.walk(root, viewport)?;
         }
         let mut kids = Vec::with_capacity(1 + self.overlays.len());
         kids.push(root_node);
@@ -276,24 +273,20 @@ impl LayoutTree {
             Self::runtime(self.tree.set_children(self.frame, &kids))?;
             self.frame_kids = kids;
         }
-        if visited != self.entries.len() {
+        if self.walk_visited != self.entries.len() {
             self.sweep()?;
         }
         Ok(())
     }
 
-    /// One mirroring walk of `root`; reports the runtime node and the entries it reached.
-    fn walk(
-        &mut self,
-        root: &LayoutNode,
-        viewport: LayoutViewport,
-    ) -> Result<(NodeId, usize), LayoutError> {
+    /// One mirroring walk of `root`; records the entries it reached in `walk_visited`.
+    fn walk(&mut self, root: &LayoutNode, viewport: LayoutViewport) -> Result<NodeId, LayoutError> {
         self.epoch = self.epoch.wrapping_add(1);
         self.overlays.clear();
         let mut visited = 0_usize;
         let node = self.sync_node(root, None, FRAME, 0, Some(viewport), &mut visited)?;
         self.walk_visited = visited;
-        Ok((node, visited))
+        Ok(node)
     }
 
     fn sweep(&mut self) -> Result<(), LayoutError> {
@@ -314,7 +307,7 @@ impl LayoutTree {
     }
 
     fn runtime<T>(result: Result<T, taffy::TaffyError>) -> Result<T, LayoutError> {
-        result.map_err(|error| LayoutError::invalid_owned(format!("layout runtime error: {error}")))
+        result.map_err(|error| LayoutError::invalid(format!("layout runtime error: {error}")))
     }
 
     /// Mirror the children of `node`, recognising by identity those unchanged since its last walk.

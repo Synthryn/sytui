@@ -2,7 +2,6 @@
 
 use super::StyleUtilityContract;
 
-/// Per-corner and per-side radius utilities.
 pub(super) const CORNER_UTILITIES: &[StyleUtilityContract] = &[
     StyleUtilityContract {
         utility: "rounded-t",

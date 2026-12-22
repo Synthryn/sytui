@@ -107,15 +107,7 @@ fn non_tailorable_rules(boundary: &Boundary<'_>) -> Option<LineBreakOpportunity>
     }
     if (matches!(next_info.original, BreakClass::CM | BreakClass::Zwj)
         || (next_info.original == BreakClass::SA && is_mark_category(next_info.code_point)))
-        && !matches!(
-            previous,
-            BreakClass::BK
-                | BreakClass::CR
-                | BreakClass::LF
-                | BreakClass::NL
-                | BreakClass::SP
-                | BreakClass::ZW
-        )
+        && !is_space_or_hard_break(previous)
     {
         return Some(LineBreakOpportunity::Prohibited);
     }
@@ -311,37 +303,9 @@ fn resolve_class(
 ) -> BreakClass {
     match original {
         BreakClass::CJ => BreakClass::NS,
-        BreakClass::SA => {
-            if is_mark_category(code_point)
-                && previous_original.is_some_and(|value| {
-                    !matches!(
-                        value,
-                        BreakClass::BK
-                            | BreakClass::CR
-                            | BreakClass::LF
-                            | BreakClass::NL
-                            | BreakClass::SP
-                            | BreakClass::ZW
-                    )
-                })
-            {
-                previous_resolved.unwrap_or(BreakClass::AL)
-            } else {
-                BreakClass::AL
-            }
-        }
-        BreakClass::CM | BreakClass::Zwj => {
-            if previous_original.is_some_and(|value| {
-                !matches!(
-                    value,
-                    BreakClass::BK
-                        | BreakClass::CR
-                        | BreakClass::LF
-                        | BreakClass::NL
-                        | BreakClass::SP
-                        | BreakClass::ZW
-                )
-            }) {
+        BreakClass::SA if !is_mark_category(code_point) => BreakClass::AL,
+        BreakClass::SA | BreakClass::CM | BreakClass::Zwj => {
+            if previous_original.is_some_and(|value| !is_space_or_hard_break(value)) {
                 previous_resolved.unwrap_or(BreakClass::AL)
             } else {
                 BreakClass::AL
@@ -349,4 +313,9 @@ fn resolve_class(
         }
         value => value,
     }
+}
+
+/// Classes a following combining mark does not attach to.
+fn is_space_or_hard_break(class: BreakClass) -> bool {
+    is_mandatory_class(class) || matches!(class, BreakClass::SP | BreakClass::ZW)
 }

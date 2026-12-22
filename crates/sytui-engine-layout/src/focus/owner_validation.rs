@@ -2,13 +2,16 @@
 
 use super::{
     BTreeMap, FocusGeometryError, FocusTarget, GeometryFailure, GeometryLookup, LayoutPlacement,
-    LayoutRect, MAX_FOCUS_DEPTH, MAX_FOCUS_TARGETS, visible_rect,
+    LayoutRect, MAX_FOCUS_DEPTH, MAX_FOCUS_TARGETS,
 };
 
+/// Checks that every owner names another placement and that no owner chain loops.
+///
 /// # Errors
 ///
-/// Returns [`GeometryFailure`] when the input or the current state is rejected.
-pub fn validate_owners(
+/// Returns [`GeometryFailure`] for a missing or self owner, a cycle, or a chain past
+/// [`MAX_FOCUS_DEPTH`].
+pub(super) fn validate_owners(
     placements: &[LayoutPlacement],
     index: &impl GeometryLookup,
 ) -> Result<(), GeometryFailure> {
@@ -45,8 +48,8 @@ pub fn validate_owners(
 
 /// # Errors
 ///
-/// Returns [`GeometryFailure`] when the input or the current state is rejected.
-pub fn validate_target(
+/// Returns [`GeometryFailure`] when the target, its owner or its modal scope has no placement.
+pub(super) fn validate_target(
     target: &FocusTarget,
     index: &impl GeometryLookup,
 ) -> Result<(), GeometryFailure> {
@@ -90,24 +93,6 @@ pub(super) fn effectively_inert(
             .owner_id;
     }
     Ok(false)
-}
-
-/// # Errors
-///
-/// Returns [`GeometryFailure`] when the input or the current state is rejected.
-pub fn geometry_eligible(index: &impl GeometryLookup, id: u64) -> Result<bool, GeometryFailure> {
-    let target = index
-        .lookup_target(id)
-        .ok_or_else(|| GeometryFailure::invalid("focus source metadata does not exist"))?;
-    Ok(target.focusable
-        && !target.disabled
-        && !effectively_inert(index, id)?
-        && visible_rect(
-            index
-                .lookup_placement(id)
-                .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?,
-        )?
-        .is_some())
 }
 
 #[derive(Debug)]
@@ -169,37 +154,21 @@ impl<'placements, 'targets> GeometryIndex<'placements, 'targets> {
         target: &FocusTarget,
         active_scope: Option<u64>,
     ) -> Result<bool, FocusGeometryError> {
-        match active_scope {
-            None => Ok(target.modal_scope.is_none()),
-            Some(active_scope) => {
-                if target.modal_scope.is_some_and(|scope| scope != active_scope) {
-                    return Ok(false);
-                }
-                if target.modal_scope == Some(active_scope) || target.id == active_scope {
-                    return Ok(true);
-                }
-                let mut current = self.placement(target.id)?.owner_id;
-                let mut visited = Vec::new();
-                while let Some(current_id) = current {
-                    if visited.contains(&current_id) {
-                        return Err(FocusGeometryError::invalid(
-                            "layout owner chain contains a cycle",
-                        ));
-                    }
-                    if visited.len() >= MAX_FOCUS_DEPTH {
-                        return Err(FocusGeometryError::limit(
-                            "layout owner chain exceeds focus depth",
-                        ));
-                    }
-                    visited.push(current_id);
-                    if current_id == active_scope {
-                        return Ok(true);
-                    }
-                    current = self.placement(current_id)?.owner_id;
-                }
-                Ok(false)
-            }
+        let Some(active_scope) = active_scope else {
+            return Ok(target.modal_scope.is_none());
+        };
+        if let Some(scope) = target.modal_scope {
+            return Ok(scope == active_scope);
         }
+        // `admit` rejected cyclic owner chains, so this ends.
+        let mut current = Some(target.id);
+        while let Some(id) = current {
+            if id == active_scope {
+                return Ok(true);
+            }
+            current = self.placement(id)?.owner_id;
+        }
+        Ok(false)
     }
 }
 
@@ -214,8 +183,9 @@ impl GeometryLookup for GeometryIndex<'_, '_> {
 
 /// # Errors
 ///
-/// Returns [`GeometryFailure`] when the input or the current state is rejected.
-pub fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
+/// Returns [`GeometryFailure`] when the placement's rectangles, visibility or scroll offsets
+/// contradict each other or leave the coordinate range.
+pub(super) fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
     validate_rect(placement.rect)?;
     validate_rect(placement.content_rect)?;
     if let Some(clipped_rect) = placement.clipped_rect {
@@ -262,7 +232,7 @@ pub fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFai
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
+fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
     let _ = rect
         .x
         .checked_add(i32::try_from(rect.width).map_err(|_| {
@@ -278,7 +248,7 @@ pub(super) fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
     Ok(())
 }
 
-pub(super) fn contains_rect(outer: LayoutRect, inner: LayoutRect) -> bool {
+fn contains_rect(outer: LayoutRect, inner: LayoutRect) -> bool {
     let outer_right = i64::from(outer.x) + i64::from(outer.width);
     let outer_bottom = i64::from(outer.y) + i64::from(outer.height);
     let inner_right = i64::from(inner.x) + i64::from(inner.width);

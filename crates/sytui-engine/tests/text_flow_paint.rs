@@ -1,5 +1,3 @@
-//! Cell paint follows the text policy Taffy measured: the painted rows equal the
-//! measured height, clipped or ellipsized as the policy asks.
 #![expect(
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
@@ -103,7 +101,6 @@ fn truncate_uses_ascii_dots_for_the_ascii_glyph_profile() {
 fn line_clamp_ellipsizes_the_last_visible_row() {
     let clamp = [("line-clamp", PropertyValue::Integer(2))];
     assert_eq!(paint("aaa bbb ccc ddd", 6, &clamp), ["aaa", "bbb…"]);
-    // The text already fits its rows: no marker.
     assert_eq!(paint("aaa bbb", 6, &clamp), ["aaa", "bbb"]);
     // Wide glyphs: the last row gives up a whole glyph for the marker.
     assert_eq!(paint("界界界 界界界 界界界", 6, &clamp), ["界界界", "界界…"]);

@@ -8,7 +8,6 @@ pub const MAX_LINK_BYTES: usize = 16_384;
 /// Most distinct targets a process interns; past it a link is simply dropped.
 pub const MAX_LINK_TARGETS: usize = 65_535;
 
-/// Schemes that become terminal hyperlinks.
 const SAFE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "file"];
 
 struct LinkTable {

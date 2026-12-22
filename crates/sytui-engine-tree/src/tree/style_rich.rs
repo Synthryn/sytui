@@ -40,16 +40,13 @@ pub(super) fn compile_values(
     result
 }
 
-/// Retained values plus the captured program and its assignment evidence.
 pub(super) struct CapturedValues {
     pub(super) styles: BTreeMap<String, PropertyValue>,
     pub(super) program: StyleProgram,
     pub(super) assignments: crate::StyleAssignmentInspection,
 }
 
-/// Compile one class source through the inspection-enabled path and return its
-/// retained values together with the captured program, which the caller keeps
-/// (and therefore must not release from the rich budget).
+/// The captured program is returned for the caller to keep, so it stays charged to the budget.
 pub(super) fn compile_values_captured(
     compiler: &mut StyleDynamicClassCompiler<'_>,
     theme: &StyleTheme,

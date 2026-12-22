@@ -4,8 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Overflow is layout-owned; scrolling is represented by the retained
-    // layout model rather than by a browser document.
     for name in ["overflow", "overflow-x", "overflow-y"] {
         push_enum(
             builder,

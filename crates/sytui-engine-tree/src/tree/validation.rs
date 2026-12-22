@@ -115,7 +115,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Compile one node's class source, keeping the style capture in step when it is selected.
     fn compile_class_styles(
         &mut self,
         handle: HostHandle,

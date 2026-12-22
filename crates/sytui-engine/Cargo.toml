@@ -22,10 +22,8 @@ sytui-engine-graphics = { workspace = true }
 sytui-engine-style = { workspace = true }
 sytui-engine-style-runtime = { workspace = true }
 sytui-engine-inspection = { workspace = true }
-sytui-engine-grid = { workspace = true }
 sytui-engine-frame = { workspace = true }
 sytui-engine-tree = { workspace = true }
-sytui-engine-runtime = { workspace = true }
 sytui-protocol = { workspace = true }
 
 [dev-dependencies]

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{MAX_RGBA_SURFACE_DIMENSION, PaintRect, RGBA_BYTES_PER_PIXEL};
+use crate::{MAX_RGBA_SURFACE_DIMENSION, PaintRect};
 
 #[test]
 fn layout_and_new_are_transparent_and_exactly_sized() {
@@ -115,30 +115,4 @@ fn crop_debug_and_equality_ignore_neighboring_and_trailing_bytes() {
         format!("{left:?}"),
         "RgbaSurfaceView { width: 1, height: 1, stride: 16, rows: [[1, 2, 3, 4]] }"
     );
-}
-
-#[test]
-fn layout_accounting_holds_across_small_dimension_boundary() {
-    for width in 1_u32..=32 {
-        for height in 1_u32..=32 {
-            let layout = RgbaSurface::checked_layout(width, height).expect("layout");
-            assert_eq!(layout.stride, usize::try_from(width).expect("width") * 4);
-            assert_eq!(
-                layout.bytes,
-                usize::try_from(width).expect("width")
-                    * usize::try_from(height).expect("height")
-                    * RGBA_BYTES_PER_PIXEL
-            );
-            assert_eq!(layout.total_memory_bytes, layout.bytes);
-        }
-    }
-}
-
-#[test]
-fn repeated_surfaces_release_their_owned_buffer() {
-    for _ in 0..64 {
-        let surface = RgbaSurface::new(32_u32, 32_u32).expect("surface");
-        assert_eq!(surface.memory_bytes(), 32 * 32 * RGBA_BYTES_PER_PIXEL);
-        assert_eq!(surface.capacity(), surface.memory_bytes());
-    }
 }

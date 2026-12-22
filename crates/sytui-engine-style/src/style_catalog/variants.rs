@@ -1,7 +1,7 @@
 use super::contracts::{
     CAPABILITY_DEPENDENCIES, CONTAINER_DEPENDENCIES, GROUP_DEPENDENCIES, KEYFRAME_DEPENDENCIES,
     MOTION_DEPENDENCIES, PEER_DEPENDENCIES, ROUTE_DEPENDENCIES, STATE_DEPENDENCIES,
-    VIEWPORT_DEPENDENCIES,
+    VIEWPORT_DEPENDENCIES, concat,
 };
 use super::{
     StyleCapabilityRequirement, StyleCatalogDependency, StyleContextGeneration,
@@ -26,41 +26,26 @@ const VARIANT_COUNT: usize = STATE_CAPABILITY_VARIANTS.len()
     + ENVIRONMENT_VARIANTS.len()
     + UNSUPPORTED_VARIANTS.len();
 
-const fn inventory() -> [StyleVariantContract; VARIANT_COUNT] {
-    let mut output = [STATE_CAPABILITY_VARIANTS[0]; VARIANT_COUNT];
-    let mut index = 0;
-    let mut source = 0;
-    while source < STATE_CAPABILITY_VARIANTS.len() {
-        output[index] = STATE_CAPABILITY_VARIANTS[source];
-        index += 1;
-        source += 1;
+/// A variant rejected with `reason`, keyed to interaction state.
+const fn unsupported_state(prefix: &'static str, reason: &'static str) -> StyleVariantContract {
+    StyleVariantContract {
+        prefix,
+        property: "",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: false,
+        support_reason: Some(reason),
+        dependencies: STATE_DEPENDENCIES,
     }
-    source = 0;
-    while source < RELATIONSHIP_VARIANTS.len() {
-        output[index] = RELATIONSHIP_VARIANTS[source];
-        index += 1;
-        source += 1;
-    }
-    source = 0;
-    while source < CONTAINER_VARIANTS.len() {
-        output[index] = CONTAINER_VARIANTS[source];
-        index += 1;
-        source += 1;
-    }
-    source = 0;
-    while source < ENVIRONMENT_VARIANTS.len() {
-        output[index] = ENVIRONMENT_VARIANTS[source];
-        index += 1;
-        source += 1;
-    }
-    source = 0;
-    while source < UNSUPPORTED_VARIANTS.len() {
-        output[index] = UNSUPPORTED_VARIANTS[source];
-        index += 1;
-        source += 1;
-    }
-    output
 }
 
 /// Runtime variant prefixes are kept separate from authorable utilities.
-pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &inventory();
+pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &concat::<_, VARIANT_COUNT>(&[
+    STATE_CAPABILITY_VARIANTS,
+    RELATIONSHIP_VARIANTS,
+    CONTAINER_VARIANTS,
+    ENVIRONMENT_VARIANTS,
+    UNSUPPORTED_VARIANTS,
+]);

@@ -1,5 +1,4 @@
-//! Program and theme-scope mutations applied to the candidate engine state, and the evaluation
-//! of attached official Tailwind programs into retained class styles.
+//! Program and theme-scope mutations, and restyling nodes from attached Tailwind programs.
 use std::{cell::RefCell, sync::Arc};
 
 use super::{
@@ -27,7 +26,6 @@ fn condition_error(error: ConditionError) -> EngineError {
 }
 
 impl EngineState {
-    /// `prefers-color-scheme: dark` as the host last published it.
     pub(crate) const fn dark_scheme(&self) -> Option<bool> {
         self.program_eval.environment.dark
     }
@@ -66,7 +64,7 @@ impl EngineState {
         }
     }
 
-    /// Drop the attachments of a subtree about to be deleted; an invalid delete fails later.
+    /// Runs before the delete applies; an invalid delete is rejected later, so it is ignored here.
     pub(super) fn forget_deleted_programs(&mut self, operation: &Mutation) {
         let Mutation::Delete { handle } = operation else { return };
         if self.require_handle(*handle).is_err() {
@@ -84,10 +82,7 @@ impl EngineState {
             }
         }
     }
-}
 
-impl EngineState {
-    /// Advance every transition and animation to the batch's clock reading.
     pub(super) fn advance_program_motion(
         &mut self,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
@@ -135,8 +130,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Re-evaluate the programs affected by attachment, evidence, environment, theme and
-    /// topology changes since the previous commit; only dependents are touched.
     pub(super) fn refresh_program_styles(
         &mut self,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
@@ -221,9 +214,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Feed the solved content-box columns of query containers back into the condition engine
-    /// and restyle the programs that depend on them.
-    ///
     /// Returns whether a restyle dirtied nodes, so the caller must solve layout again.
     pub(super) fn settle_program_containers(
         &mut self,
@@ -260,7 +250,6 @@ impl EngineState {
         Ok(true)
     }
 
-    /// Stamp a new revision on every node a restyle dirtied.
     pub(super) fn mark_pending_dirty(
         &mut self,
         mut pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,

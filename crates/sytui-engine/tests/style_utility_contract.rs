@@ -56,12 +56,11 @@ fn escaping_keeps_reserved_bytes_inside_one_token() {
 }
 
 #[test]
-fn important_marker_policy_matches_current_typescript_boundary() {
+fn important_markers_are_rejected() {
     for source in ["!p-1", "p-1!", "hover:!bg-red"] {
         let error = tokenize_utility_list(source).expect_err("important marker is rejected");
         assert_eq!(error.kind(), UtilityParseErrorKind::ImportantMarkerUnsupported);
     }
-    assert!(!sytui_engine::important_markers_accepted());
     parse_utility_token(r"p-\!1").unwrap();
 }
 

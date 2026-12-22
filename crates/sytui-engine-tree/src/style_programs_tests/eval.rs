@@ -1,9 +1,6 @@
-//! Evaluation of attached official programs into retained styles and layout, driven by the
-//! frozen Tailwind record fixtures: condition evidence, viewport, host environment and theme
-//! scopes change only their dependents.
 use sytui_protocol::{Mutation, PropertyValue};
 
-use super::{attach, fixture, handle, node, register, run, scope, with_id};
+use super::{attach, handle, register, run, scope};
 use crate::{
     Engine, LayoutViewport, ProgramEnvironment, StyleCacheContext, StyleCacheNodeIdentity,
     StyleLocalVariantContext,
@@ -112,7 +109,7 @@ fn viewport_columns_gate_the_responsive_program_at_its_threshold() {
     assert_eq!(
         style(&engine, 2, "display").as_deref(),
         Some("block"),
-        "md starts at 48 columns; a view is display:block otherwise (D-30)"
+        "md starts at 48 columns; a view is display:block otherwise"
     );
     viewport(&mut engine, 48);
     commit(&mut engine);
@@ -328,7 +325,6 @@ fn detaching_programs_clears_their_projected_styles() {
     run(&mut engine, vec![attach(2, &[], 0)]).expect("detach");
     assert_eq!(style(&engine, 2, "display"), None);
     assert_eq!(style(&engine, 2, "padding-top"), None);
-    let _ = (fixture(1), node(2), with_id(fixture(1), 9));
 }
 
 #[test]

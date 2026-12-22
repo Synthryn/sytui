@@ -25,7 +25,6 @@ pub(super) struct CellRing {
     inset: bool,
 }
 
-/// The values every step of one placement shares.
 pub(super) struct NodePaint<'a> {
     pub(super) state: &'a crate::EngineState,
     pub(super) record: &'a PlacementPaint,
@@ -37,11 +36,9 @@ pub(super) struct NodePaint<'a> {
 }
 
 impl NodePaint<'_> {
-    /// Splits the box shadows into outer and inner layers, bottom layer first: each later
-    /// node paints over the one before it. Cells cannot draw a ring (a spread with no blur
-    /// or offset) as a shaded rectangle without covering the box's interior, so a ring comes
-    /// back as its colour and side instead: one cell wide whatever its spread, an inset ring
-    /// on the box's own edge cells and an outer one in the ring of cells around the box.
+    /// Splits the box shadows into outer and inner layers, bottom layer first. Cells cannot draw
+    /// a ring (a spread with no blur or offset) without covering the box's interior, so a ring
+    /// comes back as its colour and side instead, one cell wide whatever its spread.
     pub(super) fn shadow_layers(&self) -> (Vec<PaintNode>, Vec<PaintNode>, Option<CellRing>) {
         let style = &self.record.style;
         let (mut outer, mut inner) = (Vec::new(), Vec::new());
@@ -72,9 +69,8 @@ impl NodePaint<'_> {
         (outer, inner, cell_ring)
     }
 
-    /// The shadows paint outside the node's rounded content clip but inside its opacity group,
-    /// as CSS composites box-shadow with the element. An inset shadow paints over the
-    /// background and under the border and content. The first layer is the topmost.
+    /// As CSS composites `box-shadow`, shadows paint outside the node's rounded content clip but
+    /// inside its opacity group. The first layer is the topmost.
     fn shadow_layer(&self, shadow: StyleShadowValue, inset: bool) -> Option<PaintNode> {
         let record = self.record;
         let scale = record.scale;
@@ -91,8 +87,8 @@ impl NodePaint<'_> {
             color => resolved_paint_color(color),
         };
         let (cell_width, cell_height) = self.cell;
-        // A cell paint list is in cells: the shadow's authored pixels become whole cells
-        // here (D-05), so the cell backend never sees a length that rounds to nothing.
+        // A cell paint list is in cells: converting the authored pixels to whole cells here means
+        // the cell backend never sees a length that rounds to nothing.
         let (offset, blur, spread) = if record.pixel {
             (
                 PaintPoint::new(
@@ -120,7 +116,6 @@ impl NodePaint<'_> {
         ))
     }
 
-    /// The gradient, or the flat background when there is none.
     pub(super) fn push_fill(
         &self,
         body: &mut RichPaintNodes,
@@ -195,7 +190,6 @@ impl NodePaint<'_> {
         Ok(())
     }
 
-    /// The cell ring, borders and outlines.
     pub(super) fn push_decorations(
         &self,
         cell_ring: Option<CellRing>,
@@ -216,20 +210,18 @@ impl NodePaint<'_> {
         {
             // A box under three rows has no interior row to carry a frame: its two side
             // cells would show as lone bars, so the ring is dropped and the fill is the shape.
-            let mut edges = vec![
+            let edges = [
                 (crate::BorderEdge::Left, PaintRect::new(bounds.x, bounds.y, 1, bounds.height)),
                 (
                     crate::BorderEdge::Right,
                     PaintRect::new(bounds.x.saturating_add(last), bounds.y, 1, bounds.height),
                 ),
-            ];
-            edges.extend([
                 (crate::BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
                 (
                     crate::BorderEdge::Bottom,
                     PaintRect::new(bounds.x, bounds.y.saturating_add(bottom), bounds.width, 1),
                 ),
-            ]);
+            ];
             for (side, rect) in edges {
                 let mut edge = crate::Rect::new(rect, color).with_border_edge(side).as_outline();
                 if ascii_lines {
@@ -238,24 +230,22 @@ impl NodePaint<'_> {
                 body.push(PaintNode::Rect(edge).with_stacking(stacking), rich_budget)?;
             }
         }
-        let line_styles = border_line_styles(node);
-        for border in border_nodes(
-            &record.style,
-            bounds,
-            stacking,
-            record.scale,
-            ascii_lines,
-            line_styles,
-            record.moved.is_surface(),
-        ) {
-            if !record.hidden {
+        if !record.hidden {
+            for border in border_nodes(
+                &record.style,
+                bounds,
+                stacking,
+                record.scale,
+                ascii_lines,
+                border_line_styles(node),
+                record.moved.is_surface(),
+            ) {
                 body.push(border, rich_budget)?;
             }
         }
         Ok(())
     }
 
-    /// Outline nodes painted outside the box's rounded clip, in cells or device pixels.
     pub(super) fn outline_layer(&self, cell_ring: Option<CellRing>) -> Vec<PaintNode> {
         let record = self.record;
         if record.hidden {
@@ -295,7 +285,6 @@ impl NodePaint<'_> {
         }
     }
 
-    /// Images, custom paint, canvases and icons.
     pub(super) fn push_content(
         &self,
         body: &mut RichPaintNodes,
@@ -320,7 +309,6 @@ impl NodePaint<'_> {
         super::super::icon_producer::append(state, record, content, body, rich_budget)
     }
 
-    /// The native text anchor of the node's own text.
     pub(super) fn push_text(
         &self,
         arcs: &[(PaintRect, crate::CornerRadii)],
@@ -400,7 +388,6 @@ impl NodePaint<'_> {
         body.push(anchor, rich_budget)
     }
 
-    /// Wraps the finished body in its rounded clip, outer shadows, outlines, opacity group and clip.
     pub(super) fn compose(
         &self,
         body: RichPaintNodes,

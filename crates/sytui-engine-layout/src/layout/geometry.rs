@@ -103,7 +103,6 @@ impl SolveContext<'_, '_> {
         let geometry = Self::node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
         let text_lead = self.inline_lead(node, geometry.rect);
-        let placement_index = source_order;
         self.placements.push(LayoutPlacement {
             id: node.id,
             generation: node.generation,
@@ -146,11 +145,11 @@ impl SolveContext<'_, '_> {
         }
         let (scroll_geometry, mut paint_lift) = placed?;
         if paint_lift == 0 {
-            paint_lift = self.filling_child_lift(node.id, placement_index);
+            paint_lift = self.filling_child_lift(node.id, source_order);
         }
         let placement = self
             .placements
-            .get_mut(placement_index)
+            .get_mut(source_order)
             .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
         placement.scroll_extent = scroll_geometry.projected_extent(geometry.content_rect)?;
         placement.scroll_offset = scroll_geometry.offset;

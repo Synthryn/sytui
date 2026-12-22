@@ -131,7 +131,6 @@ fn rgb(red: u8, green: u8, blue: u8) -> AnsiColor {
     AnsiColor::TrueColor { red, green, blue }
 }
 
-/// Lay out styled runs; every `\n` starts a row.
 fn screen_of(parts: &[(String, u64)], columns: usize) -> ScreenBuffer {
     let runs: Vec<TextRun> = parts
         .iter()
@@ -173,7 +172,6 @@ fn expected(
     cells
 }
 
-/// Printed cells of `terminal` that are not blank-and-plain.
 fn visible(terminal: &Terminal) -> BTreeMap<(usize, usize), (String, AnsiStyle)> {
     terminal
         .cells
@@ -254,11 +252,6 @@ fn page(label: &str) -> ScreenBuffer {
     screen_of(&parts, 60)
 }
 
-/// Bytes the encoder spent on these fixtures before runs shared cursor moves and
-/// SGR deltas (a cursor move, a full style and a reset per box-drawing cell).
-const RETIRED_FIRST_FRAME_BYTES: usize = 8001;
-const RETIRED_REPAINT_BYTES: usize = 7052;
-
 #[test]
 fn a_page_replays_to_the_cell_model_in_few_bytes() {
     let styles = page_styles();
@@ -274,7 +267,7 @@ fn a_page_replays_to_the_cell_model_in_few_bytes() {
     let change_bytes = replay(Some(&first), &second, &options, &mut terminal);
     assert_eq!(visible(&terminal), expected(&second, &styles), "page change replays to the model");
 
-    assert_eq!(first_bytes, 3893, "first frame size; retired encoder: {RETIRED_FIRST_FRAME_BYTES}");
+    assert_eq!(first_bytes, 3893, "first frame size");
     // Unchanged cells are skipped: the label diff costs far less than any full repaint.
     assert_eq!(change_bytes, 120, "page change size");
 }
@@ -308,7 +301,7 @@ fn full_repaint_of_a_new_page_stays_run_coalesced() {
     let bytes = replay(Some(&first), &swapped, &options, &mut terminal);
     assert_eq!(visible(&terminal), expected(&swapped, &styles));
 
-    assert_eq!(bytes, 2982, "full repaint size; retired encoder: {RETIRED_REPAINT_BYTES}");
+    assert_eq!(bytes, 2982, "full repaint size");
 }
 
 #[test]

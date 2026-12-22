@@ -9,7 +9,7 @@ fn rect() -> PaintRect {
 }
 
 #[test]
-fn constructs_every_node_kind_and_preserves_preorder() {
+fn mixed_node_kinds_keep_preorder_and_count_resources() {
     let color = PaintColor::rgba(10, 20, 30, 255);
     let child = PaintNode::rect(rect(), color);
     let nodes = vec![

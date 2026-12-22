@@ -1,5 +1,3 @@
-//! Structural edits keep the condition topology current without restyling the whole tree: only
-//! created and moved subtrees restyle, and conditions that read ancestry follow the move.
 use sytui_protocol::{Mutation, PropertyValue};
 
 use super::{

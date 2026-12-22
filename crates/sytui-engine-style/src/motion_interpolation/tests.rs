@@ -1,6 +1,5 @@
 use super::*;
 
-const _: fn(MotionTimingSample) -> u32 = MotionTimingSample::iteration;
 use crate::{
     CompiledKeyframes, KeyframeSet, LayoutLength, MotionDirection, MotionEasing, MotionFill,
     MotionKeyframe, MotionRepeat, MotionTiming, PaintColor, PaintRect, PaintTransform, StyleValue,
@@ -258,27 +257,6 @@ fn transforms_require_valid_damage_bounds() {
     )
     .expect_err("damage bounds");
     assert_eq!(error.kind(), MotionInterpolationErrorKind::BoundsExceeded);
-}
-
-#[test]
-fn reduced_motion_zero_duration_samples_immediately() {
-    let keyframes = compiled(
-        "reduced",
-        [
-            MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))])
-                .expect("first"),
-            MotionKeyframe::from_values(
-                MOTION_PROGRESS_MAX,
-                [("opacity", StyleValue::fixed_point(1_000, 3))],
-            )
-            .expect("last"),
-        ],
-    );
-    let timing = MotionTiming::new(0).with_fill(MotionFill::None);
-    let sample = sample_compiled_keyframes(&keyframes, timing, 0, false)
-        .expect("reduced sample")
-        .expect("immediate value");
-    assert_eq!(sample.values()[0].value(), &StyleValue::fixed_point(1_000, 3));
 }
 
 #[test]

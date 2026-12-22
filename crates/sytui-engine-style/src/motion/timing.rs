@@ -4,8 +4,7 @@ use std::str::FromStr;
 
 use super::scheduling::MotionCompiler;
 use super::validation::{
-    MAX_MOTION_PROPERTIES, MAX_MOTION_REPEAT, MotionCompileError, MotionDiagnostic,
-    MotionDiagnosticCode,
+    MAX_MOTION_REPEAT, MAX_MOTION_STEPS, MotionCompileError, MotionDiagnostic, MotionDiagnosticCode,
 };
 
 /// Policy selected by the host for motion declarations.
@@ -44,7 +43,7 @@ pub enum MotionStatus {
     Disabled,
 }
 
-/// Easing function retained as typed data for the interpolation phase.
+/// Easing function applied to timeline progress.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Default)]
 pub enum MotionEasing {
     /// Constant progress.
@@ -108,8 +107,10 @@ impl MotionEasing {
     ///
     /// Returns an error when the step count is zero or exceeds the bound.
     pub fn steps(count: u16, start: bool) -> Result<Self, MotionCompileError> {
-        if count == 0 || usize::from(count) > MAX_MOTION_PROPERTIES * 256 {
-            return Err(MotionCompileError::invalid("motion steps count must be in 1..=4096"));
+        if count == 0 || count > MAX_MOTION_STEPS {
+            return Err(MotionCompileError::invalid(format!(
+                "motion steps count must be in 1..={MAX_MOTION_STEPS}"
+            )));
         }
         Ok(Self::Steps { count, start })
     }
@@ -194,7 +195,7 @@ impl MotionRepeat {
     }
 }
 
-/// Fill behavior retained for the playback phase.
+/// Which values stay applied outside the active interval.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MotionFill {
     /// Do not retain a before/after value.
@@ -208,7 +209,7 @@ pub enum MotionFill {
     Both,
 }
 
-/// Direction behavior retained for the playback phase.
+/// Order in which keyframes play across iterations.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MotionDirection {
     /// Play source order on every iteration.
@@ -388,13 +389,7 @@ impl MotionCompiler<'_> {
                     None,
                     "reduced-motion policy collapsed duration, delay, and repeats",
                 ));
-                (
-                    MotionTiming::new(0)
-                        .with_easing(MotionEasing::Linear)
-                        .with_repeat(MotionRepeat::Count(1))
-                        .with_delay(0),
-                    MotionStatus::Simplified,
-                )
+                (MotionTiming::new(0).with_easing(MotionEasing::Linear), MotionStatus::Simplified)
             }
             MotionPolicy::Disabled => {
                 diagnostics.push(MotionDiagnostic::new(
@@ -406,8 +401,7 @@ impl MotionCompiler<'_> {
                 (
                     MotionTiming::new(0)
                         .with_easing(MotionEasing::Linear)
-                        .with_repeat(MotionRepeat::Count(0))
-                        .with_delay(0),
+                        .with_repeat(MotionRepeat::Count(0)),
                     MotionStatus::Disabled,
                 )
             }

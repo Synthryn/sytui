@@ -68,19 +68,10 @@ impl EngineState {
                     format!("overlay owner {} is not a valid retained node", overlay.owner_id),
                 )
             })?;
-            let Some(owner) = self.nodes.get(&owner_id) else {
+            if !self.nodes.contains_key(&owner_id) {
                 return Err(LayoutError::mapped(
                     crate::LayoutErrorKind::InvalidInput,
                     format!("overlay owner {} does not exist", overlay.owner_id),
-                ));
-            };
-            if owner.handle.node() != owner_id || owner.handle.generation().get() == 0 {
-                return Err(LayoutError::mapped(
-                    crate::LayoutErrorKind::InvalidInput,
-                    format!(
-                        "overlay owner {} has an invalid retained generation",
-                        overlay.owner_id
-                    ),
                 ));
             }
             if self.detached.contains(&owner_id) {

@@ -1,14 +1,8 @@
-//! Runtime predicates for capability, route, and motion style variants.
-//!
-//! Evidence is deliberately feature-level and generation-scoped.  This
-//! boundary does not inspect terminal identity, and an unknown or stale
-//! observation never activates a variant.  Lowering a requested capability
-//! tier only changes the visual representation; input and other required
-//! behaviour remain outside this decision.
+//! Runtime predicates for capability, route and motion style variants. Terminal identity is never
+//! inspected, and unknown or stale evidence never activates a variant.
 
 use crate::{
-    STYLE_VARIANT_INVENTORY, StyleCapabilityRequirement, StyleCatalogDependency,
-    StyleContextGeneration, StyleVariantContract,
+    STYLE_VARIANT_INVENTORY, StyleCatalogDependency, StyleContextGeneration, StyleVariantContract,
 };
 
 mod capability;
@@ -62,16 +56,6 @@ impl StyleEnvironmentGenerations {
     #[must_use]
     pub const fn motion(self) -> u64 {
         self.motion
-    }
-
-    /// Return the generation used by one catalog context scope.
-    #[must_use]
-    pub const fn for_context(self, generation: StyleContextGeneration) -> u64 {
-        match generation {
-            StyleContextGeneration::CapabilityProfile => self.profile,
-            StyleContextGeneration::RouteSession => self.route,
-            _ => 0,
-        }
     }
 }
 
@@ -175,12 +159,6 @@ impl StyleEnvironmentInvalidation {
         self.route_changed
     }
 
-    /// Return whether reduced-motion variants must be recomputed.
-    #[must_use]
-    pub const fn motion_changed(self) -> bool {
-        self.motion_changed
-    }
-
     /// Return whether this change affects one catalog dependency.
     #[must_use]
     pub const fn affects(self, dependency: StyleCatalogDependency) -> bool {
@@ -190,12 +168,6 @@ impl StyleEnvironmentInvalidation {
             StyleCatalogDependency::ReducedMotion => self.motion_changed || self.profile_changed,
             _ => false,
         }
-    }
-
-    /// Return whether this change affects a catalog variant contract.
-    #[must_use]
-    pub const fn affects_contract(self, contract: StyleVariantContract) -> bool {
-        self.affects(contract.dependency())
     }
 
     /// Return whether no environment-dependent style needs recomputation.
@@ -215,25 +187,6 @@ pub struct StyleEnvironment {
 }
 
 impl StyleEnvironment {
-    /// Construct an environment whose expected generations come from evidence.
-    #[must_use]
-    pub const fn new(
-        capabilities: StyleCapabilityEvidence,
-        route: StyleRouteEvidence,
-        motion: StyleMotionEvidence,
-    ) -> Self {
-        Self {
-            capabilities,
-            route,
-            motion,
-            generations: StyleEnvironmentGenerations::new(
-                capabilities.generation(),
-                route.generation(),
-                motion.generation(),
-            ),
-        }
-    }
-
     /// Construct an environment with one expected session/profile generation.
     #[must_use]
     pub const fn for_generation(
@@ -316,48 +269,32 @@ impl StyleEnvironment {
             );
         }
 
-        if matches!(contract.dependency(), StyleCatalogDependency::Capability) {
-            if let Some(reason) = self.capability_reason(prefix) {
-                return StyleVariantDecision::inactive(
-                    contract,
-                    StyleVariantReasonCode::Capability(reason),
-                );
+        let reason = match contract.dependency() {
+            StyleCatalogDependency::Capability => {
+                self.capability_reason(prefix).map(StyleVariantReasonCode::Capability)
             }
-            return StyleVariantDecision::active(contract);
+            StyleCatalogDependency::Route => self
+                .route
+                .reason_for(prefix, self.generations.route())
+                .map(StyleVariantReasonCode::Route),
+            StyleCatalogDependency::ReducedMotion => self
+                .motion
+                .reason_for(prefix, self.generations.motion())
+                .map(StyleVariantReasonCode::Motion),
+            _ => Some(StyleVariantReasonCode::UnsupportedVariant),
+        };
+        match reason {
+            Some(reason) => StyleVariantDecision::inactive(contract, reason),
+            None => StyleVariantDecision::active(contract),
         }
-        if matches!(contract.dependency(), StyleCatalogDependency::Route) {
-            if let Some(reason) = self.route.reason_for(prefix, self.generations.route()) {
-                return StyleVariantDecision::inactive(
-                    contract,
-                    StyleVariantReasonCode::Route(reason),
-                );
-            }
-            return StyleVariantDecision::active(contract);
-        }
-        if matches!(contract.dependency(), StyleCatalogDependency::ReducedMotion) {
-            if let Some(reason) = self.motion.reason_for(prefix, self.generations.motion()) {
-                return StyleVariantDecision::inactive(
-                    contract,
-                    StyleVariantReasonCode::Motion(reason),
-                );
-            }
-            return StyleVariantDecision::active(contract);
-        }
-        StyleVariantDecision::inactive(contract, StyleVariantReasonCode::UnsupportedVariant)
     }
 
     /// Resolve one requested visual tier without changing required function.
     #[must_use]
     pub fn resolve_tier(self, requested: StyleCapabilityTier) -> StyleAppearanceDecision {
-        let reason = self.capability_reason_for_tier(requested);
-        let selected = if reason == Some(StyleCapabilityReasonCode::Unknown)
-            || reason == Some(StyleCapabilityReasonCode::StaleGeneration)
-        {
-            None
-        } else {
-            Some(self.capabilities.tier().min(requested))
-        };
-        StyleAppearanceDecision { requested, selected, reason, preserves_function: true }
+        let tier = self.capabilities.tier();
+        let known = self.capabilities_current() && tier.is_known() && requested.is_known();
+        StyleAppearanceDecision { requested, selected: known.then(|| tier.min(requested)) }
     }
 
     /// Return whether a motion kind remains allowed by current policy.
@@ -390,67 +327,31 @@ impl StyleEnvironment {
         }
     }
 
-    fn capability_reason(&self, prefix: &str) -> Option<StyleCapabilityReasonCode> {
-        if !self.capabilities.is_current(self.generations.profile())
-            || !self.capabilities.is_current(self.generations.route())
-        {
-            return Some(StyleCapabilityReasonCode::StaleGeneration);
-        }
-        self.capabilities.variant_reason(prefix, self.generations.profile())
+    fn capabilities_current(&self) -> bool {
+        self.capabilities.is_current(self.generations.profile())
+            && self.capabilities.is_current(self.generations.route())
     }
 
-    fn capability_reason_for_tier(
-        &self,
-        requested: StyleCapabilityTier,
-    ) -> Option<StyleCapabilityReasonCode> {
-        if !self.capabilities.is_current(self.generations.profile())
-            || !self.capabilities.is_current(self.generations.route())
-        {
+    fn capability_reason(&self, prefix: &str) -> Option<StyleCapabilityReasonCode> {
+        if !self.capabilities_current() {
             return Some(StyleCapabilityReasonCode::StaleGeneration);
         }
-        if !self.capabilities.tier().is_known() || !requested.is_known() {
-            return Some(StyleCapabilityReasonCode::Unknown);
-        }
-        if self.capabilities.tier().satisfies(requested) {
-            None
-        } else {
-            Some(StyleCapabilityReasonCode::TierUnavailable)
-        }
+        self.capabilities.variant_reason(prefix)
     }
 }
 
-/// A visual tier selection that explicitly preserves required function.
+/// A visual tier selection; it changes appearance only, never required behavior.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StyleAppearanceDecision {
     requested: StyleCapabilityTier,
     selected: Option<StyleCapabilityTier>,
-    reason: Option<StyleCapabilityReasonCode>,
-    preserves_function: bool,
 }
 
 impl StyleAppearanceDecision {
-    /// Return the requested visual tier.
-    #[must_use]
-    pub const fn requested(self) -> StyleCapabilityTier {
-        self.requested
-    }
-
     /// Return the selected visual tier, if evidence permits one.
     #[must_use]
     pub const fn selected(self) -> Option<StyleCapabilityTier> {
         self.selected
-    }
-
-    /// Return the downgrade reason, if the requested tier was unavailable.
-    #[must_use]
-    pub const fn reason(self) -> Option<StyleCapabilityReasonCode> {
-        self.reason
-    }
-
-    /// Return whether this decision leaves required function untouched.
-    #[must_use]
-    pub const fn preserves_function(self) -> bool {
-        self.preserves_function
     }
 
     /// Return whether this decision changed only appearance.

@@ -49,11 +49,6 @@ impl RgbaSurface {
         Ok(())
     }
 
-    /// Clear every pixel to transparent black while retaining the allocation.
-    pub fn clear(&mut self) {
-        self.data.fill(0);
-    }
-
     /// Fill every pixel with one RGBA value.
     pub fn fill(&mut self, pixel: [u8; RGBA_BYTES_PER_PIXEL]) {
         for destination in self.data.as_chunks_mut::<RGBA_BYTES_PER_PIXEL>().0 {
@@ -88,17 +83,11 @@ impl RgbaSurfaceView<'_> {
         Some(start..end)
     }
 
-    pub(super) fn pixel_offset(&self, x: u32, y: u32) -> Option<usize> {
+    fn pixel_range(&self, x: u32, y: u32) -> Option<std::ops::Range<usize>> {
         if x >= self.width || y >= self.height {
             return None;
         }
-        let row = usize::try_from(y).ok()?.checked_mul(self.stride)?;
-        let column = usize::try_from(x).ok()?.checked_mul(RGBA_BYTES_PER_PIXEL)?;
-        row.checked_add(column)
-    }
-
-    fn pixel_range(&self, x: u32, y: u32) -> Option<std::ops::Range<usize>> {
-        let start = self.pixel_offset(x, y)?;
+        let start = pixel_offset(self.stride, x, y)?;
         let end = start.checked_add(RGBA_BYTES_PER_PIXEL)?;
         Some(start..end)
     }
@@ -107,21 +96,20 @@ impl RgbaSurfaceView<'_> {
 impl RgbaSurfaceViewMut<'_> {
     /// Return one row's visible RGBA bytes.
     pub fn row_mut(&mut self, y: u32) -> Option<&mut [u8]> {
-        let range = self.row_range(y)?;
+        let range = self.as_view().row_range(y)?;
         self.data.get_mut(range)
     }
 
     /// Return one pixel mutably, or `None` for an out-of-bounds coordinate.
     pub fn pixel_mut(&mut self, x: u32, y: u32) -> Option<&mut [u8; RGBA_BYTES_PER_PIXEL]> {
-        let range = self.pixel_range(x, y)?;
+        let range = self.as_view().pixel_range(x, y)?;
         self.data.get_mut(range).and_then(|bytes| bytes.try_into().ok())
     }
 
     /// Return one pixel, or `None` for an out-of-bounds coordinate.
     #[must_use]
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; RGBA_BYTES_PER_PIXEL]> {
-        let range = self.pixel_range(x, y)?;
-        self.data.get(range).and_then(|bytes| bytes.try_into().ok())
+        self.as_view().pixel(x, y)
     }
 
     /// Set one pixel in this view.
@@ -154,32 +142,6 @@ impl RgbaSurfaceViewMut<'_> {
                 row.fill(0);
             }
         }
-    }
-
-    fn row_range(&self, y: u32) -> Option<std::ops::Range<usize>> {
-        if y >= self.height {
-            return None;
-        }
-        let start = usize::try_from(y).ok()?.checked_mul(self.stride)?;
-        let width = usize::try_from(self.width).ok()?;
-        let row_bytes = width.checked_mul(RGBA_BYTES_PER_PIXEL)?;
-        let end = start.checked_add(row_bytes)?;
-        Some(start..end)
-    }
-
-    pub(super) fn pixel_offset(&self, x: u32, y: u32) -> Option<usize> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
-        let row = usize::try_from(y).ok()?.checked_mul(self.stride)?;
-        let column = usize::try_from(x).ok()?.checked_mul(RGBA_BYTES_PER_PIXEL)?;
-        row.checked_add(column)
-    }
-
-    fn pixel_range(&self, x: u32, y: u32) -> Option<std::ops::Range<usize>> {
-        let start = self.pixel_offset(x, y)?;
-        let end = start.checked_add(RGBA_BYTES_PER_PIXEL)?;
-        Some(start..end)
     }
 }
 

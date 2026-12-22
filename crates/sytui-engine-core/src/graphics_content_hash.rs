@@ -1,5 +1,3 @@
-//! Deterministic content digest used as a cache identity for decoded media.
-
 /// Number of bytes in the canonical graphics-resource content digest.
 pub const GRAPHICS_RESOURCE_DIGEST_BYTES: usize = 32;
 

@@ -726,9 +726,9 @@ pub(super) fn gradient_line(
 ) -> (PaintPoint, PaintPoint) {
     let width = f64::from(bounds.width);
     let height = f64::from(bounds.height);
+    let (dx, dy) = direction.unit_vector(width, height);
     // `sin`/`cos` leave ~1e-16 where an axis-aligned line has exactly zero; rounding the
     // endpoints of a line through a half-cell centre would then split them by one cell.
-    let (dx, dy) = direction.unit_vector(width, height);
     let (dx, dy) = (snap_zero(dx), snap_zero(dy));
     let half = f64::midpoint(width * dx.abs(), height * dy.abs());
     let center_x = f64::from(bounds.x) + width / 2.0;

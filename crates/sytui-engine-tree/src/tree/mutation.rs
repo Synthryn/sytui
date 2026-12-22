@@ -70,8 +70,7 @@ impl Engine {
     /// Configure runtime evidence used by subsequent dynamic class mutations.
     ///
     /// Context-dependent class prefixes without an owning runtime boundary
-    /// remain rejected or inactive; responsive and container variants belong
-    /// to `crate::ResponsiveVariantProgram`.
+    /// remain rejected or inactive.
     pub fn set_style_cache_context(&mut self, context: StyleCacheContext) {
         self.state.style_context_changed |= self.state.style_cache_context != context;
         self.state.style_cache_context = context;

@@ -1,4 +1,4 @@
-//! Restyling of nodes whose program conditions changed, including inherited programs.
+//! Restyles nodes whose program conditions changed, including inherited programs.
 
 use super::{
     Arc, BTreeMap, BTreeSet, ConditionTarget, DirtyFlags, EngineError, EngineResult, EngineState,
@@ -12,7 +12,7 @@ use super::{
 type EvaluatedInherited = (Vec<(NodeId, u32)>, Vec<bool>);
 
 impl EngineState {
-    /// Programs attached to ancestors of `node` whose subject reaches it, nearest ancestor first.
+    /// Ancestor programs whose subject reaches `node`, nearest ancestor first.
     pub(super) fn inherited_shared(&self, node: NodeId) -> Vec<(NodeId, Arc<OwnedProgramRecord>)> {
         let parent = self.nodes.get(&node).and_then(|n| n.parent);
         let mut found = Vec::new();
@@ -35,9 +35,6 @@ impl EngineState {
         found
     }
 
-    /// Evaluate programs inherited from ancestors: whether each owner's conditions hold and
-    /// this node passes the program filter. Returns the applied programs and the per-program
-    /// outcomes.
     fn evaluate_inherited(
         &mut self,
         inherited: &[(NodeId, ProgramRecord<'_>)],
@@ -93,8 +90,7 @@ impl EngineState {
         Ok((applied, inherited_active))
     }
 
-    /// Re-evaluate the `inherited` programs of `node_id`, releasing the filters of the ones that
-    /// went away. Returns whether each is active here and whether the applied set changed.
+    /// Returns whether each program is active here and whether the applied set changed.
     fn refresh_inherited(
         &mut self,
         node_id: NodeId,
@@ -122,8 +118,7 @@ impl EngineState {
         Ok((inherited_active, changed))
     }
 
-    /// Evaluate the node's own programs. Returns whether each is active and whether any outcome
-    /// differs from the cached one.
+    /// Returns whether each program is active and whether any outcome differs from the cached one.
     fn evaluate_own(
         &mut self,
         handle: sytui_protocol::HostHandle,
@@ -151,7 +146,7 @@ impl EngineState {
         Ok((active, changed))
     }
 
-    /// Record the custom properties the node's active programs declare; whether they changed.
+    /// Returns whether the node's declared custom properties changed.
     fn store_custom_properties(&mut self, node_id: NodeId, members: &[&ProgramRecord<'_>]) -> bool {
         let own_properties = declared_custom_properties(members);
         if own_properties.is_empty() {
@@ -162,7 +157,6 @@ impl EngineState {
         }
     }
 
-    /// Report lowering diagnostics and values that could not be retained.
     fn report_findings(
         &mut self,
         handle: sytui_protocol::HostHandle,
@@ -236,10 +230,8 @@ impl EngineState {
         }
     }
 
-    /// Recompute one node's retained styles from its attached programs.
-    ///
-    /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
-    /// when none of their outcomes changed.
+    /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed when
+    /// none of their outcomes changed.
     pub(super) fn restyle_program_node(
         &mut self,
         node_id: NodeId,
@@ -281,8 +273,6 @@ impl EngineState {
             self.program_eval.evaluated.insert(node_id, ids);
         }
 
-        // Programs ancestors attach to style this node when their owner conditions hold at the
-        // owner and their filter holds here.
         let inherited_shared = self.inherited_shared(node_id);
         let mut inherited: Vec<(NodeId, ProgramRecord<'_>)> =
             Vec::with_capacity(inherited_shared.len());
@@ -356,8 +346,6 @@ impl EngineState {
         Ok(custom_changed)
     }
 
-    /// Install the projected styles on the node, charging rich values to the budget, and mark the
-    /// node dirty when they differ from the ones it shows.
     fn commit_projected_styles(
         &mut self,
         node_id: NodeId,
@@ -379,7 +367,6 @@ impl EngineState {
         let node = self
             .node_mut(node_id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        // Rich values (gradient, shadow) are charged to the owner map like the class path does.
         let charge =
             if budget.is_some() { rich_map_bytes(&styles, RichStyleMeasure::Resident)? } else { 0 };
         reserve_rich(budget, charge)?;
@@ -404,7 +391,7 @@ impl EngineState {
     }
 }
 
-/// Active programs grouped by candidate, each program once, in first-seen order.
+/// Active programs grouped by candidate, each program once; first-seen order decides the cascade.
 fn group_active_records<'a, 'r>(
     parsed: &'r [ProgramRecord<'a>],
     active: &[bool],
@@ -430,7 +417,6 @@ fn group_active_records<'a, 'r>(
     groups
 }
 
-/// The candidate class of the program with `program_id`, own or inherited.
 fn candidate_of<'r>(
     parsed: &[ProgramRecord<'r>],
     inherited: &[(NodeId, ProgramRecord<'r>)],
@@ -443,7 +429,6 @@ fn candidate_of<'r>(
         .map_or("", |record| record.candidate)
 }
 
-/// Custom properties registered with `inherits: false`, which never take an ancestor's value.
 fn isolated_properties<'r>(members: &[&ProgramRecord<'r>]) -> BTreeSet<&'r str> {
     members
         .iter()

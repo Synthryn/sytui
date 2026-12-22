@@ -3,6 +3,7 @@
 use std::{collections::BTreeMap, num::NonZeroU64};
 
 use super::super::geometry::PaintRect;
+use super::super::path::MAX_SUMMARY_BYTES;
 use super::super::{
     commands::PaintNode,
     text::RasterPromotionMetadata,
@@ -122,7 +123,6 @@ pub(super) fn admit(
     }
 }
 
-/// Counts the chain's entries against the clip budget, then admits what it clips.
 fn admit_clip_chain(
     value: &PaintClipChainNode,
     (limits, depth): (&PaintLimits, usize),
@@ -164,7 +164,6 @@ fn admit_rounded_rect(
     Ok(Some(value.bounds))
 }
 
-/// Unions the bounds of `children`, one level below `depth`, onto `output`.
 fn admit_children(
     children: &[PaintNode],
     mut output: Option<PaintRect>,
@@ -282,7 +281,7 @@ fn admit_image(
 ) -> Result<Option<PaintRect>, PaintError> {
     admit_resource(value.resource, PaintResourceKind::Image, state.resources)?;
     validate_rect(value.bounds, dimension, "image bounds")?;
-    if value.alt.as_ref().is_some_and(|alt| alt.len() > 16_384) {
+    if value.alt.as_ref().is_some_and(|alt| alt.len() > MAX_SUMMARY_BYTES) {
         return Err(PaintError::limit("image summary exceeds 16384 bytes"));
     }
     if let Some(source) = value.source {

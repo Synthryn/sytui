@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Wrapped text keeps its last word at every width, in a padded and bordered column.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;

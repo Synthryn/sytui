@@ -29,14 +29,14 @@ pub struct StyleAuthoringNode {
 impl StyleAuthoringNode {
     /// # Errors
     ///
-    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
+    /// Fails when the size overflows.
     pub fn source_bytes(source: &OwnedStyleAuthoring) -> EngineResult<usize> {
         packet_bytes::<Self>(source)
     }
 
     /// # Errors
     ///
-    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
+    /// Fails when the size overflows.
     pub fn owned_bytes(&self) -> EngineResult<usize> {
         Self::source_bytes(&self.source)?.checked_add(self.retained_bytes).ok_or_else(overflow)
     }
@@ -56,14 +56,14 @@ pub struct StyleAuthoringTheme {
 impl StyleAuthoringTheme {
     /// # Errors
     ///
-    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
+    /// Fails when the size overflows.
     pub fn source_bytes(source: &OwnedStyleAuthoring) -> EngineResult<usize> {
         packet_bytes::<Self>(source)
     }
 
     /// # Errors
     ///
-    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
+    /// Fails when the packet cannot be decoded or is not a valid theme.
     pub fn validate(source: &OwnedStyleAuthoring) -> EngineResult<()> {
         let view = source.view().map_err(|error| EngineError::invalid_input(error.to_string()))?;
         super::theme::Theme::read(&view)

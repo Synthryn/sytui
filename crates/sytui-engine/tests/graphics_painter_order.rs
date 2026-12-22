@@ -2,10 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-
-//! Graphics surfaces reach the terminal in one global painter order: a layer
-//! above the base content stacks above every surface it overlaps.
-
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, GraphicsFramePlacement, LayoutOverlay,
     LayoutRect, LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence,

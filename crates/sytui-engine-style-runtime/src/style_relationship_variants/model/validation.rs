@@ -4,9 +4,9 @@ use super::{
     BTreeMap, BTreeSet, ByteSpan, IndexedNode, MAX_STYLE_RELATIONSHIP_DEPTH,
     MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT, MAX_STYLE_RELATIONSHIP_NODES,
     MAX_STYLE_RELATIONSHIP_PREDICATES, MAX_STYLE_RELATIONSHIP_VARIANTS, NodeId, RelationshipEdge,
-    RelationshipNode, ReverseKey, StyleRelationshipError, StyleRelationshipErrorKind,
-    StyleRelationshipIndex, StyleRelationshipKind, StyleRelationshipLimits,
-    StyleRelationshipProgram, StyleRelationshipUpdateInvalidation, UtilityParseError,
+    RelationshipNode, StyleRelationshipError, StyleRelationshipErrorKind, StyleRelationshipIndex,
+    StyleRelationshipKind, StyleRelationshipLimits, StyleRelationshipProgram,
+    StyleRelationshipUpdateInvalidation, UtilityParseError,
 };
 use std::{fmt, mem};
 
@@ -104,7 +104,7 @@ impl StyleRelationshipIndex {
             && before.is_none()
             && self.nodes.get(&parent.id).and_then(|entry| entry.children.last()) == Some(&child.id)
         {
-            return Ok(StyleRelationshipUpdateInvalidation::empty());
+            return Ok(StyleRelationshipUpdateInvalidation::default());
         }
         self.ensure_attachable(parent.id, child.id, old_parent)?;
         let subtree = self.subtree_ids(child.id)?;
@@ -511,10 +511,8 @@ impl StyleRelationshipIndex {
         let Some(program) = self.nodes.get(&target).and_then(|entry| entry.program.clone()) else {
             return;
         };
+        // Only removals reach here, so the edge bound cannot be exceeded; fail closed if it is.
         let Ok(new_edges) = self.edges_for_program(target, &program) else {
-            // A topology update can only reduce the old candidate set after
-            // validation. If a malformed external state ever violates that
-            // invariant, clear the edge set and fail closed.
             self.replace_target_edges(target, BTreeSet::new(), invalidated);
             return;
         };
@@ -559,25 +557,18 @@ impl StyleRelationshipIndex {
 
     pub(super) fn add_target_edges(&mut self, target: NodeId, edges: &BTreeSet<RelationshipEdge>) {
         for edge in edges {
-            let key = ReverseKey {
-                kind: edge.kind,
-                source: edge.source,
-                predicate: edge.predicate.clone(),
-            };
-            self.reverse.entry(key.clone()).or_default().insert(target);
-            self.source_keys.entry(edge.source).or_default().insert(key);
+            self.reverse.entry(edge.clone()).or_default().insert(target);
+            self.source_keys.entry(edge.source).or_default().insert(edge.clone());
         }
     }
 
     pub(super) fn remove_reverse_edge(&mut self, target: NodeId, edge: &RelationshipEdge) {
-        let key =
-            ReverseKey { kind: edge.kind, source: edge.source, predicate: edge.predicate.clone() };
-        if let Some(targets) = self.reverse.get_mut(&key) {
+        if let Some(targets) = self.reverse.get_mut(edge) {
             targets.remove(&target);
             if targets.is_empty() {
-                self.reverse.remove(&key);
+                self.reverse.remove(edge);
                 if let Some(keys) = self.source_keys.get_mut(&edge.source) {
-                    keys.remove(&key);
+                    keys.remove(edge);
                     if keys.is_empty() {
                         self.source_keys.remove(&edge.source);
                     }

@@ -6,18 +6,16 @@ pub(crate) fn fingerprint_render_output(output: &CustomSurfaceRenderOutput) -> u
     fingerprint_u64(&mut hash, u64::from(output.rows));
     fingerprint_bytes(&mut hash, output.profile.as_bytes());
     fingerprint_rect(&mut hash, output.clip);
-    fingerprint_u64(&mut hash, u64::from_ne_bytes(i64::from(output.origin.column).to_ne_bytes()));
-    fingerprint_u64(&mut hash, u64::from_ne_bytes(i64::from(output.origin.row).to_ne_bytes()));
+    fingerprint_i32(&mut hash, output.origin.column);
+    fingerprint_i32(&mut hash, output.origin.row);
     fingerprint_u64(&mut hash, u64::from(output.clipped));
     fingerprint_u64(&mut hash, u64::try_from(output.malformed_text_clusters).unwrap_or(u64::MAX));
     fingerprint_u64(&mut hash, u64::try_from(output.semantic_text_bytes).unwrap_or(u64::MAX));
     fingerprint_u64(&mut hash, u64::try_from(output.semantic_text_units).unwrap_or(u64::MAX));
     fingerprint_u64(&mut hash, u64::try_from(output.metadata_bytes).unwrap_or(u64::MAX));
-    fingerprint_u64(
-        &mut hash,
-        u64::try_from(output.native_malformed_text_clusters).unwrap_or(u64::MAX),
-    );
-    fingerprint_u64(&mut hash, u64::from(output.native_clipped));
+    // The two hashed values repeat so existing frame hashes keep their value.
+    fingerprint_u64(&mut hash, u64::try_from(output.malformed_text_clusters).unwrap_or(u64::MAX));
+    fingerprint_u64(&mut hash, u64::from(output.clipped));
     fingerprint_u64(&mut hash, u64::try_from(output.cells.len()).unwrap_or(u64::MAX));
     for cell in &output.cells {
         fingerprint_cell(
@@ -44,8 +42,8 @@ pub(crate) fn fingerprint_render_output(output: &CustomSurfaceRenderOutput) -> u
     }
     fingerprint_u64(&mut hash, u64::try_from(output.spans.len()).unwrap_or(u64::MAX));
     for span in &output.spans {
-        fingerprint_u64(&mut hash, u64::from_le_bytes(i64::from(span.row).to_le_bytes()));
-        fingerprint_u64(&mut hash, u64::from_le_bytes(i64::from(span.column).to_le_bytes()));
+        fingerprint_i32(&mut hash, span.row);
+        fingerprint_i32(&mut hash, span.column);
         fingerprint_u64(&mut hash, u64::from(span.width));
         fingerprint_bytes(&mut hash, span.text.as_bytes());
     }
@@ -53,8 +51,8 @@ pub(crate) fn fingerprint_render_output(output: &CustomSurfaceRenderOutput) -> u
 }
 
 fn fingerprint_rect(hash: &mut u64, rect: CustomSurfaceRect) {
-    fingerprint_u64(hash, u64::from_ne_bytes(i64::from(rect.column).to_ne_bytes()));
-    fingerprint_u64(hash, u64::from_ne_bytes(i64::from(rect.row).to_ne_bytes()));
+    fingerprint_i32(hash, rect.column);
+    fingerprint_i32(hash, rect.row);
     fingerprint_u64(hash, u64::from(rect.width));
     fingerprint_u64(hash, u64::from(rect.height));
 }
@@ -68,8 +66,8 @@ fn fingerprint_cell(
     style: Option<&CustomSurfaceStyle>,
     owners: [Option<&str>; 2],
 ) {
-    fingerprint_u64(hash, u64::from_ne_bytes(i64::from(column).to_ne_bytes()));
-    fingerprint_u64(hash, u64::from_ne_bytes(i64::from(row).to_ne_bytes()));
+    fingerprint_i32(hash, column);
+    fingerprint_i32(hash, row);
     fingerprint_u64(hash, u64::from(width));
     fingerprint_bytes(hash, text.as_bytes());
     fingerprint_style(hash, style);
@@ -99,6 +97,10 @@ fn fingerprint_option_text(hash: &mut u64, value: Option<&str>) {
         }
         None => fingerprint_u64(hash, 0),
     }
+}
+
+fn fingerprint_i32(hash: &mut u64, value: i32) {
+    fingerprint_u64(hash, i64::from(value).cast_unsigned());
 }
 
 fn fingerprint_u64(hash: &mut u64, value: u64) {

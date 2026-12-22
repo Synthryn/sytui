@@ -4,7 +4,7 @@ use crate::{UnicodeClusterKind, UnicodeProfile};
 
 use super::{
     MAX_TEXT_BUFFER_BYTES,
-    model::{GlyphId, SourceMapRange, TextRun, TextStyle},
+    model::{FNV_OFFSET, GlyphId, SourceMapRange, TextRun, TextStyle, fnv1a},
     validation::TextRunError,
 };
 
@@ -203,14 +203,6 @@ fn source_units_for_mapped_run(
         source_cursor,
         context.source.len(),
     )?;
-    if display_cursor > context.display.len() || source_cursor > context.source.len() {
-        return Err(TextRunError::InvalidSourceMap);
-    }
-    if context.display.len().saturating_sub(display_cursor)
-        != context.source.len().saturating_sub(source_cursor)
-    {
-        return Err(TextRunError::InvalidSourceMap);
-    }
     Ok(units)
 }
 
@@ -224,15 +216,9 @@ fn append_identity_units(
     source_end: usize,
 ) -> Result<(), TextRunError> {
     if display_end < display_start
-        || source_start > context.source.len()
         || source_end < source_start
         || source_end > context.source.len()
-        || display_end.saturating_sub(display_start) != source_end.saturating_sub(source_start)
-    {
-        return Err(TextRunError::InvalidSourceMap);
-    }
-    let length = display_end.saturating_sub(display_start);
-    if source_start.saturating_add(length) > context.source.len()
+        || display_end - display_start != source_end.saturating_sub(source_start)
         || context.display.get(display_start..display_end)
             != context.source.get(source_start..source_end)
     {
@@ -322,17 +308,11 @@ pub(super) fn materialize_atoms(
         let source_end = last_unit.source_end;
         let source_utf16_start = first_unit.source_utf16_start;
         let source_utf16_end = last_unit.source_utf16_end;
-        let source_owner = source_units[cluster_unit_start..source_unit_index]
-            .first()
-            .map(|unit| unit.source_owner)
-            .filter(|owner| {
-                source_units[cluster_unit_start..source_unit_index]
-                    .iter()
-                    .all(|unit| unit.source_owner == *owner)
-            })
-            .flatten();
-        let replacement =
-            source_units[cluster_unit_start..source_unit_index].iter().any(|unit| unit.replacement);
+        let units = &source_units[cluster_unit_start..source_unit_index];
+        let source_owner = first_unit
+            .source_owner
+            .filter(|owner| units.iter().all(|unit| unit.source_owner == Some(*owner)));
+        let replacement = units.iter().any(|unit| unit.replacement);
         while style_ranges.get(style_index).is_some_and(|range| source_start >= range.end) {
             style_index = style_index.saturating_add(1);
         }
@@ -393,11 +373,7 @@ struct GlyphIdentityInput<'a> {
 
 impl GlyphId {
     fn new(profile: UnicodeProfile, input: &GlyphIdentityInput<'_>) -> Self {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for byte in profile.id.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
+        let mut hash = fnv1a(FNV_OFFSET, profile.id.as_bytes());
         for value in [
             input.style.id(),
             u64::from(input.style.link()),
@@ -408,28 +384,13 @@ impl GlyphId {
             input.source_utf16_range.1 as u64,
             u64::from(input.source_tracked),
         ] {
-            for byte in value.to_le_bytes() {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
+            hash = fnv1a(hash, &value.to_le_bytes());
         }
-        match input.source_owner {
-            Some(owner) => {
-                hash ^= 1;
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-                for byte in owner.to_le_bytes() {
-                    hash ^= u64::from(byte);
-                    hash = hash.wrapping_mul(0x0100_0000_01b3);
-                }
-            }
-            None => {
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
-        }
-        for byte in input.text.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
+        hash = match input.source_owner {
+            Some(owner) => fnv1a(fnv1a(hash, &[1]), &owner.to_le_bytes()),
+            None => fnv1a(hash, &[0]),
+        };
+        hash = fnv1a(hash, input.text.as_bytes());
         Self(if hash == 0 { 1 } else { hash })
     }
 }

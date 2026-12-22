@@ -37,7 +37,9 @@ pub(super) fn apply(
             None
         };
         let body = decoded.as_deref().unwrap_or(raw);
-        validate_body(body)?;
+        if body.starts_with("opacity-") && body.ends_with('%') {
+            return Err(AuthoringError::invalid("opacity utility percentage"));
+        }
         if active {
             match body {
                 "grow" => grow_utility = true,
@@ -67,13 +69,6 @@ pub(super) fn apply(
     }
     budget.release_after_drop(prepared_bytes)?;
     Ok(grow_utility)
-}
-
-fn validate_body(body: &str) -> AuthoringResult<()> {
-    if body.starts_with("opacity-") && body.ends_with('%') {
-        return Err(AuthoringError::invalid("opacity utility percentage"));
-    }
-    Ok(())
 }
 
 enum Action {

@@ -3,12 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Per-corner border radii, rendered through the retained graphics path.
-//!
-//! A corner override (`radiusTopLeft` and friends) replaces the shared
-//! `radius` for that corner only; like CSS, radii that would overlap on one
-//! side shrink proportionally.
-
 use sytui_engine::{
     CornerRadii, Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

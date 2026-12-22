@@ -1,5 +1,3 @@
-//! The placements of one solve, shared by reference count between the cache and its results.
-
 use std::sync::{Arc, OnceLock};
 
 use super::helpers::{
@@ -94,8 +92,8 @@ impl PartialEq for LayoutPlacements {
 
 impl Eq for LayoutPlacements {}
 
-/// One placement's digest. Four independent chains keep the multiplies of a placement, and of
-/// the placements after it, in flight together; one serial chain over every word was the cost.
+/// One placement's digest. Four independent chains keep its multiplies, and those of the
+/// placements after it, in flight together instead of serializing every word.
 fn placement_digest(placement: &LayoutPlacement) -> u64 {
     let mut lanes = [14_695_981_039_346_656_037_u64; 4];
     fingerprint_u64(&mut lanes[0], placement.id);

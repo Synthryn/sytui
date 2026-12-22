@@ -421,7 +421,7 @@ impl CompiledMotionKeyframe {
     }
 }
 
-/// Compiled named keyframes retained for the interpolation phase.
+/// Compiled named keyframes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompiledKeyframes {
     pub(super) name: String,

@@ -3,8 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Opening an anchored popover over a page of rounded cards and text leaves the page layer alone.
-
 use std::collections::BTreeSet;
 
 use sytui_engine::{
@@ -191,10 +189,8 @@ fn uploads<'a>(
         .collect()
 }
 
-/// A rounded card holding text under the popover used to count as interleaved with its own
-/// corner arcs below the text and the popover above it, so opening the popover rasterized
-/// the whole card as one surface and replaced its corner tiles. The card paints its fill in
-/// cells and only its arcs in pixels, so the text sits above all of it.
+/// The card paints its fill in cells and only its arcs in pixels, so its text never interleaves it
+/// with the popover and forces a repaint of the whole card.
 #[test]
 fn opening_a_popover_keeps_every_page_surface_and_uploads_only_the_popover() {
     let mut engine = scene();

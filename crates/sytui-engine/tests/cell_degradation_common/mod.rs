@@ -12,7 +12,6 @@ pub(crate) const DEPTHS: [AnsiColorDepth; 4] = [
     AnsiColorDepth::TrueColor,
     AnsiColorDepth::Ansi256,
     AnsiColorDepth::Ansi16,
-    // NO_COLOR: the shape must survive without any color.
     AnsiColorDepth::Monochrome,
 ];
 

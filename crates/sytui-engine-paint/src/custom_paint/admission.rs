@@ -29,10 +29,6 @@ impl CustomPaintAuthority {
         };
         Self { owner, generation }
     }
-
-    pub(super) const fn is_valid(self) -> bool {
-        self.owner.get() != 0 && self.generation.get() != 0
-    }
 }
 
 impl CustomPaintRegistration {

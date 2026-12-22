@@ -1,9 +1,8 @@
 //! Token-class syntax highlighting over `TextMate` grammars.
 //!
-//! A grammar names a token by a dotted scope (`keyword.control.rust`); the engine maps the
-//! innermost scope it recognises to one of a small set of [`TokenClass`]es, and the host maps a
-//! class to a theme token. A highlight request carries a line window, so a huge input costs only
-//! the window plus the parse from the nearest remembered checkpoint.
+//! The innermost scope a grammar rule recognises (`keyword.control.rust`) picks the
+//! [`TokenClass`]; a request names a line window, so a huge input costs only the window plus
+//! the parse from the nearest remembered checkpoint.
 
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -250,11 +249,6 @@ fn plain_line(text: &str) -> Vec<Token> {
     tokens
 }
 
-/// Lines of `code` as `(text, byte offset of the line start)`; a final unterminated line counts.
-fn lines_of(code: &str) -> impl Iterator<Item = &str> {
-    code.split_inclusive('\n')
-}
-
 fn without_terminator(line: &str) -> &str {
     let line = line.strip_suffix('\n').unwrap_or(line);
     line.strip_suffix('\r').unwrap_or(line)
@@ -267,7 +261,6 @@ pub fn count_lines(code: &str) -> usize {
         + usize::from(!code.is_empty() && !code.ends_with('\n'))
 }
 
-/// Parse one line, advancing `state` and `stack`; `emit` receives tokens when it is `Some`.
 fn parse_line(parser: &mut (ParseState, ScopeStack), line: &str, emit: Option<&mut Vec<Token>>) {
     let text = without_terminator(line);
     if text.len() > MAX_PARSED_LINE_BYTES {
@@ -354,7 +347,7 @@ pub fn highlight(language: &str, code: &str, window: Window) -> Highlight {
     );
     let start_line = line_index;
     let mut lines = Vec::with_capacity(range.len());
-    for line in lines_of(&code[byte..]) {
+    for line in code[byte..].split_inclusive('\n') {
         if line_index >= range.end {
             break;
         }
@@ -384,7 +377,7 @@ pub fn highlight(language: &str, code: &str, window: Window) -> Highlight {
 }
 
 fn plain_lines(code: &str, range: &std::ops::Range<usize>) -> Vec<Vec<Token>> {
-    lines_of(code)
+    code.split_inclusive('\n')
         .skip(range.start)
         .take(range.len())
         .map(|line| plain_line(without_terminator(line)))

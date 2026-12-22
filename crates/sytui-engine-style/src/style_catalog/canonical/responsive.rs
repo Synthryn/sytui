@@ -4,22 +4,9 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Viewport and container observations remain bounded integer inputs;
-    // S09 owns parsing breakpoint syntax and query dependency indexes.
-    for name in ["viewport-width", "viewport-height"] {
-        push_integer(
-            builder,
-            name,
-            StylePropertyFamily::Responsive,
-            StyleInvalidation::LayoutTextPaint,
-            0,
-            i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
-            StyleValue::Integer(0),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
-        );
-    }
     for name in [
+        "viewport-width",
+        "viewport-height",
         "viewport-min-width",
         "viewport-max-width",
         "viewport-min-height",

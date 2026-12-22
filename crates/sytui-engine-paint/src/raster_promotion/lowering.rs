@@ -5,7 +5,7 @@ use super::{
     RasterPromotionError, RasterPromotionFallback, RasterPromotionPlan, RasterPromotionSearchMatch,
     RasterPromotionSelection, RasterPromotionText,
 };
-use crate::{NativeTextSource, PaintContextId, TextSelection};
+use crate::{NativeTextSource, TextSelection};
 
 impl RasterPromotionText {
     /// Resolve one framework source selection without consulting raster pixels.
@@ -64,12 +64,6 @@ impl RasterPromotionPlan {
     #[must_use = "iterate the retained search text"]
     pub fn search_texts(&self) -> impl Iterator<Item = &str> {
         self.contexts.iter().flat_map(RasterPromotionContext::search_texts)
-    }
-
-    /// Return semantic source text for promoted anchors in deterministic order.
-    #[must_use = "iterate the retained semantic text"]
-    pub fn semantic_texts(&self) -> impl Iterator<Item = &str> {
-        self.contexts.iter().flat_map(RasterPromotionContext::semantic_texts)
     }
 
     /// Resolve copy-command text for one promoted source order.
@@ -261,22 +255,11 @@ impl RasterPromotionPlan {
         sources.dedup_by_key(|(source_order, _)| *source_order);
         sources
     }
-}
 
-impl RasterPromotionPlan {
     /// Return blocked candidates in deterministic source order.
     #[must_use]
     pub fn fallbacks(&self) -> &[RasterPromotionFallback] {
         &self.fallbacks
-    }
-
-    /// Return the context selected by identity.
-    #[must_use]
-    pub fn context(&self, id: PaintContextId) -> Option<&RasterPromotionContext> {
-        self.contexts
-            .binary_search_by_key(&id, |context| context.context)
-            .ok()
-            .and_then(|index| self.contexts.get(index))
     }
 
     /// Return whether no candidate required promotion or fallback.
@@ -289,12 +272,6 @@ impl RasterPromotionPlan {
     #[must_use]
     pub fn is_representable(&self) -> bool {
         self.fallbacks.is_empty()
-    }
-
-    /// Return the number of selected contexts.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.contexts.len()
     }
 }
 

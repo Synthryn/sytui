@@ -1,5 +1,3 @@
-//! Native semantic admission of borrowed original style authoring.
-
 mod api;
 mod assembly;
 mod color;
@@ -49,6 +47,12 @@ impl From<sytui_protocol::StyleAuthoringError> for AuthoringError {
     }
 }
 
+impl From<crate::EngineError> for AuthoringError {
+    fn from(error: crate::EngineError) -> Self {
+        Self::Resource(error)
+    }
+}
+
 impl std::fmt::Display for AuthoringError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -66,9 +70,3 @@ impl std::error::Error for AuthoringError {}
 
 #[cfg(test)]
 mod tests;
-
-impl From<crate::EngineError> for AuthoringError {
-    fn from(error: crate::EngineError) -> Self {
-        Self::Resource(error)
-    }
-}

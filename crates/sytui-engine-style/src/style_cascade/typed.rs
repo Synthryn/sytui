@@ -7,10 +7,6 @@ use super::{
 };
 
 /// One declaration carrying a typed value that may remain late-bound.
-///
-/// This is the shared cascade input for compiled utility values. Static
-/// `StyleValue` declarations use `StyleCascadeInput` and are adapted to
-/// this representation by the canonical resolver.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCascadeTypedDeclaration {
     layer: StyleCascadeLayer,
@@ -131,22 +127,6 @@ impl StyleCascadeTypedInput {
     #[must_use]
     pub const fn new() -> Self {
         Self { declarations: Vec::new(), slots: Vec::new() }
-    }
-
-    /// Construct an input from bounded typed declarations.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the declaration count exceeds the cascade bound.
-    pub fn from_declarations<I>(declarations: I) -> Result<Self, StyleCascadeError>
-    where
-        I: IntoIterator<Item = StyleCascadeTypedDeclaration>,
-    {
-        let mut input = Self::new();
-        for declaration in declarations {
-            input.push_declaration(declaration)?;
-        }
-        Ok(input)
     }
 
     /// Append an active typed declaration.

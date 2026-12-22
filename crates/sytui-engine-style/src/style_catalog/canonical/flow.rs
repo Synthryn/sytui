@@ -12,7 +12,6 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
 }
 
 fn add_flow_rows(builder: &mut CatalogBuilder) {
-    // Flow and positioning.
     push_enum(
         builder,
         "direction",
@@ -191,34 +190,7 @@ fn add_position_rows(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
-    push_position_length(
-        builder,
-        "inset",
-        StylePropertyFamily::Flow,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_position_length(
-        builder,
-        "inset-inline",
-        StylePropertyFamily::Flow,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_position_length(
-        builder,
-        "inset-block",
-        StylePropertyFamily::Flow,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    for name in ["top", "right", "bottom", "left"] {
+    for name in ["inset", "inset-inline", "inset-block", "top", "right", "bottom", "left"] {
         push_position_length(
             builder,
             name,

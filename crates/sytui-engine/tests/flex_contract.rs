@@ -57,7 +57,7 @@ fn wrapped_rows_form_bounded_lines_in_source_order() {
 }
 
 #[test]
-fn public_layout_node_literals_preserve_shorthand_gap_fallback() {
+fn row_and_column_gaps_fall_back_to_the_shorthand_gap() {
     let mut node = LayoutNode { gap: 2, row_gap: 0, column_gap: 0, ..LayoutNode::new(1) };
 
     assert_eq!(node.resolved_row_gap(), 2);
@@ -134,7 +134,7 @@ fn explicit_basis_grow_and_shrink_are_independent() {
 }
 
 #[test]
-fn canonical_flex_styles_lower_without_frontend_layout_logic() {
+fn flex_style_properties_lower_into_the_layout_request() {
     fn handle(id: u64) -> HostHandle {
         HostHandle::new(
             SessionId::new(1).expect("session"),
@@ -194,8 +194,11 @@ fn canonical_flex_styles_lower_without_frontend_layout_logic() {
     assert_eq!(retained.children[0].flex_grow, 1);
 }
 
-fn justify_request(justify: sytui_engine::LayoutJustify, reverse: bool) -> LayoutRequest {
-    let width = if matches!(justify, sytui_engine::LayoutJustify::SpaceEvenly) { 12 } else { 14 };
+fn justify_request(
+    justify: sytui_engine::LayoutJustify,
+    width: u32,
+    reverse: bool,
+) -> LayoutRequest {
     let mut first = LayoutNode::new(2);
     first.width = LayoutLength::fixed(2);
     first.height = LayoutLength::fixed(1);
@@ -222,16 +225,16 @@ fn wrapped_justification_accounts_for_fixed_gap_once_and_mirrors_reverse() {
         (sytui_engine::LayoutJustify::SpaceEvenly, 2, 8),
     ];
     for (justify, first_x, second_x) in cases {
-        let width =
+        let width: i32 =
             if matches!(justify, sytui_engine::LayoutJustify::SpaceEvenly) { 12 } else { 14 };
         let normal = LayoutAdapter::new()
-            .solve(&justify_request(justify, false))
+            .solve(&justify_request(justify, width.unsigned_abs(), false))
             .expect("wrapped justification");
         assert_eq!(placement(&normal, 2).rect.x, first_x);
         assert_eq!(placement(&normal, 3).rect.x, second_x);
 
         let reverse = LayoutAdapter::new()
-            .solve(&justify_request(justify, true))
+            .solve(&justify_request(justify, width.unsigned_abs(), true))
             .expect("reverse wrapped justification");
         assert_eq!(placement(&reverse, 2).rect.x, width - first_x - 2);
         assert_eq!(placement(&reverse, 3).rect.x, width - second_x - 2);

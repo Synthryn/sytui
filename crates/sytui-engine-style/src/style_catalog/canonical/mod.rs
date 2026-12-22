@@ -1,10 +1,12 @@
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use super::builder::CatalogBuilder;
 use super::catalog_validation::validate_id_name_lock;
 use super::{
-    CURRENT_STYLE_CATALOG_REVISION, CURRENT_STYLE_REGISTRY_REVISION, StyleCatalog, StyleRegistry,
-    StyleRegistryError,
+    CURRENT_STYLE_CATALOG_REVISION, CURRENT_STYLE_REGISTRY_REVISION, StyleCatalog,
+    StyleFallbackCategory, StyleInheritance, StyleInvalidation, StylePropertyFamily, StyleRegistry,
+    StyleRegistryError, StyleSemanticColor, StyleValue, push_bool, push_enum, push_integer,
+    push_semantic_color, push_text,
 };
 
 mod border;
@@ -66,20 +68,13 @@ impl StyleCatalog {
     ///
     /// Returns the first invariant failure if the checked-in catalog is malformed.
     pub fn canonical() -> Result<&'static Self, StyleRegistryError> {
-        static CATALOG: OnceLock<Result<StyleCatalog, StyleRegistryError>> = OnceLock::new();
-        match CATALOG.get_or_init(Self::try_canonical) {
-            Ok(catalog) => Ok(catalog),
-            Err(error) => Err(error.clone()),
-        }
+        static CATALOG: LazyLock<Result<StyleCatalog, StyleRegistryError>> =
+            LazyLock::new(StyleCatalog::try_canonical);
+        CATALOG.as_ref().map_err(Clone::clone)
     }
 }
 
 fn push_retained_parity(builder: &mut CatalogBuilder) {
-    use super::{
-        StyleFallbackCategory, StyleInheritance, StyleInvalidation, StylePropertyFamily,
-        StyleSemanticColor, StyleValue, push_bool, push_enum, push_integer, push_semantic_color,
-        push_text,
-    };
     push_integer(
         builder,
         "scrollbar-width",
@@ -105,7 +100,6 @@ fn push_retained_parity(builder: &mut CatalogBuilder) {
             StyleFallbackCategory::Cell,
         );
     }
-    // Per-corner radii override the shared `border-radius` shorthand.
     for name in [
         "border-top-left-radius",
         "border-top-right-radius",
@@ -124,8 +118,8 @@ fn push_retained_parity(builder: &mut CatalogBuilder) {
             StyleFallbackCategory::EnhancedCell,
         );
     }
-    // Directed gradients: the direction and the from/via/to stops are separate
-    // properties so utilities compose in source order, as Tailwind's variables do.
+    // Direction and from/via/to stops are separate properties so utilities compose in source
+    // order, as Tailwind's variables do.
     push_text(
         builder,
         "background-gradient-direction",
@@ -156,8 +150,8 @@ fn push_retained_parity(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::CompositedMedia,
     );
-    // Linear gradients set the shape to `linear` so a later or variant-scoped
-    // `bg-linear-*` overrides an earlier `bg-radial`, as the last background-image wins.
+    // Linear utilities set the shape to `linear` so a later or variant-scoped `bg-linear-*`
+    // overrides an earlier `bg-radial`, as the last background-image wins.
     push_text(
         builder,
         "background-gradient-shape",

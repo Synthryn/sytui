@@ -1,5 +1,3 @@
-//! Painting a detached subtree into rows of terminal text.
-
 use sytui_protocol::PropertyValue;
 
 use super::{

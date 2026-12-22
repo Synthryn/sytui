@@ -21,7 +21,7 @@ pub struct LayoutAspectRatio {
 /// Formatting context a node establishes for its in-flow children.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutDisplay {
-    /// The historical retained flow: a flex container along `direction`.
+    /// A flex container along `direction`.
     #[default]
     Flex,
     /// Block flow: children stack vertically at their natural size, never grow
@@ -109,9 +109,6 @@ pub struct LayoutGridTrack {
 }
 
 impl LayoutGridTrack {
-    /// Track that sizes itself from content (`auto` on both bounds).
-    pub const AUTO: Self = Self { min: LayoutGridBound::Auto, max: LayoutGridBound::Auto };
-
     /// Fixed-cell track.
     #[must_use]
     pub const fn fixed(cells: u32) -> Self {

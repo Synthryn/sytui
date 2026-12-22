@@ -101,20 +101,6 @@ impl StyleThemeResolver<'_> {
         resolution(resolved, dependencies, diagnostics)
     }
 
-    /// Resolve one local value source without applying a property schema.
-    pub fn resolve_value(&self, source: &StyleValueSource) -> StyleValueResolution {
-        let mut dependencies = StyleDependencySet::new();
-        let mut diagnostics = Vec::new();
-        let resolved = unaccounted(self.resolve_source(
-            source,
-            None,
-            &mut dependencies,
-            &mut diagnostics,
-            &mut Unaccounted,
-        ));
-        resolution(resolved, dependencies, diagnostics)
-    }
-
     pub(super) fn resolve_source<B: ThemeAccounting>(
         &self,
         source: &StyleValueSource,
@@ -433,14 +419,4 @@ fn resolution(
         None => (None, Vec::new()),
     };
     StyleValueResolution { value, dependencies, diagnostics, token_chain }
-}
-
-/// Resolve one token against a registry/theme pair.
-#[must_use]
-pub fn resolve_style_token(
-    registry: &StyleRegistry,
-    theme: &StyleTheme,
-    reference: &StyleTokenReference,
-) -> StyleValueResolution {
-    StyleThemeResolver::new(registry, theme).resolve_token(reference)
 }

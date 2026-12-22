@@ -1,10 +1,3 @@
-//! The canonical `StyleIR` property vocabulary.
-//!
-//! [`StyleRegistry`](crate::StyleRegistry) owns the wire-level property
-//! metadata. This module adds the authoring-facing catalog metadata that is
-//! specific to each accepted `StyleIR` family: family, invalidation, capability
-//! requirement, lower-tier degradation, and explicit support boundaries.
-
 use sytui_protocol::Revision;
 
 use crate::{
@@ -72,9 +65,7 @@ use value_validation::{
 pub(crate) use shorthands::shorthand_properties;
 
 #[cfg(test)]
-fn json_string(value: &str) -> String {
-    push_helpers::json_string(value)
-}
+use push_helpers::json_string;
 
 #[cfg(test)]
 mod tests {

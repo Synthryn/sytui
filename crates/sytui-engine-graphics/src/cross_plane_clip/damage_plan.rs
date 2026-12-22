@@ -1,10 +1,9 @@
 //! Damage plan: which output plane a retained paint change affects.
 
-use super::damage::{CrossPlaneDamage, merge_cross_plane_damage};
+use super::damage::CrossPlaneDamage;
 use super::damage_nodes::validate_damage_rect;
 use super::damage_planner::DamageAccumulators;
-use super::geometry::union_paint;
-use super::{ClipRect, CrossPlaneClipError, PaintRect};
+use super::{CrossPlaneClipError, PaintRect};
 
 /// The output plane affected by a retained paint change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -22,12 +21,7 @@ pub enum CrossPlaneDamageKind {
     Cleanup,
 }
 
-/// Damage for the retained cell, raster, effect, placement, and cleanup
-/// planes.
-///
-/// Each category is independently bounded to the old and new regions. The
-/// aggregate `all` result is the conservative set a renderer can repaint when
-/// it does not need to distinguish the output plane.
+/// Damage per output plane, plus `all` for renderers that do not tell them apart.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CrossPlaneDamagePlan {
     pub(super) all: CrossPlaneDamage,
@@ -58,11 +52,6 @@ impl CrossPlaneDamagePlan {
 
     /// Construct the categorized damage for one custom raster placement.
     ///
-    /// Custom raster admission has two independent pieces of state: an
-    /// immutable resource identity and its placement. Keeping both categories
-    /// means a replacement can clear the old pixels even when a renderer only
-    /// consumes one aggregate damage list.
-    ///
     /// # Errors
     ///
     /// Returns an error when the old/new region union cannot be represented in
@@ -77,10 +66,6 @@ impl CrossPlaneDamagePlan {
 
     /// Construct custom-surface damage with separate content and placement
     /// rectangles.
-    ///
-    /// Content damage is categorized as raster work while placement damage is
-    /// categorized independently. The aggregate retains the union of both so
-    /// one bounded renderer-facing list cannot lose an old placement.
     ///
     /// # Errors
     ///
@@ -106,38 +91,9 @@ impl CrossPlaneDamagePlan {
         accumulators.finish(resources_changed)
     }
 
-    /// Merge categorized damage without discarding an earlier plan.
-    ///
-    /// Category regions are unioned independently while the aggregate keeps a
-    /// conservative old/new result. This is used when a custom surface is
-    /// admitted into a frame that already carries scene damage.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when one of the category unions overflows.
-    pub fn merge(self, other: Self) -> Result<Self, CrossPlaneClipError> {
-        let explicit_viewport = match (self.explicit_viewport, other.explicit_viewport) {
-            (Some(left), Some(right)) => Some(union_paint(left, right)?),
-            (Some(viewport), None) | (None, Some(viewport)) => Some(viewport),
-            (None, None) => None,
-        };
-        Ok(Self {
-            all: merge_cross_plane_damage(self.all, other.all)?,
-            cell: merge_cross_plane_damage(self.cell, other.cell)?,
-            raster: merge_cross_plane_damage(self.raster, other.raster)?,
-            effect_outset: merge_cross_plane_damage(self.effect_outset, other.effect_outset)?,
-            placement: merge_cross_plane_damage(self.placement, other.placement)?,
-            cleanup: merge_cross_plane_damage(self.cleanup, other.cleanup)?,
-            resources_changed: self.resources_changed || other.resources_changed,
-            explicit_viewport,
-        })
-    }
-
     /// Construct an explicit full-viewport invalidation.
     ///
-    /// A viewport repaint is never inferred by [`crate::CrossPlaneDamagePlanner`].
-    /// Callers use this constructor only when a protocol, renderer, or
-    /// terminal rule explicitly invalidates the current viewport.
+    /// [`crate::CrossPlaneDamagePlanner`] never infers one.
     ///
     /// # Errors
     ///
@@ -161,12 +117,6 @@ impl CrossPlaneDamagePlan {
     #[must_use]
     pub const fn all(self) -> CrossPlaneDamage {
         self.all
-    }
-
-    /// Return the aggregate damage across every output plane.
-    #[must_use]
-    pub const fn damage(self) -> CrossPlaneDamage {
-        self.all()
     }
 
     /// Return native cell/text damage.
@@ -199,27 +149,10 @@ impl CrossPlaneDamagePlan {
         self.cleanup
     }
 
-    /// Return a category by its stable kind.
-    #[must_use]
-    pub const fn category(self, kind: CrossPlaneDamageKind) -> CrossPlaneDamage {
-        match kind {
-            CrossPlaneDamageKind::Cell => self.cell,
-            CrossPlaneDamageKind::Raster => self.raster,
-            CrossPlaneDamageKind::EffectOutset => self.effect_outset,
-            CrossPlaneDamageKind::Placement => self.placement,
-            CrossPlaneDamageKind::Cleanup => self.cleanup,
-        }
-    }
-
     /// Return bounded aggregate repaint regions in deterministic order.
     #[must_use]
     pub fn regions(&self) -> &[PaintRect] {
         self.all.regions()
-    }
-
-    /// Return bounded aggregate regions as terminal-neutral values.
-    pub fn wire_regions(&self) -> impl Iterator<Item = ClipRect> + '_ {
-        self.all.wire_regions()
     }
 
     /// Return whether this plan requests an explicit viewport invalidation.

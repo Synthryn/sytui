@@ -1,8 +1,3 @@
-//! Bounded, renderer-neutral RGBA pixel storage.
-//!
-//! This module owns only a zeroed byte buffer and checked views into it. It
-//! deliberately does not draw, encode, or depend on a graphics backend.
-
 mod clipping;
 mod model;
 mod pixel_operations;

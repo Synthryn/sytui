@@ -1,4 +1,4 @@
-//! Encoder that turns a frame diff into ANSI bytes with cursor carry and span tracking.
+//! Turns a frame diff into ANSI bytes.
 
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
@@ -170,9 +170,7 @@ fn encode_style_replacement(
             .output
             .push_str(&style_sequence(context.options.styles.get(replacement.style), depth));
     }
-    for _ in 0..replacement.width {
-        context.output.output.push(' ');
-    }
+    push_blanks(context.output.output, replacement.width);
     context.output.plain_cursor.column = replacement.column.saturating_add(replacement.width);
     if context.options.capabilities.cursor && !context.options.plain_output {
         context.output.carry.cursor =
@@ -279,9 +277,7 @@ fn encode_replacement(
             close_link(context.output.output, &mut carry.link);
             context.output.output.push_str(RESET_STYLE);
             carry.pen = Some(AnsiStyle::plain());
-            for _ in 0..old_width.saturating_sub(patch.width) {
-                context.output.output.push(' ');
-            }
+            push_blanks(context.output.output, old_width - patch.width);
         }
         if cursor_is_predictable(&patch.text, patch.width / text_scale(patch.style)) {
             // Leave the style active; the next patch continues it, or the frame trailer resets.
@@ -295,9 +291,7 @@ fn encode_replacement(
         write_cursor(context.output.output, cursor, row, column);
         context.output.output.push_str(RESET_STYLE);
         carry.pen = Some(AnsiStyle::plain());
-        for _ in 0..old_width {
-            context.output.output.push(' ');
-        }
+        push_blanks(context.output.output, old_width);
         carry.cursor = Some((row, column.saturating_add(old_width)));
     }
     Ok(())
@@ -339,16 +333,10 @@ fn encode_plain_replacement(
                 byte_end,
             });
         }
-        if old_width > patch.width {
-            for _ in 0..old_width.saturating_sub(patch.width) {
-                context.output.push(' ');
-            }
-        }
+        push_blanks(context.output, old_width.saturating_sub(patch.width));
         context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
     } else {
-        for _ in 0..old_width {
-            context.output.push(' ');
-        }
+        push_blanks(context.output, old_width);
         context.plain_cursor.column = column.saturating_add(old_width);
     }
     Ok(())
@@ -410,9 +398,7 @@ fn encode_non_positioned_replacement(
         if clears_tail {
             close_link(context.output, &mut context.carry.link);
             context.output.push_str(RESET_STYLE);
-            for _ in 0..old_width.saturating_sub(patch.width) {
-                context.output.push(' ');
-            }
+            push_blanks(context.output, old_width - patch.width);
         } else {
             // Leave the style active; the next patch continues it, resets it, or the frame
             // trailer does.
@@ -424,12 +410,14 @@ fn encode_non_positioned_replacement(
         if active.is_some() {
             context.output.push_str(RESET_STYLE);
         }
-        for _ in 0..old_width {
-            context.output.push(' ');
-        }
+        push_blanks(context.output, old_width);
         context.plain_cursor.column = column.saturating_add(old_width);
     }
     Ok(())
+}
+
+fn push_blanks(output: &mut String, count: usize) {
+    output.extend(std::iter::repeat_n(' ', count));
 }
 
 fn plain_position(output: &mut String, cursor: &mut PlainCursor, row: usize, column: usize) {
@@ -517,12 +505,12 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
         output.push_str(&patch.text);
         output.push_str("\x1b\\");
     } else if style.conceal {
-        output.extend(std::iter::repeat_n(' ', patch.width));
+        push_blanks(output, patch.width);
     } else if patch.text.len() != patch.width
         && patch.text.bytes().all(|byte| matches!(byte, 0x20..=0x7e))
     {
         output.extend(patch.text.chars().take(patch.width));
-        output.extend(std::iter::repeat_n(' ', patch.width.saturating_sub(patch.text.len())));
+        push_blanks(output, patch.width.saturating_sub(patch.text.len()));
     } else {
         output.push_str(&patch.text);
     }

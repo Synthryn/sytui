@@ -237,10 +237,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             return Err(LayoutError::invalid("layout node generations must be non-zero"));
         }
         if !self.seen.insert(node.id) {
-            return Err(LayoutError::invalid_owned(format!(
-                "layout node ID {} is duplicated",
-                node.id
-            )));
+            return Err(LayoutError::invalid(format!("layout node ID {} is duplicated", node.id)));
         }
         self.node_count = self.node_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
         if self.node_count > self.limits.max_nodes {
@@ -461,7 +458,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 ));
             }
             if !names.insert(condition.name.as_str()) {
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "layout condition {:?} is duplicated",
                     condition.name
                 )));
@@ -516,19 +513,19 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let mut overlay_ids = BTreeSet::new();
         for overlay in overlays {
             if overlay.id == 0 || self.has_node(overlay.id) {
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "overlay ID {} must be non-zero and distinct from nodes",
                     overlay.id
                 )));
             }
             if !overlay_ids.insert(overlay.id) {
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "overlay ID {} is duplicated",
                     overlay.id
                 )));
             }
             if !self.has_node(overlay.owner_id) {
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "overlay owner {} does not exist",
                     overlay.owner_id
                 )));
@@ -560,7 +557,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
 
     fn validate_flex_weight(value: u32, label: &str) -> Result<(), LayoutError> {
         if value > MAX_FLEX_WEIGHT {
-            return Err(LayoutError::invalid_owned(format!(
+            return Err(LayoutError::invalid(format!(
                 "{label} exceeds the bound of {MAX_FLEX_WEIGHT}"
             )));
         }
@@ -582,7 +579,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         if let (Some(minimum), Some(maximum)) = (minimum, maximum)
             && minimum > maximum
         {
-            return Err(LayoutError::invalid_owned(format!(
+            return Err(LayoutError::invalid(format!(
                 "minimum {axis} cannot exceed maximum {axis}"
             )));
         }

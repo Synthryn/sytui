@@ -1,10 +1,6 @@
 use sytui_engine::{LayoutAxis, LayoutLength, LayoutNode};
 
 pub(crate) fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
-    root_with_width(children, width, height)
-}
-
-pub(crate) fn root_with_width(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
     let mut node = LayoutNode::new(1);
     node.direction = LayoutAxis::Row;
     node.width = LayoutLength::fixed(width);

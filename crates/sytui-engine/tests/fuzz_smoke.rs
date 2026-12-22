@@ -3,8 +3,6 @@
     reason = "This fuzz corpus uses immediate-failure setup assertions in actual test helpers."
 )]
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use sytui_engine::Engine;
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
@@ -19,8 +17,7 @@ fn handle(node: u64) -> HostHandle {
     )
 }
 
-fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });
@@ -28,7 +25,7 @@ fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
 }
 
 #[test]
-fn deterministic_operation_sequences_preserve_engine_safety() {
+fn applying_any_subset_of_the_batches_never_panics() {
     let root = handle(1);
     let child = handle(2);
     let root_batch = batch(1, vec![Mutation::CreateRoot { handle: root }]);
@@ -47,21 +44,16 @@ fn deterministic_operation_sequences_preserve_engine_safety() {
     let invalid_batch = batch(3, vec![Mutation::CreateView { handle: child, parent: root }]);
     let batches = [root_batch, child_batch, invalid_batch];
 
-    for sequence in 0..256_u16 {
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            let mut engine = Engine::new();
-            for (index, candidate) in batches.iter().enumerate() {
-                if sequence & (1 << index) != 0 {
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the fuzz smoke accepts any outcome except a panic"
-                    )]
-                    let _ = engine.apply_batch(candidate);
-                }
+    for subset in 0..8_u8 {
+        let mut engine = Engine::new();
+        for (index, candidate) in batches.iter().enumerate() {
+            if subset & (1 << index) != 0 {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the fuzz smoke accepts any outcome except a panic"
+                )]
+                let _ = engine.apply_batch(candidate);
             }
-            let _ = engine.node_count();
-            let _ = engine.roots();
-        }));
-        assert!(result.is_ok(), "operation sequence {sequence} panicked");
+        }
     }
 }

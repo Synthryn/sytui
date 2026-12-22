@@ -1,13 +1,34 @@
 use std::sync::Arc;
 
 use super::{
-    CellGrid, CellRole, CellSpan, CursorShape, InputWrap, TextCursor, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextSelection, TextStyle,
+    CellGrid, CellRole, CellSpan, CursorShape, GlyphId, InputWrap, TextCursor, TextLayoutOptions,
+    TextRun, TextRunBuffer, TextSelection, TextStyle,
 };
 use crate::default_unicode_profile;
 
 fn run(value: &str, style: u64) -> TextRun {
     TextRun::new(value, TextStyle::new(style)).expect("bounded run")
+}
+
+/// A one-byte, one-cell span at `column`.
+fn narrow_span(column: usize, glyph: GlyphId) -> CellSpan {
+    CellSpan {
+        row: 0,
+        column,
+        width: 1,
+        text: Arc::from("x"),
+        source_start: column,
+        source_end: column + 1,
+        source_utf16_start: column,
+        source_utf16_end: column + 1,
+        source_tracked: true,
+        source_owner: None,
+        glyph,
+        style: TextStyle::new(2),
+        selected: false,
+        selectable: true,
+        cursor: false,
+    }
 }
 
 #[test]
@@ -246,24 +267,7 @@ fn wide_head_overwrite_clears_previous_continuation() {
     let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
     let mut grid = CellGrid::new(4, 1).expect("grid");
     grid.write_span(&frame.spans()[0]).expect("wide write");
-    let overwrite = super::CellSpan {
-        row: 0,
-        column: 0,
-        width: 1,
-        text: Arc::from("x"),
-        source_start: 0,
-        source_end: 1,
-        source_utf16_start: 0,
-        source_utf16_end: 1,
-        source_tracked: true,
-        source_owner: None,
-        glyph: frame.spans()[0].glyph_id(),
-        style: TextStyle::new(2),
-        selected: false,
-        selectable: true,
-        cursor: false,
-    };
-    grid.write_span(&overwrite).expect("narrow overwrite");
+    grid.write_span(&narrow_span(0, frame.spans()[0].glyph_id())).expect("narrow overwrite");
 
     assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Head);
     assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Empty);
@@ -275,24 +279,7 @@ fn wide_continuation_overwrite_clears_previous_head() {
     let frame = buffer.layout(4, TextLayoutOptions::default()).expect("layout");
     let mut grid = CellGrid::new(4, 1).expect("grid");
     grid.write_span(&frame.spans()[0]).expect("wide write");
-    let overwrite = super::CellSpan {
-        row: 0,
-        column: 1,
-        width: 1,
-        text: Arc::from("x"),
-        source_start: 1,
-        source_end: 2,
-        source_utf16_start: 1,
-        source_utf16_end: 2,
-        source_tracked: true,
-        source_owner: None,
-        glyph: frame.spans()[0].glyph_id(),
-        style: TextStyle::new(2),
-        selected: false,
-        selectable: true,
-        cursor: false,
-    };
-    grid.write_span(&overwrite).expect("narrow overwrite");
+    grid.write_span(&narrow_span(1, frame.spans()[0].glyph_id())).expect("narrow overwrite");
 
     assert_eq!(grid.cell(0, 0).expect("cell").role(), CellRole::Empty);
     assert_eq!(grid.cell(0, 1).expect("cell").role(), CellRole::Head);

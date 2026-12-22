@@ -1,9 +1,3 @@
-//! Redacted retained-style merge evidence for one node.
-//!
-//! The retained style map is the class lowering overlaid by inline styles
-//! (inline wins). This records, per retained key, which side the effective
-//! value came from, plus a value-kind code; values themselves are omitted.
-
 use super::{BTreeMap, MAX_STYLE_INSPECTION_PROPERTIES};
 use crate::storage;
 

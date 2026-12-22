@@ -332,10 +332,6 @@ pub(crate) fn clip_for_axes(
     }
 }
 
-pub(crate) fn policy_code(policy: &super::style::LayoutTextPolicy) -> u64 {
-    fingerprint_hashed_value(policy)
-}
-
 pub(crate) fn fingerprint_hashed_value<T: std::hash::Hash>(value: &T) -> u64 {
     use std::hash::Hasher;
     let mut hasher = IdHasher::default();

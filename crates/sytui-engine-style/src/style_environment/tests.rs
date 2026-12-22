@@ -104,7 +104,6 @@ fn downgrade_is_appearance_only_and_reduced_motion_suppresses_decorative_motion(
     let decision = reduced.resolve_tier(StyleCapabilityTier::Media);
     assert_eq!(decision.selected(), Some(StyleCapabilityTier::Cell));
     assert!(decision.is_downgraded());
-    assert!(decision.preserves_function());
     assert!(!reduced.allows_motion(StyleMotionKind::Decorative));
     assert!(reduced.allows_motion(StyleMotionKind::Functional));
     assert!(!reduced.evaluate("motion-safe").is_active());

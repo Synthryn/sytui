@@ -1,10 +1,9 @@
 //! Redacted records and bounds that describe style inspection of one node.
 
 use super::{
-    Revision, StyleCapabilityRequirement, StyleCascadeLayer, StyleCascadeProvenance,
-    StyleCatalogDependency, StyleCatalogEntry, StyleContextGeneration, StylePaintCellOutcome,
-    StylePaintRichOutcome, StylePropertyId, StyleThemeDiagnosticCode, StyleValueOrigin,
-    StyleValueProvenance, fmt,
+    Revision, StyleCapabilityRequirement, StyleCascadeLayer, StyleCatalogDependency,
+    StyleCatalogEntry, StyleContextGeneration, StylePaintCellOutcome, StylePaintRichOutcome,
+    StylePropertyId, StyleThemeDiagnosticCode, StyleValueOrigin, StyleValueProvenance, fmt,
 };
 use super::{StyleLengthInspection, StyleValueInspection};
 use crate::storage;
@@ -16,12 +15,6 @@ pub const CURRENT_STYLE_INSPECTION_REVISION: Revision = Revision::new(0, 1);
 pub const MAX_STYLE_INSPECTION_PROPERTIES: usize = crate::MAX_STYLE_REGISTRY_ENTRIES;
 /// Maximum variant decisions retained by one inspection.
 pub const MAX_STYLE_INSPECTION_VARIANTS: usize = crate::MAX_VARIANT_PREFIXES;
-/// Maximum `PaintIR` nodes retained by one inspection.
-pub const MAX_STYLE_INSPECTION_NODES: usize = crate::MAX_PAINT_NODES;
-/// Maximum stacking contexts retained by one inspection.
-pub const MAX_STYLE_INSPECTION_CONTEXTS: usize = crate::MAX_PAINT_CONTEXTS;
-/// Maximum damage regions retained by one inspection category.
-pub const MAX_STYLE_INSPECTION_REGIONS: usize = crate::MAX_GRAPHICS_FRAME_DAMAGE_REGIONS;
 /// Maximum diagnostics retained by one inspection.
 pub const MAX_STYLE_INSPECTION_DIAGNOSTICS: usize = 1_024;
 
@@ -168,19 +161,6 @@ impl StyleProgramSourceInspection {
 }
 
 impl StyleWinnerInspection {
-    pub(super) fn from_cascade(provenance: StyleCascadeProvenance) -> Self {
-        Self {
-            layer: provenance.layer(),
-            order: provenance.order(),
-            default_value: provenance.is_default(),
-            origin: None,
-            fallback: false,
-            token_source: false,
-            selected_declaration_index: None,
-            program_source: None,
-        }
-    }
-
     pub(super) fn from_theme(provenance: Option<&StyleValueProvenance>) -> Self {
         let Some(provenance) = provenance else {
             return Self {
@@ -296,12 +276,6 @@ impl StyleDegradationInspection {
             reason_code: degradation.reason_code(),
             reason_text: degradation.reason_text(),
         }
-    }
-
-    /// Return the lower-tier category.
-    #[must_use]
-    pub const fn category(self) -> crate::StyleFallbackCategory {
-        self.category
     }
 
     /// Return the stable lower-tier category code.
@@ -591,12 +565,6 @@ impl StyleVariantInspection {
     #[must_use]
     pub const fn ordinal(self) -> usize {
         self.ordinal
-    }
-
-    /// Return a stable variant identity when the source owns one.
-    #[must_use]
-    pub const fn variant_id(self) -> Option<u64> {
-        self.variant_id
     }
 
     /// Return the canonical code; arbitrary raw token text is never returned.

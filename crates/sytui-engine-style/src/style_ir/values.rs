@@ -51,7 +51,7 @@ impl StyleBorder {
         self.color
     }
 
-    /// Validate border widths against POC bounds.
+    /// Validate border widths against the style limits.
     ///
     /// # Errors
     ///
@@ -104,11 +104,6 @@ impl OpacityIntent {
             Self::Transparent => 0,
             Self::Alpha(value) | Self::Group(value) => value,
         }
-    }
-
-    /// Return whether this intent requires non-opaque compositing.
-    pub(crate) const fn requires_compositing(self) -> bool {
-        self.value() != u8::MAX
     }
 
     /// Return the explicit cell alpha fallback.
@@ -254,7 +249,7 @@ impl StylePaint {
     /// # Errors
     ///
     /// Returns an error when a border, radius, gradient, shadow, or opacity
-    /// value exceeds the bounded POC domain.
+    /// value exceeds the style domain.
     pub fn try_new(
         foreground: PaintColor,
         background: PaintColor,
@@ -383,17 +378,17 @@ impl StylePaint {
         self.opacity
     }
 
-    /// Validate rich paint values against POC bounds.
+    /// Validate rich paint values against the style limits.
     ///
     /// # Errors
     ///
     /// Returns an error when a border, radius, gradient, or shadow value is
-    /// outside the bounded POC domain.
+    /// outside the style domain.
     pub fn validate(&self) -> Result<(), StyleError> {
         self.border.validate()?;
         let radius = self.radii().max().max(self.radius);
         if radius > MAX_STYLE_RADIUS {
-            return Err(StyleError::limit(format!(
+            return Err(StyleError::new(format!(
                 "style radius {radius} exceeds maximum {MAX_STYLE_RADIUS}"
             )));
         }
@@ -486,13 +481,13 @@ impl CellPaintFallback {
     pub fn validate(self) -> Result<(), StyleError> {
         self.border.validate()?;
         if self.radius > MAX_STYLE_RADIUS {
-            return Err(StyleError::limit(format!(
+            return Err(StyleError::new(format!(
                 "cell fallback radius {} exceeds maximum {MAX_STYLE_RADIUS}",
                 self.radius
             )));
         }
         if let CellShadowFallback::Hard { offset, .. } = self.shadow {
-            offset.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+            offset.validate().map_err(|error| StyleError::new(error.to_string()))?;
         }
         Ok(())
     }

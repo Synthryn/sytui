@@ -113,7 +113,6 @@ pub(crate) fn assert_close(actual: Rgba, expected: [u8; 4], tolerance: u8) {
     }
 }
 
-/// One lowered colour from `color: <css>`.
 pub(crate) fn color(css: &str) -> Result<Rgba, String> {
     let set = lower(&[("color", css)]);
     if let Some(diagnostic) = set.diagnostics.first() {

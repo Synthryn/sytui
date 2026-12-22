@@ -60,9 +60,8 @@ impl TextFrame {
         for (row, row_spans) in by_row.iter_mut().enumerate() {
             row_spans.sort_by_key(|span| span.column);
             let placed = Row::new(row_spans, columns, lead, positions);
-            let offset = placed
-                .as_ref()
-                .map_or(0, |placed| alignment_offset(alignment, columns, placed.total));
+            let offset =
+                placed.as_ref().map_or(0, |placed| alignment.offset(columns, placed.total));
             if let Some(placed) = placed {
                 placed.append(row_spans, row * row_scale, offset, &mut spans);
                 if let Some(location) = cursor.filter(|cursor| cursor.row == row) {
@@ -89,9 +88,7 @@ impl TextFrame {
         }
         Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
     }
-}
 
-impl TextFrame {
     /// Stretch the frame to `factor` times the cells in each direction: every grapheme takes
     /// `factor` times its width on the first of `factor` rows, wearing `restyle(style)`.
     ///
@@ -127,15 +124,6 @@ impl TextFrame {
             grid.write_span(span)?;
         }
         Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor: None })
-    }
-}
-
-fn alignment_offset(alignment: TextAlign, columns: usize, total: usize) -> usize {
-    let free = columns.saturating_sub(total);
-    match alignment {
-        TextAlign::Start => 0,
-        TextAlign::Center => free / 2,
-        TextAlign::End => free,
     }
 }
 

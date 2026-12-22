@@ -9,8 +9,8 @@ use super::{
     validation::{validate_progress, validate_sampled_value, validate_transition_value},
 };
 use crate::{
-    CompiledKeyframes, CompiledMotionProperty, CompiledMotionValue, MotionDirection,
-    MotionPlayState, MotionRepeat, MotionTiming, StyleValue, StyleValueKind,
+    CompiledKeyframes, CompiledMotionProperty, CompiledMotionValue, MotionDirection, MotionRepeat,
+    MotionTiming, StyleValue, StyleValueKind,
 };
 
 /// Apply scheduler elapsed time to one timing contract.
@@ -37,11 +37,9 @@ pub fn sample_motion_timing(
             "motion timing exceeds the bounded scheduler contract",
         ));
     }
-    let paused = matches!(timing.play_state(), MotionPlayState::Paused);
     if cancelled {
         return Ok(MotionTimingSample {
             phase: MotionTimelinePhase::Cancelled,
-            paused,
             ..MotionTimingSample::default()
         });
     }
@@ -52,75 +50,48 @@ pub fn sample_motion_timing(
             phase: MotionTimelinePhase::BeforeDelay,
             progress: direction_progress(timing.direction(), 0, 0),
             eased_progress: direction_progress(timing.direction(), 0, 0),
-            paused,
             has_iteration: !matches!(timing.repeat(), MotionRepeat::Count(0)),
             ..MotionTimingSample::default()
         });
     }
 
+    // A zero-duration timeline is active only at the instant its delay ends.
+    let instant_phase =
+        if elapsed_ms == delay { MotionTimelinePhase::Active } else { MotionTimelinePhase::After };
+    let duration = u64::from(timing.duration_ms());
     let Some(iterations) = timing.repeat().count_value() else {
-        if timing.duration_ms() == 0 {
-            let phase = if elapsed_ms == delay {
-                MotionTimelinePhase::Active
-            } else {
-                MotionTimelinePhase::After
-            };
-            return sample_instant(timing, 0, paused, phase, true);
+        if duration == 0 {
+            return sample_iteration_end(timing, 0, instant_phase);
         }
-        return sample_running_timeline(timing, elapsed_ms - delay, None, paused);
+        return sample_running_timeline(timing, elapsed_ms - delay, duration);
     };
     if iterations == 0 {
         return Ok(MotionTimingSample {
             phase: MotionTimelinePhase::After,
-            paused,
             ..MotionTimingSample::default()
         });
     }
 
-    let duration = u64::from(timing.duration_ms());
+    let last_iteration = u64::from(iterations - 1);
     if duration == 0 {
-        let iteration = u64::from(iterations - 1);
-        let phase = if elapsed_ms == delay {
-            MotionTimelinePhase::Active
-        } else {
-            MotionTimelinePhase::After
-        };
-        return sample_instant(timing, iteration, paused, phase, true);
+        return sample_iteration_end(timing, last_iteration, instant_phase);
     }
     let total = duration.checked_mul(u64::from(iterations)).ok_or_else(|| {
         MotionInterpolationError::arithmetic("motion timeline duration overflowed")
     })?;
     let active_ms = elapsed_ms - delay;
     if active_ms >= total {
-        let iteration = u64::from(iterations - 1);
-        return Ok(MotionTimingSample {
-            phase: MotionTimelinePhase::After,
-            iteration,
-            progress: direction_progress(timing.direction(), iteration, MOTION_PROGRESS_MAX),
-            eased_progress: ease_motion_progress(
-                timing.easing(),
-                direction_progress(timing.direction(), iteration, MOTION_PROGRESS_MAX),
-            )?,
-            reversed: reverses(timing.direction(), iteration),
-            paused,
-            has_iteration: true,
-            terminal: true,
-        });
+        return sample_iteration_end(timing, last_iteration, MotionTimelinePhase::After);
     }
-    sample_running_timeline(timing, active_ms, Some(duration), paused)
+    sample_running_timeline(timing, active_ms, duration)
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn sample_running_timeline(
     timing: MotionTiming,
     active_ms: u64,
-    duration: Option<u64>,
-    paused: bool,
+    duration: u64,
 ) -> Result<MotionTimingSample, MotionInterpolationError> {
-    let duration = duration.unwrap_or_else(|| u64::from(timing.duration_ms()));
-    if duration == 0 {
-        return sample_instant(timing, 0, paused, MotionTimelinePhase::Active, false);
-    }
     let iteration = active_ms / duration;
     let remainder = active_ms % duration;
     let raw = u16::try_from(
@@ -137,18 +108,15 @@ fn sample_running_timeline(
         progress,
         eased_progress: ease_motion_progress(timing.easing(), progress)?,
         reversed: reverses(timing.direction(), iteration),
-        paused,
         has_iteration: true,
         terminal: false,
     })
 }
 
-fn sample_instant(
+fn sample_iteration_end(
     timing: MotionTiming,
     iteration: u64,
-    paused: bool,
     phase: MotionTimelinePhase,
-    terminal: bool,
 ) -> Result<MotionTimingSample, MotionInterpolationError> {
     let progress = direction_progress(timing.direction(), iteration, MOTION_PROGRESS_MAX);
     Ok(MotionTimingSample {
@@ -157,9 +125,8 @@ fn sample_instant(
         progress,
         eased_progress: ease_motion_progress(timing.easing(), progress)?,
         reversed: reverses(timing.direction(), iteration),
-        paused,
         has_iteration: true,
-        terminal,
+        terminal: true,
     })
 }
 
@@ -213,9 +180,6 @@ pub fn sample_compiled_values(
 
 /// Sample one transition value against a compiled property contract.
 ///
-/// Transition declarations carry property metadata but not values. This
-/// helper keeps the value validation and interpolation on the engine side so
-/// native playback owners do not need to reconstruct the interpolation rules.
 /// Discrete properties retain the source value until the terminal sample.
 ///
 /// # Errors
@@ -306,86 +270,47 @@ fn sample_property(
     values: &[(u16, &CompiledMotionValue)],
     progress: u16,
 ) -> Result<MotionSampledValue, MotionInterpolationError> {
-    let Some((first_offset, first)) = values.first() else {
+    let (Some(&(first_offset, first)), Some(&(last_offset, last))) =
+        (values.first(), values.last())
+    else {
         return Err(MotionInterpolationError::new(
             MotionInterpolationErrorKind::MissingValue,
             format!("keyframe property {} has no value", property.name()),
         ));
     };
-    if let Some((_, value)) = values.iter().rev().find(|(offset, _)| *offset == progress) {
-        return Ok(MotionSampledValue::new(
-            property,
-            value.value().clone(),
-            if property.is_interpolated() {
-                MotionSampleKind::Interpolated
-            } else {
-                MotionSampleKind::Discrete
-            },
-        ));
+    let sampled = |value: &CompiledMotionValue, kind| {
+        Ok(MotionSampledValue::new(property, value.value().clone(), kind))
+    };
+    let keyframe_kind = if property.is_interpolated() {
+        MotionSampleKind::Interpolated
+    } else {
+        MotionSampleKind::Discrete
+    };
+    if let Some(&(_, value)) = values.iter().rev().find(|(offset, _)| *offset == progress) {
+        return sampled(value, keyframe_kind);
     }
     if values.len() == 1 {
-        return Ok(MotionSampledValue::new(
-            property,
-            first.value().clone(),
-            MotionSampleKind::Discrete,
-        ));
+        return sampled(first, MotionSampleKind::Discrete);
     }
-    if progress <= *first_offset {
-        let (_, first) =
-            values.iter().take_while(|(offset, _)| *offset == *first_offset).last().ok_or_else(
-                || {
-                    MotionInterpolationError::new(
-                        MotionInterpolationErrorKind::MissingValue,
-                        format!("keyframe property {} has no value", property.name()),
-                    )
-                },
-            )?;
-        return Ok(MotionSampledValue::new(
-            property,
-            first.value().clone(),
-            if property.is_interpolated() {
-                MotionSampleKind::Interpolated
-            } else {
-                MotionSampleKind::Discrete
-            },
-        ));
+    if progress < first_offset {
+        let value = values
+            .iter()
+            .take_while(|(offset, _)| *offset == first_offset)
+            .last()
+            .map_or(first, |&(_, value)| value);
+        return sampled(value, keyframe_kind);
     }
-    let Some((last_offset, last)) = values.last() else {
-        return Err(MotionInterpolationError::new(
-            MotionInterpolationErrorKind::MissingValue,
-            format!("keyframe property {} has no value", property.name()),
-        ));
-    };
-    if progress >= *last_offset {
-        return Ok(MotionSampledValue::new(
-            property,
-            last.value().clone(),
-            if property.is_interpolated() {
-                MotionSampleKind::Interpolated
-            } else {
-                MotionSampleKind::Discrete
-            },
-        ));
+    if progress > last_offset {
+        return sampled(last, keyframe_kind);
     }
-    for pair in values.windows(2) {
-        let (left_offset, left) = pair[0];
-        let (right_offset, right) = pair[1];
-        if progress > right_offset {
-            continue;
-        }
-        let span = u32::from(right_offset - left_offset);
-        if span == 0 {
-            return Ok(MotionSampledValue::new(
-                property,
-                right.value().clone(),
-                MotionSampleKind::Discrete,
-            ));
-        }
-        let local = u32::from(progress - left_offset) * u32::from(MOTION_PROGRESS_MAX) / span;
-        let local = u16::try_from(local).map_err(|_| {
-            MotionInterpolationError::arithmetic("keyframe segment progress was not representable")
-        })?;
-        return sample_compiled_values(left, right, local);
-    }
-    Ok(MotionSampledValue::new(property, last.value().clone(), MotionSampleKind::Discrete))
+    // Offsets never decrease and none equals `progress`, so these two bracket it.
+    let next = values.partition_point(|(offset, _)| *offset < progress);
+    let (left_offset, left) = values[next - 1];
+    let (right_offset, right) = values[next];
+    let local = u32::from(progress - left_offset) * u32::from(MOTION_PROGRESS_MAX)
+        / u32::from(right_offset - left_offset);
+    let local = u16::try_from(local).map_err(|_| {
+        MotionInterpolationError::arithmetic("keyframe segment progress was not representable")
+    })?;
+    sample_compiled_values(left, right, local)
 }

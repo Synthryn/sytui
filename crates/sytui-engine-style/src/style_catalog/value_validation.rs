@@ -19,7 +19,7 @@ pub(super) fn validate_paint_text(
             "{property} cannot contain control characters"
         )));
     }
-    if value.starts_with("\\e") || value.contains("\\u001b") || value.contains('\x1b') {
+    if value.starts_with("\\e") || value.contains("\\u001b") {
         return Err(StyleRegistryError::new_for_catalog(format!(
             "{property} cannot contain backend escape strings"
         )));
@@ -115,9 +115,7 @@ pub(super) fn validate_grid_track_list(value: &str) -> Result<(), StyleRegistryE
     }
     let mut track_count = 0_usize;
     for track in tracks {
-        track_count = track_count
-            .checked_add(validate_grid_track(track, 0)?)
-            .ok_or_else(|| StyleRegistryError::new_for_catalog("grid track count overflows"))?;
+        track_count += validate_grid_track(track, 0)?;
         if track_count > MAX_GRID_TRACKS {
             return Err(StyleRegistryError::new_for_catalog(
                 "grid track list exceeds its expanded track limit",
@@ -127,7 +125,7 @@ pub(super) fn validate_grid_track_list(value: &str) -> Result<(), StyleRegistryE
     Ok(())
 }
 
-pub(super) fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
+fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
     let mut depth = 0_usize;
     let mut start = None;
     let mut tracks = Vec::new();
@@ -161,14 +159,11 @@ pub(super) fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryE
     if let Some(start) = start {
         tracks.push(value[start..].trim());
     }
-    if tracks.iter().any(|track| track.is_empty()) {
-        return Err(StyleRegistryError::new_for_catalog("grid track list contains an empty track"));
-    }
     Ok(tracks)
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn validate_grid_track(value: &str, depth: usize) -> Result<usize, StyleRegistryError> {
+fn validate_grid_track(value: &str, depth: usize) -> Result<usize, StyleRegistryError> {
     if depth > MAX_GRID_NESTING {
         return Err(StyleRegistryError::new_for_catalog(
             "grid track function nesting exceeds its limit",
@@ -229,17 +224,14 @@ pub(super) fn validate_grid_track(value: &str, depth: usize) -> Result<usize, St
     Err(StyleRegistryError::new_for_catalog("grid track is not in the closed terminal grammar"))
 }
 
-pub(super) fn count_grid_tracks(
-    repeats: usize,
-    nested: usize,
-) -> Result<usize, StyleRegistryError> {
+fn count_grid_tracks(repeats: usize, nested: usize) -> Result<usize, StyleRegistryError> {
     repeats.checked_mul(nested).filter(|count| *count <= MAX_GRID_TRACKS).ok_or_else(|| {
         StyleRegistryError::new_for_catalog("grid repeat expansion exceeds its track limit")
     })
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
+fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
     let value = if suffix == "%" {
         percent_to_basis_points(value)?
     } else {
@@ -267,7 +259,7 @@ pub(super) fn validate_grid_number(value: &str, suffix: &str) -> Result<(), Styl
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryError> {
+fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryError> {
     let (whole, fraction) =
         value.split_once('.').map_or((value, None), |(whole, fraction)| (whole, Some(fraction)));
     if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -304,7 +296,7 @@ pub(super) fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryE
         })
 }
 
-pub(super) fn validate_grid_line_name(value: &str) -> Result<(), StyleRegistryError> {
+fn validate_grid_line_name(value: &str) -> Result<(), StyleRegistryError> {
     if value.is_empty()
         || value.len() > crate::MAX_STYLE_PROPERTY_NAME_BYTES
         || value.chars().any(|character| character.is_whitespace() || character.is_control())
@@ -316,7 +308,7 @@ pub(super) fn validate_grid_line_name(value: &str) -> Result<(), StyleRegistryEr
     Ok(())
 }
 
-pub(super) fn split_grid_arguments(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
+fn split_grid_arguments(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
     let mut depth = 0_usize;
     let mut start = 0_usize;
     let mut arguments = Vec::new();

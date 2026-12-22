@@ -4,8 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Interaction state is data, not a backend selector.  State changes
-    // close over every retained result that a matching style can change.
     push_bool(
         builder,
         "disabled",

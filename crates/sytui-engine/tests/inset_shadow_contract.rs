@@ -3,10 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Inset shadows paint inside their box, as CSS `box-shadow: inset` does.
-//! Expected pixels follow from the geometry: with no blur or spread, the
-//! shadow covers exactly the strip the offset hole uncovers.
-
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

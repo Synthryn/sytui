@@ -101,11 +101,9 @@ fn disjoint_clip_then_owner_span_stays_empty_without_overflow_error() {
 #[test]
 fn cross_plane_visibility_matches_hit_region_bounds() {
     let target = handle(1, 1);
-    let chain = CrossPlaneClipChain::from_rects([
-        sytui_engine::PaintRect::new(0, 0, 8, 4),
-        sytui_engine::PaintRect::new(2, 1, 3, 2),
-    ])
-    .expect("nested rectangular chain");
+    let chain =
+        CrossPlaneClipChain::from_rects([PaintRect::new(0, 0, 8, 4), PaintRect::new(2, 1, 3, 2)])
+            .expect("nested rectangular chain");
     let visibility = chain
         .resolve_logical(LayoutRect { x: 0, y: 0, width: 8, height: 4 })
         .expect("logical visibility");
@@ -402,7 +400,6 @@ fn decorative_region_above_actionable_passes_pointer_through() {
     assert!(hit.actionable());
     assert!(!hit.selection_start_allowed());
 
-    // Without an actionable beneath, the decorative region is still the hit.
     index.replace(&[decorative]).expect("regions");
     let hit = index.hit_test(1, 0).expect("hit").expect("target");
     assert_eq!(hit.target(), handle(3, 1));

@@ -10,6 +10,7 @@ pub const PATH_UNITS: i32 = 256;
 pub const MAX_PATH_COORDINATE: i32 = 16_777_216;
 /// Maximum commands per shape; shared with the custom-paint protocol.
 pub const MAX_PATH_COMMANDS: usize = sytui_protocol::MAX_CUSTOM_PAINT_PATH_COMMANDS as usize;
+pub(super) const MAX_SUMMARY_BYTES: usize = 16_384;
 
 /// One local fixed-point vector command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -154,7 +155,7 @@ impl Path {
                 return Err(PaintError::geometry("path miter limit is outside bounds"));
             }
         }
-        if self.alt.as_ref().is_some_and(|alt| alt.len() > 16_384) {
+        if self.alt.as_ref().is_some_and(|alt| alt.len() > MAX_SUMMARY_BYTES) {
             return Err(PaintError::limit("path summary exceeds 16384 bytes"));
         }
         Ok(())
@@ -174,7 +175,7 @@ mod tests {
         super::super::PaintIR::from_nodes(vec![super::super::PaintNode::Path(path.clone())])
             .unwrap_err();
         path.commands = vec![PathCommand::MoveTo(i32::MIN, 0)];
-        assert!(path.validate().is_err()); // fixed point cannot encode NaN/infinity
+        assert!(path.validate().is_err());
         path.commands = vec![PathCommand::MoveTo(0, 0)];
         path.stroke = Some(PathStroke {
             color: PaintColor::rgb(1, 2, 3),

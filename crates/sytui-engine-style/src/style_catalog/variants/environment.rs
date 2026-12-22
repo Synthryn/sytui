@@ -1,4 +1,5 @@
-//! Variants resolved against the terminal as user agent: its colour scheme, pointer, orientation, text direction and supported properties.
+//! Variants answered by the terminal acting as user agent: color scheme, pointer, orientation,
+//! text direction and supported properties.
 
 use super::{
     CAPABILITY_DEPENDENCIES, STATE_DEPENDENCIES, StyleCapabilityRequirement,

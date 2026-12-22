@@ -1,8 +1,7 @@
-//! `CommonMark` and GFM parsing into a block tree.
+//! `CommonMark` and GFM parsing into a renderer-neutral block tree.
 //!
-//! The tree is deliberately renderer-neutral: every node has a `kind`, a literal `text`, an `info`
-//! string, a numeric `level`, a boolean `flag` and children. Raw HTML never becomes markup: an
-//! inline tag is literal text and an HTML block is a code block of language `html`.
+//! Raw HTML never becomes markup: an inline tag is literal text and an HTML block is a code
+//! block of language `html`.
 
 use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
@@ -235,8 +234,7 @@ impl Builder {
                 node.text = code.into_string();
                 self.push_inline(node);
             }
-            Event::InlineHtml(html) => self.text(&html),
-            Event::Html(html) => self.html(&html),
+            Event::InlineHtml(html) | Event::Html(html) => self.text(&html),
             Event::SoftBreak => self.push_inline(Node::new(Kind::SoftBreak)),
             Event::HardBreak => self.push_inline(Node::new(Kind::HardBreak)),
             Event::Rule => self.push_block(Node::new(Kind::ThematicBreak)),
@@ -378,17 +376,12 @@ impl Builder {
 
     fn push_inline(&mut self, node: Node) {
         self.open_implicit_paragraph();
-        match self.stack.last_mut() {
-            Some(parent) => parent.children.push(node),
-            None => self.blocks.push(node),
-        }
+        self.attach(node);
     }
 
     fn text(&mut self, text: &str) {
-        if self.stack.last().is_some_and(|n| n.kind == Kind::CodeBlock) {
-            if let Some(block) = self.stack.last_mut() {
-                block.text.push_str(text);
-            }
+        if let Some(block) = self.stack.last_mut().filter(|n| n.kind == Kind::CodeBlock) {
+            block.text.push_str(text);
             return;
         }
         self.open_implicit_paragraph();
@@ -401,14 +394,6 @@ impl Builder {
         let mut node = Node::new(Kind::Text);
         text.clone_into(&mut node.text);
         self.push_inline(node);
-    }
-
-    fn html(&mut self, html: &str) {
-        if let Some(block) = self.stack.last_mut().filter(|n| n.kind == Kind::CodeBlock) {
-            block.text.push_str(html);
-        } else {
-            self.text(html);
-        }
     }
 }
 

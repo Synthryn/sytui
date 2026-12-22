@@ -1,5 +1,5 @@
 use super::{
-    BASIS, Fields, Length, LengthExpr, LoweredValue, MAX_FLEX_WEIGHT, Res, Tok, UNSIGNED, invalid,
+    Fields, Length, LengthExpr, LoweredValue, MAX_FLEX_WEIGHT, Res, SIZE, Tok, UNSIGNED, invalid,
     keyword, math, number, one, parse_length, unsupported, zero_length,
 };
 
@@ -13,7 +13,7 @@ pub(super) fn flex_shorthand(tokens: &[Tok]) -> Res<Fields> {
             let mut at = 0;
             let mut basis = None;
             if !matches!(tokens[0], Tok::Num(_)) {
-                basis = Some(parse_length(&tokens[..1], BASIS)?);
+                basis = Some(parse_length(&tokens[..1], SIZE)?);
                 at = 1;
             }
             let mut weights = Vec::new();
@@ -22,7 +22,7 @@ pub(super) fn flex_shorthand(tokens: &[Tok]) -> Res<Fields> {
                 at += 1;
             }
             if basis.is_none() && at < tokens.len() {
-                basis = Some(parse_length(&tokens[at..=at], BASIS)?);
+                basis = Some(parse_length(&tokens[at..=at], SIZE)?);
                 at += 1;
             }
             if at != tokens.len() {

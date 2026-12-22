@@ -1,7 +1,7 @@
-//! Highlight contract: token classes for known snippets, windows, and checkpoint reuse.
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use sytui_engine_markup::{
-    Highlight, Token, TokenClass, Window, count_lines, highlight, resolve_language,
+    Highlight, TokenClass, Window, count_lines, highlight, resolve_language,
 };
 
 const ALL: Window = Window { first_line: 0, line_limit: 4096, parse_budget: usize::MAX };
@@ -356,12 +356,15 @@ fn window(language: &str, code: &str, first_line: usize, parse_budget: usize) ->
     highlight(language, code, Window { first_line, line_limit: 8, parse_budget })
 }
 
-fn tokens(highlight: &Highlight) -> Vec<Vec<Token>> {
-    highlight.lines.clone()
+/// The checkpoint cache is process-wide: large inputs from parallel tests evict each other.
+fn lock_cache() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[test]
 fn a_distant_window_equals_the_same_lines_of_a_full_parse() {
+    let _cache = lock_cache();
     let code = big_rust(700);
     let full = highlight(
         "rust",
@@ -370,14 +373,14 @@ fn a_distant_window_equals_the_same_lines_of_a_full_parse() {
     );
     for first in [0, 130, 399, 640] {
         let part = window("rust", &code, first, usize::MAX);
-        assert_eq!(tokens(&part), full.lines[first..first + 8].to_vec(), "window at {first}");
+        assert_eq!(part.lines, full.lines[first..first + 8], "window at {first}");
     }
 }
 
 #[test]
 fn an_exhausted_parse_budget_is_incomplete_and_repeated_calls_converge() {
-    // A unique first line: cached checkpoints survive for any source sharing a prefix, so a
-    // source other tests highlight in parallel could already be warm.
+    let _cache = lock_cache();
+    // A unique first line: checkpoints survive for any source sharing a prefix.
     let code = format!("// convergence fixture\n{}", big_rust(900));
     let mut calls = 0;
     let converged = loop {
@@ -391,21 +394,20 @@ fn an_exhausted_parse_budget_is_incomplete_and_repeated_calls_converge() {
         assert!(calls < 20, "did not converge");
     };
     assert!(calls > 1, "the first call should not reach line 800 on a 200 line budget");
-    let exact = tokens(&window("rust", &code, 800, usize::MAX));
-    assert_eq!(tokens(&converged), exact);
+    assert_eq!(converged.lines, window("rust", &code, 800, usize::MAX).lines);
 }
 
 #[test]
 fn an_edit_invalidates_checkpoints_after_it_and_keeps_those_before() {
+    let _cache = lock_cache();
     let mut code = big_rust(700);
-    let before = tokens(&window("rust", &code, 600, usize::MAX));
+    let before = window("rust", &code, 600, usize::MAX).lines;
     assert!(before[0].iter().any(|t| t.class == TokenClass::Keyword));
     // Open a block comment on line 10: everything after it becomes comment.
     code = code.replacen("fn f10(", "/* fn f10(", 1);
-    let after = tokens(&window("rust", &code, 600, usize::MAX));
+    let after = window("rust", &code, 600, usize::MAX).lines;
     assert!(after.iter().all(|l| l.iter().all(|t| t.class == TokenClass::Comment)));
-    // The head, before the edit, is unchanged.
-    let head = tokens(&window("rust", &code, 0, usize::MAX));
+    let head = window("rust", &code, 0, usize::MAX).lines;
     assert!(head[0].iter().any(|t| t.text == "fn" && t.class == TokenClass::Keyword));
 }
 
@@ -419,12 +421,13 @@ fn evict_cache() {
 
 #[test]
 fn appending_to_the_code_reuses_the_prefix_and_matches_a_fresh_parse() {
+    let _cache = lock_cache();
     let base = big_rust(600);
     let _ = window("rust", &base, 590, usize::MAX);
     let grown = format!("{base}let tail = \"x\";\n");
-    let reused = tokens(&window("rust", &grown, 596, usize::MAX));
+    let reused = window("rust", &grown, 596, usize::MAX).lines;
     evict_cache();
-    let fresh = tokens(&window("rust", &grown, 596, usize::MAX));
+    let fresh = window("rust", &grown, 596, usize::MAX).lines;
     assert_eq!(reused, fresh);
     assert!(reused.last().is_some_and(|l| l.iter().any(|t| t.text == "let")));
 }

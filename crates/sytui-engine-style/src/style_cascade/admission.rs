@@ -16,8 +16,6 @@ fn overflow() -> EngineError {
 }
 
 impl StyleCascadeInput {
-    // The caller admits each value before transferring it and uses this path for
-    // every insertion, so the existing vector backing is already charged.
     /// # Errors
     ///
     /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
@@ -28,6 +26,7 @@ impl StyleCascadeInput {
         value: StyleValue,
         budget: &mut dyn RichStyleBudget,
     ) -> EngineResult<()> {
+        // Every insertion comes through here, so the existing vector backing is already charged.
         ensure_source_declaration_bound(self.len().checked_add(1).ok_or_else(overflow)?)
             .map_err(|error| EngineError::invalid_input(error.to_string()))?;
         let mut charged = self

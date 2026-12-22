@@ -1,125 +1,27 @@
-//! Reservation and replacement handles that stage callback registrations before they commit.
-
 use super::{
-    CallbackRegistry, CallbackRegistryError, CallbackState, CallbackToken, HostHandle, PhantomData,
-    RefCell, SemanticEvent, SessionId, Weak, fmt,
+    CallbackRegistryError, CallbackState, CallbackToken, HostHandle, RefCell, SemanticEvent, Weak,
+    fmt,
 };
-
-/// A staged callback replacement. Dropping it cancels the replacement.
-pub struct CallbackReservation {
-    pub(super) token: CallbackToken,
-    pub(super) registration: u64,
-    pub(super) replaces_token: CallbackToken,
-    pub(super) state: Weak<RefCell<CallbackState>>,
-}
-
-impl fmt::Debug for CallbackReservation {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CallbackReservation")
-            .field("token", &self.token)
-            .field("replaces_token", &self.replaces_token)
-            .finish_non_exhaustive()
-    }
-}
-
-impl CallbackReservation {
-    /// Return the replacement token.
-    #[must_use]
-    pub const fn token(&self) -> CallbackToken {
-        self.token
-    }
-
-    /// Return the token being replaced.
-    #[must_use]
-    pub const fn replaces_token(&self) -> CallbackToken {
-        self.replaces_token
-    }
-
-    /// Return whether this reservation is still staged.
-    #[must_use]
-    pub fn is_active(&self) -> bool {
-        self.state.upgrade().is_some_and(|state| {
-            state.try_borrow().is_ok_and(|state| {
-                state
-                    .staged
-                    .get(&self.token)
-                    .is_some_and(|entry| entry.registration == self.registration)
-            })
-        })
-    }
-
-    /// Commit the replacement atomically.
-    ///
-    /// # Errors
-    ///
-    /// Returns a stale-token error when either staged or replaced registration changed.
-    pub fn commit(&self) -> Result<CallbackHandle, CallbackRegistryError> {
-        let state = self.state.upgrade().ok_or(CallbackRegistryError::Closed)?;
-        CallbackRegistry { state, _owner_thread: PhantomData }
-            .commit_staged(self.token, self.registration)
-    }
-
-    /// Cancel this replacement if it remains staged.
-    #[must_use]
-    pub fn cancel(&self) -> bool {
-        let Some(state) = self.state.upgrade() else { return false };
-        let mut state = state.borrow_mut();
-        let matches = state
-            .staged
-            .get(&self.token)
-            .is_some_and(|entry| entry.registration == self.registration);
-        if matches {
-            state.staged.remove(&self.token);
-        }
-        matches
-    }
-}
-
-impl Drop for CallbackReservation {
-    fn drop(&mut self) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-        )]
-        let _ = self.cancel();
-    }
-}
 
 /// Opaque registration identity. Dropping a live handle removes that exact
 /// registration and cannot remove a newer callback reusing the same token.
 pub struct CallbackHandle {
     pub(super) token: CallbackToken,
     pub(super) registration: u64,
-    pub(super) target: Option<HostHandle>,
     pub(super) state: Weak<RefCell<CallbackState>>,
 }
 
 impl fmt::Debug for CallbackHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CallbackHandle")
-            .field("token", &self.token)
-            .field("target", &self.target)
-            .finish_non_exhaustive()
+        f.debug_struct("CallbackHandle").field("token", &self.token).finish_non_exhaustive()
     }
 }
 
 impl CallbackHandle {
-    /// Return the token used by this registration.
-    #[must_use]
-    pub const fn token(&self) -> CallbackToken {
-        self.token
-    }
-
     /// Return the opaque identity of this exact registration.
     #[must_use]
     pub const fn registration(&self) -> u64 {
         self.registration
-    }
-
-    /// Return the optional retained target used by this registration.
-    #[must_use]
-    pub const fn target(&self) -> Option<HostHandle> {
-        self.target
     }
 
     /// Return whether this exact registration is still active.
@@ -168,45 +70,8 @@ pub(crate) struct BatchAdmission {
     pub(crate) ignored: usize,
 }
 
-pub(super) fn ensure_open(state: &CallbackState) -> Result<(), CallbackRegistryError> {
-    if state.closed { Err(CallbackRegistryError::Closed) } else { Ok(()) }
-}
-
 pub(super) fn resident_callback_count(state: &CallbackState) -> usize {
-    state.entries.len().saturating_add(state.staged.len()).saturating_add(state.in_flight.len())
-}
-
-pub(super) fn validate_session(
-    expected: Option<SessionId>,
-    actual: SessionId,
-) -> Result<(), CallbackRegistryError> {
-    if let Some(expected) = expected
-        && expected != actual
-    {
-        return Err(CallbackRegistryError::ForeignSession { expected, actual });
-    }
-    Ok(())
-}
-
-pub(super) fn allocate_token(
-    state: &mut CallbackState,
-) -> Result<CallbackToken, CallbackRegistryError> {
-    let start = state.next_token.max(1);
-    let mut token = start;
-    loop {
-        if let Ok(value) = CallbackToken::new(token)
-            && !state.entries.contains_key(&value)
-            && !state.staged.contains_key(&value)
-            && !state.in_flight.contains_key(&value)
-        {
-            state.next_token = token.checked_add(1).unwrap_or(1);
-            return Ok(value);
-        }
-        token = token.checked_add(1).unwrap_or(1);
-        if token == start {
-            return Err(CallbackRegistryError::TokenExhausted);
-        }
-    }
+    state.entries.len().saturating_add(state.in_flight.len())
 }
 
 pub(super) fn next_registration(state: &mut CallbackState) -> Result<u64, CallbackRegistryError> {
@@ -240,13 +105,11 @@ pub(super) fn remove_token(
             return false;
         }
         remove_target_if_owned(state, token, in_flight.target);
-        state.staged.retain(|_, replacement| replacement.replaces_token != token);
         remove_queued(state, token);
         state.cancelled.insert((token, in_flight.registration));
         return true;
     };
     remove_target_if_owned(state, token, entry.target);
-    state.staged.retain(|_, replacement| replacement.replaces_token != token);
     remove_queued(state, token);
     true
 }
@@ -278,9 +141,6 @@ pub(super) fn route(
         _ => (None, None),
     };
     let Some(token) = token else { return Ok(None) };
-    if let Some(target) = target {
-        validate_session(state.owner_session, target.session())?;
-    }
     let Some(entry) = state.entries.get(&token) else {
         return Err(CallbackRegistryError::StaleToken(token));
     };

@@ -1,4 +1,3 @@
-//! Candidate-set lowering: atomic custom-property resolution, then per-declaration lowering.
 use std::collections::BTreeMap;
 
 use super::{
@@ -100,8 +99,8 @@ fn lower_one(
 /// `programs` are the rule branches of one candidate whose conditions already passed (the
 /// caller evaluates conditions). `--tw-*` and theme variables resolve against one shared
 /// environment, so intermediate variables written by one branch are seen by all of them.
-/// `external` supplies late-bound values (inherited custom properties, then theme scope), overriding `customPropertyDefaults` but never a
-/// variable declared by the set itself.
+/// `external` supplies late-bound values (inherited custom properties, then theme scope),
+/// overriding `customPropertyDefaults` but never a variable declared by the set itself.
 ///
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
 /// several entries) or yields exactly one [`Diagnostic`]; a `filter` whose colour functions lower
@@ -113,19 +112,17 @@ pub fn lower_programs(
 ) -> LoweredSet {
     let mut env = environment(programs);
     if let Some(lookup) = external {
-        let defaults: Vec<String> = env.keys().cloned().collect();
         let declared: Vec<&str> = programs
             .iter()
             .flat_map(|program| program.declarations.iter())
             .filter(|d| d.property.starts_with("--"))
             .map(|d| d.property)
             .collect();
-        for name in defaults {
-            if declared.contains(&name.as_str()) {
-                continue;
-            }
-            if let Some(value) = lookup(&name) {
-                env.insert(name, value);
+        for (name, value) in &mut env {
+            if !declared.contains(&name.as_str())
+                && let Some(late) = lookup(name)
+            {
+                *value = late;
             }
         }
     }

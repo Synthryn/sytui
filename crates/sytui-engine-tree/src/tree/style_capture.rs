@@ -1,16 +1,6 @@
-//! Opt-in retained producer capture for one selected node.
-//!
-//! At most one node is selected. While selected, every actual class lowering of
-//! that node (mutation, context refresh, reparent refresh) compiles through the
-//! inspection-enabled path, bypassing the program cache, and replaces the
-//! retained class record. A separate merge record follows the node's retained
-//! class/inline precedence and is refreshed whenever it changes. Nothing is
-//! captured retroactively, and every query is a borrow: it never evaluates
-//! styles.
-//!
-//! Inline-style final winners, unsupported contextual paths, and variant
-//! families filtered before compilation are NOT represented by the class
-//! record; it describes the class program's own winners only.
+//! Opt-in capture of one selected node's class lowering and class/inline precedence. Capture is
+//! never retroactive and queries never evaluate styles. Inline winners and variant families
+//! filtered before compilation are not in the class record.
 
 use sytui_protocol::{HostHandle, NodeId, TransactionId};
 
@@ -23,7 +13,6 @@ use crate::{
 };
 use crate::{StyleInspectionProjectionPlan, build_canonical_projection, plan_canonical_projection};
 
-/// Selected node plus the records its latest lowerings produced.
 #[derive(Clone, Debug)]
 pub(crate) struct StyleCaptureState {
     target: HostHandle,
@@ -31,7 +20,6 @@ pub(crate) struct StyleCaptureState {
     merge: Option<MergeRecord>,
 }
 
-/// One retained class-lowering capture.
 #[derive(Clone, Debug)]
 pub(crate) struct ClassRecord {
     program: StyleProgram,
@@ -41,7 +29,6 @@ pub(crate) struct ClassRecord {
     revision: InvalidationRevision,
 }
 
-/// Retained class/inline precedence evidence for the selected node.
 #[derive(Clone, Debug)]
 pub(crate) struct MergeRecord {
     evidence: StyleMergeInspection,
@@ -49,7 +36,6 @@ pub(crate) struct MergeRecord {
     revision: InvalidationRevision,
 }
 
-/// Everything one captured class lowering produced.
 pub(super) struct CapturedClass {
     pub(super) program: StyleProgram,
     pub(super) assignments: StyleAssignmentInspection,
@@ -239,8 +225,6 @@ impl EngineState {
         self.style_capture.as_ref().is_some_and(|capture| capture.target == handle)
     }
 
-    /// Replace the selected node's class record; `None` clears it (empty class
-    /// list).
     pub(super) fn replace_style_capture(
         &mut self,
         handle: HostHandle,
@@ -259,9 +243,8 @@ impl EngineState {
         }
     }
 
-    /// Drop capture state for a node that has been deleted, stamp any class
-    /// record this batch produced with the committing transaction, and refresh
-    /// the merge evidence when the node's class/inline precedence changed.
+    /// Drop capture for a deleted node, stamp this batch's class record and refresh the merge
+    /// evidence.
     pub(super) fn finish_style_capture(&mut self, transaction: TransactionId) {
         let Some(capture) = self.style_capture.as_ref() else { return };
         let target = capture.target;
@@ -286,7 +269,6 @@ impl EngineState {
         }
     }
 
-    /// Evaluate which authored tokens survive this lowering's own predicates.
     pub(super) fn style_token_variants(
         &self,
         node_id: NodeId,

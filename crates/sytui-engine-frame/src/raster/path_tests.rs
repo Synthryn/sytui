@@ -140,7 +140,7 @@ fn search_icon(size: i32) -> Path {
     ];
     let mut path = stroke(commands, PathCap::Round);
     path.bounds = PaintRect::new(0, 0, size.cast_unsigned(), size.cast_unsigned());
-    let s = path.stroke.as_mut().unwrap_or_else(|| unreachable!("stroked path"));
+    let s = path.stroke.as_mut().expect("stroked path");
     s.width = f(1.75);
     s.join = PathJoin::Round;
     path
@@ -164,15 +164,10 @@ fn a_thin_closed_cubic_ring_stays_on_its_ideal_geometry() {
         let k = f64::from(size) / 24.;
         let mut canvas =
             RasterCanvas::new(PaintRect::new(0, 0, size.cast_unsigned(), size.cast_unsigned()))
-                .unwrap_or_else(|_| unreachable!("canvas"));
-        canvas
-            .draw(&PaintNode::Path(search_icon(size)), None)
-            .unwrap_or_else(|_| unreachable!("draw"));
-        let surface = canvas
-            .into_surface()
-            .unwrap_or_else(|_| unreachable!("surface"))
-            .unwrap_or_else(|| unreachable!("ink"));
-        let side = usize::try_from(size).unwrap_or_else(|_| unreachable!("size"));
+                .expect("canvas");
+        canvas.draw(&PaintNode::Path(search_icon(size)), None).expect("draw");
+        let surface = canvas.into_surface().expect("surface").expect("ink");
+        let side = usize::try_from(size).expect("size");
         for (i, px) in surface.data().chunks(4).enumerate() {
             let (x, y) = ((i % side) as f64, (i / side) as f64);
             let ideal = (0..64)

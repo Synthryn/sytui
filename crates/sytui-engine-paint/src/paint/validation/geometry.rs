@@ -101,7 +101,7 @@ pub(super) fn transform_rect_optional(
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn transform_rect_edges(
+fn transform_rect_edges(
     bounds: PaintRect,
     transform: PaintTransform,
     label: &str,
@@ -111,21 +111,17 @@ pub(super) fn transform_rect_edges(
         .map_err(|_| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
     let bottom = i32::try_from(bottom)
         .map_err(|_| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
-    let corners = [
-        PaintPoint::new(bounds.x, bounds.y),
-        PaintPoint::new(right, bounds.y),
-        PaintPoint::new(bounds.x, bottom),
-        PaintPoint::new(right, bottom),
-    ];
-    let mut transformed = corners.into_iter().map(|point| transform.apply(point));
-    let first =
-        transformed.next().ok_or_else(|| PaintError::invalid("transform requires bounds"))??;
+    let first = transform.apply(PaintPoint::new(bounds.x, bounds.y))?;
     let mut min_x = i64::from(first.x);
     let mut min_y = i64::from(first.y);
     let mut max_x = min_x;
     let mut max_y = min_y;
-    for point in transformed {
-        let point = point?;
+    for corner in [
+        PaintPoint::new(right, bounds.y),
+        PaintPoint::new(bounds.x, bottom),
+        PaintPoint::new(right, bottom),
+    ] {
+        let point = transform.apply(corner)?;
         min_x = min_x.min(i64::from(point.x));
         min_y = min_y.min(i64::from(point.y));
         max_x = max_x.max(i64::from(point.x));

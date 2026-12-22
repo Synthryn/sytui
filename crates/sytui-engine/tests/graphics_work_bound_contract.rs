@@ -3,9 +3,8 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A direct raster group spanning the screen costs its surface once plus each
-//! entry's own area, so a screen-wide frame of many small shapes (here with a
-//! shadow, as a card elevation paints) stays on the graphics route.
+//! A raster group costs its surface once plus each entry's own area, so many small shapes
+//! spread across the screen stay on the graphics route.
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,

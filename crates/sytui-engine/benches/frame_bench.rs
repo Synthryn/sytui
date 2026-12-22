@@ -24,16 +24,15 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Instant,
 };
-use sytui_engine::SaturatingFrom;
-
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, SaturatingFrom,
     perf_spans::{self, STAGES},
 };
 
 use sytui_protocol::MutationBatch;
 use workloads::{Dashboard, Document, Leaves, Transcript};
+
 /// Forwards to the system allocator and counts requested bytes, so a frame's allocation is a measured number.
 struct CountingAllocator;
 
@@ -120,7 +119,6 @@ struct Session {
     last_ansi: Vec<u8>,
 }
 
-/// Transcript length override: `SYTUI_BENCH_MESSAGES`.
 fn messages() -> usize {
     config::messages().unwrap_or(DEFAULT_MESSAGES)
 }
@@ -157,7 +155,6 @@ impl Session {
         session
     }
 
-    /// Apply an optional batch, solve layout and commit one frame.
     fn frame(&mut self, batch: Option<&MutationBatch>) -> Sample {
         let mut sample = Sample::default();
         #[expect(clippy::let_underscore_must_use, reason = "the call is made for its side effect")]
@@ -203,7 +200,6 @@ impl Session {
         sample
     }
 
-    /// Text of the last committed frame, for `--show` sanity checks.
     fn screen_text(&mut self) -> String {
         let frame = self.engine.commit_frame_with_options(FramePipelineOptions::new(self.columns));
         let Ok(frame) = frame else { return String::new() };
@@ -373,12 +369,8 @@ fn measure(
             .flat_map(|b| std::ascii::escape_default(*b))
             .map(char::from)
             .collect();
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the test asserts the resulting state, not the call result"
-        )]
-        let _ =
-            writeln!(std::io::stdout(), "  last ansi ({} bytes): {head}", session.last_ansi.len());
+        writeln!(std::io::stdout(), "  last ansi ({} bytes): {head}", session.last_ansi.len())
+            .expect("stdout is writable");
         writeln!(
             std::io::stdout(),
             "{name}/{}: layout {:?} intrinsic {:?} render-cache {:?}",
@@ -457,7 +449,6 @@ fn dashboard_scroll(route: Route, frames: usize) -> Report {
     })
 }
 
-/// Terminal resize storm over a long transcript: every frame has a new size.
 fn resize_storm(route: Route, frames: usize) -> Report {
     let (mut session, mut transcript) = transcript_session(route);
     measure("resize-storm", &mut session, frames, |index, session| {
@@ -476,7 +467,6 @@ fn leaves_session(route: Route) -> (Session, Leaves) {
     (Session::new(route, COLUMNS, ROWS, &initial), leaves)
 }
 
-/// The counter text keeps its width: the node's box does not move.
 fn leaf_same_width(route: Route, frames: usize) -> Report {
     let (mut session, mut leaves) = leaves_session(route);
     measure("leaf-same-width", &mut session, frames, |index, session| {
@@ -484,7 +474,6 @@ fn leaf_same_width(route: Route, frames: usize) -> Report {
     })
 }
 
-/// The counter text alternates between one and two digits: its width changes every frame.
 fn leaf_width_change(route: Route, frames: usize) -> Report {
     let (mut session, mut leaves) = leaves_session(route);
     measure("leaf-width-change", &mut session, frames, |index, session| {
@@ -495,7 +484,6 @@ fn leaf_width_change(route: Route, frames: usize) -> Report {
 
 const DOCUMENT_LINES: usize = 5_000;
 
-/// Streaming append into the last block of a fully mounted 5,000-line document.
 fn append_document(route: Route, frames: usize) -> Report {
     let (mut document, initial) = Document::build(COLUMNS, ROWS, DOCUMENT_LINES);
     let mut session = Session::new(route, COLUMNS, ROWS, &initial);

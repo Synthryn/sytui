@@ -1,9 +1,5 @@
-//! Bounded, application-oriented style precedence.
-//!
-//! Callers submit already-admitted declarations and selector priority. Matching
-//! remains outside this boundary; one resolver compares importance, application
-//! and stylesheet layers, specificity, and source order. The canonical catalog
-//! remains the source of property identity, value schemas, and defaults.
+//! Style cascade: resolves admitted declarations by importance, source layer, named layer,
+//! specificity and source order. Selector matching happens before this boundary.
 
 use std::{collections::BTreeMap, fmt};
 
@@ -72,7 +68,16 @@ impl StyleCascadeLayer {
     /// Return the numeric precedence used when layers are resolved.
     #[must_use]
     pub const fn precedence(self) -> u8 {
-        self.rank()
+        match self {
+            Self::Defaults => 0,
+            Self::Theme => 1,
+            Self::ComponentRecipe => 2,
+            Self::Class => 3,
+            Self::Stylesheet => 4,
+            Self::Inline => 5,
+            Self::State => 6,
+            Self::User => 7,
+        }
     }
 
     /// Return the stable layer spelling used by diagnostics and metadata.
@@ -87,19 +92,6 @@ impl StyleCascadeLayer {
             Self::Inline => "inline",
             Self::State => "state",
             Self::User => "user",
-        }
-    }
-
-    const fn rank(self) -> u8 {
-        match self {
-            Self::Defaults => 0,
-            Self::Theme => 1,
-            Self::ComponentRecipe => 2,
-            Self::Class => 3,
-            Self::Stylesheet => 4,
-            Self::Inline => 5,
-            Self::State => 6,
-            Self::User => 7,
         }
     }
 }
@@ -426,6 +418,25 @@ impl<'a> StyleCascade<'a> {
         })
     }
 
+    /// The catalog entry for `property`, if a declaration in `layer` may set it.
+    fn admitted_entry(
+        &self,
+        property: StylePropertyId,
+        layer: StyleCascadeLayer,
+    ) -> Result<&'a StyleCatalogEntry, StyleCascadeError> {
+        let entry = self
+            .catalog
+            .get(property)
+            .ok_or_else(|| StyleCascadeError::unknown_property(property))?;
+        if !entry.is_supported() {
+            return Err(StyleCascadeError::unsupported_property(entry.name()));
+        }
+        if layer != StyleCascadeLayer::State && !entry.is_authorable() {
+            return Err(StyleCascadeError::context_only_property(entry.name()));
+        }
+        Ok(entry)
+    }
+
     fn resolve_borrowed<'input>(
         &'input self,
         input: &'input StyleCascadeInput,
@@ -437,41 +448,17 @@ impl<'a> StyleCascade<'a> {
         let mut candidates = Vec::with_capacity(input.len());
         let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
         for declaration in input.declarations() {
-            let entry = self
-                .catalog
-                .get(declaration.property())
-                .ok_or_else(|| StyleCascadeError::unknown_property(declaration.property()))?;
-            if !entry.is_supported() {
-                return Err(StyleCascadeError::unsupported_property(entry.name()));
-            }
-            if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
-                return Err(StyleCascadeError::context_only_property(entry.name()));
-            }
+            let entry = self.admitted_entry(declaration.property(), declaration.layer())?;
             entry.validate_value(declaration.value()).map_err(|error| {
-                let detail = error.to_string();
-                StyleCascadeError::invalid_value(entry.name(), &detail)
+                StyleCascadeError::invalid_value(entry.name(), &error.to_string())
             })?;
             let (properties, count) =
-                if crate::style_catalog::shorthand_properties(entry.name()).is_empty() {
-                    ([declaration.property(); 5], 1)
-                } else {
-                    expanded_properties(self.catalog, declaration.property(), entry.name())?
-                };
+                expanded_properties(self.catalog, declaration.property(), entry.name())?;
             let authored_order = next_authored_order(&mut layer_orders, declaration.layer())?;
             for property in properties.into_iter().take(count) {
-                let entry = self
-                    .catalog
-                    .get(property)
-                    .ok_or_else(|| StyleCascadeError::unknown_property(property))?;
-                if !entry.is_supported() {
-                    return Err(StyleCascadeError::unsupported_property(entry.name()));
-                }
-                if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
-                    return Err(StyleCascadeError::context_only_property(entry.name()));
-                }
+                let entry = self.admitted_entry(property, declaration.layer())?;
                 entry.validate_value(declaration.value()).map_err(|error| {
-                    let detail = error.to_string();
-                    StyleCascadeError::invalid_value(entry.name(), &detail)
+                    StyleCascadeError::invalid_value(entry.name(), &error.to_string())
                 })?;
                 candidates.push(CascadeCandidate {
                     layer: declaration.layer(),
@@ -484,8 +471,7 @@ impl<'a> StyleCascade<'a> {
                 });
             }
         }
-        let values = resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value())?;
-        Ok(values)
+        resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value())
     }
 
     /// Resolve typed compiled values through the same layer/order path as
@@ -509,16 +495,7 @@ impl<'a> StyleCascade<'a> {
             usize,
         )> = None;
         for declaration in input.declarations() {
-            let entry = self
-                .catalog
-                .get(declaration.property())
-                .ok_or_else(|| StyleCascadeError::unknown_property(declaration.property()))?;
-            if !entry.is_supported() {
-                return Err(StyleCascadeError::unsupported_property(entry.name()));
-            }
-            if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
-                return Err(StyleCascadeError::context_only_property(entry.name()));
-            }
+            let entry = self.admitted_entry(declaration.property(), declaration.layer())?;
             validate_compiled_value(entry, declaration.value(), input.slots())?;
             let authored_order = if let Some(provenance) = declaration.token_provenance() {
                 match previous_compiler_group.as_ref() {
@@ -536,7 +513,6 @@ impl<'a> StyleCascade<'a> {
                 .token_provenance()
                 .cloned()
                 .map(|provenance| (declaration.layer(), provenance, authored_order));
-            // ponytail: bounded 512-entry scan; precompute groups only if this boundary grows.
             let compiler_emitted_edges = declaration.token_provenance().is_some()
                 && input.declarations().iter().any(|candidate| {
                     candidate.layer() == declaration.layer()
@@ -553,16 +529,7 @@ impl<'a> StyleCascade<'a> {
                 ([declaration.property(); 5], 1)
             };
             for property in properties.into_iter().take(count) {
-                let entry = self
-                    .catalog
-                    .get(property)
-                    .ok_or_else(|| StyleCascadeError::unknown_property(property))?;
-                if !entry.is_supported() {
-                    return Err(StyleCascadeError::unsupported_property(entry.name()));
-                }
-                if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
-                    return Err(StyleCascadeError::context_only_property(entry.name()));
-                }
+                let entry = self.admitted_entry(property, declaration.layer())?;
                 validate_compiled_value(entry, declaration.value(), input.slots())?;
                 candidates.push(CascadeCandidate {
                     layer: declaration.layer(),
@@ -599,11 +566,8 @@ impl<'a> StyleCascade<'a> {
 
     /// Resolve cascade winners through the existing `StyleIR` length boundary.
     ///
-    /// This is the canonical handoff for layout and native paint callers:
-    /// cascade values are first adapted into `StyleIR`, then context-dependent
-    /// lengths are resolved and snapped by [`StyleLength`](crate::StyleLength).
-    /// The returned tuple is `(width, height)` and keeps unresolved runtime
-    /// evidence explicit.
+    /// Lengths are resolved and snapped by [`StyleLength`](crate::StyleLength) through
+    /// `StyleIR`. Returns `(width, height)`, keeping unresolved runtime evidence explicit.
     ///
     /// # Errors
     ///

@@ -29,7 +29,7 @@ pub(super) fn expand(
     budget.settle_since(checkpoint, retained)?;
     result
 }
-pub(super) fn owned_bytes(values: &Vec<Leaf>) -> Option<usize> {
+fn owned_bytes(values: &Vec<Leaf>) -> Option<usize> {
     values
         .iter()
         .try_fold(values.capacity().checked_mul(core::mem::size_of::<Leaf>())?, |bytes, value| {

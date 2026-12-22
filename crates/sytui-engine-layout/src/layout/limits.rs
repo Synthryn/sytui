@@ -1,7 +1,7 @@
 //! Layout limits and the typed errors the solver reports.
 
 use super::model::{
-    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_NODES,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES,
 };
 
 /// Limits injected into one adapter instance.
@@ -41,11 +41,11 @@ impl LayoutLimits {
         if self.max_nodes == 0 {
             return Err(LayoutError::invalid("layout node limit must be non-zero"));
         }
-        if self.max_nodes > MAX_LAYOUT_NODE_CAPACITY {
+        if self.max_nodes > MAX_LAYOUT_TOTAL_NODES {
             return Err(LayoutError::limit(
                 "layout node limit",
                 self.max_nodes,
-                MAX_LAYOUT_NODE_CAPACITY,
+                MAX_LAYOUT_TOTAL_NODES,
             ));
         }
         if self.max_depth == 0 {
@@ -98,12 +98,8 @@ pub struct LayoutError {
 }
 
 impl LayoutError {
-    pub(crate) fn invalid(message: impl Into<String>) -> Self {
-        Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
-    }
-
     /// Create an invalid-input error from an owned or borrowed message.
-    pub fn invalid_owned(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<String>) -> Self {
         Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
     }
 

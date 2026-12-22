@@ -1,9 +1,3 @@
-//! Bounded, least-recently-used cache of rasterized groups.
-//!
-//! A group is addressed by its content (`RasterKey`), never by where it sits in
-//! the traversal or the frame, so a group that only moved, scrolled back into
-//! view, or reappears after other work is re-placed instead of painted again.
-
 use std::collections::BTreeMap;
 
 use super::raster_key::RasterKey;

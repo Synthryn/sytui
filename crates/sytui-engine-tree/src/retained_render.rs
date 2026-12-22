@@ -1,11 +1,4 @@
 //! Retained-scene paint construction and renderer-neutral graphics lowering.
-//!
-//! Every commit retains a `FramePaintSnapshot`, including cell-only frames and
-//! graphics-budget fallbacks. Graphics planning shares that immutable list;
-//! native text channels and source maps are shared by stable retained source.
-//! Paint uses device coordinates with observed geometry, cell coordinates
-//! without it. The existing layout-based cell compositor remains the output
-//! path until the cell-backend cutover.
 
 mod canvas_producer;
 mod corner_split;

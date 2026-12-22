@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! A caret that leaves a frame whose cells did not change must still hide the terminal cursor.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
@@ -13,8 +12,7 @@ use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
 
-fn apply(engine: &mut Engine, transaction: u64, mutations: Vec<Mutation>) {
-    let mut mutations = mutations;
+fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
     mutations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });
@@ -23,8 +21,8 @@ fn apply(engine: &mut Engine, transaction: u64, mutations: Vec<Mutation>) {
     engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
 }
 
-#[test]
-fn blurring_an_empty_input_hides_the_cursor_though_no_cell_changed() {
+/// An 8-cell input (node 2) holding `value`, focused with its caret at byte `cursor`.
+fn focused_input(value: &str, cursor: i64) -> Engine {
     let (root, input) = (handle(1), handle(2));
     let mut engine = Engine::new();
     apply(
@@ -32,17 +30,27 @@ fn blurring_an_empty_input_hides_the_cursor_though_no_cell_changed() {
         1,
         vec![
             Mutation::CreateRoot { handle: root },
-            Mutation::CreateText { handle: input, parent: root, text: text("") },
-            property(input, "value", PropertyValue::Text(text(""))),
+            Mutation::CreateText { handle: input, parent: root, text: text(value) },
+            property(input, "value", PropertyValue::Text(text(value))),
             property(input, "inputFocused", PropertyValue::Bool(true)),
-            property(input, "inputCursor", PropertyValue::Integer(0)),
+            property(input, "inputCursor", PropertyValue::Integer(cursor)),
             style(input, "width", PropertyValue::Integer(8)),
         ],
     );
+    engine
+}
+
+fn blur(engine: &mut Engine) {
+    apply(engine, 2, vec![property(handle(2), "inputFocused", PropertyValue::Bool(false))]);
+}
+
+#[test]
+fn blurring_an_empty_input_hides_the_cursor_though_no_cell_changed() {
+    let mut engine = focused_input("", 0);
     let focused = engine.commit_frame(20).expect("focused frame");
     assert!(focused.ansi().as_str().contains("\x1b[?25h"), "{:?}", focused.ansi());
 
-    apply(&mut engine, 2, vec![property(input, "inputFocused", PropertyValue::Bool(false))]);
+    blur(&mut engine);
     let blurred = engine.commit_frame(20).expect("blurred frame");
     assert!(blurred.diff().is_noop(), "the caret is no cell, so no cell changed");
     assert!(blurred.ansi().as_str().contains("\x1b[?25l"), "{:?}", blurred.ansi());
@@ -50,25 +58,12 @@ fn blurring_an_empty_input_hides_the_cursor_though_no_cell_changed() {
 
 #[test]
 fn a_complete_repaint_without_a_caret_hides_a_cursor_the_cut_short_write_left_shown() {
-    let (root, input) = (handle(1), handle(2));
-    let mut engine = Engine::new();
-    apply(
-        &mut engine,
-        1,
-        vec![
-            Mutation::CreateRoot { handle: root },
-            Mutation::CreateText { handle: input, parent: root, text: text("") },
-            property(input, "value", PropertyValue::Text(text(""))),
-            property(input, "inputFocused", PropertyValue::Bool(true)),
-            property(input, "inputCursor", PropertyValue::Integer(0)),
-            style(input, "width", PropertyValue::Integer(8)),
-        ],
-    );
+    let mut engine = focused_input("", 0);
     engine.commit_frame(20).expect("focused frame");
 
     // The caret leaves, but the frame that would have hidden the cursor never reached the
     // terminal: the host repaints everything from a reset baseline.
-    apply(&mut engine, 2, vec![property(input, "inputFocused", PropertyValue::Bool(false))]);
+    blur(&mut engine);
     engine.reset_frame_baseline();
     let mut options = FramePipelineOptions::new(20);
     options.ansi.full_frame = true;
@@ -83,25 +78,12 @@ fn a_complete_repaint_without_a_caret_hides_a_cursor_the_cut_short_write_left_sh
 
 #[test]
 fn the_cursor_is_parked_after_a_wide_character_and_hidden_when_focus_leaves() {
-    let (root, input) = (handle(1), handle(2));
-    let mut engine = Engine::new();
-    apply(
-        &mut engine,
-        1,
-        vec![
-            Mutation::CreateRoot { handle: root },
-            Mutation::CreateText { handle: input, parent: root, text: text("界a") },
-            property(input, "value", PropertyValue::Text(text("界a"))),
-            property(input, "inputFocused", PropertyValue::Bool(true)),
-            property(input, "inputCursor", PropertyValue::Integer(3)),
-            style(input, "width", PropertyValue::Integer(8)),
-        ],
-    );
+    let mut engine = focused_input("界a", 3);
     let focused = engine.commit_frame(20).expect("focused frame");
     let ansi = focused.ansi().as_str();
     assert!(ansi.ends_with("\x1b[1;3H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
 
-    apply(&mut engine, 2, vec![property(input, "inputFocused", PropertyValue::Bool(false))]);
+    blur(&mut engine);
     let blurred = engine.commit_frame(20).expect("blurred frame");
     let ansi = blurred.ansi().as_str();
     assert!(ansi.contains("\x1b[?25l") && !ansi.contains("\x1b[?25h"), "{ansi:?}");

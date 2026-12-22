@@ -3,7 +3,6 @@ fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry
     let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
     let metadata = catalog.frontend_metadata().expect("frontend metadata");
     assert_eq!(metadata, catalog.frontend_metadata().expect("repeat metadata"));
-    assert_metadata_names(&metadata);
     let document = JsonParser::new(MANIFEST).parse();
     let root = manifest_object(&document, "catalog manifest");
     assert_manifest_header(root);
@@ -19,34 +18,14 @@ fn utility_inventory_rows_close_their_properties_array() {
         .expect("canonical catalog")
         .frontend_metadata()
         .expect("frontend metadata");
-    let rows: Vec<&str> = metadata.lines().filter(|line| line.starts_with("  { utility: ")).collect();
+    let rows: Vec<&str> =
+        metadata.lines().filter(|line| line.starts_with("  { utility: ")).collect();
     assert_ne!(rows.len(), 0, "no utility rows emitted");
     for row in rows {
         assert_eq!(row.matches('[').count(), row.matches(']').count(), "{row}");
         assert!(row.contains("], values: ["), "{row}");
     }
     assert!(metadata.contains("[number][\"properties\"][number]"));
-}
-
-fn assert_metadata_names(metadata: &str) {
-    assert!(metadata.contains("STYLE_CATALOG_PROPERTIES"));
-    assert!(metadata.contains("STYLE_CATALOG_REVISION"));
-    assert!(metadata.contains("STYLE_CATALOG_MANIFEST_DIGEST"));
-    assert!(metadata.contains("STYLE_REGISTRY_REVISION"));
-    assert!(metadata.contains("StyleCatalogFamily = \"sizing\""));
-    assert!(metadata.contains("StyleCatalogInvalidation = \"none\""));
-    assert!(metadata.contains("StyleCatalogCapability = \"none\""));
-    assert!(metadata.contains("StyleCatalogDegradation = \"cell\""));
-    assert!(metadata.contains("StyleCatalogAccess = \"authorable\""));
-    assert!(metadata.contains("StyleCatalogDependency = \"none\""));
-    assert!(metadata.contains("StyleCatalogUnknownPolicy = \"inactive\""));
-    assert!(metadata.contains("StyleCatalogGeneration = \"static\""));
-    assert!(metadata.contains("STYLE_VARIANT_INVENTORY"));
-    assert!(metadata.contains("StyleCatalogPropertyId"));
-    assert!(metadata.contains("StyleCatalogPropertyName"));
-    assert!(metadata.contains("StyleCatalogUtilityValue"));
-    assert!(metadata.contains("unsupportedReason: string"));
-    assert!(metadata.contains("degradationReason: string"));
 }
 
 fn assert_manifest_header(root: &BTreeMap<String, JsonValue>) {
@@ -186,28 +165,7 @@ fn assert_manifest_entries(root: &BTreeMap<String, JsonValue>, catalog: &StyleCa
         .entries()
         .iter()
         .filter(|entry| entry.is_supported())
-        .map(|entry| {
-            manifest_object_value([
-                ("id", manifest_number(u64::from(entry.id().get()))),
-                ("name", manifest_string_value(entry.name())),
-                ("family", manifest_string_value(entry.family().as_str())),
-                ("valueKind", manifest_string_value(entry.value_type().kind().as_str())),
-                ("valuePolicy", manifest_string_value(entry.value_policy().as_str())),
-                ("capability", manifest_string_value(entry.capability().as_str())),
-                (
-                    "degradation",
-                    manifest_string_value(match entry.degradation() {
-                        StyleFallbackCategory::CompositedMedia => "composited-media",
-                        StyleFallbackCategory::Media => "media",
-                        StyleFallbackCategory::EnhancedCell => "enhanced-cell",
-                        StyleFallbackCategory::Cell => "cell",
-                        StyleFallbackCategory::Unsupported => "unsupported",
-                    }),
-                ),
-                ("access", manifest_string_value(entry.access().as_str())),
-                ("dependency", manifest_string_value(entry.dependency().as_str())),
-            ])
-        })
+        .map(accepted_property_json)
         .collect::<Vec<_>>();
     assert_eq!(accepted_inventory, expected_accepted_inventory);
 
@@ -218,69 +176,54 @@ fn assert_manifest_entries(root: &BTreeMap<String, JsonValue>, catalog: &StyleCa
     }
     assert_eq!(entries.len(), expected_entries.len(), "manifest catalog entry count differs");
 
-    let lock = manifest_field(root, "idNameLock")
-        .as_array()
-        .iter()
-        .map(|entry| {
-            let entry = manifest_object(entry, "ID/name lock row");
-            exact_keys(entry, &["id", "name"], "ID/name lock row");
-            manifest_object_value([
-                ("id", manifest_field(entry, "id").clone()),
-                ("name", manifest_field(entry, "name").clone()),
-            ])
-        })
-        .collect::<Vec<_>>();
-    let expected_lock = STYLE_CATALOG_ID_NAME_LOCK
-        .iter()
-        .map(|(id, name)| {
-            manifest_object_value([
-                ("id", manifest_number(u64::from(*id))),
-                ("name", manifest_string_value(*name)),
-            ])
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(lock, expected_lock, "manifest ID/name lock differs");
+    assert_eq!(
+        manifest_field(root, "idNameLock").as_array(),
+        STYLE_CATALOG_ID_NAME_LOCK.iter().map(id_name_json).collect::<Vec<_>>(),
+        "manifest ID/name lock differs"
+    );
+}
 
+fn id_name_json((id, name): &(u32, &str)) -> JsonValue {
+    manifest_object_value([
+        ("id", manifest_number(u64::from(*id))),
+        ("name", manifest_string_value(*name)),
+    ])
+}
+
+fn utility_json(contract: &StyleUtilityContract) -> JsonValue {
+    let strings =
+        |values: &[&str]| manifest_array(values.iter().map(|value| manifest_string_value(*value)));
+    manifest_object_value([
+        ("utility", manifest_string_value(contract.utility())),
+        ("properties", strings(contract.properties())),
+        ("values", strings(contract.values())),
+    ])
+}
+
+fn accepted_property_json(entry: &StyleCatalogEntry) -> JsonValue {
+    let JsonValue::Object(mut fields) = catalog_entry_json(entry) else { panic!("entry object") };
+    fields.retain(|key, _| {
+        matches!(
+            key.as_str(),
+            "id" | "name"
+                | "family"
+                | "valueKind"
+                | "valuePolicy"
+                | "capability"
+                | "degradation"
+                | "access"
+                | "dependency"
+        )
+    });
+    JsonValue::Object(fields)
 }
 
 fn assert_manifest_inventories(root: &BTreeMap<String, JsonValue>) {
-    let utilities = manifest_field(root, "utilityInventory")
-        .as_array()
-        .iter()
-        .map(|entry| {
-            let entry = manifest_object(entry, "utility inventory row");
-            exact_keys(entry, &["utility", "properties", "values"], "utility inventory row");
-            manifest_object_value([
-                ("utility", manifest_field(entry, "utility").clone()),
-                ("properties", manifest_field(entry, "properties").clone()),
-                ("values", manifest_field(entry, "values").clone()),
-            ])
-        })
-        .collect::<Vec<_>>();
-    let expected_utilities = STYLE_UTILITY_INVENTORY
-        .iter()
-        .map(|contract| {
-            manifest_object_value([
-                ("utility", manifest_string_value(contract.utility())),
-                (
-                    "properties",
-                    manifest_array(
-                        contract
-                            .properties()
-                            .iter()
-                            .map(|property| manifest_string_value(*property)),
-                    ),
-                ),
-                (
-                    "values",
-                    manifest_array(
-                        contract.values().iter().map(|value| manifest_string_value(*value)),
-                    ),
-                ),
-            ])
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(utilities, expected_utilities, "manifest utility inventory differs");
+    assert_eq!(
+        manifest_field(root, "utilityInventory").as_array(),
+        STYLE_UTILITY_INVENTORY.iter().map(utility_json).collect::<Vec<_>>(),
+        "manifest utility inventory differs"
+    );
 
     let variants = manifest_field(root, "variantInventory").as_array();
     let expected_variants =
@@ -289,7 +232,6 @@ fn assert_manifest_inventories(root: &BTreeMap<String, JsonValue>) {
         assert_eq!(actual, expected, "manifest variant inventory row {index} differs");
     }
     assert_eq!(variants.len(), expected_variants.len(), "manifest variant inventory count differs");
-
 }
 
 fn assert_manifest_vector(
@@ -344,9 +286,9 @@ fn canonical_registry_facade_contains_the_same_rows() {
     assert_eq!(registry.entries().len(), STYLE_CATALOG_ENTRY_COUNT);
 }
 
-/// Rewrite the revision, entry and inventory sections of the manifest from the catalog.
+/// Rewrites the revision, entry and inventory sections of the manifest from the catalog.
 fn insert_catalog_sections(document: &mut JsonValue, catalog: &StyleCatalog) {
-    let root = document.as_object_mut_for_test();
+    let root = document.as_object_mut();
     root.insert(
         "revision".to_owned(),
         manifest_string_value(CURRENT_STYLE_CATALOG_REVISION.to_string()),
@@ -362,32 +304,11 @@ fn insert_catalog_sections(document: &mut JsonValue, catalog: &StyleCatalog) {
     );
     root.insert(
         "idNameLock".to_owned(),
-        manifest_array(STYLE_CATALOG_ID_NAME_LOCK.iter().map(|(id, name)| {
-            manifest_object_value([
-                ("id", manifest_number(u64::from(*id))),
-                ("name", manifest_string_value(*name)),
-            ])
-        })),
+        manifest_array(STYLE_CATALOG_ID_NAME_LOCK.iter().map(id_name_json)),
     );
     root.insert(
         "utilityInventory".to_owned(),
-        manifest_array(STYLE_UTILITY_INVENTORY.iter().map(|contract| {
-            manifest_object_value([
-                ("utility", manifest_string_value(contract.utility())),
-                (
-                    "properties",
-                    manifest_array(
-                        contract.properties().iter().map(|value| manifest_string_value(*value)),
-                    ),
-                ),
-                (
-                    "values",
-                    manifest_array(
-                        contract.values().iter().map(|value| manifest_string_value(*value)),
-                    ),
-                ),
-            ])
-        })),
+        manifest_array(STYLE_UTILITY_INVENTORY.iter().map(utility_json)),
     );
     root.insert(
         "variantInventory".to_owned(),
@@ -395,31 +316,17 @@ fn insert_catalog_sections(document: &mut JsonValue, catalog: &StyleCatalog) {
     );
     root.insert(
         "acceptedPropertyInventory".to_owned(),
-        manifest_array(catalog.entries().iter().filter(|entry| entry.is_supported()).map(
-            |entry| {
-                let JsonValue::Object(mut fields) = catalog_entry_json(entry) else {
-                    panic!("entry object")
-                };
-                fields.retain(|key, _| {
-                    matches!(
-                        key.as_str(),
-                        "id" | "name"
-                            | "family"
-                            | "valueKind"
-                            | "valuePolicy"
-                            | "capability"
-                            | "degradation"
-                            | "access"
-                            | "dependency"
-                    )
-                });
-                JsonValue::Object(fields)
-            },
-        )),
+        manifest_array(
+            catalog
+                .entries()
+                .iter()
+                .filter(|entry| entry.is_supported())
+                .map(accepted_property_json),
+        ),
     );
 }
 
-/// Explicit artifact writer sharing the conformance test's serializers.
+/// Rewrites the manifest and digest constant with the conformance test's serializers.
 #[test]
 #[ignore = "artifact generator; run explicitly after a catalog revision"]
 fn regenerate_catalog_artifacts() {
@@ -438,7 +345,7 @@ fn regenerate_catalog_artifacts() {
             output
         })
     };
-    let root = document.as_object_mut_for_test();
+    let root = document.as_object_mut();
     root.insert("manifestDigest".to_owned(), manifest_string_value(&digest));
     root.insert(
         "vectors".to_owned(),
@@ -505,19 +412,14 @@ fn check_rich_context_vector(vector: &BTreeMap<String, JsonValue>) {
             .expect("shadow"),
         ))
     };
-    let property =
-        StylePropertyId::new(if gradient { 139 } else { 141 }).expect("property");
+    let property = StylePropertyId::new(if gradient { 139 } else { 141 }).expect("property");
     let variant = crate::StyleVariantDefinition::context("palette", property, value);
-    let mut expected =
-        crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 3))
-            .expect("registry");
+    let mut expected = crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 3))
+        .expect("registry");
     expected.register_variant(variant).expect("rich context");
     let bytes = decode_hex(manifest_string(vector, "hex"));
     assert_eq!(expected.canonical_bytes().expect("encoding"), bytes);
-    assert_eq!(
-        crate::StyleExtensionRegistry::from_bytes(&bytes).expect("decoding"),
-        expected
-    );
+    assert_eq!(crate::StyleExtensionRegistry::from_bytes(&bytes).expect("decoding"), expected);
     let mut old = bytes;
     old[6] = 2;
     crate::StyleExtensionRegistry::from_bytes(&old).unwrap_err();
@@ -585,8 +487,9 @@ fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
 fn historical_catalogue_revision_is_rejected() {
     let current = StyleCatalog::try_canonical().expect("current");
     StyleCatalog::new_with_registry_revision(
-            sytui_protocol::Revision::new(0, 12),
-            current.registry_revision(),
-            current.entries().iter().cloned(),
-        ).unwrap_err();
+        sytui_protocol::Revision::new(0, 12),
+        current.registry_revision(),
+        current.entries().iter().cloned(),
+    )
+    .unwrap_err();
 }

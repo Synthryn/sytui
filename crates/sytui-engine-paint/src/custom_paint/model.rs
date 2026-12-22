@@ -6,9 +6,6 @@ use sytui_protocol::Revision;
 
 use crate::{PaintColor, PaintPoint, PaintRect, StackingMetadata};
 
-/// Stable contract identity for custom paint registrations.
-pub const CUSTOM_PAINT_CONTRACT_ID: &str = "sytui.custom-paint";
-
 /// Revision currently consumed by the engine.
 pub const CURRENT_CUSTOM_PAINT_REVISION: Revision = Revision::new(0, 1);
 
@@ -228,8 +225,7 @@ impl fmt::Display for CustomPaintId {
     }
 }
 
-/// Capability that can be required by a custom paint node without a cell
-/// fallback.  Kitty is the only accepted graphics capability in this cycle.
+/// Capability a custom paint node can require instead of declaring a cell fallback.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum CustomPaintCapability {
     /// Kitty Graphics Protocol-class placement/compositing support.
@@ -347,8 +343,7 @@ pub enum CustomPaintCellFallback {
         /// Approximating color.
         color: PaintColor,
     },
-    /// A semantic text approximation.  The existing Unicode/cell lowerer
-    /// remains responsible for final grapheme admission.
+    /// A semantic text approximation; the cell lowerer still admits its graphemes.
     Text {
         /// Fallback text.
         text: String,
@@ -372,9 +367,7 @@ impl CustomPaintCellFallback {
 pub enum CustomPaintFallback {
     /// Use this portable approximation when graphics are unavailable.
     Cell(CustomPaintCellFallback),
-    /// Omit the node unless the named capability is selected.  The current
-    /// engine still reports this explicitly because terminal encoding is an
-    /// adapter concern.
+    /// Omit the node unless the named capability is selected.
     Unsupported {
         /// Capability whose absence omits the node.
         capability: CustomPaintCapability,
@@ -481,12 +474,6 @@ impl CustomPaintRegistration {
     #[must_use]
     pub fn id(&self) -> &CustomPaintId {
         &self.id
-    }
-
-    /// Return the canonical contract identity shared by all registrations.
-    #[must_use]
-    pub const fn contract_id(&self) -> &'static str {
-        CUSTOM_PAINT_CONTRACT_ID
     }
 
     /// Return the declared contract revision.
@@ -596,10 +583,7 @@ impl CustomPaintNode {
     /// Return whether this node was created by a matching registry.
     #[must_use]
     pub const fn is_registered(&self) -> bool {
-        match self.authority {
-            Some(authority) => authority.is_valid(),
-            None => false,
-        }
+        self.authority.is_some()
     }
 }
 

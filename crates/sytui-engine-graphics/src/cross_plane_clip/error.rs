@@ -7,9 +7,6 @@ use std::{
 /// Most clips one cross-plane resolution may carry.
 pub const MAX_CROSS_PLANE_CLIPS: usize = crate::MAX_PAINT_CLIPS;
 /// The largest mask allocation admitted by one rounded cross-plane clip.
-///
-/// Masks use one byte per pixel so their coverage remains directly usable by
-/// the RGBA raster path without a second expansion allocation.
 pub const MAX_CROSS_PLANE_MASK_PIXELS: usize = crate::MAX_RGBA_SURFACE_PIXELS;
 /// The largest resident byte allocation admitted by one rounded clip mask.
 pub const MAX_CROSS_PLANE_MASK_BYTES: usize = MAX_CROSS_PLANE_MASK_PIXELS;

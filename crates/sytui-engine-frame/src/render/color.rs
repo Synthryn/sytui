@@ -40,59 +40,44 @@ pub(super) fn ansi_patch_style(mut style: AnsiStyle, selected: bool) -> AnsiStyl
 pub(super) fn color_code(color: AnsiColor, background: bool, depth: AnsiColorDepth) -> String {
     let prefix = if background { 48 } else { 38 };
     match lower_color(color, depth) {
-        None => String::from(if background { "49" } else { "39" }),
-        Some(LoweredColor::Ansi16(index)) => {
+        AnsiColor::Default => String::from(if background { "49" } else { "39" }),
+        AnsiColor::Ansi16(index) => {
             let index = index % 16;
             let base = if background { 40 } else { 30 };
             if index < 8 { (base + index).to_string() } else { (base + 52 + index).to_string() }
         }
-        Some(LoweredColor::Ansi256(index)) => format!("{prefix};5;{index}"),
-        Some(LoweredColor::TrueColor { red, green, blue }) => {
+        AnsiColor::Ansi256(index) => format!("{prefix};5;{index}"),
+        AnsiColor::TrueColor { red, green, blue } => {
             format!("{prefix};2;{red};{green};{blue}")
         }
     }
 }
 
-#[derive(Clone, Copy)]
-enum LoweredColor {
-    Ansi16(u8),
-    Ansi256(u8),
-    TrueColor { red: u8, green: u8, blue: u8 },
-}
-
-fn lower_color(color: AnsiColor, depth: AnsiColorDepth) -> Option<LoweredColor> {
+fn lower_color(color: AnsiColor, depth: AnsiColorDepth) -> AnsiColor {
     match (color, depth) {
-        (AnsiColor::Default, _) | (_, AnsiColorDepth::Monochrome) => None,
-        (AnsiColor::Ansi16(index), AnsiColorDepth::Ansi16) => Some(LoweredColor::Ansi16(index)),
-        (AnsiColor::Ansi16(index), AnsiColorDepth::Ansi256) => {
-            Some(LoweredColor::Ansi256(ansi16_to_ansi256(index)))
+        (AnsiColor::Default, _) | (_, AnsiColorDepth::Monochrome) => AnsiColor::Default,
+        (AnsiColor::Ansi256(index), AnsiColorDepth::Ansi16) => {
+            AnsiColor::Ansi16(nearest_ansi16(xterm_rgb(index)))
         }
+        (AnsiColor::Ansi16(index), AnsiColorDepth::Ansi256) => AnsiColor::Ansi256(index.min(15)),
         (AnsiColor::Ansi16(index), AnsiColorDepth::TrueColor) => {
             let (red, green, blue) = ansi16_rgb(index);
-            Some(LoweredColor::TrueColor { red, green, blue })
+            AnsiColor::TrueColor { red, green, blue }
         }
-        (AnsiColor::Ansi256(index), AnsiColorDepth::Ansi16) => {
-            Some(LoweredColor::Ansi16(nearest_ansi16(xterm_rgb(index))))
-        }
-        (AnsiColor::Ansi256(index), AnsiColorDepth::Ansi256) => Some(LoweredColor::Ansi256(index)),
         (AnsiColor::Ansi256(index), AnsiColorDepth::TrueColor) => {
             let (red, green, blue) = xterm_rgb(index);
-            Some(LoweredColor::TrueColor { red, green, blue })
+            AnsiColor::TrueColor { red, green, blue }
         }
         (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::Ansi16) => {
-            Some(LoweredColor::Ansi16(nearest_ansi16((red, green, blue))))
+            AnsiColor::Ansi16(nearest_ansi16((red, green, blue)))
         }
         (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::Ansi256) => {
-            Some(LoweredColor::Ansi256(nearest_ansi256((red, green, blue))))
+            AnsiColor::Ansi256(nearest_ansi256((red, green, blue)))
         }
-        (AnsiColor::TrueColor { red, green, blue }, AnsiColorDepth::TrueColor) => {
-            Some(LoweredColor::TrueColor { red, green, blue })
-        }
+        (AnsiColor::Ansi16(_), AnsiColorDepth::Ansi16)
+        | (AnsiColor::Ansi256(_), AnsiColorDepth::Ansi256)
+        | (AnsiColor::TrueColor { .. }, AnsiColorDepth::TrueColor) => color,
     }
-}
-
-fn ansi16_to_ansi256(index: u8) -> u8 {
-    if index < 16 { index } else { 15 }
 }
 
 fn ansi16_rgb(index: u8) -> (u8, u8, u8) {
@@ -132,31 +117,11 @@ fn xterm_rgb(index: u8) -> (u8, u8, u8) {
 }
 
 pub(super) fn nearest_ansi16(color: (u8, u8, u8)) -> u8 {
-    let mut best = 0;
-    let mut distance = u32::MAX;
-    for index in 0..16 {
-        let candidate = ansi16_rgb(index);
-        let current = color_distance(color, candidate);
-        if current < distance {
-            distance = current;
-            best = index;
-        }
-    }
-    best
+    (0..16).min_by_key(|&index| color_distance(color, ansi16_rgb(index))).unwrap_or(0)
 }
 
 pub(super) fn nearest_ansi256(color: (u8, u8, u8)) -> u8 {
-    let mut best = 0;
-    let mut distance = u32::MAX;
-    for index in 0..=255 {
-        let candidate = xterm_rgb(index);
-        let current = color_distance(color, candidate);
-        if current < distance {
-            distance = current;
-            best = index;
-        }
-    }
-    best
+    (0..=255).min_by_key(|&index| color_distance(color, xterm_rgb(index))).unwrap_or(0)
 }
 
 fn color_distance(left: (u8, u8, u8), right: (u8, u8, u8)) -> u32 {

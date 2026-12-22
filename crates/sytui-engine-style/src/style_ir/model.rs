@@ -37,34 +37,15 @@ pub const MAX_STYLE_RADIUS: u32 = MAX_STYLE_DIMENSION;
 /// Maximum signed z-index retained by one computed style.
 pub(crate) const MAX_STYLE_Z_INDEX: i32 = 1_000_000;
 
-/// Classification for a POC style admission failure.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum StyleErrorKind {
-    /// A style value is outside the supported POC domain.
-    InvalidValue,
-    /// A bounded style collection or numeric value is too large.
-    LimitExceeded,
-}
-
 /// Error returned when a computed style cannot be admitted.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleError {
-    kind: StyleErrorKind,
     message: String,
 }
 
 impl StyleError {
-    pub(super) fn invalid(message: impl Into<String>) -> Self {
-        Self { kind: StyleErrorKind::InvalidValue, message: message.into() }
-    }
-
-    pub(super) fn limit(message: impl Into<String>) -> Self {
-        Self { kind: StyleErrorKind::LimitExceeded, message: message.into() }
-    }
-
-    /// Return the stable error classification.
-    pub(crate) const fn kind(&self) -> StyleErrorKind {
-        self.kind
+    pub(super) fn new(message: impl Into<String>) -> Self {
+        Self { message: message.into() }
     }
 
     /// Return the actionable failure message.
@@ -94,24 +75,14 @@ pub struct StyleLayout {
     pub(super) align: LayoutAlign,
 }
 
-/// Resolved length values at the layout or native-paint boundary.
-///
-/// The existing [`StyleLayout`] keeps its canonical `LayoutLength` fields for
-/// the cell renderer.  This view carries context-dependent [`StyleLength`]
-/// results without introducing a second layout value representation.
+/// Width and height resolved for one layout or native-paint target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct StyleLayoutResolution {
-    direction: LayoutAxis,
     width: ResolvedStyleLength,
     height: ResolvedStyleLength,
 }
 
 impl StyleLayoutResolution {
-    /// Return the resolved child flow direction.
-    pub(crate) const fn direction(self) -> LayoutAxis {
-        self.direction
-    }
-
     /// Return the resolved width.
     pub(crate) const fn width(self) -> ResolvedStyleLength {
         self.width
@@ -150,33 +121,13 @@ impl StyleLayout {
         Ok(value)
     }
 
-    /// Return the child flow direction.
-    pub(crate) const fn direction(self) -> LayoutAxis {
-        self.direction
-    }
-
-    /// Return the requested width.
-    pub(crate) const fn width(self) -> LayoutLength {
-        self.width
-    }
-
-    /// Return the requested height.
-    pub(crate) const fn height(self) -> LayoutLength {
-        self.height
-    }
-
-    /// Return the main-axis gap.
-    pub(crate) const fn gap(self) -> u32 {
-        self.gap
-    }
-
     /// Return content insets.
     #[must_use]
     pub const fn padding(self) -> LayoutInsets {
         self.padding
     }
 
-    /// Validate lengths and cell geometry against POC bounds.
+    /// Validate lengths and cell geometry against the style limits.
     ///
     /// # Errors
     ///
@@ -186,7 +137,7 @@ impl StyleLayout {
         validate_length(self.width, "style width")?;
         validate_length(self.height, "style height")?;
         if self.gap > MAX_STYLE_DIMENSION {
-            return Err(StyleError::limit(format!(
+            return Err(StyleError::new(format!(
                 "style gap {} exceeds maximum {MAX_STYLE_DIMENSION}",
                 self.gap
             )));
@@ -195,7 +146,7 @@ impl StyleLayout {
     }
 }
 
-/// Minimal computed style used by the hybrid-renderer proof of concept.
+/// Computed style of one node.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleIR {
     pub(super) layout: StyleLayout,
@@ -210,17 +161,12 @@ pub struct StyleIR {
 }
 
 impl StyleIR {
-    /// Construct the deterministic default style.
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
     /// Construct and validate a complete computed style.
     ///
     /// # Errors
     ///
     /// Returns an error when any layout, paint, or stacking value is outside
-    /// the bounded POC domain.
+    /// the style domain.
     pub fn try_new(
         layout: StyleLayout,
         paint: StylePaint,
@@ -244,62 +190,10 @@ impl StyleIR {
         })
     }
 
-    /// Construct a style while retaining context-dependent width and height.
-    ///
-    /// Canonical layout lengths are mirrored into [`StyleLayout`]. Extended
-    /// lengths keep an explicit `auto` cell fallback until a layout or native
-    /// paint boundary supplies a [`StyleResolutionContext`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either typed length or any ordinary style value
-    /// is outside its bounded domain.
-    pub(crate) fn try_new_with_lengths(
-        mut layout: StyleLayout,
-        width: StyleLength,
-        height: StyleLength,
-        paint: StylePaint,
-        overflow: LayoutOverflow,
-        stacking: StackingMetadata,
-        text: NativeTextPolicy,
-    ) -> Result<Self, StyleError> {
-        width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        layout.width = width.layout_length().unwrap_or(LayoutLength::Auto);
-        layout.height = height.layout_length().unwrap_or(LayoutLength::Auto);
-        layout.validate()?;
-        let mut style = Self::try_new(layout, paint, overflow, stacking, text)?;
-        style.typed_width = Some(width);
-        style.typed_height = Some(height);
-        Ok(style)
-    }
-
-    /// Retain typed width and height on an existing computed style.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either typed length is outside its bounded domain.
-    pub(crate) fn with_typed_lengths(
-        mut self,
-        width: StyleLength,
-        height: StyleLength,
-    ) -> Result<Self, StyleError> {
-        width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        self.layout.width = width.layout_length().unwrap_or(LayoutLength::Auto);
-        self.layout.height = height.layout_length().unwrap_or(LayoutLength::Auto);
-        self.layout.validate()?;
-        self.typed_width = Some(width);
-        self.typed_height = Some(height);
-        Ok(self)
-    }
-
     /// Construct a computed style from cascade winners and retain provenance.
     ///
-    /// The catalog remains the source of property identity and schema. Values
-    /// which have already been resolved by the theme boundary are copied into
-    /// the existing crate-private `StyleIR`; no alternate computed-style type
-    /// is introduced here.
+    /// The catalog is the source of property identity and schema, and values are
+    /// expected to be theme-resolved already.
     ///
     /// # Errors
     ///
@@ -327,7 +221,7 @@ impl StyleIR {
         let mut style = Self::default();
         for (property, winner) in cascade.values() {
             let entry = catalog.get(*property).ok_or_else(|| {
-                StyleError::invalid(format!("style property {property} is not registered"))
+                StyleError::new(format!("style property {property} is not registered"))
             })?;
             if !crate::style_catalog::style_ir_lowers_property(entry.name())
                 && (winner.provenance().is_default()
@@ -359,9 +253,8 @@ impl StyleIR {
 
     /// Construct a computed style from theme-resolved values.
     ///
-    /// Theme resolution owns token references and inheritance. This adapter
-    /// consumes only its canonical `StyleValue`s and maps them into the
-    /// existing `StyleIR` fields.
+    /// Theme resolution owns token references and inheritance; this maps the
+    /// resolved `StyleValue`s into `StyleIR` fields.
     ///
     /// # Errors
     ///
@@ -388,7 +281,7 @@ impl StyleIR {
         let mut style = Self::default();
         for (property, value) in computed.values() {
             let entry = catalog.get(*property).ok_or_else(|| {
-                StyleError::invalid(format!("style property {property} is not registered"))
+                StyleError::new(format!("style property {property} is not registered"))
             })?;
             if !crate::style_catalog::style_ir_lowers_property(entry.name()) {
                 continue;
@@ -457,13 +350,13 @@ impl StyleIR {
 
     /// Lower selected canonical `StyleIR` properties to the retained host keys.
     ///
-    /// This is the one bridge used by retained consumers. Callers must first
-    /// reject declarations outside the executable retained-style subset; this method
-    /// never silently drops a selected property.
+    /// Callers must first reject declarations outside the retained-style subset;
+    /// no selected property is silently dropped.
     ///
     /// # Errors
     ///
-    /// Returns [`StyleError`] when the input or the current state is rejected.
+    /// Returns an error when a property is unregistered, has no retained form or
+    /// has no usable computed value.
     pub fn retained_styles<'value>(
         &self,
         catalog: &StyleCatalog,
@@ -473,9 +366,7 @@ impl StyleIR {
     ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
         self.retained_styles_observed(catalog, computed, properties, color_depth, None)
     }
-}
 
-impl StyleIR {
     /// Return the bytes of rich style storage this value retains, or `None` on overflow.
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {

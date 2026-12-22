@@ -85,9 +85,7 @@ fn field_slice<'a>(object: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn string_field<'a>(object: &'a str, key: &str) -> Option<&'a str> {
-    let value = field_slice(object, key)?;
-    let end = string_end(value, 0)?;
-    (end == value.len()).then_some(&value[1..end - 1])
+    string_value(field_slice(object, key)?)
 }
 
 fn bool_field(object: &str, key: &str) -> Option<bool> {
@@ -151,30 +149,20 @@ fn string_end(value: &str, start: usize) -> Option<usize> {
             return Some(cursor + 1);
         }
         escaped = byte == b'\\' && !escaped;
-        if byte != b'\\' {
-            escaped = false;
-        }
     }
     None
 }
 
 fn composite_end(value: &str, start: usize, opening: u8, closing: u8) -> Option<usize> {
     let mut depth = 0;
-    let mut in_string = false;
-    let mut escaped = false;
-    for cursor in start..value.len() {
-        let byte = value.as_bytes()[cursor];
-        if in_string {
-            if byte == b'"' && !escaped {
-                in_string = false;
-            }
-            escaped = byte == b'\\' && !escaped;
-            if byte != b'\\' {
-                escaped = false;
-            }
-        } else if byte == b'"' {
-            in_string = true;
-        } else if byte == opening {
+    let mut cursor = start;
+    loop {
+        let byte = *value.as_bytes().get(cursor)?;
+        if byte == b'"' {
+            cursor = string_end(value, cursor)?;
+            continue;
+        }
+        if byte == opening {
             depth += 1;
         } else if byte == closing {
             depth -= 1;
@@ -182,15 +170,15 @@ fn composite_end(value: &str, start: usize, opening: u8, closing: u8) -> Option<
                 return Some(cursor + 1);
             }
         }
+        cursor += 1;
     }
-    None
 }
 
 fn dependency<'a>(package: &'a PackageMetadata, name: &str) -> Option<&'a DependencyMetadata> {
     package.dependencies.iter().find(|dependency| dependency.name == name)
 }
 
-const ENGINE_CRATES: [&str; 14] = [
+const ENGINE_CRATES: [&str; 12] = [
     "sytui-engine",
     "sytui-engine-core",
     "sytui-engine-css",
@@ -201,10 +189,8 @@ const ENGINE_CRATES: [&str; 14] = [
     "sytui-engine-style",
     "sytui-engine-style-runtime",
     "sytui-engine-inspection",
-    "sytui-engine-grid",
     "sytui-engine-frame",
     "sytui-engine-tree",
-    "sytui-engine-runtime",
 ];
 
 fn engine_package(name: &str) -> PackageMetadata {
@@ -239,9 +225,8 @@ fn manifests_have_no_host_or_framework_dependencies() {
                 "{name}: forbidden dependency {forbidden}"
             );
         }
-        // The text crate's test-time dependencies verify the downloaded Unicode conformance
-        // corpus and drive its property tests; the facade's decodes images in its integration
-        // tests.
+        // Dev dependencies: the text crate verifies and property-tests the Unicode conformance
+        // corpus; the facade's integration tests decode PNGs.
         let allowed: &[&str] = match name {
             "sytui-engine-text" => &["sha2", "proptest"],
             "sytui-engine" => &["png"],

@@ -47,7 +47,7 @@ pub(super) const PAINT: [&str; 14] = [
     "shadow",
     "opacity",
 ];
-pub(super) const INTERACTION: [&str; 3] = ["disabled", "focusable", "pointerEvents"];
+const INTERACTION: [&str; 3] = ["disabled", "focusable", "pointerEvents"];
 const OVERFLOW: [&str; 4] = ["clip", "hidden", "scroll", "visible"];
 
 pub(super) struct Patch<'a> {

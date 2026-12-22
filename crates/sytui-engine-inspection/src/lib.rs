@@ -1,60 +1,39 @@
-//! Style, paint and graphics inspection snapshots for the retained UI engine
+//! Style inspection snapshots for the retained UI engine
 #![deny(missing_docs)]
 
 mod inspection;
 #[cfg(test)]
 mod style_program_tests;
 
-use sytui_engine_graphics::{
-    CrossPlaneDamage, CrossPlaneDamagePlan, GraphicsFramePlan, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS,
-};
-use sytui_engine_layout::{LayoutLength, ResponsiveVariantEvaluation, ResponsiveVariantProgram};
+use sytui_engine_layout::LayoutLength;
 #[cfg(test)]
 use sytui_engine_paint::*;
-use sytui_engine_paint::{
-    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, NativeTextPolicy, NativeTextSource, PaintContextId,
-    PaintErrorKind, PaintIR, PaintNode, PaintNodeKind, PaintOrder, PaintOrderErrorKind, PaintRect,
-    PaintResourceKind, PaintResourceRef, PaintStackingContextKind, RasterPromotionErrorKind,
-    RasterPromotionFallback, RasterPromotionFallbackReason, RasterPromotionPlan, StackingMetadata,
-};
 #[cfg(test)]
 use sytui_engine_style::*;
 use sytui_engine_style::{
-    CompiledStyleValue, ComputedStyle, MAX_STYLE_REGISTRY_ENTRIES, MAX_VARIANT_PREFIXES,
-    ParsedUtilityList, STYLE_VARIANT_INVENTORY, StyleCapabilityRequirement, StyleCascade,
-    StyleCascadeInput, StyleCascadeLayer, StyleCascadeProvenance, StyleCascadeTypedInput,
-    StyleCatalog, StyleCatalogDependency, StyleCatalogEntry, StyleCatalogIdentity,
-    StyleComputedStyle, StyleContextGeneration, StyleEnvironment, StyleFallbackCategory,
-    StyleLength, StyleLengthInspection, StylePaintCellOutcome, StylePaintRichOutcome,
-    StylePropertyFamily, StylePropertyId, StyleSemanticColor, StyleThemeDiagnosticCode, StyleValue,
-    StyleValueInspection, StyleValueOrigin, StyleValueProvenance, StyleVariantContract,
-    StyleVariantReasonCode, TypedComputedStyle, canonical_style_catalog, storage,
+    CompiledStyleValue, MAX_STYLE_REGISTRY_ENTRIES, MAX_VARIANT_PREFIXES, ParsedUtilityList,
+    STYLE_VARIANT_INVENTORY, StyleCapabilityRequirement, StyleCascadeLayer, StyleCatalog,
+    StyleCatalogDependency, StyleCatalogEntry, StyleCatalogIdentity, StyleComputedStyle,
+    StyleContextGeneration, StyleFallbackCategory, StyleLength, StyleLengthInspection,
+    StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyFamily, StylePropertyId,
+    StyleSemanticColor, StyleThemeDiagnosticCode, StyleValue, StyleValueInspection,
+    StyleValueOrigin, StyleValueProvenance, canonical_style_catalog, storage,
 };
 #[cfg(test)]
 use sytui_engine_style_runtime::*;
-use sytui_engine_style_runtime::{
-    StyleProgram, StyleProgramWinnerCapture, StyleRelationshipEvaluation, StyleRelationshipProgram,
-};
+use sytui_engine_style_runtime::{StyleProgram, StyleProgramWinnerCapture};
 
 pub use inspection::{
-    CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
-    MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
-    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
-    MAX_STYLE_MERGE_NAME_BYTES, PaintContextInspection, PaintInspectionSnapshot,
-    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
-    PaintResourceInspection, PaintTextSourceCategory, ResolvedStyleInspection,
-    StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
-    StyleInspectionErrorKind, StyleInspectionProjectionPlan, StyleMergeEntry, StyleMergeInspection,
-    StyleMergeSource, StyleProgramSourceInspection, StyleProgramSourceKind,
+    CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_DIAGNOSTICS,
+    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_VARIANTS, MAX_STYLE_MERGE_NAME_BYTES,
+    ResolvedStyleInspection, StyleDegradationInspection, StyleInspectionDiagnostic,
+    StyleInspectionError, StyleInspectionErrorKind, StyleInspectionProjectionPlan, StyleMergeEntry,
+    StyleMergeInspection, StyleMergeSource, StyleProgramSourceInspection, StyleProgramSourceKind,
     StylePropertyInspection, StyleVariantInspection, StyleVariantInspectionSource,
-    StyleWinnerInspection, VariantInspectionSnapshot, inspect_environment_variants,
-    inspect_graphics_frame, inspect_paint_ir, inspect_paint_ir_with_graphics,
-    inspect_relationship_variants, inspect_resolved_style, inspect_responsive_variants,
-    inspect_style_cascade, inspect_style_program, inspect_theme_style, inspect_typed_cascade,
-    inspect_typed_style,
+    StyleWinnerInspection, VariantInspectionSnapshot, inspect_style_program, inspect_theme_style,
 };
 
-// Sibling seam, not re-exported by `sytui-engine`.
+// For sibling crates only; `sytui-engine` does not re-export these.
 pub use inspection::{
     build_canonical_projection, inspect_token_variants, plan_canonical_projection,
 };

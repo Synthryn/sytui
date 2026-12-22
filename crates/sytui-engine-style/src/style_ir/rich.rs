@@ -13,16 +13,16 @@ pub(super) fn canonical_gradient(
     if value.stops().iter().any(|stop| {
         matches!(stop.color(), crate::StylePaintColor::Semantic(StyleSemanticColor::Token(_)))
     }) {
-        return Err(StyleError::invalid("rich paint contains an unresolved theme color"));
+        return Err(StyleError::new("rich paint contains an unresolved theme color"));
     }
     let mut stops = Vec::with_capacity(value.stops().len());
     for stop in value.stops() {
         stops.push(
             StyleGradientStop::new(stop.position(), canonical_color(stop.color())?)
-                .map_err(|error| StyleError::invalid(error.to_string()))?,
+                .map_err(|error| StyleError::new(error.to_string()))?,
         );
     }
-    StyleGradientValue::new(stops).map(Some).map_err(|error| StyleError::invalid(error.to_string()))
+    StyleGradientValue::new(stops).map(Some).map_err(|error| StyleError::new(error.to_string()))
 }
 
 pub(super) fn canonical_shadow(
@@ -37,7 +37,7 @@ pub(super) fn canonical_shadow(
                 value.spread(),
                 canonical_color(value.color())?,
             )
-            .map_err(|error| StyleError::invalid(error.to_string()))
+            .map_err(|error| StyleError::new(error.to_string()))
         })
         .transpose()
 }
@@ -55,7 +55,7 @@ fn canonical_color(value: &crate::StylePaintColor) -> Result<StylePaintColor, St
             StylePaintColor::Ansi256(*index)
         }
         crate::StylePaintColor::Semantic(StyleSemanticColor::Token(_)) => {
-            return Err(StyleError::invalid("rich paint contains an unresolved theme color"));
+            return Err(StyleError::new("rich paint contains an unresolved theme color"));
         }
     })
 }
@@ -74,10 +74,10 @@ pub(super) fn retained_gradient(
     for stop in value.stops() {
         stops.push(
             StyleGradientStop::new(stop.position(), lower_color(stop.color(), depth))
-                .map_err(|error| StyleError::invalid(error.to_string()))?,
+                .map_err(|error| StyleError::new(error.to_string()))?,
         );
     }
-    StyleGradientValue::new(stops).map(Some).map_err(|error| StyleError::invalid(error.to_string()))
+    StyleGradientValue::new(stops).map(Some).map_err(|error| StyleError::new(error.to_string()))
 }
 
 pub(super) fn retained_shadow(
@@ -93,7 +93,7 @@ pub(super) fn retained_shadow(
                 value.spread(),
                 lower_color(value.color(), depth),
             )
-            .map_err(|error| StyleError::invalid(error.to_string()))
+            .map_err(|error| StyleError::new(error.to_string()))
         })
         .transpose()
 }
@@ -193,20 +193,16 @@ impl super::StyleIR {
             let color = match computed(id) {
                 Some(StyleValue::Color(color)) => (*color).into(),
                 Some(StyleValue::SemanticColor(crate::StyleSemanticColor::Token(_))) => {
-                    return Err(StyleError::invalid(
-                        "rich paint contains an unresolved theme color",
-                    ));
+                    return Err(StyleError::new("rich paint contains an unresolved theme color"));
                 }
                 Some(StyleValue::SemanticColor(color)) => color.clone().into(),
                 _ => {
-                    return Err(StyleError::invalid(format!(
-                        "style property {name} expects a color"
-                    )));
+                    return Err(StyleError::new(format!("style property {name} expects a color")));
                 }
             };
             stops.push(
                 StyleGradientStop::try_new(position, color)
-                    .map_err(|error| StyleError::invalid(error.to_string()))?,
+                    .map_err(|error| StyleError::new(error.to_string()))?,
             );
             contributors.push(id);
         }
@@ -221,8 +217,8 @@ impl super::StyleIR {
         } else if !styles.contains_key("gradientDirection") {
             return Ok(());
         }
-        let gradient = StyleGradient::try_new(stops)
-            .map_err(|error| StyleError::invalid(error.to_string()))?;
+        let gradient =
+            StyleGradient::try_new(stops).map_err(|error| StyleError::new(error.to_string()))?;
         let gradient = canonical_gradient(Some(&gradient))?;
         styles.insert(
             "gradient",

@@ -64,7 +64,6 @@ impl GraphicsFramePlan {
         self.validate_coverage()
     }
 
-    /// The attached paint, and the byte accounting of its promotion analysis.
     fn validate_paint(&self) -> Result<(), GraphicsFramePlanError> {
         if let Some(paint) = &self.paint {
             paint.validate()?;
@@ -78,8 +77,7 @@ impl GraphicsFramePlan {
                     "graphics frame paint is missing its promotion profile",
                 )
             })?;
-            // The analysis is derived once, when the paint is attached, and the
-            // plan is immutable afterwards; validation re-checks accounting only.
+            // Re-running the analysis would cost a second pass per frame; check its accounting.
             let promotion_bytes = promotion_memory_bytes(promotion, self.budget)?;
             if self.promotion_bytes != promotion_bytes {
                 return Err(GraphicsFramePlanError::stale(
@@ -90,7 +88,6 @@ impl GraphicsFramePlan {
         Ok(())
     }
 
-    /// Resource identities, counts and bytes against the budget and the recorded totals.
     fn validate_resource_accounting(&self) -> Result<(), GraphicsFramePlanError> {
         let mut resources = Vec::new();
         let mut resource_bytes = 0_usize;
@@ -138,7 +135,6 @@ impl GraphicsFramePlan {
         self.budget.check_damage_regions(self.damage.len()).map_err(GraphicsFramePlanError::budget)
     }
 
-    /// Opacity and text coverage must name a visible raster placement; damage must be valid.
     fn validate_coverage(&self) -> Result<(), GraphicsFramePlanError> {
         if self
             .opacity_raster_coverage
@@ -173,19 +169,7 @@ impl GraphicsFramePlan {
                     "graphics frame placement references an unknown resource",
                 )
             })?;
-        validate_rect(placement.destination(), "graphics frame destination")?;
-        if let Some(visible) = placement.visible_destination() {
-            validate_rect(visible, "graphics frame visible destination")?;
-            if !contains_rect(placement.destination(), visible) {
-                return Err(GraphicsFramePlanError::invalid(
-                    "graphics frame visible destination is outside its destination",
-                ));
-            }
-        }
-        if let Some(crop) = placement.crop() {
-            crop.validate(resource)?;
-        }
-        Ok(())
+        validate_placement_geometry(placement, resource)
     }
 }
 
@@ -196,16 +180,10 @@ pub(super) fn validate_rect(rect: PaintRect, label: &str) -> Result<(), Graphics
     rect.validate().map_err(GraphicsFramePlanError::from)
 }
 
-pub(super) fn validate_placement_for_resource(
+fn validate_placement_geometry(
     placement: &GraphicsFramePlacement,
     resource: &GraphicsFrameResource,
-    placements: &[GraphicsFramePlacement],
 ) -> Result<(), GraphicsFramePlanError> {
-    if placement.id() == 0 {
-        return Err(GraphicsFramePlanError::invalid(
-            "graphics frame placement id must be non-zero",
-        ));
-    }
     validate_rect(placement.destination(), "graphics frame destination")?;
     if let Some(visible) = placement.visible_destination() {
         validate_rect(visible, "graphics frame visible destination")?;
@@ -218,6 +196,20 @@ pub(super) fn validate_placement_for_resource(
     if let Some(crop) = placement.crop() {
         crop.validate(resource)?;
     }
+    Ok(())
+}
+
+pub(super) fn validate_placement_for_resource(
+    placement: &GraphicsFramePlacement,
+    resource: &GraphicsFrameResource,
+    placements: &[GraphicsFramePlacement],
+) -> Result<(), GraphicsFramePlanError> {
+    if placement.id() == 0 {
+        return Err(GraphicsFramePlanError::invalid(
+            "graphics frame placement id must be non-zero",
+        ));
+    }
+    validate_placement_geometry(placement, resource)?;
     if placements.iter().any(|current| current.id() == placement.id()) {
         return Err(GraphicsFramePlanError::invalid("graphics frame placement ids must be unique"));
     }
@@ -247,7 +239,7 @@ pub(super) fn promotion_memory_bytes(
     })
 }
 
-pub(super) fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
+fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
     let destination_right = i64::from(destination.x).saturating_add(i64::from(destination.width));
     let destination_bottom = i64::from(destination.y).saturating_add(i64::from(destination.height));
     let visible_right = i64::from(visible.x).saturating_add(i64::from(visible.width));

@@ -469,7 +469,7 @@ fn important_stylesheet_rule_beats_normal_inline_and_inactive_important_rules() 
 }
 
 #[test]
-fn retained_parity_properties_cascade_without_losing_their_values() {
+fn scrollbar_and_text_properties_cascade_without_losing_their_values() {
     let catalog = canonical_style_catalog().expect("catalog");
     let mut input = StyleCascadeInput::new();
     for (name, first, last) in [

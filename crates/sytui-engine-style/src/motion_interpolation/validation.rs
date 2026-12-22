@@ -40,39 +40,23 @@ pub(super) fn validate_transformed_bounds(
     let bottom = i64::from(bounds.y)
         .checked_add(i64::from(bounds.height))
         .ok_or_else(|| MotionInterpolationError::arithmetic("damage bounds overflowed"))?;
-    let points = [
-        (bounds.x, bounds.y),
-        (
-            i32::try_from(right)
-                .map_err(|_| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
-            bounds.y,
-        ),
-        (
-            bounds.x,
-            i32::try_from(bottom)
-                .map_err(|_| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
-        ),
-        (
-            i32::try_from(right)
-                .map_err(|_| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
-            i32::try_from(bottom)
-                .map_err(|_| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
-        ),
-    ];
-    let mut transformed = points.into_iter().map(|(x, y)| {
+    let right = i32::try_from(right)
+        .map_err(|_| MotionInterpolationError::bounds("damage x exceeded bounds"))?;
+    let bottom = i32::try_from(bottom)
+        .map_err(|_| MotionInterpolationError::bounds("damage y exceeded bounds"))?;
+    let corners = [(right, bounds.y), (bounds.x, bottom), (right, bottom)];
+    let apply = |x, y| {
         transform
             .apply(crate::PaintPoint::new(x, y))
             .map_err(|error| MotionInterpolationError::bounds(error.to_string()))
-    });
-    let first = transformed
-        .next()
-        .ok_or_else(|| MotionInterpolationError::bounds("damage bounds have no corners"))??;
+    };
+    let first = apply(bounds.x, bounds.y)?;
     let mut min_x = first.x;
     let mut min_y = first.y;
     let mut max_x = first.x;
     let mut max_y = first.y;
-    for point in transformed {
-        let point = point?;
+    for (x, y) in corners {
+        let point = apply(x, y)?;
         min_x = min_x.min(point.x);
         min_y = min_y.min(point.y);
         max_x = max_x.max(point.x);

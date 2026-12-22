@@ -1,15 +1,10 @@
-//! SyTUI's bounded Unicode infrastructure seam.
-//!
-//! The engine depends on Unicode tables only through this module.  Keeping the
-//! profile and input policy here lets later wrapping and cell-frame work share
-//! one versioned interpretation without exposing third-party crate types.
+//! Unicode profiles, grapheme segmentation and cell widths. The engine reaches the Unicode
+//! tables only through this module.
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-// The profile is intentionally tied to the versions in Cargo.toml.  A crate
-// update must make this assertion fail before a newer table silently changes
-// persisted cell geometry.
+// A dependency update must fail here before new tables silently change persisted cell geometry.
 const _: () = assert!(unicode_segmentation::UNICODE_VERSION.0 == 17);
 const _: () = assert!(unicode_segmentation::UNICODE_VERSION.1 == 0);
 const _: () = assert!(unicode_segmentation::UNICODE_VERSION.2 == 0);
@@ -25,10 +20,6 @@ pub const SYTUI_GRAPHEME_REVISION: &str = "47";
 pub const SYTUI_LINE_BREAK_REVISION: &str = "55";
 /// The East Asian Width revision used by the SyTUI text profile.
 pub const SYTUI_EAST_ASIAN_WIDTH_REVISION: &str = "44";
-/// The exact private dependency version used for grapheme segmentation.
-pub const UNICODE_SEGMENTATION_CRATE_VERSION: &str = "1.13.3";
-/// The exact private dependency version used for cell widths.
-pub const UNICODE_WIDTH_CRATE_VERSION: &str = "0.2.2";
 /// The profile's horizontal tab stop size.
 pub const SYTUI_TAB_SIZE: usize = 4;
 /// Maximum UTF-8 payload admitted by the retained protocol.
@@ -36,16 +27,8 @@ pub const MAX_UNICODE_INPUT_BYTES: usize = sytui_protocol::MAX_TEXT_BYTES as usi
 /// Maximum number of clusters that one admitted payload can contain.
 pub const MAX_UNICODE_CLUSTERS: usize = MAX_UNICODE_INPUT_BYTES;
 
-/// The line-break candidate evaluated for the Unicode infrastructure seam.
-///
-/// `unicode-linebreak` 0.1.5 ships Unicode 15.0.0 tables, so it is rejected
-/// rather than mixed with the Unicode 17.0.0 grapheme and width tables.
-pub const REJECTED_LINE_BREAK_CRATE: &str = "unicode-linebreak 0.1.5";
-/// Unicode version shipped by [`REJECTED_LINE_BREAK_CRATE`].
-pub const REJECTED_LINE_BREAK_UNICODE_VERSION: &str = "15.0.0";
-
 /// A versioned SyTUI Unicode profile.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct UnicodeProfile {
     /// Stable profile identity used by cross-runtime contracts.
     pub id: &'static str,
@@ -100,7 +83,7 @@ fn is_supported_profile(profile: UnicodeProfile) -> bool {
 
 /// # Errors
 ///
-/// Returns [`UnicodeInputError`] when the input or the current state is rejected.
+/// Returns [`UnicodeInputError`] when `profile` is not one of the canonical profiles.
 pub fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeInputError> {
     if is_supported_profile(profile) { Ok(()) } else { Err(UnicodeInputError::invalid_profile()) }
 }
@@ -292,16 +275,13 @@ pub fn try_segment_utf8(
 ) -> Result<UnicodeText, UnicodeInputError> {
     validate_unicode_profile(profile)?;
     if input.len() > MAX_UNICODE_INPUT_BYTES {
-        return Err(UnicodeInputError {
-            actual: input.len(),
-            maximum: MAX_UNICODE_INPUT_BYTES,
-            profile_invalid: false,
-        });
+        return Err(UnicodeInputError::new(input.len(), MAX_UNICODE_INPUT_BYTES));
     }
     Ok(segment_utf8(input, profile))
 }
 
-/// Segment bounded UTF-8 with an explicit starting terminal column for tabs.
+/// Segment UTF-8 starting at terminal column `initial_column`, which sets the tab stops.
+/// An unsupported profile yields no clusters.
 #[must_use]
 pub fn segment_utf8_at(
     input: &[u8],
@@ -362,57 +342,29 @@ pub(crate) fn decode_utf8(input: &[u8]) -> DecodedText {
     let mut text = String::new();
     let mut units = Vec::new();
     let mut malformed_count = 0;
-    let mut index = 0;
-    while index < input.len() {
-        let source_start = index;
-        let (code_point, length) = decode_code_point(input, index).unwrap_or((0xfffd, 1));
-        let replacement = code_point == 0xfffd && length == 1;
-        let character = char::from_u32(code_point).unwrap_or('\u{fffd}');
+    let mut source_start = 0;
+    let mut push = |character: char, length: usize, replacement: bool| {
         let normalized_start = text.len();
         text.push(character);
-        let normalized_end = text.len();
         units.push(DecodedUnit {
             normalized_start,
-            normalized_end,
+            normalized_end: text.len(),
             source_start,
             source_end: source_start + length,
             replacement,
         });
-        if replacement {
-            malformed_count += 1;
+        source_start += length;
+    };
+    for chunk in input.utf8_chunks() {
+        for character in chunk.valid().chars() {
+            push(character, character.len_utf8(), false);
         }
-        index += length;
+        for _ in chunk.invalid() {
+            push('\u{fffd}', 1, true);
+        }
+        malformed_count += chunk.invalid().len();
     }
     DecodedText { text, units, malformed_count }
-}
-
-fn decode_code_point(input: &[u8], index: usize) -> Option<(u32, usize)> {
-    let first = *input.get(index)?;
-    let length = match first {
-        0x00..=0x7f => 1,
-        0xc2..=0xdf => 2,
-        0xe0..=0xef => 3,
-        0xf0..=0xf4 => 4,
-        _ => return None,
-    };
-    if index + length > input.len() {
-        return None;
-    }
-    let mut code_point =
-        if length == 1 { u32::from(first) } else { u32::from(first & (0x7f >> length)) };
-    for byte in &input[index + 1..index + length] {
-        if byte & 0xc0 != 0x80 {
-            return None;
-        }
-        code_point = (code_point << 6) | u32::from(byte & 0x3f);
-    }
-    let overlong = (length == 2 && code_point < 0x80)
-        || (length == 3 && code_point < 0x800)
-        || (length == 4 && code_point < 0x10_000);
-    if overlong || code_point > 0x10_ffff || (0xd800..=0xdfff).contains(&code_point) {
-        return None;
-    }
-    Some((code_point, length))
 }
 
 fn materialize_cluster(
@@ -477,7 +429,7 @@ fn is_hard_break(grapheme: &str) -> bool {
 }
 
 fn is_bidi_control(character: char) -> bool {
-    // Match the existing diagnostic sanitizer without suppressing other format characters.
+    // The same set the diagnostic sanitizer escapes; other format characters stay.
     matches!(
         character,
         '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'

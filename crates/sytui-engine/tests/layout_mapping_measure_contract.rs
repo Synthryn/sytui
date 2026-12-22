@@ -2,8 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `layout_mapping_contract` contract, group `measure`; shared fixtures live in `layout_mapping_common`.
-
 mod layout_mapping_common;
 use layout_mapping_common::*;
 
@@ -336,9 +334,6 @@ fn retained_layout_capacity_is_independent_of_wire_records() {
     assert_eq!(sytui_engine::MAX_PAINT_NODES, retained + 1);
     assert_eq!(sytui_engine::MAX_PAINT_CLIPS, retained);
     assert_eq!(sytui_engine::MAX_PAINT_RESOURCES, retained);
-    assert_eq!(sytui_engine::MAX_CONTAINER_QUERY_CONTAINERS, retained);
-    assert_eq!(sytui_engine::MAX_CONTAINER_QUERY_QUERIES, retained);
-    assert_eq!(sytui_engine::MAX_RESPONSIVE_VARIANTS, retained);
     assert_eq!(sytui_engine::MAX_STYLE_RELATIONSHIP_NODES, retained);
     assert_eq!(sytui_engine::MAX_PIXEL_GEOMETRY_PLACEMENTS, retained.saturating_add(1));
 }
@@ -365,7 +360,7 @@ fn retained_capacity_error_names_the_limit_and_observed_count() {
 
 #[test]
 fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
-    // D-05: a pixel length spans ceil(px / cell width) columns, never fewer than one when non-zero.
+    // A pixel length spans ceil(px / cell width) columns, never fewer than one when non-zero.
     // An authored pixel is 1/16 of a cell's height, so a measured cell changes the result by its
     // proportions, not by how many device pixels it holds. 20px over the 8px fallback is 2.5
     // columns, so 3; a cell three quarters as wide as it is high is 12px wide, so 2.

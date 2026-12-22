@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::{GraphicsBudget, PaintResourceKind, PaintResourceRef, RgbaSurface};
+use crate::{GraphicsBudget, PaintResourceRef, RgbaSurface};
 
 use super::validation::validate_resource_bytes;
 use super::{GraphicsFramePlan, GraphicsFramePlanError, GraphicsFrameResource};
@@ -41,45 +41,9 @@ impl GraphicsFrameResource {
         Ok(Self { resource, width, height, rgba: Arc::from(rgba.to_vec()) })
     }
 
-    /// Admit owned RGBA bytes after checking dimensions and byte bounds.
-    ///
-    /// The input vector is moved into immutable shared storage only after all
-    /// borrowed validation passes, so a rejected declaration is not copied.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference, dimensions, or decoded bytes are
-    /// outside the supplied budget.
-    pub fn from_vec_with_budget(
-        resource: PaintResourceRef,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-        budget: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        validate_resource_bytes(resource, width, height, &rgba, budget)?;
-        Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
-    }
-
-    /// Admit borrowed RGBA bytes, checking all bounds before copying them.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference, dimensions, or decoded bytes are
-    /// outside the supplied budget.
-    pub fn from_bytes(
-        resource: PaintResourceRef,
-        width: u32,
-        height: u32,
-        rgba: &[u8],
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::from_bytes_with_budget(resource, width, height, rgba, GraphicsBudget::default())
-    }
-
     /// Admit borrowed RGBA bytes under explicit graphics bounds.
     ///
-    /// The returned resource owns a copy only after the dimensions and byte
-    /// budgets pass, keeping hostile declarations from triggering a copy.
+    /// Nothing is copied until the bounds pass.
     ///
     /// # Errors
     ///
@@ -104,62 +68,24 @@ impl GraphicsFrameResource {
         resource: PaintResourceRef,
         surface: &RgbaSurface,
     ) -> Result<Self, GraphicsFramePlanError> {
-        Self::from_bytes(resource, surface.width(), surface.height(), surface.data())
-    }
-
-    /// Copy an engine raster surface under explicit graphics bounds.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference or surface exceeds the supplied
-    /// budget.
-    pub fn from_surface_with_budget(
-        resource: PaintResourceRef,
-        surface: &RgbaSurface,
-        budget: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::from_bytes_with_budget(
-            resource,
-            surface.width(),
-            surface.height(),
-            surface.data(),
-            budget,
-        )
+        Self::new(resource, surface.width(), surface.height(), surface.data())
     }
 
     /// Consume one bounded engine surface under explicit graphics bounds.
     ///
-    /// The surface keeps its own size even when it is one uniform colour: a terminal
-    /// that scales a small image up over its destination blurs it toward transparent
-    /// edges, so a flat fill (a scrim, a focused row) is never shrunk to a 1x1 resource.
+    /// A uniform surface keeps its size: a terminal that scales a small image up
+    /// blurs it toward transparent edges, so flat fills are not shrunk to 1x1.
     ///
     /// # Errors
     ///
-    /// Returns [`GraphicsFramePlanError`] when the input or the current state is rejected.
+    /// Returns an error when the reference or surface exceeds the budget.
     pub fn from_surface_owned_with_budget(
         resource: PaintResourceRef,
         surface: RgbaSurface,
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
-        budget.validate().map_err(GraphicsFramePlanError::budget)?;
         let (width, height) = (surface.width(), surface.height());
-        let byte_len = surface.data().len();
-        let pixels =
-            budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
-        budget.check_decoded_bytes(byte_len).map_err(GraphicsFramePlanError::budget)?;
-        let expected = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-            GraphicsFramePlanError::arithmetic("graphics frame byte count overflowed")
-        })?;
-        if expected != byte_len {
-            return Err(GraphicsFramePlanError::invalid(format!(
-                "graphics frame RGBA bytes {byte_len} do not match expected {expected}"
-            )));
-        }
-        if resource.kind() != PaintResourceKind::Image {
-            return Err(GraphicsFramePlanError::invalid(
-                "graphics frame resources require an image paint reference",
-            ));
-        }
+        validate_resource_bytes(resource, width, height, surface.data(), budget)?;
         let rgba = surface.into_data();
         Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
     }
@@ -223,7 +149,6 @@ mod tests {
 
     #[test]
     fn a_uniform_surface_keeps_its_size() {
-        // A terminal blurs a small image scaled up over its box, so a flat fill is never a 1x1 resource.
         let mut surface = RgbaSurface::new(160_u32, 16_u32).expect("surface");
         surface.fill([52, 52, 58, 255]);
         let resource = GraphicsFrameResource::from_surface_owned_with_budget(

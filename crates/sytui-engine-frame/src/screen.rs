@@ -1,9 +1,4 @@
-//! Bounded retained terminal cells and reusable screen storage.
-//!
-//! [`CellGrid`](crate::CellGrid) owns the temporary projection produced by
-//! text layout.  This module owns the longer-lived screen representation:
-//! cells retain only glyph identities and styles while glyph text is stored
-//! once in the screen table.
+//! Retained screen: cells hold glyph ids and styles, glyph text is stored once.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -70,18 +65,6 @@ impl ScreenSelection {
     #[must_use]
     pub const fn new(anchor: ScreenPoint, extent: ScreenPoint) -> Self {
         Self { anchor, extent }
-    }
-
-    /// Return the stable selection anchor.
-    #[must_use]
-    pub const fn anchor(self) -> ScreenPoint {
-        self.anchor
-    }
-
-    /// Return the moving selection extent.
-    #[must_use]
-    pub const fn extent(self) -> ScreenPoint {
-        self.extent
     }
 
     /// Return the inclusive ordered start point.
@@ -218,19 +201,15 @@ impl ScreenBuffer {
 
     /// Apply one renderer-wide selection without reparsing retained text.
     ///
-    /// Selection is cell based, but a hit on any cell of a wide grapheme
-    /// selects the complete grapheme. Existing source selections (for example
-    /// an input's UTF-16 selection) remain selected while the renderer-wide
-    /// range is replaced.
+    /// A hit on any cell of a wide grapheme selects all of it. Source selections
+    /// (an input's own selection) stay selected.
     pub fn apply_selection(&mut self, selection: Option<ScreenSelection>) {
         for cell in &mut self.storage.cells {
             cell.selected = cell.source_selected;
             cell.renderer_selected = false;
         }
         let Some(selection) = selection else { return };
-        // Glyph IDs are deduplicated storage identities, not screen-location
-        // identities. Two composited surfaces can legitimately reference the
-        // same ID while only one occurrence lies in the selection.
+        // Glyph ids are shared by equal graphemes, so select by screen position.
         let mut selected_heads = HashSet::new();
         for row in 0..self.rows {
             for column in 0..self.columns {
@@ -273,10 +252,7 @@ impl ScreenBuffer {
         }
     }
 
-    /// Extract visible selected text from a screen range.
-    ///
-    /// Each selected row is trimmed only on the right, preserving meaningful
-    /// leading indentation and deterministic newlines between selected rows.
+    /// Return the selected text, one line per row, trimmed on the right only.
     #[must_use]
     pub fn copy_selection(&self, selection: ScreenSelection) -> String {
         let start = selection.start();
@@ -322,12 +298,6 @@ impl ScreenBuffer {
     #[must_use]
     pub fn glyph_count(&self) -> usize {
         self.storage.glyph_indexes.len()
-    }
-
-    /// Return the UTF-8 bytes retained by unique glyphs.
-    #[must_use]
-    pub const fn glyph_bytes(&self) -> usize {
-        self.glyph_bytes
     }
 
     /// Return an estimate of resident storage, including vector capacities.
@@ -394,9 +364,6 @@ impl ScreenBuffer {
 
     /// Write one span at a translated destination without cloning its text.
     ///
-    /// The source span retains immutable text storage shared by the screen's
-    /// glyph table. This keeps positioned overlays from reallocating a large
-    /// grapheme for every surface that paints it.
     pub(crate) fn write_span_at(
         &mut self,
         span: &CellSpan,

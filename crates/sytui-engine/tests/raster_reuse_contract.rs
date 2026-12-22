@@ -3,9 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A rasterized surface whose inputs did not change is reused from the
-//! previous graphics frame instead of being painted and hashed again.
-
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

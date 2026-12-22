@@ -346,7 +346,15 @@ impl PaintNode {
         }
     }
 
-    /// Return direct child nodes, if this is a clip or transform.
+    /// Whether the node draws something itself, as opposed to wrapping children.
+    pub(crate) const fn is_paintable(&self) -> bool {
+        !matches!(
+            self,
+            Self::Clip(_) | Self::ClipChain(_) | Self::Transform(_) | Self::OpacityGroup(_)
+        )
+    }
+
+    /// Return direct child nodes; empty for a leaf.
     #[must_use]
     pub fn children(&self) -> &[Self] {
         match self {

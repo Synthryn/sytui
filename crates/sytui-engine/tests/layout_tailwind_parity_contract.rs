@@ -2,9 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Tailwind utilities whose CSS geometry differs from a naive lowering: implicit grid tracks,
-//! the `lh` unit and percentages on the root view.
-
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
 use graphics_transform_common::*;
@@ -56,11 +53,6 @@ fn place(
     (rect.x, rect.y, rect.width, rect.height)
 }
 
-/// Solve with `root_styles` on a root sized by the viewport.
-fn on_root(root_styles: Styles<'_>, child_styles: Styles<'_>) -> (i32, i32, u32, u32) {
-    solve(root_styles, child_styles)
-}
-
 const GRID: Styles<'static> = &[("display", "grid")];
 
 #[test]
@@ -68,7 +60,7 @@ fn grid_without_columns_places_items_in_the_stretched_auto_column() {
     let grid = |extra: Styles<'_>, child: Styles<'_>| {
         let mut styles = GRID.to_vec();
         styles.extend_from_slice(extra);
-        on_root(&styles, child)
+        solve(&styles, child)
     };
     assert_eq!(grid(&[], &[]), (0, 0, 4, 1));
     assert_eq!(grid(&[("justify-items", "center")], &[]).0, 8, "justify-items-center");
@@ -91,7 +83,7 @@ fn grid_with_one_column_places_items_the_same_way() {
         let mut styles = GRID.to_vec();
         styles.push(("grid-template-columns", "1fr"));
         styles.extend_from_slice(extra);
-        on_root(&styles, child)
+        solve(&styles, child)
     };
     assert_eq!(one(&[("justify-items", "center")], &[]).0, 8);
     assert_eq!(one(&[("justify-items", "end")], &[]).0, 16);

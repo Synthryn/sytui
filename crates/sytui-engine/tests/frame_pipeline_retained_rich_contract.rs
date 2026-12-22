@@ -2,16 +2,14 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `frame_pipeline_contract` contract, group `retained_rich`; shared fixtures live in `frame_pipeline_common`.
 
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 
 use sytui_engine::{
     CellRole, Engine, FramePipelineError, FramePipelineOptions, GraphicsBudget,
-    GraphicsBudgetLimit, LayoutViewport, PaintNode, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
-    TextRunError, UnicodeProfile, default_unicode_profile,
+    GraphicsBudgetLimit, LayoutViewport, PaintNode, RasterPromotionProfile, TextRunError,
+    UnicodeProfile, default_unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -175,11 +173,7 @@ fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
                 CURRENT_PROTOCOL_REVISION,
                 vec![
                     Mutation::SetText { handle: input, text: text("a") },
-                    Mutation::SetProperty {
-                        handle: input,
-                        name: text("value"),
-                        value: PropertyValue::Text(text("a")),
-                    },
+                    property(input, "value", PropertyValue::Text(text("a"))),
                     Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
                 ],
             )
@@ -233,23 +227,7 @@ fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
         cells.screen().cell(3, 1).expect("bottom padding").style().id() & (5 << 33),
         5 << 33
     );
-    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 16).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(48, 64).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("projection")
-        .expect("geometry");
+    let geometry = observed_geometry(&layout, (8, 16));
 
     let canonical = default_unicode_profile();
     let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
@@ -299,19 +277,7 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
-    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
-    let cell = PixelDimensions::try_new(8, 16).expect("cell");
-    let window = PixelDimensions::try_new(32, 16).expect("window");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(cell, generation.clone()),
-        PixelGeometryEvidence::observed(window, generation.clone()),
-    )
-    .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("projection")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (8, 16));
 
     let first = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry.clone())
@@ -340,20 +306,7 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
     .expect("style update");
     engine.apply_batch(&update).expect("style update applies");
     let updated_layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
-    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
-    let cell = PixelDimensions::try_new(8, 16).expect("cell");
-    let window = PixelDimensions::try_new(32, 16).expect("window");
-    let witness = PixelGeometryWitness::try_new(
-        updated_layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(cell, generation.clone()),
-        PixelGeometryEvidence::observed(window, generation.clone()),
-    )
-    .expect("witness");
-    let updated_geometry =
-        PixelGeometry::from_observed(&updated_layout, Some(&witness), &generation)
-            .expect("projection")
-            .expect("geometry");
+    let updated_geometry = observed_geometry(&updated_layout, (8, 16));
     let updated = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), updated_geometry)
         .expect("updated graphics frame");
@@ -420,23 +373,7 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     graphics_engine.apply_batch(&batch).expect("rich paint batch applies");
     let layout =
         graphics_engine.layout(LayoutViewport { columns: 4, rows: 2 }).expect("rich paint layout");
-    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 16).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(32, 32).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("geometry witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel geometry")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (8, 16));
     let frame = graphics_engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
         .expect("rich graphics frame");
@@ -522,23 +459,7 @@ fn thin_groups_frame(budget: GraphicsBudget) -> sytui_engine::CommittedFrame {
     engine.apply_batch(&batch).expect("thin rich paint batch applies");
     let layout =
         engine.layout(LayoutViewport { columns: 16, rows: 1 }).expect("thin rich paint layout");
-    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(1, 4).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(16, 4).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("geometry witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel geometry")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (1, 4));
     engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(16),
@@ -618,23 +539,7 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
     engine.apply_batch(&batch).expect("nested opacity batch applies");
     let layout =
         engine.layout(LayoutViewport { columns: 4, rows: 4 }).expect("nested opacity layout");
-    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 8).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(32, 32).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("geometry witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel geometry")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (8, 8));
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
         .expect("nested opacity frame");
@@ -690,9 +595,8 @@ fn cell_frame_samples_a_gradient_per_cell() {
 
 #[test]
 fn kitty_cell_layer_leaves_rounded_corners_to_graphics() {
-    // A rounded surface keeps its color in graphics so ANSI does not square
-    // off the corners, but clears underlying glyphs with a default-style blank.
-    // The same scene keeps its color when cells are the only output.
+    // Graphics keeps a rounded surface's color so ANSI does not square off the corners, and
+    // blanks the glyphs under them; cell-only output keeps the color.
     let root = handle(1);
     let card = handle(2);
     let batch = MutationBatch::new(

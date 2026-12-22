@@ -126,8 +126,8 @@ impl<'a> Colors<'a> {
         'a: 'n,
     {
         if kind == UtilityColor::Gradient {
-            // Gradient stops are drawn from literals: a theme token resolves to its
-            // rich color, then terminal slot names and the Tailwind palette, as TS.
+            // Gradient stops need literals: a theme token's rich color wins over terminal slot
+            // names and the Tailwind palette, matching the TypeScript resolver.
             if self.has_source(name)? {
                 return Ok(UtilitySelection::Rich(name));
             }
@@ -141,8 +141,7 @@ impl<'a> Colors<'a> {
         if kind == UtilityColor::Background && name == "transparent" {
             return Ok(UtilitySelection::Intent(name));
         }
-        // `bg-inherit` is CSS `background-color: inherit`, resolved against the parent at paint
-        // time.
+        // CSS `background-color: inherit`, resolved against the parent at paint time.
         if kind == UtilityColor::Background && name == "inherit" {
             return Ok(UtilitySelection::Intent(crate::CSS_INHERIT_BACKGROUND));
         }

@@ -1,10 +1,5 @@
-//! Cell approximation of the border edges a paint list carries.
-//!
-//! Paint paints a border as up to four edge rectangles (or one rounded ring).
-//! One-cell sides become box-drawing lines over whatever is underneath, in the
-//! side's line style (solid, dashed, dotted or double) and with rounded corners
-//! where the paint is rounded; wider sides keep the solid fill that reserves
-//! their full width. An outline is gathered as a border of its own.
+//! Cell approximation of border edges: one-cell sides become box-drawing lines over what is
+//! underneath, wider sides keep the solid fill that reserves their width.
 
 use super::{FramePipelineError, cell_text::empty_surface_frame};
 use crate::{
@@ -136,16 +131,13 @@ fn joined(held: char, glyph: char, ascii: bool) -> char {
     }
 }
 
-/// The border of one placement, gathered from its paint nodes.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct BorderBox {
-    /// Top, right, bottom and left edge rectangles, when painted.
     edges: [Option<PaintRect>; 4],
     color: PaintColor,
     /// The palette entry the border was authored with, which applies while
     /// nothing composited `color`.
     palette: Option<PaletteColor>,
-    /// Whether the lines draw from ASCII only.
     ascii: bool,
     /// The border is authored in the terminal's own foreground: lines draw
     /// with the default foreground and wide edges as reverse video, so the
@@ -234,7 +226,6 @@ impl BorderBox {
         !self.radii.is_zero()
     }
 
-    /// Whether all four sides are painted.
     pub(super) fn is_frame(&self) -> bool {
         self.edges.iter().all(Option::is_some)
     }
@@ -446,7 +437,6 @@ impl BorderBox {
             .with_clip(clip.into()))
     }
 
-    /// The smallest rectangle holding every painted edge.
     fn bounds(&self) -> Option<PaintRect> {
         let mut edges = self.edges.iter().flatten();
         let first = *edges.next()?;
@@ -468,7 +458,6 @@ impl BorderBox {
     }
 }
 
-/// Whether any cell of `edge` lies inside `clip`.
 fn visible(edge: LayoutRect, clip: LayoutRect) -> bool {
     let span =
         |origin: i32, length: u32| (i64::from(origin), i64::from(origin) + i64::from(length));

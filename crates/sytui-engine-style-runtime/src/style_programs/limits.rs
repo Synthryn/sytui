@@ -1,16 +1,14 @@
 //! The `SYTUI_LIMIT_*` limitations of `docs/limitations.md` that a style declaration can raise.
 //!
-//! A limitation has one stable id, one cause (HARD, DESIGN or ENGINE; see the page) and one
-//! sentence. The id is the diagnostic code, so a development-mode warning, the page and the
-//! probe row all name the same thing. A declaration that cannot change the output on a route is
-//! reported through here instead of being dropped silently.
+//! The stable id is the diagnostic code, so a declaration that cannot change the output on a
+//! route is reported instead of dropped silently.
 
 /// One limitation a declaration can run into.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limit {
     /// The stable id, also the diagnostic code.
     pub id: &'static str,
-    /// HARD, DESIGN or ENGINE.
+    /// HARD, DESIGN, ENGINE or UNKNOWN.
     pub cause: &'static str,
     /// What does not happen, and where.
     pub note: &'static str,
@@ -22,7 +20,6 @@ pub struct Limit {
 }
 
 impl Limit {
-    /// The reason text of a diagnostic: the id, the cause and the sentence.
     pub(crate) fn describe(&self) -> String {
         format!("{} ({}): {}", self.id, self.cause, self.note)
     }
@@ -138,7 +135,6 @@ const DECORATION: Limit = dropped(limit(
     "underline colour and thickness are not drawn; the line follows the text colour at one cell weight",
 ));
 
-/// The limitation a property the lowering refuses belongs to, if the page lists one.
 #[must_use]
 pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
     Some(match property {
@@ -237,7 +233,6 @@ mod tests {
         assert_eq!(for_property("color"), None);
     }
 
-    /// Every id the engine can raise is on the limitations page.
     #[test]
     fn every_id_is_listed_on_the_limitations_page() {
         let page = include_str!("../../../../docs/limitations.md");

@@ -5,12 +5,11 @@ use super::{
     DirtyFlags, LayoutLength, STYLE_CORE_NAMESPACE, StyleCapabilityRequirement, StyleCatalogAccess,
     StyleCatalogDependency, StyleCatalogValuePolicy, StyleColor, StyleContextGeneration,
     StyleContextUnknownPolicy, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
-    StylePaintCellOutcome, StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome,
-    StylePropertyFamily, StylePropertyId, StyleRegistryEntry, StyleRegistryError,
-    StyleSemanticColor, StyleSupport, StyleValue, StyleValueType, access_for, capability_for,
-    degradation_reason_for, generation_for, invalidation_flag, paint_degradation_for,
-    validate_animation_name, validate_grid_track_list, validate_paint_text,
-    validate_transition_property, value_policy_for,
+    StylePaintCellOutcome, StylePaintDegradation, StylePaintRichOutcome, StylePropertyFamily,
+    StylePropertyId, StyleRegistryEntry, StyleRegistryError, StyleSemanticColor, StyleSupport,
+    StyleValue, StyleValueType, access_for, capability_for, degradation_reason_for, generation_for,
+    invalidation_flag, paint_degradation_for, validate_animation_name, validate_grid_track_list,
+    validate_paint_text, validate_transition_property, value_policy_for,
 };
 
 /// Complete catalog metadata for one `StyleIR` property.
@@ -215,12 +214,6 @@ impl StyleCatalogEntry {
     #[must_use]
     pub const fn degradation_code(&self) -> &'static str {
         self.paint_degradation.reason_code()
-    }
-
-    /// Return the typed style-to-paint reason code.
-    #[must_use]
-    pub const fn paint_reason_code(&self) -> StylePaintReasonCode {
-        self.paint_degradation.reason()
     }
 
     /// Return the lower-tier degradation category.

@@ -18,8 +18,7 @@ pub(crate) use color::xterm_color;
 
 pub use compilation::{
     StyleValueCompiler, compile_style_source, compile_style_source_with_extensions,
-    compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
-    compile_style_utility_with_extensions,
+    compile_style_utility,
 };
 pub use model::{
     CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,

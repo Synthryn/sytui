@@ -1,7 +1,5 @@
 //! Terminal capability tiers, color depth and the evidence that selects them.
 
-use super::StyleCapabilityRequirement;
-
 /// Rendering tiers ordered from the portable cell floor to interactive media.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleCapabilityTier {
@@ -21,28 +19,6 @@ pub enum StyleCapabilityTier {
 }
 
 impl StyleCapabilityTier {
-    /// Every known tier in weakest-to-strongest order.
-    pub const ALL: [Self; 5] = [
-        Self::Cell,
-        Self::EnhancedCell,
-        Self::Media,
-        Self::CompositedMedia,
-        Self::InteractiveGraphics,
-    ];
-
-    /// Return the stable tier spelling.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Unknown => "unknown",
-            Self::Cell => "cell",
-            Self::EnhancedCell => "enhanced-cell",
-            Self::Media => "media",
-            Self::CompositedMedia => "composited-media",
-            Self::InteractiveGraphics => "interactive-graphics",
-        }
-    }
-
     /// Return whether the tier is known.
     #[must_use]
     pub const fn is_known(self) -> bool {
@@ -99,18 +75,6 @@ pub enum StyleColorDepth {
 }
 
 impl StyleColorDepth {
-    /// Return the stable spelling.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Unknown => "unknown",
-            Self::Monochrome => "monochrome",
-            Self::Ansi16 => "ansi16",
-            Self::Ansi256 => "ansi256",
-            Self::TrueColor => "truecolor",
-        }
-    }
-
     fn matches_prefix(self, prefix: &str) -> bool {
         match prefix {
             "mono" => matches!(self, Self::Monochrome),
@@ -139,8 +103,6 @@ pub enum StyleCapabilityReasonCode {
     PixelGeometryUnavailable,
     /// Synchronized output support was not proven.
     SynchronizedOutputUnavailable,
-    /// A remote route is required by the predicate.
-    RouteUnavailable,
 }
 
 impl StyleCapabilityReasonCode {
@@ -155,7 +117,6 @@ impl StyleCapabilityReasonCode {
             Self::MouseUnavailable => "capability-mouse-unavailable",
             Self::PixelGeometryUnavailable => "capability-pixel-geometry-unavailable",
             Self::SynchronizedOutputUnavailable => "capability-synchronized-output-unavailable",
-            Self::RouteUnavailable => "capability-route-unavailable",
         }
     }
 }
@@ -237,156 +198,52 @@ impl StyleCapabilityEvidence {
         self.mouse
     }
 
-    /// Return the optional pixel-geometry observation.
-    #[must_use]
-    pub const fn pixel_geometry(self) -> Option<bool> {
-        self.pixel_geometry
-    }
-
-    /// Return the optional synchronized-output observation.
-    #[must_use]
-    pub const fn synchronized_output(self) -> Option<bool> {
-        self.synchronized_output
-    }
-
-    /// Return the profile generation.
-    #[must_use]
-    pub const fn generation(self) -> u64 {
-        self.generation
-    }
-
     /// Return whether this profile belongs to `generation`.
     #[must_use]
     pub const fn is_current(self, generation: u64) -> bool {
         self.generation == generation
     }
 
-    fn reason_for(
-        self,
-        required: StyleCapabilityRequirement,
-        exact_tier: bool,
-        expected_generation: u64,
-    ) -> Option<StyleCapabilityReasonCode> {
-        if !self.is_current(expected_generation) {
-            return Some(StyleCapabilityReasonCode::StaleGeneration);
-        }
-        match required {
-            StyleCapabilityRequirement::None => {
-                if self.tier.is_known() {
-                    None
-                } else {
-                    Some(StyleCapabilityReasonCode::Unknown)
-                }
+    pub(super) fn variant_reason(self, prefix: &str) -> Option<StyleCapabilityReasonCode> {
+        match prefix {
+            "cell" => self.tier_reason(StyleCapabilityTier::Cell),
+            "enhanced-cell" => self.tier_reason(StyleCapabilityTier::EnhancedCell),
+            "media" | "gfx" => self.tier_reason(StyleCapabilityTier::Media),
+            "composited-media" => self.tier_reason(StyleCapabilityTier::CompositedMedia),
+            "interactive-graphics" => self.tier_reason(StyleCapabilityTier::InteractiveGraphics),
+            "mono" | "ansi16" | "ansi256" | "truecolor" => {
+                (!self.color_depth.matches_prefix(prefix))
+                    .then_some(StyleCapabilityReasonCode::ColorDepthUnavailable)
             }
-            StyleCapabilityRequirement::TrueColor => {
-                if self.color_depth.matches_prefix("truecolor") {
-                    None
-                } else {
-                    Some(StyleCapabilityReasonCode::ColorDepthUnavailable)
-                }
-            }
-            StyleCapabilityRequirement::Mouse => match self.mouse {
-                Some(true) => None,
-                Some(false) => Some(StyleCapabilityReasonCode::MouseUnavailable),
-                None => Some(StyleCapabilityReasonCode::Unknown),
-            },
-            StyleCapabilityRequirement::PixelGeometry => match self.pixel_geometry {
-                Some(true) => None,
-                Some(false) => Some(StyleCapabilityReasonCode::PixelGeometryUnavailable),
-                None => Some(StyleCapabilityReasonCode::Unknown),
-            },
-            StyleCapabilityRequirement::SynchronizedOutput => match self.synchronized_output {
-                Some(true) => None,
-                Some(false) => Some(StyleCapabilityReasonCode::SynchronizedOutputUnavailable),
-                None => Some(StyleCapabilityReasonCode::Unknown),
-            },
-            StyleCapabilityRequirement::Media => {
-                if self.tier.satisfies(StyleCapabilityTier::Media) {
-                    None
-                } else {
-                    Some(if self.tier.is_known() {
-                        StyleCapabilityReasonCode::TierUnavailable
-                    } else {
-                        StyleCapabilityReasonCode::Unknown
-                    })
-                }
-            }
-            StyleCapabilityRequirement::CompositedMedia => {
-                if self.tier.satisfies(StyleCapabilityTier::CompositedMedia) {
-                    None
-                } else {
-                    Some(if self.tier.is_known() {
-                        StyleCapabilityReasonCode::TierUnavailable
-                    } else {
-                        StyleCapabilityReasonCode::Unknown
-                    })
-                }
-            }
-            StyleCapabilityRequirement::InteractiveGraphics => {
-                if exact_tier {
-                    if self.tier == StyleCapabilityTier::InteractiveGraphics {
-                        None
-                    } else {
-                        Some(if self.tier.is_known() {
-                            StyleCapabilityReasonCode::TierUnavailable
-                        } else {
-                            StyleCapabilityReasonCode::Unknown
-                        })
-                    }
-                } else if self.tier.satisfies(StyleCapabilityTier::InteractiveGraphics) {
-                    None
-                } else {
-                    Some(StyleCapabilityReasonCode::TierUnavailable)
-                }
-            }
-            StyleCapabilityRequirement::RemoteSession => {
-                Some(StyleCapabilityReasonCode::RouteUnavailable)
-            }
+            "mouse" => feature_reason(self.mouse, StyleCapabilityReasonCode::MouseUnavailable),
+            "pixel-geometry" => feature_reason(
+                self.pixel_geometry,
+                StyleCapabilityReasonCode::PixelGeometryUnavailable,
+            ),
+            "sync-output" => feature_reason(
+                self.synchronized_output,
+                StyleCapabilityReasonCode::SynchronizedOutputUnavailable,
+            ),
+            _ => None,
         }
     }
 
-    pub(super) fn variant_reason(
-        &self,
-        prefix: &str,
-        expected_generation: u64,
-    ) -> Option<StyleCapabilityReasonCode> {
-        let required = match prefix {
-            "cell" => {
-                return self.reason_for(
-                    StyleCapabilityRequirement::None,
-                    false,
-                    expected_generation,
-                );
-            }
-            "enhanced-cell" => {
-                return if !self.is_current(expected_generation) {
-                    Some(StyleCapabilityReasonCode::StaleGeneration)
-                } else if self.tier.satisfies(StyleCapabilityTier::EnhancedCell) {
-                    None
-                } else if self.tier.is_known() {
-                    Some(StyleCapabilityReasonCode::TierUnavailable)
-                } else {
-                    Some(StyleCapabilityReasonCode::Unknown)
-                };
-            }
-            "media" | "gfx" => StyleCapabilityRequirement::Media,
-            "composited-media" => StyleCapabilityRequirement::CompositedMedia,
-            "interactive-graphics" => StyleCapabilityRequirement::InteractiveGraphics,
-            "mono" | "ansi16" | "ansi256" | "truecolor" => {
-                if !self.is_current(expected_generation) {
-                    return Some(StyleCapabilityReasonCode::StaleGeneration);
-                }
-                return if self.color_depth.matches_prefix(prefix) {
-                    None
-                } else {
-                    Some(StyleCapabilityReasonCode::ColorDepthUnavailable)
-                };
-            }
-            "mouse" => StyleCapabilityRequirement::Mouse,
-            "pixel-geometry" => StyleCapabilityRequirement::PixelGeometry,
-            "sync-output" => StyleCapabilityRequirement::SynchronizedOutput,
-            _ => return None,
-        };
-        self.reason_for(required, prefix == "interactive-graphics", expected_generation)
+    fn tier_reason(self, required: StyleCapabilityTier) -> Option<StyleCapabilityReasonCode> {
+        (!self.tier.satisfies(required)).then_some(if self.tier.is_known() {
+            StyleCapabilityReasonCode::TierUnavailable
+        } else {
+            StyleCapabilityReasonCode::Unknown
+        })
+    }
+}
+
+const fn feature_reason(
+    observed: Option<bool>,
+    unavailable: StyleCapabilityReasonCode,
+) -> Option<StyleCapabilityReasonCode> {
+    match observed {
+        Some(true) => None,
+        Some(false) => Some(unavailable),
+        None => Some(StyleCapabilityReasonCode::Unknown),
     }
 }

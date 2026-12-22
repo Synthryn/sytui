@@ -1,8 +1,3 @@
-//! `translate` and `scale`: retained as canonical numbers for the pixel (Kitty) route, which
-//! moves and scales boxes. The cell route keeps the layout box and ignores both.
-//!
-//! `translate` becomes `px percent ch` per axis (x then y), `scale` becomes `x y`. `rotate`,
-//! `skew`, `transform` and 3D transforms are not lowered.
 use super::{
     length::{SIGNED_AUTO, parse_length},
     props::number,
@@ -14,6 +9,8 @@ use super::{
 const MAX_SCALE: f64 = 100.0;
 const IDENTITY_TRANSLATE: &str = "0 0 0 0 0 0";
 
+/// `translate` and `scale` are retained as numbers for the pixel (Kitty) route, which moves and
+/// scales boxes; the cell route ignores both. `translate` is `px percent ch` for x then y.
 pub(super) fn translate(tokens: &[Tok]) -> Res<LoweredValue> {
     let (x, y) = match tokens {
         [Tok::Ident(word)] if word == "none" => {

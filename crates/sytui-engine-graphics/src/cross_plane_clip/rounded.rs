@@ -1,20 +1,9 @@
-//! Binary pixel-center containment for rounded clip masks.
-//!
-//! Cell visibility and hit regions use whole-pixel decisions; antialiased
-//! raster coverage lives in the raster painter.
-
 use crate::PaintRect;
 
 /// Elliptical radii `(x, y)` of each corner, clockwise from the top-left.
 pub(super) type ScaledCornerRadii = [(u64, u64); 4];
 
-/// Test one pixel center against a rounded rectangle whose corners may each
-/// have their own elliptical radii (after an axis-aligned scale transform).
-///
-/// This is shared with cross-plane clip masks so rounded clipping and rounded
-/// fills use the same binary pixel convention. The supplied rectangle is in
-/// absolute coordinates and the pixel coordinate is its absolute top-left
-/// corner.
+/// Test the center of the pixel whose top-left corner is at absolute `(x, y)`.
 pub(super) fn rounded_rect_contains_scaled(
     bounds: PaintRect,
     radii: ScaledCornerRadii,

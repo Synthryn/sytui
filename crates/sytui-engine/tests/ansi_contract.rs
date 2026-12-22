@@ -345,7 +345,7 @@ impl Terminal {
     fn feed(&mut self, bytes: &str) {
         let (mut row, mut column) = (0_usize, 0_usize);
         let (mut bold, mut foreground, mut background) = (false, "39".to_owned(), "49".to_owned());
-        let mut chars = bytes.chars().peekable();
+        let mut chars = bytes.chars();
         while let Some(ch) = chars.next() {
             if ch != '\x1b' {
                 let width = if ch >= '\u{1100}' { 2 } else { 1 };
@@ -386,7 +386,7 @@ impl Terminal {
                 }
                 'J' => self.cells.clear(),
                 'h' | 'l' => {}
-                other => assert_eq!(other, 'm', "unexpected CSI final byte"),
+                other => unreachable!("unexpected CSI final byte {other}"),
             }
         }
     }
@@ -462,7 +462,7 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
             let (glyph, sgr) = printed.expect("printed head cell");
             assert_eq!(Some(glyph.as_str()), after.cell_text(cell), "glyph at {row},{column}");
             assert_eq!(
-                sgr.clone(),
+                sgr,
                 expected_sgr(cell.style().id()),
                 "style at {row},{column} in {:?}",
                 second.as_str()

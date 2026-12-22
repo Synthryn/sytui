@@ -1,6 +1,4 @@
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
-//! `glyphProfile: ascii` on an ancestor reaches every descendant's engine-drawn glyphs: borders,
-//! corners and the truncation marker. A descendant that sets `unicode` draws Unicode again.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod cell_degradation_common;
@@ -37,14 +35,14 @@ fn bordered(parent: HostHandle, node: HostHandle, radius: i64) -> Vec<Mutation> 
 
 #[test]
 fn an_ancestor_profile_makes_descendant_borders_ascii() {
-    for (radius, top, bottom) in [(0, ".----.", "'----'"), (2, ".----.", "'----'")] {
+    for radius in [0, 2] {
         let mut mutations = vec![
             Mutation::CreateRoot { handle: handle(1) },
             style(handle(1), "glyphProfile", word("ascii")),
         ];
         mutations.extend(size(handle(1), 6, 3));
         mutations.extend(bordered(handle(1), handle(2), radius));
-        assert_eq!(rows(mutations, 6, 3), [top, "|    |", bottom], "radius {radius}");
+        assert_eq!(rows(mutations, 6, 3), [".----.", "|    |", "'----'"], "radius {radius}");
     }
 }
 

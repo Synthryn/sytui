@@ -88,17 +88,7 @@ pub fn filter_style_color(
     color: sytui_protocol::StylePaintColor,
     chain: &[crate::style_css::FilterFn],
 ) -> sytui_protocol::StylePaintColor {
-    use sytui_protocol::StylePaintColor;
-    let resolved = match color {
-        StylePaintColor::TerminalDefault => return color,
-        StylePaintColor::Ansi16(index) | StylePaintColor::Ansi256(index) => {
-            let (red, green, blue) = ansi256_rgb(index);
-            PaintColor::rgb(red, green, blue)
-        }
-        StylePaintColor::Rgba { red, green, blue, alpha } => {
-            PaintColor::rgba(red, green, blue, alpha)
-        }
-    };
+    let resolved = resolved_paint_color(color);
     let filtered = filter_paint_color(resolved, chain);
     if filtered == resolved { color } else { filtered.into() }
 }

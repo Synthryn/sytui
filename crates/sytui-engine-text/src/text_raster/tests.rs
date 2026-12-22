@@ -14,36 +14,19 @@ fn ink(image: &RasterText) -> u64 {
     image.rgba.as_chunks::<4>().0.iter().map(|px| u64::from(px[3])).sum()
 }
 
-struct Case {
-    name: &'static str,
-    text: &'static str,
-    request: FontRequest,
-    size: f32,
-    scale: f32,
-}
-
-fn case(name: &'static str, text: &'static str, request: FontRequest, size: f32) -> Case {
-    Case { name, text, request, size, scale: 2.0 }
-}
-
-/// Fixed corpus rendered at 2x.
-fn corpus() -> Vec<Case> {
-    vec![
-        case("latin", "Hamburgefonstiv 0123 jqy", FontRequest::sans(), 16.0),
-        case(
-            "latin_bold_italic",
-            "Weight 900 italic",
-            FontRequest::sans().with_weight(900).italic(),
-            16.0,
-        ),
-        case("cjk", "你好，世界 mixed ab", FontRequest::sans(), 16.0),
-        case("combining", "e\u{301} a\u{308} o\u{302}\u{323}", FontRequest::sans(), 20.0),
-        case("ligature_mono", "-> => != <= ===", FontRequest::mono(), 16.0),
-        case("ligature_sans", "a->b", FontRequest::sans(), 20.0),
-        case("arabic", "مرحبا بالعالم", FontRequest::sans(), 20.0),
-        case("emoji", "Ship it 😀👍🚀 ok", FontRequest::sans(), 20.0),
-        case("bidi_ltr_paragraph", "Hello مرحبا بالعالم World 123", FontRequest::sans(), 20.0),
-        case("bidi_rtl_paragraph", "مرحبا Hello World بالعالم", FontRequest::sans(), 20.0),
+fn corpus() -> [(&'static str, &'static str, FontRequest, f32); 10] {
+    let sans = FontRequest::sans;
+    [
+        ("latin", "Hamburgefonstiv 0123 jqy", sans(), 16.0),
+        ("latin_bold_italic", "Weight 900 italic", sans().with_weight(900).italic(), 16.0),
+        ("cjk", "你好，世界 mixed ab", sans(), 16.0),
+        ("combining", "e\u{301} a\u{308} o\u{302}\u{323}", sans(), 20.0),
+        ("ligature_mono", "-> => != <= ===", FontRequest::mono(), 16.0),
+        ("ligature_sans", "a->b", sans(), 20.0),
+        ("arabic", "مرحبا بالعالم", sans(), 20.0),
+        ("emoji", "Ship it 😀👍🚀 ok", sans(), 20.0),
+        ("bidi_ltr_paragraph", "Hello مرحبا بالعالم World 123", sans(), 20.0),
+        ("bidi_rtl_paragraph", "مرحبا Hello World بالعالم", sans(), 20.0),
     ]
 }
 
@@ -61,12 +44,12 @@ fn render(
 #[test]
 fn corpus_renders_ink_inside_its_own_bounds_at_double_scale() {
     let mut system = FontSystem::new();
-    for Case { name, text, request, size, scale } in corpus() {
-        let image = render(&mut system, text, &request, size, scale);
+    for (name, text, request, size) in corpus() {
+        let image = render(&mut system, text, &request, size, 2.0);
         assert!(image.width > 0 && image.height > 0, "{name}: empty bounds");
         assert_eq!(image.rgba.len(), image.width as usize * image.height as usize * 4, "{name}");
         assert!(ink(&image) > 0, "{name}: blank image");
-        let again = render(&mut system, text, &request, size, scale);
+        let again = render(&mut system, text, &request, size, 2.0);
         assert_eq!(again.rgba, image.rgba, "{name}: raster is not deterministic");
     }
 }
@@ -93,7 +76,6 @@ fn ligature_cluster_maps_two_source_graphemes_to_one_glyph() {
     assert_eq!(with.text_between(start + 0.1, end - 0.1), "->");
     // Selecting only the first half of the ligature yields the first scalar.
     assert_eq!(with.text_between(start, mid), "-");
-    // Rendering differs from the unligated string.
     let mut atlas = GlyphAtlas::default();
     let a = rasterize(&mut atlas, &with, [0, 0, 0, 255], 1.0).expect("a");
     let b = rasterize(&mut atlas, &without, [0, 0, 0, 255], 1.0).expect("b");
@@ -172,13 +154,10 @@ fn arabic_is_shaped_right_to_left_with_maps_into_the_source() {
     let text = "سلام";
     let shaped = shape(&mut system, text, &FontRequest::sans(), 20.0);
     assert_ne!(shaped.glyphs().len(), 0);
-    // Contextual shaping: glyph count differs from scalar count or forms differ,
-    // but every glyph still maps into the source.
     for glyph in shaped.glyphs() {
         let range = shaped.cluster_bytes(glyph);
         assert!(range.end <= text.len() && text.is_char_boundary(range.start));
     }
-    // Logical start is on the right edge in RTL.
     assert!(shaped.caret_x(0).expect("start") > shaped.caret_x(text.len()).expect("end"));
     assert_eq!(shaped.text_between(-1.0, shaped.advance() + 1.0), text);
     let lam_alef = shaped.find("لا");
@@ -419,8 +398,7 @@ fn bracket_in_a_right_to_left_run_is_mirrored() {
             .map(|g| g.glyph)
             .expect("glyph")
     };
-    let mut plain = FontSystem::new();
-    let ltr = shape(&mut plain, "(x)", &request, 20.0);
+    let ltr = shape(&mut system, "(x)", &request, 20.0);
     let ltr_open = ltr.glyphs()[0].glyph;
     let ltr_close = ltr.glyphs()[2].glyph;
     assert_eq!(glyph_of(open), ltr_close, "'(' uses the mirrored glyph");
@@ -599,12 +577,10 @@ fn glyphs_the_sans_face_lacks_come_from_the_mono_face_at_its_advance() {
 fn a_grapheme_no_face_covers_draws_no_missing_glyph_box() {
     let mut system = FontSystem::new();
     let mut atlas = GlyphAtlas::default();
-    let blank = shape(&mut system, " ", &FontRequest::sans(), SANS_16);
     for text in ["✓", "◜"] {
         let shaped = shape(&mut system, text, &FontRequest::sans(), SANS_16);
         assert!(shaped.glyphs().iter().all(|g| g.glyph == 0), "{text:?} has a face");
         let image = rasterize(&mut atlas, &shaped, [255; 4], 2.0).expect("raster");
         assert_eq!(ink(&image), 0, "{text:?} drew a box");
     }
-    assert_eq!(blank.glyphs().len(), 1);
 }

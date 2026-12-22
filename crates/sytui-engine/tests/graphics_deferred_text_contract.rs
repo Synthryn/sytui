@@ -2,8 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Proportional text whose image the terminal defers is drawn as cell text, one letter per
-//! cell, so every letter shows until the image lands; shown again, the image owns the text.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
@@ -24,13 +22,9 @@ impl GraphicsDeferral for DefersAll {
     }
 }
 
-/// A flat card holding `label` in the proportional sans, which is pixels wherever it is drawn.
-fn sans_card(label: &str) -> Engine {
-    sans_card_styled(label, &[])
-}
-
-/// `sans_card` with extra styles on the card.
-fn sans_card_styled(label: &str, card_styles: &[(&str, &str)]) -> Engine {
+/// A flat card with `card_styles`, holding `label` in the proportional sans, which is pixels
+/// wherever it is drawn.
+fn sans_card(label: &str, card_styles: &[(&str, &str)]) -> Engine {
     let mut engine = flat_scene(card_styles);
     amend(
         &mut engine,
@@ -65,17 +59,17 @@ fn cell_letters(frame: &CommittedFrame) -> String {
 #[test]
 fn deferred_proportional_text_shows_every_letter_in_cells() {
     for label in ["Next theme", "Mmm Wii lll", "Switch theme"] {
-        let shown = kitty_frame(&mut sans_card(label));
+        let shown = kitty_frame(&mut sans_card(label, &[]));
         assert_eq!(cell_letters(&shown), "", "{label}: the image owns the text at rest");
 
-        let deferred = kitty_frame_deferring(&mut sans_card(label), &DefersAll);
+        let deferred = kitty_frame_deferring(&mut sans_card(label, &[]), &DefersAll);
         assert_eq!(cell_letters(&deferred), label.replace(' ', ""), "{label}");
     }
 }
 
 #[test]
 fn the_image_replaces_the_cell_text_when_it_lands() {
-    let mut engine = sans_card("Next theme");
+    let mut engine = sans_card("Next theme", &[]);
     let deferred = kitty_frame_deferring(&mut engine, &DefersAll);
     assert_eq!(cell_letters(&deferred), "Nexttheme");
     let landed = kitty_frame_deferring(&mut engine, &NoGraphicsDeferral);
@@ -89,7 +83,7 @@ fn a_label_shaped_narrower_than_its_cells_runs_past_its_box_instead_of_losing_le
     // Narrow letters shape into about half the cells they take one per cell, and the label's box
     // is as wide as its shaped text.
     let label = "lilililili";
-    let mut engine = sans_card_styled(label, &[("align-items", "start")]);
+    let mut engine = sans_card(label, &[("align-items", "start")]);
     let deferred = kitty_frame_deferring(&mut engine, &DefersAll);
     assert_eq!(cell_letters(&deferred), label);
 }

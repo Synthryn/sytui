@@ -1,5 +1,3 @@
-//! GFM extended autolinks: bare `http://`, `https://` and `www.` addresses in running text.
-
 use crate::markdown::{Kind, Node};
 
 const SCHEMES: [&str; 3] = ["https://", "http://", "www."];

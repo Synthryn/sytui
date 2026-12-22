@@ -1,4 +1,4 @@
-//! Collection of per-node damage bounds from old and new paint snapshots.
+//! Per-node damage bounds of old and new paint snapshots.
 
 use super::damage_plan::CrossPlaneDamageKind;
 use super::damage_planner::{
@@ -32,16 +32,15 @@ pub(super) fn collect_damage_nodes(
                     .flatten();
                 (bounds, effect_bounds, effect_bounds)
             };
-        let output = effect_bounds;
         nodes.push(DamageNode {
             source_order,
             node,
             bounds,
-            effect_bounds: output,
+            effect_bounds,
             damage_bounds,
             resource: node_resource(node),
-            cell: node_has_cell_output(node) && output.is_some(),
-            raster: node_has_raster_output(node) && output.is_some(),
+            cell: node_has_cell_output(node) && effect_bounds.is_some(),
+            raster: node_has_raster_output(node) && effect_bounds.is_some(),
             effect: node_has_damage_effect(node),
         });
     }
@@ -265,8 +264,6 @@ pub(super) fn compare_damage_nodes(
         || previous.node.stacking() != current.node.stacking();
     if same_visual_appearance(previous.node, current.node) {
         if !geometry_changed && !effect_changed && !placement_changed {
-            // A metadata difference that does not affect geometry is still a
-            // paint change and is handled conservatively below.
             return;
         }
         if previous.cell || current.cell {

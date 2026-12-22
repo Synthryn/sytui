@@ -1,9 +1,4 @@
-//! Shared, renderer-neutral graphics admission budgets.
-//!
-//! The budget is deliberately independent of terminal protocols.  It can be
-//! checked by a decoder or backend before it allocates, copies, encodes, or
-//! starts an upload.  Graphics failures remain ordinary cell-safe errors at
-//! the caller boundary.
+//! Admission budgets for graphics work, independent of any terminal protocol.
 
 use std::fmt;
 

@@ -20,6 +20,7 @@ pub const MAX_CUSTOM_SURFACE_TEXT_UNITS: usize = 1_000_000;
 pub const MAX_CUSTOM_SURFACE_METADATA_BYTES: usize = 1_048_576;
 /// Maximum number of style attributes carried by one visual span.
 pub const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES: usize = 5;
+
 /// A bounded rectangle in surface coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CustomSurfaceRect {
@@ -207,18 +208,11 @@ pub struct CustomSurfaceRenderOutput {
     pub clip: CustomSurfaceRect,
     /// Surface-local origin used to translate semantic coordinates.
     pub origin: CustomSurfacePoint,
-    pub(super) provenance: NativeCustomSurfaceProvenance,
     pub(super) semantic_text_bytes: usize,
     pub(super) semantic_text_units: usize,
     pub(super) metadata_bytes: usize,
-    pub(super) native_malformed_text_clusters: usize,
-    pub(super) native_clipped: bool,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct NativeCustomSurfaceProvenance;
 
-pub(super) const NATIVE_CUSTOM_SURFACE_PROVENANCE: NativeCustomSurfaceProvenance =
-    NativeCustomSurfaceProvenance;
 /// Native custom-surface admission failure.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]

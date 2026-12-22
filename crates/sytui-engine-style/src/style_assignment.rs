@@ -1,11 +1,5 @@
-//! Redacted assignment evidence for one class lowering.
-//!
-//! Each entry names one retained style key written by the actual lowering,
-//! why it was written (`cause`), and which canonical properties contributed
-//! to the final value. Evidence is recorded by the lowering itself as it
-//! inserts values, never inferred afterwards. A later insertion for the same
-//! key replaces the earlier entry, so the last writer always wins and an
-//! unknown assignment erases earlier known evidence.
+//! Redacted assignment evidence for one class lowering, recorded as the lowering inserts each
+//! value. The last write to a key wins, so an unknown write erases earlier known evidence.
 
 use std::collections::BTreeMap;
 
@@ -161,12 +155,6 @@ pub(crate) enum LoweredField {
 
 const LOWERED_FIELDS: usize = 17;
 
-impl LoweredField {
-    const fn slot(self) -> usize {
-        self as usize
-    }
-}
-
 /// Collects assignments while a lowering inserts retained keys, plus the
 /// ephemeral last-writer table of the lowered fields (fixed ids, no heap).
 #[derive(Debug, Default)]
@@ -218,12 +206,12 @@ impl StyleAssignmentRecorder {
     /// Record that `property` actually assigned `field`, including when the
     /// assigned value equals the previous one.
     pub(crate) fn assign_field(&mut self, field: LoweredField, property: StylePropertyId) {
-        self.fields[field.slot()] = Some(property);
+        self.fields[field as usize] = Some(property);
     }
 
     /// Return the last property that actually assigned `field`.
     pub(crate) fn field_source(&self, field: LoweredField) -> Option<StylePropertyId> {
-        self.fields[field.slot()]
+        self.fields[field as usize]
     }
 
     /// Forget a key the lowering removed again.

@@ -1,5 +1,3 @@
-//! Diff contract: the unified hunk is a faithful, minimal line edit script of old into new.
-
 use sytui_engine_markup::{MAX_EDITS, diff};
 
 /// Rebuilds both sides from the hunk's markers.

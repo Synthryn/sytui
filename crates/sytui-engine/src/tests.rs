@@ -48,7 +48,7 @@ fn first_frame_builds_one_ordered_tree() {
 }
 
 #[test]
-fn multiple_roots_and_typed_storage_are_deterministic() {
+fn multiple_roots_keep_creation_order_and_start_empty() {
     let first = handle(1, 1);
     let second = handle(2, 1);
     let mut engine = Engine::new();
@@ -188,7 +188,7 @@ fn limits_bound_nodes_depth_and_text_without_partial_state() {
             Mutation::CreateText { handle: handle(3, 1), parent: view, text: text("ok") },
             Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
         ]))
-        .expect_err("node limit must reject a third node");
+        .expect_err("depth limit must reject a third level");
     assert!(too_deep.message().contains("nesting depth"));
     assert_eq!(engine.node_count(), 2);
 
@@ -346,7 +346,7 @@ fn remove_retains_top_level_and_delete_releases_subtree_handles() {
 }
 
 #[test]
-fn failed_complete_mutation_batch_is_byte_equivalent() {
+fn a_failed_batch_leaves_every_node_snapshot_unchanged() {
     let root = handle(1, 1);
     let view = handle(2, 1);
     let text_node = handle(3, 1);

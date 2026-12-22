@@ -2,9 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! How rich paint degrades on cells. Every expectation is derived from the
-//! authored scene (gradient stops, geometry, alpha arithmetic) and from the
-//! standard xterm/ANSI palettes, never from the engine's own conversions.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod cell_degradation_common;
@@ -37,11 +34,23 @@ fn gray_level(spec: &str, depth: AnsiColorDepth) -> u16 {
     }
 }
 
+/// The palette entries the gray levels quantize to; equal neighbours share one write.
+fn palette_entries(levels: &[u16], depth: AnsiColorDepth) -> Vec<u8> {
+    let mut entries: Vec<u8> = levels
+        .iter()
+        .map(|level| {
+            let gray = u8::try_from(*level).expect("gray level");
+            nearest_index((gray, gray, gray), depth)
+        })
+        .collect();
+    entries.dedup();
+    entries
+}
+
 #[test]
 fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
-    // A black-to-white line over five cells runs from the first cell to the
-    // last, so cell i is sampled at t = (i + 0.5) / 4, clamped to 1:
-    // 255 * (0.125, 0.375, 0.625, 0.875, 1.125) = 31.9, 95.6, 159.4, 223.1, 255.
+    // The line runs from the first cell to the last, so cell i of five is sampled at
+    // t = (i + 0.5) / 4, clamped to 1.
     let expected = [32_u16, 96, 159, 223, 255];
     for depth in DEPTHS {
         let mut mutations = vec![
@@ -65,15 +74,7 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
                 assert_eq!(levels, expected, "{ansi:?}");
             }
             AnsiColorDepth::Ansi256 => {
-                // Cells that quantize to one entry share a style and one write.
-                let mut entries: Vec<u8> = expected
-                    .iter()
-                    .map(|level| {
-                        let gray = u8::try_from(*level).expect("gray level");
-                        nearest_index((gray, gray, gray), depth)
-                    })
-                    .collect();
-                entries.dedup();
+                let entries = palette_entries(&expected, depth);
                 let written: Vec<u8> = specs
                     .iter()
                     .map(|spec| spec.split(';').nth(2).expect("index").parse().expect("index"))
@@ -83,22 +84,13 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
                 assert!(levels.windows(2).all(|pair| pair[0] <= pair[1]), "{levels:?}");
             }
             AnsiColorDepth::Ansi16 => {
-                // 16 colors keep the ramp ordered from black to white.
                 let codes: Vec<u8> = sgr_lists(&ansi)
                     .into_iter()
                     .flatten()
                     .filter_map(|part| part.parse::<u8>().ok())
                     .filter(|code| (40..=47).contains(code) || (100..=107).contains(code))
                     .collect();
-                let mut entries: Vec<u8> = expected
-                    .iter()
-                    .map(|level| {
-                        let gray = u8::try_from(*level).expect("gray level");
-                        nearest_index((gray, gray, gray), depth)
-                    })
-                    .collect();
-                entries.dedup();
-                assert_eq!(codes.len(), entries.len(), "{ansi:?}");
+                assert_eq!(codes.len(), palette_entries(&expected, depth).len(), "{ansi:?}");
                 let brightness = |code: u8| {
                     let index = if code >= 100 { code - 100 + 8 } else { code - 40 };
                     let (red, green, blue) = xterm_rgb(index);
@@ -117,9 +109,8 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
 
 #[test]
 fn the_composed_screen_holds_sampled_colors_at_the_output_depth() {
-    // The screen, the native frame and the style table read it, so it must
-    // say what the terminal shows: a color the depth cannot carry is already
-    // its nearest palette entry, and the ANSI bytes name that same entry.
+    // The screen says what the terminal shows: a color the depth cannot carry is already the
+    // palette entry the ANSI bytes name.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -168,10 +159,7 @@ fn the_composed_screen_holds_sampled_colors_at_the_output_depth() {
 
 #[test]
 fn a_radial_gradient_is_darkest_at_the_corners_it_reaches() {
-    // A centered ellipse reaching the farthest corners: the middle column of
-    // the middle row is stop 0 (t = 0 at the center only when the center is a
-    // cell center, which an odd size gives) and every corner cell approaches
-    // stop 1.
+    // A centered ellipse reaching the farthest corners; an odd size puts t = 0 on a cell center.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -250,7 +238,6 @@ fn border_rounding_follows_radius_and_the_ascii_profile() {
                 assert_eq!(row(3), want_bottom, "{profile:?} radius {radius} at {depth:?}");
                 assert_eq!(row(1), format!("{side}    {side}"));
                 assert_eq!(row(2), format!("{side}    {side}"));
-                // The line carries the palette red as a foreground, whatever the depth.
                 let foreground = AnsiStyleTable::new()
                     .get(screen.cell(0, 0).expect("corner").style())
                     .foreground;
@@ -282,8 +269,7 @@ fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
     };
     let black = AnsiColor::TrueColor { red: 0, green: 0, blue: 0 };
     assert_eq!(background(1, 3), AnsiColor::Ansi16(4), "the box itself keeps its fill");
-    // The box is columns 0..=3, rows 0..=1; one pixel is one cell (D-05), so the shadow is
-    // columns 1..=4, rows 1..=2 minus the box: column 4 in row 1 and columns 1..=4 in row 2.
+    // One pixel is one cell, so the shadow is columns 1..=4, rows 1..=2 minus the box.
     assert_eq!(background(1, 4), black);
     for column in 1..=4 {
         assert_eq!(background(2, column), black, "row 2, column {column}");
@@ -293,7 +279,7 @@ fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
     }
 }
 
-/// A 3-column-padded scene: a 6x`rows` box at (2,2) in a 12x(rows+4) root, with `extra` styles.
+/// Rows of a 12-column screen holding a 6x`rows` box at (2, 2) with `extra` styles.
 fn decorated(rows: i64, extra: Vec<Mutation>) -> Vec<String> {
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -363,7 +349,6 @@ fn a_ring_is_one_cell_outside_or_on_the_edge_cells_and_takes_the_radius() {
 fn a_ring_on_a_one_row_box_paints_nothing_over_its_neighbours() {
     for inset in [false, true] {
         let rows = decorated(1, ring(1, inset, 8));
-        // Only the fill's own caps remain on the box row; no frame glyph anywhere.
         assert_eq!(rows[1], "            ", "inset={inset} row above");
         assert_eq!(rows[3], "            ", "inset={inset} row below");
         assert!(

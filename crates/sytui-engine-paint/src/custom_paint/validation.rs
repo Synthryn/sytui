@@ -65,9 +65,7 @@ impl CustomPaintSemantics {
     /// Returns an error when `value` is empty, oversized, or contains a
     /// control character.
     pub fn with_value(mut self, value: impl Into<String>) -> Result<Self, CustomPaintError> {
-        let value = value.into();
-        validate_text(&value, "custom paint semantic value")?;
-        self.value = Some(value);
+        self.value = Some(value.into());
         self.validate()?;
         Ok(self)
     }
@@ -82,9 +80,7 @@ impl CustomPaintSemantics {
         mut self,
         description: impl Into<String>,
     ) -> Result<Self, CustomPaintError> {
-        let description = description.into();
-        validate_text(&description, "custom paint semantic description")?;
-        self.description = Some(description);
+        self.description = Some(description.into());
         self.validate()?;
         Ok(self)
     }
@@ -164,41 +160,30 @@ impl CustomPaintPayload {
                     let points: &[PaintPoint] = match command {
                         CustomPaintPathCommand::MoveTo(point)
                         | CustomPaintPathCommand::LineTo(point) => std::slice::from_ref(point),
-                        CustomPaintPathCommand::QuadTo { control, to } => {
-                            has_segment = true;
-                            &[*control, *to]
-                        }
+                        CustomPaintPathCommand::QuadTo { control, to } => &[*control, *to],
                         CustomPaintPathCommand::CubicTo { control_a, control_b, to } => {
-                            has_segment = true;
                             &[*control_a, *control_b, *to]
                         }
                         CustomPaintPathCommand::Close => &[],
                     };
-                    if matches!(
-                        command,
-                        CustomPaintPathCommand::LineTo(_)
-                            | CustomPaintPathCommand::QuadTo { .. }
-                            | CustomPaintPathCommand::CubicTo { .. }
-                    ) && !has_cursor
-                    {
-                        return Err(CustomPaintError::invalid_payload(
-                            "custom paint path draws before a move command",
-                        ));
-                    }
-                    if matches!(command, CustomPaintPathCommand::Close) && !has_cursor {
-                        return Err(CustomPaintError::invalid_payload(
-                            "custom paint path closes before a move command",
-                        ));
-                    }
-                    if matches!(command, CustomPaintPathCommand::LineTo(_)) {
-                        has_segment = true;
-                    }
                     match command {
                         CustomPaintPathCommand::MoveTo(_) => has_cursor = true,
-                        CustomPaintPathCommand::Close => has_cursor = false,
+                        CustomPaintPathCommand::Close if has_cursor => has_cursor = false,
+                        CustomPaintPathCommand::Close => {
+                            return Err(CustomPaintError::invalid_payload(
+                                "custom paint path closes before a move command",
+                            ));
+                        }
                         CustomPaintPathCommand::LineTo(_)
                         | CustomPaintPathCommand::QuadTo { .. }
-                        | CustomPaintPathCommand::CubicTo { .. } => {}
+                        | CustomPaintPathCommand::CubicTo { .. } => {
+                            if !has_cursor {
+                                return Err(CustomPaintError::invalid_payload(
+                                    "custom paint path draws before a move command",
+                                ));
+                            }
+                            has_segment = true;
+                        }
                     }
                     if points.iter().any(|point| !point_in_rect(*point, bounds)) {
                         return Err(CustomPaintError::invalid_payload(
@@ -256,11 +241,6 @@ impl CustomPaintSemantics {
     /// Returns an error when a field is empty, oversized, or contains a
     /// control character.
     pub fn validate(&self) -> Result<(), CustomPaintError> {
-        if self.label.is_empty() {
-            return Err(CustomPaintError::invalid_semantics(
-                "custom paint semantic label must not be empty",
-            ));
-        }
         validate_text(&self.label, "custom paint semantic label")?;
         if let Some(value) = &self.value {
             validate_text(value, "custom paint semantic value")?;
@@ -332,16 +312,13 @@ impl CustomPaintRegistration {
                 ),
             )
         })?;
-        if self.fallback.is_none() {
+        let Some(fallback) = &self.fallback else {
             return Err(CustomPaintError::new(
                 CustomPaintErrorKind::MissingFallback,
                 "custom paint registration requires a cell fallback or capability requirement",
             ));
-        }
-        if let Some(fallback) = &self.fallback {
-            fallback.validate()?;
-        }
-        Ok(())
+        };
+        fallback.validate()
     }
 }
 
@@ -353,16 +330,10 @@ impl CustomPaintNode {
     /// Returns an error when the node is not registry-admitted or any of its
     /// version, payload, geometry, fallback, or semantic invariants fail.
     pub fn validate(&self) -> Result<(), CustomPaintError> {
-        let Some(authority) = self.authority else {
+        if self.authority.is_none() {
             return Err(CustomPaintError::new(
                 CustomPaintErrorKind::UnknownRegistration,
                 format!("custom paint registration {} is not admitted by a registry", self.id()),
-            ));
-        };
-        if !authority.is_valid() {
-            return Err(CustomPaintError::new(
-                CustomPaintErrorKind::UnknownRegistration,
-                "custom paint registry authority is invalid",
             ));
         }
         self.registration.validate()?;
@@ -372,7 +343,7 @@ impl CustomPaintNode {
     }
 }
 
-pub(super) fn validate_text(value: &str, label: &str) -> Result<(), CustomPaintError> {
+fn validate_text(value: &str, label: &str) -> Result<(), CustomPaintError> {
     if value.is_empty() {
         return Err(CustomPaintError::invalid_semantics(format!("{label} must not be empty")));
     }
@@ -389,7 +360,7 @@ pub(super) fn validate_text(value: &str, label: &str) -> Result<(), CustomPaintE
     Ok(())
 }
 
-pub(super) fn validate_payload_text(value: &str, label: &str) -> Result<(), CustomPaintError> {
+fn validate_payload_text(value: &str, label: &str) -> Result<(), CustomPaintError> {
     if value.is_empty() {
         return Err(CustomPaintError::invalid_payload(format!("{label} must not be empty")));
     }

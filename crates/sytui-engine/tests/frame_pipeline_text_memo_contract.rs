@@ -1,5 +1,3 @@
-//! Shaped text kept between frames must follow the node, its box and its text.
-
 #![expect(
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
@@ -12,8 +10,7 @@ use frame_pipeline_common::*;
 use sytui_engine::Engine;
 use sytui_protocol::{CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId};
 
-fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });
@@ -24,7 +21,6 @@ fn row(frame: &sytui_engine::CommittedFrame, row: usize, columns: usize) -> Stri
     (0..columns).map(|column| frame.screen().text_at(row, column).unwrap_or(" ")).collect()
 }
 
-/// Two sibling texts: only the second one changes between frames, and then the viewport narrows.
 #[test]
 fn reshaping_follows_text_edits_and_width_changes_of_remembered_nodes() {
     let (root, view, first, second) = (handle(1), handle(2), handle(3), handle(4));

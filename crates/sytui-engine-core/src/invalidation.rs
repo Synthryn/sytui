@@ -71,12 +71,6 @@ impl DirtyFlags {
             | Self::HIT_TEST.0,
     );
 
-    /// Creates a set containing one category.
-    #[must_use]
-    pub const fn from_kind(kind: DirtyKind) -> Self {
-        kind.flag()
-    }
-
     /// Returns whether no category is present.
     #[must_use]
     pub const fn is_empty(self) -> bool {
@@ -105,12 +99,6 @@ impl DirtyFlags {
     #[must_use]
     pub const fn difference(self, other: Self) -> Self {
         Self(self.0 & !other.0)
-    }
-
-    /// Inserts all categories in `other`.
-    #[must_use]
-    pub const fn with(self, other: Self) -> Self {
-        self.union(other)
     }
 
     /// Iterates categories in stable order.
@@ -198,19 +186,6 @@ impl DirtyState {
         revision
     }
 
-    /// Returns the revision that last dirtied `kind`.
-    #[must_use]
-    pub const fn revision_for(self, kind: DirtyKind) -> InvalidationRevision {
-        match kind {
-            DirtyKind::Structural => self.structural_revision,
-            DirtyKind::Layout => self.layout_revision,
-            DirtyKind::Text => self.text_revision,
-            DirtyKind::Paint => self.paint_revision,
-            DirtyKind::Semantics => self.semantics_revision,
-            DirtyKind::HitTest => self.hit_test_revision,
-        }
-    }
-
     /// Returns the structural invalidation revision.
     #[must_use]
     pub const fn structural_revision(self) -> InvalidationRevision {
@@ -233,18 +208,6 @@ impl DirtyState {
     #[must_use]
     pub const fn paint_revision(self) -> InvalidationRevision {
         self.paint_revision
-    }
-
-    /// Returns the semantics invalidation revision.
-    #[must_use]
-    pub const fn semantics_revision(self) -> InvalidationRevision {
-        self.semantics_revision
-    }
-
-    /// Returns the hit-test invalidation revision.
-    #[must_use]
-    pub const fn hit_test_revision(self) -> InvalidationRevision {
-        self.hit_test_revision
     }
 
     /// Set `flags` and stamp each flagged kind with `revision`.

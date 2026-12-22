@@ -23,7 +23,7 @@ impl Stream {
     fn feed(&mut self, bytes: &str) {
         let (mut row, mut column) = (0_usize, 0_usize);
         let mut sgr = String::from(PLAIN);
-        let mut chars = bytes.chars().peekable();
+        let mut chars = bytes.chars();
         while let Some(ch) = chars.next() {
             match ch {
                 '\n' => (row, column) = (row + 1, 0),

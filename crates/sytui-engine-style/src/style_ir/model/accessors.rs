@@ -2,11 +2,11 @@
 
 use super::{
     BTreeMap, CellFallback, LayoutAxis, LayoutOverflow, LoweredField, NativeTextPolicy,
-    PropertyValue, StackingMetadata, StyleAssignmentCause, StyleCascadeProvenance, StyleCatalog,
-    StyleError, StyleIR, StyleLayout, StyleLayoutResolution, StyleLength, StylePaint,
-    StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue, align_text,
-    justify_text, retained_background_color, retained_border_width, retained_extra_value,
-    retained_length, retained_text, validate_stacking,
+    PropertyValue, StackingMetadata, StyleAssignmentCause, StyleCatalog, StyleError, StyleIR,
+    StyleLayout, StyleLayoutResolution, StyleLength, StylePaint, StylePropertyId,
+    StyleResolutionContext, StyleResolutionTarget, StyleValue, align_text, justify_text,
+    retained_background_color, retained_border_width, retained_extra_value, retained_length,
+    retained_text, validate_stacking,
 };
 
 impl StyleIR {
@@ -15,7 +15,8 @@ impl StyleIR {
     ///
     /// # Errors
     ///
-    /// Returns [`StyleError`] when the input or the current state is rejected.
+    /// Returns an error when a property is unregistered, has no retained form or
+    /// has no usable computed value.
     pub fn retained_styles_observed<'value>(
         &self,
         catalog: &StyleCatalog,
@@ -29,10 +30,10 @@ impl StyleIR {
         let mut has_emphasis = false;
         for property in properties.clone() {
             let entry = catalog.get(property).ok_or_else(|| {
-                StyleError::invalid(format!("style property {property} is not registered"))
+                StyleError::new(format!("style property {property} is not registered"))
             })?;
             let retained_name = Self::retained_property_name(entry.name()).ok_or_else(|| {
-                StyleError::invalid(format!(
+                StyleError::new(format!(
                     "style property {} has no retained host representation",
                     entry.name(),
                 ))
@@ -114,7 +115,7 @@ impl StyleIR {
     }
 
     fn unretained(name: &str) -> StyleError {
-        StyleError::invalid(format!("style property {name} has no retained host representation"))
+        StyleError::new(format!("style property {name} has no retained host representation"))
     }
 
     fn computed_value<'value>(
@@ -122,9 +123,8 @@ impl StyleIR {
         property: StylePropertyId,
         name: &str,
     ) -> Result<&'value StyleValue, StyleError> {
-        computed(property).ok_or_else(|| {
-            StyleError::invalid(format!("style property {name} has no computed value"))
-        })
+        computed(property)
+            .ok_or_else(|| StyleError::new(format!("style property {name} has no computed value")))
     }
 
     fn emphasis_kind(name: &str, value: &StyleValue) -> Option<&'static str> {
@@ -363,23 +363,6 @@ impl StyleIR {
         self.text
     }
 
-    /// Return the retained typed width, when the style carries one.
-    pub(crate) fn typed_width(&self) -> Option<&StyleLength> {
-        self.typed_width.as_ref()
-    }
-
-    /// Return the retained typed height, when the style carries one.
-    pub(crate) fn typed_height(&self) -> Option<&StyleLength> {
-        self.typed_height.as_ref()
-    }
-
-    /// Return winning cascade provenance, when the style came from a cascade.
-    pub(crate) fn cascade_provenance(
-        &self,
-    ) -> Option<&BTreeMap<StylePropertyId, StyleCascadeProvenance>> {
-        self.cascade_provenance.as_ref()
-    }
-
     /// Resolve retained dimensions at the layout or native-paint boundary.
     ///
     /// Context-dependent values remain explicit as
@@ -405,11 +388,11 @@ impl StyleIR {
             .map_or_else(|| StyleLength::from_layout(self.layout.height), Clone::clone);
         let width = width
             .resolve(context, crate::StyleUnitAxis::Width, target)
-            .map_err(|error| StyleError::invalid(error.to_string()))?;
+            .map_err(|error| StyleError::new(error.to_string()))?;
         let height = height
             .resolve(context, crate::StyleUnitAxis::Height, target)
-            .map_err(|error| StyleError::invalid(error.to_string()))?;
-        Ok(StyleLayoutResolution { direction: self.layout.direction, width, height })
+            .map_err(|error| StyleError::new(error.to_string()))?;
+        Ok(StyleLayoutResolution { width, height })
     }
 
     /// Validate this style after adapting canonical values.
@@ -423,10 +406,10 @@ impl StyleIR {
         self.paint.validate()?;
         validate_stacking(self.stacking)?;
         if let Some(width) = &self.typed_width {
-            width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+            width.validate().map_err(|error| StyleError::new(error.to_string()))?;
         }
         if let Some(height) = &self.typed_height {
-            height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+            height.validate().map_err(|error| StyleError::new(error.to_string()))?;
         }
         Ok(())
     }

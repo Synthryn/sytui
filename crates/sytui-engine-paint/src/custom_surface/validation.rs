@@ -27,7 +27,8 @@ const ANSI16_COLOR_NAMES: [&str; 16] = [
 ];
 const COLOR_LITERAL_PREFIXES: [&str; 8] =
     ["ansi16:", "ansi16-", "ansi256:", "ansi256-", "truecolor:", "truecolor-", "rgb:", "rgb-"];
-pub(crate) fn validate_metadata(
+
+pub(super) fn validate_metadata(
     style: Option<&CustomSurfaceStyle>,
     semantic_owner: Option<&String>,
     hit_owner: Option<&String>,
@@ -39,12 +40,7 @@ pub(crate) fn validate_metadata(
                 "owner is out of range",
             ));
         }
-        if !owner.bytes().enumerate().all(|(index, byte)| {
-            (index == 0 && (byte.is_ascii_alphanumeric() || byte == b'@'))
-                || (index > 0
-                    && (byte.is_ascii_alphanumeric()
-                        || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')))
-        }) {
+        if !is_identifier(owner) {
             return Err(CustomSurfaceError::structured(
                 CellSurfaceErrorKind::InvalidShape,
                 "owner is not an identifier",
@@ -111,37 +107,25 @@ fn validate_color_reference(value: &str, label: &str) -> Result<(), CustomSurfac
     {
         return Ok(());
     }
-    if !looks_like_color_literal(&normalized) {
-        return validate_identifier(value, label);
-    }
+    let problem = if looks_like_color_literal(&normalized) {
+        "is not a supported color reference"
+    } else if is_identifier(value) {
+        return Ok(());
+    } else {
+        "is not an identifier"
+    };
     Err(CustomSurfaceError::structured(
         CellSurfaceErrorKind::InvalidStyle,
-        format!("{label} is not a supported color reference"),
+        format!("{label} {problem}"),
     ))
 }
 
-fn validate_identifier(value: &str, label: &str) -> Result<(), CustomSurfaceError> {
-    if value.is_empty() || value.len() > MAX_OWNER_LENGTH {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::InvalidStyle,
-            format!("{label} is out of range"),
-        ));
-    }
-    for (index, byte) in value.bytes().enumerate() {
-        let valid = if index == 0 {
-            byte.is_ascii_alphanumeric() || byte == b'@'
-        } else {
-            byte.is_ascii_alphanumeric()
-                || matches!(byte, b'@' | b'.' | b'_' | b':' | b'+' | b'/' | b'-')
-        };
-        if !valid {
-            return Err(CustomSurfaceError::structured(
-                CellSurfaceErrorKind::InvalidStyle,
-                format!("{label} is not an identifier"),
-            ));
-        }
-    }
-    Ok(())
+fn is_identifier(value: &str) -> bool {
+    value.bytes().enumerate().all(|(index, byte)| {
+        byte.is_ascii_alphanumeric()
+            || byte == b'@'
+            || (index > 0 && matches!(byte, b'.' | b'_' | b':' | b'+' | b'/' | b'-'))
+    })
 }
 
 fn supported_color_literal(value: &str) -> bool {
@@ -152,9 +136,8 @@ fn supported_color_literal(value: &str) -> bool {
     let ansi256 = color_literal_payload(value, "ansi256");
     if ansi256.is_some_and(|payload| {
         payload.len() <= 3
-            && !payload.is_empty()
             && payload.bytes().all(|byte| byte.is_ascii_digit())
-            && payload.parse::<u16>().is_ok_and(|index| index <= 255)
+            && payload.parse::<u8>().is_ok()
     }) {
         return true;
     }
@@ -171,57 +154,17 @@ fn supported_color_literal(value: &str) -> bool {
 }
 
 fn color_literal_payload<'a>(value: &'a str, kind: &str) -> Option<&'a str> {
-    COLOR_LITERAL_PREFIXES
-        .iter()
-        .find_map(|prefix| {
-            prefix.strip_suffix(':').and_then(|prefix_kind| {
-                (prefix_kind == kind && value.starts_with(prefix)).then(|| &value[prefix.len()..])
-            })
-        })
-        .or_else(|| {
-            COLOR_LITERAL_PREFIXES.iter().find_map(|prefix| {
-                let prefix_kind = prefix.strip_suffix('-')?;
-                (prefix_kind == kind && value.starts_with(prefix)).then(|| &value[prefix.len()..])
-            })
-        })
+    value.strip_prefix(kind)?.strip_prefix([':', '-'])
 }
 
 fn looks_like_color_literal(value: &str) -> bool {
     value.starts_with('#') || COLOR_LITERAL_PREFIXES.iter().any(|prefix| value.starts_with(prefix))
 }
+
 pub(super) fn matches_canonical_utf16(text: &str, utf16: &[u16]) -> bool {
-    let mut characters = text.chars();
-    let mut index = 0;
-    while let Some(&unit) = utf16.get(index) {
-        let (character, consumed) = if (0xd800..=0xdbff).contains(&unit) {
-            if let Some(&low) = utf16.get(index + 1) {
-                if (0xdc00..=0xdfff).contains(&low) {
-                    let code_point =
-                        0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
-                    let Some(character) = char::from_u32(code_point) else {
-                        return false;
-                    };
-                    (character, 2)
-                } else {
-                    ('\u{fffd}', 1)
-                }
-            } else {
-                ('\u{fffd}', 1)
-            }
-        } else if (0xdc00..=0xdfff).contains(&unit) {
-            ('\u{fffd}', 1)
-        } else {
-            let Some(character) = char::from_u32(u32::from(unit)) else {
-                return false;
-            };
-            (character, 1)
-        };
-        if characters.next() != Some(character) {
-            return false;
-        }
-        index += consumed;
-    }
-    characters.next().is_none()
+    char::decode_utf16(utf16.iter().copied())
+        .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .eq(text.chars())
 }
 
 pub(super) fn validate_limit(
@@ -258,7 +201,6 @@ pub(super) fn validate_coordinate(value: i32, label: &str) -> Result<(), CustomS
     Ok(())
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_rect(
     rect: CustomSurfaceRect,
     columns: u32,
@@ -280,43 +222,10 @@ pub(super) fn validate_rect(
             "clip dimensions exceed the native bound",
         ));
     }
-    let clip_width = i32::try_from(rect.width).map_err(|_| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "clip width exceeds coordinate range",
-        )
-    })?;
-    let clip_height = i32::try_from(rect.height).map_err(|_| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "clip height exceeds coordinate range",
-        )
-    })?;
-    let clip_end_column = rect.column.checked_add(clip_width).ok_or_else(|| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "clip column overflowed",
-        )
-    })?;
-    let clip_end_row = rect.row.checked_add(clip_height).ok_or_else(|| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "clip row overflowed",
-        )
-    })?;
-    let columns = i32::try_from(columns).map_err(|_| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "viewport columns exceed coordinate range",
-        )
-    })?;
-    let rows = i32::try_from(rows).map_err(|_| {
-        CustomSurfaceError::structured(
-            CellSurfaceErrorKind::ArithmeticOverflow,
-            "viewport rows exceed coordinate range",
-        )
-    })?;
-    if clip_end_column > columns || clip_end_row > rows {
+    // Both terms are bounded by `MAX_CUSTOM_SURFACE_DIMENSION`, so the sums cannot overflow.
+    if rect.column.unsigned_abs() + rect.width > columns
+        || rect.row.unsigned_abs() + rect.height > rows
+    {
         return Err(CustomSurfaceError::structured(
             CellSurfaceErrorKind::InvalidBounds,
             "clip must remain inside the viewport",

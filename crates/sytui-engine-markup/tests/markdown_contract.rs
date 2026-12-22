@@ -1,5 +1,3 @@
-//! `CommonMark` and GFM parse contract: node kinds, text and source offsets, never rendering.
-
 use sytui_engine_markup::{Kind, Node, parse};
 
 /// A compact s-expression of a node: `kind(attrs children)`.

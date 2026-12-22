@@ -25,12 +25,16 @@ impl PaintClipChain {
     /// Construct an unconstrained empty chain.
     #[must_use]
     pub fn new() -> Self {
+        Self::empty(PaintLimits::default())
+    }
+
+    fn empty(limits: PaintLimits) -> Self {
         Self {
             clips: Box::new([]),
             effective_per_clip: Box::new([]),
             effective_bounds: None,
             depth: 0,
-            limits: PaintLimits::default(),
+            limits,
         }
     }
 
@@ -56,17 +60,7 @@ impl PaintClipChain {
     ///
     /// Returns an error when the clip is invalid.
     pub fn from_clip(clip: PaintClip) -> Result<Self, PaintError> {
-        let limits = PaintLimits::default();
-        limits.validate()?;
-        let (effective_per_clip, effective_bounds, depth) =
-            admit_clip_entries(core::slice::from_ref(&clip), &limits)?;
-        Ok(Self {
-            clips: Box::new([clip]),
-            effective_per_clip: effective_per_clip.into_boxed_slice(),
-            effective_bounds,
-            depth,
-            limits,
-        })
+        Self::from_clips([clip])
     }
 
     /// Construct an empty chain with explicit limits.
@@ -76,13 +70,7 @@ impl PaintClipChain {
     /// Returns an error when the limits are invalid.
     pub fn with_limits(limits: PaintLimits) -> Result<Self, PaintError> {
         limits.validate()?;
-        Ok(Self {
-            clips: Box::new([]),
-            effective_per_clip: Box::new([]),
-            effective_bounds: None,
-            depth: 0,
-            limits,
-        })
+        Ok(Self::empty(limits))
     }
 
     /// Construct a chain from entries with explicit limits.
@@ -153,17 +141,6 @@ impl PaintClipChain {
         };
         let mut clips = self.clips.to_vec();
         clips.push(clip.with_parent_option(parent));
-        Self::from_clips_with_limits(clips, self.limits)
-    }
-
-    /// Append one root entry and return a new immutable chain.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the resulting chain is invalid.
-    pub fn with_root_clip(&self, clip: PaintClip) -> Result<Self, PaintError> {
-        let mut clips = self.clips.to_vec();
-        clips.push(clip.without_parent());
         Self::from_clips_with_limits(clips, self.limits)
     }
 

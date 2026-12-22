@@ -1,13 +1,7 @@
-//! Line diff of two texts, returned as one unified-diff hunk that holds every line.
-//!
-//! The result keeps unchanged lines so a viewer can collapse and expand them; it is the Myers
-//! shortest edit script over lines, bounded by [`MAX_EDITS`] so a pathological pair cannot cost
-//! quadratic memory.
-
 use std::collections::HashMap;
 
-/// Most inserted-plus-deleted lines Myers searches for; a changed middle needing more is shown
-/// as one block of deletions followed by one block of insertions.
+/// Most inserted-plus-deleted lines Myers searches for, so a pathological pair cannot cost
+/// quadratic memory. A changed middle needing more is one block of deletions, then insertions.
 pub const MAX_EDITS: usize = 1024;
 
 #[derive(Clone, Copy)]
@@ -17,7 +11,6 @@ enum Op {
     Insert,
 }
 
-/// The shortest edit script of `a` into `b`, or `None` when it needs more than `max_edits` edits.
 fn myers(left: &[u32], right: &[u32], max_edits: usize) -> Option<Vec<Op>> {
     let (left_len, right_len) = (left.len(), right.len());
     let max = max_edits.min(left_len + right_len);

@@ -73,9 +73,6 @@ impl InputLayoutState {
             self.logical_column = self.logical_column.saturating_add(1);
             return Ok(true);
         }
-        if self.current_line >= self.visible_end {
-            return Ok(false);
-        }
         if self.logical_column < self.left_column {
             self.logical_column = self.logical_column.saturating_add(1);
             return Ok(true);
@@ -167,13 +164,7 @@ impl InputLayoutState {
     }
 
     fn cursor_at(&self, column: usize) -> Option<CursorLocation> {
-        self.options.cursor.map(|cursor| CursorLocation {
-            row: self.current_line - self.top_line,
-            column,
-            shape: cursor.shape,
-            visible: cursor.visible,
-            color: cursor.color,
-        })
+        self.options.cursor.map(|cursor| cursor.located(self.current_line - self.top_line, column))
     }
 
     pub(super) fn finish(

@@ -1,9 +1,5 @@
-//! Rust-owned theme tokens, variables, and computed-style inheritance.
-//!
-//! The theme boundary deliberately keeps references typed and late-bound. A
-//! frontend can submit the same [`StyleValueSource`] regardless of its
-//! authoring language; resolution, fallback, diagnostics, and dependency
-//! tracking all happen here.
+//! Theme tokens, variables and computed-style inheritance. References stay typed
+//! and late-bound until resolution.
 
 mod model;
 mod scopes;
@@ -16,7 +12,7 @@ pub use model::{
     StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleThemeError, StyleThemeErrorKind,
     StyleThemeIdentity, StyleThemeResolver, StyleToken, StyleTokenNamespace, StyleTokenReference,
     StyleTokenValue, StyleValueOrigin, StyleValueProvenance, StyleValueResolution,
-    StyleValueSource, resolve_style, resolve_style_token,
+    StyleValueSource, resolve_style,
 };
 pub use scopes::{
     MAX_THEME_CONSUMER_READS, MAX_THEME_RESOLUTION_DEPTH, MAX_THEME_SCOPE_DEPTH,

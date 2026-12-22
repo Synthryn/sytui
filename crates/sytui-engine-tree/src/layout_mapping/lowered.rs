@@ -437,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn d05_rounds_half_away_from_zero_with_a_nonzero_floor() {
+    fn rounds_half_away_from_zero_with_a_nonzero_floor() {
         assert_eq!(cells("sum(12,0,0,0,0,0)", 8), Resolved::Cells(2));
         assert_eq!(cells("sum(4,0,0,0,0,0)", 8), Resolved::Cells(1));
         assert_eq!(cells("sum(3,0,0,0,0,0)", 8), Resolved::Cells(1));

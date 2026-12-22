@@ -2,10 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-
-//! Opening a modal dialog over a busy screen uploads only what changed: the
-//! dialog surface and its scrim, never the cards and captions underneath.
-
 use std::collections::BTreeSet;
 use sytui_engine::SaturatingFrom;
 
@@ -191,12 +187,8 @@ fn surface_bytes(frame: &CommittedFrame, width: u32, height: u32) -> usize {
         .sum()
 }
 
-/// Card text used to count as interleaved with the shadow under its card and
-/// the scrim and dialog over it, so opening the dialog rasterized the whole
-/// 480x192 screen as one surface (one upload, 368 640 bytes) and every card
-/// with it. Text promoted into its card surface stacks among the other images
-/// by painter order, so the card, shadow and text surfaces keep their identity
-/// and only the scrim and the dialog card are new.
+/// Card text is promoted into its card surface, so card, shadow and text keep their identity
+/// under the dialog instead of the whole screen rasterizing as one surface.
 #[test]
 fn opening_a_dialog_uploads_only_the_dialog_and_scrim() {
     let mut engine = scene();
@@ -235,10 +227,6 @@ fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
         .iter()
         .find(|placement| placement.destination().width == 240)
         .expect("dialog surface");
-    // Surface-level z-order only: cards, then the scrim, then the dialog. Text inside a card is
-    // drawn into that card's own surface, which this test does not inspect.
-    // The scrim is a 1x1 resource scaled over the whole screen, so its
-    // placement destination is still the full screen.
     let scrim = placements
         .iter()
         .find(|placement| placement.destination().width == 480)
@@ -406,9 +394,8 @@ fn scrim_overlay() -> Vec<LayoutOverlay> {
     vec![LayoutOverlay::rectangle(91, SCRIM, full, 2, false)]
 }
 
-/// Glyphs sit above every image, so the scrim image dims the cell backgrounds on its own and
-/// the cells fade only the glyph colour. The scrim used to be painted by the cells as well: they
-/// dimmed the backgrounds a second time and wiped the page text.
+/// Glyphs sit above every image, so the scrim image dims the cell backgrounds and the cells
+/// fade only the glyph colour.
 #[test]
 fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
     let mut engine = page_under_scrim(true);
@@ -433,8 +420,7 @@ fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
     );
 }
 
-/// With no image to draw the scrim the cells dim the page themselves: glyphs stay, and both the
-/// glyph colour and the cell background are blended toward the scrim colour.
+/// With no image for the scrim, the cells blend both glyph and background toward its colour.
 #[test]
 fn a_scrim_on_the_cell_route_dims_page_glyphs_and_backgrounds() {
     let mut engine = page_under_scrim(true);
@@ -452,8 +438,7 @@ fn a_scrim_on_the_cell_route_dims_page_glyphs_and_backgrounds() {
     assert_eq!(style.background, AnsiColor::TrueColor { red: 16, green: 32, blue: 48 });
 }
 
-/// Over the terminal default background the translucent fill still shows its colour, and the
-/// page glyphs stay, faded.
+/// The translucent fill shows its colour over the terminal default, and the glyphs stay, faded.
 #[test]
 fn a_scrim_over_no_background_on_the_cell_route_colours_the_cells_and_keeps_the_glyphs() {
     let mut engine = page_under_scrim(false);

@@ -75,25 +75,10 @@ pub enum StyleColor {
 impl StyleColor {
     /// Return the stable manifest spelling.
     #[must_use]
-    pub fn as_str(self) -> String {
+    pub fn manifest_value(self) -> String {
         match self {
             Self::TerminalDefault => String::from("terminal-default"),
             Self::Token(token) => format!("token:{token}"),
-        }
-    }
-
-    /// Return the complete semantic color reference.
-    #[must_use]
-    pub fn manifest_value(self) -> String {
-        self.as_str()
-    }
-
-    /// Return the referenced token, when this is a token color.
-    #[must_use]
-    pub const fn token(self) -> Option<&'static str> {
-        match self {
-            Self::TerminalDefault => None,
-            Self::Token(token) => Some(token),
         }
     }
 }
@@ -209,19 +194,6 @@ pub enum StyleCapabilityRequirement {
 }
 
 impl StyleCapabilityRequirement {
-    /// Every capability predicate in deterministic manifest order.
-    pub const ALL: [Self; 9] = [
-        Self::None,
-        Self::TrueColor,
-        Self::Mouse,
-        Self::PixelGeometry,
-        Self::SynchronizedOutput,
-        Self::Media,
-        Self::CompositedMedia,
-        Self::InteractiveGraphics,
-        Self::RemoteSession,
-    ];
-
     /// Return the stable manifest spelling.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -343,16 +315,6 @@ pub enum StylePaintRichOutcome {
 }
 
 impl StylePaintRichOutcome {
-    /// Every rich outcome in stable tier order.
-    pub const ALL: [Self; 6] = [
-        Self::Cell,
-        Self::EnhancedCell,
-        Self::Media,
-        Self::CompositedMedia,
-        Self::InteractiveGraphics,
-        Self::Unsupported,
-    ];
-
     /// Return the stable manifest spelling.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -364,12 +326,6 @@ impl StylePaintRichOutcome {
             Self::InteractiveGraphics => "interactive-graphics",
             Self::Unsupported => "unsupported",
         }
-    }
-
-    /// Return whether a current lowering exists.
-    #[must_use]
-    pub const fn is_supported(self) -> bool {
-        !matches!(self, Self::Unsupported)
     }
 
     /// Return whether the outcome uses an optional graphics tier.
@@ -391,9 +347,6 @@ pub enum StylePaintCellOutcome {
 }
 
 impl StylePaintCellOutcome {
-    /// Every cell outcome in stable order.
-    pub const ALL: [Self; 3] = [Self::Direct, Self::Approximation, Self::Unsupported];
-
     /// Return the stable manifest spelling.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -402,18 +355,6 @@ impl StylePaintCellOutcome {
             Self::Approximation => "approximation",
             Self::Unsupported => "unsupported",
         }
-    }
-
-    /// Return whether the cell tier can represent the value.
-    #[must_use]
-    pub const fn is_supported(self) -> bool {
-        !matches!(self, Self::Unsupported)
-    }
-
-    /// Return whether the cell result intentionally approximates the value.
-    #[must_use]
-    pub const fn is_approximation(self) -> bool {
-        matches!(self, Self::Approximation)
     }
 }
 
@@ -450,23 +391,6 @@ pub enum StylePaintReasonCode {
 }
 
 impl StylePaintReasonCode {
-    /// Every reason code in stable declaration order.
-    pub const ALL: [Self; 13] = [
-        Self::DirectCell,
-        Self::RoundedCellApproximation,
-        Self::OpacityCellApproximation,
-        Self::OpacityCellUnsupported,
-        Self::TextCellApproximation,
-        Self::FocusRingCellApproximation,
-        Self::GradientUnavailable,
-        Self::ShadowUnavailable,
-        Self::TransformUnavailable,
-        Self::AnimationUnavailable,
-        Self::UnsupportedProperty,
-        Self::GradientCellBackground,
-        Self::ShadowCellApproximation,
-    ];
-
     /// Return the stable machine-readable code.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -569,12 +493,6 @@ impl StylePaintDegradation {
     #[must_use]
     pub const fn capability(self) -> StyleCapabilityRequirement {
         self.capability
-    }
-
-    /// Return the stable reason enum.
-    #[must_use]
-    pub const fn reason(self) -> StylePaintReasonCode {
-        self.reason
     }
 
     /// Return the stable reason code spelling.

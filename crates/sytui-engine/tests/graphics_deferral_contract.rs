@@ -2,20 +2,15 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-
-//! A surface whose image the terminal defers is painted by cells until it lands.
-//!
-//! Under Kitty graphics the cell layer leaves rounded surfaces to the image, so
-//! a deferred upload would leave a blank region. The terminal's verdict reaches
-//! the engine before the cell layer is composed.
+//! Kitty cells leave rounded surfaces to their image, so a deferred upload would leave a blank
+//! region unless the terminal's verdict reaches the engine before cells are composed.
 
 use std::collections::BTreeSet;
 
 use sytui_engine::{
-    AnsiColorDepth, CommittedFrame, Engine, EngineError, EngineResult, FramePipelineOptions,
-    GraphicsDeferral, GraphicsFramePlan, LayoutViewport, NoGraphicsDeferral, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
-    RichStyleBudget,
+    AnsiColorDepth, CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral,
+    GraphicsFramePlan, LayoutViewport, NoGraphicsDeferral, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -73,7 +68,7 @@ impl GraphicsDeferral for DefersOther {
 }
 
 /// Commit one white rounded panel under Kitty graphics and return its frame.
-fn commit(deferral: &dyn GraphicsDeferral) -> Result<CommittedFrame, EngineError> {
+fn commit(deferral: &dyn GraphicsDeferral) -> CommittedFrame {
     let root = handle(1);
     let panel = handle(2);
     let batch = MutationBatch::new(
@@ -124,7 +119,7 @@ fn commit(deferral: &dyn GraphicsDeferral) -> Result<CommittedFrame, EngineError
     options.ansi.capabilities.color_depth = AnsiColorDepth::TrueColor;
     engine
         .commit_frame_with_rich_budget(options, Some(&geometry), &mut Unlimited, deferral)
-        .map_err(|error| EngineError::invalid_input(error.to_string()))
+        .expect("frame")
 }
 
 fn style_at(frame: &CommittedFrame, row: usize, column: usize) -> u64 {
@@ -137,7 +132,7 @@ fn ansi(frame: &CommittedFrame) -> String {
 
 #[test]
 fn cells_leave_a_shown_surface_to_its_image() {
-    let frame = commit(&NoGraphicsDeferral).expect("frame");
+    let frame = commit(&NoGraphicsDeferral);
     assert!(!frame.graphics().placements().is_empty(), "the panel's corners are graphics");
     assert_ne!(
         style_at(&frame, 0, 0),
@@ -148,7 +143,7 @@ fn cells_leave_a_shown_surface_to_its_image() {
 
 #[test]
 fn a_deferred_surface_is_painted_by_cells_until_its_image_lands() {
-    let frame = commit(&DefersAll).expect("frame");
+    let frame = commit(&DefersAll);
     assert!(
         !frame.graphics().placements().is_empty(),
         "the placement stays planned so the terminal swaps it in when the upload lands"
@@ -162,7 +157,7 @@ fn a_deferred_surface_is_painted_by_cells_until_its_image_lands() {
 
 #[test]
 fn deferring_an_unrelated_placement_changes_no_cell() {
-    let shown = commit(&NoGraphicsDeferral).expect("frame");
-    let other = commit(&DefersOther).expect("frame");
+    let shown = commit(&NoGraphicsDeferral);
+    let other = commit(&DefersOther);
     assert_eq!(ansi(&shown), ansi(&other));
 }

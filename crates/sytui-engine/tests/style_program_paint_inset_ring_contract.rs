@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `style_program_paint_contract` contract, group `inset_ring`; shared fixtures live in `style_program_paint_common`.
 
 mod style_program_paint_common;
 use style_program_paint_common::*;
@@ -15,13 +14,12 @@ use sytui_protocol::{
 
 const P4: u32 = 6;
 
-/// Every program of the fixtures, as registrable packets and the ids to attach.
 fn composed(indices: &[u32]) -> (Vec<Vec<u8>>, Vec<u32>) {
-    fixture_packets_of(indices).into_iter().map(|(id, packet)| (packet, id)).unzip()
-}
-
-fn fixture_packets_of(indices: &[u32]) -> Vec<(u32, Vec<u8>)> {
-    indices.iter().flat_map(|index| fixture_packets(*index)).collect()
+    indices
+        .iter()
+        .flat_map(|index| fixture_packets(*index))
+        .map(|(id, packet)| (packet, id))
+        .unzip()
 }
 
 #[test]
@@ -148,11 +146,9 @@ fn an_outline_draws_outside_the_border_box_at_its_offset_without_moving_layout()
     for (row, column) in [(1, 1), (1, 5), (3, 1), (3, 8), (5, 5)] {
         assert_eq!(screen.text_at(row, column), None, "gap {row},{column}");
     }
-    // Layout is untouched: the box keeps its cells and fill.
     assert_eq!(background(&frame, 2, 2), AnsiColor::Ansi16(7));
     assert_eq!(background(&frame, 4, 7), AnsiColor::Ansi16(7));
 
-    // Without an offset the ring hugs the box: columns 1..=8, rows 1..=5.
     let frame = outlined(&[], false);
     let screen = frame.screen();
     assert_eq!(screen.text_at(1, 1), Some("┌"));
@@ -161,7 +157,6 @@ fn an_outline_draws_outside_the_border_box_at_its_offset_without_moving_layout()
     assert_eq!(screen.text_at(5, 8), Some("┘"));
     assert_eq!(screen.text_at(0, 0), None);
 
-    // Style and colour apply: a dashed outline uses dashed runs; `outline-none` draws nothing.
     let frame = outlined(&[("outline-style", "dashed")], false);
     assert_eq!(frame.screen().text_at(1, 4), Some("┄"));
     assert_eq!(frame.screen().text_at(3, 1), Some("┆"));
@@ -173,37 +168,9 @@ fn an_outline_draws_outside_the_border_box_at_its_offset_without_moving_layout()
 fn composed_gradient_utilities_resolve_the_stops_variable_across_candidates() {
     let mut scene = boxed(5, 1);
     scene.push(style(2, "background", word("default")));
-    // Real compiler output of `bg-linear-to-r`, `from-red-500` and `to-blue-500`: the stops
-    // variable is written by `from-`/`to-` and read by `bg-linear-to-r`.
     let (packets, ids) = composed(&[11, 12, 13]);
     let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
-    let frame = commit(&mut engine, 20);
-    for column in 0..5_u32 {
-        let t = (f64::from(column) + 0.5) / 5.0;
-        let channel = |from: u8, to: u8| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an interpolated byte"
-            )]
-            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
-            byte
-        };
-        let expected = (
-            channel(RED_500.0, BLUE_500.0),
-            channel(RED_500.1, BLUE_500.1),
-            channel(RED_500.2, BLUE_500.2),
-        );
-        let AnsiColor::TrueColor { red, green, blue } =
-            background(&frame, 0, usize::try_from(column).unwrap())
-        else {
-            panic!(
-                "cell {column} has no truecolor background: {:?}",
-                engine.take_style_diagnostics()
-            );
-        };
-        assert_eq!((red, green, blue), expected, "cell {column}");
-    }
+    assert_red_to_blue(&mut engine);
 }
 
 #[test]
@@ -403,7 +370,6 @@ fn text_inverse_and_text_intensity_programs_reverse_and_dim_the_cells_and_inheri
     let mut engine = engine_for(packets, scene, &[(2, &[1, 2])], 20, 8);
     let frame = commit(&mut engine, 20);
     let table = AnsiStyleTable::new();
-    // The text node inherits both from its box, as it does bold and italic.
     for column in 0..2 {
         let style = table.get(frame.screen().cell(0, column).expect("cell").style());
         assert!(style.reverse && style.dim, "column {column}: {style:?}");
@@ -498,10 +464,8 @@ fn pixel_route_lowers_outline_focus_ring_without_double_cell_outline() {
         );
         assert_eq!(16 - left, right - 63, "rounded={rounded}: ring is symmetric horizontally");
         assert_eq!(32 - top, bottom - 79, "rounded={rounded}: ring is symmetric vertically");
-        // No redundant cell box-drawing outline is drawn when pixels own the outline.
         assert_eq!(frame.screen().text_at(0, 0), None, "rounded={rounded}");
         assert_eq!(frame.screen().text_at(1, 1), None, "rounded={rounded}");
-        // The box fill itself is preserved on the cell layer for a square box.
         if !rounded {
             assert_eq!(
                 background(&frame, 2, 2),

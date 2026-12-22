@@ -1,19 +1,12 @@
-//! Deterministic focus geometry over a solved native layout.
-//!
-//! The focus policy remains outside the engine. This module reports visible
-//! directional candidates and the bounded scroll adjustments needed to reveal
-//! a target; callers decide whether, when, and how to apply a focus action.
+//! Directional focus candidates and scroll-into-view geometry over a solved layout.
 
 use std::collections::BTreeMap;
 
+use crate::layout::intersect;
 use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
 
 mod owner_validation;
 use owner_validation::GeometryIndex;
-pub use owner_validation::geometry_eligible;
-pub use owner_validation::validate_owners;
-pub use owner_validation::validate_placement;
-pub use owner_validation::validate_target;
 
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;
@@ -242,7 +235,7 @@ impl FocusGeometry {
             if candidate_rect.width == 0 || candidate_rect.height == 0 {
                 continue;
             }
-            let Some((primary, secondary)) = score(source_rect, candidate_rect, query.direction)?
+            let Some((primary, secondary)) = score(source_rect, candidate_rect, query.direction)
             else {
                 continue;
             };
@@ -267,13 +260,11 @@ impl FocusGeometry {
         Ok(candidates)
     }
 
-    /// Returns bounded scroll adjustments from a target toward its scrollable
-    /// layout owners, nearest owner first.
+    /// Returns the scroll adjustments that reveal a target, nearest scrollable owner first.
     ///
     /// # Errors
     ///
     /// Returns an error when `target_id` is not present or the geometry is invalid.
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn scroll_into_view(
         placements: &[LayoutPlacement],
         target_id: u64,
@@ -283,22 +274,13 @@ impl FocusGeometry {
         let mut target_rect = target.rect;
         let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
-        let mut visited = Vec::new();
         while let Some(current_id) = owner_id {
-            if visited.contains(&current_id) {
-                return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
-            }
-            if visited.len() >= MAX_FOCUS_DEPTH {
-                return Err(FocusGeometryError::limit("layout owner chain exceeds focus depth"));
-            }
-            visited.push(current_id);
             let current = index.placement(current_id)?;
+            owner_id = current.owner_id;
             let Some(viewport) = effective_viewport(current)? else {
-                // A fully clipped owner has no actionable viewport in this
-                // solve. Propagate its border box instead of a descendant
-                // already translated by this owner's scroll offset.
+                // A clipped-away owner has no viewport to scroll: carry its own box upward, not
+                // the descendant already translated by its scroll offset.
                 target_rect = current.rect;
-                owner_id = current.owner_id;
                 continue;
             };
             let max_columns = if current.scroll_axes.columns {
@@ -311,30 +293,15 @@ impl FocusGeometry {
             } else {
                 0
             };
-            let delta = reveal_delta(target_rect, viewport)?;
-            let next_columns = checked_offset(current.scroll_offset.columns, delta.columns)?
-                .min(u64::from(max_columns));
-            let next_rows =
-                checked_offset(current.scroll_offset.rows, delta.rows)?.min(u64::from(max_rows));
+            let delta = reveal_delta(target_rect, viewport);
             let requested_offset = LayoutScroll {
-                columns: u32::try_from(next_columns).map_err(|_| {
-                    FocusGeometryError::overflow("focus horizontal scroll offset overflows")
-                })?,
-                rows: u32::try_from(next_rows).map_err(|_| {
-                    FocusGeometryError::overflow("focus vertical scroll offset overflows")
-                })?,
+                columns: scrolled(current.scroll_offset.columns, delta.columns, max_columns),
+                rows: scrolled(current.scroll_offset.rows, delta.rows, max_rows),
             };
             let applied = FocusScrollDelta {
                 columns: i64::from(requested_offset.columns)
-                    .checked_sub(i64::from(current.scroll_offset.columns))
-                    .ok_or_else(|| {
-                        FocusGeometryError::overflow("focus horizontal delta overflows")
-                    })?,
-                rows: i64::from(requested_offset.rows)
-                    .checked_sub(i64::from(current.scroll_offset.rows))
-                    .ok_or_else(|| {
-                        FocusGeometryError::overflow("focus vertical delta overflows")
-                    })?,
+                    - i64::from(current.scroll_offset.columns),
+                rows: i64::from(requested_offset.rows) - i64::from(current.scroll_offset.rows),
             };
             if applied.columns != 0 || applied.rows != 0 {
                 adjustments.push(FocusScrollAdjustment {
@@ -347,7 +314,6 @@ impl FocusGeometry {
                 });
                 target_rect = translate(target_rect, applied)?;
             }
-            owner_id = current.owner_id;
         }
         Ok(adjustments)
     }
@@ -355,7 +321,7 @@ impl FocusGeometry {
 
 /// Allocation-free failures shared by public geometry and modal admission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GeometryFailure {
+struct GeometryFailure {
     /// Failure classification.
     pub kind: FocusGeometryErrorKind,
     /// Static description of the failure.
@@ -381,7 +347,7 @@ impl From<GeometryFailure> for FocusGeometryError {
 }
 
 /// Read access to placements and focus targets by node identifier.
-pub trait GeometryLookup {
+trait GeometryLookup {
     /// Return the placement of a node, if it has one.
     fn lookup_placement(&self, id: u64) -> Option<&LayoutPlacement>;
     /// Return the focus target of a node, if it is one.
@@ -398,175 +364,77 @@ fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, Geome
         .map(Some)
 }
 
-fn effective_viewport(
-    placement: &LayoutPlacement,
-) -> Result<Option<LayoutRect>, FocusGeometryError> {
-    let Some(visible) = visible_rect(placement)? else {
-        return Ok(None);
-    };
-    intersect_rect(placement.content_rect, visible)
-        .map(|viewport| viewport.filter(|rect| rect.width > 0 && rect.height > 0))
+fn effective_viewport(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
+    Ok(visible_rect(placement)?
+        .and_then(|visible| intersect(Some(placement.content_rect), visible)))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn intersect_rect(
-    left: LayoutRect,
-    right: LayoutRect,
-) -> Result<Option<LayoutRect>, FocusGeometryError> {
-    let left_right = i64::from(left.x)
-        .checked_add(i64::from(left.width))
-        .ok_or_else(|| FocusGeometryError::overflow("focus content right edge overflows"))?;
-    let right_right = i64::from(right.x)
-        .checked_add(i64::from(right.width))
-        .ok_or_else(|| FocusGeometryError::overflow("focus clipped right edge overflows"))?;
-    let left_bottom = i64::from(left.y)
-        .checked_add(i64::from(left.height))
-        .ok_or_else(|| FocusGeometryError::overflow("focus content bottom edge overflows"))?;
-    let right_bottom = i64::from(right.y)
-        .checked_add(i64::from(right.height))
-        .ok_or_else(|| FocusGeometryError::overflow("focus clipped bottom edge overflows"))?;
-    let x = i64::from(left.x).max(i64::from(right.x));
-    let y = i64::from(left.y).max(i64::from(right.y));
-    let end_x = left_right.min(right_right);
-    let end_y = left_bottom.min(right_bottom);
-    if end_x <= x || end_y <= y {
-        return Ok(None);
-    }
-    Ok(Some(LayoutRect {
-        x: i32::try_from(x)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
-        y: i32::try_from(y)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
-        width: u32::try_from(end_x - x)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
-        height: u32::try_from(end_y - y)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
-    }))
-}
-
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+/// Primary and secondary distance to `candidate`, or `None` when it does not lie in `direction`.
 fn score(
     source: LayoutRect,
     candidate: LayoutRect,
     direction: FocusDirection,
-) -> Result<Option<(u64, u64)>, FocusGeometryError> {
-    let source_center_x = center(source.x, source.width)?;
-    let source_center_y = center(source.y, source.height)?;
-    let candidate_center_x = center(candidate.x, candidate.width)?;
-    let candidate_center_y = center(candidate.y, candidate.height)?;
-    let (primary, secondary) = match direction {
-        FocusDirection::Up if candidate_center_y < source_center_y => (
-            source_center_y.saturating_sub(candidate_center_y),
-            axis_gap(source.x, source.width, candidate.x, candidate.width)?,
-        ),
-        FocusDirection::Down if candidate_center_y > source_center_y => (
-            candidate_center_y.saturating_sub(source_center_y),
-            axis_gap(source.x, source.width, candidate.x, candidate.width)?,
-        ),
-        FocusDirection::Left if candidate_center_x < source_center_x => (
-            source_center_x.saturating_sub(candidate_center_x),
-            axis_gap(source.y, source.height, candidate.y, candidate.height)?,
-        ),
-        FocusDirection::Right if candidate_center_x > source_center_x => (
-            candidate_center_x.saturating_sub(source_center_x),
-            axis_gap(source.y, source.height, candidate.y, candidate.height)?,
-        ),
-        _ => return Ok(None),
-    };
-    Ok(Some((
-        u64::try_from(primary)
-            .map_err(|_| FocusGeometryError::overflow("focus primary distance overflows"))?,
-        secondary,
-    )))
+) -> Option<(u64, u64)> {
+    let source_x = center(source.x, source.width);
+    let source_y = center(source.y, source.height);
+    let candidate_x = center(candidate.x, candidate.width);
+    let candidate_y = center(candidate.y, candidate.height);
+    let columns_gap = || axis_gap(source.x, source.width, candidate.x, candidate.width);
+    let rows_gap = || axis_gap(source.y, source.height, candidate.y, candidate.height);
+    match direction {
+        FocusDirection::Up if candidate_y < source_y => {
+            Some((source_y.abs_diff(candidate_y), columns_gap()))
+        }
+        FocusDirection::Down if candidate_y > source_y => {
+            Some((candidate_y.abs_diff(source_y), columns_gap()))
+        }
+        FocusDirection::Left if candidate_x < source_x => {
+            Some((source_x.abs_diff(candidate_x), rows_gap()))
+        }
+        FocusDirection::Right if candidate_x > source_x => {
+            Some((candidate_x.abs_diff(source_x), rows_gap()))
+        }
+        _ => None,
+    }
 }
 
-fn center(origin: i32, extent: u32) -> Result<i64, FocusGeometryError> {
-    i64::from(origin)
-        .checked_add(i64::from(extent / 2))
-        .ok_or_else(|| FocusGeometryError::overflow("focus rectangle center overflows"))
+fn center(origin: i32, extent: u32) -> i64 {
+    i64::from(origin) + i64::from(extent / 2)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn axis_gap(
-    first_origin: i32,
-    first_extent: u32,
-    second_origin: i32,
-    second_extent: u32,
-) -> Result<u64, FocusGeometryError> {
-    let first_end = i64::from(first_origin)
-        .checked_add(i64::from(first_extent))
-        .ok_or_else(|| FocusGeometryError::overflow("focus rectangle edge overflows"))?;
-    let second_end = i64::from(second_origin)
-        .checked_add(i64::from(second_extent))
-        .ok_or_else(|| FocusGeometryError::overflow("focus rectangle edge overflows"))?;
-    let gap = if first_end < i64::from(second_origin) {
-        i64::from(second_origin) - first_end
-    } else if second_end < i64::from(first_origin) {
-        i64::from(first_origin) - second_end
-    } else {
-        0
-    };
-    u64::try_from(gap)
-        .map_err(|_| FocusGeometryError::overflow("focus secondary distance overflows"))
+fn axis_gap(first_origin: i32, first_extent: u32, second_origin: i32, second_extent: u32) -> u64 {
+    let first_end = i64::from(first_origin) + i64::from(first_extent);
+    let second_end = i64::from(second_origin) + i64::from(second_extent);
+    // Negative when the spans overlap.
+    let gap = (i64::from(second_origin) - first_end).max(i64::from(first_origin) - second_end);
+    u64::try_from(gap).unwrap_or(0)
 }
 
-fn reveal_delta(
-    target: LayoutRect,
-    viewport: LayoutRect,
-) -> Result<FocusScrollDelta, FocusGeometryError> {
-    let target_right = i64::from(target.x)
-        .checked_add(i64::from(target.width))
-        .ok_or_else(|| FocusGeometryError::overflow("focus target right edge overflows"))?;
-    let viewport_right = i64::from(viewport.x)
-        .checked_add(i64::from(viewport.width))
-        .ok_or_else(|| FocusGeometryError::overflow("focus viewport right edge overflows"))?;
-    let target_bottom = i64::from(target.y)
-        .checked_add(i64::from(target.height))
-        .ok_or_else(|| FocusGeometryError::overflow("focus target bottom edge overflows"))?;
-    let viewport_bottom = i64::from(viewport.y)
-        .checked_add(i64::from(viewport.height))
-        .ok_or_else(|| FocusGeometryError::overflow("focus viewport bottom edge overflows"))?;
-    Ok(FocusScrollDelta {
-        columns: if target.x < viewport.x {
-            i64::from(target.x) - i64::from(viewport.x)
-        } else if target_right > viewport_right {
-            target_right - viewport_right
+fn reveal_delta(target: LayoutRect, viewport: LayoutRect) -> FocusScrollDelta {
+    let along = |start: i32, extent: u32, view_start: i32, view_extent: u32| {
+        if start < view_start {
+            i64::from(start) - i64::from(view_start)
         } else {
-            0
-        },
-        rows: if target.y < viewport.y {
-            i64::from(target.y) - i64::from(viewport.y)
-        } else if target_bottom > viewport_bottom {
-            target_bottom - viewport_bottom
-        } else {
-            0
-        },
-    })
+            let end = i64::from(start) + i64::from(extent);
+            (end - i64::from(view_start) - i64::from(view_extent)).max(0)
+        }
+    };
+    FocusScrollDelta {
+        columns: along(target.x, target.width, viewport.x, viewport.width),
+        rows: along(target.y, target.height, viewport.y, viewport.height),
+    }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn checked_offset(current: u32, delta: i64) -> Result<u64, FocusGeometryError> {
-    let value = i64::from(current)
-        .checked_add(delta)
-        .ok_or_else(|| FocusGeometryError::overflow("focus scroll offset overflows"))?
-        .max(0);
-    u64::try_from(value).map_err(|_| FocusGeometryError::overflow("focus scroll offset overflows"))
+fn scrolled(current: u32, delta: i64, max: u32) -> u32 {
+    u32::try_from((i64::from(current) + delta).max(0)).map_or(max, |next| next.min(max))
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
-    let x = i64::from(rect.x)
-        .checked_sub(delta.columns)
-        .ok_or_else(|| FocusGeometryError::overflow("focus target translation overflows"))?;
-    let y = i64::from(rect.y)
-        .checked_sub(delta.rows)
-        .ok_or_else(|| FocusGeometryError::overflow("focus target translation overflows"))?;
+    let exceeds = || FocusGeometryError::overflow("focus target translation exceeds range");
     Ok(LayoutRect {
-        x: i32::try_from(x)
-            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
-        y: i32::try_from(y)
-            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
-        width: rect.width,
-        height: rect.height,
+        x: i32::try_from(i64::from(rect.x) - delta.columns).map_err(|_| exceeds())?,
+        y: i32::try_from(i64::from(rect.y) - delta.rows).map_err(|_| exceeds())?,
+        ..rect
     })
 }

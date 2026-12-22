@@ -96,7 +96,7 @@ pub enum Color {
 /// Colour interpolation space of a gradient.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InterpolationSpace {
-    /// Default CSS (`srgb`; the CSS default for gradients).
+    /// `srgb`, the CSS default.
     Srgb,
     /// Interpolate in the Oklab color space (`in oklab`).
     Oklab,
@@ -230,7 +230,7 @@ pub struct LoweredDeclaration {
 /// Stable reason class of one lowering diagnostic.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reason {
-    /// Property is outside the C3.1 lowering set.
+    /// Property is not supported.
     UnsupportedProperty,
     /// Property is supported but this value has no terminal meaning.
     UnsupportedValue,
@@ -265,7 +265,7 @@ impl Reason {
     const fn remedy(self) -> &'static str {
         match self {
             Self::UnsupportedProperty => {
-                "remove the utility or use a property in the C3.1 lowering set (layout, spacing, sizing, position, overflow, typography, colour, border, radius, shadow, gradient, opacity)"
+                "remove the utility or use a supported property (layout, spacing, sizing, position, overflow, typography, colour, border, radius, shadow, gradient, opacity)"
             }
             Self::UnsupportedValue => {
                 "use a value with a terminal meaning (see the property's supported keywords and units in the diagnostic detail)"

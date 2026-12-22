@@ -1,12 +1,3 @@
-//! Bounded layout adapter used by the retained engine.
-//!
-//! The adapter keeps the input and output model SyTUI-native: retained nodes
-//! carry whole-cell lengths, the CSS solver sits behind [`LayoutAdapter`] as a
-//! mirrored tree that is updated incrementally, and results leave as integer
-//! cell rectangles. Opaque runtime handles never cross this boundary, injected
-//! limits are enforced before the runtime sees a request, and retained-style
-//! lowering stays in a separate module.
-
 mod adapter;
 mod context;
 mod flow;
@@ -28,6 +19,7 @@ mod types;
 mod work;
 
 pub use adapter::LayoutAdapter;
+pub(crate) use helpers::intersect;
 pub use limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutErrorKind,
     LayoutLimits, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
@@ -55,7 +47,6 @@ pub use text_flow::{paint_text, single_line_advance};
 pub use work::MappingBase;
 pub use work::{LayoutCache, LayoutWorkStats};
 
-pub use model::MAX_LAYOUT_NODE_CAPACITY;
 pub use model::MAX_LAYOUT_TOTAL_NODES;
 
 #[cfg(test)]

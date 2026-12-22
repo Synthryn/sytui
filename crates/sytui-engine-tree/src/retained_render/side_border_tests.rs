@@ -1,5 +1,3 @@
-//! A one-sided border never suppresses the box's background on the graphics route.
-
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,

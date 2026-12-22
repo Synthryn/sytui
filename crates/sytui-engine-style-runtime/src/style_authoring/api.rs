@@ -24,14 +24,11 @@ impl<'a> StyleAuthoringContext<'a> {
         Self { native, light: false, ascii: false, transition: &[] }
     }
 
-    /// Compose an already sampled native transition after authored precedence.
+    /// Apply already sampled transition values after authored precedence.
     ///
-    /// The owner validates frame identity and lifetime and accounts for sample
-    /// storage before supplying values. This compiler admits output storage and
-    /// requires canonical, authorable properties with a retained representation;
-    /// catalogue support alone does not imply that a property can be projected.
-    /// At most `crate::MAX_MOTION_PROPERTIES` distinct samples are accepted.
-    /// An empty slice withdraws the effect without changing the original source.
+    /// The caller validates frame identity and accounts for sample storage. Values must be
+    /// canonical, authorable properties with a retained representation, at most
+    /// `crate::MAX_MOTION_PROPERTIES` distinct ones. An empty slice withdraws the effect.
     #[must_use]
     pub const fn with_transition(mut self, values: &'a [crate::MotionSampledValue]) -> Self {
         self.transition = values;
@@ -89,13 +86,11 @@ impl StyleAuthoringCompilation {
 
 /// Compile validated borrowed node/theme packets through the canonical cascade.
 ///
-/// This standalone engine boundary does not register a session mutation. The
-/// caller owns the original packet storage and supplies the existing shared
-/// budget; no packet bytes, state evidence or renderer limits are invented here.
+/// Does not register a session mutation: the caller owns the packet storage and the shared budget.
 ///
 /// # Errors
-/// Returns a bounded admission error for malformed/unsupported authoring or
-/// resource exhaustion. Rejection publishes no partial retained property map.
+/// Returns a bounded admission error for malformed or unsupported authoring, or when the budget is
+/// exhausted. Rejection publishes no partial property map.
 pub fn compile_style_authoring(
     node: &StyleAuthoring<'_>,
     theme: &StyleAuthoring<'_>,

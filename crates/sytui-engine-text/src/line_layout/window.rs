@@ -1,11 +1,3 @@
-//! Bounded physical-row windows over Rust-canonical wrapped text.
-//!
-//! A window query scans the whole admitted text once to count rows, but only
-//! the requested rows are materialized and returned. Work is bounded by the
-//! admitted text (at most [`crate::MAX_UNICODE_INPUT_BYTES`] bytes); output is
-//! bounded by [`MAX_WRAP_WINDOW_ROWS`] rows, so the data crossing a foreign
-//! boundary never grows with the document.
-
 use crate::UnicodeProfile;
 
 use super::{
@@ -139,10 +131,8 @@ fn validate(columns: usize, initial_column: usize) -> Result<(), LineLayoutError
     Ok(())
 }
 
-/// Monotonic byte-offset to UTF-16-offset converter over valid UTF-8.
-///
-/// Rows are emitted in source order, so one forward pass over the text serves
-/// every row without a per-row prefix scan.
+/// Byte offset to UTF-16 offset over valid UTF-8, for ascending targets: one forward pass serves
+/// every row.
 struct Utf16Offsets<'a> {
     bytes: &'a [u8],
     byte: usize,

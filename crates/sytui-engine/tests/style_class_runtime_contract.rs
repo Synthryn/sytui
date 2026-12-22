@@ -126,7 +126,6 @@ fn background_class_values_preserve_transparency_and_terminal_default() {
         ("bg-[#aa3300] bg-[#ff000000]", "transparent"),
         ("bg-default", "default"),
         ("bg-[#000000]", "truecolor:000000"),
-        // CSS `inherit` is its own literal.
         ("bg-inherit", "css-inherit"),
         ("bg-[#aa3300] bg-inherit", "css-inherit"),
         ("bg-inherit bg-[#aa3300]", "truecolor:aa3300"),
@@ -318,6 +317,16 @@ fn border_width_classes_survive_layout_and_frame_lowering() {
             1,
             vec![
                 Mutation::CreateRoot { handle: root },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("width"),
+                    value: sytui_protocol::PropertyValue::Integer(20),
+                },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("height"),
+                    value: sytui_protocol::PropertyValue::Integer(3),
+                },
                 Mutation::SetStyleClasses {
                     handle: root,
                     source: text("border border-blue bg-red"),
@@ -327,7 +336,8 @@ fn border_width_classes_survive_layout_and_frame_lowering() {
         .expect("border paint classes apply");
 
     engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 3 }).expect("layout");
-    engine.commit_frame(20).expect("border paint reaches the frame pipeline");
+    let frame = engine.commit_frame(20).expect("border paint reaches the frame pipeline");
+    assert_eq!(frame.screen().text_at(0, 0), Some("┌"));
 }
 
 #[test]

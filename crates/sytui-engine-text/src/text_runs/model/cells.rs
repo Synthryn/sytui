@@ -233,16 +233,7 @@ impl CellGrid {
         if count > MAX_TEXT_CELLS {
             return Err(TextRunError::CellLimitExceeded { actual: count, maximum: MAX_TEXT_CELLS });
         }
-        let empty = TextCell {
-            text: None,
-            glyph: None,
-            style: TextStyle::default(),
-            role: CellRole::Empty,
-            selected: false,
-            selectable: false,
-            cursor: false,
-        };
-        Ok(Self { columns, rows, cells: vec![empty; count] })
+        Ok(Self { columns, rows, cells: vec![empty_cell(); count] })
     }
 
     /// Return the grid width.

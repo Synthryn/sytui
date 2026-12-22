@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `frame_pipeline_contract` contract, group `scroll_overlay`; shared fixtures live in `frame_pipeline_common`.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
@@ -10,8 +9,7 @@ use frame_pipeline_common::*;
 
 use sytui_engine::{
     AnsiEncodeOptions, CellRole, Engine, EngineErrorKind, FramePipelineError, FramePipelineOptions,
-    LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
+    LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport, RasterPromotionProfile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
@@ -125,23 +123,7 @@ fn unrelated_raster_resource_does_not_cover_an_opacity_text_group() {
     engine.apply_batch(&batch).expect("unrelated raster batch applies");
     let make_geometry = |engine: &mut Engine| {
         let layout = engine.layout(LayoutViewport { columns: 8, rows: 2 }).expect("layout");
-        let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-        let witness = PixelGeometryWitness::try_new(
-            layout.viewport,
-            generation.clone(),
-            PixelGeometryEvidence::observed(
-                PixelDimensions::try_new(8, 16).expect("cell"),
-                generation.clone(),
-            ),
-            PixelGeometryEvidence::observed(
-                PixelDimensions::try_new(64, 32).expect("window"),
-                generation.clone(),
-            ),
-        )
-        .expect("geometry witness");
-        PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-            .expect("pixel geometry")
-            .expect("observed geometry")
+        observed_geometry(&layout, (8, 16))
     };
     let baseline_geometry = make_geometry(&mut engine);
     let baseline = engine
@@ -584,18 +566,11 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
         .expect("bounded repeated overlays should solve");
 
     let frame = engine
-        .commit_frame_with_options(FramePipelineOptions {
-            columns: 20,
-            profile: sytui_engine::default_unicode_profile(),
-            ansi: AnsiEncodeOptions {
-                maximum_bytes: usize::try_from(MAX_TEXT_BYTES)
-                    .expect("text limit")
-                    .saturating_add(1_024),
-                ..AnsiEncodeOptions::default()
-            },
-            selection: None,
-            graphics_pending: false,
-        })
+        .commit_frame_with_options(FramePipelineOptions::new(20).with_ansi(AnsiEncodeOptions {
+            maximum_bytes:
+                usize::try_from(MAX_TEXT_BYTES).expect("text limit").saturating_add(1_024),
+            ..AnsiEncodeOptions::default()
+        }))
         .expect("bounded repeated overlays should paint");
     assert_eq!(frame.screen().text_at(0, 0).map(str::len), Some(source.len()));
 }

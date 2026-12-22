@@ -319,62 +319,52 @@ fn palette_context_values_round_trip_with_typed_identity() {
 
 type ContextMetadata = (u32, &'static str, StyleValueType, StyleValue, StyleValue);
 
-fn context_row(
-    id: u32,
-    name: &'static str,
-    schema: StyleValueType,
-    initial: StyleValue,
-    value: StyleValue,
-) -> ContextMetadata {
-    (id, name, schema, initial, value)
-}
-
 fn context_metadata() -> Vec<ContextMetadata> {
     let first = sytui_engine::STYLE_PROPERTY_ID_EXTENSION_MIN + 10;
     vec![
-        context_row(
+        (
             first,
             "boolean",
             StyleValueType::Boolean,
             StyleValue::Boolean(false),
             StyleValue::Boolean(true),
         ),
-        context_row(
+        (
             first + 1,
             "integer",
             StyleValueType::integer(-4, 4).expect("integer schema"),
             StyleValue::Integer(0),
             StyleValue::Integer(2),
         ),
-        context_row(
+        (
             first + 2,
             "fixed",
             StyleValueType::fixed_point(2, -100, 100).expect("fixed schema"),
             StyleValue::fixed_point(0, 2),
             StyleValue::fixed_point(25, 2),
         ),
-        context_row(
+        (
             first + 3,
             "fraction",
             StyleValueType::fraction(8, -8, 8).expect("fraction schema"),
             StyleValue::fraction(1, 1),
             StyleValue::fraction(3, 4),
         ),
-        context_row(
+        (
             first + 4,
             "length",
             StyleValueType::length(),
             StyleValue::Length(sytui_engine::LayoutLength::Auto),
             StyleValue::Length(sytui_engine::LayoutLength::Fixed(2)),
         ),
-        context_row(
+        (
             first + 5,
             "color",
             StyleValueType::Color,
             StyleValue::Color(sytui_engine::PaintColor::rgb(0, 0, 0)),
             StyleValue::Color(sytui_engine::PaintColor::rgb(1, 2, 3)),
         ),
-        context_row(
+        (
             first + 6,
             "semantic",
             StyleValueType::SemanticColor,
@@ -383,21 +373,21 @@ fn context_metadata() -> Vec<ContextMetadata> {
                 sytui_engine::StyleSemanticColor::token("accent").expect("token"),
             ),
         ),
-        context_row(
+        (
             first + 7,
             "text",
             StyleValueType::text(16).expect("text schema"),
             StyleValue::text("initial"),
             StyleValue::text("value"),
         ),
-        context_row(
+        (
             first + 8,
             "bytes",
             StyleValueType::bytes(16).expect("bytes schema"),
             StyleValue::bytes(Vec::new()),
             StyleValue::bytes(vec![1, 2, 3]),
         ),
-        context_row(
+        (
             first + 9,
             "enum",
             StyleValueType::enumeration(["closed", "open"]).expect("enum schema"),
@@ -471,11 +461,8 @@ fn palette_revision_rejects_historical_extension_payloads() {
         let mut bytes = current.canonical_bytes().expect("current encoding");
         assert_eq!(StyleExtensionRegistry::from_bytes(&bytes).expect("current decode"), current);
         bytes[6..8].copy_from_slice(&1_u16.to_le_bytes());
-        let result = StyleExtensionRegistry::from_bytes(&bytes);
-        assert!(result.is_err(), "extension0.1 decoded a new palette subtag");
-        assert_eq!(
-            result.expect_err("revision refusal").kind(),
-            StyleExtensionErrorKind::IncompatibleRevision
-        );
+        let error = StyleExtensionRegistry::from_bytes(&bytes)
+            .expect_err("extension 0.1 decoded a new palette subtag");
+        assert_eq!(error.kind(), StyleExtensionErrorKind::IncompatibleRevision);
     }
 }

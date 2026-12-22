@@ -94,10 +94,6 @@ impl StyleExtensionError {
         Self::new(StyleExtensionErrorKind::LimitExceeded, message)
     }
 
-    pub(super) fn invalid(kind: StyleExtensionErrorKind, message: impl Into<String>) -> Self {
-        Self::new(kind, message)
-    }
-
     /// Return the stable failure classification.
     #[must_use]
     pub const fn kind(&self) -> StyleExtensionErrorKind {
@@ -124,7 +120,7 @@ impl std::error::Error for StyleExtensionError {}
 pub enum StyleExtensionProperty {
     /// Resolve by the stable registry identifier.
     Id(StylePropertyId),
-    /// Resolve by canonical property name.  Core names use the core
+    /// Resolve by canonical property name. Core names use the core
     /// namespace; extension names use the registry namespace.
     Name(String),
 }
@@ -195,26 +191,10 @@ impl StyleUtilityDefinition {
         Self::new(name, property).with_value(value)
     }
 
-    /// Construct a dynamic name/pattern mapping to a registry property.
-    pub fn pattern<P>(name: impl Into<String>, property: P) -> Self
-    where
-        P: Into<StyleExtensionProperty>,
-    {
-        Self::new(name, property)
-    }
-
     /// Attach a fixed value to a property utility.
     #[must_use]
     pub fn with_value(mut self, value: impl Into<String>) -> Self {
         self.value = Some(value.into());
-        self
-    }
-
-    /// Attach a bounded alias expansion.  A property and an expansion cannot
-    /// be combined; registration reports that conflict explicitly.
-    #[must_use]
-    pub fn with_expansion(mut self, expansion: impl Into<String>) -> Self {
-        self.expansion = Some(expansion.into());
         self
     }
 
@@ -260,31 +240,34 @@ impl StyleUtilityDefinition {
         &self.values
     }
 
+    /// Check the declaration on its own, without a catalog.
+    ///
     /// # Errors
     ///
-    /// Returns [`StyleExtensionError`] when the input or the current state is rejected.
+    /// Returns an error when the name, value, expansion or vocabulary is
+    /// malformed, conflicting or over its limit.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_name(&self.name, StyleExtensionErrorKind::InvalidUtility)?;
         if self.property.is_none() && self.expansion.is_none() {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidUtility,
                 "custom utility must declare a property or alias expansion",
             ));
         }
         if self.property.is_none() && self.value.is_some() {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::ConflictingDefinition,
                 "custom utility aliases cannot carry a fixed property value",
             ));
         }
         if self.expansion.is_some() && self.property.is_some() {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::ConflictingDefinition,
                 "custom utility cannot carry both a property and an alias expansion",
             ));
         }
         if self.name.find('<').is_none() && self.property.is_some() && self.value.is_none() {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidUtility,
                 "an exact custom utility requires a fixed value; use a <value> pattern for dynamic values",
             ));
@@ -299,7 +282,7 @@ impl StyleUtilityDefinition {
                 ));
             }
             crate::tokenize_utility_list(expansion).map_err(|error| {
-                StyleExtensionError::invalid(
+                StyleExtensionError::new(
                     StyleExtensionErrorKind::InvalidUtility,
                     format!("custom utility expansion is not valid utility source: {error}"),
                 )
@@ -318,7 +301,7 @@ impl StyleUtilityDefinition {
             )?;
         }
         if self.values.windows(2).any(|pair| pair[0] >= pair[1]) {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidUtility,
                 "custom utility vocabulary must be sorted and unique",
             ));
@@ -370,22 +353,14 @@ pub struct StyleVariantDefinition {
 /// canonical [`crate::StyleVariantContract`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleExtensionVariantContract {
-    pub(super) prefix: String,
     pub(super) property: Option<String>,
     pub(super) dependency: StyleCatalogDependency,
     pub(super) required_capability: StyleCapabilityRequirement,
     pub(super) unknown_policy: StyleContextUnknownPolicy,
     pub(super) generation: StyleContextGeneration,
-    pub(super) source: StyleVariantSource,
 }
 
 impl StyleExtensionVariantContract {
-    /// Return the custom prefix.
-    #[must_use]
-    pub fn prefix(&self) -> &str {
-        &self.prefix
-    }
-
     /// Return the context property, when this predicate has one.
     #[must_use]
     pub fn property(&self) -> Option<&str> {
@@ -404,12 +379,6 @@ impl StyleExtensionVariantContract {
         self.required_capability
     }
 
-    /// Return whether this predicate requires an exact interactive tier.
-    #[must_use]
-    pub const fn requires_exact_tier(&self) -> bool {
-        matches!(self.required_capability, StyleCapabilityRequirement::InteractiveGraphics)
-    }
-
     /// Return the fail-closed unknown policy.
     #[must_use]
     pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
@@ -426,33 +395,6 @@ impl StyleExtensionVariantContract {
     #[must_use]
     pub const fn is_supported(&self) -> bool {
         true
-    }
-
-    /// Return the declarative source retained by this contract.
-    #[must_use]
-    pub fn source(&self) -> &StyleVariantSource {
-        &self.source
-    }
-}
-
-/// One registration accepted by [`StyleExtensionRegistry::register`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum StyleExtensionDefinition {
-    /// A utility registration.
-    Utility(StyleUtilityDefinition),
-    /// A variant registration.
-    Variant(StyleVariantDefinition),
-}
-
-impl From<StyleUtilityDefinition> for StyleExtensionDefinition {
-    fn from(value: StyleUtilityDefinition) -> Self {
-        Self::Utility(value)
-    }
-}
-
-impl From<StyleVariantDefinition> for StyleExtensionDefinition {
-    fn from(value: StyleVariantDefinition) -> Self {
-        Self::Variant(value)
     }
 }
 
@@ -475,11 +417,6 @@ impl StyleVariantDefinition {
         Self::new(name, StyleVariantSource::Context { property, value })
     }
 
-    /// Construct a capability-gated predicate.
-    pub fn capability(name: impl Into<String>, capability: StyleCapabilityRequirement) -> Self {
-        Self::new(name, StyleVariantSource::Capability(capability))
-    }
-
     /// Construct a bounded declaration-only selector predicate.
     pub fn selector(name: impl Into<String>, selector: impl Into<String>) -> Self {
         Self::new(name, StyleVariantSource::Selector(selector.into()))
@@ -497,9 +434,12 @@ impl StyleVariantDefinition {
         &self.source
     }
 
+    /// Check the name and the predicate source.
+    ///
     /// # Errors
     ///
-    /// Returns [`StyleExtensionError`] when the input or the current state is rejected.
+    /// Returns an error when the name, alias prefix, context value or selector
+    /// is malformed or over its limit.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_name(&self.name, StyleExtensionErrorKind::InvalidVariant)?;
         match &self.source {

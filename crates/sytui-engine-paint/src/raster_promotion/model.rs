@@ -1,19 +1,16 @@
-//! Publicly re-exported promotion data and capability models.
+//! Promotion profiles, limits and plan results.
 
 use std::fmt;
 
 use crate::{
-    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS, NativeTextPolicy,
-    NativeTextSource, PaintContextId, PaintRect, PaintResourceRef, PaintStackingContextKind,
-    RasterPromotionMetadata,
+    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, NativeTextPolicy, NativeTextSource, PaintContextId,
+    PaintRect, PaintResourceRef, PaintStackingContextKind, RasterPromotionMetadata,
 };
 
 /// Maximum promoted contexts retained by one plan.
 pub const MAX_RASTER_PROMOTION_CONTEXTS: usize = MAX_PAINT_CONTEXTS;
 /// Maximum promoted text anchors retained by one plan.
 pub const MAX_RASTER_PROMOTION_TEXT: usize = MAX_PAINT_NODES;
-/// Maximum reason entries retained by one promoted context.
-pub const MAX_RASTER_PROMOTION_REASONS: usize = MAX_PAINT_PROMOTION_REASONS;
 /// Maximum source-text bytes retained by one promotion plan.
 pub const MAX_RASTER_PROMOTION_TEXT_BYTES: usize = crate::MAX_PAINT_TEXT_LIST_BYTES;
 /// Maximum pixel work described by one promotion plan.
@@ -45,12 +42,6 @@ impl RasterPromotionCapability {
     #[must_use]
     pub const fn is_supported(self) -> bool {
         matches!(self, Self::Supported)
-    }
-
-    /// Return whether the native path is explicitly unsupported.
-    #[must_use]
-    pub const fn is_unsupported(self) -> bool {
-        matches!(self, Self::Unsupported)
     }
 
     /// Return whether no native support evidence exists.
@@ -154,45 +145,10 @@ impl RasterPromotionProfile {
         }
     }
 
-    /// Replace raster-consumption evidence.
-    #[must_use]
-    pub const fn with_raster(mut self, value: RasterPromotionCapability) -> Self {
-        self.raster = value;
-        self
-    }
-
-    /// Replace opacity evidence.
-    #[must_use]
-    pub const fn with_opacity(mut self, value: RasterPromotionCapability) -> Self {
-        self.opacity = value;
-        self
-    }
-
-    /// Replace transform evidence.
-    #[must_use]
-    pub const fn with_transform(mut self, value: RasterPromotionCapability) -> Self {
-        self.transform = value;
-        self
-    }
-
-    /// Replace rectangular-clipping evidence.
-    #[must_use]
-    pub const fn with_clipping(mut self, value: RasterPromotionCapability) -> Self {
-        self.clipping = value;
-        self
-    }
-
     /// Replace rounded-clipping evidence.
     #[must_use]
     pub const fn with_rounded_clipping(mut self, value: RasterPromotionCapability) -> Self {
         self.rounded_clipping = value;
-        self
-    }
-
-    /// Replace interleaving evidence.
-    #[must_use]
-    pub const fn with_interleaved_stacking(mut self, value: RasterPromotionCapability) -> Self {
-        self.interleaved_stacking = value;
         self
     }
 
@@ -342,12 +298,6 @@ impl RasterPromotionText {
         &self.source
     }
 
-    /// Return display text retained with the promotion.
-    #[must_use]
-    pub fn display_text(&self) -> &str {
-        &self.source.display_text
-    }
-
     /// Return semantic text retained with the promotion.
     #[must_use]
     pub fn semantic_text(&self) -> &str {
@@ -356,10 +306,8 @@ impl RasterPromotionText {
 
     /// Return the text supplied to an explicit framework copy command.
     ///
-    /// This is deliberately sourced from [`NativeTextSource`] rather than
-    /// from the pixels a later raster lowerer produces.  A promoted text item
-    /// is not natively selectable by the terminal, so callers must route copy
-    /// through this semantic channel.
+    /// Sourced from [`NativeTextSource`], not from the rasterized pixels: the terminal cannot
+    /// select promoted text, so copy goes through this channel.
     #[must_use]
     pub fn copy_text(&self) -> &str {
         self.source.copy()
@@ -543,12 +491,6 @@ impl RasterPromotionContext {
     pub fn search_texts(&self) -> impl Iterator<Item = &str> {
         self.texts.iter().map(RasterPromotionText::search_text)
     }
-
-    /// Return semantic source text for retained anchors in deterministic order.
-    #[must_use = "iterate the retained semantic text"]
-    pub fn semantic_texts(&self) -> impl Iterator<Item = &str> {
-        self.texts.iter().map(RasterPromotionText::source_text)
-    }
 }
 
 /// A text candidate retained when promotion was blocked.
@@ -583,18 +525,6 @@ impl RasterPromotionFallback {
     #[must_use]
     pub const fn source(&self) -> Option<&NativeTextSource> {
         self.source.as_ref()
-    }
-
-    /// Return copy-command text when the blocked candidate had a source.
-    #[must_use]
-    pub fn copy_text(&self) -> Option<&str> {
-        self.source.as_ref().map(NativeTextSource::copy)
-    }
-
-    /// Return search-index text when the blocked candidate had a source.
-    #[must_use]
-    pub fn search_text(&self) -> Option<&str> {
-        self.source.as_ref().map(NativeTextSource::search)
     }
 }
 

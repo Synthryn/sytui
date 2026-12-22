@@ -29,23 +29,6 @@ pub enum StyleRouteKind {
 }
 
 impl StyleRouteKind {
-    /// Return the stable route spelling.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Unknown => "unknown",
-            Self::Local => "local",
-            Self::Remote => "remote",
-            Self::Ssh => "ssh",
-            Self::Tmux => "tmux",
-            Self::Zellij => "zellij",
-            Self::Mosh => "mosh",
-            Self::Conpty => "conpty",
-            Self::Nested => "nested",
-            Self::BandwidthConstrained => "bandwidth-constrained",
-        }
-    }
-
     /// Return whether this route is remote.
     #[must_use]
     pub const fn is_remote(self) -> bool {
@@ -100,12 +83,6 @@ impl StyleRouteEvidence {
     #[must_use]
     pub const fn kind(self) -> StyleRouteKind {
         self.kind
-    }
-
-    /// Return the route/session generation.
-    #[must_use]
-    pub const fn generation(self) -> u64 {
-        self.generation
     }
 
     /// Return whether this route belongs to `generation`.
@@ -202,12 +179,6 @@ impl StyleMotionEvidence {
         self.preference
     }
 
-    /// Return the profile generation.
-    #[must_use]
-    pub const fn generation(self) -> u64 {
-        self.generation
-    }
-
     /// Return whether this observation belongs to `generation`.
     #[must_use]
     pub const fn is_current(self, generation: u64) -> bool {
@@ -217,17 +188,9 @@ impl StyleMotionEvidence {
     /// Return whether a motion kind is allowed for the current preference.
     #[must_use]
     pub const fn allows(self, kind: StyleMotionKind, expected_generation: u64) -> bool {
-        if matches!(kind, StyleMotionKind::Functional) {
-            return true;
-        }
-        if !self.is_current(expected_generation) {
-            return false;
-        }
-        !matches!(
-            (self.preference, kind),
-            (StyleMotionPreference::Reduced, StyleMotionKind::Decorative)
-                | (StyleMotionPreference::Unknown, _)
-        )
+        matches!(kind, StyleMotionKind::Functional)
+            || (self.is_current(expected_generation)
+                && matches!(self.preference, StyleMotionPreference::Standard))
     }
 
     pub(super) fn reason_for(

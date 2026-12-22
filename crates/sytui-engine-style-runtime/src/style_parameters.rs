@@ -1,8 +1,5 @@
-//! Runtime values for compiled style slots.
-//!
-//! A style program owns its parameter declarations.  Updates therefore carry
-//! a program-scoped identity instead of a bare slot index, and can be applied
-//! without returning to the tokenizer or typed compiler.
+//! Runtime values for compiled style slots, updated by program-scoped identity without
+//! retokenizing or recompiling.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -41,12 +38,9 @@ impl StyleProgramId {
     }
 }
 
-/// Allocate a fresh program owner identity.
 pub(crate) fn next_style_program_id() -> StyleProgramId {
     let id = NEXT_STYLE_PROGRAM_ID.fetch_add(1, Ordering::Relaxed);
-    // Exhausting the process-local identity space is not a recoverable style
-    // input error.  Keep zero reserved and make the practically unreachable
-    // wraparound deterministic.
+    // Zero is reserved; only a u64 wraparound could produce it.
     StyleProgramId(if id == 0 { 1 } else { id })
 }
 
@@ -58,7 +52,6 @@ pub struct StyleParameterId {
 }
 
 impl StyleParameterId {
-    /// Construct a program-scoped parameter identity.
     pub(crate) const fn new(program: StyleProgramId, slot: StyleValueSlotId) -> Self {
         Self { program, slot }
     }
@@ -93,12 +86,6 @@ impl StyleParameterId {
         })
     }
 
-    /// Decode one canonical native parameter identity.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the identity is zero, out of bounds, or belongs
-    /// to an unrepresentable slot.
     pub(crate) fn from_protocol(
         value: sytui_protocol::StyleParameterId,
     ) -> Result<Self, StyleParameterError> {
@@ -121,81 +108,6 @@ impl StyleParameterId {
         })?;
         Ok(Self::new(program, slot))
     }
-}
-
-pub(crate) fn style_value_to_protocol(
-    value: &StyleValue,
-) -> Result<sytui_protocol::StyleParameterValue, StyleParameterError> {
-    use sytui_protocol::{
-        BoundedBytes, BoundedText, MAX_STYLE_PARAMETER_VALUE_BYTES, StyleParameterLength,
-        StyleParameterSemanticColor, StyleParameterValue,
-    };
-    let text = |value: &str| {
-        BoundedText::try_from_str(value, MAX_STYLE_PARAMETER_VALUE_BYTES).map_err(|error| {
-            StyleParameterError::new(StyleParameterErrorKind::InvalidValue, error.to_string())
-        })
-    };
-    let value = match value {
-        StyleValue::Gradient(_) | StyleValue::Shadow(_) => {
-            return Err(StyleParameterError::new(
-                StyleParameterErrorKind::InvalidValue,
-                "rich styles have no dynamic parameter carrier",
-            ));
-        }
-        StyleValue::Boolean(value) => StyleParameterValue::Bool(*value),
-        StyleValue::Integer(value) => StyleParameterValue::Integer(*value),
-        StyleValue::FixedPoint { raw, scale } => {
-            StyleParameterValue::FixedPoint { raw: *raw, scale: *scale }
-        }
-        StyleValue::Fraction { numerator, denominator } => {
-            StyleParameterValue::Fraction { numerator: *numerator, denominator: *denominator }
-        }
-        StyleValue::Length(value) => {
-            let value = match value {
-                crate::LayoutLength::Auto => StyleParameterLength::Auto,
-                crate::LayoutLength::Fixed(value) => StyleParameterLength::Fixed(*value),
-                crate::LayoutLength::Percent(value) => StyleParameterLength::Percent(*value),
-                crate::LayoutLength::Flex { grow, shrink } => {
-                    StyleParameterLength::Flex { grow: *grow, shrink: *shrink }
-                }
-            };
-            StyleParameterValue::Length(value)
-        }
-        StyleValue::Color(value) => StyleParameterValue::Color {
-            red: value.red,
-            green: value.green,
-            blue: value.blue,
-            alpha: value.alpha,
-        },
-        StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(index)) => {
-            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Ansi16(*index))
-        }
-        StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi256(index)) => {
-            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Ansi256(*index))
-        }
-        StyleValue::SemanticColor(crate::StyleSemanticColor::TerminalDefault) => {
-            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault)
-        }
-        StyleValue::SemanticColor(crate::StyleSemanticColor::Token(value)) => {
-            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(text(value)?))
-        }
-        StyleValue::Text(value) => StyleParameterValue::Text(text(value)?),
-        StyleValue::Bytes(value) => StyleParameterValue::Bytes(
-            BoundedBytes::try_from_slice(value, MAX_STYLE_PARAMETER_VALUE_BYTES).map_err(
-                |error| {
-                    StyleParameterError::new(
-                        StyleParameterErrorKind::InvalidValue,
-                        error.to_string(),
-                    )
-                },
-            )?,
-        ),
-        StyleValue::Enum(value) => StyleParameterValue::Enum(text(value)?),
-    };
-    value.validate().map_err(|error| {
-        StyleParameterError::new(StyleParameterErrorKind::InvalidValue, error.to_string())
-    })?;
-    Ok(value)
 }
 
 pub(crate) fn style_value_from_protocol(
@@ -246,7 +158,6 @@ pub(crate) fn style_value_from_protocol(
     })
 }
 
-/// One typed parameter declaration retained by a style program.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct StyleParameterDeclaration {
     id: StyleParameterId,
@@ -256,42 +167,30 @@ pub(crate) struct StyleParameterDeclaration {
 }
 
 impl StyleParameterDeclaration {
-    /// Construct a declaration directly from a compiled slot.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the slot expression or default is invalid.
-    pub(crate) fn for_slot<V>(
+    pub(crate) fn for_slot(
         program: StyleProgramId,
         slot: &StyleValueSlot,
-        default: V,
-    ) -> Result<Self, StyleParameterError>
-    where
-        V: Into<StyleValue>,
-    {
+        default: StyleValue,
+    ) -> Result<Self, StyleParameterError> {
         let name = slot.expression().name().to_owned();
-        let value = default.into();
         validate_parameter_name(&name)?;
-        validate_value_type(slot.value_type(), &value)?;
+        validate_value_type(slot.value_type(), &default)?;
         Ok(Self {
             id: StyleParameterId::new(program, slot.id()),
             name,
             value_type: slot.value_type().clone(),
-            default: value,
+            default,
         })
     }
 
-    /// Return the stable parameter name.
     pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    /// Return the complete value schema and its bounds.
     pub(crate) const fn value_type(&self) -> &StyleValueType {
         &self.value_type
     }
 
-    /// Return the declared default value.
     pub(crate) const fn default_value(&self) -> &StyleValue {
         &self.default
     }
@@ -311,18 +210,6 @@ impl StyleParameterUpdate {
         V: Into<StyleValue>,
     {
         Self { id, value: value.into() }
-    }
-
-    /// Return the target parameter identity.
-    #[must_use]
-    pub const fn id(&self) -> StyleParameterId {
-        self.id
-    }
-
-    /// Return the replacement value.
-    #[must_use]
-    pub const fn value(&self) -> &StyleValue {
-        &self.value
     }
 }
 
@@ -348,12 +235,6 @@ impl StyleParameterBatch {
             batch.push(update)?;
         }
         Ok(batch)
-    }
-
-    /// Construct an empty batch.
-    #[must_use]
-    pub const fn empty() -> Self {
-        Self { updates: Vec::new() }
     }
 
     /// Append one update while preserving source order.
@@ -392,30 +273,15 @@ impl StyleParameterBatch {
 }
 
 /// Parameter changes committed by one update batch.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleParameterInvalidation {
-    generation: u64,
     parameters: Vec<StyleParameterId>,
     properties: Vec<StylePropertyId>,
 }
 
 impl StyleParameterInvalidation {
-    fn empty(generation: u64) -> Self {
-        Self { generation, parameters: Vec::new(), properties: Vec::new() }
-    }
-
-    fn new(
-        generation: u64,
-        parameters: Vec<StyleParameterId>,
-        properties: BTreeSet<StylePropertyId>,
-    ) -> Self {
-        Self { generation, parameters, properties: properties.into_iter().collect() }
-    }
-
-    /// Return the parameter generation after the batch.
-    #[must_use]
-    pub const fn generation(&self) -> u64 {
-        self.generation
+    fn new(parameters: Vec<StyleParameterId>, properties: BTreeSet<StylePropertyId>) -> Self {
+        Self { parameters, properties: properties.into_iter().collect() }
     }
 
     /// Return changed parameter identities.
@@ -508,12 +374,6 @@ impl StyleParameterError {
     pub const fn kind(&self) -> StyleParameterErrorKind {
         self.kind
     }
-
-    /// Return the actionable failure message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
 }
 
 impl fmt::Display for StyleParameterError {
@@ -537,7 +397,6 @@ pub(crate) struct StyleParameterStore {
 }
 
 impl StyleParameterStore {
-    /// Construct an empty store owned by `program`.
     pub(crate) fn new(program: StyleProgramId) -> Self {
         Self {
             program,
@@ -550,54 +409,79 @@ impl StyleParameterStore {
         }
     }
 
-    /// Build declarations from one typed compilation and its computed
-    /// defaults.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a slot cannot become a bounded declaration.
     pub(crate) fn try_from_compilation(
         program: StyleProgramId,
         catalog: &StyleCatalog,
         compilation: &crate::StyleValueCompilation,
         computed: &crate::StyleComputedStyle,
-        winner_declarations: Option<&mut BTreeMap<StylePropertyId, usize>>,
+        mut winner_declarations: Option<&mut BTreeMap<StylePropertyId, usize>>,
     ) -> Result<Self, StyleParameterError> {
-        parameters_for_program(program, catalog, compilation, computed, winner_declarations)
+        let mut store = Self::new(program);
+        for slot in compilation.slots() {
+            let default = computed
+                .get(slot.property())
+                .cloned()
+                .or_else(|| catalog.get(slot.property()).map(|entry| entry.initial_value().clone()))
+                .ok_or_else(|| {
+                    StyleParameterError::new(
+                        StyleParameterErrorKind::InvalidValue,
+                        format!(
+                            "style parameter property {:?} has no admitted default",
+                            slot.property()
+                        ),
+                    )
+                })?;
+            store.declare(StyleParameterDeclaration::for_slot(program, slot, default)?)?;
+        }
+        let mut winners = BTreeMap::new();
+        for (index, declaration) in compilation.declarations().iter().enumerate() {
+            if let crate::CompiledStyleValue::Slot(slot) = declaration.value() {
+                winners.insert(
+                    declaration.property(),
+                    Some(StyleParameterId::new(program, slot.id())),
+                );
+                if let Some(winner_declarations) = &mut winner_declarations {
+                    winner_declarations.insert(declaration.property(), index);
+                }
+            } else {
+                winners.insert(declaration.property(), None);
+                if let Some(winner_declarations) = &mut winner_declarations {
+                    winner_declarations.remove(&declaration.property());
+                }
+            }
+        }
+        for (property, id) in winners {
+            let Some(id) = id else { continue };
+            store.reverse.entry(id).or_default().insert(property);
+            store.winners.insert(property, id);
+        }
+        Ok(store)
     }
 
-    /// Return the current parameter generation.
     pub(crate) const fn generation(&self) -> u64 {
         self.generation
     }
 
-    /// Return declarations in stable slot order.
     pub(crate) fn declarations(&self) -> &[StyleParameterDeclaration] {
         &self.declarations
     }
 
-    /// Return current parameter values in stable identity order.
     pub(crate) fn values(&self) -> &BTreeMap<StyleParameterId, StyleValue> {
         &self.values
     }
 
-    /// Return the declaration count.
-    /// Return the declared parameter for an identity.
     pub(crate) fn declaration(&self, id: StyleParameterId) -> Option<&StyleParameterDeclaration> {
         self.declarations.iter().find(|declaration| declaration.id == id)
     }
 
-    /// Return the current value for an identity.
     pub(crate) fn value(&self, id: StyleParameterId) -> Option<&StyleValue> {
         self.values.get(&id)
     }
 
-    /// Return the first parameter identity with this name.
     pub(crate) fn parameter_id(&self, name: &str) -> Option<StyleParameterId> {
         self.by_name.get(name).and_then(|ids| ids.first().copied())
     }
 
-    /// Return the winning parameter for one computed property.
     pub(crate) fn parameter_for_property(
         &self,
         property: StylePropertyId,
@@ -605,12 +489,6 @@ impl StyleParameterStore {
         self.winners.get(&property).copied()
     }
 
-    /// Declare one parameter before runtime updates are accepted.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the declaration belongs to another program,
-    /// duplicates an identity, or exceeds the declaration bound.
     pub(crate) fn declare(
         &mut self,
         declaration: StyleParameterDeclaration,
@@ -634,15 +512,7 @@ impl StyleParameterStore {
         Ok(())
     }
 
-    /// Apply a validated batch atomically.
-    ///
-    /// All identities, schemas, bounds, and generation arithmetic are checked
-    /// before any current value changes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when an identity is unknown, belongs to another
-    /// program, or receives a value outside its schema.
+    /// Every update is checked before any value changes.
     pub(crate) fn update_batch(
         &mut self,
         batch: &StyleParameterBatch,
@@ -661,7 +531,7 @@ impl StyleParameterStore {
             }
         }
         if changed.is_empty() {
-            return Ok(StyleParameterInvalidation::empty(self.generation));
+            return Ok(StyleParameterInvalidation::default());
         }
         let generation = self.generation.checked_add(1).ok_or_else(|| {
             StyleParameterError::new(
@@ -679,11 +549,11 @@ impl StyleParameterStore {
             .iter()
             .flat_map(|id| self.reverse.get(id).into_iter().flatten().copied())
             .collect();
-        Ok(StyleParameterInvalidation::new(generation, changed, properties))
+        Ok(StyleParameterInvalidation::new(changed, properties))
     }
 }
 
-pub(crate) fn validate_parameter_name(name: &str) -> Result<(), StyleParameterError> {
+fn validate_parameter_name(name: &str) -> Result<(), StyleParameterError> {
     if name.is_empty() || name.len() > MAX_STYLE_PARAMETER_NAME_BYTES {
         return Err(StyleParameterError::new(
             StyleParameterErrorKind::InvalidName,
@@ -704,7 +574,7 @@ pub(crate) fn validate_parameter_name(name: &str) -> Result<(), StyleParameterEr
     Ok(())
 }
 
-pub(crate) fn validate_value_type(
+fn validate_value_type(
     schema: &StyleValueType,
     value: &StyleValue,
 ) -> Result<(), StyleParameterError> {
@@ -719,58 +589,6 @@ pub(crate) fn validate_value_type(
     })
 }
 
-/// Construct program-owned declarations from compiled slots and computed
-/// defaults. The compiler only supplies values already admitted by the
-/// catalog, so this boundary is infallible after typed compilation.
-pub(crate) fn parameters_for_program(
-    program: StyleProgramId,
-    catalog: &StyleCatalog,
-    compilation: &crate::StyleValueCompilation,
-    computed: &crate::StyleComputedStyle,
-    mut winner_declarations: Option<&mut BTreeMap<StylePropertyId, usize>>,
-) -> Result<StyleParameterStore, StyleParameterError> {
-    let mut store = StyleParameterStore::new(program);
-    for slot in compilation.slots() {
-        let default = computed
-            .get(slot.property())
-            .cloned()
-            .or_else(|| catalog.get(slot.property()).map(|entry| entry.initial_value().clone()))
-            .ok_or_else(|| {
-                StyleParameterError::new(
-                    StyleParameterErrorKind::InvalidValue,
-                    format!(
-                        "style parameter property {:?} has no admitted default",
-                        slot.property()
-                    ),
-                )
-            })?;
-        let declaration = StyleParameterDeclaration::for_slot(program, slot, default)?;
-        store.declare(declaration)?;
-    }
-    let mut winners = BTreeMap::new();
-    for (index, declaration) in compilation.declarations().iter().enumerate() {
-        if let crate::CompiledStyleValue::Slot(slot) = declaration.value() {
-            winners.insert(declaration.property(), Some(StyleParameterId::new(program, slot.id())));
-            if let Some(winner_declarations) = &mut winner_declarations {
-                winner_declarations.insert(declaration.property(), index);
-            }
-        } else {
-            winners.insert(declaration.property(), None);
-            if let Some(winner_declarations) = &mut winner_declarations {
-                winner_declarations.remove(&declaration.property());
-            }
-        }
-    }
-    store.reverse.clear();
-    store.winners.clear();
-    for (property, id) in winners {
-        let Some(id) = id else { continue };
-        store.reverse.entry(id).or_default().insert(property);
-        store.winners.insert(property, id);
-    }
-    Ok(store)
-}
-
 #[cfg(test)]
 mod color_wire_tests {
     use super::*;
@@ -778,17 +596,15 @@ mod color_wire_tests {
     #[test]
     fn palette_parameters_retain_named_and_indexed_identity() -> Result<(), StyleParameterError> {
         use sytui_protocol::{StyleParameterSemanticColor, StyleParameterValue};
-        for (semantic, expected) in [
-            (crate::StyleSemanticColor::Ansi16(12), StyleParameterSemanticColor::Ansi16(12)),
-            (crate::StyleSemanticColor::Ansi256(12), StyleParameterSemanticColor::Ansi256(12)),
+        for (wire, expected) in [
+            (StyleParameterSemanticColor::Ansi16(12), crate::StyleSemanticColor::Ansi16(12)),
+            (StyleParameterSemanticColor::Ansi256(12), crate::StyleSemanticColor::Ansi256(12)),
         ] {
-            let source = StyleValue::SemanticColor(semantic);
-            let wire = style_value_to_protocol(&source)?;
-            assert_eq!(wire, StyleParameterValue::SemanticColor(expected));
-            assert_eq!(style_value_from_protocol(&wire)?, source);
+            let value = style_value_from_protocol(&StyleParameterValue::SemanticColor(wire))?;
+            assert_eq!(value, StyleValue::SemanticColor(expected));
         }
-        style_value_to_protocol(&StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(16)))
-            .unwrap_err();
+        let out_of_range = StyleParameterSemanticColor::Ansi16(16);
+        style_value_from_protocol(&StyleParameterValue::SemanticColor(out_of_range)).unwrap_err();
         Ok(())
     }
 }

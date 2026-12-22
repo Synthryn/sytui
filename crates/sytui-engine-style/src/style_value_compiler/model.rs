@@ -16,24 +16,6 @@ pub struct StyleCatalogIdentity {
 }
 
 impl StyleCatalogIdentity {
-    /// Return the revision of the catalog the compilation was admitted against.
-    #[must_use]
-    pub const fn catalog_revision(self) -> sytui_protocol::Revision {
-        self.catalog
-    }
-
-    /// Return the revision of the registry the compilation was admitted against.
-    #[must_use]
-    pub const fn registry_revision(self) -> sytui_protocol::Revision {
-        self.registry
-    }
-
-    /// Return the canonical catalog/registry content digest.
-    #[must_use]
-    pub const fn content_digest(self) -> u64 {
-        self.content_digest
-    }
-
     /// Create a context pinned to a catalog revision.
     #[must_use]
     pub const fn from_catalog(catalog: &StyleCatalog) -> Self {
@@ -47,7 +29,6 @@ impl StyleCatalogIdentity {
 
 /// Maximum runtime parameters retained by one compiler instance.
 pub const MAX_STYLE_VALUE_SLOTS: usize = 64;
-const MAX_STYLE_VALUE_SLOTS_U32: u32 = 64;
 /// Maximum function arguments retained by one dynamic slot.
 pub const MAX_STYLE_VALUE_FUNCTION_ARGUMENTS: usize = 16;
 /// Maximum nested function depth accepted by the value parser.
@@ -157,12 +138,6 @@ impl StyleValueCompileError {
         self.property
     }
 
-    /// Return the offending value fragment.
-    #[must_use]
-    pub fn offending(&self) -> &str {
-        &self.offending
-    }
-
     /// Return the stable detail without the source prefix.
     #[must_use]
     pub fn detail(&self) -> &str {
@@ -251,12 +226,10 @@ impl StyleValueSlotId {
     /// Reconstruct a slot identity received from the canonical parameter
     /// mutation boundary.
     ///
-    /// # Errors
-    ///
     /// Returns `None` for a zero owner or an index outside the slot bound.
     #[must_use]
     pub const fn from_parts(owner: u64, generation: u32, index: u32) -> Option<Self> {
-        if owner == 0 || index >= MAX_STYLE_VALUE_SLOTS_U32 {
+        if owner == 0 || index as usize >= MAX_STYLE_VALUE_SLOTS {
             None
         } else {
             Some(Self { owner, generation, index })

@@ -9,7 +9,7 @@ use crate::{btree_entry_bytes, is_rich, value_bytes};
 impl StyleProgram {
     /// # Errors
     ///
-    /// Returns [`StyleProgramError`] when the input or the current state is rejected.
+    /// Returns [`StyleProgramError`] when compilation fails or the budget refuses a reservation.
     pub fn compile_with_rich_budget(
         catalog: &StyleCatalog,
         theme: &StyleTheme,
@@ -19,7 +19,6 @@ impl StyleProgram {
         Self::compile_scoped(catalog, theme, compilation, false, budget)
     }
 
-    /// Compile with winner capture under the same rich-residency scope.
     pub(crate) fn compile_with_inspection_and_rich_budget(
         catalog: &StyleCatalog,
         theme: &StyleTheme,

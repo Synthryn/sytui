@@ -13,10 +13,8 @@ use super::{
 
 /// Bounded planner for old/new `PaintIR` snapshots.
 ///
-/// The planner compares canonical preorder nodes, preserving immutable
-/// resources when only placement geometry moved. No full-viewport fallback is
-/// inferred; use [`CrossPlaneDamagePlan::full_viewport`] for an explicit
-/// invalidation rule.
+/// Damage stays localized; [`CrossPlaneDamagePlan::full_viewport`] is the only
+/// way to invalidate the whole viewport.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CrossPlaneDamagePlanner {
     viewport: Option<PaintRect>,
@@ -32,8 +30,7 @@ impl CrossPlaneDamagePlanner {
 
     /// Bind the planner to a viewport for explicit invalidation.
     ///
-    /// The viewport is metadata until [`Self::invalidate_viewport`] is used;
-    /// ordinary scene changes remain localized.
+    /// It has no effect until [`Self::invalidate_viewport`] is used.
     ///
     /// # Errors
     ///
@@ -61,8 +58,7 @@ impl CrossPlaneDamagePlanner {
 
     /// Compute bounded damage from old and new paint snapshots.
     ///
-    /// `None` represents a missing scene and therefore clears the old scene
-    /// without forcing a viewport repaint.
+    /// A `None` scene clears the other without forcing a viewport repaint.
     ///
     /// # Errors
     ///
@@ -83,10 +79,8 @@ impl CrossPlaneDamagePlanner {
         let resources_changed = raster_resource_set(&previous) != raster_resource_set(&current);
         let mut accumulators = DamageAccumulators::default();
 
-        // Source order is a traversal detail, not resource identity. Match
-        // unchanged visual nodes before falling back to traversal order so
-        // sibling reordering changes placement damage without regenerating
-        // bitmaps.
+        // Match unchanged visuals before traversal order, so reordering siblings
+        // damages placement without regenerating bitmaps.
         let mut matched_new = vec![false; current.len()];
         for old in &previous {
             let direct = current
@@ -113,19 +107,6 @@ impl CrossPlaneDamagePlanner {
 
         accumulators.finish(resources_changed)
     }
-
-    /// Compute damage using the default localized policy.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either snapshot is malformed or geometry
-    /// arithmetic overflows.
-    pub fn between(
-        previous: Option<&PaintIR>,
-        current: Option<&PaintIR>,
-    ) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
-        Self::new().plan(previous, current)
-    }
 }
 
 /// Compute localized cross-plane damage between old and new `PaintIR`.
@@ -138,7 +119,7 @@ pub fn plan_cross_plane_damage(
     previous: Option<&PaintIR>,
     current: Option<&PaintIR>,
 ) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
-    CrossPlaneDamagePlanner::between(previous, current)
+    CrossPlaneDamagePlanner::new().plan(previous, current)
 }
 
 #[derive(Clone, Copy)]

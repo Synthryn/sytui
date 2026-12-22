@@ -162,7 +162,7 @@ fn prepared_utilities_preserve_family_variant_and_group_precedence() {
 }
 
 #[test]
-fn responsive_utility_precedence_and_inactive_errors_remain_native() {
+fn responsive_utilities_sort_by_threshold_and_refuse_invalid_inactive_values() {
     use crate::{LayoutViewport, RichStyleBudget, StyleCacheContext};
     let theme_bytes = theme_packet(vec![]);
     let theme_source = decode_style_authoring(&theme_bytes).expect("theme packet");
@@ -250,8 +250,8 @@ fn utility_color_names_preserve_namespace_and_alias_precedence() {
     let blue = StyleValue::SemanticColor(StyleSemanticColor::Ansi16(4));
     let red500 = StyleValue::Color(PaintColor::rgb(251, 44, 54));
     for (name, kind, expected) in [
-        // Terminal slot names bind to their ANSI16 slot in every namespace, as in TypeScript;
-        // the declared `red` token only wins where it always did (not for `bg-`).
+        // A declared `red` token overrides the terminal slot everywhere but `bg-` and gradients,
+        // as in TypeScript.
         ("red", UtilityColor::Background, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(1))),
         ("red", UtilityColor::Foreground, blue.clone()),
         ("red", UtilityColor::Text, blue.clone()),

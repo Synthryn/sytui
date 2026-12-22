@@ -1,13 +1,8 @@
-//! Antialiased raster painting for graphics-promoted paint groups.
+//! Antialiased raster painting of graphics-promoted paint groups, in device pixels.
 //!
-//! Paint nodes arrive in device pixels. The canvas works in premultiplied RGBA
-//! and converts to the straight-alpha [`RgbaSurface`] the terminal transport
-//! uploads.
-//!
-//! tiny-skia supplies shared fill, inner-border, gradient and rounded-clip
-//! coverage; binary cross-plane masks remain for cell visibility and hit tests.
-//! Shadows rasterize a blur-radius halo before cropping and applying scope
-//! coverage, so offscreen geometry cannot introduce a false blur boundary.
+//! The canvas is premultiplied RGBA; [`RgbaSurface`], which the terminal uploads, is straight
+//! alpha. Shadows rasterize a blur-radius halo before cropping, so offscreen geometry cannot
+//! introduce a false blur boundary.
 
 use sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS;
 use tiny_skia::{
@@ -358,19 +353,7 @@ impl RasterCanvas {
         for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
             *value = multiply(*value, u8::MAX - *inside);
         }
-        if let Some(clip) = clip {
-            for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
-                *value = multiply(*value, *clip);
-            }
-        }
-        let Some(rect) =
-            Rect::from_xywh(0.0, 0.0, coord(self.bounds.width), coord(self.bounds.height))
-        else {
-            return Ok(());
-        };
-        let mut paint = Paint::default();
-        paint.set_color(sk_color(shadow.color));
-        self.pixmap.fill_rect(rect, &paint, Transform::identity(), Some(&coverage));
+        self.paint_coverage(coverage, shadow.color, clip);
         Ok(())
     }
 
@@ -406,6 +389,11 @@ impl RasterCanvas {
         for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
             *value = multiply(*value, *inside);
         }
+        self.paint_coverage(coverage, shadow.color, clip);
+        Ok(())
+    }
+
+    fn paint_coverage(&mut self, mut coverage: Mask, color: PaintColor, clip: Option<&Mask>) {
         if let Some(clip) = clip {
             for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
                 *value = multiply(*value, *clip);
@@ -414,12 +402,11 @@ impl RasterCanvas {
         let Some(rect) =
             Rect::from_xywh(0.0, 0.0, coord(self.bounds.width), coord(self.bounds.height))
         else {
-            return Ok(());
+            return;
         };
         let mut paint = Paint::default();
-        paint.set_color(sk_color(shadow.color));
+        paint.set_color(sk_color(color));
         self.pixmap.fill_rect(rect, &paint, Transform::identity(), Some(&coverage));
-        Ok(())
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
@@ -671,22 +658,26 @@ fn conic_pixmap(
     Some(pixmap)
 }
 
+fn gradient_stops(stops: &[GradientStop]) -> Vec<tiny_skia::GradientStop> {
+    stops
+        .iter()
+        .map(|stop| {
+            tiny_skia::GradientStop::new(f32::from(stop.position) / 10_000.0, sk_color(stop.color))
+        })
+        .collect()
+}
+
 fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<Shader<'static>> {
     match stops {
         [] => None,
         [only] => Some(Shader::SolidColor(sk_color(only.color))),
-        _ => {
-            let stops = stops
-                .iter()
-                .map(|stop| {
-                    tiny_skia::GradientStop::new(
-                        f32::from(stop.position) / 10_000.0,
-                        sk_color(stop.color),
-                    )
-                })
-                .collect();
-            LinearGradient::new(start, end, stops, SpreadMode::Pad, Transform::identity())
-        }
+        _ => LinearGradient::new(
+            start,
+            end,
+            gradient_stops(stops),
+            SpreadMode::Pad,
+            Transform::identity(),
+        ),
     }
 }
 
@@ -699,43 +690,30 @@ fn radial_gradient_shader(
     match stops {
         [] => None,
         [only] => Some(Shader::SolidColor(sk_color(only.color))),
-        _ => {
-            let stops = stops
-                .iter()
-                .map(|stop| {
-                    tiny_skia::GradientStop::new(
-                        f32::from(stop.position) / 10_000.0,
-                        sk_color(stop.color),
-                    )
-                })
-                .collect();
-            let transform = Transform::from_row(
+        _ => tiny_skia::RadialGradient::new(
+            Point::zero(),
+            0.0,
+            Point::zero(),
+            1.0,
+            gradient_stops(stops),
+            SpreadMode::Pad,
+            Transform::from_row(
                 width / core::f32::consts::SQRT_2,
                 0.0,
                 0.0,
                 height / core::f32::consts::SQRT_2,
                 x + width / 2.0,
                 y + height / 2.0,
-            );
-            tiny_skia::RadialGradient::new(
-                Point::zero(),
-                0.0,
-                Point::zero(),
-                1.0,
-                stops,
-                SpreadMode::Pad,
-                transform,
-            )
-        }
+            ),
+        ),
     }
 }
 
-/// Approximate a Gaussian blur with three box passes in each direction.
+/// Approximate a Gaussian blur with three box passes in each direction. Each pass widens the
+/// extent by its radius, so the total never exceeds `blur_radius`.
 fn blur_mask(mask: &mut Mask, blur_radius: u32) {
     let width = mask.width() as usize;
     let height = mask.height() as usize;
-    // Three box passes approximate a Gaussian; each pass widens the extent by
-    // its radius, so the total never exceeds the declared blur radius.
     let blur_radius = blur_radius as usize;
     let (passes, radius) = if blur_radius < 3 { (blur_radius, 1) } else { (3, blur_radius / 3) };
     let mut line = vec![0_u8; width.max(height)];

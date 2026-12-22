@@ -1,13 +1,9 @@
-//! Allocation-checked projection of one captured style program.
+//! Projection of a captured style program with its heap cost known up front.
 //!
-//! The plan and the builder share one borrowed walk over the program's
-//! computed values, so the heap the plan charges is exactly what the builder
-//! allocates: one `try_reserve_exact` per vector, every property name reserved
-//! before it is copied, and no growth. Callers that meter heap admission
-//! charge `StyleInspectionProjectionPlan::heap_bytes` *before* calling the
-//! builder and drop the result before refunding it.
+//! Planning and building share one walk, so callers can charge
+//! `StyleInspectionProjectionPlan::heap_bytes` before anything is allocated.
 
-use super::snapshots::helpers::{inspect_compiled_value, property_inspection_named};
+use super::helpers::{inspect_compiled_value, property_inspection_named};
 use super::{
     CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_DIAGNOSTICS,
     MAX_STYLE_INSPECTION_PROPERTIES, ResolvedStyleInspection, StyleCatalog,
@@ -53,7 +49,6 @@ impl StyleInspectionProjectionPlan {
     }
 }
 
-/// The one borrowed walk shared by planning and building.
 fn walk<'a>(
     catalog: &'a StyleCatalog,
     program: &'a StyleProgram,

@@ -10,11 +10,7 @@ use super::{
     },
 };
 
-/// Policy describing whether native terminal text must be retained.
-///
-/// Native text is preferred by default. Raster promotion is a later lowering
-/// decision and is only represented here when a lowering rule has supplied an
-/// explicit reason.
+/// Whether native terminal text may be replaced by a raster representation.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum NativeTextPolicy {
     /// Native terminal text is required; raster promotion is not allowed.
@@ -392,28 +388,6 @@ impl NativeTextSource {
             search_text,
             source_ranges: source_ranges.into(),
         })
-    }
-
-    /// Replace semantic text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the text or resulting metadata exceeds a bound,
-    /// or existing source ranges stop matching the semantic text.
-    pub fn with_semantic_text<T: AsRef<str>>(
-        mut self,
-        semantic_text: T,
-    ) -> Result<Self, PaintError> {
-        let semantic_text = semantic_text.as_ref();
-        validate_text_channels(
-            &self.display_text,
-            semantic_text,
-            &self.copy_text,
-            &self.search_text,
-        )?;
-        self.semantic_text = Arc::from(semantic_text);
-        self.validate()?;
-        Ok(self)
     }
 
     /// Replace copy-command text.

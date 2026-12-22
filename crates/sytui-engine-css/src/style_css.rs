@@ -1,8 +1,7 @@
-//! Shared official CSS record boundary and native lowering contracts.
+//! CSS parsing and lowering of compiled program records.
 //!
-//! [`lower_programs`] lowers the declarations of one candidate set (the programs of one
-//! official Tailwind candidate whose conditions passed) to canonical typed retained fields
-//! ([`LoweredValue`]). Lengths stay unquantized for the layout-time resolver.
+//! [`lower_programs`] lowers the programs of one Tailwind candidate whose conditions passed to
+//! typed retained fields ([`LoweredValue`]). Lengths stay unquantized for the layout-time resolver.
 mod color;
 pub mod contract;
 mod filter;

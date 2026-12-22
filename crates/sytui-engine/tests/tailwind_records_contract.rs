@@ -1,6 +1,5 @@
-//! Native decoding of the frozen `sytui.tailwind.records` 0.4 packets. The TypeScript contract
-//! test proves each fixture's JSON record and wire bytes agree; this test proves native decode is
-//! lossless by re-encoding the decoded record from the spec layout and requiring identical bytes.
+//! The TypeScript fixture test proves each JSON record matches its wire bytes; re-encoding the
+//! native decode from the spec layout proves that decode is lossless.
 use std::{error::Error, fs, path::Path};
 use sytui_engine::style_css::contract::{
     Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, Subject, decode_program_record,
@@ -99,7 +98,6 @@ fn encode_record(record: &ProgramRecord<'_>) -> Vec<u8> {
     put_text(&mut out, record.source.selector);
     out
 }
-/// Every `"wireHex": "<hex>"` value in a fixture file, in file order.
 fn wire_hexes(fixture: &str) -> Vec<&str> {
     fixture.split("\"wireHex\"").skip(1).filter_map(|rest| rest.split('"').nth(1)).collect()
 }
@@ -207,7 +205,6 @@ fn incompatible_and_invalid_values_have_stable_errors() {
     );
 }
 
-/// A complete packet with the given subject text and filter bytes after an empty condition.
 fn subject_packet(subject: &str, filter: &[u8]) -> Vec<u8> {
     let mut bytes = prefix();
     bytes.push(0);

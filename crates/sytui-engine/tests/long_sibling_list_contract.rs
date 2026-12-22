@@ -3,8 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! An edit inside one child of a long sibling list solves like a full solve of the edited tree.
-
 use sytui_engine::{
     LayoutAdapter, LayoutAxis, LayoutCache, LayoutLength, LayoutNode, LayoutOverflow,
     LayoutRequest, LayoutSize, LayoutViewport,

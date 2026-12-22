@@ -8,21 +8,12 @@ use std::{
 
 use crate::{
     GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
-    MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES,
-    MAX_GRAPHICS_SURFACES, PaintError, PaintIR, PaintRect, PaintResourceRef, PixelGeometry,
-    PixelGeometryIdentity, PixelPlacement,
+    PaintError, PaintIR, PaintRect, PaintResourceRef, PixelGeometry, PixelGeometryIdentity,
+    PixelPlacement,
 };
 
-/// Maximum resources admitted by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_RESOURCES: usize = MAX_GRAPHICS_RESOURCES;
-/// Maximum placements admitted by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_PLACEMENTS: usize = MAX_GRAPHICS_PLACEMENTS;
 /// Maximum damage regions retained by one graphics frame plan.
 pub const MAX_GRAPHICS_FRAME_DAMAGE_REGIONS: usize = MAX_CROSS_PLANE_DAMAGE_REGIONS;
-/// Maximum RGBA bytes retained by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_BYTES: usize = MAX_GRAPHICS_DECODED_BYTES;
-/// Maximum raster surfaces admitted by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_SURFACES: usize = MAX_GRAPHICS_SURFACES;
 
 /// A source rectangle in an immutable graphics resource.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

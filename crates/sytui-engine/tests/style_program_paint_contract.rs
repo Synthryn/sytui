@@ -2,10 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Attached Tailwind programs painted on cells: composited alpha, corner glyphs, border
-//! widths and colour, gradient sampling, the shadow approximation and padded boxes. Every
-//! expectation is computed from the authored colours and geometry, never from the engine's own
-//! conversions.
 
 mod style_program_paint_common;
 use style_program_paint_common::*;
@@ -36,7 +32,6 @@ fn a_translucent_program_background_composites_over_the_ancestor_background() {
     for (row, column) in [(0, 0), (1, 3)] {
         assert_eq!(background(&frame, row, column), rgb(blended), "covered cell {row},{column}");
     }
-    // Beside the translucent child the ancestor shows unblended.
     assert_eq!(background(&frame, 0, 4), rgb(BLUE_500));
     assert_eq!(background(&frame, 3, 0), rgb(BLUE_500));
 }
@@ -74,7 +69,6 @@ fn rounded_programs_retain_pixel_radii_and_round_the_cell_border_corners() {
     );
     assert_eq!(commit(&mut engine, 20).screen().text_at(0, 0), Some("╭"));
 
-    // Without a program the same box keeps square corners.
     let mut engine = engine_for(vec![], boxed_with_border(), &[], 20, 8);
     assert_eq!(commit(&mut engine, 20).screen().text_at(0, 0), Some("┌"));
 }
@@ -88,7 +82,6 @@ fn boxed_with_border() -> Vec<Mutation> {
 
 #[test]
 fn border_width_and_colour_programs_paint_a_cell_border_in_the_authored_line_style() {
-    // `border-2 border-dashed border-red-500` as the official compiler lowers them.
     let packets = vec![
         record(101, "border-2", &[("border-style", "solid"), ("border-width", "2px")]),
         record(102, "border-dashed", &[("border-style", "dashed")]),
@@ -99,8 +92,8 @@ fn border_width_and_colour_programs_paint_a_cell_border_in_the_authored_line_sty
     let mut engine = engine_for(packets, scene, &[(2, &[101, 102, 103])], 20, 8);
     let frame = commit(&mut engine, 20);
 
-    // 2px resolves through D-05 at the 8x16 fallback cell to one cell on both axes; dashed
-    // runs are `┄` horizontally and `┆` vertically, the corners stay light.
+    // 2px is one cell on both axes at the 8x16 fallback cell; dashed runs are `┄`
+    // horizontally and `┆` vertically, the corners stay light.
     let screen = frame.screen();
     assert_eq!(screen.text_at(0, 0), Some("┌"));
     assert_eq!(screen.text_at(0, 3), Some("┄"));
@@ -113,7 +106,6 @@ fn border_width_and_colour_programs_paint_a_cell_border_in_the_authored_line_sty
     for (row, column) in [(0, 0), (0, 3), (2, 0), (2, 7), (3, 4)] {
         assert_eq!(foreground(&frame, row, column), rgb(RED_500), "border cell {row},{column}");
     }
-    // The inside keeps the box background: `black` is the palette entry the author named.
     assert_eq!(background(&frame, 1, 3), AnsiColor::Ansi16(0));
     assert!(engine.take_style_diagnostics().iter().all(|d| !d.property.ends_with("-style")));
 }
@@ -210,42 +202,14 @@ fn a_linear_gradient_program_is_sampled_per_cell() {
     let mut scene = boxed(5, 1);
     scene.push(style(2, "background", word("default")));
     // `bg-linear-to-r from-red-500 to-blue-500` after the gradient-stop variables are
-    // substituted: one `background-image` over the two theme colours (as sRGB hex).
+    // substituted.
     let gradient = record(
         105,
         "bg-linear-to-r from-red-500 to-blue-500",
         &[("background-image", "linear-gradient(to right, #fb2c36, #2b7fff)")],
     );
     let mut engine = engine_for(vec![gradient], scene, &[(2, &[105])], 20, 8);
-    let frame = commit(&mut engine, 20);
-    // `to right` over a five-cell box is the line (0, y)..(5, y), so the centre of cell i lies
-    // at t = (i + 0.5) / 5 of the way along it.
-    for column in 0..5_u32 {
-        let t = (f64::from(column) + 0.5) / 5.0;
-        let channel = |from: u8, to: u8| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an interpolated byte"
-            )]
-            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
-            byte
-        };
-        let expected = (
-            channel(RED_500.0, BLUE_500.0),
-            channel(RED_500.1, BLUE_500.1),
-            channel(RED_500.2, BLUE_500.2),
-        );
-        let AnsiColor::TrueColor { red, green, blue } =
-            background(&frame, 0, usize::try_from(column).unwrap())
-        else {
-            panic!(
-                "cell {column} has no truecolor background: {:?}",
-                engine.take_style_diagnostics()
-            );
-        };
-        assert_eq!((red, green, blue), expected, "cell {column}");
-    }
+    assert_red_to_blue(&mut engine);
 }
 
 /// The least alpha a cell shadow composites at, so a faint shadow survives quantization.
@@ -261,16 +225,14 @@ fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
     let Some(PropertyValue::Shadow(Some(shadow))) = styles.get("shadow") else {
         panic!("shadow-md retains a typed shadow: {styles:?}");
     };
-    // `0 4px 6px -1px`: the first of the two layered shadows; the negative spread is clamped.
     assert_eq!((shadow.offset_x(), shadow.offset_y()), (0, 4));
     assert_eq!((shadow.blur_radius(), shadow.spread()), (6, 0));
     assert_eq!(styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
     assert_eq!(engine.take_style_diagnostics().len(), 0);
 
-    // 4px is a quarter of a 16px row; D-05 never rounds it to nothing, so the shadow is the
-    // box moved down one row and minus the box: row 3 under columns 0..=5. Both layers of
-    // `shadow-md` (`0 4px 6px -1px`, `0 2px 4px -2px`) land on that row; each 10% black is
-    // raised to the minimum alpha and they composite in turn over the white behind them.
+    // 4px is a quarter of a 16px row but never rounds to nothing, so the shadow is the box
+    // moved down one row, minus the box. Both layers of `shadow-md` land on that row; each
+    // 10% black is raised to the minimum alpha and they composite in turn.
     let frame = commit(&mut engine, 20);
     let shade =
         composite((0, 0, 0), composite((0, 0, 0), WHITE, MIN_SHADOW_ALPHA), MIN_SHADOW_ALPHA);

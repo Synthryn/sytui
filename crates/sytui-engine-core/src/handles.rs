@@ -45,9 +45,6 @@ impl HandleArena {
     }
 
     /// Creates an empty arena whose first fresh identifier is `next_node`.
-    ///
-    /// This constructor keeps allocation deterministic for hosts that restore
-    /// an existing identifier range and makes the `u64` boundary explicit.
     #[must_use]
     pub fn with_next_node(session: SessionId, next_node: NodeId) -> Self {
         Self {
@@ -128,7 +125,7 @@ impl HandleArena {
         }
         let generation = NodeGeneration::new(1)
             .map_err(|_| EngineError::internal("initial node generation is invalid"))?;
-        self.slots.insert(node, HandleSlot::with_state(generation, state));
+        self.slots.insert(node, HandleSlot::new(generation, state));
         Ok(HostHandle::new(self.session, node, generation))
     }
 
@@ -182,7 +179,8 @@ impl HandleArena {
                         "node handle generation cannot be reused",
                     ));
                 }
-                self.slots.insert(handle.node(), HandleSlot::new(handle.generation()));
+                self.slots
+                    .insert(handle.node(), HandleSlot::new(handle.generation(), SlotState::Live));
                 if handle.node().get() >= self.next_node && handle.node().get() < u64::MAX {
                     self.next_node = handle.node().get() + 1;
                 } else if handle.node().get() == u64::MAX {
@@ -383,11 +381,7 @@ struct HandleSlot {
 }
 
 impl HandleSlot {
-    const fn new(generation: NodeGeneration) -> Self {
-        Self::with_state(generation, SlotState::Live)
-    }
-
-    const fn with_state(generation: NodeGeneration, state: SlotState) -> Self {
+    const fn new(generation: NodeGeneration, state: SlotState) -> Self {
         Self { generation, state, released_at: 0 }
     }
 }

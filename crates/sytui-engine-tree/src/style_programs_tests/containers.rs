@@ -1,6 +1,3 @@
-//! Container queries close the style/layout loop: measured `@container` content widths feed the
-//! `@md:` programs of their descendants within one `layout` call, bounded by the per-frame
-//! container update budget.
 use sytui_protocol::{Mutation, PropertyValue};
 
 use super::{attach, handle, register, run, text};

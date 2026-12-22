@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `style_class_runtime_contract` contract, group `environment`; shared fixtures live in `style_class_runtime_common`.
 
 mod style_class_runtime_common;
 use style_class_runtime_common::*;
@@ -16,7 +15,7 @@ use sytui_engine::{
 use sytui_protocol::{Mutation, TransactionId};
 
 #[test]
-fn generic_tree_rejects_responsive_and_unsupported_dark_variants() {
+fn unsupported_dark_variant_is_rejected_and_responsive_variant_stays_inactive() {
     let source = "dark:bg-red";
     let root = handle(1);
     let mut engine = Engine::new();
@@ -316,7 +315,7 @@ fn relationship_class_programs_use_node_local_ancestor_and_peer_evidence() {
 }
 
 #[test]
-fn native_parity_classes_keep_uniform_and_explicit_width_evidence() {
+fn mixed_classes_keep_uniform_and_explicit_edge_widths() {
     let root = handle(1);
     let mut engine = Engine::new();
     engine.apply_batch(&batch(1, vec![

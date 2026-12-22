@@ -50,9 +50,11 @@ impl InteractionRect {
             .ok_or_else(|| EngineError::invalid_input("hit rectangle bottom edge overflows"))
     }
 
+    /// Checks that both exclusive edges are representable.
+    ///
     /// # Errors
     ///
-    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
+    /// Returns an error when the right or bottom edge overflows.
     pub fn validate(self) -> EngineResult<()> {
         let _ = self.right()?;
         let _ = self.bottom()?;

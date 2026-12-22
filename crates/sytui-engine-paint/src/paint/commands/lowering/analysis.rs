@@ -14,9 +14,8 @@ use super::stacking::{
 impl PaintIR {
     /// Analyze stacking contexts and paint order without mutating this list.
     ///
-    /// The returned view keeps opacity groups, transforms, and isolated
-    /// contexts explicit. Nodes with equal z-index are ordered by their
-    /// explicit hint and then by the corrected structural source order.
+    /// The returned view keeps opacity groups, transforms, and isolated contexts explicit.
+    /// Nodes with equal z-index are ordered by their explicit hint, then by source order.
     ///
     /// # Errors
     ///
@@ -103,23 +102,22 @@ fn analyze_stacking(list: &PaintIR) -> Result<PaintOrder<'_>, PaintOrderError> {
                         items: Vec::new(),
                     });
                     context_stack.push(id);
-                    if is_paintable(node) {
+                    if node.is_paintable() {
                         contexts[id.get()].items.push(PaintContextItem::Node(
                             PaintOrderEntry::new(node, id, depth, source_order),
                         ));
                     }
                 } else {
-                    let context = context_stack.last().copied().unwrap_or_default();
-                    if is_paintable(node) {
-                        contexts[context.get()].items.push(PaintContextItem::Node(
-                            PaintOrderEntry::new(node, context, depth, source_order),
+                    if node.is_paintable() {
+                        contexts[parent.get()].items.push(PaintContextItem::Node(
+                            PaintOrderEntry::new(node, parent, depth, source_order),
                         ));
                     }
-                    context_stack.push(context);
+                    context_stack.push(parent);
                 }
             }
             PaintTraversalEvent::Exit { .. } => {
-                let _ = context_stack.pop();
+                context_stack.pop();
             }
         }
     }
@@ -233,19 +231,4 @@ fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor<'_>> {
         }),
         _ => None,
     }
-}
-
-const fn is_paintable(node: &PaintNode) -> bool {
-    matches!(
-        node,
-        PaintNode::Custom(_)
-            | PaintNode::Path(_)
-            | PaintNode::NativeTextAnchor(_)
-            | PaintNode::CellSurface(_)
-            | PaintNode::Rect(_)
-            | PaintNode::RoundedRect(_)
-            | PaintNode::Gradient(_)
-            | PaintNode::Shadow(_)
-            | PaintNode::Image(_)
-    )
 }

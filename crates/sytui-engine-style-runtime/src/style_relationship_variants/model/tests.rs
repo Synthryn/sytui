@@ -175,7 +175,7 @@ fn source_secondary_index_skips_unrelated_reverse_keys() {
 }
 
 #[test]
-fn parser_reuses_local_data_state_and_node_generations() {
+fn data_predicates_parse_and_stale_generations_are_rejected() {
     let catalog = canonical_style_catalog().expect("catalog");
     let relationship_compiler = StyleRelationshipVariantCompiler::new(catalog);
     let relationship_program = relationship_compiler

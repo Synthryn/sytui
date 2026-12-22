@@ -1,9 +1,3 @@
-//! CSS flexbox `flex-shrink` and `min-size: auto` expectations.
-//!
-//! Every expected rectangle is derived by hand from the CSS Flexible Box
-//! Layout algorithm (resolve flexible lengths: freeze items at their
-//! automatic minimum, distribute the negative free space by
-//! `flex-shrink * base size`), not from the engine's output.
 #![expect(
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
@@ -76,9 +70,8 @@ fn basis_width(mut node: LayoutNode, columns: u32) -> LayoutNode {
 
 #[test]
 fn fixed_marker_keeps_its_row_and_the_full_height_child_gives_way() {
-    // SyPi shape: [h-1 marker, h-full content] in a 10-row column. The marker
-    // holds one row of text; the content has 40 rows of text but its 100%
-    // height is flexible, so the single overflowing row comes off the content.
+    // A one-row marker beside 40 rows of text at 100% height: the percentage is flexible, so
+    // the single overflowing row comes off the content.
     let marker = fixed_height(leaf(2, 4, 1), 1);
     let mut content = leaf(3, 8, 40);
     content.height = LayoutLength::percent(10_000);
@@ -88,7 +81,7 @@ fn fixed_marker_keeps_its_row_and_the_full_height_child_gives_way() {
 }
 
 #[test]
-fn fixed_sibling_after_the_full_height_child_is_no_longer_clipped_to_zero() {
+fn fixed_sibling_after_the_full_height_child_keeps_its_row() {
     let mut content = leaf(2, 8, 40);
     content.height = LayoutLength::percent(10_000);
     let marker = fixed_height(leaf(3, 4, 1), 1);
@@ -270,9 +263,8 @@ fn fraction_with_zero_minimum_fills_a_definite_overflow_hidden_parent() {
 
 #[test]
 fn nested_fraction_under_an_inner_overflow_hidden_parent_shrinks_to_it() {
-    // The SyPi command-approval shape: a 30-row outer column holds a 10-row
-    // overflow-hidden parent whose only child is a fraction column with 40
-    // rows of content (two auto-height blocks).
+    // A 30-row column holds a 10-row overflow-hidden parent whose only child is a fraction
+    // column with 40 rows of content (two auto-height blocks).
     let mut shell = LayoutNode::new(3);
     shell.direction = LayoutAxis::Column;
     shell.set_children(vec![leaf(4, 8, 20), leaf(5, 8, 20)]);

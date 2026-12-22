@@ -3,16 +3,11 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! `textScale` 2 draws text through Kitty's text sizing protocol (OSC 66) in a block twice as
-//! wide and tall, only when the engine is told the terminal supports it and the text fits.
-
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 
-use sytui_engine::{
-    AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions, default_unicode_profile,
-};
+use sytui_engine::{AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
@@ -47,16 +42,10 @@ fn frame_ansi(engine: &mut Engine) -> String {
 
 fn frame_ansi_at(engine: &mut Engine, columns: u16) -> String {
     lay_out(engine, columns, 8);
-    let options = FramePipelineOptions {
-        columns,
-        profile: default_unicode_profile(),
-        ansi: AnsiEncodeOptions {
-            capabilities: AnsiCapabilities::supported(),
-            ..AnsiEncodeOptions::default()
-        },
-        selection: None,
-        graphics_pending: false,
-    };
+    let options = FramePipelineOptions::new(columns).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities::supported(),
+        ..AnsiEncodeOptions::default()
+    });
     engine.commit_frame_with_options(options).expect("frame").ansi().as_str().to_owned()
 }
 

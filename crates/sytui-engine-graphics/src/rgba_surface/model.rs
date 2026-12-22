@@ -170,15 +170,10 @@ pub struct RgbaSurfaceLimits {
 /// A checked, allocation-free description of one RGBA surface.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RgbaSurfaceLayout {
-    /// Surface width in pixels.
     pub(super) width: u32,
-    /// Surface height in pixels.
     pub(super) height: u32,
-    /// Bytes between the starts of adjacent rows.
     pub(super) stride: usize,
-    /// Pixel bytes required by the complete surface.
     pub(super) bytes: usize,
-    /// Resident bytes required by the backing allocation.
     pub(super) total_memory_bytes: usize,
 }
 
@@ -276,7 +271,7 @@ impl RgbaSurface {
     ///
     /// # Errors
     ///
-    /// Returns [`RgbaSurfaceError`] when the input or the current state is rejected.
+    /// Returns an error when dimensions, arithmetic, or memory limits fail.
     pub fn with_origin<W, H>(
         width: W,
         height: H,
@@ -306,29 +301,6 @@ impl RgbaSurface {
         RgbaSurfaceLayout::new(width, height)
     }
 
-    /// Check dimensions against explicit limits without allocating.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when dimensions, arithmetic, or memory limits fail.
-    pub fn checked_layout_with_limits<W, H>(
-        width: W,
-        height: H,
-        limits: RgbaSurfaceLimits,
-    ) -> Result<RgbaSurfaceLayout, RgbaSurfaceError>
-    where
-        W: TryInto<u64>,
-        H: TryInto<u64>,
-    {
-        RgbaSurfaceLayout::with_limits(width, height, limits)
-    }
-
-    /// Return the checked surface layout.
-    #[must_use]
-    pub const fn layout(&self) -> RgbaSurfaceLayout {
-        self.layout
-    }
-
     /// Return the surface width in pixels.
     #[must_use]
     pub const fn width(&self) -> u32 {
@@ -353,39 +325,10 @@ impl RgbaSurface {
         PaintRect::new(self.origin_x, self.origin_y, self.width(), self.height())
     }
 
-    /// Translate absolute paint coordinates into this surface's local space.
-    #[must_use]
-    pub fn to_local_rect(&self, rect: PaintRect) -> Option<PaintRect> {
-        Some(PaintRect::new(
-            rect.x.checked_sub(self.origin_x)?,
-            rect.y.checked_sub(self.origin_y)?,
-            rect.width,
-            rect.height,
-        ))
-    }
-
     /// Return bytes between adjacent row starts.
     #[must_use]
     pub const fn stride(&self) -> usize {
         self.layout.stride
-    }
-
-    /// Return the number of pixels.
-    #[must_use]
-    pub const fn pixels(&self) -> usize {
-        self.layout.pixels()
-    }
-
-    /// Return the number of pixel bytes.
-    #[must_use]
-    pub const fn byte_len(&self) -> usize {
-        self.layout.byte_len()
-    }
-
-    /// Return the resident pixel-byte count.
-    #[must_use]
-    pub const fn memory_bytes(&self) -> usize {
-        self.layout.memory_bytes()
     }
 
     /// Return the backing vector's capacity in bytes.
@@ -420,95 +363,6 @@ impl RgbaSurface {
             stride: self.stride(),
         }
     }
-
-    /// Return a mutable view over the complete surface.
-    pub fn as_view_mut(&mut self) -> RgbaSurfaceViewMut<'_> {
-        let width = self.width();
-        let height = self.height();
-        let stride = self.stride();
-        RgbaSurfaceViewMut { data: &mut self.data, width, height, stride }
-    }
-}
-
-impl RgbaSurfaceLayout {
-    /// Return the surface width in pixels.
-    #[must_use]
-    pub const fn width(self) -> u32 {
-        self.width
-    }
-
-    /// Return the surface height in pixels.
-    #[must_use]
-    pub const fn height(self) -> u32 {
-        self.height
-    }
-
-    /// Return the bytes between the starts of adjacent rows.
-    #[must_use]
-    pub const fn stride(self) -> usize {
-        self.stride
-    }
-
-    /// Return the checked pixel count.
-    #[must_use]
-    pub const fn pixels(self) -> usize {
-        self.bytes / RGBA_BYTES_PER_PIXEL
-    }
-
-    /// Return the checked pixel-byte count.
-    #[must_use]
-    pub const fn byte_len(self) -> usize {
-        self.bytes
-    }
-
-    /// Return the checked resident-memory count.
-    #[must_use]
-    pub const fn memory_bytes(self) -> usize {
-        self.total_memory_bytes
-    }
-}
-
-impl RgbaSurfaceView<'_> {
-    /// Return the view width in pixels.
-    #[must_use]
-    pub const fn width(&self) -> u32 {
-        self.width
-    }
-
-    /// Return the view height in pixels.
-    #[must_use]
-    pub const fn height(&self) -> u32 {
-        self.height
-    }
-
-    /// Return the source stride retained by this view.
-    #[must_use]
-    pub const fn stride(&self) -> usize {
-        self.stride
-    }
-
-    /// Return the logical pixel count.
-    #[must_use]
-    pub fn pixels(&self) -> usize {
-        usize::try_from(self.width)
-            .ok()
-            .and_then(|width| {
-                usize::try_from(self.height).ok().and_then(|height| width.checked_mul(height))
-            })
-            .unwrap_or(0)
-    }
-
-    /// Return the logical pixel-byte count.
-    #[must_use]
-    pub fn byte_len(&self) -> usize {
-        self.pixels().saturating_mul(RGBA_BYTES_PER_PIXEL)
-    }
-
-    /// Return the logical bytes covered by this view.
-    #[must_use]
-    pub fn memory_bytes(&self) -> usize {
-        self.byte_len()
-    }
 }
 
 impl RgbaSurfaceViewMut<'_> {
@@ -528,29 +382,6 @@ impl RgbaSurfaceViewMut<'_> {
     #[must_use]
     pub const fn stride(&self) -> usize {
         self.stride
-    }
-
-    /// Return the logical pixel count.
-    #[must_use]
-    pub fn pixels(&self) -> usize {
-        usize::try_from(self.width)
-            .ok()
-            .and_then(|width| {
-                usize::try_from(self.height).ok().and_then(|height| width.checked_mul(height))
-            })
-            .unwrap_or(0)
-    }
-
-    /// Return the logical pixel-byte count.
-    #[must_use]
-    pub fn byte_len(&self) -> usize {
-        self.pixels().saturating_mul(RGBA_BYTES_PER_PIXEL)
-    }
-
-    /// Return the logical bytes covered by this view.
-    #[must_use]
-    pub fn memory_bytes(&self) -> usize {
-        self.byte_len()
     }
 
     /// Reborrow this mutable view as an immutable view.

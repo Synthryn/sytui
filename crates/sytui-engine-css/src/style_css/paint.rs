@@ -2,7 +2,7 @@
 use super::{
     color::{angle_degrees, is_color_start, parse_color},
     length::parse_px,
-    tokens::Tok,
+    tokens::{Tok, split_commas},
     value::{
         Color, ConicShape, Gradient, GradientKind, GradientStop, InterpolationSpace,
         LinearDirection, MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialShape, Reason, Res, Shadow, fail,
@@ -17,10 +17,6 @@ enum Shape {
     Conic,
 }
 
-fn sections(args: &[Tok]) -> Vec<&[Tok]> {
-    args.split(|tok| matches!(tok, Tok::Comma)).collect()
-}
-
 /// Lower a `background-image` value; `Ok(None)` is an explicit `none`.
 pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
     let (name, args) = match tokens {
@@ -29,7 +25,7 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
         [] => return invalid("missing image"),
         _ => return unsupported("exactly one gradient (or none) is supported"),
     };
-    let parts = sections(args);
+    let parts = split_commas(args);
     let (head, rest) = match parts.split_first() {
         Some((head, rest)) => (*head, rest),
         None => return invalid("empty gradient"),
@@ -327,7 +323,7 @@ pub(super) fn parse_shadows(tokens: &[Tok]) -> Res<Vec<Shadow>> {
     if tokens.is_empty() {
         return invalid("missing shadow");
     }
-    let parts = sections(tokens);
+    let parts = split_commas(tokens);
     if parts.len() > 4 * MAX_SHADOWS {
         return fail(Reason::LimitExceeded, "box-shadow list is too long");
     }

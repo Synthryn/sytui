@@ -1,15 +1,4 @@
-//! Shared visibility for the cell and graphics lowering paths.
-//!
-//! A [`PaintClipChain`] already owns clip admission and nested intersection.
-//! This module keeps the result of applying that chain to one paint bounds and
-//! exposes the same visible rectangle to every lowerer. Empty visibility is
-//! represented by `None`; callers can therefore check visibility before
-//! allocating a resource or a placement. Rounded chains additionally expose a
-//! bounded exact mask for raster lowering while retaining the rectangular
-//! result for shared logical geometry.
-
-// Keep these imports available to the private implementation modules without
-// widening the facade or duplicating their domain prelude.
+// Shared imports for the submodules, which take them through `super`.
 pub(super) use crate::{
     CellSpan, InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, PaintClipChain,
     PaintClipShape, PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform, PaintTraversalEvent,
@@ -34,9 +23,7 @@ mod visibility;
 #[cfg(test)]
 mod tests;
 
-pub use api::{
-    damage_bounds, damage_regions, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
-};
+pub use api::{damage_bounds, damage_regions};
 pub use chain::CrossPlaneClipChain;
 pub use damage::CrossPlaneDamage;
 pub use damage_plan::CrossPlaneDamageKind;
@@ -52,14 +39,8 @@ pub use mask::CrossPlaneClipMask;
 pub use result::CrossPlaneClipResult;
 pub use visibility::CrossPlaneClipVisibility;
 
-// These helpers are part of the existing crate-internal lowering seam. Keep
-// their paths stable while their implementations live in focused modules.
-pub use api::cell_span_fits;
-pub use api::intersect_interaction_rects;
-pub use api::intersect_layout_rects;
-pub(crate) use api::{intersect_paint_rects, resolve_rect_visibility_with_metadata};
+pub use api::{cell_span_fits, intersect_interaction_rects, intersect_layout_rects};
 
-// Tests exercise this snapshot directly; it remains private to the engine.
 #[cfg(test)]
 pub(crate) use damage_nodes::collect_custom_damage;
 #[cfg(test)]

@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use super::break_data_ranges_0::LINE_BREAK_RANGES_0;
 use super::break_data_ranges_1::LINE_BREAK_RANGES_1;
 use super::break_data_ranges_2::LINE_BREAK_RANGES_2;
@@ -100,18 +102,15 @@ pub(super) fn line_break_class_for_code_point(code_point: u32) -> BreakClass {
     } else {
         LINE_BREAK_RANGES_2
     };
-    let mut low = 0;
-    let mut high = ranges.len();
-    while low < high {
-        let middle = low + (high - low) / 2;
-        let (start, end, value) = ranges[middle];
-        if code_point < start {
-            high = middle;
-        } else if code_point > end {
-            low = middle + 1;
-        } else {
-            return value;
-        }
-    }
-    BreakClass::AL
+    ranges
+        .binary_search_by(|&(start, end, _)| {
+            if end < code_point {
+                Ordering::Less
+            } else if start > code_point {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }
+        })
+        .map_or(BreakClass::AL, |index| ranges[index].2)
 }

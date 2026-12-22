@@ -136,8 +136,6 @@ impl StyleUtilityInterner {
             ));
         }
         if let Some(id) = self.by_source.get(source).copied()
-            && id.owner == self.owner
-            && id.generation == self.generation
             && let Some(parsed) = self.values.get(id.index as usize)
         {
             return Ok(InternedUtilityList { id, parsed: Arc::clone(parsed) });
@@ -145,14 +143,14 @@ impl StyleUtilityInterner {
         if self.values.len() >= self.max_entries {
             return Err(UtilityParseError::new(
                 UtilityParseErrorKind::InternerFull,
-                ByteSpan::from_ordered(0, source.len().min(MAX_CLASS_NAME_LENGTH)),
+                ByteSpan::from_ordered(0, source.len()),
             ));
         }
         let parsed = Arc::new(tokenize_utility_list(source)?);
         let index = u32::try_from(self.values.len()).map_err(|_| {
             UtilityParseError::new(
                 UtilityParseErrorKind::InternerFull,
-                ByteSpan::from_ordered(0, source.len().min(MAX_CLASS_NAME_LENGTH)),
+                ByteSpan::from_ordered(0, source.len()),
             )
         })?;
         let id = UtilityInternId { owner: self.owner, generation: self.generation, index };
@@ -176,9 +174,6 @@ impl StyleUtilityInterner {
     #[must_use]
     pub fn get_by_source(&self, source: &str) -> Option<InternedUtilityList> {
         let id = self.by_source.get(source).copied()?;
-        if id.owner != self.owner || id.generation != self.generation {
-            return None;
-        }
         let parsed = self.values.get(id.index as usize)?;
         Some(InternedUtilityList { id, parsed: Arc::clone(parsed) })
     }
@@ -234,8 +229,8 @@ pub(crate) fn single_token_storage_bound(source_bytes: usize) -> Option<usize> {
     let arc =
         source_bytes.checked_add(2 * core::mem::size_of::<usize>())?.checked_add(alignment - 1)?
             & !(alignment - 1);
-    // The list, token and prefix views may share a source allocation; keep
-    // conservative ownership charges for every view during this phase.
+    // The list, token and prefix views may share a source allocation; every
+    // view is still charged for it.
     arc.checked_mul(MAX_VARIANT_PREFIXES.checked_add(2)?)?
         .checked_add(4 * core::mem::size_of::<UtilityToken>())?
         .checked_add(

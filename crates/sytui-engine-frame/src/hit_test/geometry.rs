@@ -1,5 +1,3 @@
-//! Pure geometry and ordering helpers for hit-test resolution.
-
 use sytui_protocol::HostHandle;
 
 use super::{HitRegion, HitTestResult, PointerEvents};

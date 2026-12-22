@@ -3,108 +3,21 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A translucent border on the pixel route is one stroke inside the border box: nothing
-//! shows outside the box, and the cells under the stroke draw no line glyphs of their own.
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
+mod style_program_paint_common;
+use style_program_paint_common::{engine_for, handle, record, size, style, word};
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
-use sytui_protocol::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
-};
+use sytui_protocol::{Mutation, PropertyValue};
 
 const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 6;
 const ROWS: u16 = 6;
 const BACKDROP: [u8; 3] = [0x20, 0x40, 0x60];
 const BORDER: [u8; 3] = [0xff, 0x00, 0x00];
-
-fn text(value: &str) -> BoundedText {
-    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
-}
-
-fn handle(id: u64) -> HostHandle {
-    HostHandle::new(
-        SessionId::new(1).expect("session"),
-        NodeId::new(id).expect("node"),
-        NodeGeneration::new(1).expect("generation"),
-    )
-}
-
-fn style(id: u64, name: &str, value: PropertyValue) -> Mutation {
-    Mutation::SetStyle { handle: handle(id), name: text(name), value }
-}
-
-fn word(value: &str) -> PropertyValue {
-    PropertyValue::Text(text(value))
-}
-
-fn size(id: u64, columns: i64, rows: i64) -> [Mutation; 2] {
-    [
-        style(id, "width", PropertyValue::Integer(columns)),
-        style(id, "height", PropertyValue::Integer(rows)),
-    ]
-}
-
-fn push_text(out: &mut Vec<u8>, value: &str) {
-    out.extend(u32::try_from(value.len()).expect("length").to_le_bytes());
-    out.extend(value.as_bytes());
-}
-
-/// An unconditional class record with the same declaration metadata as official utilities.
-fn record(program_id: u32, candidate: &str, declarations: &[(&str, &str)]) -> Vec<u8> {
-    let mut out = b"SYTP\0\0\x04\0".to_vec();
-    out.extend(program_id.to_le_bytes());
-    push_text(&mut out, "class");
-    push_text(&mut out, candidate);
-    out.extend(u32::try_from(declarations.len()).expect("count").to_le_bytes());
-    for (rule_order, (property, value)) in (1_u32..).zip(declarations) {
-        push_text(&mut out, property);
-        push_text(&mut out, value);
-        out.push(0);
-        push_text(&mut out, "utilities");
-        for part in [0_u32, 1, 0, rule_order] {
-            out.extend(part.to_le_bytes());
-        }
-    }
-    out.push(0); // `and` of no children: unconditional
-    out.extend(0_u32.to_le_bytes());
-    push_text(&mut out, "self");
-    out.push(0); // empty filter
-    out.extend(0_u32.to_le_bytes());
-    out.extend(0_u32.to_le_bytes()); // no custom property defaults
-    push_text(&mut out, "tailwindcss@4.3.5");
-    push_text(&mut out, "");
-    push_text(&mut out, "");
-    out
-}
-
-fn engine_for(
-    packets: Vec<Vec<u8>>,
-    mut scene: Vec<Mutation>,
-    attachments: &[(u64, &[u32])],
-) -> Engine {
-    let mut mutations = Vec::new();
-    if !packets.is_empty() {
-        mutations.push(Mutation::RegisterPrograms { packets });
-    }
-    mutations.append(&mut scene);
-    for (node, programs) in attachments {
-        mutations.push(Mutation::AttachPrograms {
-            handle: handle(*node),
-            program_ids: programs.to_vec(),
-            theme_scope_id: 0,
-        });
-    }
-    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
-    let mut engine = Engine::new();
-    engine
-        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
-        .expect("batch applies");
-    engine
-}
 
 struct Scene {
     width: u32,
@@ -119,7 +32,6 @@ impl Scene {
     }
 }
 
-/// A padded card on a backdrop-coloured root, laid out in a `COLUMNS` x `ROWS` window.
 fn card_scene() -> Vec<Mutation> {
     let mut scene = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -141,7 +53,7 @@ fn direct(border_width: i64, radius: i64) -> Scene {
     if radius != 0 {
         scene.push(style(2, "radius", PropertyValue::Integer(radius)));
     }
-    compose(engine_for(vec![], scene, &[]))
+    compose(engine_for(vec![], scene, &[], u32::from(COLUMNS), u32::from(ROWS)))
 }
 
 /// The card carrying `border-2 border-primary/50 rounded-md` as class programs, the colour
@@ -156,7 +68,13 @@ fn programs() -> Scene {
         ),
         record(103, "rounded-md", &[("border-radius", "0.375rem")]),
     ];
-    compose(engine_for(packets, card_scene(), &[(2, &[101, 102, 103])]))
+    compose(engine_for(
+        packets,
+        card_scene(),
+        &[(2, &[101, 102, 103])],
+        u32::from(COLUMNS),
+        u32::from(ROWS),
+    ))
 }
 
 fn compose(mut engine: Engine) -> Scene {
@@ -282,7 +200,6 @@ fn a_border_two_primary_half_rounded_md_program_stays_inside_the_box() {
     assert_eq!(scene.glyph_cells, 0, "border line glyphs must not show through the stroke");
 }
 
-/// The card carrying `border-t border-primary/50` as class programs.
 fn top_only() -> Scene {
     let packets = vec![
         record(101, "border-t", &[("border-style", "solid"), ("border-top-width", "1px")]),
@@ -292,7 +209,13 @@ fn top_only() -> Scene {
             &[("border-color", "color-mix(in srgb, #ff0000 50%, transparent)")],
         ),
     ];
-    compose(engine_for(packets, card_scene(), &[(2, &[101, 102])]))
+    compose(engine_for(
+        packets,
+        card_scene(),
+        &[(2, &[101, 102])],
+        u32::from(COLUMNS),
+        u32::from(ROWS),
+    ))
 }
 
 #[test]

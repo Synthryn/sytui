@@ -1,10 +1,7 @@
-//! A scroll-linked thumb the engine places itself, in the commit that scrolls its container.
+//! A scroll thumb the engine places in the commit that scrolls its container.
 //!
-//! The host names a scroll container with the property `scrollId` and marks a view as its thumb
-//! with `scrollThumbFor`, carrying that name. The thumb sits in a track view; its position in the
-//! tree relative to the container does not matter. After each solve the engine derives the
-//! thumb's top margin and height from the container's offset and extent, so the thumb moves in
-//! the frame that moves the content, with no host round trip.
+//! The host sets `scrollId` on the container and the same name as `scrollThumbFor` on the thumb
+//! view, which sits in a track view anywhere in the tree.
 
 use std::collections::BTreeSet;
 

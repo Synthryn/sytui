@@ -9,6 +9,7 @@ use super::model::{
     LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
+use super::paths::node_at_path;
 use super::solver::LayoutTree;
 use super::types::{NodeBox, SolveWork};
 
@@ -262,10 +263,7 @@ fn dirty_text_fits(snapshot: &LayoutSnapshot, root: &LayoutNode, dirty_ids: &[u6
         let Some(path) = snapshot.node_paths.get(&(placement.id, placement.generation)) else {
             return false;
         };
-        let node = path
-            .iter()
-            .try_fold(root, |node, index| node.children.get(*index).map(|child| &**child));
-        match node {
+        match node_at_path(root, path) {
             Some(node) if node.text.is_some() => node.intrinsic.is_some_and(|size| {
                 size.width <= placement.content_rect.width
                     && size.height <= placement.content_rect.height

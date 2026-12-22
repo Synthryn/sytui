@@ -3,15 +3,14 @@
 use std::collections::BTreeMap;
 
 use super::{
-    admission::{checked_metadata_add, validate_request},
+    admission::{add_metadata_budget, validate_request},
     lifecycle::fingerprint_render_output,
     model::{
         CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceLimits,
         CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput, CustomSurfaceRenderOutput,
         CustomSurfaceRunInput, CustomSurfaceRunOutput, CustomSurfaceSpan, CustomSurfaceStyle,
-        NATIVE_CUSTOM_SURFACE_PROVENANCE,
     },
-    validation::{validate_coordinate, validate_metadata},
+    validation::validate_coordinate,
 };
 use crate::{UnicodeClusterKind, UnicodeProfile, unicode_profile};
 use sytui_protocol::CellSurfaceErrorKind;
@@ -131,31 +130,6 @@ impl NativeState {
         self.spans.push(span);
         Ok(())
     }
-
-    fn add_retained_metadata(
-        &mut self,
-        style: Option<&CustomSurfaceStyle>,
-        semantic_owner: Option<&String>,
-        hit_owner: Option<&String>,
-    ) -> Result<(), CustomSurfaceError> {
-        for owner in [semantic_owner, hit_owner].into_iter().flatten() {
-            self.retained_metadata_bytes =
-                checked_metadata_add(self.retained_metadata_bytes, owner.len())?;
-        }
-        if let Some(style) = style {
-            for color in
-                [style.foreground.as_ref(), style.background.as_ref()].into_iter().flatten()
-            {
-                self.retained_metadata_bytes =
-                    checked_metadata_add(self.retained_metadata_bytes, color.len())?;
-            }
-            for attribute in &style.attributes {
-                self.retained_metadata_bytes =
-                    checked_metadata_add(self.retained_metadata_bytes, attribute.len())?;
-            }
-        }
-        Ok(())
-    }
 }
 /// Measure, wrap and clip one custom surface in the native Unicode engine.
 ///
@@ -198,12 +172,9 @@ pub fn render_custom_surface(
         rows: input.rows,
         clip: input.clip,
         origin: input.origin,
-        provenance: NATIVE_CUSTOM_SURFACE_PROVENANCE,
         semantic_text_bytes: usage.text_bytes,
         semantic_text_units: usage.text_units,
         metadata_bytes: usage.metadata_bytes,
-        native_malformed_text_clusters: state.malformed_text_clusters,
-        native_clipped: state.clipped,
     };
     output.frame_hash = fingerprint_render_output(&output);
     Ok(output)
@@ -249,14 +220,10 @@ fn render_cell(
     state: &mut NativeState,
     output: &mut Vec<CustomSurfaceCellOutput>,
 ) -> Result<(), CustomSurfaceError> {
-    validate_coordinate(cell.column, "cell column")?;
-    validate_coordinate(cell.row, "cell row")?;
-    validate_metadata(cell.style.as_ref(), cell.semantic_owner.as_ref(), cell.hit_owner.as_ref())?;
-    let decoded = decode_surface_text(&cell.text, &cell.text_utf16)?;
-    state.add_text(&decoded.text, input.limits)?;
+    state.add_text(&cell.text, input.limits)?;
     state.malformed_text_clusters =
-        state.malformed_text_clusters.saturating_add(decoded.malformed_count);
-    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
+        state.malformed_text_clusters.saturating_add(unpaired_surrogates(&cell.text_utf16));
+    let segmented = crate::try_segment_utf8(cell.text.as_bytes(), profile).map_err(|_| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::LimitExceeded,
             "cell text exceeds native Unicode limits",
@@ -296,7 +263,8 @@ fn render_cell(
         CustomSurfaceSpan { column, row, text: cluster.text.clone(), width },
         input.limits,
     )?;
-    state.add_retained_metadata(
+    add_metadata_budget(
+        &mut state.retained_metadata_bytes,
         cell.style.as_ref(),
         cell.semantic_owner.as_ref(),
         cell.hit_owner.as_ref(),
@@ -321,14 +289,10 @@ fn render_run(
     state: &mut NativeState,
     output: &mut Vec<CustomSurfaceRunOutput>,
 ) -> Result<(), CustomSurfaceError> {
-    validate_coordinate(run.column, "run column")?;
-    validate_coordinate(run.row, "run row")?;
-    validate_metadata(run.style.as_ref(), run.semantic_owner.as_ref(), run.hit_owner.as_ref())?;
-    let decoded = decode_surface_text(&run.text, &run.text_utf16)?;
-    state.add_text(&decoded.text, input.limits)?;
+    state.add_text(&run.text, input.limits)?;
     state.malformed_text_clusters =
-        state.malformed_text_clusters.saturating_add(decoded.malformed_count);
-    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
+        state.malformed_text_clusters.saturating_add(unpaired_surrogates(&run.text_utf16));
+    let segmented = crate::try_segment_utf8(run.text.as_bytes(), profile).map_err(|_| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::LimitExceeded,
             "run text exceeds native Unicode limits",
@@ -337,7 +301,6 @@ fn render_run(
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(segmented.malformed_count());
     let (base_column, base_row) = absolute_coordinate(input.origin, run.column, run.row)?;
-    let initial_column = usize::try_from(base_column.max(0)).unwrap_or(0);
     let mut column = base_column;
     let mut row = base_row;
     let wrap_column = wrap_start(base_column, input.columns);
@@ -354,7 +317,7 @@ fn render_run(
             }
             continue;
         }
-        let width = cluster_width(cluster, column, profile, initial_column);
+        let width = cluster_width(cluster, column, profile);
         if width == 0 {
             continue;
         }
@@ -380,12 +343,13 @@ fn render_run(
             });
             if adjacent {
                 if let Some(pending) = current.as_mut() {
-                    pending.text.push_str(&cluster_text(cluster, width, column, profile));
+                    pending.text.push_str(&cluster_text(cluster, width));
                     pending.width = pending.width.saturating_add(width);
                 }
             } else {
                 flush_run(&mut current, state, output, input.limits)?;
-                state.add_retained_metadata(
+                add_metadata_budget(
+                    &mut state.retained_metadata_bytes,
                     run.style.as_ref(),
                     run.semantic_owner.as_ref(),
                     run.hit_owner.as_ref(),
@@ -393,7 +357,7 @@ fn render_run(
                 current = Some(PendingRun {
                     column,
                     row,
-                    text: cluster_text(cluster, width, column, profile),
+                    text: cluster_text(cluster, width),
                     width,
                     style: run.style.clone(),
                     semantic_owner: run.semantic_owner.clone(),
@@ -408,63 +372,11 @@ fn render_run(
     }
     flush_run(&mut current, state, output, input.limits)
 }
-struct DecodedSurfaceText {
-    text: String,
-    malformed_count: usize,
+/// Units the admitted text shows as U+FFFD; admission already checked it matches `utf16`.
+fn unpaired_surrogates(utf16: &[u16]) -> usize {
+    char::decode_utf16(utf16.iter().copied()).filter(Result::is_err).count()
 }
 
-fn decode_surface_text(
-    fallback: &str,
-    utf16: &[u16],
-) -> Result<DecodedSurfaceText, CustomSurfaceError> {
-    if !super::validation::matches_canonical_utf16(fallback, utf16) {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::InvalidContinuation,
-            "semantic text does not match its raw UTF-16 encoding",
-        ));
-    }
-    let mut text = String::new();
-    let mut malformed_count: usize = 0;
-    let mut index = 0;
-    while let Some(&unit) = utf16.get(index) {
-        if (0xd800..=0xdbff).contains(&unit) {
-            if let Some(&low) = utf16.get(index + 1)
-                && (0xdc00..=0xdfff).contains(&low)
-            {
-                let code_point =
-                    0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
-                let character = char::from_u32(code_point).ok_or_else(|| {
-                    CustomSurfaceError::structured(
-                        CellSurfaceErrorKind::InvalidContinuation,
-                        "UTF-16 surrogate pair is outside the Unicode scalar range",
-                    )
-                })?;
-                text.push(character);
-                index += 2;
-                continue;
-            }
-            text.push('\u{fffd}');
-            malformed_count = malformed_count.saturating_add(1);
-            index += 1;
-            continue;
-        }
-        if (0xdc00..=0xdfff).contains(&unit) {
-            text.push('\u{fffd}');
-            malformed_count = malformed_count.saturating_add(1);
-            index += 1;
-            continue;
-        }
-        let character = char::from_u32(u32::from(unit)).ok_or_else(|| {
-            CustomSurfaceError::structured(
-                CellSurfaceErrorKind::InvalidContinuation,
-                "UTF-16 unit is outside the Unicode range",
-            )
-        })?;
-        text.push(character);
-        index += 1;
-    }
-    Ok(DecodedSurfaceText { text, malformed_count })
-}
 #[derive(Clone, Debug)]
 struct PendingRun {
     column: i32,
@@ -505,14 +417,9 @@ fn flush_run(
     });
     Ok(())
 }
-fn cluster_width(
-    cluster: &crate::UnicodeCluster,
-    column: i32,
-    profile: UnicodeProfile,
-    initial_column: usize,
-) -> usize {
+fn cluster_width(cluster: &crate::UnicodeCluster, column: i32, profile: UnicodeProfile) -> usize {
     if cluster.kind == UnicodeClusterKind::Tab {
-        let current = usize::try_from(column.max(0)).unwrap_or(initial_column);
+        let current = usize::try_from(column.max(0)).unwrap_or(0);
         let tab_size = profile.tab_size.max(1);
         tab_size - (current % tab_size)
     } else {
@@ -520,12 +427,7 @@ fn cluster_width(
     }
 }
 
-fn cluster_text(
-    cluster: &crate::UnicodeCluster,
-    width: u32,
-    _column: i32,
-    _profile: UnicodeProfile,
-) -> String {
+fn cluster_text(cluster: &crate::UnicodeCluster, width: u32) -> String {
     if cluster.kind == UnicodeClusterKind::Tab {
         " ".repeat(usize::try_from(width).unwrap_or(0))
     } else {

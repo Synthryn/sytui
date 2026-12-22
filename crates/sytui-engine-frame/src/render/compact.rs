@@ -1,4 +1,4 @@
-//! Compact 64-bit cell style encoding for colors and attributes lowered from retained host values.
+//! Compact 64-bit cell styles lowered from host values.
 
 use super::{
     AnsiColor, AnsiColorDepth, AnsiStyle, PropertyValue, TextStyle, nearest_ansi16, nearest_ansi256,
@@ -6,20 +6,19 @@ use super::{
 
 /// Marker used for compact styles lowered directly from retained host values.
 ///
-/// Host style tables remain the preferred public engine API. The marker keeps
-/// the retained native path self-contained when a host sends ordinary named
-/// paint values without separately constructing an ANSI style table.
+/// Lets a host send named paint values without building an ANSI style table.
 pub const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
 const COMPACT_INDEXED_COLOR_MASK: u64 = 0x1ff;
 const COMPACT_COLOR_FIELD_MASK: u64 = 0x1ff_ffff;
 const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
-/// Inverse-video attribute bit.
+const COMPACT_BOLD: u64 = 1;
+const COMPACT_DIM: u64 = 1 << 1;
+const COMPACT_ITALIC: u64 = 1 << 2;
+const COMPACT_UNDERLINE: u64 = 1 << 3;
 const COMPACT_INVERSE: u64 = 1 << 4;
-/// Strikethrough attribute bit.
-const COMPACT_STRIKETHROUGH: u64 = 1 << 6;
-/// Conceal attribute bit.
 const COMPACT_CONCEAL: u64 = 1 << 5;
+const COMPACT_STRIKETHROUGH: u64 = 1 << 6;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
 const COMPACT_INDEXED_BACKGROUND_SHIFT: u32 = 17;
@@ -90,13 +89,8 @@ pub const fn text_scale(style: TextStyle) -> usize {
     if id & COMPACT_STYLE_MARKER != 0 && id & COMPACT_TEXT_SCALE2 != 0 { 2 } else { 1 }
 }
 
-/// Underline attribute bit.
-const COMPACT_UNDERLINE: u64 = 1 << 3;
-
-/// The same compact style with its glyph concealed. Reverse video goes with
-/// it: a concealed reversed cell would still show a block of its foreground. So do the
-/// underline and strike-through: the surface that draws the glyphs draws those rules too, along
-/// the glyphs' own width, and a terminal rule would run on across the rest of the last cell.
+// Conceal drops reverse video, which would still show a block of foreground, and the rules,
+// which the glyph surface draws at the glyphs' width while a terminal rule fills the cell.
 pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
     if style.id() == 0 {
         style.with_id(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
@@ -292,10 +286,10 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
     if let Some(emphasis) = emphasis {
         for value in emphasis.split_ascii_whitespace() {
             match value {
-                "bold" => attributes |= 1,
-                "dim" => attributes |= 1 << 1,
-                "italic" => attributes |= 1 << 2,
-                "underline" => attributes |= 1 << 3,
+                "bold" => attributes |= COMPACT_BOLD,
+                "dim" => attributes |= COMPACT_DIM,
+                "italic" => attributes |= COMPACT_ITALIC,
+                "underline" => attributes |= COMPACT_UNDERLINE,
                 "strikethrough" | "line-through" => attributes |= COMPACT_STRIKETHROUGH,
                 "reverse" | "inverse" => attributes |= COMPACT_INVERSE,
                 _ => {}
@@ -507,11 +501,11 @@ pub(super) fn compact_style(id: u64) -> Option<AnsiStyle> {
         )
     };
     Some(AnsiStyle {
-        bold: id & 1 != 0,
-        dim: id & (1 << 1) != 0,
-        italic: id & (1 << 2) != 0,
-        underline: id & (1 << 3) != 0,
-        reverse: id & (1 << 4) != 0,
+        bold: id & COMPACT_BOLD != 0,
+        dim: id & COMPACT_DIM != 0,
+        italic: id & COMPACT_ITALIC != 0,
+        underline: id & COMPACT_UNDERLINE != 0,
+        reverse: id & COMPACT_INVERSE != 0,
         strikethrough: id & COMPACT_STRIKETHROUGH != 0,
         conceal: id & COMPACT_CONCEAL != 0,
         foreground: ansi_color(foreground),

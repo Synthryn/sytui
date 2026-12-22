@@ -53,9 +53,8 @@ pub(super) fn raster_candidates<'p, 'o>(
 ) -> Result<Vec<Candidate<'p, 'o>>, FramePipelineError> {
     let mut candidates = Vec::new();
     for context in promotion.promotions() {
-        // A context is atomic at the graphics boundary.  If any native
-        // text in its source span fell back, retaining only the graphical
-        // subset would reorder or hide the exact cell fallback.
+        // A context is atomic at the graphics boundary: if any native text in its source span
+        // fell back, keeping only the graphical subset would reorder or hide the cell fallback.
         if context.source_orders().iter().any(|source_order| {
             promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
         }) {
@@ -152,7 +151,6 @@ pub(super) fn rasterized_contexts(
     Ok(raster_items)
 }
 
-/// Places every surface and records which paint each one covers.
 pub(super) fn place_rasters(
     plan: &mut GraphicsFramePlan,
     raster_items: Vec<RasterizedContext>,
@@ -221,7 +219,6 @@ pub(super) fn place_rasters(
     Ok(())
 }
 
-/// Computes the plan's damage against the previous frame and validates the result.
 pub(super) fn finish_with_damage(
     mut plan: GraphicsFramePlan,
     previous: Option<&GraphicsFramePlan>,

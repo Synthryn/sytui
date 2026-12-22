@@ -1,9 +1,8 @@
-//! Retained tree, retained render, layout mapping, rich media, modal focus and the cell backend for the retained UI engine
+//! Retained tree, retained render, layout mapping, rich media and the cell backend for the retained UI engine
 #![deny(missing_docs)]
 
 mod frame_pipeline;
 mod layout_mapping;
-mod modal_focus;
 mod node;
 mod node_compact;
 mod retained_render;
@@ -47,10 +46,7 @@ use sytui_engine_inspection::{
     StyleMergeInspection, VariantInspectionSnapshot, build_canonical_projection,
     inspect_token_variants, plan_canonical_projection,
 };
-#[cfg(test)]
-use sytui_engine_layout::*;
 use sytui_engine_layout::{
-    FocusGeometryErrorKind, FocusTarget, GeometryFailure, GeometryLookup,
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
     LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGridArea, LayoutGridBound, LayoutGridFlow,
@@ -59,12 +55,11 @@ use sytui_engine_layout::{
     LayoutOverlay, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
     LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy,
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor,
-    LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, LineMeasure, MAX_FOCUS_DEPTH,
-    MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS,
-    MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_NODES, MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED,
-    PixelDimensions, ScrollCommand, ScrollFeel, ScrollRevealMove, ScrollRowRequest, TextMeasure,
-    geometry_eligible, paint_text, single_line_advance, validate_owners, validate_placement,
-    validate_target,
+    LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES,
+    MAX_LAYOUT_TOTAL_NODES, MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
+    ScrollCommand, ScrollFeel, ScrollRevealMove, ScrollRowRequest, TextMeasure, paint_text,
+    single_line_advance,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -115,17 +110,12 @@ use sytui_engine_text::{
     default_unicode_profile, rasterize, segment_utf8, try_segment_utf8, validate_unicode_profile,
 };
 
-pub use modal_focus::{
-    ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy, ModalFocusScene, ModalGraph,
-    ModalInvoker, ModalOperation, ModalPolicyError, ModalProvenance, ModalReturn, ModalScope,
-    ModalWorkspace,
-};
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
 pub use retained_render::RasterCacheStats;
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
 pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
 
-// Sibling seam, not re-exported by `sytui-engine`.
+// For sibling crates only; `sytui-engine` does not re-export these.
 pub use tree::EngineState;
 pub use tree::engine_state_clone_count_for_test;

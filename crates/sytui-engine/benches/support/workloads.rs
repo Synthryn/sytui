@@ -1,8 +1,5 @@
-//! Deterministic retained-tree workloads shared by every frame benchmark.
-//!
-//! The trees mimic what the React host emits: styled views, wrapped text and
-//! incremental `SetText` updates. Builders only use the public protocol so the
-//! same workloads can be replayed through the engine and the native session.
+//! Deterministic workloads built from the public protocol, so both the engine benches and the
+//! native session replay them.
 
 #![cfg_attr(
     not(test),
@@ -34,7 +31,6 @@ const CHROME_ROWS: i64 = 4;
 const LINE_TICKS: usize = 15;
 const STREAM_TOKEN: &str = " token";
 
-/// Monotonic handle and transaction allocator for one workload session.
 #[derive(Clone, Debug)]
 pub(crate) struct Ids {
     next_node: u64,
@@ -100,7 +96,6 @@ fn chunked(ids: &mut Ids, operations: &[Mutation]) -> Vec<MutationBatch> {
         .collect()
 }
 
-/// Append `view` below `parent` with the given text style words.
 fn view(ops: &mut Vec<Mutation>, ids: &mut Ids, parent: HostHandle) -> HostHandle {
     let node = ids.node();
     ops.push(Mutation::CreateView { handle: node, parent });
@@ -122,7 +117,7 @@ fn label(
     node
 }
 
-/// One markdown-shaped assistant message; returns the final paragraph text node.
+/// One markdown-shaped assistant message; returns its block and final paragraph.
 fn message(
     ops: &mut Vec<Mutation>,
     ids: &mut Ids,
@@ -164,7 +159,6 @@ fn message(
     (block, last)
 }
 
-/// Streaming transcript with a pinned composer: scroll view plus input row.
 #[derive(Clone, Debug)]
 pub(crate) struct Transcript {
     ids: Ids,
@@ -243,13 +237,11 @@ impl Transcript {
         ops
     }
 
-    /// Mutation for one keystroke in the composer.
     pub(crate) fn keystroke(&mut self) -> Vec<Mutation> {
         self.composer.push('k');
         vec![Mutation::SetText { handle: self.composer_text, text: text(&self.composer) }]
     }
 
-    /// Resize the root view to a new terminal size.
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) -> Vec<Mutation> {
         vec![
             int(handle(1), "width", i64::from(columns)),
@@ -264,9 +256,8 @@ impl Transcript {
     }
 }
 
-/// Long Markdown-shaped document: a followed scroll view of `lines` one-row paragraphs, each a
-/// row of five runs (two of them styled spans) the way the Markdown component mounts them;
-/// the last paragraph streams.
+/// A followed scroll view of `lines` one-row paragraphs, mounted the way the Markdown component
+/// does; the last one streams.
 #[derive(Clone, Debug)]
 pub(crate) struct Document {
     ids: Ids,
@@ -343,7 +334,6 @@ impl Document {
         (Self { ids, last_block, stream_node, stream_text, ticks: 0 }, initial)
     }
 
-    /// One streaming tick: grow the last line; every `LINE_TICKS` ticks start a new line.
     pub(crate) fn stream_tick(&mut self) -> Vec<Mutation> {
         self.ticks += 1;
         let mut ops = Vec::new();
@@ -367,7 +357,6 @@ impl Document {
     }
 }
 
-/// Dense dashboard: a grid of bordered, gradient-filled cards with live values.
 #[derive(Clone, Debug)]
 pub(crate) struct Dashboard {
     ids: Ids,
@@ -429,7 +418,6 @@ impl Dashboard {
         (Self { ids, scroll, cards, values }, initial)
     }
 
-    /// Hover feedback: recolor one card border.
     pub(crate) fn hover(&mut self, card: usize, on: bool) -> MutationBatch {
         let target = self.cards[card % self.cards.len()];
         let value = if on { "yellow" } else { "cyan" };
@@ -437,7 +425,6 @@ impl Dashboard {
         batch(ops)
     }
 
-    /// Live metric refresh for a handful of cards.
     pub(crate) fn metrics(&mut self, tick: usize) -> MutationBatch {
         let mut ops = Vec::new();
         for slot in 0..4 {
@@ -451,7 +438,6 @@ impl Dashboard {
         batch(ops)
     }
 
-    /// Scroll the dashboard to an absolute row.
     pub(crate) fn scroll_to(&mut self, row: i64) -> MutationBatch {
         batch(vec![
             Mutation::SetProperty {
@@ -509,7 +495,6 @@ impl Leaves {
         (Self { ids, counter }, initial)
     }
 
-    /// Replace the counter text; callers choose whether the new text changes the node's width.
     pub(crate) fn set_counter(&mut self, value: &str) -> MutationBatch {
         let ops = vec![
             Mutation::SetText { handle: self.counter, text: text(value) },

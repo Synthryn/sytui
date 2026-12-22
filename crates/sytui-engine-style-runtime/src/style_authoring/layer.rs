@@ -13,8 +13,8 @@ struct Entry {
     order: usize,
 }
 
-// Compact equal-priority writes within one source layer. Cross-layer and CSS
-// precedence still belong to the canonical cascade.
+// Compacts equal-priority writes within one source layer; the cascade handles precedence between
+// layers.
 pub(super) struct Layer<'a> {
     catalog: &'a StyleCatalog,
     pub(super) kind: StyleCascadeLayer,
@@ -84,8 +84,7 @@ impl<'a> Layer<'a> {
                 .checked_mul(btree_entry_bytes::<StylePropertyId, Entry>().ok_or_else(overflow)?)
                 .ok_or_else(overflow)?,
         )?;
-        // Orders are unique, so unstable sorting preserves every authored tie
-        // without a second sort buffer or a value clone.
+        // Orders are unique, so an unstable sort keeps authored order without a sort buffer.
         values.sort_unstable_by_key(|(_, entry)| entry.order);
         for (property, entry) in values {
             input.push_with_budget(self.kind, property, entry.value, budget)?;
@@ -102,6 +101,7 @@ pub(super) fn enumeration(
     budget.reserve(value.len())?;
     Ok(StyleValue::Enum(value.to_owned()))
 }
+
 fn overflow() -> crate::EngineError {
     crate::EngineError::invalid_input("authoring layer storage overflowed")
 }

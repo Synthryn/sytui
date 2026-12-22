@@ -20,15 +20,15 @@ use sytui_engine_text::{
 };
 
 pub use custom_paint::{
-    CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID, CustomPaintAuthority,
-    CustomPaintCapability, CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind,
-    CustomPaintFallback, CustomPaintGeometry, CustomPaintId, CustomPaintNode,
-    CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
-    CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, CustomPaintUsage,
-    MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS,
-    MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES, MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES,
-    MAX_CUSTOM_PAINT_LIST_TEXT_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
-    MAX_CUSTOM_PAINT_REGISTRATIONS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
+    CURRENT_CUSTOM_PAINT_REVISION, CustomPaintAuthority, CustomPaintCapability,
+    CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind, CustomPaintFallback,
+    CustomPaintGeometry, CustomPaintId, CustomPaintNode, CustomPaintPathCommand,
+    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry,
+    CustomPaintSemanticRole, CustomPaintSemantics, CustomPaintUsage, MAX_CUSTOM_PAINT_ID_BYTES,
+    MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS, MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES,
+    MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_LIST_TEXT_BYTES,
+    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_REGISTRATIONS,
+    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
@@ -60,13 +60,13 @@ pub use paint::{
 };
 pub use raster_promotion::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
-    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_REASONS, MAX_RASTER_PROMOTION_TEXT,
-    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, RasterPromotionCapability,
-    RasterPromotionContext, RasterPromotionError, RasterPromotionErrorKind,
-    RasterPromotionFallback, RasterPromotionFallbackReason, RasterPromotionLimits,
-    RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
-    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
-    RasterPromotionText, plan_raster_promotions, plan_raster_promotions_with_modal_marker,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES,
+    MAX_RASTER_PROMOTION_WORK, RasterPromotionCapability, RasterPromotionContext,
+    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionFallback,
+    RasterPromotionFallbackReason, RasterPromotionLimits, RasterPromotionModalMarker,
+    RasterPromotionPlan, RasterPromotionPlanner, RasterPromotionProfile,
+    RasterPromotionSearchMatch, RasterPromotionSelection, RasterPromotionText,
+    plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile,
 };
 pub use rgba_limits::{

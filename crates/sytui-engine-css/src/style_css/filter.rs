@@ -1,14 +1,9 @@
-//! CSS `filter` functions: lowering, the retained canonical text and the Filter Effects colour maths.
+//! CSS `filter` functions: lowering, retained canonical text and the colour maths of
+//! <https://www.w3.org/TR/filter-effects-1/#filter-functions>.
 //!
-//! A `filter` applies to the element and everything it paints, so the colour functions lower to a
-//! per-subtree colour transform applied to foreground, background, border, gradient and shadow
-//! colours. `blur()` needs sub-cell pixels the cell route does not have; it is recorded in
-//! [`FilterList::limited`] and reported as `SYTUI_STYLE_ROUTE_LIMITED`. `drop-shadow()` is
-//! lowered to box-shadow layers (see [`FilterList::drop_shadows`]).
-//!
-//! The matrices and transfer functions are the ones of
-//! <https://www.w3.org/TR/filter-effects-1/#filter-functions>; every function works on
-//! non-premultiplied sRGB channels in `0..=1` and clamps its result.
+//! Colour functions transform every colour the element and its subtree paint, on
+//! non-premultiplied sRGB channels in `0..=1`. `blur()` needs sub-cell pixels, so it is recorded
+//! in [`FilterList::limited`]; `drop-shadow()` becomes box-shadow layers.
 use super::{
     color::angle_degrees,
     paint::parse_shadows,

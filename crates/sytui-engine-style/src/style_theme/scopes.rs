@@ -484,8 +484,6 @@ impl ThemeScopes {
         }
     }
 
-    // -- resolution -----------------------------------------------------------------
-
     /// Resolve one variable as seen from `scope`.
     ///
     /// # Errors
@@ -537,8 +535,6 @@ impl ThemeScopes {
             diagnostics: resolver.diagnostics,
         })
     }
-
-    // -- dependency registration ----------------------------------------------------
 
     /// Register the reads of one resolution for `consumer`, in addition to
     /// anything it already registered. Call [`Self::unwatch`] before a full

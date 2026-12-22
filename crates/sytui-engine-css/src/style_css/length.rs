@@ -1,4 +1,3 @@
-//! `<length-percentage>` lowering to unquantized [`Length`] values.
 use super::{
     math::{self, Calc, check_expr},
     tokens::Tok,
@@ -38,12 +37,6 @@ pub(super) const SIGNED_NO_PERCENT: LenRule =
     LenRule { keywords: &[], negative: true, percent: false, full: false };
 pub(super) const RADIUS: LenRule =
     LenRule { keywords: &[], negative: false, percent: true, full: true };
-pub(super) const BASIS: LenRule = LenRule {
-    keywords: &["auto", "min-content", "max-content", "fit-content"],
-    negative: false,
-    percent: true,
-    full: false,
-};
 
 fn keyword(name: &str) -> Option<Length> {
     Some(match name {

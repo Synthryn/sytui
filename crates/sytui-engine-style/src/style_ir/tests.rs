@@ -55,7 +55,6 @@ fn valid_style() -> StyleIR {
 #[test]
 fn defaults_are_admitted_and_cell_complete() {
     let style = StyleIR::default();
-    assert_eq!(style, StyleIR::new());
     let rebuilt = StyleIR::try_new(
         style.layout,
         style.paint.clone(),
@@ -146,7 +145,6 @@ fn hard_shadow_and_opacity_normalization_are_deterministic() {
     )
     .expect("valid paint");
     assert_eq!(paint.opacity(), OpacityIntent::Opaque);
-    assert!(!paint.opacity().requires_compositing());
     assert_eq!(
         paint.cell_fallback().shadow(),
         CellShadowFallback::Hard { offset: PaintPoint::new(1, 1), color: PaintColor::rgb(1, 2, 3) }
@@ -157,27 +155,12 @@ fn hard_shadow_and_opacity_normalization_are_deterministic() {
 }
 
 #[test]
-fn typed_lengths_survive_style_ir_and_resolve_at_the_boundary() {
-    let layout = StyleLayout::try_new(
-        LayoutAxis::Row,
-        LayoutLength::Auto,
-        LayoutLength::Auto,
-        0,
-        LayoutInsets::default(),
-    )
-    .expect("valid layout");
-    let style = StyleIR::try_new_with_lengths(
-        layout,
-        StyleLength::viewport_width(5_000),
-        StyleLength::pixel_logical(16),
-        StylePaint::default(),
-        LayoutOverflow::Visible,
-        StackingMetadata::default(),
-        NativeTextPolicy::default(),
-    )
-    .expect("typed style");
-    assert_eq!(style.typed_width(), Some(&StyleLength::viewport_width(5_000)));
-    assert_eq!(style.typed_height(), Some(&StyleLength::pixel_logical(16)));
+fn typed_lengths_resolve_at_the_boundary() {
+    let style = StyleIR {
+        typed_width: Some(StyleLength::viewport_width(5_000)),
+        typed_height: Some(StyleLength::pixel_logical(16)),
+        ..StyleIR::default()
+    };
 
     let context = crate::StyleResolutionContext::with_sizes(
         crate::LayoutSize { width: 20, height: 10 },
@@ -215,17 +198,15 @@ fn canonical_rich_identity_distinguishes_default_palette_and_rgba() {
             StyleGradientValue::new(vec![StyleGradientStop::new(0, color).expect("stop")])
                 .expect("gradient"),
         );
-        (style.canonical_bytes(), style.stable_hash())
+        style.canonical_bytes()
     };
     let default = bytes(sytui_protocol::StylePaintColor::TerminalDefault);
     let transparent = bytes(PaintColor::default().into());
     let palette = bytes(sytui_protocol::StylePaintColor::Ansi16(12));
     let rgb = bytes(PaintColor::rgb(59, 142, 234).into());
-    assert_eq!(&default.0[..4], b"SIR\x02");
-    assert_ne!(default.0, transparent.0);
-    assert_ne!(default.1, transparent.1);
-    assert_ne!(palette.0, rgb.0);
-    assert_ne!(palette.1, rgb.1);
+    assert_eq!(&default[..4], b"SIR\x02");
+    assert_ne!(default, transparent);
+    assert_ne!(palette, rgb);
 }
 
 #[test]

@@ -1,15 +1,11 @@
 //! Conservative world-space footprints used to interleave cell and native painting.
 
-use crate::{PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform};
+use crate::{PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform, custom_paint::intersect};
 
 use super::model::CellLoweringError;
 
-/// A conservative world-space footprint used for cell/native interleaving.
-///
-/// `Uncertain` retains an outer bound when one is available. Disjoint outer
-/// bounds are enough to prove that two entries cannot overlap; otherwise the
-/// cell path promotes conservatively instead of guessing through a mask or
-/// unsupported transform.
+/// World-space bounds of one node. `Uncertain` keeps an outer bound where one exists: disjoint
+/// outer bounds still prove two entries cannot overlap, anything else promotes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Footprint {
     Empty,
@@ -78,7 +74,7 @@ fn collect_world_footprints(
             "paint footprint source order exceeds admitted node count",
         ));
     }
-    if is_paintable_node(node) {
+    if node.is_paintable() {
         footprints[current] = world_footprint(node, context);
     }
     let child_context = child_footprint_context(node, context);
@@ -160,9 +156,7 @@ fn child_footprint_context(
     context: WorldFootprintContext,
 ) -> WorldFootprintContext {
     match node {
-        PaintNode::Clip(clip) => {
-            clip_context(context, clip.rect, false, PaintTransform::identity())
-        }
+        PaintNode::Clip(clip) => clip_context(context, clip.rect, false),
         PaintNode::ClipChain(clip) => {
             if clip.chain.is_unbounded() {
                 return context;
@@ -177,7 +171,7 @@ fn child_footprint_context(
                         crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
                     )
                 }) || clip.chain.clips().iter().any(|entry| !axis_aligned(entry.transform()));
-            clip_context(context, bounds, masked, PaintTransform::identity())
+            clip_context(context, bounds, masked)
         }
         PaintNode::Transform(transform) => {
             let combined = context
@@ -211,16 +205,12 @@ fn clip_context(
     context: WorldFootprintContext,
     bounds: PaintRect,
     masked: bool,
-    local_transform: PaintTransform,
 ) -> WorldFootprintContext {
     if context.empty {
         return context;
     }
-    let Some(parent_transform) = context.transform else {
+    let Some(transform) = context.transform else {
         return WorldFootprintContext { uncertain: true, ..context };
-    };
-    let Some(transform) = compose_transforms(parent_transform, local_transform) else {
-        return WorldFootprintContext { transform: None, uncertain: true, ..context };
     };
     let Some(bounds) = transform_rect_bounds(bounds, transform) else {
         return WorldFootprintContext { empty: true, ..context };
@@ -229,26 +219,25 @@ fn clip_context(
     WorldFootprintContext {
         clip,
         empty: clip.is_none(),
-        uncertain: context.uncertain || masked || !axis_aligned(local_transform),
+        uncertain: context.uncertain || masked,
         ..context
     }
 }
 
 fn compose_transforms(parent: PaintTransform, child: PaintTransform) -> Option<PaintTransform> {
     let multiply = |left: i32, right: i32| i64::from(left).checked_mul(i64::from(right));
-    let add = |values: [Option<i64>; 3]| {
-        values.into_iter().try_fold(0_i64, |sum, value| sum.checked_add(value?))
-    };
-    let m11 = add([multiply(parent.m11, child.m11), multiply(parent.m21, child.m12), Some(0)])?;
-    let m12 = add([multiply(parent.m12, child.m11), multiply(parent.m22, child.m12), Some(0)])?;
-    let m21 = add([multiply(parent.m11, child.m21), multiply(parent.m21, child.m22), Some(0)])?;
-    let m22 = add([multiply(parent.m12, child.m21), multiply(parent.m22, child.m22), Some(0)])?;
-    let tx = add([
+    let add =
+        |terms: &[Option<i64>]| terms.iter().try_fold(0_i64, |sum, term| sum.checked_add((*term)?));
+    let m11 = add(&[multiply(parent.m11, child.m11), multiply(parent.m21, child.m12)])?;
+    let m12 = add(&[multiply(parent.m12, child.m11), multiply(parent.m22, child.m12)])?;
+    let m21 = add(&[multiply(parent.m11, child.m21), multiply(parent.m21, child.m22)])?;
+    let m22 = add(&[multiply(parent.m12, child.m21), multiply(parent.m22, child.m22)])?;
+    let tx = add(&[
         multiply(parent.m11, child.tx),
         multiply(parent.m21, child.ty),
         Some(i64::from(parent.tx)),
     ])?;
-    let ty = add([
+    let ty = add(&[
         multiply(parent.m12, child.tx),
         multiply(parent.m22, child.ty),
         Some(i64::from(parent.ty)),
@@ -294,24 +283,9 @@ fn transform_rect_bounds(rect: PaintRect, transform: PaintTransform) -> Option<P
 }
 
 fn intersect_optional(left: Option<PaintRect>, right: Option<PaintRect>) -> Option<PaintRect> {
-    match (left, right) {
-        (None, value) | (value, None) => value,
-        (Some(left), Some(right)) => {
-            let left_edge = i64::from(left.x).checked_add(i64::from(left.width))?;
-            let right_edge = i64::from(right.x).checked_add(i64::from(right.width))?;
-            let top_edge = i64::from(left.y).checked_add(i64::from(left.height))?;
-            let bottom_edge = i64::from(right.y).checked_add(i64::from(right.height))?;
-            let x = i64::from(left.x).max(i64::from(right.x));
-            let y = i64::from(left.y).max(i64::from(right.y));
-            let right = left_edge.min(right_edge);
-            let bottom = top_edge.min(bottom_edge);
-            (right > x && bottom > y).then_some(PaintRect::new(
-                i32::try_from(x).ok()?,
-                i32::try_from(y).ok()?,
-                u32::try_from(right - x).ok()?,
-                u32::try_from(bottom - y).ok()?,
-            ))
-        }
+    match left {
+        Some(left) => intersect(left, right),
+        None => right,
     }
 }
 
@@ -345,21 +319,6 @@ fn shadow_bounds(
 
 pub(crate) const fn axis_aligned(transform: PaintTransform) -> bool {
     transform.m12 == 0 && transform.m21 == 0
-}
-
-const fn is_paintable_node(node: &PaintNode) -> bool {
-    matches!(
-        node,
-        PaintNode::Custom(_)
-            | PaintNode::Path(_)
-            | PaintNode::NativeTextAnchor(_)
-            | PaintNode::CellSurface(_)
-            | PaintNode::Rect(_)
-            | PaintNode::RoundedRect(_)
-            | PaintNode::Gradient(_)
-            | PaintNode::Shadow(_)
-            | PaintNode::Image(_)
-    )
 }
 
 fn paint_rects_overlap(left: PaintRect, right: PaintRect) -> bool {

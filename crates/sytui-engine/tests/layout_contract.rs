@@ -195,7 +195,7 @@ fn shrink_tracks_never_become_negative_when_maximums_exhaust_zero_space() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(
             LayoutViewport { columns: 20, rows: 1 },
-            root_with_width(vec![bounded, intrinsic], 0, 1),
+            root(vec![bounded, intrinsic], 0, 1),
         ))
         .expect("zero-space shrink vector should solve");
 
@@ -427,10 +427,10 @@ fn nested_center_or_end_align_self_withholds_unsafe_container_baseline() {
 }
 
 #[test]
-fn twenty_column_viewport_is_admitted_without_float_conversion() {
+fn a_bare_root_fills_the_viewport() {
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1)))
-        .expect("twenty-column viewport should solve");
+        .expect("bare root should solve");
 
     assert_eq!(placement(&result, 1).rect.width, 20);
     assert_eq!(placement(&result, 1).rect.height, 1);

@@ -19,7 +19,7 @@ fn frame(value: &str, columns: usize) -> CompositeFrame {
 }
 
 #[test]
-fn cache_hits_are_logarithmic_and_residency_stays_weight_bounded() {
+fn a_hit_is_counted_and_weight_stays_bounded() {
     let mut cache = RenderCache::new(2, 100_000).expect("cache");
     let key = RenderCacheKey::new(1, 4, default_unicode_profile());
     assert!(cache.insert(key, frame("one", 4)));

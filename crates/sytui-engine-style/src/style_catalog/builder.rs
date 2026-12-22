@@ -438,7 +438,7 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
             "requires a PaintIR compositor; ANSI cells reject opacity below 100% because the terminal-owned default backdrop may be unknown",
         ),
         "transform" => Some("preserves the layout box and omits non-cell geometric transforms"),
-        name if name == "outline-width" || name == "outline-color" => {
+        "outline-width" | "outline-color" => {
             Some("uses the terminal border and focus-ring glyph approximation")
         }
         name if name.starts_with("transition-") || name.starts_with("animation-") => {

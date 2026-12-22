@@ -343,7 +343,7 @@ fn token_variants_report_which_authored_tokens_survived() {
     assert!(tokens[0].is_active(), "an unprefixed token is always present");
     assert!(!tokens[1].is_active() && !tokens[2].is_active(), "no state evidence supplied");
     assert_eq!(tokens[1].reason_code(), Some("predicate-inactive"));
-    assert!(format!("{tokens:?}").contains("hover") || tokens[1].code() == "hover");
+    assert_eq!(tokens[1].code(), "hover");
 }
 
 #[test]

@@ -65,11 +65,10 @@ impl StyleRegistryEntry {
         })
     }
 
-    /// Attach and validate the runtime-context contract owned by this entry.
+    /// Attach and validate the runtime-context contract of this entry.
     ///
-    /// This metadata is part of the canonical registry record, not a catalog
-    /// sidecar. Context-only entries must name a dependency, fail closed while
-    /// unknown, and carry a non-static generation scope.
+    /// Context-only entries must name a dependency, be inactive while unknown,
+    /// and carry a non-static generation scope.
     ///
     /// # Errors
     ///

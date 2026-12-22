@@ -44,7 +44,6 @@ fn parse_local_predicate(
         || value.contains('=')
         || key.len() > crate::MAX_STYLE_DATA_STATE_KEY_BYTES
         || value.len() > crate::MAX_STYLE_DATA_STATE_VALUE_BYTES
-        || key.chars().any(char::is_control)
         || value.chars().any(char::is_control)
         || !key.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         || value.bytes().any(|byte| byte.is_ascii_whitespace())

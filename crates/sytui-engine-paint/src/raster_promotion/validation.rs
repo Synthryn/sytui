@@ -60,6 +60,7 @@ impl fmt::Display for RasterPromotionError {
 }
 
 impl std::error::Error for RasterPromotionError {}
+
 pub(super) fn union_rect(left: Option<PaintRect>, right: Option<PaintRect>) -> Option<PaintRect> {
     match (left, right) {
         (None, value) | (value, None) => value,
@@ -125,6 +126,7 @@ pub(super) fn outermost_context(
 ) -> Result<PaintContextId, RasterPromotionError> {
     if is_descendant(order, candidate, current, budget)? { Ok(candidate) } else { Ok(current) }
 }
+
 #[expect(clippy::needless_pass_by_value, reason = "map_err supplies owned bounded error values")]
 pub(super) fn paint_error(error: PaintError) -> RasterPromotionError {
     let kind = match error.kind() {

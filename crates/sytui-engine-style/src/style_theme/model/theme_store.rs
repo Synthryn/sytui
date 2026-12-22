@@ -37,26 +37,6 @@ pub struct StyleThemeChange {
     changed_tokens: BTreeSet<StyleTokenReference>,
 }
 
-impl StyleThemeChange {
-    /// Return the generation after this change.
-    #[must_use]
-    pub const fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    /// Return changed token keys in deterministic order.
-    #[must_use]
-    pub fn changed_tokens(&self) -> &BTreeSet<StyleTokenReference> {
-        &self.changed_tokens
-    }
-
-    /// Return whether this change affects one dependency set.
-    #[must_use]
-    pub fn affects(&self, dependencies: &StyleDependencySet) -> bool {
-        dependencies.intersects(&self.changed_tokens)
-    }
-}
-
 /// A mutable, bounded theme token store.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleTheme {
@@ -186,21 +166,6 @@ impl StyleTheme {
         self.set_token(StyleTokenReference::named(name)?, value)
     }
 
-    /// Remove one token and advance the theme generation when it existed.
-    pub fn remove_token(&mut self, reference: &StyleTokenReference) -> Option<StyleTokenValue> {
-        let removed = self.tokens.remove(reference);
-        if removed.is_some() {
-            // A live theme can only exhaust u64 generations after an
-            // impossible number of committed mutations. Keeping removal
-            // infallible makes cleanup ergonomic; insertion remains the
-            // checked boundary for ordinary callers.
-            self.generation = self.generation.saturating_add(1);
-            self.content_revision = theme_content_hash(&self.tokens);
-            self.record_change_unchecked(reference.clone());
-        }
-        removed
-    }
-
     /// Return the current theme generation.
     #[must_use]
     pub const fn generation(&self) -> u64 {
@@ -213,18 +178,6 @@ impl StyleTheme {
         StyleThemeIdentity { lineage: self.lineage, content_revision: self.content_revision }
     }
 
-    /// Return the stable lineage identifier of this theme.
-    #[must_use]
-    pub const fn lineage(&self) -> u64 {
-        self.lineage
-    }
-
-    /// Return the stable hash of this theme's current token content.
-    #[must_use]
-    pub const fn content_revision(&self) -> u64 {
-        self.content_revision
-    }
-
     /// Return tokens in stable key order.
     #[must_use]
     pub fn tokens(&self) -> &BTreeMap<StyleTokenReference, StyleTokenValue> {
@@ -235,13 +188,6 @@ impl StyleTheme {
     #[must_use]
     pub fn token(&self, reference: &StyleTokenReference) -> Option<&StyleTokenValue> {
         self.tokens.get(reference)
-    }
-
-    /// Look up a token in the flat theme namespace.
-    #[must_use]
-    pub fn named_token(&self, name: &str) -> Option<&StyleTokenValue> {
-        let reference = StyleTokenReference::named(name).ok()?;
-        self.token(&reference)
     }
 
     /// Overlay this theme with another token layer.
@@ -284,18 +230,6 @@ impl StyleTheme {
         Some(changed)
     }
 
-    /// Return whether a computed result with these dependencies is stale.
-    #[must_use]
-    pub fn invalidates(&self, dependencies: &StyleDependencySet, generation: u64) -> bool {
-        if generation == self.generation || dependencies.is_empty() {
-            return false;
-        }
-        match self.changes_since(generation) {
-            Some(changed) => dependencies.intersects(&changed),
-            None => true,
-        }
-    }
-
     /// Return whether a computed result is stale, using its lineage and
     /// content identity before consulting precise same-lineage change history.
     #[must_use]
@@ -317,7 +251,7 @@ impl StyleTheme {
         if generation == self.generation {
             return true;
         }
-        match self.changes_since_generation(generation) {
+        match self.changes_since(generation) {
             Some(changed) => dependencies.intersects(&changed),
             None => true,
         }
@@ -352,21 +286,12 @@ impl StyleTheme {
                 "style theme generation is exhausted",
             )
         })?;
-        self.record_change_unchecked(reference);
-        Ok(())
-    }
-
-    fn changes_since_generation(&self, generation: u64) -> Option<BTreeSet<StyleTokenReference>> {
-        self.changes_since(generation)
-    }
-
-    fn record_change_unchecked(&mut self, reference: StyleTokenReference) {
-        let mut changed_tokens = BTreeSet::new();
-        changed_tokens.insert(reference);
+        let changed_tokens = BTreeSet::from([reference]);
         self.changes.push(StyleThemeChange { generation: self.generation, changed_tokens });
         if self.changes.len() > MAX_STYLE_THEME_CHANGE_HISTORY {
             self.changes.remove(0);
         }
+        Ok(())
     }
 }
 

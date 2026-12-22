@@ -7,7 +7,7 @@ use super::{
         PaintTransform, StackingMetadata,
     },
     text::{NativeTextPolicy, NativeTextSource, RasterPromotionMetadata, RasterPromotionReason},
-    types::{PaintError, PaintResourceRef},
+    types::PaintResourceRef,
 };
 
 /// A reference to native text positioned in the paint stream.
@@ -25,7 +25,7 @@ pub struct NativeTextAnchor {
     pub source: Option<NativeTextSource>,
     /// Explicit reason data supplied when this text is raster-promoted.
     pub promotion: Option<RasterPromotionMetadata>,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -65,43 +65,12 @@ impl NativeTextAnchor {
         self
     }
 
-    /// Attach semantic, copy, and search text inherited from one source string.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the source text exceeds the retained metadata
-    /// bound.
-    pub fn with_source_text<T: AsRef<str>>(mut self, source_text: T) -> Result<Self, PaintError> {
-        self.source = Some(NativeTextSource::new(source_text)?);
-        Ok(self)
-    }
-
-    /// Attach explicit raster-promotion metadata.
-    #[must_use]
-    pub fn with_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
-        self.promotion = Some(promotion);
-        self
-    }
-
     /// Attach one raster-promotion reason.
     #[must_use]
     pub fn with_promotion_reason(mut self, reason: RasterPromotionReason) -> Self {
         let promotion = self.promotion.take().unwrap_or_default().with_reason(reason);
         self.promotion = Some(promotion);
         self
-    }
-
-    /// Attach bounded promotion metadata from a reason sequence.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reason sequence exceeds its bound.
-    pub fn with_promotion_reasons<I>(mut self, reasons: I) -> Result<Self, PaintError>
-    where
-        I: IntoIterator<Item = RasterPromotionReason>,
-    {
-        self.promotion = Some(RasterPromotionMetadata::from_reasons(reasons)?);
-        Ok(self)
     }
 
     /// Replace stacking metadata.
@@ -143,7 +112,7 @@ pub struct CellSurface {
     pub resource: PaintResourceRef,
     /// Bounds reserved by the surface.
     pub bounds: PaintRect,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -215,7 +184,7 @@ pub struct Rect {
     /// Whether this edge belongs to the node's outline rather than its border: an
     /// outline paints outside the border box and is gathered apart from the border.
     pub outline: bool,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -290,7 +259,7 @@ pub struct RoundedRect {
     /// The corners (nonzero) a cell renderer rounds on a filled box with block caps. The
     /// radii may fit to nothing on a one-row box, so the caps follow the authored corners.
     pub cell_caps: CornerRadii,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -391,7 +360,7 @@ pub struct Gradient {
     pub stops: Vec<GradientStop>,
     /// How the box maps to the stops.
     pub shape: GradientShape,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -450,7 +419,7 @@ pub struct Shadow {
     pub radii: CornerRadii,
     /// Paint inside the shape (CSS `inset`) instead of outside it.
     pub inset: bool,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -522,7 +491,7 @@ pub struct Image {
     pub pixelated: bool,
     /// Opacity (0 is transparent and 255 is opaque).
     pub opacity: u8,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -549,13 +518,6 @@ impl Image {
         self
     }
 
-    /// Scale with nearest-neighbour sampling.
-    #[must_use]
-    pub const fn with_pixelated(mut self, pixelated: bool) -> Self {
-        self.pixelated = pixelated;
-        self
-    }
-
     /// Return the surface with a different opacity from 0 (transparent) to 255 (opaque).
     #[must_use]
     pub const fn with_opacity(mut self, opacity: u8) -> Self {
@@ -578,7 +540,7 @@ pub struct Clip {
     pub rect: PaintRect,
     /// Nodes painted within the clip.
     pub children: Vec<PaintNode>,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -604,7 +566,7 @@ pub struct PaintClipChainNode {
     pub chain: PaintClipChain,
     /// Nodes painted under the chain.
     pub children: Vec<PaintNode>,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -632,7 +594,7 @@ pub struct Transform {
     pub transform: PaintTransform,
     /// Nodes painted under the transform.
     pub children: Vec<PaintNode>,
-    /// Metadata for a later stacking resolver.
+    /// Stacking metadata.
     pub stacking: StackingMetadata,
 }
 
@@ -656,11 +618,8 @@ impl Transform {
     }
 }
 
-/// A composited group whose children share one opacity.
-///
-/// Opacity groups remain structural `PaintIR` nodes. They are not rasterized or
-/// lowered here; a renderer can decide whether it supports the group while
-/// retaining the ordered child context and its source metadata.
+/// A group whose children share one opacity, kept as a structural node so each renderer decides
+/// how to composite it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OpacityGroup {
     /// Bounds reserved by the group.

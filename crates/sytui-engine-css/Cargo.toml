@@ -10,8 +10,5 @@ publish.workspace = true
 [features]
 default = []
 
-[dependencies]
-sytui-protocol = { workspace = true }
-
 [lints]
 workspace = true

@@ -144,7 +144,7 @@ impl StyleValueCompiler<'_> {
                 let raw_value = if entry.name() == "opacity" {
                     parse_opacity(value, *scale)
                 } else {
-                    parse_scaled(value, *scale)
+                    parse_decimal(value, *scale)
                 }
                 .map_err(|detail| Self::invalid_value(entry, source, value, detail))?;
                 StyleValue::fixed_point(raw_value, *scale)
@@ -578,46 +578,6 @@ fn parse_fraction(value: &str) -> Result<(i64, u64), String> {
     Ok((numerator, denominator))
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn parse_scaled(value: &str, scale: u8) -> Result<i64, String> {
-    let scale = usize::from(scale);
-    let sign = if value.starts_with('-') { -1_i128 } else { 1_i128 };
-    let value = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    if whole.is_empty() && fraction.is_empty()
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-        || fraction.len() > scale
-    {
-        return Err("fixed-point value has invalid decimal syntax".to_owned());
-    }
-    let whole = if whole.is_empty() {
-        0_i128
-    } else {
-        whole.parse::<i128>().map_err(|_| "fixed-point value is too large".to_owned())?
-    };
-    let fraction_value = if fraction.is_empty() {
-        0_i128
-    } else {
-        fraction.parse::<i128>().map_err(|_| "fixed-point fraction is too large".to_owned())?
-    };
-    let factor = 10_i128
-        .checked_pow(u32::try_from(scale).map_err(|_| "fixed-point scale is too large".to_owned())?)
-        .ok_or_else(|| "fixed-point scale is too large".to_owned())?;
-    let padding = 10_i128
-        .checked_pow(
-            u32::try_from(scale - fraction.len())
-                .map_err(|_| "fixed-point scale is too large".to_owned())?,
-        )
-        .ok_or_else(|| "fixed-point scale is too large".to_owned())?;
-    let raw = whole
-        .checked_mul(factor)
-        .and_then(|value| value.checked_add(fraction_value.checked_mul(padding)?))
-        .and_then(|value| value.checked_mul(sign))
-        .ok_or_else(|| "fixed-point value overflows".to_owned())?;
-    i64::try_from(raw).map_err(|_| "fixed-point value is outside the signed range".to_owned())
-}
-
 fn parse_opacity(value: &str, scale: u8) -> Result<i64, String> {
     if let Some(value) = value.strip_suffix('%') {
         let percent = parse_decimal(value, 2)?;
@@ -627,18 +587,16 @@ fn parse_opacity(value: &str, scale: u8) -> Result<i64, String> {
         return percent
             .checked_mul(factor)
             .and_then(|value| value.checked_div(100))
-            .map_or_else(|| Err("opacity value overflows".to_owned()), Ok);
+            .ok_or_else(|| "opacity value overflows".to_owned());
     }
     if !value.contains('.') {
         let percent = parse_integer(value)?;
         let factor = 10_i64
             .checked_pow(u32::from(scale.saturating_sub(2)))
             .ok_or_else(|| "opacity scale is too large".to_owned())?;
-        return percent
-            .checked_mul(factor)
-            .map_or_else(|| Err("opacity value overflows".to_owned()), Ok);
+        return percent.checked_mul(factor).ok_or_else(|| "opacity value overflows".to_owned());
     }
-    parse_scaled(value, scale)
+    parse_decimal(value, scale)
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]

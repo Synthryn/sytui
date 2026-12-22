@@ -7,10 +7,6 @@ pub use cells::{CellGrid, CellRole, CellSpan, CursorLocation, TextCell, TextFram
 
 /// A renderer-owned style identity.
 ///
-/// The engine does not expose protocol or terminal style records here.  A
-/// host resolves its style table to a stable identity before constructing a
-/// run, and every cell produced from that run retains the identity.
-///
 /// The identity is held as little-endian bytes next to a 16-bit link so the
 /// style is 10 bytes with 1-byte alignment: a screen cell keeps its link
 /// inside the padding it already had.
@@ -106,70 +102,40 @@ impl TextRun {
     ///
     /// Returns an error when `text` exceeds the retained input bound.
     pub fn new<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
-        let text = text.as_ref();
-        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
-            return Err(TextRunError::InputTooLarge {
-                actual: text.len(),
-                maximum: crate::MAX_UNICODE_INPUT_BYTES,
-            });
-        }
-        Ok(Self {
-            text: text.to_vec(),
-            style,
-            selectable: true,
-            source: TextRunSource::SelfText { tracked: true },
-            source_owner: None,
-        })
+        Self::self_sourced(text.as_ref(), style, true)
     }
 
+    /// Construct a run whose spans report no authored source range.
+    ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns an error when `text` exceeds the retained input bound.
     pub fn new_untracked<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
-        let text = text.as_ref();
-        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
-            return Err(TextRunError::InputTooLarge {
-                actual: text.len(),
-                maximum: crate::MAX_UNICODE_INPUT_BYTES,
-            });
-        }
-        Ok(Self {
-            text: text.to_vec(),
-            style,
-            selectable: true,
-            source: TextRunSource::SelfText { tracked: false },
-            source_owner: None,
-        })
+        Self::self_sourced(text.as_ref(), style, false)
     }
 
+    /// Construct a run whose displayed text replaces `ranges` of a different `source`.
+    ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns an error when `text` or `source` exceeds the retained input bound.
     pub fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
         text: T,
         source: S,
         ranges: Vec<SourceMapRange>,
         style: TextStyle,
     ) -> Result<Self, TextRunError> {
-        let text = text.as_ref();
-        let source = source.as_ref();
-        if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
-            return Err(TextRunError::InputTooLarge {
-                actual: text.len(),
-                maximum: crate::MAX_UNICODE_INPUT_BYTES,
-            });
-        }
-        if source.len() > crate::MAX_UNICODE_INPUT_BYTES {
-            return Err(TextRunError::InputTooLarge {
-                actual: source.len(),
-                maximum: crate::MAX_UNICODE_INPUT_BYTES,
-            });
-        }
+        let text = admit(text.as_ref())?;
+        let source = TextRunSource::Mapped { text: admit(source.as_ref())?, ranges };
+        Ok(Self { text, style, selectable: true, source, source_owner: None })
+    }
+
+    fn self_sourced(text: &[u8], style: TextStyle, tracked: bool) -> Result<Self, TextRunError> {
         Ok(Self {
-            text: text.to_vec(),
+            text: admit(text)?,
             style,
             selectable: true,
-            source: TextRunSource::Mapped { text: source.to_vec(), ranges },
+            source: TextRunSource::SelfText { tracked },
             source_owner: None,
         })
     }
@@ -185,12 +151,6 @@ impl TextRun {
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.text
-    }
-
-    /// Return the original text when it is valid UTF-8.
-    #[must_use]
-    pub fn text(&self) -> Option<&str> {
-        std::str::from_utf8(&self.text).ok()
     }
 
     /// Return the style identity retained by this run.
@@ -218,40 +178,6 @@ impl TextRun {
         match &self.source {
             TextRunSource::SelfText { .. } => &self.text,
             TextRunSource::Mapped { text, .. } => text,
-        }
-    }
-
-    /// Append the run's identity-affecting fields to a cache key payload.
-    pub fn append_cache_key(&self, payload: &mut Vec<u8>) {
-        payload.push(u8::from(self.selectable));
-        match self.source_owner {
-            Some(owner) => {
-                payload.push(1);
-                payload.extend_from_slice(&owner.to_le_bytes());
-            }
-            None => payload.push(0),
-        }
-        match &self.source {
-            TextRunSource::SelfText { tracked } => {
-                payload.push(0);
-                payload.push(u8::from(*tracked));
-            }
-            TextRunSource::Mapped { text, ranges } => {
-                payload.push(1);
-                payload.extend_from_slice(&(text.len() as u64).to_le_bytes());
-                payload.extend_from_slice(text);
-                payload.extend_from_slice(&(ranges.len() as u64).to_le_bytes());
-                for range in ranges {
-                    for value in [
-                        range.display_start,
-                        range.display_end,
-                        range.source_start,
-                        range.source_end,
-                    ] {
-                        payload.extend_from_slice(&(value as u64).to_le_bytes());
-                    }
-                }
-            }
         }
     }
 
@@ -300,7 +226,7 @@ pub struct TextSelection {
 }
 
 impl TextSelection {
-    /// Construct a non-empty, ordered source range.
+    /// Construct an ordered source range.
     ///
     /// # Errors
     ///
@@ -363,10 +289,8 @@ impl TextCursor {
         self
     }
 
-    /// Return the source offset requested by the host.
-    #[must_use]
-    pub const fn offset(self) -> usize {
-        self.offset
+    pub(super) const fn located(self, row: usize, column: usize) -> CursorLocation {
+        CursorLocation { row, column, shape: self.shape, visible: self.visible, color: self.color }
     }
 
     /// Return the requested cursor shape.
@@ -405,13 +329,30 @@ impl GlyphId {
     /// Return a glyph identity derived from this one and a new style.
     #[must_use]
     pub fn restyled(self, style: TextStyle) -> Self {
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let mut hash = FNV_OFFSET;
         for value in [self.0, style.id(), u64::from(style.link())] {
-            for byte in value.to_le_bytes() {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(0x0100_0000_01b3);
-            }
+            hash = fnv1a(hash, &value.to_le_bytes());
         }
         Self(if hash == 0 { 1 } else { hash })
     }
+}
+
+pub(super) const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+
+pub(super) fn fnv1a(mut hash: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn admit(bytes: &[u8]) -> Result<Vec<u8>, TextRunError> {
+    if bytes.len() > crate::MAX_UNICODE_INPUT_BYTES {
+        return Err(TextRunError::InputTooLarge {
+            actual: bytes.len(),
+            maximum: crate::MAX_UNICODE_INPUT_BYTES,
+        });
+    }
+    Ok(bytes.to_vec())
 }

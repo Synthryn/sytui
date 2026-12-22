@@ -9,35 +9,22 @@ use sytui_engine::{
     default_unicode_profile, diff_frames,
 };
 
-fn screen(value: &str, columns: usize, style: u64) -> ScreenBuffer {
-    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
-    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
-        .expect("text buffer")
-        .layout(columns, TextLayoutOptions::default())
-        .expect("text frame");
-    ScreenBuffer::from_frame(&frame).expect("screen")
-}
-
-fn screen_with_options(
+fn frame(
     value: &str,
     columns: usize,
     style: u64,
     options: TextLayoutOptions,
-) -> ScreenBuffer {
-    let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
-    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
-        .expect("text buffer")
-        .layout(columns, options)
-        .expect("text frame");
-    ScreenBuffer::from_frame(&frame).expect("screen")
-}
-
-fn frame(value: &str, columns: usize, style: u64) -> sytui_engine::TextFrame {
+) -> sytui_engine::TextFrame {
     let run = TextRun::new(value, TextStyle::new(style)).expect("bounded run");
     TextRunBuffer::new(&[run], default_unicode_profile())
         .expect("text buffer")
-        .layout(columns, TextLayoutOptions::default())
+        .layout(columns, options)
         .expect("text frame")
+}
+
+fn screen(value: &str, columns: usize, style: u64) -> ScreenBuffer {
+    ScreenBuffer::from_frame(&frame(value, columns, style, TextLayoutOptions::default()))
+        .expect("screen")
 }
 
 #[test]
@@ -76,7 +63,7 @@ fn wide_span_changes_remain_atomic() {
 
 #[test]
 fn shifted_wide_composition_emits_clear_then_redraw() {
-    let wide = frame("界", 3, 1);
+    let wide = frame("界", 3, 1, TextLayoutOptions::default());
     let before = compose(
         4,
         1,
@@ -108,15 +95,11 @@ fn shifted_wide_composition_emits_clear_then_redraw() {
 #[test]
 fn metadata_only_changes_emit_one_atomic_replacement() {
     let before = screen("a界", 4, 1);
-    let after = screen_with_options(
-        "a界",
-        4,
-        1,
-        TextLayoutOptions {
-            selection: Some(TextSelection::new(1, 4).expect("selection")),
-            cursor: Some(TextCursor::new(1, CursorShape::Underline, true)),
-        },
-    );
+    let options = TextLayoutOptions {
+        selection: Some(TextSelection::new(1, 4).expect("selection")),
+        cursor: Some(TextCursor::new(1, CursorShape::Underline, true)),
+    };
+    let after = ScreenBuffer::from_frame(&frame("a界", 4, 1, options)).expect("screen");
     let diff = diff_frames(Some(&before), &after).expect("diff");
 
     assert_eq!(diff.operation_count(), 1);
@@ -165,11 +148,7 @@ fn first_frame_writes_only_occupied_spans() {
 #[test]
 fn styled_empty_cells_emit_one_contiguous_style_replacement() {
     let style = TextStyle::new((1_u64 << 63) | (5 << 33));
-    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
-    let frame = TextRunBuffer::new(&[empty], default_unicode_profile())
-        .expect("text buffer")
-        .layout(1, TextLayoutOptions::default())
-        .expect("empty frame");
+    let frame = frame("", 1, 0, TextLayoutOptions::default());
     let after = compose(
         4,
         2,
@@ -192,19 +171,11 @@ fn styled_empty_cells_emit_one_contiguous_style_replacement() {
 #[test]
 fn opaque_fill_repaints_after_clearing_an_underlying_glyph() {
     let style = TextStyle::new((1_u64 << 63) | (5 << 33));
-    let glyph = TextRun::new("x", TextStyle::new(1)).expect("glyph run");
-    let glyph_frame = TextRunBuffer::new(&[glyph], default_unicode_profile())
-        .expect("glyph buffer")
-        .layout(1, TextLayoutOptions::default())
-        .expect("glyph frame");
+    let glyph_frame = frame("x", 1, 1, TextLayoutOptions::default());
     let before =
         compose(4, 1, &[PaintSurface::new(glyph_frame, VisualLayer::Content, 0).with_origin(2, 0)])
             .expect("underlay");
-    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
-    let empty_frame = TextRunBuffer::new(&[empty], default_unicode_profile())
-        .expect("empty buffer")
-        .layout(1, TextLayoutOptions::default())
-        .expect("empty frame");
+    let empty_frame = frame("", 1, 0, TextLayoutOptions::default());
     let after = compose(
         4,
         1,
@@ -228,11 +199,7 @@ fn opaque_fill_repaints_after_clearing_an_underlying_glyph() {
 fn glyphs_replaced_by_a_styled_fill_are_repainted_once_as_one_run() {
     let fill = TextStyle::new((1_u64 << 63) | (272 << 33));
     let before = screen("abcd", 4, 1);
-    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
-    let empty_frame = TextRunBuffer::new(&[empty], default_unicode_profile())
-        .expect("buffer")
-        .layout(1, TextLayoutOptions::default())
-        .expect("frame");
+    let empty_frame = frame("", 1, 0, TextLayoutOptions::default());
     let after = compose(
         4,
         1,

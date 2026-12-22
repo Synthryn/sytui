@@ -2,8 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! A scrolled container moves every box of an unchanged subtree alike; the partial solve copies
-//! such a subtree shifted instead of placing its nodes anew, with the geometry a full solve gives.
 
 use sytui_engine::{
     LayoutAdapter, LayoutAxis, LayoutCache, LayoutLength, LayoutNode, LayoutOverflow,
@@ -13,8 +11,6 @@ use sytui_engine::{
 const BLOCKS: u32 = 30;
 const NODES_PER_BLOCK: usize = 3;
 
-/// A followed four-row scroll owner of `BLOCKS` two-row blocks of two one-row lines each; the last
-/// block is `last_height` rows tall. `clipping` gives every block an overflow clip of its own.
 fn document(last_height: u32, clipping: bool) -> LayoutRequest {
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(20);
@@ -64,7 +60,6 @@ fn followed_growth_copies_the_shifted_blocks_with_the_geometry_of_a_full_solve()
     let (partial, full, reused) = grown(false);
     assert_eq!(partial, full);
     assert_eq!(partial.placements[0].scroll_offset.rows, BLOCKS * 2 + 1 - 4);
-    // Every block above the grown one is copied whole, though every box of it moved a row.
     let copied = usize::try_from(BLOCKS - 1).expect("block count") * NODES_PER_BLOCK;
     assert!(reused >= copied, "reused {reused} of {copied} shifted placements");
 }

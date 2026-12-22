@@ -364,7 +364,7 @@ impl StyleRelationshipIndex {
         let previous = self.require(node)?.state.clone();
         self.visit_stats = StyleRelationshipVisitStats::default();
         if previous == context {
-            return Ok(StyleRelationshipUpdateInvalidation::empty());
+            return Ok(StyleRelationshipUpdateInvalidation::default());
         }
         self.nodes
             .get_mut(&node.id)
@@ -392,22 +392,6 @@ impl StyleRelationshipIndex {
         Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
     }
 
-    /// Replace one local state key while retaining other evidence.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `node` is absent or stale.
-    pub fn set_state_key(
-        &mut self,
-        node: RelationshipNode,
-        key: StyleLocalStateKey,
-        value: Option<bool>,
-    ) -> Result<StyleRelationshipUpdateInvalidation, StyleRelationshipError> {
-        let mut context = self.require(node)?.state.clone();
-        context.set_state(key, value);
-        self.set_state(node, context)
-    }
-
     /// Register or replace a target's compiled relationship program.
     ///
     /// # Errors
@@ -427,28 +411,17 @@ impl StyleRelationshipIndex {
             ));
         }
         let edges = self.edges_for_program(node.id, &program)?;
-        let old_program = self.nodes.get(&node.id).and_then(|entry| entry.program.clone());
-        let old_edges =
-            self.nodes.get(&node.id).map_or_else(BTreeSet::new, |entry| entry.edges.clone());
-        self.remove_target_edges(node.id);
-        self.nodes
-            .get_mut(&node.id)
-            .ok_or_else(|| StyleRelationshipError::missing(node.id))?
-            .program = Some(program);
-        self.nodes
-            .get_mut(&node.id)
-            .ok_or_else(|| StyleRelationshipError::missing(node.id))?
-            .edges
-            .clone_from(&edges);
-        self.add_target_edges(node.id, &edges);
-        if old_program == self.nodes.get(&node.id).and_then(|entry| entry.program.clone())
-            && old_edges == edges
-        {
-            return Ok(StyleRelationshipUpdateInvalidation::empty());
+        let current = self.require(node)?;
+        if current.program.as_ref() == Some(&program) && current.edges == edges {
+            return Ok(StyleRelationshipUpdateInvalidation::default());
         }
-        let mut invalidated = BTreeSet::new();
-        invalidated.insert(node);
-        Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
+        self.remove_target_edges(node.id);
+        self.add_target_edges(node.id, &edges);
+        let entry =
+            self.nodes.get_mut(&node.id).ok_or_else(|| StyleRelationshipError::missing(node.id))?;
+        entry.program = Some(program);
+        entry.edges = edges;
+        Ok(StyleRelationshipUpdateInvalidation::from_set(BTreeSet::from([node])))
     }
 
     /// Remove one target's compiled relationship program.
@@ -460,18 +433,15 @@ impl StyleRelationshipIndex {
         &mut self,
         node: RelationshipNode,
     ) -> Result<StyleRelationshipUpdateInvalidation, StyleRelationshipError> {
-        self.require(node)?;
-        if self.nodes.get(&node.id).is_some_and(|entry| entry.program.is_none()) {
-            return Ok(StyleRelationshipUpdateInvalidation::empty());
+        if self.require(node)?.program.is_none() {
+            return Ok(StyleRelationshipUpdateInvalidation::default());
         }
         self.remove_target_edges(node.id);
         self.nodes
             .get_mut(&node.id)
             .ok_or_else(|| StyleRelationshipError::missing(node.id))?
             .program = None;
-        let mut invalidated = BTreeSet::new();
-        invalidated.insert(node);
-        Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
+        Ok(StyleRelationshipUpdateInvalidation::from_set(BTreeSet::from([node])))
     }
 
     /// Return reverse dependents for one source node and family.

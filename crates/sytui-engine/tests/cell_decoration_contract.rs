@@ -195,7 +195,7 @@ fn a_cap_never_replaces_a_blank_of_text_painted_above_its_box() {
 
 #[test]
 fn a_nested_cap_does_not_stack_on_its_parent_s() {
-    let mutations = vec![
+    let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
         Mutation::CreateView { handle: handle(3), parent: handle(2) },
@@ -206,18 +206,17 @@ fn a_nested_cap_does_not_stack_on_its_parent_s() {
         Mutation::Append { parent: handle(2), child: handle(3) },
         Mutation::Append { parent: handle(1), child: handle(2) },
     ];
-    let mut all = mutations;
-    all.extend(size(handle(1), COLUMNS.into(), 1));
-    all.extend(size(handle(2), 8, 1));
-    all.extend(size(handle(3), 8, 1));
-    let rows = grid(all, 1);
+    mutations.extend(size(handle(1), COLUMNS.into(), 1));
+    mutations.extend(size(handle(2), 8, 1));
+    mutations.extend(size(handle(3), 8, 1));
+    let rows = grid(mutations, 1);
     assert_eq!(rows[0], "▐      ▌    ");
 }
 
 #[test]
 fn a_ringed_card_with_a_top_ruled_one_row_body_keeps_the_body() {
     // card(ring, rounded) > header + [border-t, rounded-b] > body, as the tool cards are.
-    let mut m = vec![
+    let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(3), parent: handle(1) },
         Mutation::CreateText { handle: handle(4), parent: handle(3), text: bounded("Header") },
@@ -232,10 +231,10 @@ fn a_ringed_card_with_a_top_ruled_one_row_body_keeps_the_body() {
         style(handle(6), "borderTopWidth", int(1)),
         style(handle(6), "border", word("red")),
     ];
-    m.extend(ring(false, 8));
-    m.extend(size(handle(1), COLUMNS.into(), 7));
-    m.extend(size(handle(3), 8, 3));
-    let rows = grid(m, 7);
+    mutations.extend(ring(false, 8));
+    mutations.extend(size(handle(1), COLUMNS.into(), 7));
+    mutations.extend(size(handle(3), 8, 3));
+    let rows = grid(mutations, 7);
     assert!(rows.iter().any(|r| r.contains("Body")), "{rows:#?}");
     assert!(rows.iter().any(|r| r.contains("Header")), "{rows:#?}");
 }

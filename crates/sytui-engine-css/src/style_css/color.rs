@@ -116,11 +116,6 @@ fn delta_e_ok(a: [f64; 3], b: [f64; 3]) -> f64 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
 }
 
-fn lin_rgb_of(oklch: [f64; 3]) -> [f64; 3] {
-    let col = Col { space: Space::Oklch, c: oklch, alpha: 1.0 };
-    to_srgb(col)
-}
-
 const JND: f64 = 0.02;
 const EPSILON: f64 = 0.0001;
 
@@ -147,14 +142,14 @@ fn gamut_map(col: Col) -> [f64; 3] {
     }
     while max - min > EPSILON {
         let chroma = f64::midpoint(min, max);
-        let candidate = [origin[0], chroma, origin[2]];
-        let candidate_rgb = lin_rgb_of(candidate);
+        let candidate = Col { space: Space::Oklch, c: [origin[0], chroma, origin[2]], alpha: 1.0 };
+        let candidate_rgb = to_srgb(candidate);
         if min_in_gamut && in_gamut(candidate_rgb) {
             min = chroma;
             continue;
         }
         clipped = clip(candidate_rgb);
-        let candidate_lab = to_oklab(Col { space: Space::Oklch, c: candidate, alpha: 1.0 });
+        let candidate_lab = to_oklab(candidate);
         let error = delta_e_ok(oklab_of(clipped), candidate_lab);
         if error < JND {
             if JND - error < EPSILON {

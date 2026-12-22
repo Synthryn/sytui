@@ -1,7 +1,6 @@
-//! Bounded grid grammar lowered to canonical retained text (lengths in px/%, `fr` tracks).
 use super::{
     length::{UNSIGNED, parse_length},
-    tokens::Tok,
+    tokens::{Tok, split_commas},
     value::{Length, LengthExpr, Reason, Res, fail, invalid, unsupported},
 };
 
@@ -41,7 +40,7 @@ fn track(tok: &Tok, bound: Bound) -> Res<String> {
             Ok(format!("{}fr", format_number(*value)))
         }
         Tok::Func(name, args) if name == "minmax" && bound == Bound::Single => {
-            let parts: Vec<&[Tok]> = args.split(|tok| matches!(tok, Tok::Comma)).collect();
+            let parts = split_commas(args);
             let [min, max] = parts.as_slice() else {
                 return invalid("minmax() takes two arguments");
             };

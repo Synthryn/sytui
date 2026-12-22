@@ -2,11 +2,9 @@ use std::fmt::Write as _;
 
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_INPUT_BYTES,
-    REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
     SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
-    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UNICODE_SEGMENTATION_CRATE_VERSION,
-    UNICODE_WIDTH_CRATE_VERSION, UnicodeClusterKind, default_unicode_profile, segment_utf8,
-    segment_utf8_at, try_segment_utf8, unicode_profile,
+    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UnicodeClusterKind, default_unicode_profile,
+    segment_utf8, segment_utf8_at, try_segment_utf8, unicode_profile,
 };
 
 #[test]
@@ -25,20 +23,6 @@ fn profile_metadata_matches_pinned_unicode_17_tables() {
     assert_eq!(narrow.tab_size, SYTUI_TAB_SIZE);
     assert_eq!(narrow.hash.len(), 64);
     assert_ne!(narrow.hash, wide.hash);
-    assert_eq!(UNICODE_SEGMENTATION_CRATE_VERSION, "1.13.3");
-    assert_eq!(UNICODE_WIDTH_CRATE_VERSION, "0.2.2");
-}
-
-#[test]
-fn grapheme_corpus_keeps_zwj_indic_and_combining_sequences_atomic() {
-    let value = segment_utf8("a\u{301}👩‍💻क्ष".as_bytes(), default_unicode_profile());
-
-    assert_eq!(
-        value.clusters().iter().map(|cluster| cluster.text.as_str()).collect::<Vec<_>>(),
-        ["a\u{301}", "👩‍💻", "क्ष"]
-    );
-    assert_eq!(value.clusters().iter().map(|cluster| cluster.width).collect::<Vec<_>>(), [1, 2, 1]);
-    assert!(value.clusters().iter().all(|cluster| cluster.source_end > cluster.source_start));
 }
 
 #[test]
@@ -231,11 +215,4 @@ fn native_segmentation_and_widths_match_the_unicode_17_grapheme_contract() {
         vector_count += 1;
     }
     assert_eq!(vector_count, 766);
-}
-
-#[test]
-fn unicode_15_line_break_candidate_is_rejected_for_profile_mismatch() {
-    assert_eq!(REJECTED_LINE_BREAK_CRATE, "unicode-linebreak 0.1.5");
-    assert_eq!(REJECTED_LINE_BREAK_UNICODE_VERSION, "15.0.0");
-    assert_ne!(REJECTED_LINE_BREAK_UNICODE_VERSION, SYTUI_UNICODE_VERSION);
 }

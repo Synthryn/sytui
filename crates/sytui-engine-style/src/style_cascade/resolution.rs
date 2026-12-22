@@ -182,11 +182,6 @@ where
         })
         .collect::<BTreeMap<_, _>>();
     for candidate in candidates {
-        if candidate.authored_order == 0
-            || candidate.authored_order > MAX_STYLE_CASCADE_DECLARATIONS
-        {
-            return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
-        }
         if !candidate.active {
             continue;
         }

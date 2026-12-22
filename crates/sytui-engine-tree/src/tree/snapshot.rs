@@ -51,6 +51,7 @@ impl Engine {
         self.node_ref(handle)?;
         Ok(self.state.cell_fallback_ancestor(handle.node()).is_some())
     }
+
     /// Returns invalidation state for a current-generation retained handle.
     ///
     /// # Errors
@@ -112,8 +113,7 @@ impl Engine {
         Ok(NodeSnapshotRef::from_retained(node, parent))
     }
 
-    /// Visits every retained node in node-id order with no per-node handle check, for a pass that
-    /// reads the whole tree once instead of looking each node up by handle. A visited view has no
+    /// Visits every node in id order with no per-node handle check. A visited view has no
     /// [`NodeSnapshotRef::parent`] handle; [`NodeSnapshotRef::parent_id`] names the parent.
     pub fn visit_nodes(&self, mut visit: impl FnMut(NodeSnapshotRef<'_>)) {
         for node in self.state.nodes.values() {
@@ -121,10 +121,8 @@ impl Engine {
         }
     }
 
-    /// Set the measured terminal cell size that resolves pixel-derived lengths.
-    ///
-    /// `None` restores the 8x16 fallback. A changed value drops the retained
-    /// layout so the next solve maps every node again.
+    /// Set the measured cell size that resolves pixel-derived lengths; `None` restores the 8x16
+    /// fallback. A change drops the retained layout.
     pub fn set_cell_pixel_metrics(&mut self, metrics: Option<crate::PixelDimensions>) {
         if self.state.cell_pixel_metrics == metrics {
             return;
@@ -140,13 +138,10 @@ impl Engine {
         self.state.has_cell_fallback_node()
     }
 
-    /// Set whether the frames this engine commits draw display typography as pixels.
+    /// Set whether committed frames draw display typography as pixels.
     ///
-    /// The host sets it from the route a frame is committed on: only a graphics route with
-    /// placement proven can show pixel text, and every other route lays all text out as cells.
-    /// A host that wants the terminal's own font everywhere turns it off on the graphics route
-    /// too: boxes, borders and images stay pixels, and all text stays cells at the cell size.
-    /// A changed value drops the retained layout so the next solve maps every node again.
+    /// Only a graphics route with proven placement can show pixel text; a host may also turn it
+    /// off there to keep the terminal's font. A change drops the retained layout.
     pub fn set_pixel_text(&mut self, pixel_text: bool) {
         if self.state.pixel_text == pixel_text {
             return;
@@ -157,9 +152,7 @@ impl Engine {
     }
 
     /// Set whether the terminal draws `textScale` text at twice the size (Kitty text sizing).
-    ///
-    /// The host sets it from the terminal's capability and the application's opt-in. A changed
-    /// value drops the retained layout so the next solve maps every node again.
+    /// A change drops the retained layout.
     pub fn set_text_sizing(&mut self, text_sizing: bool) {
         let value = if text_sizing { TextSizing::On } else { TextSizing::Off };
         if self.state.text_sizing == value {
@@ -352,7 +345,7 @@ impl EngineState {
             max_nodes: self
                 .retained_node_limit()
                 .saturating_add(1)
-                .min(crate::MAX_LAYOUT_NODE_CAPACITY),
+                .min(crate::MAX_LAYOUT_TOTAL_NODES),
             max_depth: crate::MAX_LAYOUT_DEPTH,
             max_dimension: crate::MAX_LAYOUT_DIMENSION,
         }

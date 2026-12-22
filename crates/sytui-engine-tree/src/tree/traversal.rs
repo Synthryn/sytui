@@ -444,14 +444,10 @@ impl EngineState {
             .nodes
             .get(&id)
             .ok_or_else(|| EngineError::internal("retained node disappeared"))?;
-        let child_height = node
-            .children
-            .iter()
-            .map(|child| self.subtree_height(*child))
-            .collect::<EngineResult<Vec<_>>>()?
-            .into_iter()
-            .max()
-            .unwrap_or(0);
+        let mut child_height = 0;
+        for child in &node.children {
+            child_height = child_height.max(self.subtree_height(*child)?);
+        }
         Ok(child_height.saturating_add(1))
     }
 

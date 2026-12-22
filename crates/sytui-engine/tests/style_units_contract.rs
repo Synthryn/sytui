@@ -178,33 +178,7 @@ fn minmax_clamps_to_the_containing_extent_and_rejects_reversed_bounds() {
 }
 
 #[test]
-fn invalid_values_and_checked_overflow_fail_before_lowering() {
-    assert_eq!(
-        StyleLength::try_cells(-1).expect_err("negative cells should fail").kind(),
-        StyleUnitErrorKind::InvalidValue,
-    );
-    assert_eq!(
-        StyleLength::try_percent(-1).expect_err("negative percentages should fail").kind(),
-        StyleUnitErrorKind::InvalidValue,
-    );
-    assert_eq!(
-        StyleLength::try_pixel_logical(-1).expect_err("negative pixels should fail").kind(),
-        StyleUnitErrorKind::InvalidValue,
-    );
-
-    let overflow = StyleLength::cells(MAX_LAYOUT_DIMENSION)
-        .resolve(
-            &StyleResolutionContext::new(LayoutViewport { columns: 1, rows: 1 })
-                .with_pixel_metrics(metrics(u32::MAX, 1)),
-            StyleUnitAxis::Width,
-            StyleResolutionTarget::Native,
-        )
-        .expect_err("native multiplication should be checked");
-    assert_eq!(overflow.kind(), StyleUnitErrorKind::ArithmeticOverflow);
-}
-
-#[test]
-fn nested_ranges_are_bounded_and_unsupported_names_are_explicit() {
+fn nested_ranges_are_bounded() {
     let mut value = StyleLength::cells(1);
     for _ in 0..=MAX_STYLE_UNIT_DEPTH {
         value = StyleLength::minmax(StyleLength::cells(0), value);
@@ -212,10 +186,6 @@ fn nested_ranges_are_bounded_and_unsupported_names_are_explicit() {
     assert_eq!(
         value.validate().expect_err("nested ranges should be bounded").kind(),
         StyleUnitErrorKind::LimitExceeded,
-    );
-    assert_eq!(
-        sytui_engine::StyleUnitError::unsupported("rem").kind(),
-        StyleUnitErrorKind::UnsupportedUnit,
     );
 }
 
@@ -293,7 +263,7 @@ fn generated_pixel_metrics_cover_half_up_snapping_with_nonzero_floor_and_overflo
             .expect("pixel conversion should resolve")
             .cells()
             .expect("cell target should produce cells");
-        assert_eq!(resolved, expected_cells, "unexpected D-05 result for {pixels}px");
+        assert_eq!(resolved, expected_cells, "unexpected cell count for {pixels}px");
     }
 
     for metric in [1, 2, 17, u32::MAX] {

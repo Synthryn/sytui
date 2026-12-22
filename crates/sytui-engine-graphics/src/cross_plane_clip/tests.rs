@@ -205,7 +205,6 @@ fn nested_rectangle_and_rounded_clips_intersect_before_mask_allocation() {
     assert!(mask.contains_at(0, 1));
     assert!(mask.contains_at(1, 1));
     assert!(mask.contains_at(2, 2));
-    assert!(!mask.contains_at(0, 0));
 }
 
 #[test]

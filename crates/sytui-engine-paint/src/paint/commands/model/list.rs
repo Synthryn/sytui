@@ -40,18 +40,7 @@ impl PaintIR {
     /// Construct an empty list with default bounds.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            nodes: Vec::new(),
-            limits: PaintLimits::default(),
-            node_count: 0,
-            clip_count: 0,
-            resources: BTreeMap::new(),
-            text_budget: PaintTextBudget::default(),
-            custom_usage: CustomPaintUsage::default(),
-            custom_registrations: BTreeMap::new(),
-            custom_authorities: BTreeMap::new(),
-            effective_bounds: None,
-        }
+        Self::empty(PaintLimits::default())
     }
 
     /// Construct an empty list with explicit bounds.
@@ -61,7 +50,11 @@ impl PaintIR {
     /// Returns an error when the limits are invalid.
     pub fn with_limits(limits: PaintLimits) -> Result<Self, PaintError> {
         limits.validate()?;
-        Ok(Self {
+        Ok(Self::empty(limits))
+    }
+
+    fn empty(limits: PaintLimits) -> Self {
+        Self {
             nodes: Vec::new(),
             limits,
             node_count: 0,
@@ -72,7 +65,7 @@ impl PaintIR {
             custom_registrations: BTreeMap::new(),
             custom_authorities: BTreeMap::new(),
             effective_bounds: None,
-        })
+        }
     }
 
     /// Construct by admitting nodes in source order.

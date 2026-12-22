@@ -1,9 +1,5 @@
-//! Minimal computed style input for the hybrid-renderer proof of concept.
-//!
-//! The module is deliberately crate-private. It reuses bounded layout values
-//! and keeps style-specific paint intents separate from richer `PaintIR` nodes,
-//! so no bounds or stacking metadata can disappear during cell fallback.
-#![expect(dead_code, reason = "the isolated POC is consumed by later engine tickets")]
+//! Computed style of one node. Paint intents stay apart from `PaintIR` nodes so
+//! bounds and stacking metadata survive cell fallback.
 
 mod admission;
 mod canonicalization;

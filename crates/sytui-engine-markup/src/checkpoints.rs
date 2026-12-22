@@ -1,5 +1,3 @@
-//! Remembered parser state, so a large input resumes near the line a request starts at.
-
 use syntect::parsing::{ParseState, ScopeStack};
 
 /// Inputs with fewer lines than this are parsed straight; remembering would cost more than it saves.

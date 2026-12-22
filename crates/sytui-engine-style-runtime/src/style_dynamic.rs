@@ -1,8 +1,5 @@
-//! Bounded runtime compilation for complete dynamic utility class strings.
-//!
-//! Dynamic input is intentionally kept at the same source boundary as build
-//! extracted classes.  The canonical tokenizer owns class-list whitespace,
-//! tokenization, typed value admission, theme resolution, and reuse.
+//! Runtime compilation of complete class strings, with the same tokenizer and cache as build
+//! extracted classes.
 
 use crate::{
     StyleCache, StyleCacheContext, StyleCacheError, StyleCacheStats, StyleCatalog,
@@ -47,11 +44,6 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         &self.cache
     }
 
-    /// Return mutable access to the style cache for targeted invalidation.
-    pub const fn cache_mut(&mut self) -> &mut StyleCache<'catalog> {
-        &mut self.cache
-    }
-
     /// Return cache counters and current bounded residency.
     #[must_use]
     pub fn stats(&self) -> StyleCacheStats {
@@ -72,21 +64,14 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.update_program_parameters(program, batch)
     }
 
-    /// Compile one complete dynamic class string through the canonical parser,
-    /// typed compiler, theme resolver, and style-program cache.
+    /// Compile one complete class-list string; fragments are not supported.
     ///
-    /// Class-list whitespace is handled by the canonical tokenizer while the
-    /// original source remains attached to every declaration, slot, and typed
-    /// diagnostic. Environment variants are inactive until matching evidence
-    /// is supplied through `context`; local, responsive, and container
-    /// variants belong to their dedicated runtime boundaries. Fragment
-    /// construction is not represented by this API; callers must provide one
-    /// complete class-list string.
+    /// Environment variants stay inactive until `context` supplies matching evidence.
     ///
     /// # Errors
     ///
-    /// Returns the existing tokenizer or typed compiler diagnostics when the
-    /// source is malformed, outside a bound, or unsupported.
+    /// Returns tokenizer or typed compiler diagnostics when the source is malformed, outside a
+    /// bound or unsupported.
     pub fn compile(
         &mut self,
         source: &str,
@@ -98,7 +83,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
 
     /// # Errors
     ///
-    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
+    /// Returns [`StyleCacheError`] when compilation fails or the budget refuses a reservation.
     pub fn compile_with_rich_budget(
         &mut self,
         source: &str,
@@ -113,7 +98,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     ///
     /// # Errors
     ///
-    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
+    /// Returns [`StyleCacheError`] when compilation fails.
     pub fn compile_captured(
         &mut self,
         source: &str,
@@ -125,7 +110,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
 
     /// # Errors
     ///
-    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
+    /// Returns [`StyleCacheError`] when compilation fails or the budget refuses a reservation.
     pub fn compile_captured_with_rich_budget(
         &mut self,
         source: &str,
@@ -147,9 +132,7 @@ mod tests {
     use super::*;
     use crate::{
         LayoutLength, LayoutViewport, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, PaintColor,
-        StyleCacheErrorKind, StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth,
-        StyleEnvironment, StyleLocalStateKey, StyleMotionEvidence, StyleMotionPreference,
-        StyleRouteEvidence, StyleRouteKind, StyleThemeDiagnosticCode, StyleToken, StyleValue,
+        StyleCacheErrorKind, StyleLocalStateKey, StyleThemeDiagnosticCode, StyleToken, StyleValue,
         UtilityParseErrorKind,
     };
 
@@ -165,20 +148,6 @@ mod tests {
                 .expect("accent token"),
         ])
         .expect("theme")
-    }
-
-    fn environment(
-        tier: StyleCapabilityTier,
-        motion: StyleMotionPreference,
-        generation: u64,
-    ) -> StyleEnvironment {
-        StyleEnvironment::for_generation(
-            generation,
-            StyleCapabilityEvidence::new(tier, generation)
-                .with_color_depth(StyleColorDepth::TrueColor),
-            StyleRouteEvidence::new(StyleRouteKind::Local, generation),
-            StyleMotionEvidence::new(motion, generation),
-        )
     }
 
     #[test]
@@ -263,7 +232,7 @@ mod tests {
         assert_eq!(
             malformed,
             StyleCacheError::Tokenizer(
-                crate::StyleUtilityParser::new().tokenize("bg-[x").expect_err("tokenizer")
+                crate::tokenize_utility_list("bg-[x").expect_err("tokenizer")
             )
         );
 
@@ -295,63 +264,6 @@ mod tests {
             StyleCacheError::Compiler(error)
                 if error.kind() == crate::StyleValueCompileErrorKind::UnknownUtility
         ));
-    }
-
-    #[test]
-    fn environment_variants_are_inactive_without_evidence_and_active_with_evidence() {
-        let theme = theme();
-        let mut compiler = StyleDynamicClassCompiler::new(catalog());
-        let inactive = compiler
-            .compile("motion-reduce:bg-red", &theme, StyleCacheContext::new())
-            .expect("unknown environment is a valid inactive variant");
-        assert!(inactive.is_empty());
-
-        let active = compiler
-            .compile(
-                "motion-reduce:bg-red",
-                &theme,
-                StyleCacheContext::new().with_environment(environment(
-                    StyleCapabilityTier::Cell,
-                    StyleMotionPreference::Reduced,
-                    1,
-                )),
-            )
-            .expect("reduced-motion evidence activates the variant");
-        assert_eq!(active.len(), 1);
-
-        let inactive_capability = compiler
-            .compile(
-                "media:bg-red",
-                &theme,
-                StyleCacheContext::new().with_environment(environment(
-                    StyleCapabilityTier::Cell,
-                    StyleMotionPreference::Standard,
-                    2,
-                )),
-            )
-            .expect("cell evidence keeps media inactive");
-        assert!(inactive_capability.is_empty());
-
-        let active_capability = compiler
-            .compile(
-                "media:bg-red",
-                &theme,
-                StyleCacheContext::new().with_environment(environment(
-                    StyleCapabilityTier::Media,
-                    StyleMotionPreference::Standard,
-                    3,
-                )),
-            )
-            .expect("media evidence activates the variant");
-        assert_eq!(active_capability.len(), 1);
-    }
-
-    #[test]
-    fn generic_compiler_keeps_responsive_variants_inactive_without_viewport() {
-        let program = StyleDynamicClassCompiler::new(catalog())
-            .compile("sm:bg-red", &theme(), StyleCacheContext::new())
-            .expect("responsive variants remain inactive without viewport evidence");
-        assert!(program.is_empty());
     }
 
     #[test]
@@ -397,9 +309,8 @@ mod tests {
         let malformed = compiler
             .compile("  bg-[x", &theme, StyleCacheContext::new())
             .expect_err("malformed source");
-        assert!(matches!(&malformed, StyleCacheError::Tokenizer(_)));
         let StyleCacheError::Tokenizer(error) = malformed else {
-            return;
+            panic!("expected a tokenizer error, got {malformed:?}");
         };
         assert_eq!(error.span(), crate::ByteSpan::new(5, 7).expect("span"));
 

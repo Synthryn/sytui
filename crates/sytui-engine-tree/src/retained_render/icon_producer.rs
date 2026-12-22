@@ -2,6 +2,9 @@ use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::Rich
 use crate::{FramePipelineError, PaintRect, Path, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
+/// Side of the square grid icon artwork is drawn on.
+const ICON_GRID: i64 = 24;
+
 pub(super) fn append(
     state: &crate::EngineState,
     record: &PlacementPaint,
@@ -28,7 +31,7 @@ pub(super) fn append(
     let mut path =
         crate::path(name.as_str(), square, color).unwrap_or_else(|| Path::new(bounds, Vec::new()));
     let scale = |value: i32| {
-        let scaled = (i64::from(value) * i64::from(side) + 12) / 24;
+        let scaled = (i64::from(value) * i64::from(side) + ICON_GRID / 2) / ICON_GRID;
         i32::try_from(scaled).unwrap_or(i32::MAX)
     };
     scale_path(&mut path, scale, scale);

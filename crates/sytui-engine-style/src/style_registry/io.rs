@@ -1,5 +1,3 @@
-//! Bounded little-endian readers and writers for the registry wire format.
-
 use std::str;
 
 use super::catalog::StyleRegistryError;

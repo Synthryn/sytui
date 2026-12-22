@@ -1,11 +1,3 @@
-//! Bounded ancestor/group and sibling/peer style relationships.
-//!
-//! The compiler keeps relationship prefixes separate from utility values.
-//! [`StyleRelationshipIndex`] owns the retained topology and reverse
-//! dependency edges. A state update therefore visits only targets that
-//! reference that source; a tree update rewires only the moved subtree and
-//! affected sibling lists.
-
 mod conditions;
 mod model;
 

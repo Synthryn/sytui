@@ -1,6 +1,3 @@
-//! Native `@supports` decisions: a feature query holds exactly when declaration lowering
-//! accepts its `(property: value)` test, so the branch the compiler emitted for it only applies
-//! when the engine can actually represent what it declares.
 use super::{props::lower_property, tokens::tokenize};
 
 /// Split `text` at top-level (parenthesis depth 0) whitespace-delimited `keyword`.
@@ -39,8 +36,9 @@ fn unwrap(text: &str) -> Option<&str> {
     (depth == 0).then_some(inner)
 }
 
-/// Decide one `@supports` condition: `Some(verdict)` when lowering can answer, `None` for
-/// constructs it cannot judge (`selector()`, `font-tech()`, malformed text).
+/// Decide one `@supports` condition: it holds exactly when lowering accepts its
+/// `(property: value)` test. `None` for constructs lowering cannot judge (`selector()`,
+/// `font-tech()`, malformed text).
 #[must_use]
 pub fn supports_query(query: &str) -> Option<bool> {
     let query = query.trim();

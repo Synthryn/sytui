@@ -1,12 +1,9 @@
-//! Unicode 17.0.0 `LineBreakTest.txt` conformance data.
+//! Unicode 17.0.0 `LineBreakTest.txt` conformance.
 //!
-//! The 3 MB corpus is not stored in git. The full-corpus test reads it from a
-//! cache directory, which is `$SYTUI_TEST_UNICODE_CACHE` when set and otherwise
-//! `target/unicode-cache` in the workspace. A cold cache is filled by
-//! downloading [`CORPUS_URL`] with `curl`; the bytes must match [`CORPUS_SHA256`]
-//! or the test fails, so a changed corpus is never used silently.
-//!
-//! Populate the cache once, without running the corpus test:
+//! The 3 MB corpus is not stored in git. The full-corpus test reads it from
+//! `$SYTUI_TEST_UNICODE_CACHE`, or else `target/unicode-cache` in the workspace, and downloads it
+//! there with `curl` when missing. Bytes that do not match [`CORPUS_SHA256`] fail the test. To
+//! fill the cache by hand:
 //!
 //! ```sh
 //! mkdir -p target/unicode-cache && curl -fsSL \
@@ -14,8 +11,7 @@
 //!   -o target/unicode-cache/LineBreakTest-17.0.0.txt
 //! ```
 //!
-//! A warm cache needs no network. With a cold cache and no network the corpus
-//! test reports how to populate the cache and ends without checking vectors.
+//! With a cold cache and no network the corpus test says so and checks nothing.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -55,9 +51,8 @@ fn full_unicode_17_line_break_corpus_matches_the_adapter() {
 }
 
 enum CorpusError {
-    /// The corpus could not be obtained; nothing was checked against it.
     Unavailable(String),
-    /// Bytes were obtained but are not the pinned corpus.
+    /// The bytes are not the pinned corpus.
     Changed(String),
 }
 
@@ -102,15 +97,15 @@ fn load_corpus(cache: &Path) -> Result<String, CorpusError> {
 }
 
 fn download(cache: &Path, path: &Path) -> Result<Vec<u8>, CorpusError> {
-    let unavailable = |reason: String| CorpusError::Unavailable(reason);
-    std::fs::create_dir_all(cache)
-        .map_err(|error| unavailable(format!("cannot create {}: {error}", cache.display())))?;
+    std::fs::create_dir_all(cache).map_err(|error| {
+        CorpusError::Unavailable(format!("cannot create {}: {error}", cache.display()))
+    })?;
     let output = Command::new("curl")
         .args(["--fail", "--silent", "--show-error", "--location", "--max-time", "120", CORPUS_URL])
         .output()
-        .map_err(|error| unavailable(format!("cannot run curl: {error}")))?;
+        .map_err(|error| CorpusError::Unavailable(format!("cannot run curl: {error}")))?;
     if !output.status.success() {
-        return Err(unavailable(format!(
+        return Err(CorpusError::Unavailable(format!(
             "download of {CORPUS_URL} failed: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )));
@@ -125,7 +120,9 @@ fn download(cache: &Path, path: &Path) -> Result<Vec<u8>, CorpusError> {
     let partial = path.with_extension("part");
     std::fs::write(&partial, &output.stdout)
         .and_then(|()| std::fs::rename(&partial, path))
-        .map_err(|error| unavailable(format!("cannot write {}: {error}", path.display())))?;
+        .map_err(|error| {
+            CorpusError::Unavailable(format!("cannot write {}: {error}", path.display()))
+        })?;
     Ok(output.stdout)
 }
 

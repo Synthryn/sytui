@@ -1,9 +1,5 @@
-//! Frontend-neutral style programs built from typed utility compilations.
-//!
-//! A program retains the typed utility declarations and runtime slots while
-//! resolving the token-backed subset against one theme generation.  The
-//! existing [`StyleThemeResolver`] remains the only token resolver; this
-//! module only adapts compiled utility values to its declaration boundary.
+//! Style programs: typed utility compilations plus their view resolved against one theme
+//! generation.
 
 mod rich;
 
@@ -14,8 +10,8 @@ use crate::{
     CompiledStyleValue, StyleCatalog, StyleCatalogIdentity, StyleComputedStyle, StyleDeclarations,
     StyleDependencySet, StyleExtensionError, StyleExtensionIdentity, StyleExtensionRegistry,
     StyleParameterBatch, StyleParameterError, StyleParameterId, StyleParameterInvalidation,
-    StyleProgramId, StylePropertyId, StyleTheme, StyleThemeIdentity, StyleValue,
-    StyleValueCompilation, StyleValueSlot, StyleValueSource,
+    StyleProgramId, StylePropertyId, StyleTheme, StyleValue, StyleValueCompilation, StyleValueSlot,
+    StyleValueSource,
 };
 
 /// Maximum declarations retained by one style program.
@@ -95,9 +91,8 @@ impl From<StyleExtensionError> for StyleProgramError {
 
 /// A typed utility compilation plus its current theme-resolved view.
 ///
-/// Programs do not retain frontend strings or recreate dynamic values.  The
-/// original compilation keeps source provenance and local override slots;
-/// `computed` contains the canonical static values and resolver fallbacks.
+/// `computed` holds the static values and resolver fallbacks; the compilation keeps source
+/// provenance and runtime slots.
 #[derive(Clone, Debug)]
 pub struct StyleProgram {
     id: StyleProgramId,
@@ -185,11 +180,8 @@ impl StyleProgram {
 
     /// Return the last typed length declaration for one property.
     ///
-    /// Context-bearing lengths are intentionally absent from the
-    /// theme-resolved scalar map. Looking at the last declaration here keeps
-    /// ordinary class ordering intact: a later static value or slot suppresses
-    /// an earlier contextual value instead of allowing it to leak through as
-    /// a fallback.
+    /// Context-bearing lengths are absent from the theme-resolved map. Only the last declaration
+    /// counts, so a later static value or slot suppresses an earlier contextual one.
     #[must_use]
     pub fn contextual_length(&self, property: StylePropertyId) -> Option<&crate::StyleLength> {
         if let Some(capture) = &self.winner_capture {
@@ -206,10 +198,8 @@ impl StyleProgram {
             .and_then(|declaration| declaration.value().style_length())
     }
 
-    /// Return the contextual lengths consumed by retained style lowering.
-    ///
-    /// Keep this allowlist beside the producer so inspection and retained
-    /// output use the same bounded width/height substitution path.
+    /// Return the contextual lengths consumed by retained style lowering; inspection shares this
+    /// width/height allowlist.
     pub fn retained_contextual_lengths<'a>(
         &'a self,
         catalog: &'a StyleCatalog,
@@ -243,29 +233,8 @@ impl StyleProgram {
         self.compilation.slots()
     }
 
-    /// Return the program-owned parameter declarations and values.
     pub(crate) const fn parameters(&self) -> &StyleParameterStore {
         &self.parameters
-    }
-
-    /// Return the current parameter value for one program-owned identity.
-    #[must_use]
-    pub fn parameter_value(&self, id: StyleParameterId) -> Option<&StyleValue> {
-        self.parameters.value(id)
-    }
-
-    /// Encode one current parameter value for the canonical mutation boundary.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the identity is unknown or the value cannot be
-    /// represented by the protocol.
-    pub fn protocol_parameter_value(
-        &self,
-        id: StyleParameterId,
-    ) -> Result<sytui_protocol::StyleParameterValue, StyleParameterError> {
-        let value = self.parameter_value(id).ok_or_else(|| StyleParameterError::unknown(id))?;
-        crate::style_parameters::style_value_to_protocol(value)
     }
 
     /// Return the current typed value for one computed property.
@@ -379,22 +348,10 @@ impl StyleProgram {
         self.computed.theme_generation()
     }
 
-    /// Return the theme identity used for this program.
-    #[must_use]
-    pub const fn theme_identity(&self) -> StyleThemeIdentity {
-        self.computed.theme_identity()
-    }
-
     /// Return whether any token dependency is stale for `theme`.
     #[must_use]
     pub fn is_stale(&self, theme: &StyleTheme) -> bool {
         self.computed.is_stale(theme)
-    }
-
-    /// Return whether one property's token dependency is stale for `theme`.
-    #[must_use]
-    pub fn is_property_stale(&self, theme: &StyleTheme, property: StylePropertyId) -> bool {
-        self.computed.is_property_stale(theme, property)
     }
 
     /// Return whether this program has no compiled declarations.
@@ -407,11 +364,6 @@ impl StyleProgram {
     #[must_use]
     pub fn len(&self) -> usize {
         self.compilation.len()
-    }
-
-    /// Iterate declarations in source order.
-    pub fn iter(&self) -> impl Iterator<Item = &crate::CompiledStyleDeclaration> {
-        self.compilation.iter()
     }
 }
 
@@ -459,10 +411,7 @@ fn equivalent_values(left: &CompiledStyleValue, right: &CompiledStyleValue) -> b
 
 /// Compile one typed utility list against a theme.
 ///
-/// The utility compiler has already admitted the declarations and slots.  The
-/// only additional work here is resolving values which can be represented as
-/// [`StyleValueSource`]s.  Contextual lengths and function slots remain in
-/// the original compilation for the runtime owner to fill.
+/// Contextual lengths and function slots stay in the compilation for the runtime owner to fill.
 ///
 /// # Errors
 ///
@@ -506,23 +455,6 @@ pub fn compile_style_program_with_extensions(
 ) -> Result<StyleProgram, StyleProgramError> {
     extensions.validate_against(catalog)?;
     compile_style_program_inner(catalog, Some(extensions), theme, compilation, false, &mut None)
-}
-
-/// Compile a style program against extensions while retaining bounded
-/// declaration winner indices for inspection.
-///
-/// # Errors
-///
-/// Returns an error when the extension registry, catalog identity, or
-/// compiled parameters are incompatible.
-pub fn compile_style_program_with_extensions_and_inspection(
-    catalog: &StyleCatalog,
-    extensions: &StyleExtensionRegistry,
-    theme: &StyleTheme,
-    compilation: &StyleValueCompilation,
-) -> Result<StyleProgram, StyleProgramError> {
-    extensions.validate_against(catalog)?;
-    compile_style_program_inner(catalog, Some(extensions), theme, compilation, true, &mut None)
 }
 
 fn compile_style_program_inner(

@@ -3,10 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Raster groups are addressed by their content: content that only moves,
-//! scrolls, reorders, or returns is placed again without being painted, and
-//! only content that is new is rasterized.
-
 use std::collections::BTreeSet;
 
 use sytui_engine::{
@@ -223,6 +219,7 @@ fn scrolling_under_a_rounded_viewport_paints_only_the_card_that_enters() {
     let new = resources(&scrolled).difference(&resources(&first)).count();
     assert_eq!(new, CORNERS, "so the cards that only moved are not uploaded again");
 }
+
 #[test]
 fn one_changed_card_paints_once_and_leaves_the_others_alone() {
     let mut engine = scene(3, distinct_radius);

@@ -156,7 +156,7 @@ fn assert_reference_paint(paint: &PaintIR) {
 }
 
 #[test]
-fn shared_resource_and_empty_damage_are_retained_without_output() {
+fn shared_resource_is_stored_once_and_empty_damage_keeps_placements() {
     let mut plan = GraphicsFramePlan::empty();
     let image = resource();
     let reference = image.resource();
@@ -230,14 +230,6 @@ fn invalid_crop_and_unknown_resource_fail_before_mutation() {
     );
     result.unwrap_err();
     assert_eq!(plan.placements(), []);
-}
-
-#[test]
-fn geometry_binding_is_copied_without_terminal_protocol_values() {
-    let generation = PixelGeometryGeneration::new(1, "pty", 0).expect("generation");
-    assert_eq!(generation.session(), 1);
-    let plan = GraphicsFramePlan::empty();
-    assert!(plan.geometry().is_none());
 }
 
 #[test]
@@ -459,7 +451,7 @@ fn paint_and_resources_reserve_the_same_aggregate_decoded_budget() {
 }
 
 #[test]
-fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
+fn reference_scene_builds_one_plan_with_a_raster_and_a_cell_fallback() {
     let paint = reference_paint();
     let geometry = reference_geometry();
     let image = PaintResourceRef::image(7, 1).expect("image resource");

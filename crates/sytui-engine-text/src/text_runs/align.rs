@@ -1,8 +1,8 @@
 /// Inline text alignment retained by the terminal text lowerer.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum TextAlign {
-    #[default]
     /// Align to the start edge of the line.
+    #[default]
     Start,
     /// Center on the line.
     Center,
@@ -18,6 +18,16 @@ impl TextAlign {
             Self::Start => "start",
             Self::Center => "center",
             Self::End => "end",
+        }
+    }
+
+    /// Columns to shift a line that covers `used` of `columns`.
+    pub(super) fn offset(self, columns: usize, used: usize) -> usize {
+        let free = columns.saturating_sub(used);
+        match self {
+            Self::Start => 0,
+            Self::Center => free / 2,
+            Self::End => free,
         }
     }
 }

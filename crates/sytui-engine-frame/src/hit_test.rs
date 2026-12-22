@@ -377,12 +377,6 @@ impl HitTestIndex {
         }
     }
 
-    /// Returns the configured region capacity.
-    #[must_use]
-    pub const fn max_regions(&self) -> usize {
-        self.max_regions
-    }
-
     /// Returns the number of currently indexed regions.
     #[must_use]
     pub fn region_count(&self) -> usize {
@@ -471,10 +465,7 @@ impl HitTestIndex {
             )));
         }
 
-        let mut by_region = Vec::with_capacity(masks.len());
-        for (index, mask) in masks {
-            by_region.push((*index, mask));
-        }
+        let mut by_region: Vec<_> = masks.iter().map(|(index, mask)| (*index, mask)).collect();
         if by_region.is_empty() {
             return Ok(true);
         }

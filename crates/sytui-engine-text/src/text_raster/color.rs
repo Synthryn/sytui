@@ -168,20 +168,6 @@ impl Painter<'_> {
             }
         }
     }
-
-    fn fill_mask(&mut self, paint: &Paint<'_>, mask: Option<&Mask>) {
-        let Some(rect) = tiny_skia::Rect::from_xywh(
-            0.0,
-            0.0,
-            f32::saturating_from(self.size.0),
-            f32::saturating_from(self.size.1),
-        ) else {
-            return;
-        };
-        if let Some((layer, _)) = self.layers.last_mut() {
-            layer.fill_rect(rect, paint, Transform::identity(), mask);
-        }
-    }
 }
 
 /// Glyph outline in font units, y up, as a tiny-skia path.
@@ -259,9 +245,18 @@ impl PaintSink for Painter<'_> {
 
     fn fill(&mut self, brush: Brush<'_>) {
         let Some(shader) = self.shader(&brush) else { return };
+        let Some(rect) = tiny_skia::Rect::from_xywh(
+            0.0,
+            0.0,
+            f32::saturating_from(self.size.0),
+            f32::saturating_from(self.size.1),
+        ) else {
+            return;
+        };
         let paint = Paint { shader, anti_alias: true, ..Paint::default() };
-        let mask = self.clips.last().cloned();
-        self.fill_mask(&paint, mask.as_ref());
+        if let Some((layer, _)) = self.layers.last_mut() {
+            layer.fill_rect(rect, &paint, Transform::identity(), self.clips.last());
+        }
     }
 
     fn push_layer(&mut self, composite_mode: CompositeMode) {

@@ -108,15 +108,12 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
             continue;
         }
 
-        if character == b'[' as char || character == b'(' as char {
+        if matches!(character, '[' | '(') {
             if stack.len() >= MAX_ARBITRARY_NESTING {
                 return Err(UtilityParseError::new(
                     UtilityParseErrorKind::NestingTooDeep,
                     ByteSpan::from_ordered(cursor, cursor + width),
                 ));
-            }
-            if stack.is_empty() && cursor == start {
-                body_start = cursor;
             }
             stack.push(DelimiterFrame {
                 opener: character as u8,
@@ -126,7 +123,7 @@ pub(super) fn scan_token(source: &str, start: usize) -> Result<TokenScan, Utilit
             cursor += width;
             continue;
         }
-        if character == b']' as char || character == b')' as char {
+        if matches!(character, ']' | ')') {
             close_delimiter(source, &mut stack, cursor, character, width)?;
             cursor += width;
             continue;
@@ -238,23 +235,10 @@ pub(super) fn build_token(source: &Arc<str>, start: usize, scan: &TokenScan) -> 
 
 fn validate_prefix(source: &str, span: ByteSpan) -> Result<(), UtilityParseError> {
     let value = &source[span.as_range()];
-    if value.is_empty() {
-        return Err(UtilityParseError::new(UtilityParseErrorKind::EmptyVariant, span));
-    }
-    if value == "@" {
+    if value == "@" || value.starts_with(['[', '(']) {
         return Ok(());
     }
-    if value.starts_with('[') || value.starts_with('(') {
-        return Ok(());
-    }
-    let Some((_, first)) = value.char_indices().next() else {
-        return Err(UtilityParseError::new(UtilityParseErrorKind::EmptyVariant, span));
-    };
-    if first == '@' {
-        validate_identifier_segment(value, span, true)
-    } else {
-        validate_identifier_segment(value, span, false)
-    }
+    validate_identifier_segment(value, span, value.starts_with('@'))
 }
 
 fn validate_identifier_segment(
@@ -262,13 +246,10 @@ fn validate_identifier_segment(
     span: ByteSpan,
     named: bool,
 ) -> Result<(), UtilityParseError> {
-    let mut cursor = 0;
+    let mut cursor = usize::from(named);
     let mut depth = 0_usize;
     let mut first = true;
     let mut has_name = false;
-    if named && value.starts_with('@') {
-        cursor = 1;
-    }
     while cursor < value.len() {
         let (character, width) = next_char(value, cursor);
         if character == '\\' {

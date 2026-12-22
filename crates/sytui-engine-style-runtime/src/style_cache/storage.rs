@@ -59,7 +59,7 @@ pub(super) fn style_weight(program: &StyleProgram, style_ir: Option<&StyleIR>) -
                 .name()
                 .len()
                 .saturating_add(style_value_type_weight(declaration.value_type()))
-                .saturating_add(parameter_value_weight(declaration.default_value()))
+                .saturating_add(style_value_weight(declaration.default_value()))
                 .saturating_add(32)
         })
         .fold(0usize, usize::saturating_add)
@@ -68,7 +68,7 @@ pub(super) fn style_weight(program: &StyleProgram, style_ir: Option<&StyleIR>) -
                 .parameters()
                 .values()
                 .values()
-                .map(parameter_value_weight)
+                .map(style_value_weight)
                 .fold(0usize, usize::saturating_add),
         );
     declaration_weight
@@ -87,10 +87,6 @@ fn style_value_type_weight(value_type: &crate::StyleValueType) -> usize {
         }
         _ => std::mem::size_of_val(value_type),
     }
-}
-
-fn parameter_value_weight(value: &crate::StyleValue) -> usize {
-    style_value_weight(value)
 }
 
 pub(super) fn utility_list_weight(list: &InternedUtilityList) -> usize {

@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::{
-    ByteSpan, LayoutViewport, RelationshipNode, StyleEnvironment, StyleEnvironmentGenerations,
+    LayoutViewport, RelationshipNode, StyleEnvironment, StyleEnvironmentGenerations,
     StyleLocalStateKey, StyleParameterError, StyleProgramError, StyleRelationshipKind,
     StyleValueCompileError, UtilityParseError,
 };
@@ -38,7 +38,6 @@ pub struct StyleCacheContext {
     pub(super) relationship_target: Option<RelationshipNode>,
     pub(super) relationship_generation: u64,
     pub(super) viewport_generation: u64,
-    pub(super) container_generation: u64,
     pub(super) environment: StyleEnvironmentGenerations,
     pub(super) environment_evidence: Option<StyleEnvironment>,
     pub(super) viewport: Option<(u32, u32)>,
@@ -57,7 +56,6 @@ impl StyleCacheContext {
             relationship_target: None,
             relationship_generation: 0,
             viewport_generation: 0,
-            container_generation: 0,
             environment: StyleEnvironmentGenerations::new(0, 0, 0),
             environment_evidence: None,
             viewport: None,
@@ -87,13 +85,6 @@ impl StyleCacheContext {
     #[must_use]
     pub const fn with_viewport_generation(mut self, generation: u64) -> Self {
         self.viewport_generation = generation;
-        self
-    }
-
-    /// Attach the current measured-container generation.
-    #[must_use]
-    pub const fn with_container_generation(mut self, generation: u64) -> Self {
-        self.container_generation = generation;
         self
     }
 
@@ -178,42 +169,6 @@ impl StyleCacheContext {
         self.relationship_state[relationship_state_index(kind, state)]
     }
 
-    /// Return the local state identity, when supplied.
-    #[must_use]
-    pub const fn state_identity(self) -> Option<StyleCacheNodeIdentity> {
-        self.state_identity
-    }
-
-    /// Return the frame/state generation.
-    #[must_use]
-    pub const fn state_generation(self) -> u64 {
-        self.state_generation
-    }
-
-    /// Return the relationship-index target, when supplied.
-    #[must_use]
-    pub const fn relationship_target(self) -> Option<RelationshipNode> {
-        self.relationship_target
-    }
-
-    /// Return the relationship index generation.
-    #[must_use]
-    pub const fn relationship_generation(self) -> u64 {
-        self.relationship_generation
-    }
-
-    /// Return the viewport/layout generation.
-    #[must_use]
-    pub const fn viewport_generation(self) -> u64 {
-        self.viewport_generation
-    }
-
-    /// Return the measured-container generation.
-    #[must_use]
-    pub const fn container_generation(self) -> u64 {
-        self.container_generation
-    }
-
     /// Return capability, route, and motion generations.
     #[must_use]
     pub const fn environment_generations(self) -> StyleEnvironmentGenerations {
@@ -259,46 +214,16 @@ impl StyleCacheContext {
         self.local_state[local_state_index(state)]
     }
 
-    fn local_state(self, prefix: &str) -> Option<bool> {
-        let state = match prefix {
-            "hover" => StyleLocalStateKey::Hover,
-            "focus" => StyleLocalStateKey::Focus,
-            "focus-visible" => StyleLocalStateKey::FocusVisible,
-            "focus-within" => StyleLocalStateKey::FocusWithin,
-            "active" => StyleLocalStateKey::Active,
-            "disabled" => StyleLocalStateKey::Disabled,
-            "selected" => StyleLocalStateKey::Selected,
-            "checked" => StyleLocalStateKey::Checked,
-            "expanded" => StyleLocalStateKey::Expanded,
-            _ => return None,
-        };
-        self.local_state[local_state_index(state)]
-    }
-
-    fn relationship_state(self, prefix: &str) -> Option<bool> {
-        let (kind, suffix) = if let Some(suffix) = prefix.strip_prefix("group-") {
-            (StyleRelationshipKind::Group, suffix)
-        } else {
-            let suffix = prefix.strip_prefix("peer-")?;
-            (StyleRelationshipKind::Peer, suffix)
-        };
-        let state = match suffix {
-            "hover" => StyleLocalStateKey::Hover,
-            "focus" => StyleLocalStateKey::Focus,
-            "focus-visible" => StyleLocalStateKey::FocusVisible,
-            "focus-within" => StyleLocalStateKey::FocusWithin,
-            "active" => StyleLocalStateKey::Active,
-            "disabled" => StyleLocalStateKey::Disabled,
-            "selected" => StyleLocalStateKey::Selected,
-            "checked" => StyleLocalStateKey::Checked,
-            "expanded" => StyleLocalStateKey::Expanded,
-            _ => return None,
-        };
-        self.relationship_state_evidence(kind, state)
-    }
-
     pub(super) fn variant_state(self, prefix: &str) -> Option<bool> {
-        self.relationship_state(prefix).or_else(|| self.local_state(prefix))
+        let relationship = if let Some(name) = prefix.strip_prefix("group-") {
+            Some((StyleRelationshipKind::Group, name))
+        } else {
+            prefix.strip_prefix("peer-").map(|name| (StyleRelationshipKind::Peer, name))
+        };
+        match relationship {
+            Some((kind, name)) => self.relationship_state_evidence(kind, state_key(name)?),
+            None => self.local_state_evidence(state_key(prefix)?),
+        }
     }
 }
 
@@ -353,10 +278,8 @@ pub enum StyleCacheErrorKind {
     Parameter,
     /// A style program could not be bound to the cache catalog.
     Program,
-    /// Native rich ownership could not be admitted.
+    /// The rich-style budget refused a reservation.
     Resource,
-    /// A context-dependent variant belongs to another runtime boundary.
-    UnsupportedVariant,
 }
 
 /// Error returned by bounded style-cache operations.
@@ -382,14 +305,6 @@ pub enum StyleCacheError {
     Program(StyleProgramError),
     /// Native rich ownership could not be admitted.
     Resource(crate::EngineError),
-    /// A context-dependent variant cannot be activated by the generic class
-    /// compiler without its owning runtime evidence.
-    UnsupportedVariant {
-        /// Source span of the variant.
-        span: ByteSpan,
-        /// Variant prefix that could not be activated.
-        prefix: String,
-    },
 }
 
 impl StyleCacheError {
@@ -404,7 +319,6 @@ impl StyleCacheError {
             Self::Parameter(_) => StyleCacheErrorKind::Parameter,
             Self::Program(_) => StyleCacheErrorKind::Program,
             Self::Resource(_) => StyleCacheErrorKind::Resource,
-            Self::UnsupportedVariant { .. } => StyleCacheErrorKind::UnsupportedVariant,
         }
     }
 }
@@ -424,9 +338,6 @@ impl fmt::Display for StyleCacheError {
             Self::Parameter(error) => error.fmt(f),
             Self::Program(error) => error.fmt(f),
             Self::Resource(error) => error.fmt(f),
-            Self::UnsupportedVariant { prefix, .. } => {
-                write!(f, "style variant {prefix:?} belongs to another runtime boundary")
-            }
         }
     }
 }
@@ -477,4 +388,19 @@ const fn relationship_state_index(kind: StyleRelationshipKind, state: StyleLocal
         StyleRelationshipKind::Peer => 9,
     };
     offset + local_state_index(state)
+}
+
+fn state_key(name: &str) -> Option<StyleLocalStateKey> {
+    Some(match name {
+        "hover" => StyleLocalStateKey::Hover,
+        "focus" => StyleLocalStateKey::Focus,
+        "focus-visible" => StyleLocalStateKey::FocusVisible,
+        "focus-within" => StyleLocalStateKey::FocusWithin,
+        "active" => StyleLocalStateKey::Active,
+        "disabled" => StyleLocalStateKey::Disabled,
+        "selected" => StyleLocalStateKey::Selected,
+        "checked" => StyleLocalStateKey::Checked,
+        "expanded" => StyleLocalStateKey::Expanded,
+        _ => return None,
+    })
 }

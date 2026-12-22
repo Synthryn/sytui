@@ -5,8 +5,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Borders are kept separate from general paint so their widths remain
-    // available to the layout and cell lowerers.
     for name in [
         "border-width",
         "border-top-width",

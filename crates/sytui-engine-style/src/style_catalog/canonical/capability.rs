@@ -4,8 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Capability predicates are feature-level observations.  They never
-    // mention a terminal brand and remain useful when a route changes.
     push_enum(
         builder,
         "color-depth",

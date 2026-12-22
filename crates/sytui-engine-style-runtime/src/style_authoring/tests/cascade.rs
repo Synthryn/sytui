@@ -256,7 +256,6 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
     assert_eq!(tiny.held, 0);
 }
 
-/// The component recipe patch of the shared-cascade test.
 fn mixed_component_patch() -> Vec<u8> {
     record(vec![
         (
@@ -284,7 +283,6 @@ fn mixed_component_patch() -> Vec<u8> {
     ])
 }
 
-/// The inline patch of the shared-cascade test; it overrides part of the component patch.
 fn mixed_inline_patch() -> Vec<u8> {
     record(vec![
         (
@@ -309,7 +307,6 @@ fn mixed_inline_patch() -> Vec<u8> {
     ])
 }
 
-/// The retained values the shared-cascade test expects.
 fn assert_mixed_retained(
     retained: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
 ) {
@@ -427,7 +424,7 @@ fn cells(value: f64) -> Vec<u8> {
     record(vec![("kind", text("cells")), ("value", number(value))])
 }
 
-/// A `panel` recipe with 257 focus variants and a compound variant, all under one condition.
+/// 256 identical focus variants, one overriding variant and a compound variant.
 fn panel_recipe_theme() -> Vec<u8> {
     let when = record(vec![
         ("state", record(vec![("focus", vec![1])])),

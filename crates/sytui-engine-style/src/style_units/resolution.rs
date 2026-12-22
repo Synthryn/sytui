@@ -58,16 +58,6 @@ pub(super) fn resolve_layout_length(
     }
 }
 
-pub(super) fn resolve_relative(
-    unit_axis: StyleUnitAxis,
-    basis_points: u32,
-    basis: LayoutSize,
-    context: &StyleResolutionContext,
-    target: StyleResolutionTarget,
-) -> Result<ResolvedStyleLength, StyleUnitError> {
-    resolve_basis(unit_axis, basis_points, basis, context, target)
-}
-
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_basis(
     basis_axis: StyleUnitAxis,

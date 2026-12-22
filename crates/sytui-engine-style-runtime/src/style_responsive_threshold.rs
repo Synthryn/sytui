@@ -33,13 +33,11 @@ fn value(name: &str, breakpoints: &[(&str, u32)]) -> Option<f64> {
     } else {
         return None;
     };
-    let (number, multiplier) = if let Some(number) = number.strip_suffix("rem") {
-        (number, 16.0)
-    } else if let Some(number) = number.strip_suffix("em") {
-        (number, 16.0)
-    } else {
-        (number.strip_suffix("px").unwrap_or(number), 1.0)
-    };
+    let (number, multiplier) =
+        match number.strip_suffix("rem").or_else(|| number.strip_suffix("em")) {
+            Some(number) => (number, 16.0),
+            None => (number.strip_suffix("px").unwrap_or(number), 1.0),
+        };
     let unsigned = number.strip_prefix('-').unwrap_or(number);
     let (integer, fraction) = unsigned
         .split_once('.')
@@ -85,11 +83,7 @@ mod tests {
             ("max-0", 0, false),
         ] {
             let actual = viewport_range(prefix).is_some_and(|range| {
-                range.is_valid()
-                    && range.matches_current_viewport(
-                        Some(LayoutViewport { columns: width, rows: 24 }),
-                        1,
-                    )
+                range.matches_current_viewport(Some(LayoutViewport { columns: width, rows: 24 }), 1)
             });
             assert_eq!(actual, expected, "{prefix}");
         }

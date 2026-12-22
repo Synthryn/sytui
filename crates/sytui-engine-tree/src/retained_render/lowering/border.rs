@@ -109,10 +109,8 @@ pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::Bo
     })
 }
 
-/// The outline of a node in cells: a ring `outline-width` wide that starts `outline-offset`
-/// outside the border box, so it never changes layout. Widths and offsets are authored
-/// pixels; each axis converts them with its own cell size. A negative offset draws
-/// inside the border box. Colour is `currentcolor` (the text colour) until authored.
+/// The outline of a node in cells: a ring outside the border box that never changes layout.
+/// Widths and offsets are authored pixels, converted per axis by that axis's cell size.
 pub(super) fn outline_nodes(
     node: &crate::node::RetainedNode,
     style: &StyleIR,
@@ -215,10 +213,7 @@ pub(super) fn ring_nodes(
     .collect()
 }
 
-/// The outline of a node in device pixels: a stroked ring `outline-width` wide starting
-/// `outline-offset` outside the border box. Returns `None` when the outline has no visible
-/// style, width, geometry, or a fully transparent color. Without an `outline-color` the ring
-/// uses the node's foreground, as the cell outline does.
+/// The outline of a node in device pixels, `None` when nothing would be visible.
 pub(super) fn pixel_outline_node(
     node: &crate::node::RetainedNode,
     style: &StyleIR,

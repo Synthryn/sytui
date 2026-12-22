@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `graphics_transform_contract` contract, group `labels`; shared fixtures live in `graphics_transform_common`.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
@@ -165,8 +164,10 @@ fn the_label_of_a_scaled_box_grows_with_the_box_about_its_centre() {
 fn the_label_returns_to_cells_in_the_frame_the_transform_ends() {
     let mut engine = labelled_scene(&[("translate", "0 0 2 0 0 0")]);
     assert_eq!(cell_glyphs(&kitty_frame(&mut engine)), "");
-    let mut end = vec![style(handle(3), "translate", text("0 0 0 0 0 0"))];
-    end.push(Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") });
+    let end = vec![
+        style(handle(3), "translate", text("0 0 0 0 0 0")),
+        Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+    ];
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, end).expect("batch");
     engine.apply_batch(&batch).expect("batch applies");
     let frame = kitty_frame(&mut engine);

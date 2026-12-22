@@ -12,6 +12,10 @@ fn semantics() -> Result<CustomPaintSemantics, Box<dyn Error>> {
         .with_value("42")?)
 }
 
+fn solid_fallback() -> CustomPaintFallback {
+    CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3)))
+}
+
 fn registry(fallback: CustomPaintFallback) -> Result<CustomPaintRegistry, Box<dyn Error>> {
     registry_with_schema(CustomPaintPayloadKind::Path, fallback, "charts.sparkline")
 }
@@ -67,9 +71,7 @@ fn solid_node(
 #[test]
 fn registered_custom_nodes_keep_identity_geometry_semantics_and_order() -> Result<(), Box<dyn Error>>
 {
-    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
+    let registry = registry(solid_fallback())?;
     let geometry = CustomPaintGeometry::new(
         PaintRect::new(0, 0, 8, 4),
         Some(PaintRect::new(2, 1, 4, 2)),
@@ -95,9 +97,7 @@ fn registered_custom_nodes_keep_identity_geometry_semantics_and_order() -> Resul
 
 #[test]
 fn declared_custom_damage_clears_old_and_new_regions() -> Result<(), Box<dyn Error>> {
-    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
+    let registry = registry(solid_fallback())?;
     let previous = PaintIR::from_nodes(vec![PaintNode::custom(node(
         &registry,
         CustomPaintGeometry::new(PaintRect::new(0, 0, 4, 2), None, PaintRect::new(0, 0, 8, 4)),
@@ -115,9 +115,7 @@ fn declared_custom_damage_clears_old_and_new_regions() -> Result<(), Box<dyn Err
 
 #[test]
 fn custom_damage_follows_ancestor_transform_and_clip() -> Result<(), Box<dyn Error>> {
-    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
+    let registry = registry(solid_fallback())?;
     let scene = |translation_x: i32| -> Result<PaintIR, Box<dyn Error>> {
         let custom = node(
             &registry,
@@ -148,14 +146,9 @@ fn custom_damage_follows_ancestor_transform_and_clip() -> Result<(), Box<dyn Err
 
 #[test]
 fn paint_list_rejects_conflicting_cross_registry_schemas() -> Result<(), Box<dyn Error>> {
-    let first = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
-    let second = registry_with_schema(
-        CustomPaintPayloadKind::Solid,
-        CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3))),
-        "charts.sparkline",
-    )?;
+    let first = registry(solid_fallback())?;
+    let second =
+        registry_with_schema(CustomPaintPayloadKind::Solid, solid_fallback(), "charts.sparkline")?;
     let first_node = node(&first, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
     let second_node =
         solid_node(&second, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
@@ -172,12 +165,8 @@ fn paint_list_rejects_conflicting_cross_registry_schemas() -> Result<(), Box<dyn
 
 #[test]
 fn paint_list_rejects_same_schema_from_a_different_registry() -> Result<(), Box<dyn Error>> {
-    let first = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
-    let second = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
+    let first = registry(solid_fallback())?;
+    let second = registry(solid_fallback())?;
     let first_node = node(&first, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
     let second_node = node(&second, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
     assert_eq!(first_node.registration(), second_node.registration());
@@ -194,9 +183,7 @@ fn paint_list_rejects_same_schema_from_a_different_registry() -> Result<(), Box<
 
 #[test]
 fn paint_list_persists_and_checks_custom_usage_counters() -> Result<(), Box<dyn Error>> {
-    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
+    let registry = registry(solid_fallback())?;
     let payload = CustomPaintPayload::Path {
         commands: (0..2_048)
             .flat_map(|_| {
@@ -237,11 +224,8 @@ fn paint_list_persists_and_checks_custom_usage_counters() -> Result<(), Box<dyn 
 
 #[test]
 fn paint_list_rejects_aggregate_custom_text_and_semantic_limits() -> Result<(), Box<dyn Error>> {
-    let text_registry = registry_with_schema(
-        CustomPaintPayloadKind::Text,
-        CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3))),
-        "charts.text",
-    )?;
+    let text_registry =
+        registry_with_schema(CustomPaintPayloadKind::Text, solid_fallback(), "charts.text")?;
     let text = "x".repeat(sytui_engine::MAX_CUSTOM_PAINT_TEXT_BYTES);
     let mut texts = PaintIR::new();
     for _ in 0..256 {
@@ -269,11 +253,8 @@ fn paint_list_rejects_aggregate_custom_text_and_semantic_limits() -> Result<(), 
     );
     assert_eq!(texts.custom_text_bytes(), sytui_engine::MAX_CUSTOM_PAINT_LIST_TEXT_BYTES);
 
-    let semantic_registry = registry_with_schema(
-        CustomPaintPayloadKind::Solid,
-        CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3))),
-        "charts.semantic",
-    )?;
+    let semantic_registry =
+        registry_with_schema(CustomPaintPayloadKind::Solid, solid_fallback(), "charts.semantic")?;
     let label = "s".repeat(sytui_engine::MAX_CUSTOM_PAINT_TEXT_BYTES);
     let mut semantics_list = PaintIR::new();
     for _ in 0..256 {

@@ -1,7 +1,8 @@
 use super::rendering::absolute_coordinate;
 use super::validation::MAX_OWNER_LENGTH;
 use super::*;
-use sytui_engine_text::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, segment_utf8};
+use sytui_engine_text::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE};
+use sytui_protocol::CellSurfaceErrorKind;
 
 fn limits() -> CustomSurfaceLimits {
     CustomSurfaceLimits {
@@ -164,7 +165,7 @@ fn native_renderer_bounds_repeated_retained_metadata() {
 }
 
 #[test]
-fn native_renderer_rejects_overlap_and_reports_malformed_utf8() {
+fn native_renderer_rejects_overlapping_runs() {
     let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
     request.runs.extend([
         CustomSurfaceRunInput {
@@ -191,9 +192,24 @@ fn native_renderer_rejects_overlap_and_reports_malformed_utf8() {
     let error = render_custom_surface(request).expect_err("overlap");
     assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidBounds);
     assert_eq!(error.protocol_error().code(), "cell_surface.invalid_bounds");
+}
 
-    let malformed = segment_utf8(&[0xc3, 0x28], DEFAULT_UNICODE_PROFILE);
-    assert_eq!(malformed.malformed_count(), 1);
+#[test]
+fn native_renderer_counts_lone_surrogates_as_malformed() {
+    let mut request = input(DEFAULT_UNICODE_PROFILE.id, 20, 1);
+    request.runs.push(CustomSurfaceRunInput {
+        column: 0,
+        row: 0,
+        text: String::from("a\u{fffd}"),
+        text_utf16: vec![0x61, 0xd800],
+        wrap: false,
+        style: None,
+        semantic_owner: None,
+        hit_owner: None,
+    });
+    let output = render_custom_surface(request).expect("lone surrogates are replaced");
+    assert_eq!(output.malformed_text_clusters, 1);
+    assert_eq!(output.runs[0].text, "a\u{fffd}");
 }
 
 #[test]

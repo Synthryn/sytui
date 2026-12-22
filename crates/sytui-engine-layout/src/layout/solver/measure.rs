@@ -1,8 +1,6 @@
-//! Measurement of childless runtime nodes through the intrinsic measurement cache.
-
 use taffy::prelude::{AvailableSpace, Size};
 
-use super::super::helpers::{fingerprint_u64, policy_code};
+use super::super::helpers::{fingerprint_hashed_value, fingerprint_u64};
 use super::super::limits::LayoutError;
 use super::super::measurement::{IntrinsicMeasurementCache, IntrinsicMeasurementKey};
 use super::super::model::LayoutSize;
@@ -36,7 +34,7 @@ fn shape_code(leaf: &Leaf) -> u64 {
     if let Some(text) = &leaf.text {
         mix(2);
         mix(u64::try_from(text.content.len()).unwrap_or(u64::MAX));
-        mix(policy_code(&text.policy));
+        mix(fingerprint_hashed_value(&text.policy));
         mix(u64::from(text.size));
         mix(text.measure.as_ref().map_or(0, |measure| measure.0.key()));
     }

@@ -1,5 +1,3 @@
-//! Errors returned by the retained engine boundary.
-
 /// Classification for an engine operation failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]

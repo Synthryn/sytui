@@ -294,9 +294,12 @@ impl StyleValueType {
         value.validate_against(self)
     }
 
+    /// Check that the schema's own bounds are coherent.
+    ///
     /// # Errors
     ///
-    /// Returns [`StyleRegistryError`] when the input or the current state is rejected.
+    /// Returns an error when the bounds are reversed or exceed the registry
+    /// limits, or the enum vocabulary is not sorted and unique.
     pub fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
             Self::Boolean | Self::Color | Self::SemanticColor | Self::Gradient | Self::Shadow => {
@@ -530,6 +533,7 @@ impl StyleValue {
         }
     }
 }
+
 /// Keep terminal palette identity separate from its renderer-specific RGB fallback.
 pub(crate) fn terminal_color_identity(value: &str) -> Option<StyleSemanticColor> {
     let normalized;

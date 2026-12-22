@@ -1,5 +1,8 @@
 use crate::{CONTAINER_BREAKPOINTS, VARIANT_ORDER, VIEWPORT_BREAKPOINTS};
 
+/// Variants absent from the order table sort after the listed ones.
+const UNLISTED_VARIANT_ORDER: u32 = 290;
+
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct Rank {
     order: u32,
@@ -19,7 +22,7 @@ pub(super) fn rank(name: &str) -> Rank {
     } else {
         (family(name), None)
     };
-    Rank { order: lookup(VARIANT_ORDER, family).unwrap_or(290), threshold }
+    Rank { order: lookup(VARIANT_ORDER, family).unwrap_or(UNLISTED_VARIANT_ORDER), threshold }
 }
 
 fn family(name: &str) -> &str {

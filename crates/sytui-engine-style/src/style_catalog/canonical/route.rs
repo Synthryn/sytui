@@ -4,8 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Route values describe observed transport/intermediary state.  They
-    // are not terminal identity hints and never carry protocol strings.
     push_enum(
         builder,
         "route",

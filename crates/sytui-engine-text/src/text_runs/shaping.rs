@@ -111,12 +111,6 @@ impl TextRunBuffer {
         Ok(Self { profile, runs: runs.to_vec(), atoms, source_length })
     }
 
-    /// Return the selected Unicode profile.
-    #[must_use]
-    pub const fn profile(&self) -> UnicodeProfile {
-        self.profile
-    }
-
     /// Return the original immutable runs.
     #[must_use]
     pub fn runs(&self) -> &[TextRun] {
@@ -169,7 +163,7 @@ impl TextRunBuffer {
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns [`TextRunError`] when the viewport, cursor, or materialized spans exceed bounds.
     pub fn layout_with_alignment(
         &self,
         columns: usize,
@@ -183,13 +177,13 @@ impl TextRunBuffer {
     ///
     /// The host supplies the first visual line and grapheme column. Wrapped
     /// input rows are sliced from the ordinary cell layout, so selection and
-    /// cursor source mapping remain native and grapheme-safe. With `word_wrap`,
-    /// a wrapped input moves a word that would straddle the row end to the next
-    /// row; a word wider than a row still breaks by cell.
+    /// cursor source mapping remain grapheme-safe. [`InputWrap::Word`] moves a
+    /// word that would straddle the row end to the next row; a word wider than
+    /// a row still breaks by cell.
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns [`TextRunError`] when the viewport or options exceed their bounds.
     pub fn layout_with_input_viewport(
         &self,
         columns: usize,
@@ -279,13 +273,12 @@ impl TextRunBuffer {
     /// Materialize runs while retaining only the rows needed by a bounded
     /// positioned surface.
     ///
-    /// The native compositor clips positioned surfaces after materialization.
-    /// Limiting rows here prevents an overflowing source from allocating its
-    /// entire wrapped height when only a small overlay window can be visible.
+    /// The compositor clips positioned surfaces after materialization; limiting rows here
+    /// keeps an overflowing source from allocating its whole wrapped height.
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns [`TextRunError`] when the viewport, options or `max_rows` exceed their bounds.
     pub fn layout_with_row_limit(
         &self,
         columns: usize,
@@ -302,7 +295,7 @@ impl TextRunBuffer {
     ///
     /// # Errors
     ///
-    /// Returns [`TextRunError`] when the input or the current state is rejected.
+    /// Returns [`TextRunError`] when the viewport, options or `max_rows` exceed their bounds.
     pub fn layout_with_row_limit_and_alignment(
         &self,
         columns: usize,
@@ -382,22 +375,12 @@ fn align_spans(
         widths[span.row] = widths[span.row].max(end);
     }
     for span in spans.iter_mut() {
-        let free = columns.saturating_sub(widths[span.row]);
-        let offset = match alignment {
-            TextAlign::Center => free / 2,
-            TextAlign::End => free,
-            TextAlign::Start => 0,
-        };
+        let offset = alignment.offset(columns, widths[span.row]);
         span.column = span.column.saturating_add(offset);
     }
     if let Some(cursor) = cursor {
-        let free = columns.saturating_sub(widths.get(cursor.row).copied().unwrap_or(0));
-        let offset = match alignment {
-            TextAlign::Center => free / 2,
-            TextAlign::End => free,
-            TextAlign::Start => 0,
-        };
-        cursor.column = cursor.column.saturating_add(offset);
+        let used = widths.get(cursor.row).copied().unwrap_or(0);
+        cursor.column = cursor.column.saturating_add(alignment.offset(columns, used));
     }
 }
 
@@ -437,13 +420,7 @@ impl LayoutState {
                 && let Some(requested) = options.cursor
                 && requested.offset < atom.source_end
             {
-                self.cursor_location = Some(CursorLocation {
-                    row: self.row,
-                    column: self.column,
-                    shape: requested.shape,
-                    visible: requested.visible,
-                    color: requested.color,
-                });
+                self.cursor_location = Some(requested.located(self.row, self.column));
             }
             self.row = self.row.saturating_add(1);
             self.column = 0;
@@ -487,13 +464,7 @@ impl LayoutState {
             && requested.offset > atom.source_start
             && requested.offset < atom.source_end
         {
-            self.cursor_location = Some(CursorLocation {
-                row: self.row,
-                column: self.column,
-                shape: requested.shape,
-                visible: requested.visible,
-                color: requested.color,
-            });
+            self.cursor_location = Some(requested.located(self.row, self.column));
         }
         self.column = self.column.saturating_add(width);
         self.cell_count = self.cell_count.saturating_add(width);
@@ -575,20 +546,6 @@ fn is_word_atom(atom: &TextAtom) -> bool {
     atom.kind == UnicodeClusterKind::Text && !atom.text.chars().all(char::is_whitespace)
 }
 
-/// Materialize runs directly for callers that do not need to retain a buffer.
-///
-/// # Errors
-///
-/// Returns an error when the profile, runs, viewport, or layout options exceed bounds.
-pub fn materialize_text_runs(
-    runs: &[TextRun],
-    columns: usize,
-    profile: UnicodeProfile,
-    options: TextLayoutOptions,
-) -> Result<TextFrame, TextRunError> {
-    TextRunBuffer::new(runs, profile)?.layout(columns, options)
-}
-
 fn cursor_before_atom(
     cursor: Option<TextCursor>,
     atom: &TextAtom,
@@ -596,13 +553,7 @@ fn cursor_before_atom(
     column: usize,
 ) -> Option<CursorLocation> {
     let requested = cursor?;
-    (requested.offset <= atom.source_start).then_some(CursorLocation {
-        row,
-        column,
-        shape: requested.shape,
-        visible: requested.visible,
-        color: requested.color,
-    })
+    (requested.offset <= atom.source_start).then(|| requested.located(row, column))
 }
 
 fn cursor_after_atoms(
@@ -612,11 +563,6 @@ fn cursor_after_atoms(
     column: usize,
 ) -> Option<CursorLocation> {
     let requested = cursor?;
-    (requested.offset == atoms.last().map_or(0, |atom| atom.source_end)).then_some(CursorLocation {
-        row,
-        column,
-        shape: requested.shape,
-        visible: requested.visible,
-        color: requested.color,
-    })
+    (requested.offset == atoms.last().map_or(0, |atom| atom.source_end))
+        .then(|| requested.located(row, column))
 }

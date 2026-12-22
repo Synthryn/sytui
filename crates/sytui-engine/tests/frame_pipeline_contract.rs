@@ -8,22 +8,14 @@ mod frame_pipeline_common;
 use frame_pipeline_common::*;
 
 use sytui_engine::{
-    AnsiCapabilities, AnsiEncodeOptions, CellRole, CommittedFrame, CompositeFrame, DiffOperation,
-    Engine, FramePipelineError, FramePipelineOptions, LayoutViewport, ScreenBuffer, ScreenPoint,
-    ScreenSelection, StyleCacheContext, StyleCacheNodeIdentity, StyleLocalVariantContext,
-    TextRunError, UnicodeProfile, default_unicode_profile,
+    AnsiCapabilities, AnsiEncodeOptions, CellRole, DiffOperation, Engine, FramePipelineError,
+    FramePipelineOptions, LayoutViewport, ScreenPoint, ScreenSelection, StyleCacheContext,
+    StyleCacheNodeIdentity, StyleLocalVariantContext, TextRunError, UnicodeProfile,
+    default_unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
-
-const fn composite_screen(frame: &CompositeFrame) -> &ScreenBuffer {
-    frame.screen()
-}
-
-const fn committed_screen(frame: &CommittedFrame) -> &ScreenBuffer {
-    frame.screen()
-}
 
 fn without_csi_sequences(value: &str) -> String {
     let mut visible = String::with_capacity(value.len());
@@ -57,17 +49,6 @@ fn first_frame(value: &str) -> MutationBatch {
         ],
     )
     .expect("batch")
-}
-
-#[test]
-fn public_screen_accessors_remain_const_callable() {
-    let mut engine = Engine::new();
-    engine.apply_batch(&first_frame("ready")).expect("batch");
-    lay_out(&mut engine, 8, 1);
-    let frame = engine.commit_frame(8).expect("frame");
-
-    assert_eq!(composite_screen(frame.composite()).text_at(0, 0), Some("r"));
-    assert_eq!(committed_screen(&frame).text_at(0, 4), Some("y"));
 }
 
 #[test]
@@ -499,13 +480,8 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
     )
     .expect("update");
     engine.apply_batch(&update).expect("update applies");
-    let options = FramePipelineOptions {
-        columns: 8,
-        profile: sytui_engine::default_unicode_profile(),
-        ansi: AnsiEncodeOptions { maximum_bytes: 1, ..AnsiEncodeOptions::default() },
-        selection: None,
-        graphics_pending: false,
-    };
+    let options = FramePipelineOptions::new(8)
+        .with_ansi(AnsiEncodeOptions { maximum_bytes: 1, ..AnsiEncodeOptions::default() });
     lay_out(&mut engine, 8, 1);
     engine.commit_frame_with_options(options).unwrap_err();
 
@@ -537,16 +513,10 @@ fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
     .expect("batch");
     engine.apply_batch(&batch).expect("batch applies");
 
-    let options = FramePipelineOptions {
-        columns: 12,
-        profile: sytui_engine::default_unicode_profile(),
-        ansi: AnsiEncodeOptions {
-            capabilities: sytui_engine::AnsiCapabilities::monochrome(),
-            ..AnsiEncodeOptions::default()
-        },
-        selection: None,
-        graphics_pending: false,
-    };
+    let options = FramePipelineOptions::new(12).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities::monochrome(),
+        ..AnsiEncodeOptions::default()
+    });
     lay_out(&mut engine, 12, 1);
     let frame = engine.commit_frame_with_options(options).expect("frame");
     assert_eq!(frame.screen().text_at(0, 0), Some("s"));

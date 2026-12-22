@@ -230,7 +230,7 @@ fn kitty_uploads_one_content_addressed_resource_with_the_source_pixels() {
 }
 
 #[test]
-fn identical_images_share_one_resource() {
+fn stacked_images_merge_into_one_placement() {
     let mut engine = scene(&png(), Some("fill"), Some("a"), None);
     apply(
         &mut engine,
@@ -245,13 +245,9 @@ fn identical_images_share_one_resource() {
         2,
     );
     let frame = kitty(&mut engine, RasterPromotionProfile::conservative());
-    let resources = frame.graphics().resources();
-    assert!(
-        resources
-            .iter()
-            .map(sytui_engine::GraphicsFrameResource::resource)
-            .all(|id| id == resources[0].resource())
-    );
+    let [placement] = frame.graphics().placements() else { panic!("one placement") };
+    assert_eq!(placement.destination(), PaintRect::new(0, 0, 32, 64));
+    assert_eq!(frame.graphics().resources().len(), 1);
 }
 
 #[test]

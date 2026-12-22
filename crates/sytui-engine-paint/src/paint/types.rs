@@ -304,9 +304,6 @@ pub(super) fn validate_resource(
     resource: PaintResourceRef,
     expected: PaintResourceKind,
 ) -> Result<(), PaintError> {
-    if resource.get() == 0 {
-        return Err(PaintError::resource("paint resource identity must be non-zero"));
-    }
     if expected != PaintResourceKind::Any
         && resource.kind != PaintResourceKind::Any
         && resource.kind != expected

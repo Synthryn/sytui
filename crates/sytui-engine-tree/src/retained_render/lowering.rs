@@ -8,6 +8,7 @@ use sytui_protocol::PropertyValue;
 use super::model::{DirectRasterGroup, PlacementPaint, Shared, intersect_rect};
 use super::text::TextRaster;
 use crate::StyleIR;
+use crate::frame_pipeline::text_for_node;
 use crate::{
     EngineError, FramePipelineError, GraphicsBudget, NativeTextSource, PaintNode, PaintOrder,
     PaintRect, RasterPromotionContext, RgbaSurface, StackingMetadata,
@@ -290,17 +291,6 @@ pub(super) fn context_has_raster_output(
             | PaintNode::Custom(_) => false,
         })
     })
-}
-
-fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
-    match node.kind {
-        crate::NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
-        crate::NodeKind::Root => node.text.as_deref(),
-        crate::NodeKind::View => node.properties.get("text").and_then(|value| match value {
-            PropertyValue::Text(value) => Some(value.as_str()),
-            _ => None,
-        }),
-    }
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]

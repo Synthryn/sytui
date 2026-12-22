@@ -1,4 +1,4 @@
-//! ANSI encoding of frame diffs: color depth, style sequences, cursor control and output bounds.
+//! ANSI encoding of frame diffs.
 
 use std::{collections::BTreeMap, fmt};
 
@@ -141,18 +141,6 @@ impl AnsiStyleTable {
             .copied()
             .or_else(|| compact_style(style.id()))
             .unwrap_or_default()
-    }
-
-    /// Return the number of mappings retained by the table.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.styles.len()
-    }
-
-    /// Return whether the table has no mappings.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.styles.is_empty()
     }
 }
 
@@ -311,9 +299,8 @@ impl AnsiFrame {
 
     /// Return the display-text byte ranges emitted for changed screen spans.
     ///
-    /// Ranges are relative to [`Self::bytes`] and exclude cursor and style
-    /// controls.  They let diagnostic consumers redact native output without
-    /// searching across terminal control sequences.
+    /// Ranges index [`Self::bytes`] and exclude control sequences, so diagnostics
+    /// can redact text without parsing the output.
     #[must_use]
     pub fn spans(&self) -> &[AnsiFrameSpan] {
         &self.spans
@@ -373,18 +360,6 @@ impl AnsiEncoder {
     #[must_use]
     pub const fn new(options: AnsiEncodeOptions) -> Self {
         Self { options }
-    }
-
-    /// Construct an encoder using the default bounded options.
-    #[must_use]
-    pub fn with_capabilities(capabilities: AnsiCapabilities) -> Self {
-        Self::new(AnsiEncodeOptions { capabilities, ..AnsiEncodeOptions::default() })
-    }
-
-    /// Return the options used by this encoder.
-    #[must_use]
-    pub const fn options(&self) -> &AnsiEncodeOptions {
-        &self.options
     }
 
     /// Encode a deterministic diff into terminal bytes.

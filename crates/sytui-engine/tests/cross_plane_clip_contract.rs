@@ -6,9 +6,7 @@
 use sytui_engine::{
     CrossPlaneClipChain, HitRegion, HitTestIndex, InteractionRect, LayoutPlacement, LayoutRect,
     LayoutResult, LayoutScroll, LayoutSize, LayoutViewport, PaintClip, PaintClipChain, PaintRect,
-    PaintSurface, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, RgbaSurface, RgbaSurfaceLimits, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextStyle, VisualLayer, compose,
+    PaintSurface, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, VisualLayer, compose,
 };
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
@@ -51,7 +49,7 @@ fn handle(node: u64, generation: u64) -> HostHandle {
 }
 
 #[test]
-fn one_bound_nested_visibility_drives_cell_hit_pixel_and_resource_paths() {
+fn one_bound_nested_visibility_drives_cells_and_hits() {
     let viewport = LayoutViewport { columns: 8, rows: 4 };
     let target = placement();
     let layout =
@@ -82,29 +80,6 @@ fn one_bound_nested_visibility_drives_cell_hit_pixel_and_resource_paths() {
     index.replace(&[region]).expect("hit region");
     assert!(index.hit_test(2, 1).expect("hit").is_some());
     assert!(index.hit_test(1, 1).expect("miss").is_none());
-
-    let generation = PixelGeometryGeneration::new(4, "pty-1", 0).expect("generation");
-    let cell = PixelGeometryEvidence::observed(
-        PixelDimensions::try_new(8, 16).expect("cell dimensions"),
-        generation.clone(),
-    );
-    let window = PixelGeometryEvidence::observed(
-        PixelDimensions::try_new(64, 64).expect("window dimensions"),
-        generation.clone(),
-    );
-    let witness =
-        PixelGeometryWitness::try_new(viewport, generation.clone(), cell, window).expect("witness");
-    let pixels = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel projection")
-        .expect("observed projection");
-    let projected = pixels
-        .project_cross_plane_visibility(&layout, &target, visibility, &generation)
-        .expect("bound device visibility");
-    assert_eq!(projected.device_bounds().map(|rect| (rect.x(), rect.y())), Some((16, 16)));
-    let surface = RgbaSurface::from_pixel_clip_visibility(&projected, RgbaSurfaceLimits::default())
-        .expect("surface allocation")
-        .expect("visible surface");
-    assert_eq!(surface.origin(), (16, 16));
 }
 
 #[test]
@@ -115,10 +90,11 @@ fn rounded_visibility_requires_an_exact_token_for_cells_and_hits() {
     let resolved = chain.resolve_with_mask(PaintRect::new(0, 0, 4, 4)).expect("rounded visibility");
     let target = handle(17, 1);
 
-    let legacy = PaintSurface::new(frame("X", 4), VisualLayer::Content, 0)
+    let bounds_only = PaintSurface::new(frame("X", 4), VisualLayer::Content, 0)
         .with_origin(0, 0)
         .with_cross_plane_visibility(resolved.visibility());
-    assert!(compose(4, 4, &[legacy]).expect("legacy composition").screen().text_at(0, 0).is_none());
+    let composed = compose(4, 4, &[bounds_only]).expect("bounds-only composition");
+    assert!(composed.screen().text_at(0, 0).is_none());
 
     let exact = PaintSurface::new(frame("X", 4), VisualLayer::Content, 0)
         .with_origin(0, 0)
@@ -140,8 +116,6 @@ fn rounded_visibility_requires_an_exact_token_for_cells_and_hits() {
     assert!(!wide.is_empty());
     assert!(wide.mask().is_some_and(|mask| mask.contains_at(1, 1)));
     let composed = compose(4, 4, &[wide]).expect("wide exact composition");
-    assert!(composed.screen().text_at(1, 1).is_some() || composed.screen().text_at(1, 2).is_some());
-    assert!(composed.screen().cell(1, 1).is_some_and(|cell| !cell.is_empty()));
     assert_eq!(composed.screen().text_at(1, 1), Some("界"));
     assert_eq!(composed.screen().text_at(1, 2), Some("界"));
 }

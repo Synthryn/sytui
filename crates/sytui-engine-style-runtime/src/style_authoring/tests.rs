@@ -59,9 +59,6 @@ fn stop(position: f64, color: &str) -> Vec<u8> {
     record(vec![("position", number(position)), ("color", text(color))])
 }
 
-#[path = "tests/assembly.rs"]
 mod assembly;
 mod rich_parity;
-
-#[path = "tests/transition.rs"]
 mod transition;

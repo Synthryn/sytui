@@ -83,8 +83,8 @@ pub use style_extensions::{
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
     MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
     MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
-    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, StyleExtensionDefinition,
-    StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
+    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, StyleExtensionError,
+    StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
     StyleExtensionRegistry, StyleExtensionVariantContract, StyleUtilityDefinition,
     StyleVariantDefinition, StyleVariantSource,
 };
@@ -116,7 +116,7 @@ pub use style_theme::{
     StyleTokenReference, StyleTokenValue, StyleValueOrigin, StyleValueProvenance,
     StyleValueResolution, StyleValueSource, ThemeConsumer, ThemeInvalidation, ThemeRead,
     ThemeResolution, ThemeScopeDiagnostic, ThemeScopeDiagnosticCode, ThemeScopeError, ThemeScopeId,
-    ThemeScopeUpdate, ThemeScopes, resolve_style, resolve_style_token,
+    ThemeScopeUpdate, ThemeScopes, resolve_style,
 };
 pub use style_units::{
     MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
@@ -124,12 +124,11 @@ pub use style_units::{
     StyleResolutionTarget, StyleUnitAxis, StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
 };
 pub use style_utility::{
-    ByteSpan, IMPORTANT_MARKERS_ACCEPTED, InternedUtilityList, MAX_ARBITRARY_NESTING,
-    MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, MAX_UTILITY_INTERNED_LISTS, MAX_UTILITY_LENGTH,
-    MAX_VARIANT_PREFIXES, ParsedUtilityList, StyleUtilityInterner, StyleUtilityParser,
-    UtilityInternId, UtilityParseError, UtilityParseErrorKind, UtilityPrefixKind, UtilityToken,
-    UtilityTokenProvenance, UtilityVariantPrefix, important_markers_accepted, parse_utility_token,
-    tokenize_utility_list,
+    ByteSpan, InternedUtilityList, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH,
+    MAX_CLASS_NAME_TOKENS, MAX_UTILITY_INTERNED_LISTS, MAX_UTILITY_LENGTH, MAX_VARIANT_PREFIXES,
+    ParsedUtilityList, StyleUtilityInterner, UtilityInternId, UtilityParseError,
+    UtilityParseErrorKind, UtilityPrefixKind, UtilityToken, UtilityTokenProvenance,
+    UtilityVariantPrefix, parse_utility_token, tokenize_utility_list,
 };
 pub use style_value_compiler::{
     CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,
@@ -137,16 +136,16 @@ pub use style_value_compiler::{
     StyleCatalogIdentity, StyleValueCompilation, StyleValueCompileError,
     StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlot, StyleValueSlotExpression,
     StyleValueSlotId, compile_style_source, compile_style_source_with_extensions,
-    compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
-    compile_style_utility_with_extensions,
+    compile_style_utility,
 };
 
+pub(crate) use motion::MAX_MOTION_STEPS;
 pub use style_assignment::{
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
     StyleAssignmentEntry, StyleAssignmentInspection, StyleLengthInspection, StyleValueInspection,
 };
 
-// Sibling seam, not re-exported by `sytui-engine`.
+// For sibling engine crates; `sytui-engine` does not re-export these.
 pub use style_assignment::{StyleAssignmentRecorder, storage};
 pub use style_authoring_data::{
     CONTAINER_BREAKPOINTS, CSS_COLOR_NAMES, PALETTE, VARIANT_ORDER, VIEWPORT_BREAKPOINTS,

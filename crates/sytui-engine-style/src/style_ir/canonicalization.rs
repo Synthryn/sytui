@@ -43,23 +43,6 @@ impl StyleIR {
         write_cascade_provenance(&mut writer, self.cascade_provenance.as_ref());
         writer.finish()
     }
-
-    /// Return a deterministic FNV-1a hash of [`Self::canonical_bytes`].
-    pub(crate) fn stable_hash(&self) -> u64 {
-        fnv1a(&self.canonical_bytes())
-    }
-}
-
-const FNV_OFFSET: u64 = 14_695_981_039_346_656_037;
-const FNV_PRIME: u64 = 1_099_511_628_211;
-
-fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut hash = FNV_OFFSET;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(FNV_PRIME);
-    }
-    hash
 }
 
 struct CanonicalWriter {

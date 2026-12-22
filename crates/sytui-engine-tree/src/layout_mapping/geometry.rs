@@ -48,24 +48,11 @@ pub(super) fn declared_content_size(
     let Some(height) = declared_dimension(node.height, containing.map(|size| size.height))? else {
         return Ok(None);
     };
-    content_box_size(node, LayoutSize { width, height }).map(Some)
-}
-
-fn content_box_size(
-    node: &LayoutNode,
-    border_box: LayoutSize,
-) -> Result<LayoutSize, LayoutMappingError> {
     let (horizontal, vertical) = content_box_insets(node)?;
-    Ok(LayoutSize {
-        width: containing_content_dimension(
-            ContainingDimension::BorderBox(border_box.width),
-            horizontal,
-        ),
-        height: containing_content_dimension(
-            ContainingDimension::BorderBox(border_box.height),
-            vertical,
-        ),
-    })
+    Ok(Some(LayoutSize {
+        width: width.saturating_sub(horizontal),
+        height: height.saturating_sub(vertical),
+    }))
 }
 
 fn content_box_insets(node: &LayoutNode) -> Result<(u32, u32), LayoutMappingError> {
@@ -95,34 +82,29 @@ fn containing_content_dimension(dimension: ContainingDimension, inset: u32) -> u
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+/// `basis_points` of `containing`, rounded half to even; `None` when it does not fit a `u32`.
+fn percent_of(containing: u32, basis_points: u32) -> Option<u32> {
+    let numerator = u64::from(containing) * u64::from(basis_points);
+    let denominator = u64::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
+    let quotient = numerator / denominator;
+    let doubled = (numerator % denominator) * 2;
+    let up = doubled > denominator || (doubled == denominator && quotient % 2 == 1);
+    u32::try_from(quotient + u64::from(up)).ok()
+}
+
 fn declared_dimension(
     length: LayoutLength,
     containing: Option<u32>,
 ) -> Result<Option<u32>, LayoutMappingError> {
     match length {
         LayoutLength::Fixed(value) => Ok(Some(value)),
-        LayoutLength::Percent(basis_points) => {
-            let Some(containing) = containing else { return Ok(None) };
-            let numerator = u128::from(containing)
-                .checked_mul(u128::from(basis_points))
-                .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?;
-            let denominator = u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
-            let quotient = numerator / denominator;
-            let remainder = numerator % denominator;
-            let doubled = remainder.saturating_mul(2);
-            let rounded = if doubled < denominator || (doubled == denominator && quotient % 2 == 0)
-            {
-                quotient
-            } else {
-                quotient
-                    .checked_add(1)
-                    .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?
-            };
-            Ok(Some(u32::try_from(rounded).map_err(|_| {
-                LayoutMappingError::limit("declared percentage exceeds layout bounds")
-            })?))
-        }
+        LayoutLength::Percent(basis_points) => containing
+            .map(|containing| {
+                percent_of(containing, basis_points).ok_or_else(|| {
+                    LayoutMappingError::limit("declared percentage exceeds layout bounds")
+                })
+            })
+            .transpose(),
         LayoutLength::Auto | LayoutLength::Flex { .. } => Ok(None),
     }
 }
@@ -143,7 +125,6 @@ fn declared_scrollbar_rows(node: &LayoutNode) -> u32 {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn containing_dimension(
     length: LayoutLength,
     fallback: Option<u32>,
@@ -151,32 +132,15 @@ fn containing_dimension(
 ) -> Result<Option<ContainingDimension>, LayoutMappingError> {
     match length {
         LayoutLength::Fixed(value) => Ok(Some(ContainingDimension::BorderBox(value))),
-        LayoutLength::Percent(basis_points) => {
-            let Some(fallback) = fallback else { return Ok(None) };
-            let numerator = u128::from(fallback)
-                .checked_mul(u128::from(basis_points))
-                .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?;
-            let denominator = u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED);
-            let quotient = numerator / denominator;
-            let remainder = numerator % denominator;
-            let doubled = remainder.saturating_mul(2);
-            let rounded = if doubled < denominator || (doubled == denominator && quotient % 2 == 0)
-            {
-                quotient
-            } else {
-                quotient
-                    .checked_add(1)
-                    .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?
-            };
-            Ok(Some(ContainingDimension::BorderBox(
-                u32::try_from(rounded).map_err(|_| {
-                    LayoutMappingError::limit("containing percentage exceeds bounds")
-                })?,
-            )))
-        }
+        LayoutLength::Percent(basis_points) => fallback
+            .map(|fallback| {
+                percent_of(fallback, basis_points).map(ContainingDimension::BorderBox).ok_or_else(
+                    || LayoutMappingError::limit("containing percentage exceeds bounds"),
+                )
+            })
+            .transpose(),
         LayoutLength::Auto => Ok(intrinsic.map(ContainingDimension::ContentBox)),
-        // Flex allocation depends on sibling tracks, gaps, and shrinkage; the
-        // mapping pass has no actual allocated dimension to expose yet.
+        // Flex allocation depends on sibling tracks, gaps and shrinkage, unknown while mapping.
         LayoutLength::Flex { .. } => Ok(None),
     }
 }

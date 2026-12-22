@@ -1,4 +1,4 @@
-//! Cache path for rich values: compilation with captured inspection evidence.
+//! Budgeted and inspection-captured cache paths for rich values.
 
 use super::{
     CacheEntry, ContextKey, StyleCache, StyleCacheContext, StyleCacheError, StyleProgram,
@@ -42,7 +42,7 @@ impl StyleCache<'_> {
     }
 
     /// Compile one captured program without consulting or filling the program
-    /// cache. The shared compilation cache is mode-agnostic and may be reused.
+    /// cache. Compilations are mode-agnostic, so that cache is still shared.
     pub(crate) fn captured_program(
         &mut self,
         source: &str,

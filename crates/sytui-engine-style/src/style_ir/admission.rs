@@ -14,6 +14,9 @@ use sytui_protocol::PropertyValue;
 const DIAGNOSTIC_SCRATCH: usize = 4 * (crate::MAX_STYLE_PROPERTY_NAME_BYTES + 128 + 3 * 20);
 const MIN_TEXT_BOUND: usize = "bold dim inverse italic underline".len();
 
+/// Project the non-default cascade winners to retained host styles, returning
+/// them with the bytes they keep charged against `budget`.
+///
 /// # Errors
 ///
 /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.

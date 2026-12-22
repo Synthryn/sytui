@@ -1,12 +1,10 @@
-//! Screen cells and glyphs retained by the screen buffer, with their bounded-operation errors.
+//! Screen cells, glyphs and screen errors.
 
 use super::{Arc, CellRole, CellSpan, Deref, DerefMut, GlyphId, HashMap, TextStyle, fmt};
 
 /// A cell retained by a [`ScreenBuffer`].
 ///
-/// Cell text is deliberately not stored here.  A head cell points to its
-/// shared [`GlyphId`] and callers resolve that identity through the owning
-/// screen's [`ScreenBuffer::glyph`] method.
+/// Text is not stored here: resolve the [`GlyphId`] with [`ScreenBuffer::glyph`].
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Screen cells retain independent cursor, source-selection, renderer-selection, and selectability metadata."
@@ -231,12 +229,6 @@ impl ScreenGlyph {
     #[must_use]
     pub const fn selectable(&self) -> bool {
         self.selectable
-    }
-
-    /// Return the number of cells that reference this glyph.
-    #[must_use]
-    pub const fn references(&self) -> usize {
-        self.references
     }
 }
 

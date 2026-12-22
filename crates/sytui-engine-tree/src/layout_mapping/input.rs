@@ -197,11 +197,6 @@ impl LayoutMapper {
         let retained = state.nodes.get(&id).ok_or_else(|| {
             LayoutMappingError::missing(format!("retained node {} is missing", id.get()))
         })?;
-        if id.get() == SYNTHETIC_LAYOUT_ROOT_ID {
-            return Err(LayoutMappingError::invalid(
-                "retained node identity collides with synthetic layout root",
-            ));
-        }
         let is_overlay = retained
             .properties
             .get(PROPERTY_OVERLAY)
@@ -276,7 +271,6 @@ impl LayoutMapper {
         Ok(Rc::new(node))
     }
 
-    /// Lower one retained node's own inputs; children are mapped by the caller.
     #[expect(
         clippy::too_many_arguments,
         reason = "The lowering reads the retained node, its parent's context and the overlay classification."
@@ -334,7 +328,7 @@ impl LayoutMapper {
         let authored = node.text.take();
         let flows = flows_by_default(retained);
         node.text = if retained.children.is_empty() && (flows || authored.is_some()) {
-            // Empty element text takes no row, as before it flowed; an authored style keeps its line.
+            // Empty element text takes no row; an authored style keeps its line.
             Self::node_text(retained)
                 .filter(|content| authored.is_some() || !content.is_empty())
                 .map(|content| LayoutText {

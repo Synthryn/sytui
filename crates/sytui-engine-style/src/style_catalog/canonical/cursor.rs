@@ -4,8 +4,7 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Native cursor/caret controls are deliberately not the browser
-    // `cursor` property: these values describe terminal cursor output.
+    // Terminal cursor output, unlike the unsupported browser `cursor` property.
     for name in ["caret-shape", "cursor-shape"] {
         push_enum(
             builder,
@@ -29,22 +28,15 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
             StyleFallbackCategory::Cell,
         );
     }
-    push_color(
-        builder,
-        "caret-color",
-        StylePropertyFamily::Cursor,
-        StyleInvalidation::Paint,
-        PaintColor::rgba(255, 255, 255, 255),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_color(
-        builder,
-        "cursor-color",
-        StylePropertyFamily::Cursor,
-        StyleInvalidation::Paint,
-        PaintColor::rgba(255, 255, 255, 255),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
+    for name in ["caret-color", "cursor-color"] {
+        push_color(
+            builder,
+            name,
+            StylePropertyFamily::Cursor,
+            StyleInvalidation::Paint,
+            PaintColor::rgba(255, 255, 255, 255),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+    }
 }

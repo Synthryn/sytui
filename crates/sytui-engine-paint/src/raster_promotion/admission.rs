@@ -39,6 +39,7 @@ impl RasterPromotionLimits {
         Ok(())
     }
 }
+
 /// Explicit modal-context marker consumed by the promotion planner.
 ///
 /// Generic isolated stacking contexts are not treated as modal. Callers mark
@@ -82,6 +83,7 @@ impl RasterPromotionModalMarker {
         self.contexts.binary_search(&context).is_ok()
     }
 }
+
 #[derive(Clone, Copy)]
 pub(super) struct PlanBudget {
     limits: RasterPromotionLimits,

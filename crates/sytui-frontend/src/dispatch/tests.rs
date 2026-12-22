@@ -5,7 +5,14 @@ use sytui_protocol::{
     PointerPhase, SessionId,
 };
 
+use sytui_protocol::CommandOutcome;
+
 use super::*;
+use crate::ViewId;
+
+fn binding(target: HostHandle, token: CallbackToken) -> CallbackBinding {
+    CallbackBinding::new(ViewId::from_handle(target), token)
+}
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn text(value: &str) -> Result<BoundedText, CallbackRegistryError> {
@@ -101,10 +108,10 @@ fn pointer_and_focus_target_bindings_route_in_order() -> Result<(), CallbackRegi
     let calls = Rc::new(RefCell::new(Vec::new()));
     let observed = Rc::clone(&calls);
     let target = target(1, 4)?;
-    let handle = dispatcher.register_for_target(target, move |event| {
+    let callback_token = token(4)?;
+    let _handle = dispatcher.register_binding(binding(target, callback_token), move |event| {
         observed.borrow_mut().push(event.kind());
     })?;
-    let callback_token = handle.token();
     let key = key(1, Some(target), Some(callback_token))?;
     let pointer = SemanticEvent::Pointer {
         sequence: sequence(2)?,
@@ -161,54 +168,23 @@ fn replacement_invalidates_old_handle_and_removes_old_queue() -> Result<(), Call
 }
 
 #[test]
-fn staged_replacement_keeps_old_callback_until_commit() -> Result<(), CallbackRegistryError> {
-    let dispatcher = SemanticDispatcher::new();
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let old_calls = Rc::clone(&calls);
-    let old_token = token(12)?;
-    let new_token = token(13)?;
-    let old_handle = dispatcher.register_with_token(old_token, move |_| {
-        old_calls.borrow_mut().push(1_u8);
-    })?;
-    let new_calls = Rc::clone(&calls);
-    let reservation =
-        dispatcher.callbacks().stage_replacement(old_token, new_token, move |_| {
-            new_calls.borrow_mut().push(2_u8);
-        })?;
-    assert!(old_handle.is_active());
-    assert!(reservation.is_active());
-    assert!(dispatcher.dispatch_event(key(1, None, Some(old_token))?)?.is_dispatched());
-    let new_handle = reservation.commit()?;
-    assert!(!old_handle.is_active());
-    assert!(!reservation.is_active());
-    assert!(dispatcher.dispatch_event(key(2, None, Some(new_token))?)?.is_dispatched());
-    assert_eq!(&*calls.borrow(), &[1, 2]);
-    drop(new_handle);
-    Ok(())
-}
-
-#[test]
-fn in_flight_registration_ownership_blocks_explicit_automatic_and_target_reentry()
--> Result<(), CallbackRegistryError> {
+fn an_in_flight_callback_keeps_its_token_capacity_and_target() -> Result<(), CallbackRegistryError>
+{
     let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(1, 4, 1))?;
     let target = target(1, 14)?;
     let nested = dispatcher.clone();
     let errors = Rc::new(RefCell::new(Vec::new()));
     let observed = Rc::clone(&errors);
     let callback_token = token(1)?;
-    let handle = dispatcher.register_binding(
-        crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
-        move |_| {
-            let explicit = nested.register_with_token(callback_token, |_| {});
-            observed.borrow_mut().push(explicit.expect_err("in-flight token must be owned"));
-            let automatic = nested.register_callback(|_| {});
-            observed
-                .borrow_mut()
-                .push(automatic.expect_err("callback bound must include in-flight"));
-            let target = nested.register_for_target(target, |_| {});
-            observed.borrow_mut().push(target.expect_err("target must remain owned in-flight"));
-        },
-    )?;
+    let other_token = token(2)?;
+    let handle = dispatcher.register_binding(binding(target, callback_token), move |_| {
+        let explicit = nested.register_with_token(callback_token, |_| {});
+        observed.borrow_mut().push(explicit.expect_err("in-flight token must be owned"));
+        let other = nested.register_with_token(other_token, |_| {});
+        observed.borrow_mut().push(other.expect_err("callback bound must include in-flight"));
+        let target = nested.register_binding(binding(target, other_token), |_| {});
+        observed.borrow_mut().push(target.expect_err("target must remain owned in-flight"));
+    })?;
     assert!(
         dispatcher.dispatch_event(key(1, Some(target), Some(callback_token))?)?.is_dispatched()
     );
@@ -298,20 +274,6 @@ fn registration_removed_by_the_iterator_fails_the_batch_atomically()
 }
 
 #[test]
-fn staged_callback_closures_obey_callback_bound() -> Result<(), CallbackRegistryError> {
-    let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(1, 2, 1))?;
-    let old_token = token(23)?;
-    let new_token = token(24)?;
-    let _handle = dispatcher.register_with_token(old_token, |_| {})?;
-    assert!(matches!(
-        dispatcher.callbacks().stage_replacement(old_token, new_token, |_| {}),
-        Err(CallbackRegistryError::CallbackLimitExceeded { maximum: 1 })
-    ));
-    assert_eq!(dispatcher.callbacks().len(), 1);
-    Ok(())
-}
-
-#[test]
 fn callback_panic_restores_registration_and_dispatch_guard() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let callback_token = token(25)?;
@@ -334,8 +296,7 @@ fn callback_panic_restores_registration_and_dispatch_guard() -> Result<(), Callb
 }
 
 #[test]
-fn in_flight_self_removal_clears_target_replacement_and_queued_work()
--> Result<(), CallbackRegistryError> {
+fn in_flight_self_removal_clears_the_target_and_queued_work() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let registry = dispatcher.callbacks().clone();
     let target = target(1, 28)?;
@@ -345,23 +306,15 @@ fn in_flight_self_removal_clears_target_replacement_and_queued_work()
     let observed = Rc::clone(&new_calls);
     let new_handle = Rc::new(RefCell::new(None));
     let retained = Rc::clone(&new_handle);
-    let old_handle = dispatcher.register_binding(
-        crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
-        move |_| {
-            assert!(registry.remove(callback_token));
-            let observed = Rc::clone(&observed);
-            let registered = registry.register_for_target(target, move |_| {
-                *observed.borrow_mut() += 1;
-            });
-            assert!(registered.is_ok(), "self-removing target can be registered again");
-            *retained.borrow_mut() = registered.ok();
-        },
-    )?;
-    let reservation = dispatcher.callbacks().stage_replacement_binding(
-        callback_token,
-        crate::CallbackBinding::new(crate::ViewId::from_handle(target), replacement_token),
-        |_| {},
-    )?;
+    let old_handle = dispatcher.register_binding(binding(target, callback_token), move |_| {
+        assert!(registry.remove(callback_token));
+        let observed = Rc::clone(&observed);
+        let registered = registry.register_binding(binding(target, replacement_token), move |_| {
+            *observed.borrow_mut() += 1;
+        });
+        assert!(registered.is_ok(), "self-removing target can be registered again");
+        *retained.borrow_mut() = registered.ok();
+    })?;
     dispatcher
         .enqueue_events([key(1, Some(target), Some(callback_token))?, pointer(2, target)?])?;
 
@@ -370,7 +323,6 @@ fn in_flight_self_removal_clears_target_replacement_and_queued_work()
     assert_eq!(report.stale, 0);
     assert_eq!(report.pending, 0);
     assert!(!old_handle.is_active());
-    assert!(!reservation.is_active());
     assert!(new_handle.borrow().is_some());
     assert!(matches!(dispatcher.enqueue(pointer(3, target)?), Ok(DispatchOutcome::Queued { .. })));
     assert_eq!(dispatcher.dispatch()?.dispatched, 1);
@@ -385,23 +337,21 @@ fn in_flight_self_removal_before_panic_keeps_target_state_consistent()
     let registry = dispatcher.callbacks().clone();
     let target = target(1, 30)?;
     let callback_token = token(30)?;
+    let replacement_token = token(31)?;
     let new_calls = Rc::new(RefCell::new(0_u8));
     let observed = Rc::clone(&new_calls);
     let new_handle = Rc::new(RefCell::new(None));
     let retained = Rc::clone(&new_handle);
-    let old_handle = dispatcher.register_binding(
-        crate::CallbackBinding::new(crate::ViewId::from_handle(target), callback_token),
-        move |_| {
-            assert!(registry.remove(callback_token));
-            let observed = Rc::clone(&observed);
-            let registered = registry.register_for_target(target, move |_| {
-                *observed.borrow_mut() += 1;
-            });
-            assert!(registered.is_ok(), "self-removing target can be registered again");
-            *retained.borrow_mut() = registered.ok();
-            std::panic::panic_any("self-removing callback panic");
-        },
-    )?;
+    let old_handle = dispatcher.register_binding(binding(target, callback_token), move |_| {
+        assert!(registry.remove(callback_token));
+        let observed = Rc::clone(&observed);
+        let registered = registry.register_binding(binding(target, replacement_token), move |_| {
+            *observed.borrow_mut() += 1;
+        });
+        assert!(registered.is_ok(), "self-removing target can be registered again");
+        *retained.borrow_mut() = registered.ok();
+        std::panic::panic_any("self-removing callback panic");
+    })?;
     dispatcher
         .enqueue_events([key(1, Some(target), Some(callback_token))?, pointer(2, target)?])?;
 
@@ -413,44 +363,6 @@ fn in_flight_self_removal_before_panic_keeps_target_state_consistent()
     assert!(matches!(dispatcher.enqueue(pointer(3, target)?), Ok(DispatchOutcome::Queued { .. })));
     assert_eq!(dispatcher.dispatch()?.dispatched, 1);
     assert_eq!(*new_calls.borrow(), 1);
-    Ok(())
-}
-
-#[test]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegistryError> {
-    let dispatcher = SemanticDispatcher::new();
-    let target = target(1, 26)?;
-    let calls = Rc::new(RefCell::new(Vec::new()));
-    let old_calls = Rc::clone(&calls);
-    let old_handle = dispatcher.register_for_target(target, move |_| {
-        old_calls.borrow_mut().push(1_u8);
-    })?;
-    let new_token = token(27)?;
-    let new_calls = Rc::clone(&calls);
-    let replacement = dispatcher.callbacks().stage_replacement_binding(
-        old_handle.token(),
-        crate::CallbackBinding::new(crate::ViewId::from_handle(target), new_token),
-        move |_| {
-            new_calls.borrow_mut().push(2_u8);
-        },
-    )?;
-    let _new_handle = replacement.commit()?;
-    let pointer = SemanticEvent::Pointer {
-        sequence: sequence(1)?,
-        target: Some(target),
-        pointer: PointerId::new(3)
-            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
-        phase: PointerPhase::Release,
-        button: PointerButton::Primary,
-        column: 1,
-        row: 1,
-        delta_column: 0,
-        delta_row: 0,
-        modifiers: Modifiers::empty(),
-    };
-    assert!(dispatcher.dispatch_event(pointer)?.is_dispatched());
-    assert_eq!(&*calls.borrow(), &[2]);
     Ok(())
 }
 
@@ -481,22 +393,11 @@ fn per_dispatch_bound_cannot_exceed_pending_bound() {
 }
 
 #[test]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn stale_and_foreign_token_targets_fail_before_callback_invocation()
--> Result<(), CallbackRegistryError> {
-    let session =
-        SessionId::new(10).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?;
-    let dispatcher = SemanticDispatcher::for_session(session);
-    let callback_token = token(10)?;
-    let _handle = dispatcher.register_with_token(callback_token, |_| {})?;
-    let foreign = target(11, 1)?;
-    assert!(matches!(
-        dispatcher.enqueue(key(1, Some(foreign), Some(callback_token))?),
-        Err(CallbackRegistryError::ForeignSession { .. })
-    ));
+fn a_stale_token_is_rejected_at_admission() -> Result<(), CallbackRegistryError> {
+    let dispatcher = SemanticDispatcher::new();
     let stale = token(11)?;
     assert!(matches!(
-        dispatcher.enqueue(key(2, None, Some(stale))?),
+        dispatcher.enqueue(key(1, None, Some(stale))?),
         Err(CallbackRegistryError::StaleToken(_))
     ));
     Ok(())

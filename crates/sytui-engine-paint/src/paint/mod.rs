@@ -1,10 +1,7 @@
-//! Bounded, renderer-neutral paint intermediate representation.
+//! Renderer-neutral paint IR.
 //!
-//! Paint nodes contain no terminal protocol values, terminal handles, or
-//! escape bytes. Native text and cells refer to caller-owned resources by
-//! stable identities; raster-capable nodes carry only geometry and paint
-//! values. Clip and transform nodes retain children so every renderer can
-//! consume one canonical preorder stream.
+//! Nodes carry no terminal protocol values, handles or escape bytes; text and cells are referenced
+//! by caller-owned resource ids.
 
 pub mod canvas_path;
 mod commands;

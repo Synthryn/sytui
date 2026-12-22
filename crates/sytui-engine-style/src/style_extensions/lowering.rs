@@ -26,7 +26,7 @@ impl StyleExtensionRegistry {
         for definition in self.utilities.values() {
             let Some(value) = utility_match(&definition.name, body) else { continue };
             if matched.is_some() {
-                return Err(StyleExtensionError::invalid(
+                return Err(StyleExtensionError::new(
                     StyleExtensionErrorKind::ConflictingDefinition,
                     format!("custom utility body {body:?} matches more than one definition"),
                 ));
@@ -50,7 +50,7 @@ impl StyleExtensionRegistry {
             && !definition.values.is_empty()
             && definition.values.binary_search(value).is_err()
         {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidValue,
                 format!("custom utility value {value:?} is outside its declared vocabulary"),
             ));
@@ -94,21 +94,16 @@ impl StyleExtensionRegistry {
         let result = match &definition.source {
             StyleVariantSource::Catalog(prefix) => {
                 if self.variants.contains_key(prefix) {
-                    let mut contract = self.build_variant_contract(catalog, prefix, stack)?;
-                    name.clone_into(&mut contract.prefix);
-                    contract.source = definition.source.clone();
-                    Ok(contract)
+                    self.build_variant_contract(catalog, prefix, stack)
                 } else {
                     let contract = canonical_variant_contract(prefix)?;
                     Ok(StyleExtensionVariantContract {
-                        prefix: name.to_owned(),
                         property: (!contract.property().is_empty())
                             .then(|| contract.property().to_owned()),
                         dependency: contract.dependency(),
                         required_capability: contract.required_capability(),
                         unknown_policy: contract.unknown_policy(),
                         generation: contract.generation(),
-                        source: definition.source.clone(),
                     })
                 }
             }
@@ -126,32 +121,26 @@ impl StyleExtensionRegistry {
                     )
                 })?;
                 Ok(StyleExtensionVariantContract {
-                    prefix: name.to_owned(),
                     property: Some(entry.name().to_owned()),
                     dependency: entry.dependency(),
                     required_capability: entry.capability(),
                     unknown_policy: entry.unknown_policy(),
                     generation: entry.generation(),
-                    source: definition.source.clone(),
                 })
             }
             StyleVariantSource::Capability(capability) => Ok(StyleExtensionVariantContract {
-                prefix: name.to_owned(),
                 property: None,
                 dependency: StyleCatalogDependency::Capability,
                 required_capability: *capability,
                 unknown_policy: StyleContextUnknownPolicy::Inactive,
                 generation: StyleContextGeneration::CapabilityProfile,
-                source: definition.source.clone(),
             }),
             StyleVariantSource::Selector(_) => Ok(StyleExtensionVariantContract {
-                prefix: name.to_owned(),
                 property: None,
                 dependency: StyleCatalogDependency::State,
                 required_capability: StyleCapabilityRequirement::None,
                 unknown_policy: StyleContextUnknownPolicy::Inactive,
                 generation: StyleContextGeneration::Frame,
-                source: definition.source.clone(),
             }),
         };
         stack.pop();
@@ -403,13 +392,13 @@ impl<'a> Reader<'a> {
 
     pub(super) fn take(&mut self, count: usize) -> Result<&'a [u8], StyleExtensionError> {
         let end = self.cursor.checked_add(count).ok_or_else(|| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension reader cursor overflowed",
             )
         })?;
         let value = self.bytes.get(self.cursor..end).ok_or_else(|| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension payload is truncated",
             )
@@ -449,7 +438,7 @@ impl<'a> Reader<'a> {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn string(&mut self, maximum: usize) -> Result<String, StyleExtensionError> {
         let length = usize::try_from(self.u32()?).map_err(|_| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension string length is unrepresentable",
             )
@@ -460,7 +449,7 @@ impl<'a> Reader<'a> {
             ));
         }
         std::str::from_utf8(self.take(length)?).map(str::to_owned).map_err(|_| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension string is not UTF-8",
             )
@@ -474,7 +463,7 @@ impl<'a> Reader<'a> {
         match self.u8()? {
             0 => Ok(None),
             1 => self.string(maximum).map(Some),
-            _ => Err(StyleExtensionError::invalid(
+            _ => Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension optional string tag is invalid",
             )),
@@ -485,7 +474,7 @@ impl<'a> Reader<'a> {
     pub(super) fn count(&mut self, maximum: usize) -> Result<usize, StyleExtensionError> {
         let raw = self.u32()?;
         let value = usize::try_from(raw).map_err(|_| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension count is unrepresentable",
             )
@@ -503,7 +492,7 @@ impl<'a> Reader<'a> {
         match self.u8()? {
             0 => Ok(Some(StyleExtensionProperty::Id(StylePropertyId::new(self.u32()?).map_err(
                 |error| {
-                    StyleExtensionError::invalid(
+                    StyleExtensionError::new(
                         StyleExtensionErrorKind::InvalidEncoding,
                         error.to_string(),
                     )
@@ -513,7 +502,7 @@ impl<'a> Reader<'a> {
                 Ok(Some(StyleExtensionProperty::Name(self.string(MAX_STYLE_EXTENSION_NAME_BYTES)?)))
             }
             2 => Ok(None),
-            _ => Err(StyleExtensionError::invalid(
+            _ => Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "unknown style extension property tag",
             )),
@@ -526,7 +515,7 @@ impl<'a> Reader<'a> {
             0 => match self.u8()? {
                 0 => Ok(StyleValue::Boolean(false)),
                 1 => Ok(StyleValue::Boolean(true)),
-                _ => Err(StyleExtensionError::invalid(
+                _ => Err(StyleExtensionError::new(
                     StyleExtensionErrorKind::InvalidEncoding,
                     "style extension boolean tag is invalid",
                 )),
@@ -546,7 +535,7 @@ impl<'a> Reader<'a> {
                 1 => Ok(StyleValue::SemanticColor(
                     crate::StyleSemanticColor::token(self.string(MAX_STYLE_EXTENSION_VALUE_BYTES)?)
                         .map_err(|error| {
-                            StyleExtensionError::invalid(
+                            StyleExtensionError::new(
                                 StyleExtensionErrorKind::InvalidEncoding,
                                 error.to_string(),
                             )
@@ -554,7 +543,7 @@ impl<'a> Reader<'a> {
                 )),
                 2 => Ok(StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(self.u8()?))),
                 3 => Ok(StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi256(self.u8()?))),
-                _ => Err(StyleExtensionError::invalid(
+                _ => Err(StyleExtensionError::new(
                     StyleExtensionErrorKind::InvalidEncoding,
                     "style extension semantic color tag is invalid",
                 )),
@@ -583,7 +572,7 @@ impl<'a> Reader<'a> {
                 self.take(used)?;
                 Ok(StyleValue::Shadow(value))
             }
-            _ => Err(StyleExtensionError::invalid(
+            _ => Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "unknown style extension style-value tag",
             )),
@@ -596,7 +585,7 @@ impl<'a> Reader<'a> {
             1 => Ok(crate::LayoutLength::Percent(self.u32()?)),
             2 => Ok(crate::LayoutLength::Auto),
             3 => Ok(crate::LayoutLength::Flex { grow: self.u32()?, shrink: self.u32()? }),
-            _ => Err(StyleExtensionError::invalid(
+            _ => Err(StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "unknown style extension layout-length tag",
             )),
@@ -620,6 +609,6 @@ fn rich_encoding_error(error: &crate::StyleRegistryError) -> StyleExtensionError
     if error.kind() == crate::StyleRegistryErrorKind::LimitExceeded {
         StyleExtensionError::limit(error.to_string())
     } else {
-        StyleExtensionError::invalid(StyleExtensionErrorKind::InvalidEncoding, error.to_string())
+        StyleExtensionError::new(StyleExtensionErrorKind::InvalidEncoding, error.to_string())
     }
 }

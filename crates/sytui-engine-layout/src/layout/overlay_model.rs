@@ -1,5 +1,3 @@
-//! Overlays: explicit rectangles and retained subtree projections placed outside the flow.
-
 use super::model::LayoutRect;
 
 /// Geometry supplied for an explicit rectangle or a retained subtree projection.

@@ -1,5 +1,7 @@
 //! Validation of extension namespaces, names, selectors and authorable entries.
 
+use sytui_protocol::Revision;
+
 use super::model::{
     CURRENT_STYLE_EXTENSION_REVISION, MAX_STYLE_EXTENSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
@@ -22,12 +24,7 @@ impl StyleExtensionRegistry {
     /// invalid.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_namespace(&self.namespace)?;
-        CURRENT_STYLE_EXTENSION_REVISION.require_compatible(self.revision).map_err(|error| {
-            StyleExtensionError::new(
-                StyleExtensionErrorKind::IncompatibleRevision,
-                format!("style extension revision is incompatible: {error}"),
-            )
-        })?;
+        require_revision(self.revision)?;
         if self.utilities.len() > MAX_STYLE_EXTENSION_UTILITIES {
             return Err(StyleExtensionError::limit(
                 "custom utility registry exceeds its entry limit",
@@ -122,13 +119,10 @@ impl StyleExtensionRegistry {
         stack.push(name.to_owned());
         let result = match &definition.source {
             StyleVariantSource::Catalog(prefix) => {
-                if let Some(custom) = self.variants.get(prefix) {
-                    let _ = custom;
+                if self.variants.contains_key(prefix) {
                     self.resolve_variant(catalog, prefix, stack)
                 } else {
-                    let contract = canonical_variant_contract(prefix)?;
-                    let _ = contract;
-                    Ok(())
+                    canonical_variant_contract(prefix).map(drop)
                 }
             }
             StyleVariantSource::Context { property, value } => {
@@ -155,10 +149,7 @@ impl StyleExtensionRegistry {
                         StyleExtensionErrorKind::InvalidValue,
                         error.to_string(),
                     )
-                })?;
-                let _ = name;
-                let _ = entry;
-                Ok(())
+                })
             }
             StyleVariantSource::Capability(_) | StyleVariantSource::Selector(_) => Ok(()),
         };
@@ -189,7 +180,7 @@ impl StyleExtensionRegistry {
         let Some(expansion) = &definition.expansion else { return Ok(()) };
         stack.push(name.to_owned());
         let parsed = crate::tokenize_utility_list(expansion).map_err(|error| {
-            StyleExtensionError::invalid(
+            StyleExtensionError::new(
                 StyleExtensionErrorKind::InvalidUtility,
                 format!("custom utility expansion is not valid utility source: {error}"),
             )
@@ -242,6 +233,15 @@ impl StyleExtensionRegistry {
     }
 }
 
+pub(super) fn require_revision(revision: Revision) -> Result<(), StyleExtensionError> {
+    CURRENT_STYLE_EXTENSION_REVISION.require_compatible(revision).map_err(|error| {
+        StyleExtensionError::new(
+            StyleExtensionErrorKind::IncompatibleRevision,
+            format!("style extension revision is incompatible: {error}"),
+        )
+    })
+}
+
 pub(super) fn validate_namespace(namespace: &str) -> Result<(), StyleExtensionError> {
     validate_text(namespace, "style extension namespace", MAX_STYLE_EXTENSION_NAMESPACE_BYTES)
 }
@@ -255,7 +255,7 @@ pub(super) fn validate_text(
         return Err(StyleExtensionError::limit(format!("{label} is empty or oversized")));
     }
     if value.chars().any(|character| character.is_control() || character.is_whitespace()) {
-        return Err(StyleExtensionError::invalid(
+        return Err(StyleExtensionError::new(
             StyleExtensionErrorKind::InvalidIdentity,
             format!("{label} contains whitespace or a control character"),
         ));
@@ -276,13 +276,13 @@ pub(super) fn validate_name(
         let byte = name.as_bytes()[cursor];
         if byte == b'<' {
             let Some(end) = name[cursor + 1..].find('>').map(|offset| cursor + 1 + offset) else {
-                return Err(StyleExtensionError::invalid(
+                return Err(StyleExtensionError::new(
                     kind,
                     "style extension placeholder is unclosed",
                 ));
             };
             if placeholders > 0 || end == cursor + 1 {
-                return Err(StyleExtensionError::invalid(
+                return Err(StyleExtensionError::new(
                     kind,
                     "style extension name has an invalid placeholder",
                 ));
@@ -292,7 +292,7 @@ pub(super) fn validate_name(
                 placeholder,
                 "length" | "cells" | "percent" | "color" | "number" | "integer" | "value"
             ) {
-                return Err(StyleExtensionError::invalid(
+                return Err(StyleExtensionError::new(
                     kind,
                     "style extension placeholder is outside the accepted value kinds",
                 ));
@@ -303,7 +303,7 @@ pub(super) fn validate_name(
         }
         if !byte.is_ascii_alphanumeric() && !matches!(byte, b'@' | b'.' | b'_' | b'/' | b'+' | b'-')
         {
-            return Err(StyleExtensionError::invalid(
+            return Err(StyleExtensionError::new(
                 kind,
                 "style extension name contains a forbidden character",
             ));
@@ -311,7 +311,7 @@ pub(super) fn validate_name(
         cursor += 1;
     }
     if name.contains(':') {
-        return Err(StyleExtensionError::invalid(
+        return Err(StyleExtensionError::new(
             kind,
             "style extension names cannot contain the variant separator ':'",
         ));
@@ -328,7 +328,7 @@ pub(super) fn validate_selector(selector: &str) -> Result<(), StyleExtensionErro
             .bytes()
             .any(|byte| byte.is_ascii_control() || matches!(byte, b'{' | b'}' | b';' | b'\\'))
     {
-        return Err(StyleExtensionError::invalid(
+        return Err(StyleExtensionError::new(
             StyleExtensionErrorKind::InvalidSelector,
             "custom selectors must be bounded, relative, and declaration-only",
         ));
@@ -346,7 +346,7 @@ pub(super) fn validate_selector(selector: &str) -> Result<(), StyleExtensionErro
             }
             b']' | b')' => {
                 if depth == 0 {
-                    return Err(StyleExtensionError::invalid(
+                    return Err(StyleExtensionError::new(
                         StyleExtensionErrorKind::InvalidSelector,
                         "custom selector delimiters are unbalanced",
                     ));
@@ -357,7 +357,7 @@ pub(super) fn validate_selector(selector: &str) -> Result<(), StyleExtensionErro
         }
     }
     if depth != 0 {
-        return Err(StyleExtensionError::invalid(
+        return Err(StyleExtensionError::new(
             StyleExtensionErrorKind::InvalidSelector,
             "custom selector delimiters are unbalanced",
         ));
@@ -390,7 +390,7 @@ pub(super) fn validate_context_value(value: &StyleValue) -> Result<(), StyleExte
                 ));
             }
             if value.chars().any(char::is_control) {
-                return Err(StyleExtensionError::invalid(
+                return Err(StyleExtensionError::new(
                     StyleExtensionErrorKind::InvalidValue,
                     "custom predicate text value contains a control character",
                 ));
@@ -405,10 +405,7 @@ pub(super) fn validate_context_value(value: &StyleValue) -> Result<(), StyleExte
             .validate_value(value)
             .or_else(|_| crate::StyleValueType::SemanticColor.validate_value(value))
             .map_err(|error| {
-                StyleExtensionError::invalid(
-                    StyleExtensionErrorKind::InvalidValue,
-                    error.to_string(),
-                )
+                StyleExtensionError::new(StyleExtensionErrorKind::InvalidValue, error.to_string())
             }),
         StyleValue::Gradient(value) => {
             if crate::style_registry::rich_codec::gradient_size(value.as_ref())

@@ -1,4 +1,4 @@
-use crate::{GraphicsFramePlan, PaintRect};
+use crate::{GraphicsFramePlacement, GraphicsFramePlan, PaintRect};
 
 pub(super) fn damage_regions(
     previous: Option<&GraphicsFramePlan>,
@@ -6,35 +6,27 @@ pub(super) fn damage_regions(
 ) -> Vec<PaintRect> {
     let mut damage = Vec::new();
     let previous = previous.map_or(&[][..], GraphicsFramePlan::placements);
-    for old in previous {
-        let next = current.placements().iter().find(|placement| placement.id() == old.id());
-        if next.is_none_or(|next| {
-            next.resource() != old.resource()
-                || next.destination() != old.destination()
-                || next.visible_destination() != old.visible_destination()
-                || next.crop() != old.crop()
-                || next.z_index() != old.z_index()
-                || next.source_order() != old.source_order()
-        }) && let Some(bounds) = old.visible_destination()
-        {
-            push_damage(&mut damage, bounds);
-        }
-    }
-    for next in current.placements() {
-        let old = previous.iter().find(|placement| placement.id() == next.id());
-        if old.is_none_or(|old| {
-            old.resource() != next.resource()
-                || old.destination() != next.destination()
-                || old.visible_destination() != next.visible_destination()
-                || old.crop() != next.crop()
-                || old.z_index() != next.z_index()
-                || old.source_order() != next.source_order()
-        }) && let Some(bounds) = next.visible_destination()
-        {
-            push_damage(&mut damage, bounds);
+    let current = current.placements();
+    for (side, other) in [(previous, current), (current, previous)] {
+        for placement in side {
+            let twin = other.iter().find(|twin| twin.id() == placement.id());
+            if twin.is_none_or(|twin| changed(placement, twin))
+                && let Some(bounds) = placement.visible_destination()
+            {
+                push_damage(&mut damage, bounds);
+            }
         }
     }
     coalesce_damage(damage)
+}
+
+fn changed(left: &GraphicsFramePlacement, right: &GraphicsFramePlacement) -> bool {
+    left.resource() != right.resource()
+        || left.destination() != right.destination()
+        || left.visible_destination() != right.visible_destination()
+        || left.crop() != right.crop()
+        || left.z_index() != right.z_index()
+        || left.source_order() != right.source_order()
 }
 
 pub(super) fn placement_damage_bounds(

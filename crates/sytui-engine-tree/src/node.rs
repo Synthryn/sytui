@@ -6,7 +6,7 @@ use sytui_protocol::{CallbackToken, HostHandle, NodeId, PropertyValue};
 
 use crate::DirtyState;
 
-/// The type of a retained node in the minimal slice tree.
+/// The type of a retained node.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NodeKind {
     /// A root created by [`sytui_protocol::Mutation::CreateRoot`].

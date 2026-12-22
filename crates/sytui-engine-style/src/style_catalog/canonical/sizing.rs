@@ -4,123 +4,30 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    add_leading_rows(builder);
-    add_trailing_rows(builder);
-}
-
-fn add_leading_rows(builder: &mut CatalogBuilder) {
-    // Sizing.
-    push_length(
-        builder,
+    for name in [
         "width",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "height",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "min-width",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "max-width",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "min-height",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "max-height",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "inline-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-}
-
-fn add_trailing_rows(builder: &mut CatalogBuilder) {
-    push_length(
-        builder,
         "block-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "min-inline-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "max-inline-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "min-block-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
-    push_length(
-        builder,
         "max-block-size",
-        StylePropertyFamily::Sizing,
-        StyleInvalidation::Layout,
-        StyleValue::Length(LayoutLength::Auto),
-        StyleInheritance::NotInherited,
-        StyleFallbackCategory::Cell,
-    );
+    ] {
+        push_length(
+            builder,
+            name,
+            StylePropertyFamily::Sizing,
+            StyleInvalidation::Layout,
+            StyleValue::Length(LayoutLength::Auto),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+    }
     push_fraction(builder, "aspect-ratio", StylePropertyFamily::Sizing, StyleValue::fraction(1, 1));
     push_enum(
         builder,

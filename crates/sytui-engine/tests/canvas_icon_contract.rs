@@ -168,7 +168,6 @@ fn canvas_and_icon_frames_commit_under_the_rich_budget_on_both_routes() {
                 )
                 .expect("budgeted frame");
             assert!(frame.paint_snapshot().paint().iter().any(|n| matches!(n, PaintNode::Path(_))));
-            drop(frame);
         }
     }
 }

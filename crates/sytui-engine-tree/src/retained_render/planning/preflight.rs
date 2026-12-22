@@ -24,7 +24,6 @@ struct RasterTotals {
 }
 
 impl RasterTotals {
-    /// Charges one `width` by `height` surface and returns its pixel count.
     fn charge_surface(
         &mut self,
         budget: GraphicsBudget,
@@ -219,7 +218,6 @@ fn is_corner_surface(candidate: &Candidate<'_, '_>) -> bool {
     matches!(&candidate.source, Source::Group(group) if !group.inside.is_empty())
 }
 
-/// What rasterizing one candidate allocates and costs.
 fn candidate_cost(
     candidate: &Candidate<'_, '_>,
     order: &PaintOrder<'_>,

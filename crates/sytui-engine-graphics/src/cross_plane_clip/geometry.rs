@@ -209,15 +209,6 @@ pub(super) fn layout_from_edges(edges: Edges) -> Option<LayoutRect> {
     })
 }
 
-pub(super) fn interaction_from_edges(edges: Edges) -> Option<InteractionRect> {
-    Some(InteractionRect::new(
-        edges.0,
-        edges.1,
-        u32::try_from(edges.2.checked_sub(edges.0)?).ok()?,
-        u32::try_from(edges.3.checked_sub(edges.1)?).ok()?,
-    ))
-}
-
 pub(super) fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, CrossPlaneClipError> {
     if rect.width == 0 || rect.height == 0 {
         return Ok(PaintRect::new(rect.x, rect.y, rect.width, rect.height));
@@ -227,23 +218,6 @@ pub(super) fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, Cros
     let result = PaintRect::new(rect.x, rect.y, rect.width, rect.height);
     result.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
     Ok(result)
-}
-
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-pub(super) fn paint_rect_from_interaction(
-    rect: InteractionRect,
-) -> Result<PaintRect, CrossPlaneClipError> {
-    if rect.width == 0 || rect.height == 0 {
-        let x = i32::try_from(rect.column)
-            .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle x overflowed"))?;
-        let y = i32::try_from(rect.row)
-            .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle y overflowed"))?;
-        return Ok(PaintRect::new(x, y, rect.width, rect.height));
-    }
-    let edges = edges_interaction(rect)
-        .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?
-        .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?;
-    paint_from_edges(edges.0, edges.1, edges.2, edges.3, "interaction rectangle")
 }
 
 pub(super) fn intersect_paint(
@@ -352,10 +326,6 @@ pub(super) fn fingerprint_rect(hash: &mut u64, rect: PaintRect) {
     }
 }
 
-pub(super) fn fingerprint_layout_rect(hash: &mut u64, rect: LayoutRect) {
-    fingerprint_rect(hash, PaintRect::new(rect.x, rect.y, rect.width, rect.height));
-}
-
 pub(super) fn fingerprint_option_rect(hash: &mut u64, rect: Option<PaintRect>) {
     if let Some(rect) = rect {
         *hash ^= 1;
@@ -364,11 +334,4 @@ pub(super) fn fingerprint_option_rect(hash: &mut u64, rect: Option<PaintRect>) {
     } else {
         *hash = hash.wrapping_mul(1_099_511_628_211);
     }
-}
-
-pub(super) fn fingerprint_option_layout_rect(hash: &mut u64, rect: Option<LayoutRect>) {
-    fingerprint_option_rect(
-        hash,
-        rect.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height)),
-    );
 }

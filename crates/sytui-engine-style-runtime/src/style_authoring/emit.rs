@@ -22,7 +22,7 @@ pub(super) fn apply(
 ) -> AuthoringResult<()> {
     let mut inline_overflow = [None; 3];
     if let Some(mut layout) = patch.layout.take() {
-        for index in 0..21 {
+        for index in 0..patch::LAYOUT.len() {
             let Some(value) = layout.take(index) else {
                 continue;
             };
@@ -33,7 +33,7 @@ pub(super) fn apply(
         }
     }
     if let Some(mut paint) = patch.paint.take() {
-        for index in 0..14 {
+        for index in 0..patch::PAINT.len() {
             if let Some(value) = paint.take(index) {
                 paint_value(index, value, layer, colors, budget)?;
             }

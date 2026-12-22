@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn authored_dimensions_and_opacity_keep_the_existing_numeric_domain() {
+fn dimensions_and_opacity_accept_their_bounds_and_reject_values_past_them() {
     let valid = packet(record(vec![
         (
             "layout",

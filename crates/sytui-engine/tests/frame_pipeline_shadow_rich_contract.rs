@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `frame_pipeline_contract` contract, group `shadow_rich`; shared fixtures live in `frame_pipeline_common`.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
@@ -11,8 +10,7 @@ use frame_pipeline_common::*;
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineError, FramePipelineOptions, GraphicsBudget,
     LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS,
-    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelGeometry,
     RasterPromotionProfile, StyleCacheContext, StyleCacheNodeIdentity, StyleLocalVariantContext,
 };
 use sytui_protocol::{
@@ -45,9 +43,8 @@ fn shadow_paints_past_a_parent_that_does_not_clip_overflow() {
                 "shadow",
                 typed_shadow(0, 8, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
             ),
-            // Rounded nodes clip their content; the shadow must stay outside
-            // that clip. The radius also exceeds half the 16-pixel height and
-            // is clamped as in CSS.
+            // The radius exceeds half the 16-pixel height and clamps; the rounded content clip
+            // must not clip the shadow.
             style(card, "radius", PropertyValue::Integer(12)),
             Mutation::Append { parent: root, child: row },
             Mutation::Append { parent: row, child: card },
@@ -169,9 +166,8 @@ fn inward_shadow_does_not_lift_the_ancestor_clip_from_its_body() {
 
 #[test]
 fn rounded_border_is_one_ring_that_follows_the_corner() {
-    // Straight border edges under a rounded clip used to leave the corners
-    // empty. A uniform rounded border is a ring: covered on the arc, empty
-    // inside, with the transparent background showing through.
+    // Straight edges under a rounded clip would leave the corners empty, so a uniform rounded
+    // border is one ring: covered on the arc, clear inside.
     let root = handle(1);
     let card = handle(2);
     let batch = MutationBatch::new(
@@ -249,23 +245,7 @@ fn nested_opacity_group_composites_overlapping_children_once() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("overlap batch applies");
     let layout = engine.layout(LayoutViewport { columns: 2, rows: 2 }).expect("overlap layout");
-    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 8).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(16, 16).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("geometry witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("pixel geometry")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (8, 8));
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(2), geometry)
         .expect("overlap frame");
@@ -297,19 +277,7 @@ fn graphics_budget_rejection_falls_back_to_unfaded_cells_for_opacity() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
-    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
-    let cell = PixelDimensions::try_new(8, 16).expect("cell");
-    let window = PixelDimensions::try_new(32, 16).expect("window");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(cell, generation.clone()),
-        PixelGeometryEvidence::observed(window, generation.clone()),
-    )
-    .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("projection")
-        .expect("observed geometry");
+    let geometry = observed_geometry(&layout, (8, 16));
     let budget = GraphicsBudget::with_bounds(
         4,
         8,
@@ -344,23 +312,7 @@ fn typed_rich_frame(engine: &mut Engine) -> Result<CommittedFrame, FramePipeline
 
 fn typed_rich_geometry(engine: &mut Engine) -> PixelGeometry {
     let layout = engine.layout(LayoutViewport { columns: 4, rows: 3 }).expect("layout");
-    let generation = PixelGeometryGeneration::new(1, "typed-rich", 1).expect("generation");
-    let witness = PixelGeometryWitness::try_new(
-        layout.viewport,
-        generation.clone(),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(8, 16).expect("cell"),
-            generation.clone(),
-        ),
-        PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(32, 48).expect("window"),
-            generation.clone(),
-        ),
-    )
-    .expect("witness");
-    PixelGeometry::from_observed(&layout, Some(&witness), &generation)
-        .expect("projection")
-        .expect("geometry")
+    observed_geometry(&layout, (8, 16))
 }
 
 #[test]
@@ -460,9 +412,9 @@ fn typed_rich_values_preserve_palette_geometry_and_removal_damage() {
                     Mutation::Commit { transaction: TransactionId::new(5).expect("transaction") },
                 ],
             )
-            .expect("legacy value batch"),
+            .expect("text gradient batch"),
         )
-        .expect_err("legacy rich text refuses before retained mutation");
+        .expect_err("a text-valued gradient is refused before retained mutation");
     assert!(engine.node(root).expect("root").styles().get("gradient").is_none());
 }
 
@@ -595,9 +547,8 @@ fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
 
 #[test]
 fn evidence_for_a_node_removed_since_the_last_frame_is_dropped_not_fatal() {
-    // The host builds hover, press and focus evidence from the last frame it
-    // saw. A press that removes the pressed node sends that node's evidence
-    // with the batch that deletes it, or with the commit after.
+    // The host builds hover, press and focus evidence from the last frame it saw, so evidence
+    // for a node that frame's input removed still arrives.
     let (root, kept, gone) = (handle(1), handle(2), handle(3));
     let mut engine =
         Engine::new().with_style_cache_context(StyleCacheContext::new().with_local_mouse(true));

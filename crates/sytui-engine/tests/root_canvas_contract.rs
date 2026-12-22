@@ -1,8 +1,5 @@
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
 
-//! CSS canvas propagation: the root element's background paints every viewport
-//! cell that no element paints.
-
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

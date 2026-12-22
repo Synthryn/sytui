@@ -21,8 +21,8 @@ pub(super) fn line_break_class(cluster: &UnicodeCluster) -> BreakClass {
         )
     });
     if has_following_mark && matches!(first, 0x20 | 0x200d) {
-        // LB9/LB10 move marks following SPACE or ZWJ onto the cluster's
-        // effective class so a grapheme-safe boundary remains non-breaking.
+        // LB9/LB10: marks following SPACE or ZWJ decide the whole cluster's class, so a
+        // grapheme-safe boundary stays non-breaking.
         return BreakClass::CM;
     }
     match cluster.kind {
@@ -123,37 +123,22 @@ pub(super) fn is_numeric_boundary(
     {
         return true;
     }
-    if matches!(next, BreakClass::PO | BreakClass::PR) {
-        if previous == BreakClass::NU {
-            return true;
-        }
-        if matches!(previous, BreakClass::CL | BreakClass::CP) && context.numeric_before[left_index]
-        {
-            return true;
-        }
-        if matches!(previous, BreakClass::IS | BreakClass::SY) && context.numeric_before[left_index]
-        {
-            return true;
-        }
+    if matches!(next, BreakClass::PO | BreakClass::PR)
+        && (previous == BreakClass::NU
+            || (matches!(
+                previous,
+                BreakClass::CL | BreakClass::CP | BreakClass::IS | BreakClass::SY
+            ) && context.numeric_before[left_index]))
+    {
+        return true;
     }
-    if next == BreakClass::NU {
-        if matches!(previous, BreakClass::HY | BreakClass::IS)
+    if next == BreakClass::NU
+        && (matches!(previous, BreakClass::HY | BreakClass::IS | BreakClass::NU)
             || (previous == BreakClass::SY && context.numeric_before[left_index])
-        {
-            return true;
-        }
-        if matches!(previous, BreakClass::PR | BreakClass::PO) && context.numeric_after[left_index]
-        {
-            return true;
-        }
-        if matches!(previous, BreakClass::OP | BreakClass::PR | BreakClass::PO)
-            && context.numeric_after[left_index]
-        {
-            return true;
-        }
-        if previous == BreakClass::NU {
-            return true;
-        }
+            || (matches!(previous, BreakClass::OP | BreakClass::PR | BreakClass::PO)
+                && context.numeric_after[left_index]))
+    {
+        return true;
     }
     matches!(previous, BreakClass::PR | BreakClass::PO)
         && next == BreakClass::OP

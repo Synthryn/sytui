@@ -1,4 +1,4 @@
-//! Condition engine upkeep for the tree: topology, evidence feeding and initial CSS flow.
+//! Keeps the condition engine's topology and evidence in step with the retained tree.
 
 use super::{
     BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineResult,
@@ -8,7 +8,6 @@ use super::{
 };
 
 impl EngineState {
-    /// Rebuild the condition engine's topology from the retained tree.
     pub(super) fn rebuild_condition_topology(&mut self) -> EngineResult<()> {
         self.program_eval.reset_topology();
         let relation = |state: &Self, id: NodeId| {
@@ -52,8 +51,8 @@ impl EngineState {
         Ok(())
     }
 
-    /// Record a structural change for the condition topology. Changes pile up only while the
-    /// topology is current; past a bound a rebuild is cheaper than replaying them.
+    /// Changes pile up only while the topology is current; past a bound a rebuild is cheaper than
+    /// replaying them.
     pub(in super::super) fn log_topology(&mut self, operation: &Mutation) {
         const REPLAY_LIMIT: usize = 4096;
         let eval = &mut self.program_eval;
@@ -100,9 +99,8 @@ impl EngineState {
         }
     }
 
-    /// Bring the condition topology up to date by replaying the logged structural changes.
-    /// Dependents of what moved are dirtied; created and moved subtrees restyle in full, and
-    /// everything derived for deleted nodes is forgotten.
+    /// Dirties dependents of what moved, forces full restyles of created and moved subtrees and
+    /// forgets everything derived for deleted nodes.
     pub(super) fn replay_condition_topology(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
@@ -142,7 +140,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Commit the node evidence differences to the condition engine.
     pub(super) fn feed_condition_evidence(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
@@ -224,7 +221,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Commit viewport, host environment and measured container evidence.
     pub(super) fn feed_condition_environment(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
@@ -232,7 +228,7 @@ impl EngineState {
     ) -> EngineResult<()> {
         let viewport = self.style_cache_context.viewport();
         let columns = viewport.map(|viewport| viewport.columns);
-        // Pixel aspect of the viewport; an unmeasured cell is the conventional 1:2.
+        // An unmeasured cell is assumed 1:2.
         let (cell_width, cell_height) = self
             .cell_pixel_metrics
             .map_or((1, 2), |cell| (u64::from(cell.width()), u64::from(cell.height())));
@@ -283,7 +279,6 @@ impl EngineState {
         Ok(())
     }
 
-    /// Nearest theme scope assigned at or above `node`; the root scope when none is.
     pub(super) fn effective_scope(&self, node: NodeId) -> ThemeScopeId {
         let mut current = Some(node);
         while let Some(id) = current {
@@ -306,8 +301,7 @@ impl EngineState {
         depth
     }
 
-    /// Nearest ancestor value of an inheritable custom property (CSS inheritance over the
-    /// retained tree; the node's own declarations are resolved before this is consulted).
+    /// Skips the node's own declarations, which the caller resolves first.
     pub(super) fn inherited_custom_property(&self, node: NodeId, name: &str) -> Option<String> {
         let mut current = self.nodes.get(&node).and_then(|retained| retained.parent);
         while let Some(id) = current {
@@ -333,7 +327,6 @@ impl EngineState {
         }
     }
 
-    /// Evaluate one condition tree of a program at `target`; unknown evidence is inactive.
     pub(super) fn evaluate_condition(
         &mut self,
         handle: HostHandle,
@@ -364,9 +357,9 @@ impl EngineState {
         }
     }
 
-    /// CSS initial values a program-styled view starts from: `display: block`, and the
-    /// initial `flex-direction: row` once `display: flex` is authored. Nodes without programs
-    /// keep the retained flex-column flow; inline styles stay authoritative.
+    /// A program-styled view starts from CSS initial values: `display: block`, and
+    /// `flex-direction: row` once `display: flex` is set. Nodes without programs keep the flex
+    /// column flow, and inline styles stay authoritative.
     pub(super) fn apply_css_initial_flow(
         &self,
         node_id: NodeId,
@@ -398,7 +391,6 @@ impl EngineState {
         }
     }
 
-    /// Evaluate one attached program's conditions at its own node.
     pub(super) fn evaluate_program(
         &mut self,
         handle: HostHandle,
@@ -413,7 +405,6 @@ impl EngineState {
         self.evaluate_condition(handle, target, record, &record.conditions, dark)
     }
 
-    /// The nearest theme scope's `--sytui-color-scheme` (`dark`/`light`), if any.
     pub(super) fn scope_dark(&self, node: NodeId) -> Option<bool> {
         let scope = self.effective_scope(node);
         let mode = self.programs.scopes().resolve_variable(scope, "--sytui-color-scheme").ok()?;
@@ -424,7 +415,7 @@ impl EngineState {
         }
     }
 
-    /// Owners with child/descendant-targeting programs: whether any reaches all descendants.
+    /// `None` without child or descendant programs; `Some(true)` when one reaches all descendants.
     pub(super) fn targeting_reach(&self, node: NodeId) -> Option<bool> {
         let mut reach = None;
         for program in self.programs.attached_shared(node) {
@@ -437,7 +428,6 @@ impl EngineState {
         reach
     }
 
-    /// The children (or every descendant) of `owner`.
     pub(super) fn collect_reach(
         &self,
         owner: NodeId,

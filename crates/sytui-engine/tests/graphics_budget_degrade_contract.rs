@@ -3,10 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A web-like page of many rounded cards stays on the pixel route. Identical surfaces share one
-//! image, and a frame whose surfaces together exceed the graphics budget sheds only the largest
-//! of them to cells instead of the whole screen.
-
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, GraphicsBudget, LayoutViewport, PixelDimensions,
     PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

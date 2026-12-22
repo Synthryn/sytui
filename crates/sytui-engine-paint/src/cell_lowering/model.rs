@@ -11,7 +11,6 @@ impl CellLoweringError {
         Self { message: message.into() }
     }
 
-    /// Return the actionable failure message.
     pub(crate) fn message(&self) -> &str {
         &self.message
     }

@@ -10,11 +10,9 @@ members = [
     "crates/sytui-engine-style",
     "crates/sytui-engine-style-runtime",
     "crates/sytui-engine-inspection",
-    "crates/sytui-engine-grid",
     "crates/sytui-engine-frame",
     "crates/sytui-engine-markup",
     "crates/sytui-engine-tree",
-    "crates/sytui-engine-runtime",
     "crates/sytui-engine",
     "crates/sytui-frontend",
     "crates/sytui-terminal",
@@ -42,11 +40,9 @@ sytui-engine-graphics = { path = "crates/sytui-engine-graphics", version = "0.1.
 sytui-engine-style = { path = "crates/sytui-engine-style", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine-style-runtime = { path = "crates/sytui-engine-style-runtime", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine-inspection = { path = "crates/sytui-engine-inspection", version = "0.1.0-alpha.1", default-features = false }
-sytui-engine-grid = { path = "crates/sytui-engine-grid", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine-frame = { path = "crates/sytui-engine-frame", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine-markup = { path = "crates/sytui-engine-markup", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine-tree = { path = "crates/sytui-engine-tree", version = "0.1.0-alpha.1", default-features = false }
-sytui-engine-runtime = { path = "crates/sytui-engine-runtime", version = "0.1.0-alpha.1", default-features = false }
 sytui-engine = { path = "crates/sytui-engine", version = "0.1.0-alpha.1", default-features = false }
 sytui-terminal = { path = "crates/sytui-terminal", version = "0.1.0-alpha.1", default-features = false }
 sytui-frontend = { path = "crates/sytui-frontend", version = "0.1.0-alpha.1", default-features = false }

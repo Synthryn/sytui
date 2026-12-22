@@ -1,13 +1,12 @@
 //! Result of resolving a source rectangle against a clip chain.
 
 use super::geometry::{
-    edges_interaction, edges_layout, edges_paint, fingerprint_option_rect, fingerprint_rect,
-    interaction_from_edges, intersect_edges, intersect_paint, layout_from_edges, paint_from_edges,
-    scaled_ceil, scaled_floor,
+    edges_paint, fingerprint_option_rect, fingerprint_rect, paint_from_edges, scaled_ceil,
+    scaled_floor,
 };
 use super::{
-    CellSpan, ClipRect, CrossPlaneClipError, CrossPlaneDamage, CrossPlaneLogicalVisibility,
-    InteractionRect, LayoutRect, PaintRect, cell_span_fits,
+    CellSpan, CrossPlaneClipError, CrossPlaneDamage, CrossPlaneLogicalVisibility, InteractionRect,
+    LayoutRect, PaintRect, cell_span_fits,
 };
 
 /// One source rectangle and its resolved outer cross-plane visibility.
@@ -23,24 +22,6 @@ pub struct CrossPlaneClipResult {
 }
 
 impl CrossPlaneClipResult {
-    /// Return the un-clipped source bounds.
-    #[must_use]
-    pub const fn source_bounds(self) -> PaintRect {
-        self.source
-    }
-
-    /// Return the un-clipped source bounds.
-    #[must_use]
-    pub const fn bounds(self) -> PaintRect {
-        self.source_bounds()
-    }
-
-    /// Return the effective chain clip, if it has a non-empty intersection.
-    #[must_use]
-    pub const fn clip_bounds(self) -> Option<PaintRect> {
-        self.clip
-    }
-
     /// Return the one canonical visible rectangle.
     #[must_use]
     pub const fn visible_bounds(self) -> Option<PaintRect> {
@@ -83,15 +64,6 @@ impl CrossPlaneClipResult {
         }
     }
 
-    /// Return the visible rectangle as a lower-layer wire value.
-    #[must_use]
-    pub fn wire_visible(self) -> Option<ClipRect> {
-        self.is_rectangular()
-            .then_some(self.visible)
-            .flatten()
-            .map(|rect| ClipRect::new(rect.x, rect.y, rect.width, rect.height))
-    }
-
     /// Return whether at least one source point remains visible.
     #[must_use]
     pub const fn is_visible(self) -> bool {
@@ -102,28 +74,6 @@ impl CrossPlaneClipResult {
     #[must_use]
     pub const fn is_empty(self) -> bool {
         !self.is_visible()
-    }
-
-    /// Return whether the source is visible without clipping.
-    #[must_use]
-    pub fn is_fully_visible(self) -> bool {
-        match self.visible {
-            Some(_) if self.requires_mask => false,
-            Some(visible) => visible == self.source,
-            None => false,
-        }
-    }
-
-    /// Return whether the chain imposed no clipping restriction.
-    #[must_use]
-    pub const fn is_unbounded(self) -> bool {
-        self.unbounded
-    }
-
-    /// Return the shape-aware fingerprint used by rounded damage handling.
-    #[must_use]
-    pub const fn shape_hash(self) -> u64 {
-        self.shape_hash
     }
 
     /// Return the admitted rounded-shape generation used for damage equality.
@@ -188,53 +138,7 @@ impl CrossPlaneClipResult {
         if self.requires_mask { None } else { self.logical_visibility().hit_bounds() }
     }
 
-    /// Intersect another `PaintIR` rectangle with the same canonical visibility.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `rect` is malformed.
-    pub fn clip_paint_rect(
-        self,
-        rect: PaintRect,
-    ) -> Result<Option<PaintRect>, CrossPlaneClipError> {
-        if self.requires_mask {
-            return Ok(None);
-        }
-        if rect.width == 0 || rect.height == 0 {
-            return Ok(None);
-        }
-        rect.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
-        intersect_paint(rect, self.visible)
-    }
-
-    /// Intersect a layout rectangle with the canonical visibility.
-    ///
-    /// `None` means that the rectangle is empty, malformed, or fully clipped.
-    #[must_use]
-    pub fn clip_layout_rect(self, rect: LayoutRect) -> Option<LayoutRect> {
-        if self.requires_mask {
-            return None;
-        }
-        let visible = self.visible?;
-        intersect_edges(edges_layout(rect)?, edges_paint(visible)?).and_then(layout_from_edges)
-    }
-
-    /// Intersect an interaction rectangle with the canonical visibility.
-    ///
-    /// `None` means that the rectangle is empty, malformed, or fully clipped.
-    #[must_use]
-    pub fn clip_interaction_rect(self, rect: InteractionRect) -> Option<InteractionRect> {
-        if self.requires_mask {
-            return None;
-        }
-        let visible = self.visible?;
-        intersect_edges(edges_interaction(rect).ok()??, edges_paint(visible)?)
-            .and_then(interaction_from_edges)
-    }
-
-    /// Return whether a complete grapheme span fits inside the visible cell
-    /// rectangle. A span is admitted atomically; no continuation cell is ever
-    /// left partially visible.
+    /// Return whether the whole grapheme span fits inside the visible rectangle.
     #[must_use]
     pub fn contains_cell_span(self, span: &CellSpan) -> bool {
         self.contains_cell_span_at(span, (0, 0))
@@ -252,9 +156,8 @@ impl CrossPlaneClipResult {
 
     /// Return the source-space crop corresponding to the visible destination.
     ///
-    /// Leading source edges use floor and trailing edges use ceil so a
-    /// partially visible destination still retains every touched source pixel.
-    /// `None` means no resource pixels or placement work is needed.
+    /// Leading edges floor and trailing edges ceil, keeping every touched source
+    /// pixel. `None` means nothing is visible.
     ///
     /// # Errors
     ///
@@ -332,10 +235,6 @@ impl CrossPlaneClipResult {
     }
 
     /// Compute damage needed to move from this visibility to `next`.
-    ///
-    /// The old and new visible bounds are unioned. Consequently a narrowed or
-    /// removed clip includes the pixels that must be cleared from the old
-    /// intersection.
     ///
     /// # Errors
     ///

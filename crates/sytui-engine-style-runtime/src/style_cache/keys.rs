@@ -1,4 +1,4 @@
-//! Context keys that identify a cached style: state, relationships, capabilities and motion.
+//! Cache keys: a key records only the runtime context a class list actually depends on.
 
 use crate::{
     RelationshipNode, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
@@ -33,7 +33,6 @@ pub(super) struct ContextKey {
     state: Option<StateContextKey>,
     relationship: Option<RelationshipContextKey>,
     viewport_generation: Option<u64>,
-    container_generation: Option<u64>,
     capability_generations: Option<CapabilityGenerations>,
     route_generation: Option<u64>,
     motion_generations: Option<MotionGenerations>,
@@ -66,7 +65,6 @@ impl ContextKey {
                 generation: context.relationship_generation,
             }),
             viewport_generation: dependencies.viewport.then_some(context.viewport_generation),
-            container_generation: dependencies.container.then_some(context.container_generation),
             capability_generations: dependencies
                 .profile
                 .then_some(CapabilityGenerations { profile: environment.profile() }),
@@ -94,9 +92,6 @@ impl ContextKey {
         }) || self
             .viewport_generation
             .is_some_and(|generation| generation != context.viewport_generation)
-            || self
-                .container_generation
-                .is_some_and(|generation| generation != context.container_generation)
             || self
                 .capability_generations
                 .is_some_and(|generations| generations.profile != environment.profile())
@@ -132,7 +127,6 @@ struct DependencyKinds {
     state: bool,
     relationship: bool,
     viewport: bool,
-    container: bool,
     profile: bool,
     route: bool,
     motion: bool,
@@ -143,17 +137,10 @@ fn dependency_for_prefix(catalog: &StyleCatalog, prefix: &str, dependencies: &mu
     if relationship {
         dependencies.relationship = true;
     }
-    let Some(contract) =
-        catalog.variant_contracts().iter().copied().find(|contract| {
-            contract.prefix() == prefix || pattern_matches(contract.prefix(), prefix)
-        })
-    else {
-        if prefix.starts_with('@') {
-            if prefix == "@container" || prefix.starts_with("@container-") {
-                dependencies.container = true;
-            } else {
-                dependencies.viewport = true;
-            }
+    let Some(contract) = variant_contract(catalog, prefix) else {
+        let container = prefix == "@container" || prefix.starts_with("@container-");
+        if prefix.starts_with('@') && !container {
+            dependencies.viewport = true;
         }
         return;
     };
@@ -164,11 +151,10 @@ fn dependency_for_prefix(catalog: &StyleCatalog, prefix: &str, dependencies: &mu
             }
         }
         StyleCatalogDependency::Viewport => dependencies.viewport = true,
-        StyleCatalogDependency::Container => dependencies.container = true,
         StyleCatalogDependency::Capability => dependencies.profile = true,
         StyleCatalogDependency::Route => dependencies.route = true,
         StyleCatalogDependency::ReducedMotion => dependencies.motion = true,
-        StyleCatalogDependency::None => {}
+        StyleCatalogDependency::Container | StyleCatalogDependency::None => {}
     }
     if !matches!(
         contract.required_capability(),

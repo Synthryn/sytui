@@ -1,4 +1,3 @@
-//! On-demand diagnostics for retained media; rendering remains fail-closed.
 use crate::{EngineState, PaintRect};
 use sytui_protocol::{NodeId, PropertyValue};
 

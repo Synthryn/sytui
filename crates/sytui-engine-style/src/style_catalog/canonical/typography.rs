@@ -9,9 +9,8 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
 }
 
 fn add_font_rows(builder: &mut CatalogBuilder) {
-    // Authored typography: weight is the CSS 100-900 scale and size is an
-    // integral multiple of the terminal cell. Cells degrade weight >= 600 to
-    // bold, italic to SGR italic, and render family and size at 1x.
+    // `font-size` is a multiple of the terminal cell. Cells render weight >= 600 as bold, italic as
+    // SGR italic, and every family and size at 1x.
     push_integer(
         builder,
         "font-weight",

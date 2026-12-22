@@ -3,7 +3,6 @@ use super::model::{
     PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement, PixelRect,
 };
 use super::validation::viewport_is_valid;
-use crate::PaintRect;
 use crate::{LayoutPlacement, LayoutRect, LayoutResult};
 
 impl PixelGeometry {
@@ -22,32 +21,6 @@ impl PixelGeometry {
         current_generation: &PixelGeometryGeneration,
     ) -> Result<Option<Self>, PixelGeometryError> {
         map_layout_to_pixels(layout, witness, current_generation)
-    }
-
-    /// Project one logical paint rectangle through this geometry witness.
-    ///
-    /// Paint and graphics adapters retain logical cell geometry until this
-    /// method is called. Both edges are snapped from the same witness so a
-    /// raster placement cannot use a logical rectangle as if it were already
-    /// device pixels.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the logical rectangle or its projected device
-    /// rectangle is outside the bounded paint domain.
-    pub fn project_paint_rect(&self, logical: PaintRect) -> Result<PaintRect, PixelGeometryError> {
-        logical.validate().map_err(|error| PixelGeometryError::invalid(error.to_string()))?;
-        let projected = project_rect(
-            LayoutRect { x: logical.x, y: logical.y, width: logical.width, height: logical.height },
-            &self.witness,
-        )?;
-        let device = PaintRect::new(projected.x, projected.y, projected.width, projected.height);
-        device.validate().map_err(|error| {
-            PixelGeometryError::overflow(format!(
-                "projected paint rectangle is outside the device domain: {error}"
-            ))
-        })?;
-        Ok(device)
     }
 }
 
@@ -82,7 +55,7 @@ pub fn map_layout_to_pixels(
     let logical =
         LayoutRect { x: 0, y: 0, width: layout.viewport.columns, height: layout.viewport.rows };
     let bounds = PixelBounds { logical, device: project_rect(logical, witness)? };
-    // An exact capacity: collecting through `Result` hides the length and grows by doubling.
+    // Exact capacity: collecting through `Result` hides the length and grows by doubling.
     let mut placements = Vec::with_capacity(layout.placements.len());
     for placement in &layout.placements {
         placements.push(project_placement(placement, witness)?);
@@ -162,9 +135,7 @@ fn project_rect(
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGeometryError> {
-    // Cell metrics are integral pixels. Multiplying each edge (rather than
-    // rounding widths independently) makes nested edges share one pixel
-    // boundary and leaves layout quantization authoritative.
+    // Scale edges, not widths, so nested boxes share one pixel boundary.
     let scaled = i128::from(edge)
         .checked_mul(i128::from(pixels_per_cell))
         .ok_or_else(|| PixelGeometryError::overflow(format!("projected {axis} overflowed")))?;

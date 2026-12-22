@@ -38,15 +38,19 @@ pub struct ImageDecodeLimits {
     pub max_decoded_bytes: usize,
 }
 
+impl ImageDecodeLimits {
+    const HARD: Self = Self {
+        max_encoded_bytes: 1024 * 1024,
+        max_width: 4096,
+        max_height: 4096,
+        max_pixels: 4 * 1024 * 1024,
+        max_decoded_bytes: 16 * 1024 * 1024,
+    };
+}
+
 impl Default for ImageDecodeLimits {
     fn default() -> Self {
-        Self {
-            max_encoded_bytes: 1024 * 1024,
-            max_width: 4096,
-            max_height: 4096,
-            max_pixels: 4 * 1024 * 1024,
-            max_decoded_bytes: 16 * 1024 * 1024,
-        }
+        Self::HARD
     }
 }
 
@@ -132,7 +136,7 @@ pub fn decode_image(
     check_limit(
         "encoded bytes",
         bytes.len() as u64,
-        limits.max_encoded_bytes.min(1024 * 1024) as u64,
+        limits.max_encoded_bytes.min(ImageDecodeLimits::HARD.max_encoded_bytes) as u64,
     )?;
     let (width, height, rgba) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         decode_png(bytes, limits)?
@@ -167,12 +171,17 @@ fn pixel_bytes(
     if width == 0 || height == 0 {
         return Err(ImageDecodeError::CorruptData);
     }
-    check_limit("width", u64::from(width), u64::from(limits.max_width.min(4096)))?;
-    check_limit("height", u64::from(height), u64::from(limits.max_height.min(4096)))?;
+    let hard = ImageDecodeLimits::HARD;
+    check_limit("width", u64::from(width), u64::from(limits.max_width.min(hard.max_width)))?;
+    check_limit("height", u64::from(height), u64::from(limits.max_height.min(hard.max_height)))?;
     let pixels = u64::from(width) * u64::from(height);
-    check_limit("pixels", pixels, limits.max_pixels.min(4 * 1024 * 1024))?;
+    check_limit("pixels", pixels, limits.max_pixels.min(hard.max_pixels))?;
     let bytes = pixels * 4;
-    check_limit("decoded bytes", bytes, limits.max_decoded_bytes.min(16 * 1024 * 1024) as u64)?;
+    check_limit(
+        "decoded bytes",
+        bytes,
+        limits.max_decoded_bytes.min(hard.max_decoded_bytes) as u64,
+    )?;
     usize::try_from(bytes).map_err(|_| ImageDecodeError::AllocationFailed)
 }
 
@@ -244,8 +253,8 @@ fn decode_jpeg(
     limits: ImageDecodeLimits,
 ) -> Result<(u32, u32, Vec<u8>), ImageDecodeError> {
     let options = DecoderOptions::default()
-        .set_max_width(4096)
-        .set_max_height(4096)
+        .set_max_width(ImageDecodeLimits::HARD.max_width as usize)
+        .set_max_height(ImageDecodeLimits::HARD.max_height as usize)
         .set_strict_mode(true)
         .jpeg_set_max_scans(100)
         .jpeg_set_out_colorspace(ColorSpace::RGBA);

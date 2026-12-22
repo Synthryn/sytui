@@ -10,17 +10,15 @@ use super::{
 pub(super) fn validate_catalog_support(
     entry: &StyleCatalogEntry,
 ) -> Result<(), StyleRegistryError> {
-    if entry.is_supported() && matches!(entry.name(), "background-gradient" | "box-shadow") {
-        let matches = matches!(
-            (entry.name(), entry.value_type()),
-            ("background-gradient", crate::StyleValueType::Gradient)
-                | ("box-shadow", crate::StyleValueType::Shadow)
-        );
-        if !matches {
-            return Err(StyleRegistryError::new_for_catalog(
-                "supported rich paint requires its typed value schema",
-            ));
-        }
+    let rich_type = match entry.name() {
+        "background-gradient" => Some(crate::StyleValueType::Gradient),
+        "box-shadow" => Some(crate::StyleValueType::Shadow),
+        _ => None,
+    };
+    if entry.is_supported() && rich_type.is_some_and(|expected| *entry.value_type() != expected) {
+        return Err(StyleRegistryError::new_for_catalog(
+            "supported rich paint requires its typed value schema",
+        ));
     }
     match entry.support() {
         StyleSupport::Accepted if entry.fallback() == StyleFallbackCategory::Unsupported => {
@@ -86,34 +84,33 @@ pub(super) fn validate_catalog_context(
 
 pub(super) fn validate_variant_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistryError> {
     for variant in STYLE_VARIANT_INVENTORY {
-        if variant.is_supported() && variant.property().is_empty() {
-            // Environment variants (colour scheme, direction, supported properties) read
-            // the host environment directly and have no catalogue property to target.
-            if variant.support_reason().is_some() {
-                return Err(StyleRegistryError::new_for_catalog(
-                    "supported style variant cannot carry an unsupported reason",
-                ));
-            }
-        } else if variant.is_supported() {
-            let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, variant.property()) else {
-                return Err(StyleRegistryError::new_for_catalog(
-                    "supported style variant must name a catalog property",
-                ));
-            };
-            if !entry.is_context_only()
-                && variant.prefix() != "disabled"
-                && !variant.prefix().ends_with("-disabled")
-            {
-                return Err(StyleRegistryError::new_for_catalog(
-                    "supported style variant must target a context-only property",
-                ));
+        if variant.is_supported() {
+            // Environment variants (color scheme, direction, supported properties) read the host
+            // environment directly and have no catalog property to target.
+            if !variant.property().is_empty() {
+                let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, variant.property())
+                else {
+                    return Err(StyleRegistryError::new_for_catalog(
+                        "supported style variant must name a catalog property",
+                    ));
+                };
+                if !entry.is_context_only()
+                    && variant.prefix() != "disabled"
+                    && !variant.prefix().ends_with("-disabled")
+                {
+                    return Err(StyleRegistryError::new_for_catalog(
+                        "supported style variant must target a context-only property",
+                    ));
+                }
             }
             if variant.support_reason().is_some() {
                 return Err(StyleRegistryError::new_for_catalog(
                     "supported style variant cannot carry an unsupported reason",
                 ));
             }
-        } else if variant.property() != "" || variant.support_reason().is_none_or(str::is_empty) {
+        } else if !variant.property().is_empty()
+            || variant.support_reason().is_none_or(str::is_empty)
+        {
             return Err(StyleRegistryError::new_for_catalog(
                 "unsupported style variant must carry only an explicit reason",
             ));
@@ -202,13 +199,11 @@ pub(super) fn catalog_content_digest(
             entry.cell_outcome().as_str(),
             entry.degradation_code(),
         ] {
-            bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
-            bytes.extend_from_slice(value.as_bytes());
+            push_field(&mut bytes, value);
         }
-        if let Some(reason) = entry.support_reason() {
+        if let Some(reason) = entry.unsupported_reason() {
             bytes.push(1);
-            bytes.extend_from_slice(&u32::try_from(reason.len()).unwrap_or(u32::MAX).to_le_bytes());
-            bytes.extend_from_slice(reason.as_bytes());
+            push_field(&mut bytes, reason);
         } else {
             bytes.push(0);
         }
@@ -216,7 +211,12 @@ pub(super) fn catalog_content_digest(
     Ok(stable_digest(&bytes))
 }
 
-pub(super) fn stable_digest(bytes: &[u8]) -> u64 {
+fn push_field(bytes: &mut Vec<u8>, value: &str) {
+    bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
+    bytes.extend_from_slice(value.as_bytes());
+}
+
+fn stable_digest(bytes: &[u8]) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     for byte in bytes {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);

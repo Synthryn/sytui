@@ -2,12 +2,9 @@
 
 use super::{MAX_PAINT_CLIPS, PaintClipChain, PaintError, PaintLimits, PaintRect, PaintTransform};
 
-/// Coordinate space from which a clip shape is expressed.
+/// Coordinate space a clip shape is expressed in.
 ///
-/// The clip transform maps the shape into the chain's shared coordinate
-/// space. The space is retained as semantic metadata so a later lowerer can
-/// distinguish local, parent, and viewport ownership without changing the
-/// bounded geometry calculations performed here.
+/// Metadata only: the clip transform already maps the shape into the chain's shared space.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum PaintClipSpace {
     /// Coordinates local to the node that owns the clip.
@@ -265,12 +262,6 @@ impl PaintClip {
         self
     }
 
-    /// Replace the source coordinate space.
-    #[must_use]
-    pub const fn with_coordinate_space(self, space: PaintClipSpace) -> Self {
-        self.with_space(space)
-    }
-
     /// Return the retained shape.
     #[must_use]
     pub const fn shape(self) -> PaintClipShape {
@@ -293,12 +284,6 @@ impl PaintClip {
     #[must_use]
     pub const fn space(self) -> PaintClipSpace {
         self.space
-    }
-
-    /// Return the source coordinate space.
-    #[must_use]
-    pub const fn coordinate_space(self) -> PaintClipSpace {
-        self.space()
     }
 
     /// Return the shape-to-chain transform.

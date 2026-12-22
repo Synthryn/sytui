@@ -3,9 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! Rust class runtime parity with the TypeScript compiler for the Tailwind
-//! flex item utilities (`shrink`, `shrink-0`, `grow-0`, `grow-<n>`, `basis-*`).
-
 use std::collections::BTreeMap;
 
 use sytui_engine::Engine;
@@ -68,7 +65,6 @@ fn shrink_utilities_retain_the_flex_shrink_weight() {
     assert_eq!(integer("shrink-0", "flex-shrink"), Some(0));
     assert_eq!(integer("shrink", "flex-shrink"), Some(1));
     assert_eq!(integer("shrink-3", "flex-shrink"), Some(3));
-    // The last utility wins, as in the TypeScript compiler.
     assert_eq!(integer("shrink-0 shrink", "flex-shrink"), Some(1));
     assert_eq!(integer("shrink grow", "flex-shrink"), Some(1));
 }

@@ -92,7 +92,6 @@ pub(super) fn concrete_mode(
 ) -> MotionPropertyMode {
     if property.mode == MotionPropertyMode::Discrete
         || !is_interpolable_schema(property.name(), property.value_kind())
-        || values.is_empty()
         || !concrete_values_compatible(property, values)
     {
         MotionPropertyMode::Discrete
@@ -118,7 +117,6 @@ fn schema_accepts_value(schema: StyleValueKind, value: StyleValueKind) -> bool {
 
 fn concrete_values_match(first: &StyleValue, value: &StyleValue) -> bool {
     match (first, value) {
-        (StyleValue::Color(_), StyleValue::Color(_)) => true,
         (
             StyleValue::FixedPoint { scale: left, .. },
             StyleValue::FixedPoint { scale: right, .. },
@@ -126,16 +124,13 @@ fn concrete_values_match(first: &StyleValue, value: &StyleValue) -> bool {
         (StyleValue::Length(left), StyleValue::Length(right)) => {
             length_families_match(*left, *right)
         }
-        (left, right)
-            if left.kind() == right.kind()
+        _ => {
+            first.kind() == value.kind()
                 && !matches!(
-                    left,
+                    first,
                     StyleValue::SemanticColor(_) | StyleValue::Gradient(_) | StyleValue::Shadow(_)
-                ) =>
-        {
-            true
+                )
         }
-        _ => false,
     }
 }
 

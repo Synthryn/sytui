@@ -20,7 +20,7 @@ use validation::{validate_identifier, validate_theme_value};
 
 pub use inheritance::resolve_style;
 pub use theme_store::{StyleTheme, StyleThemeChange, StyleThemeIdentity};
-pub use token_resolution::{StyleThemeResolver, resolve_style_token};
+pub use token_resolution::StyleThemeResolver;
 
 /// Namespace used by the flat token spelling accepted by frontend adapters.
 pub const STYLE_THEME_DEFAULT_NAMESPACE: &str = "theme";
@@ -164,30 +164,12 @@ impl StyleTokenValue {
         Self::Reference(reference)
     }
 
-    /// Construct a reference from a flat token name.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `name` is outside the bounded token-name grammar.
-    pub fn named_reference(name: impl Into<String>) -> Result<Self, StyleThemeError> {
-        Ok(Self::Reference(StyleTokenReference::named(name)?))
-    }
-
     /// Return the literal value, when this token is concrete.
     #[must_use]
     pub fn literal_value(&self) -> Option<&StyleValue> {
         match self {
             Self::Literal(value) => Some(value),
             Self::Reference(_) => None,
-        }
-    }
-
-    /// Return the referenced token, when this value is late-bound.
-    #[must_use]
-    pub fn reference_value(&self) -> Option<&StyleTokenReference> {
-        match self {
-            Self::Literal(_) => None,
-            Self::Reference(reference) => Some(reference),
         }
     }
 }
@@ -276,15 +258,6 @@ impl StyleValueSource {
     pub fn token(reference: StyleTokenReference) -> Self {
         Self::Token(reference)
     }
-
-    /// Construct a flat-namespace token source.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `name` is outside the bounded token-name grammar.
-    pub fn named_token(name: impl Into<String>) -> Result<Self, StyleThemeError> {
-        Ok(Self::Token(StyleTokenReference::named(name)?))
-    }
 }
 
 impl From<StyleValue> for StyleValueSource {
@@ -319,11 +292,6 @@ impl StyleDeclarations {
         value: impl Into<StyleValueSource>,
     ) -> Option<StyleValueSource> {
         self.values.insert(property, value.into())
-    }
-
-    /// Remove one local property source.
-    pub fn remove(&mut self, property: StylePropertyId) -> Option<StyleValueSource> {
-        self.values.remove(&property)
     }
 
     /// Look up one local property source.
@@ -428,12 +396,6 @@ impl StyleValueResolution {
     pub fn token_chain(&self) -> &[StyleTokenReference] {
         &self.token_chain
     }
-
-    /// Return whether resolution selected a diagnostic fallback.
-    #[must_use]
-    pub fn is_resolved(&self) -> bool {
-        self.value.is_some() && self.diagnostics.is_empty()
-    }
 }
 
 /// References consulted while computing a style.
@@ -471,12 +433,6 @@ impl StyleDependencySet {
     #[must_use]
     pub fn intersects(&self, other: &BTreeSet<StyleTokenReference>) -> bool {
         self.tokens.iter().any(|reference| other.contains(reference))
-    }
-
-    /// Return whether a theme mutation invalidates this dependency set.
-    #[must_use]
-    pub fn is_invalidated_by(&self, theme: &StyleTheme, generation: u64) -> bool {
-        theme.invalidates(self, generation)
     }
 }
 

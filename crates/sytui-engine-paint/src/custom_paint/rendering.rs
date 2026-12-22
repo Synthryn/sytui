@@ -71,7 +71,7 @@ impl CustomPaintNode {
     }
 }
 
-pub(super) fn intersect(left: PaintRect, right: Option<PaintRect>) -> Option<PaintRect> {
+pub(crate) fn intersect(left: PaintRect, right: Option<PaintRect>) -> Option<PaintRect> {
     let Some(right) = right else { return Some(left) };
     let left_edge = i64::from(left.x) + i64::from(left.width);
     let right_edge = i64::from(right.x) + i64::from(right.width);

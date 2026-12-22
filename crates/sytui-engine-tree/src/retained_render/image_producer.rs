@@ -10,6 +10,8 @@ use sytui_protocol::PropertyValue;
 
 const CACHE_BYTES: usize = 32 * 1024 * 1024;
 const CACHE_ENTRIES: usize = 128;
+const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0100_0000_01b3;
 type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
 
 /// Shared immutable pixels are retained across transactional state clones.
@@ -99,9 +101,9 @@ pub(super) fn produce(
     let (destination, mut source) = fit_rect(bounds, crop_width, crop_height, fit);
     source.x += i32::try_from(crop_x).unwrap_or(0);
     source.y += i32::try_from(crop_y).unwrap_or(0);
-    let mut id = 14_695_981_039_346_656_037_u64;
+    let mut id = FNV_OFFSET_BASIS;
     for byte in decoded.content_hash.as_bytes() {
-        id = (id ^ u64::from(byte)).wrapping_mul(1_099_511_628_211);
+        id = (id ^ u64::from(byte)).wrapping_mul(FNV_PRIME);
     }
     let resource = PaintResourceRef::image(id.max(1), id.max(1)).ok()?;
     let mut image =

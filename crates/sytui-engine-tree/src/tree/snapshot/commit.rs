@@ -1,4 +1,4 @@
-//! Commit of a retained revision into one coherent cell, diff and ANSI outcome.
+//! Frame commit: cells, diff, ANSI and graphics for one retained revision.
 
 use super::{
     BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
@@ -105,16 +105,12 @@ impl Engine {
         Ok(frame)
     }
 
-    /// Assemble a frame and derive graphics from the same retained layout.
-    ///
-    /// The geometry is an engine-owned projection built from a current
-    /// observed terminal witness. Callers provide no paint, resource, or
-    /// placement data; those products are derived from the retained scene.
+    /// Assemble a frame with graphics derived from the same retained layout. A graphics budget
+    /// rejection publishes a cell-only frame with a diagnostic.
     ///
     /// # Errors
     ///
-    /// Graphics budget rejections are retained as a diagnostic-bearing
-    /// cell-only fallback; malformed graphics or stale geometry remain errors.
+    /// Returns an error when the geometry is stale or the frame or graphics cannot be built.
     pub fn commit_frame_with_pixel_geometry(
         &mut self,
         options: FramePipelineOptions,
@@ -127,16 +123,11 @@ impl Engine {
         )
     }
 
-    /// Assemble a frame and derive graphics using an explicit promotion
-    /// profile selected by the trusted renderer boundary.
-    ///
-    /// Graphics budget rejections are retained as a diagnostic-bearing
-    /// cell-only fallback; malformed graphics or stale geometry remain errors.
+    /// [`Self::commit_frame_with_pixel_geometry`] with an explicit promotion profile.
     ///
     /// # Errors
     ///
-    /// Returns an error when the geometry, cell frame, or malformed graphics
-    /// semantics cannot be admitted.
+    /// As [`Self::commit_frame_with_pixel_geometry`].
     pub fn commit_frame_with_pixel_geometry_profile(
         &mut self,
         options: FramePipelineOptions,
@@ -151,17 +142,11 @@ impl Engine {
         )
     }
 
-    /// Assemble a frame and derive graphics using an explicit promotion
-    /// profile and graphics budget.
-    ///
-    /// A graphics budget rejection publishes the cell frame with a diagnostic
-    /// carrying cell-only graphics fallback. Malformed graphics semantics and
-    /// stale identities remain errors.
+    /// [`Self::commit_frame_with_pixel_geometry_profile`] with an explicit graphics budget.
     ///
     /// # Errors
     ///
-    /// Returns an error when the geometry, cell frame, or malformed graphics
-    /// semantics cannot be admitted.
+    /// As [`Self::commit_frame_with_pixel_geometry`].
     #[expect(
         clippy::needless_pass_by_value,
         reason = "The public frame boundary consumes one immutable geometry snapshot."
@@ -336,16 +321,9 @@ impl Engine {
         {
             composite
         } else {
-            // The cell layer lowers cell-coordinate paint; the device-pixel paint
-            // only says which placements the graphics layer owns. The two cannot
-            // share one build: bounds and clips come from different geometries
-            // (layout cells vs the pixel witness), lengths scale differently
-            // (one unit per cell vs device pixels), and the implicit border
-            // width differs (a bare border color reserves a cell, not a pixel
-            // line). Deriving cells from pixels would need pixel-to-cell
-            // inference for sub-cell borders and radii, which the paint-list
-            // cell backend deliberately dropped. This runs only on a render
-            // cache miss; the text source cache is already shared.
+            // The cell layer needs its own paint: bounds, length scale and implicit border width
+            // differ from device pixels, and pixel-to-cell inference cannot recover them. The
+            // device-pixel paint only says which placements graphics owns.
             self.diagnostics.enter(crate::FramePhase::Style);
             let cell_paint = crate::retained_render::build_retained_paint(
                 &self.state,

@@ -12,8 +12,6 @@ pub(in super::super) fn raster_promotion_context(
     text: &mut TextRaster<'_>,
     holes: &[PaintRect],
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    // The context's entries in paint order, found by source order instead of a scan of every
-    // entry of the frame.
     let mut positions: Vec<usize> = context
         .source_orders()
         .iter()

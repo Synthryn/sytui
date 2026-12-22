@@ -1,8 +1,5 @@
-//! Local interaction and `data-*` predicate evidence.
-//!
-//! This boundary names the predicates whose answer belongs to the committed
-//! interaction frame and carries their per-node evidence. Unknown interaction
-//! evidence is inactive rather than an implicit match.
+//! Per-node evidence for local interaction and `data-*` predicates. Unknown
+//! interaction evidence is inactive rather than an implicit match.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -88,12 +85,6 @@ pub enum StyleLocalVariantPredicate {
 }
 
 impl StyleLocalVariantPredicate {
-    /// Return whether this predicate is a data-state predicate.
-    #[must_use]
-    pub const fn is_data(&self) -> bool {
-        matches!(self, Self::Data { .. })
-    }
-
     /// Return the interaction key, when this is a state predicate.
     #[must_use]
     pub const fn state(&self) -> Option<StyleLocalStateKey> {
@@ -196,48 +187,6 @@ impl StyleLocalVariantContext {
         self.with_state(StyleLocalStateKey::Focus, value)
     }
 
-    /// Set keyboard-visible focus evidence.
-    #[must_use]
-    pub fn with_focus_visible(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::FocusVisible, value)
-    }
-
-    /// Set descendant-focus evidence.
-    #[must_use]
-    pub fn with_focus_within(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::FocusWithin, value)
-    }
-
-    /// Set activation evidence.
-    #[must_use]
-    pub fn with_active(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::Active, value)
-    }
-
-    /// Set disabled evidence.
-    #[must_use]
-    pub fn with_disabled(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::Disabled, value)
-    }
-
-    /// Set selection evidence.
-    #[must_use]
-    pub fn with_selected(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::Selected, value)
-    }
-
-    /// Set checked evidence.
-    #[must_use]
-    pub fn with_checked(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::Checked, value)
-    }
-
-    /// Set expanded evidence.
-    #[must_use]
-    pub fn with_expanded(self, value: bool) -> Self {
-        self.with_state(StyleLocalStateKey::Expanded, value)
-    }
-
     /// Set pointer/mouse capability evidence.
     #[must_use]
     pub fn with_mouse(mut self, value: bool) -> Self {
@@ -274,8 +223,8 @@ impl StyleLocalVariantContext {
     ) -> Result<(), StyleLocalVariantError> {
         let key = key.into();
         let value = value.into();
-        validate_data_component(&key, MAX_STYLE_DATA_STATE_KEY_BYTES, "data-state key")?;
-        validate_data_component(&value, MAX_STYLE_DATA_STATE_VALUE_BYTES, "data-state value")?;
+        validate_key(&key, "data-state key")?;
+        validate_value(&value, "data-state value")?;
         if self.data.len() >= MAX_STYLE_DATA_STATE_ENTRIES && !self.data.contains_key(&key) {
             return Err(StyleLocalVariantError::limit("data-state entry limit exceeded"));
         }
@@ -325,8 +274,8 @@ impl StyleLocalVariantContext {
         value: impl Into<String>,
     ) -> Result<(), StyleLocalVariantError> {
         let (key, value) = (key.into(), value.into());
-        validate_data_component(&key, MAX_STYLE_DATA_STATE_KEY_BYTES, "aria key")?;
-        validate_data_component(&value, MAX_STYLE_DATA_STATE_VALUE_BYTES, "aria value")?;
+        validate_key(&key, "aria key")?;
+        validate_value(&value, "aria value")?;
         if self.aria.len() >= MAX_STYLE_DATA_STATE_ENTRIES && !self.aria.contains_key(&key) {
             return Err(StyleLocalVariantError::limit("aria entry limit exceeded"));
         }
@@ -364,7 +313,7 @@ impl StyleLocalVariantContext {
         label: &str,
     ) -> Result<(), StyleLocalVariantError> {
         if !name.is_empty() {
-            validate_data_component(&name, MAX_STYLE_DATA_STATE_KEY_BYTES, "marker key")?;
+            validate_key(&name, "marker key")?;
         }
         if set.len() >= MAX_STYLE_MARKER_ENTRIES && !set.contains(&name) {
             return Err(StyleLocalVariantError::limit(format!("{label} marker limit exceeded")));
@@ -392,7 +341,7 @@ impl StyleLocalVariantContext {
     /// Returns an error when the name exceeds its bound.
     pub fn set_container(&mut self, name: Option<String>) -> Result<(), StyleLocalVariantError> {
         if let Some(name) = name.as_ref().filter(|name| !name.is_empty()) {
-            validate_data_component(name, MAX_STYLE_DATA_STATE_KEY_BYTES, "container key")?;
+            validate_key(name, "container key")?;
         }
         self.container = name;
         Ok(())
@@ -470,7 +419,23 @@ impl fmt::Display for StyleLocalVariantError {
 
 impl std::error::Error for StyleLocalVariantError {}
 
-fn validate_data_component(
+fn validate_key(key: &str, label: &str) -> Result<(), StyleLocalVariantError> {
+    validate_component(key, MAX_STYLE_DATA_STATE_KEY_BYTES, label)?;
+    if !key.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')) {
+        return Err(StyleLocalVariantError::limit(format!("{label} is not an ASCII identifier")));
+    }
+    Ok(())
+}
+
+fn validate_value(value: &str, label: &str) -> Result<(), StyleLocalVariantError> {
+    validate_component(value, MAX_STYLE_DATA_STATE_VALUE_BYTES, label)?;
+    if value.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        return Err(StyleLocalVariantError::limit(format!("{label} must not contain whitespace")));
+    }
+    Ok(())
+}
+
+fn validate_component(
     value: &str,
     max_bytes: usize,
     label: &str,
@@ -483,14 +448,6 @@ fn validate_data_component(
     }
     if value.chars().any(char::is_control) {
         return Err(StyleLocalVariantError::limit(format!("{label} contains a control character")));
-    }
-    if label.contains("key")
-        && !value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return Err(StyleLocalVariantError::limit(format!("{label} is not an ASCII identifier")));
-    }
-    if label.contains("value") && value.bytes().any(|byte| byte.is_ascii_whitespace()) {
-        return Err(StyleLocalVariantError::limit(format!("{label} must not contain whitespace")));
     }
     Ok(())
 }

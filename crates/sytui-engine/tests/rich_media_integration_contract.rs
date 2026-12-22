@@ -1,5 +1,3 @@
-//! Rich media (image, canvas, icon) across the cell route and the Kitty route:
-//! fallback ownership, refusal, group opacity, sampled pixels, layout identity.
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
 
 use sytui_engine::{

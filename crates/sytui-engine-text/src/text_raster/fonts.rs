@@ -16,10 +16,8 @@ const CJK: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-Subset.otf");
 const ARABIC: &[u8] = include_bytes!("../../assets/fonts/NotoSansArabic-Subset.ttf");
 const EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.ttf");
 
-/// Lowest and highest CSS-style weight accepted by [`FontRequest`].
-pub(super) const MIN_WEIGHT: u16 = 100;
-/// Highest CSS-style weight accepted by [`FontRequest`].
-pub(super) const MAX_WEIGHT: u16 = 900;
+const MIN_WEIGHT: u16 = 100;
+const MAX_WEIGHT: u16 = 900;
 
 /// Error from loading fonts or resolving a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -332,26 +330,17 @@ impl FontSystem {
                 ids.push(id);
             }
         };
-        let (sans, mono, cjk, arabic, emoji) = (
-            self.bundled.sans.clone(),
-            self.bundled.mono.clone(),
-            self.bundled.cjk.clone(),
-            self.bundled.arabic.clone(),
-            self.bundled.emoji.clone(),
-        );
+        let bundled = &self.bundled;
         match &request.family {
-            FontFamily::Sans => push(self.query_name(&sans, w, it), &mut ids),
-            FontFamily::Mono => push(self.query_name(&mono, w, it), &mut ids),
-            FontFamily::Named(name) => {
-                push(self.query_name(name, w, it), &mut ids);
-                push(self.query_name(&sans, w, it), &mut ids);
-            }
+            FontFamily::Sans => {}
+            FontFamily::Mono => push(self.query_name(&bundled.mono, w, it), &mut ids),
+            FontFamily::Named(name) => push(self.query_name(name, w, it), &mut ids),
         }
-        push(self.query_name(&sans, w, it), &mut ids);
-        push(self.query_name(&mono, w, it), &mut ids);
-        push(self.query_name(&cjk, w, false), &mut ids);
-        push(self.query_name(&arabic, w, false), &mut ids);
-        push(self.query_name(&emoji, w, false), &mut ids);
+        push(self.query_name(&bundled.sans, w, it), &mut ids);
+        push(self.query_name(&bundled.mono, w, it), &mut ids);
+        push(self.query_name(&bundled.cjk, w, false), &mut ids);
+        push(self.query_name(&bundled.arabic, w, false), &mut ids);
+        push(self.query_name(&bundled.emoji, w, false), &mut ids);
         ids.into_iter()
             .map(|id| self.load(id, w))
             .collect::<Option<Vec<_>>>()

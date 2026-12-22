@@ -102,7 +102,6 @@ pub(super) fn integer(
     {
         return Err(AuthoringError::invalid(label));
     }
-    // The finite, integral i32 bounds above make this conversion exact.
     #[expect(clippy::cast_possible_truncation, reason = "finite integral i32 bounds checked above")]
     let value = value as i32;
     Ok(value)

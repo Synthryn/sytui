@@ -1,4 +1,3 @@
-//! Projection of cascade winners onto the retained paint keys.
 use sytui_protocol::PropertyValue;
 
 use crate::project_winners;
@@ -240,7 +239,6 @@ fn values_without_a_retained_field_are_still_reported() {
     ];
     let projection = project_winners(winners.iter());
     let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
-    // `letter-spacing` is an accepted D-30 no-op on cells: resolved, never reported.
     assert_eq!(keys, ["cursor", "outline-offset"]);
 }
 

@@ -29,26 +29,32 @@ use sytui_engine_text::{
     UnicodeProfile, default_unicode_profile,
 };
 
-pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
+pub use committed_frame::{
+    CommittedFrame, FramePaintSnapshot, FramePipelineError, FramePipelineOptions, FrameWarning,
+    finish_frame,
+};
 pub use compositor::{
-    CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
-    PaintSurface, compose,
+    CompositeClip, CompositeFrame, CompositorError, Fade, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
+    PaintSurface, Veil, compose,
 };
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
     SpanReplacement, StyleSpanReplacement, diff_frames,
 };
 pub use frame_trace::{
-    FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
-    FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
+    FRAME_PHASE_COUNT, FrameCompactObservation, FrameDiagnostics, FrameEncoderObservation,
+    FrameLayoutObservation, FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
 };
 pub use hit_test::{
     HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
 };
+pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds};
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
-    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, CellBackground, cell_background,
-    encode_frame_diff, encode_frame_diff_with_options,
+    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CellBackground,
+    CompactColor, cell_background, compact_color, compact_palette_style, compact_reverse_style,
+    compact_rgb_style, compact_style_from_parts, encode_frame_diff, encode_frame_diff_with_options,
+    property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
@@ -58,15 +64,4 @@ pub use screen::{
     MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS,
     MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, ScreenBuffer, ScreenBufferError, ScreenCell,
     ScreenGlyph, ScreenPoint, ScreenSelection,
-};
-
-// Sibling seam, not re-exported by `sytui-engine`.
-pub use committed_frame::{FramePaintSnapshot, finish_frame};
-pub use compositor::{Fade, Veil};
-pub use frame_trace::FrameDiagnostics;
-pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds};
-pub use render::{
-    COMPACT_STYLE_MARKER, CompactColor, compact_color, compact_palette_style,
-    compact_reverse_style, compact_rgb_style, compact_style_from_parts, property_text, text_scale,
-    truecolor_rgba, with_text_scale2, without_text_scale,
 };

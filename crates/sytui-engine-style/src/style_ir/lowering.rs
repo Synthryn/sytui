@@ -1,7 +1,5 @@
-//! Observed insertion into the retained style map.
-//!
-//! Every insertion carries its attribution, so the optional recorder sees the
-//! actual writer of each retained key instead of inferring it afterwards.
+//! The retained style map under construction. Each insertion carries its
+//! attribution so the recorder sees the real writer of a key instead of inferring it.
 
 use std::collections::BTreeMap;
 

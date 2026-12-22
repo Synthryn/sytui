@@ -5,8 +5,7 @@
 
 use sytui_engine::{
     Engine, LayoutViewport, LayoutWorkStats, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness, RenderCacheStats, Runtime,
-    RuntimeSessionOptions,
+    PixelGeometryGeneration, PixelGeometryWitness, RenderCacheStats,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -22,7 +21,6 @@ const MAX_IDLE_OUTPUT_BYTES: usize = 0;
 const MAX_LOCALIZED_DIFF_OPERATIONS: usize = 4;
 const MAX_LOCALIZED_DAMAGE_REGIONS: usize = 2;
 const MAX_CACHED_MOVEMENT_SOLVED_NODES: usize = VISIBLE_ROWS + 16;
-const MAX_VISIBLE_LIST_WORK: usize = VISIBLE_ROWS;
 const MAX_STARTUP_OUTPUT_BYTES: usize = 16 * 1024;
 
 struct SceneWork {
@@ -132,31 +130,6 @@ fn geometry(layout: &sytui_engine::LayoutResult) -> PixelGeometry {
         .expect("observed geometry")
 }
 
-fn assert_startup_output(logical_rows: u32) {
-    let mut runtime = Runtime::new();
-    let domain = runtime.create_domain().expect("runtime domain");
-    let session = runtime
-        .create_session_with_options(
-            domain,
-            RuntimeSessionOptions::new(u16::try_from(VIEWPORT_COLUMNS).expect("columns"))
-                .with_rows(u16::try_from(VIEWPORT_ROWS).expect("rows")),
-        )
-        .expect("runtime session");
-    let session_id = runtime.session_id(session).expect("runtime session ID");
-    let startup = runtime
-        .submit_batch(session, &scene_batch(session_id, logical_rows, 1))
-        .expect("startup scene");
-    let event = runtime
-        .drain_events(session, 1)
-        .expect("startup event drain")
-        .pop()
-        .expect("startup event");
-    let startup_output = runtime.drain_output(session, usize::MAX).expect("startup output drain");
-    assert!(startup.accepted);
-    assert_eq!(event.frame().output_bytes(), startup_output.len());
-    assert!(startup_output.len() <= MAX_STARTUP_OUTPUT_BYTES);
-}
-
 #[test]
 fn representative_scene_has_bounded_output_and_resources() {
     let mut engine = Engine::new();
@@ -181,6 +154,7 @@ fn representative_scene_has_bounded_output_and_resources() {
         )
         .expect("idle frame");
 
+    assert!(first.ansi().bytes().len() <= MAX_STARTUP_OUTPUT_BYTES);
     assert_ne!(first.graphics().resources(), []);
     assert!(idle.is_noop());
     assert_eq!(idle.ansi().bytes().len(), MAX_IDLE_OUTPUT_BYTES);
@@ -225,9 +199,8 @@ fn representative_scene_has_bounded_output_and_resources() {
 
     let small_scene = materialized_scene_work(LOGICAL_ROWS);
     let large_scene = materialized_scene_work(OFFSCREEN_LOGICAL_ROWS);
-    assert_eq!(small_scene.materialized_rows, MAX_VISIBLE_LIST_WORK);
-    assert_eq!(large_scene.materialized_rows, MAX_VISIBLE_LIST_WORK);
-    assert_eq!(small_scene.materialized_rows, large_scene.materialized_rows);
+    assert_eq!(small_scene.materialized_rows, VISIBLE_ROWS);
+    assert_eq!(large_scene.materialized_rows, VISIBLE_ROWS);
     assert_eq!(small_scene.layout.visited_nodes, large_scene.layout.visited_nodes);
     assert_eq!(small_scene.layout.solved_nodes, large_scene.layout.solved_nodes);
     assert_eq!(small_scene.layout.snapshot_nodes, large_scene.layout.snapshot_nodes);
@@ -240,6 +213,4 @@ fn representative_scene_has_bounded_output_and_resources() {
     assert_eq!(small_scene.cache.entries, 1);
     assert!(small_scene.cache.hits <= 1);
     assert!(small_scene.cache.misses <= 1);
-
-    assert_startup_output(LOGICAL_ROWS);
 }

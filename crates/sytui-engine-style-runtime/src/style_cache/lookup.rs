@@ -1,4 +1,4 @@
-//! Bounded cache of parsed class lists, typed compilations and computed styles.
+//! Bounded LRU cache of parsed class lists, typed compilations and computed styles.
 
 pub(super) mod rich;
 
@@ -43,9 +43,8 @@ pub struct StyleCache<'catalog> {
 }
 
 impl Clone for StyleCache<'_> {
-    /// A clone owns a fresh interner identity, so every handle-keyed table is
-    /// re-keyed to it. Entries left under the source's handles would never be
-    /// found again, yet stay resident and charged until eviction.
+    /// A clone gets a fresh interner identity, so every handle-keyed table is re-keyed; entries
+    /// left under the old handles would stay charged but never be found.
     fn clone(&self) -> Self {
         let interner = self.interner.clone();
         let adopt = |id: UtilityInternId| interner.adopt_cloned(id);
@@ -229,10 +228,7 @@ impl<'catalog> StyleCache<'catalog> {
                 continue;
             }
             if !self.interned.is_empty() {
-                // The interner only exposes generation-scoped clearing. A
-                // full reset keeps old handles from ever aliasing new lists.
-                // ponytail: clear the generation instead of adding tombstones; use per-entry
-                // tombstones if cache pressure needs finer-grained retention.
+                // The interner only clears whole generations, so old handles never alias new lists.
                 self.reset_residency();
                 return false;
             }
@@ -254,18 +250,6 @@ impl<'catalog> StyleCache<'catalog> {
     #[must_use]
     pub const fn catalog(&self) -> &'catalog StyleCatalog {
         self.catalog
-    }
-
-    /// Return the computed-program entry bound.
-    #[must_use]
-    pub const fn max_entries(&self) -> usize {
-        self.max_entries
-    }
-
-    /// Return the weighted computed-program bound.
-    #[must_use]
-    pub const fn max_weight(&self) -> usize {
-        self.max_weight
     }
 
     /// Return the underlying utility interner for parse-count inspection.
@@ -352,12 +336,9 @@ impl<'catalog> StyleCache<'catalog> {
         Ok(program)
     }
 
-    /// Update a resident program's parameters without parsing or compiling
-    /// its owner again.
+    /// Update a resident program's parameters without parsing or compiling it again.
     ///
-    /// The caller supplies the program identity returned by [`StyleProgram::id`].
-    /// This keeps a stale or unrelated slot handle from updating another
-    /// resident program.
+    /// Addressing by [`StyleProgram::id`] keeps a stale slot handle from updating another program.
     ///
     /// # Errors
     ///
@@ -413,14 +394,7 @@ impl<'catalog> StyleCache<'catalog> {
         Ok(invalidation)
     }
 
-    /// Return or compute the crate-private `StyleIR` view for one source.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "StyleIR remains crate-private until the native style boundary consumes it."
-        )
-    )]
+    #[cfg_attr(not(test), expect(dead_code, reason = "Only tests read the `StyleIR` view."))]
     pub(crate) fn style_ir(
         &mut self,
         source: &str,

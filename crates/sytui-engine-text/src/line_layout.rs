@@ -1,8 +1,7 @@
 //! Bounded terminal line layout over the engine's Unicode profile.
 //!
-//! Line layout consumes the already materialized grapheme clusters from the
-//! Unicode seam.  It never creates a boundary inside a cluster, and every
-//! decision is made from the selected profile rather than the host runtime.
+//! Works on grapheme clusters, never creates a boundary inside one, and takes
+//! every decision from the selected profile rather than the host runtime.
 
 use std::fmt;
 
@@ -22,7 +21,7 @@ pub use window::{
     MAX_WRAP_WINDOW_ROWS, WrapWindow, WrapWindowRequest, WrapWindowRow, wrap_row_count, wrap_window,
 };
 
-/// Maximum terminal columns accepted by the native line-layout seam.
+/// Maximum terminal columns accepted by line layout.
 pub const MAX_LINE_COLUMNS: usize = 32_768;
 
 /// A boundary that can be used by the terminal line wrapper.
@@ -183,8 +182,7 @@ pub fn truncate_to_cells<T: AsRef<[u8]>, M: AsRef<[u8]>>(
         return Ok(prefix);
     }
 
-    let marker_text = wrapping::materialized_marker(marker.as_ref(), profile)?;
-    let marker_width = marker_text.1;
+    let (marker_text, marker_width) = wrapping::materialized_marker(marker.as_ref(), profile)?;
     if marker_width == 0 || marker_width > columns {
         return Ok(wrapping::prefix_to_cells(clusters, columns, 0, profile).0);
     }
@@ -196,7 +194,7 @@ pub fn truncate_to_cells<T: AsRef<[u8]>, M: AsRef<[u8]>>(
     } else {
         wrapping::prefix_to_cells(clusters, prefix_budget, 0, profile).0
     };
-    Ok(format!("{prefix}{}", marker_text.0))
+    Ok(format!("{prefix}{marker_text}"))
 }
 
 /// Truncate one logical line with the conventional three-cell ASCII marker.

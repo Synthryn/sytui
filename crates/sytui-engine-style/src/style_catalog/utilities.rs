@@ -1,6 +1,7 @@
 //! The inventory of first-party utilities, in manifest order.
 
 use super::StyleUtilityContract;
+use super::contracts::concat;
 
 mod corners;
 mod paint;
@@ -435,27 +436,9 @@ const BASE_UTILITIES: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "h-screen", properties: &["height"], values: &["100vh"] },
 ];
 
-const PARTS: [&[StyleUtilityContract]; 3] =
-    [BASE_UTILITIES, corners::CORNER_UTILITIES, paint::PAINT_UTILITIES];
-
 const TOTAL: usize =
     BASE_UTILITIES.len() + corners::CORNER_UTILITIES.len() + paint::PAINT_UTILITIES.len();
 
-/// Concatenates the parts in order; the inventory order is part of the manifest digest.
-const fn concat() -> [StyleUtilityContract; TOTAL] {
-    let mut out = [PARTS[0][0]; TOTAL];
-    let (mut part, mut at) = (0, 0);
-    while part < PARTS.len() {
-        let mut index = 0;
-        while index < PARTS[part].len() {
-            out[at] = PARTS[part][index];
-            at += 1;
-            index += 1;
-        }
-        part += 1;
-    }
-    out
-}
-
-/// Exact accepted `StyleIR` utility inventory.
-pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &concat();
+/// Exact accepted `StyleIR` utility inventory. Its order is part of the manifest digest.
+pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] =
+    &concat::<_, TOTAL>(&[BASE_UTILITIES, corners::CORNER_UTILITIES, paint::PAINT_UTILITIES]);

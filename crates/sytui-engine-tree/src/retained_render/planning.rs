@@ -47,7 +47,6 @@ fn promotion_reserved_bytes(promotion: &crate::RasterPromotionPlan) -> usize {
     })
 }
 
-/// Build a graphics artifact under an explicit renderer-neutral budget.
 pub(crate) fn derive_graphics_plan_with_budget(
     snapshot: &crate::FramePaintSnapshot,
     geometry: &PixelGeometry,
@@ -124,7 +123,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
     finish_with_damage(plan, previous, geometry, rich_budget, scratch)
 }
 
-/// Everything one placement's paint record is derived from.
 struct RecordContext<'a> {
     state: &'a EngineState,
     layout: &'a LayoutResult,
@@ -421,7 +419,6 @@ pub(super) fn align_to_cells(
     ))
 }
 
-/// Placement orders of the text anchors in `context` that its surface draws.
 /// Paint entries a promoted context owns, in stacking order.
 fn context_entries<'o, 'a>(
     context: &RasterPromotionContext,
@@ -448,9 +445,7 @@ fn drawn_text_orders(
         .collect()
 }
 
-/// Earliest position in global painter order among the paint nodes with `source_orders`. Analysis
-/// lists entries with contexts nested atomically, each context ordered by z-index, order hint and
-/// source order.
+/// Earliest position in global painter order among the paint nodes with `source_orders`.
 fn first_painter_position(
     order: &PaintOrder<'_>,
     source_orders: impl Iterator<Item = usize>,

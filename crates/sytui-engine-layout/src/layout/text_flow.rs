@@ -1,31 +1,28 @@
-//! Width-dependent text flow shared by layout measurement and cell paint.
-//!
-//! One implementation of `text-transform`, `white-space`, `text-wrap`, `overflow-wrap`,
-//! `word-break`, `truncate` and `line-clamp` keeps the measured height equal to
-//! the painted height.
+//! `text-transform`, wrapping, `truncate` and `line-clamp`, shared by measurement and cell paint
+//! so the measured height equals the painted height.
 
 use std::borrow::Cow;
 
 use sytui_engine_core::SaturatingFrom;
 
 use crate::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
-use crate::{UnicodeProfile, default_unicode_profile, segment_utf8};
+use crate::{default_unicode_profile, segment_utf8};
 
 use super::style::{
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
     LayoutWordBreak, TextMeasure,
 };
 
-fn profile() -> UnicodeProfile {
-    default_unicode_profile()
-}
-
 /// Terminal cells occupied by one logical line.
 pub(crate) fn cells(text: &str) -> usize {
     if text.bytes().all(|byte| (0x20..0x7f).contains(&byte)) {
         return text.len();
     }
-    segment_utf8(text.as_bytes(), profile()).clusters().iter().map(|cluster| cluster.width).sum()
+    segment_utf8(text.as_bytes(), default_unicode_profile())
+        .clusters()
+        .iter()
+        .map(|cluster| cluster.width)
+        .sum()
 }
 
 /// Width of `text` on one line, in cells: a column per grapheme, or the shaped advance of
@@ -49,10 +46,10 @@ fn width(text: &str, measure: Option<&TextMeasure>) -> usize {
 /// The longest prefix of `line`, cut at a grapheme boundary, that takes at most `columns` cells.
 fn fitting_prefix(line: &str, columns: usize, measure: Option<&TextMeasure>) -> usize {
     let Some(measure) = measure else {
-        return hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), profile())
+        return hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), default_unicode_profile())
             .map_or(0, |head| head.len());
     };
-    let ends: Vec<usize> = segment_utf8(line.as_bytes(), profile())
+    let ends: Vec<usize> = segment_utf8(line.as_bytes(), default_unicode_profile())
         .clusters()
         .iter()
         .map(|cluster| cluster.source_end)
@@ -98,8 +95,17 @@ fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
     }
 }
 
-/// Cut `line` into pieces of at most `columns` cells at any grapheme boundary.
-fn chunk_cells(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
+/// Characters a word too long for its line prefers to break after, such as in a path or identifier.
+const WORD_BREAK_AFTER: [char; 4] = ['/', '-', '_', '.'];
+
+/// Cut `line` into pieces of at most `columns` cells: after the last of `break_after` that fits
+/// each piece, at a grapheme boundary when none does.
+fn chunk(
+    line: &str,
+    columns: usize,
+    break_after: &[char],
+    measure: Option<&TextMeasure>,
+) -> Vec<String> {
     let mut rest = line;
     let mut out = Vec::new();
     while !rest.is_empty() {
@@ -108,32 +114,8 @@ fn chunk_cells(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec
             // A glyph wider than the box still advances one cluster.
             head = rest.chars().next().map_or(0, char::len_utf8);
         }
-        out.push(rest[..head].to_owned());
-        rest = &rest[head..];
-    }
-    if out.is_empty() {
-        out.push(String::new());
-    }
-    out
-}
-
-/// Characters a word too long for its line prefers to break after, such as in a path or identifier.
-const WORD_BREAK_AFTER: [char; 4] = ['/', '-', '_', '.'];
-
-/// Cut an over-long word to pieces of at most `columns` cells: after the last separator that
-/// fits each piece, at a grapheme boundary when none does.
-fn chunk_word(word: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
-    let mut rest = word;
-    let mut out = Vec::new();
-    while !rest.is_empty() {
-        let mut head = fitting_prefix(rest, columns, measure);
-        if head == 0 {
-            // A glyph wider than the box still advances one cluster.
-            head = rest.chars().next().map_or(0, char::len_utf8);
-        }
         // A separator in the first cell would leave a piece of that cell alone.
-        let separator =
-            rest[..head].rfind(WORD_BREAK_AFTER).filter(|at| *at > 0 && head < rest.len());
+        let separator = rest[..head].rfind(break_after).filter(|at| *at > 0 && head < rest.len());
         if let Some(at) = separator {
             head = at + rest[at..].chars().next().map_or(1, char::len_utf8);
         }
@@ -144,7 +126,7 @@ fn chunk_word(word: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<
 }
 
 /// Greedy whitespace wrapping. An over-long word overflows its own line, or with `cut_long` is
-/// cut by `chunk_word`, its last piece starting the line the next words join.
+/// cut at separators, its last piece starting the line the next words join.
 fn words_wrap(
     line: &str,
     columns: usize,
@@ -164,7 +146,7 @@ fn words_wrap(
             used = 0.0;
         }
         if cut_long && trimmed_advance > room {
-            let mut pieces = chunk_word(trimmed, columns, measure);
+            let mut pieces = chunk(trimmed, columns, &WORD_BREAK_AFTER, measure);
             let tail = pieces.pop().unwrap_or_default();
             lines.append(&mut pieces);
             current = tail;
@@ -180,11 +162,6 @@ fn words_wrap(
     lines
 }
 
-/// Greedy whitespace wrapping where an over-long word overflows its own line.
-fn words_overflow(line: &str, columns: usize, measure: Option<&TextMeasure>) -> Vec<String> {
-    words_wrap(line, columns, false, measure)
-}
-
 fn wrap_line(
     line: &str,
     columns: usize,
@@ -197,18 +174,18 @@ fn wrap_line(
     if policy.word_break == LayoutWordBreak::BreakAll
         || policy.overflow_wrap == LayoutOverflowWrap::Anywhere
     {
-        return chunk_cells(line, columns, measure);
+        return chunk(line, columns, &[], measure);
     }
     if policy.overflow_wrap == LayoutOverflowWrap::Normal {
-        return words_overflow(line, columns, measure);
+        return words_wrap(line, columns, false, measure);
     }
     if measure.is_some() || longest_word(line, measure) > columns {
         // A word wider than the box breaks only once nothing else fits.
         return words_wrap(line, columns, true, measure);
     }
-    match wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), profile()) {
+    match wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), default_unicode_profile()) {
         Ok(lines) => lines.into_iter().map(|wrapped| wrapped.text).collect(),
-        Err(_) => chunk_cells(line, columns, measure),
+        Err(_) => chunk(line, columns, &[], measure),
     }
 }
 

@@ -4,8 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Grid tracks retain source syntax after a small bounded grammar check;
-    // line and area placement remain explicit unsupported boundaries.
     for (name, initial) in [
         ("grid-template-columns", "none"),
         ("grid-template-rows", "none"),

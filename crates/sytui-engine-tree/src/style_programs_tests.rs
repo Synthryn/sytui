@@ -1,5 +1,3 @@
-//! Program store behavior through the engine's atomic mutation path, using the frozen
-//! official Tailwind record fixtures.
 use std::{fs, path::Path};
 
 use sytui_protocol::{

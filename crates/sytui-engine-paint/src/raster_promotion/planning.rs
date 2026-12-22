@@ -47,30 +47,11 @@ impl RasterPromotionPlanner {
         Self { profile, limits: RasterPromotionLimits::default() }
     }
 
-    /// Replace the profile.
-    #[must_use]
-    pub const fn with_profile(mut self, profile: RasterPromotionProfile) -> Self {
-        self.profile = profile;
-        self
-    }
-
     /// Replace plan-wide work ceilings.
     #[must_use]
     pub const fn with_limits(mut self, limits: RasterPromotionLimits) -> Self {
         self.limits = limits;
         self
-    }
-
-    /// Return the configured profile.
-    #[must_use]
-    pub const fn profile(self) -> RasterPromotionProfile {
-        self.profile
-    }
-
-    /// Return plan-wide work ceilings.
-    #[must_use]
-    pub const fn limits(self) -> RasterPromotionLimits {
-        self.limits
     }
 
     /// Plan selective promotions for one validated paint list.
@@ -294,6 +275,7 @@ pub fn plan_raster_promotions_with_modal_marker(
 ) -> Result<RasterPromotionPlan, RasterPromotionError> {
     RasterPromotionPlanner::for_profile(profile).plan_with_modal_marker(paint, modal)
 }
+
 struct PromotionRequest {
     context: PaintContextId,
     source_order: usize,
@@ -483,10 +465,8 @@ impl<'a> PlannerAnalysis<'a> {
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
         }
 
-        // Text promoted only for clipping or display typography is drawn into a surface
-        // of its own, an image that stacks among the other images by painter order. Only
-        // cell text, or text of an effect group that must composite with its neighbours,
-        // can interleave.
+        // Text promoted only for clipping or display typography is its own image, stacked by
+        // painter order, so it cannot interleave. Cell text and effect groups can.
         let own_surface = !reasons.is_empty()
             && reasons.reasons().iter().all(|reason| {
                 matches!(
@@ -715,6 +695,7 @@ impl<'a> PlannerAnalysis<'a> {
             .may_overlap(self.footprints.get(right).copied().unwrap_or(Footprint::Unknown))
     }
 }
+
 fn coalesce_requests(
     order: &PaintOrder<'_>,
     requests: Vec<PromotionRequest>,

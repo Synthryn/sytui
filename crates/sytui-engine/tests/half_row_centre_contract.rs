@@ -2,9 +2,8 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! A centred line in a box with an odd number of free rows sits on a half row in CSS. Text stays
-//! on whole cells, on the upper of the two rows; on the pixel route the box's own decorations
-//! move by the half row so the box is still centred around the text.
+//! CSS centres a line on a half row when the free rows are odd. Text stays on the upper whole row;
+//! the pixel route moves the box's decorations by the half row instead.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
@@ -56,7 +55,6 @@ fn cell_route(rows: i64) -> (usize, (i64, u32)) {
 
 #[test]
 fn cells_keep_the_line_on_the_upper_of_two_rows() {
-    // Free rows 0 and 1 centre on whole rows and are unchanged.
     assert_eq!(cell_route(1), (2, (2, 1)));
     assert_eq!(cell_route(3), (3, (2, 3)));
     // Free rows 1 and 3 centre on a half row: the upper one holds the line.

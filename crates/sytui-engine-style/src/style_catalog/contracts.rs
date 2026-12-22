@@ -126,3 +126,18 @@ pub(super) const GROUP_DEPENDENCIES: &[&str] = &["state", "ancestor-relationship
 pub(super) const PEER_DEPENDENCIES: &[&str] = &["state", "sibling-relationship"];
 pub(super) const CONTAINER_DEPENDENCIES: &[&str] = &["container", "layout-generation"];
 pub(super) const KEYFRAME_DEPENDENCIES: &[&str] = &["animation", "clock-generation"];
+
+pub(super) const fn concat<T: Copy, const N: usize>(parts: &[&[T]]) -> [T; N] {
+    let mut out = [parts[0][0]; N];
+    let (mut part, mut at) = (0, 0);
+    while part < parts.len() {
+        let mut index = 0;
+        while index < parts[part].len() {
+            out[at] = parts[part][index];
+            at += 1;
+            index += 1;
+        }
+        part += 1;
+    }
+    out
+}

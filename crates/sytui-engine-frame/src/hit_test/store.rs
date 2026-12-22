@@ -1,5 +1,3 @@
-//! The retained regions of a hit-test index, shared by chunk between its clones.
-
 use std::sync::Arc;
 
 use super::HitRegion;
@@ -42,8 +40,7 @@ impl RegionStore {
         self.chunks.iter().flat_map(|chunk| chunk.iter())
     }
 
-    /// Replaces the region at `index`, which must exist: only that region's chunk is copied, and
-    /// only when another clone shares it. `None` when no region sits there.
+    /// Copies only the region's chunk, and only when another clone shares it.
     pub(super) fn region_mut(&mut self, index: usize) -> Option<&mut HitRegion> {
         let chunk = self.chunks.get_mut(index / CHUNK)?;
         Arc::make_mut(chunk).get_mut(index % CHUNK)

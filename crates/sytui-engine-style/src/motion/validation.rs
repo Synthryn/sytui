@@ -28,6 +28,7 @@ pub const MAX_MOTION_DELAY_MS: u32 = crate::MAX_LAYOUT_DIMENSION;
 pub const MAX_MOTION_REPEAT: u32 = crate::MAX_LAYOUT_DIMENSION;
 /// Maximum keyframe offset in basis points (`10_000` is 100%).
 pub const MAX_MOTION_OFFSET: u16 = 10_000;
+pub(crate) const MAX_MOTION_STEPS: u16 = 4096;
 
 /// Bounds applied before motion declarations allocate or compile.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -51,39 +52,6 @@ pub struct MotionLimits {
 }
 
 impl MotionLimits {
-    /// Construct and validate custom motion bounds.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a bound is zero or exceeds its canonical ceiling.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The bounded constructor mirrors the independently configurable motion limits."
-    )]
-    pub fn new(
-        max_properties: usize,
-        max_keyframes: usize,
-        max_keyframe_declarations: usize,
-        max_name_bytes: usize,
-        max_duration_ms: u32,
-        max_delay_ms: u32,
-        max_repeat: u32,
-        max_timelines: usize,
-    ) -> Result<Self, MotionCompileError> {
-        let limits = Self {
-            max_properties,
-            max_keyframes,
-            max_keyframe_declarations,
-            max_name_bytes,
-            max_duration_ms,
-            max_delay_ms,
-            max_repeat,
-            max_timelines,
-        };
-        limits.validate()?;
-        Ok(limits)
-    }
-
     /// Validate custom bounds against the canonical application ceiling.
     ///
     /// # Errors
@@ -138,16 +106,7 @@ impl MotionLimits {
 
 impl Default for MotionLimits {
     fn default() -> Self {
-        Self {
-            max_properties: MAX_MOTION_PROPERTIES,
-            max_keyframes: MAX_MOTION_KEYFRAMES,
-            max_keyframe_declarations: MAX_MOTION_KEYFRAME_DECLARATIONS,
-            max_name_bytes: MAX_MOTION_NAME_BYTES,
-            max_duration_ms: MAX_MOTION_DURATION_MS,
-            max_delay_ms: MAX_MOTION_DELAY_MS,
-            max_repeat: MAX_MOTION_REPEAT,
-            max_timelines: MAX_MOTION_TIMELINES,
-        }
+        Self::const_default()
     }
 }
 

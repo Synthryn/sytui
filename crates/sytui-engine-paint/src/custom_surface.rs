@@ -1,8 +1,4 @@
-//! Native measurement and clipping for extension-owned custom surfaces.
-//!
-//! The semantic descriptor is deliberately independent from the JavaScript
-//! surface API.  Native code owns grapheme segmentation, widths, wrapping and
-//! the visual evidence returned to the host.
+//! Native measurement, wrapping and clipping for extension-owned custom surfaces.
 
 mod admission;
 mod lifecycle;
@@ -13,8 +9,6 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-#[cfg(test)]
-use sytui_protocol::CellSurfaceErrorKind;
 pub use sytui_protocol::CellSurfaceErrorKind as CustomSurfaceErrorKind;
 
 pub use model::{

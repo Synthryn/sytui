@@ -2,24 +2,20 @@
 
 use super::error::next_shape_generation;
 use super::geometry::{
-    clip_chain_fingerprint, paint_rect_from_interaction, paint_rect_from_layout,
-    validate_cross_plane_geometry,
+    clip_chain_fingerprint, intersect_paint, paint_rect_from_layout, validate_cross_plane_geometry,
 };
 use super::mask_build::{build_rounded_mask, rounded_corner_conflict};
 use super::{
     CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask, CrossPlaneClipResult,
     CrossPlaneClipVisibility, CrossPlaneLogicalVisibility, CrossPlaneVisibilityBinding,
-    InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, MAX_CROSS_PLANE_CLIPS,
-    PaintClipChain, PaintClipShape, PaintRect, intersect_layout_rects,
-    resolve_rect_visibility_with_metadata,
+    LayoutPlacement, LayoutRect, LayoutResult, MAX_CROSS_PLANE_CLIPS, PaintClipChain,
+    PaintClipShape, PaintRect, intersect_layout_rects,
 };
 
 /// An immutable clip chain used by all output planes.
 ///
-/// Rectangular entries stay on the allocation-free fast path. Rounded entries
-/// retain their conservative outer rectangle for shared layout, hit, and
-/// damage geometry; callers that need exact pixels request the bounded mask
-/// with [`Self::mask_for`].
+/// Rounded entries keep their outer rectangle for layout, hit and damage
+/// geometry; [`Self::mask_for`] gives the exact pixels.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CrossPlaneClipChain {
     chain: PaintClipChain,
@@ -27,8 +23,7 @@ pub struct CrossPlaneClipChain {
 }
 
 impl CrossPlaneClipChain {
-    /// Construct an unbounded chain. An unbounded chain leaves its source
-    /// bounds unchanged.
+    /// Construct an unbounded chain.
     #[must_use]
     pub fn new() -> Self {
         Self { chain: PaintClipChain::new(), shape_generation: 0 }
@@ -71,8 +66,7 @@ impl CrossPlaneClipChain {
 
     /// Construct a linear chain from rectangular entries.
     ///
-    /// Entries are nested in iterator order. An empty iterator produces an
-    /// unbounded chain.
+    /// Entries are nested in iterator order.
     ///
     /// # Errors
     ///
@@ -108,29 +102,11 @@ impl CrossPlaneClipChain {
 
     /// Append an admitted clip shape and return a new immutable chain.
     ///
-    /// This crate-visible extension is used by lowering contexts that combine
-    /// rounded scopes before resolving one exact output token.
-    ///
     /// # Errors
     ///
-    /// Returns [`CrossPlaneClipError`] when the input or the current state is rejected.
+    /// Returns an error when the extended chain is invalid or cannot stay axis-aligned.
     pub fn with_paint_clip(&self, clip: crate::PaintClip) -> Result<Self, CrossPlaneClipError> {
         Self::from_paint_chain(self.chain.with_clip(clip)?)
-    }
-
-    /// Append a root rectangular entry and return a new immutable chain.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `rect` or the resulting chain is invalid.
-    pub fn with_root_rect(&self, rect: PaintRect) -> Result<Self, CrossPlaneClipError> {
-        Self::from_paint_chain(self.chain.with_root_clip(crate::PaintClip::rect(rect))?)
-    }
-
-    /// Return the underlying immutable `PaintIR` chain.
-    #[must_use]
-    pub const fn paint_chain(&self) -> &PaintClipChain {
-        &self.chain
     }
 
     /// Return the number of admitted entries.
@@ -172,24 +148,6 @@ impl CrossPlaneClipChain {
         })
     }
 
-    /// Return whether this chain requires exact rounded raster coverage.
-    #[must_use]
-    pub fn requires_mask(&self) -> bool {
-        self.has_rounded_clips()
-    }
-
-    /// Return the number of non-zero-radius rounded entries.
-    #[must_use]
-    pub fn rounded_clip_count(&self) -> usize {
-        self.chain
-            .clips()
-            .iter()
-            .filter(|clip| {
-                matches!(clip.shape(), PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero())
-            })
-            .count()
-    }
-
     /// Return the admitted shape generation used by exact rounded damage.
     #[must_use]
     pub const fn shape_generation(&self) -> u64 {
@@ -198,35 +156,39 @@ impl CrossPlaneClipChain {
 
     /// Resolve one source bounds rectangle before resource or placement work.
     ///
-    /// The returned rectangle is the sole visibility result for the cell,
-    /// raster, placement, hit, and damage adapters.
-    ///
     /// # Errors
     ///
     /// Returns an error when a non-empty source rectangle is outside the
     /// bounded `PaintIR` coordinate domain.
     pub fn resolve(&self, source: PaintRect) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
         let clip = (!self.is_unbounded()).then_some(self.effective_bounds()).flatten();
-        let mut visibility = resolve_rect_visibility_with_metadata(
+        let empty_clip = self.is_effectively_empty();
+        let source_is_empty = source.width == 0 || source.height == 0;
+        if !source_is_empty {
+            source.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
+        }
+        let visible = if source_is_empty || empty_clip {
+            None
+        } else {
+            match clip {
+                Some(clip) => intersect_paint(source, Some(clip))?,
+                None => Some(source),
+            }
+        };
+        let requires_mask = self.requires_mask_for(visible)?;
+        Ok(CrossPlaneClipResult {
             source,
             clip,
-            self.is_effectively_empty(),
-            0,
-            false,
-        )?;
-        let requires_mask = self.requires_mask_for(visibility.visible_bounds())?;
-        visibility.requires_mask = requires_mask;
-        visibility.shape_hash = if requires_mask { clip_chain_fingerprint(&self.chain) } else { 0 };
-        visibility.shape_generation = if requires_mask { self.shape_generation } else { 0 };
-        Ok(visibility)
+            visible,
+            unbounded: clip.is_none() && !empty_clip,
+            shape_hash: if requires_mask { clip_chain_fingerprint(&self.chain) } else { 0 },
+            shape_generation: if requires_mask { self.shape_generation } else { 0 },
+            requires_mask,
+        })
     }
 
     /// Resolve one source rectangle and build an exact rounded mask when the
     /// chain contains a non-zero-radius rounded entry.
-    ///
-    /// Rectangular chains return a visibility result without allocating a
-    /// mask. Rounded masks are allocated only for the resolved outer
-    /// intersection, never for the full source rectangle or viewport.
     ///
     /// # Errors
     ///
@@ -243,9 +205,7 @@ impl CrossPlaneClipChain {
 
     /// Build an exact rounded mask for one source rectangle.
     ///
-    /// `None` means the source is empty, fully clipped, or the chain is
-    /// rectangular-only. The rectangular result from [`Self::resolve`] remains
-    /// the canonical allocation and placement bound in all cases.
+    /// `None` means the source is empty, fully clipped, or needs no mask.
     ///
     /// # Errors
     ///
@@ -257,34 +217,6 @@ impl CrossPlaneClipChain {
     ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
         let visibility = self.resolve(source)?;
         self.mask_for_resolved(visibility)
-    }
-
-    /// Resolve one layout rectangle and build an exact rounded mask when
-    /// needed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when source geometry, transform support, or bounded
-    /// mask allocation is invalid.
-    pub fn resolve_layout_with_mask(
-        &self,
-        source: LayoutRect,
-    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
-        self.resolve_with_mask(paint_rect_from_layout(source)?)
-    }
-
-    /// Resolve one interaction rectangle and build an exact rounded mask when
-    /// needed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when source geometry, transform support, or bounded
-    /// mask allocation is invalid.
-    pub fn resolve_interaction_with_mask(
-        &self,
-        source: InteractionRect,
-    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
-        self.resolve_with_mask(paint_rect_from_interaction(source)?)
     }
 
     fn mask_for_resolved(
@@ -305,23 +237,9 @@ impl CrossPlaneClipChain {
         rounded_corner_conflict(&self.chain, visible)
     }
 
-    /// Resolve one layout rectangle using the same canonical intersection.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the layout rectangle cannot be represented in the
-    /// `PaintIR` coordinate domain.
-    pub fn resolve_layout(
-        &self,
-        source: LayoutRect,
-    ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-        self.resolve(paint_rect_from_layout(source)?)
-    }
-
     /// Resolve one layout rectangle into typed logical visibility.
     ///
-    /// Unlike [`Self::resolve`], this result cannot be mistaken for device
-    /// pixels and is the input expected by cell and pixel projection adapters.
+    /// Unlike [`Self::resolve`], the result cannot be mistaken for device pixels.
     ///
     /// # Errors
     ///
@@ -334,23 +252,7 @@ impl CrossPlaneClipChain {
         Ok(self.resolve(paint_rect_from_layout(source)?)?.logical_visibility())
     }
 
-    /// Resolve one interaction rectangle using the same canonical intersection.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the interaction rectangle cannot be represented in
-    /// the bounded `PaintIR` coordinate domain.
-    pub fn resolve_interaction(
-        &self,
-        source: InteractionRect,
-    ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-        self.resolve(paint_rect_from_interaction(source)?)
-    }
-
     /// Resolve one admitted layout placement, including its layout clip.
-    ///
-    /// The returned logical visibility is suitable for both cell output and
-    /// generation-checked pixel projection.
     ///
     /// # Errors
     ///
@@ -376,13 +278,11 @@ impl CrossPlaneClipChain {
 
     /// Resolve every placement in one layout using one geometry snapshot.
     ///
-    /// Layout results assign `source_order` while appending placements.  The
-    /// frame path can therefore validate that ordering once and resolve each
-    /// entry without rescanning the layout or recomputing its hash.
+    /// Checks `source_order` once, so no entry rescans the layout or rehashes it.
     ///
     /// # Errors
     ///
-    /// Returns [`CrossPlaneClipError`] when the input or the current state is rejected.
+    /// Returns an error when a placement is out of order or its geometry is invalid.
     pub fn resolve_placements(
         &self,
         layout: &LayoutResult,

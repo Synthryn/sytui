@@ -1,5 +1,3 @@
-//! Part of the `layout_contract` contract, group `overflow`; shared fixtures live in `layout_common`.
-
 mod layout_common;
 use layout_common::*;
 use sytui_engine::SaturatingFrom;
@@ -234,7 +232,7 @@ fn explicit_axis_policy_contains_only_scrollable_ranges() {
 }
 
 #[test]
-fn explicit_clip_axis_does_not_reuse_legacy_scroll_compatibility() {
+fn explicit_clip_axis_ignores_the_authored_scroll_offset() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(1);
@@ -546,14 +544,6 @@ fn standalone_layout_maximum_identity_is_not_reserved() {
         .expect("the public adapter must preserve standalone node identities");
     assert_eq!(placement(&result, u64::MAX).id, u64::MAX);
     assert_eq!(placement(&result, 9).owner_id, Some(u64::MAX));
-}
-
-#[test]
-fn public_contract_uses_only_sytui_layout_types() {
-    let adapter = LayoutAdapter::new();
-    let request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, LayoutNode::new(1));
-    let result = adapter.solve(&request).expect("public API contract should compile and solve");
-    let _: Vec<sytui_engine::LayoutPlacement> = result.placements.to_vec();
 }
 
 #[test]

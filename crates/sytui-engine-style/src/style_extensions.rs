@@ -1,10 +1,5 @@
-//! Bounded, declarative extensions for the style utility grammar.
-//!
-//! Extensions only describe data.  Utilities either point at an admitted
-//! registry property or expand to other utility tokens, and variants point at
-//! an existing catalog predicate (or a bounded context/selector record).
-//! There is deliberately no callback, executable expression, or terminal
-//! output hook in this module.
+//! Declarative extensions for the style utility grammar: data only, with no callbacks, executable
+//! expressions or terminal output hooks.
 mod lowering;
 mod model;
 mod registration;
@@ -20,8 +15,8 @@ pub use model::{
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
     MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
     MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
-    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, StyleExtensionDefinition,
-    StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
+    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, StyleExtensionError,
+    StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
     StyleExtensionRegistry, StyleExtensionVariantContract, StyleUtilityDefinition,
     StyleVariantDefinition, StyleVariantSource,
 };

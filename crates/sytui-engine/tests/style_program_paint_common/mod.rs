@@ -36,7 +36,6 @@ pub(crate) fn word(value: &str) -> PropertyValue {
     PropertyValue::Text(text(value))
 }
 
-/// The wire packets of every program of an official fixture, with their program ids.
 pub(crate) fn fixture_packets(index: u32) -> Vec<(u32, Vec<u8>)> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../../packages/sytui/test/fixtures/tailwind-records/{index:02}.json"));
@@ -55,7 +54,6 @@ pub(crate) fn fixture_packets(index: u32) -> Vec<(u32, Vec<u8>)> {
         .collect()
 }
 
-/// The wire packet of the first program of an official fixture.
 pub(crate) fn fixture(index: u32) -> Vec<u8> {
     fixture_packets(index).swap_remove(0).1
 }
@@ -185,3 +183,35 @@ pub(crate) fn shadowed(declaration: &str, background: &str) -> CommittedFrame {
 }
 
 pub(crate) const WHITE: (u8, u8, u8) = (255, 255, 255);
+
+/// Commits `engine` and checks that the five cells of row 0 sample a red-500 to blue-500
+/// gradient running left to right.
+pub(crate) fn assert_red_to_blue(engine: &mut Engine) {
+    let frame = commit(engine, 20);
+    for column in 0..5_u32 {
+        // The line is (0, y)..(5, y), so the centre of cell i lies at t = (i + 0.5) / 5.
+        let t = (f64::from(column) + 0.5) / 5.0;
+        let channel = |from: u8, to: u8| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "an interpolated byte"
+            )]
+            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
+            byte
+        };
+        let expected = (
+            channel(RED_500.0, BLUE_500.0),
+            channel(RED_500.1, BLUE_500.1),
+            channel(RED_500.2, BLUE_500.2),
+        );
+        let column = usize::try_from(column).expect("column");
+        let AnsiColor::TrueColor { red, green, blue } = background(&frame, 0, column) else {
+            unreachable!(
+                "cell {column} has no truecolor background: {:?}",
+                engine.take_style_diagnostics()
+            );
+        };
+        assert_eq!((red, green, blue), expected, "cell {column}");
+    }
+}

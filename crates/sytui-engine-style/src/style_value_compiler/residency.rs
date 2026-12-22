@@ -23,8 +23,8 @@ impl DeclarationBuffer {
         let rich = budget.is_some()
             && matches!(&value, CompiledStyleValue::Static(value) if crate::style_value_residency::is_rich(value));
         if rich {
-            // Rich utility syntax currently emits absence, not an owned payload.
-            // Its declaration and source-prefix vector still acquire ownership.
+            // Rich utility syntax only emits `none`, so only the declaration and
+            // its source-prefix vector are owned.
             let bytes = token
                 .prefixes()
                 .len()

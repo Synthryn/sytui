@@ -1,9 +1,3 @@
-//! Bounded, application-oriented transition and keyframe declarations.
-//!
-//! This module owns the typed declaration boundary only.  It does not read a
-//! clock, schedule frames, interpolate values, or lower output.  Those
-//! responsibilities remain with the later animation and renderer phases.
-
 mod interpolation;
 mod model;
 mod scheduling;
@@ -25,6 +19,7 @@ pub use timing::{
     MotionDirection, MotionEasing, MotionFill, MotionPlayState, MotionPolicy, MotionRepeat,
     MotionStatus, MotionTiming,
 };
+pub(crate) use validation::MAX_MOTION_STEPS;
 pub use validation::{
     MAX_MOTION_DELAY_MS, MAX_MOTION_DURATION_MS, MAX_MOTION_KEYFRAME_DECLARATIONS,
     MAX_MOTION_KEYFRAMES, MAX_MOTION_NAME_BYTES, MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES,

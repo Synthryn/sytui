@@ -9,20 +9,14 @@ use super::style::{
 };
 use sytui_protocol::MAX_NESTING_DEPTH;
 
-/// Retained capacity shared with hit geometry: enough for 5,000 four-node rows
-/// plus headroom, without tying retained trees to per-batch wire record limits.
+/// Default node bound, shared with hit geometry: 5,000 four-node rows plus headroom.
 pub const MAX_LAYOUT_NODES: usize = crate::MAX_HIT_REGIONS;
 /// Maximum total layout nodes admitted by the default adapter, including the
-/// synthetic root used when lowering retained roots.
-pub const MAX_LAYOUT_TOTAL_NODES: usize = MAX_LAYOUT_NODES.saturating_add(1);
-/// Maximum number of nodes accepted by an explicitly sized layout adapter.
+/// synthetic root used when lowering retained roots, and by an explicitly sized one.
 ///
-/// The wire protocol keeps its default batch bound at [`sytui_protocol::MAX_RECORDS`], while
-/// native sessions may submit several bounded batches for one larger retained
-/// tree. This total includes one synthetic root, so the retained capacity is
-/// one lower. Keeping this ceiling separate preserves the default contract
-/// without requiring a single oversized wire record.
-pub const MAX_LAYOUT_NODE_CAPACITY: usize = MAX_LAYOUT_TOTAL_NODES;
+/// Above [`sytui_protocol::MAX_RECORDS`] because a native session may build one retained tree
+/// from several bounded batches.
+pub const MAX_LAYOUT_TOTAL_NODES: usize = MAX_LAYOUT_NODES.saturating_add(1);
 /// Maximum nesting depth admitted by the default layout adapter.
 pub const MAX_LAYOUT_DEPTH: usize = MAX_NESTING_DEPTH as usize;
 /// Maximum viewport or intrinsic dimension admitted by the default adapter.
@@ -443,8 +437,7 @@ pub struct LayoutNode {
     /// Cell width reserved for each scrollable axis' scrollbar gutter.
     ///
     /// The gutter is transposed: horizontal scrolling reserves rows while
-    /// vertical scrolling reserves columns. Zero preserves the historical
-    /// overlay scrollbar behavior.
+    /// vertical scrolling reserves columns. Zero draws the scrollbar over the content.
     pub scrollbar_width: u32,
     /// Integer scroll offset applied to child geometry.
     pub scroll: LayoutScroll,

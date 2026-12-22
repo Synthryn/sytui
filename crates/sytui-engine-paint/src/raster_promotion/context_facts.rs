@@ -19,9 +19,7 @@ impl ContextFacts {
     pub(super) const fn has(self, feature: u8) -> bool {
         self.features & feature != 0
     }
-}
 
-impl ContextFacts {
     pub(super) fn add(
         &mut self,
         context: &crate::PaintStackingContext<'_>,

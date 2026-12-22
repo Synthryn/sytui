@@ -1,5 +1,3 @@
-//! Nested stacking contexts on the cell route and in the graphics paint order.
-
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
@@ -583,62 +581,6 @@ fn a_rounded_bordered_frame_shows_its_own_fill_wherever_a_child_has_none() {
     assert_eq!(shown(3, 1), rgb(GREEN));
     assert_eq!(shown(3, 4), FRAME, "frame fill beside a filled sibling");
     assert_eq!(shown(5, 3), FRAME, "frame fill below every child");
-}
-
-#[test]
-fn probe_mark() {
-    for mark in [" ", "✓", "─"] {
-        let mut mutations = vec![
-            Mutation::RegisterPrograms {
-                packets: vec![program(
-                    7,
-                    &[
-                        ("border-radius", "0.375rem"),
-                        ("justify-content", "center"),
-                        ("display", "flex"),
-                    ],
-                )],
-            },
-            Mutation::CreateRoot { handle: handle(1) },
-            style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
-            style(1, "height", PropertyValue::Integer(1)),
-            Mutation::CreateView { handle: handle(2), parent: handle(1) },
-            Mutation::Append { parent: handle(1), child: handle(2) },
-            style(2, "width", PropertyValue::Integer(2)),
-            style(2, "height", PropertyValue::Integer(1)),
-            Mutation::AttachPrograms { handle: handle(2), program_ids: vec![7], theme_scope_id: 0 },
-            fill(2, BLUE),
-            Mutation::CreateText { handle: handle(3), parent: handle(2), text: text(mark) },
-            Mutation::Append { parent: handle(2), child: handle(3) },
-            style(3, "foreground", PropertyValue::Text(text("truecolor:ffffff"))),
-        ];
-        mutations
-            .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
-        let mut engine = Engine::new();
-        engine
-            .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
-            .expect("batch applies");
-        let frame = pixels_in_rows(&mut engine, Vec::new(), 1);
-        eprintln!("MARK {mark:?} resources {}", frame.graphics().resources().len());
-        for r in frame.graphics().resources() {
-            let row = |y: usize| {
-                (0..r.width() as usize)
-                    .map(|x| {
-                        let s = (y * r.width() as usize + x) * 4;
-                        format!("{:02x}", r.rgba()[s + 3])
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            };
-            eprintln!("  {}x{} row0 {} row8 {}", r.width(), r.height(), row(0), row(8));
-        }
-        for c in 0..3 {
-            eprintln!("  cell {c} bg {:?}", background(&frame, c));
-        }
-        for p in frame.graphics().placements() {
-            eprintln!("  placement {p:?}");
-        }
-    }
 }
 
 #[test]

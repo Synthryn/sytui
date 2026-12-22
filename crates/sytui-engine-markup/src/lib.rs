@@ -1,8 +1,7 @@
 //! `CommonMark` and GFM block parsing, token-class syntax highlighting and line diffs.
 //!
-//! Both are pure functions of their input: the parser returns a block tree with source offsets,
-//! the highlighter returns token classes for a window of lines. Neither reads the terminal, the
-//! clock or the environment, so a host may call them from any frame.
+//! Each is a function of its input alone: nothing reads the terminal, the clock or the
+//! environment, so a host may call them from any frame.
 #![deny(missing_docs)]
 
 mod autolink;

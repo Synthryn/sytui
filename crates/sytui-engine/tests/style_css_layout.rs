@@ -1,6 +1,4 @@
-//! Layout-family lowering: display, flex, grid, spacing, sizing, position, overflow.
-//! Declarations are those emitted by tailwindcss 4.3.5 (see the tailwind-records fixtures);
-//! expectations come from CSS semantics (1rem = 16px, signed margins, CSS shorthand order).
+//! Declarations are the ones tailwindcss 4.3.5 emits (see the tailwind-records fixtures).
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_css_common;
 
@@ -25,7 +23,7 @@ fn display_keywords_and_rejections() -> TestResult {
         let set = lower(&[("display", css)]);
         assert_eq!(value(&set, "display")?, &kw(expected), "{css}");
     }
-    // D-30: no inline formatting context in cells; inline-* map to block-level equivalents.
+    // Cells have no inline formatting context, so inline-* map to block-level equivalents.
     for (css, expected) in [
         ("inline", "block"),
         ("inline-block", "block"),
@@ -81,7 +79,6 @@ fn flex_shorthand_follows_css_defaults() -> TestResult {
         assert_eq!(value(&set, "flex-shrink")?, &LoweredValue::Number(shrink), "{css}");
         assert_eq!(value(&set, "flex-basis")?, &basis, "{css}");
     }
-    // basis-first order and a fractional basis (`flex-1/2` is `flex: calc(1 / 2 * 100%)`)
     let set = lower(&[("flex", "20px 2")]);
     assert_eq!(value(&set, "flex-grow")?, &LoweredValue::Number(2.0));
     assert_eq!(value(&set, "flex-basis")?, &px(20.0));
@@ -115,7 +112,6 @@ fn flex_longhands_and_order() -> TestResult {
         return Err("basis is not a sum".into());
     };
     assert!((basis.percent - 100.0 / 3.0).abs() < 1e-9);
-    // order is an integer: a fraction and an out-of-range value are rejections
     assert_eq!(lower(&[("order", "1.5")]).diagnostics.len(), 1);
     assert_eq!(lower(&[("order", "2000000")]).diagnostics[0].reason, Reason::LimitExceeded);
     assert_eq!(lower(&[("flex-grow", "-1")]).diagnostics.len(), 1);
@@ -226,14 +222,12 @@ fn grid_auto_flow_and_placement() -> TestResult {
     }
     assert_eq!(lower(&[("grid-auto-flow", "row column")]).diagnostics.len(), 1);
 
-    // `col-span-2` is `grid-column: span 2 / span 2`
     let set = lower(&[("grid-column", "span 2 / span 2")]);
     assert_eq!(value(&set, "grid-column-start")?, &text("span 2"));
     assert_eq!(value(&set, "grid-column-end")?, &text("span 2"));
     let set = lower(&[("grid-row", "1 / -1")]);
     assert_eq!(value(&set, "grid-row-start")?, &text("1"));
     assert_eq!(value(&set, "grid-row-end")?, &text("-1"));
-    // an omitted end is `auto`
     let set = lower(&[("grid-column", "3")]);
     assert_eq!(value(&set, "grid-column-end")?, &text("auto"));
     let set = lower(&[("grid-column", "auto")]);
@@ -252,13 +246,11 @@ fn grid_auto_flow_and_placement() -> TestResult {
 
 #[test]
 fn spacing_resolves_theme_variable_unquantized() -> TestResult {
-    // `p-4`: padding: calc(var(--spacing) * 4) with --spacing: 0.25rem => 16px on every side
     let set = lower(&[("padding", "calc(var(--spacing) * 4)")]);
     assert_eq!(keys(&set), ["padding-top", "padding-right", "padding-bottom", "padding-left"]);
     for key in keys(&set) {
         assert_eq!(value(&set, key)?, &px(16.0));
     }
-    // `-mx-2`: signed inline margins (LTR: left/right), calc(0.25rem * -2) = -8px
     let set = lower(&[("margin-inline", "calc(var(--spacing) * -2)")]);
     assert_eq!(keys(&set), ["margin-left", "margin-right"]);
     assert_eq!(value(&set, "margin-left")?, &px(-8.0));
@@ -313,8 +305,8 @@ fn margins_allow_auto_and_negative_but_padding_does_not() -> TestResult {
 #[test]
 fn sizing_lengths_stay_unquantized() -> TestResult {
     let cases = [
-        ("calc(1 / 2 * 100%)", sum(0.0, 50.0)), // w-1/2
-        ("20px", px(20.0)),                     // w-[20px]
+        ("calc(1 / 2 * 100%)", sum(0.0, 50.0)),
+        ("20px", px(20.0)),
         ("1.5rem", px(24.0)),
         ("calc(100% - 20px)", sum(-20.0, 100.0)),
         ("calc(100% - 20px + 5px)", sum(-15.0, 100.0)),
@@ -479,7 +471,6 @@ fn position_and_inset() -> TestResult {
 
 #[test]
 fn overflow_shorthand_axes_and_visibility() -> TestResult {
-    // truncate: overflow hidden + text-overflow ellipsis + white-space nowrap
     let set =
         lower(&[("overflow", "hidden"), ("text-overflow", "ellipsis"), ("white-space", "nowrap")]);
     assert_eq!(value(&set, "overflow-x")?, &kw("hidden"));
@@ -530,7 +521,6 @@ fn box_sizing_container_and_transition_markers() -> TestResult {
         value(&lower(&[("container-name", "sidebar")]), "container-name")?,
         &text("sidebar")
     );
-    // Motion lowers named properties for the evaluator that plays them.
     let motion = lower(&[("transition-property", "opacity")]);
     assert!(motion.diagnostics.is_empty(), "{:?}", motion.diagnostics);
     assert_eq!(value(&motion, "transition-property")?, &text("opacity"));
@@ -543,7 +533,7 @@ fn box_sizing_container_and_transition_markers() -> TestResult {
 #[test]
 fn cascade_metadata_is_carried_through_shorthand_expansion() {
     let mut program = record(7, &[("padding", "calc(var(--spacing) * 4)")]);
-    program.declarations[0].important = true; // p-4!
+    program.declarations[0].important = true;
     program.declarations[0].rule_order = 42;
     program.declarations[0].specificity = [1, 2, 3];
     let set = lower_programs(&[&program], None);

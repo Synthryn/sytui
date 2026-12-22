@@ -25,6 +25,9 @@ use super::validation::{
     value_type_size,
 };
 
+/// Magic, revision, range count and entry count.
+const HEADER_BYTES: usize = 14;
+
 /// Canonical collection of `StyleIR` property metadata.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleRegistry {
@@ -88,18 +91,6 @@ impl StyleRegistry {
         &self.extension_ranges
     }
 
-    /// Return the number of registered properties.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// Return whether no property is registered.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
     /// Return an owned copy of the checked-in core style catalog registry.
     ///
     /// # Errors
@@ -124,20 +115,6 @@ impl StyleRegistry {
         self.entries.iter().find(|entry| entry.namespace() == namespace && entry.name() == name)
     }
 
-    /// Require a property to exist in this registry.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`StyleRegistryErrorKind::UnknownProperty`] when `id` is not registered.
-    pub fn require(&self, id: StylePropertyId) -> Result<&StyleRegistryEntry, StyleRegistryError> {
-        self.get(id).ok_or_else(|| {
-            StyleRegistryError::new(
-                StyleRegistryErrorKind::UnknownProperty,
-                format!("style property identifier {id} is not registered"),
-            )
-        })
-    }
-
     /// Require this registry to support a requested revision.
     ///
     /// # Errors
@@ -146,54 +123,6 @@ impl StyleRegistry {
     /// requested minor revision is newer than this registry.
     pub fn require_revision(&self, required: Revision) -> Result<(), StyleRegistryError> {
         self.revision.require_compatible(required).map_err(incompatible_revision)
-    }
-
-    /// Return whether this registry contains all metadata in `required`.
-    #[must_use]
-    pub fn compatible_with(&self, required: &Self) -> bool {
-        self.require_compatible_with(required).is_ok()
-    }
-
-    /// Require this registry to contain all metadata in `required`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an unknown, conflict, or revision error for the first
-    /// incompatible part.
-    pub fn require_compatible_with(&self, required: &Self) -> Result<(), StyleRegistryError> {
-        self.require_revision(required.revision)?;
-        for range in &required.extension_ranges {
-            if !self.extension_ranges.iter().any(|supported| supported.contains_range(range)) {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::UnknownProperty,
-                    "required style extension range is not reserved",
-                ));
-            }
-        }
-        for entry in &required.entries {
-            match self.get(entry.id()) {
-                None => {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::UnknownProperty,
-                        format!(
-                            "required style property identifier {} is not registered",
-                            entry.id()
-                        ),
-                    ));
-                }
-                Some(actual) if actual != entry => {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::ConflictingProperty,
-                        format!(
-                            "style property identifier {} has conflicting metadata",
-                            entry.id()
-                        ),
-                    ));
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(())
     }
 
     /// Validate all registry invariants without changing the registry.
@@ -340,14 +269,14 @@ impl StyleRegistry {
         if range_count > MAX_STYLE_EXTENSION_RANGES || entry_count > MAX_STYLE_REGISTRY_ENTRIES {
             return Err(limit_error("style registry header count exceeds its budget"));
         }
-        let context_bytes = 16;
-        let minimum = 14_usize
+        let min_entry_bytes = 16;
+        let minimum = HEADER_BYTES
             .checked_add(
                 range_count
                     .checked_mul(12)
                     .ok_or_else(|| limit_error("style registry size overflow"))?,
             )
-            .and_then(|value| value.checked_add(entry_count.saturating_mul(context_bytes)))
+            .and_then(|value| value.checked_add(entry_count.saturating_mul(min_entry_bytes)))
             .ok_or_else(|| limit_error("style registry size overflow"))?;
         if minimum > bytes.len() || minimum > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload cannot satisfy its aggregate budget"));
@@ -481,7 +410,7 @@ impl StyleRegistry {
     }
 
     fn encoded_size(&self) -> Result<usize, StyleRegistryError> {
-        let mut size = 14_usize;
+        let mut size = HEADER_BYTES;
         for range in &self.extension_ranges {
             add_size(&mut size, 8 + string_size(range.namespace())?)?;
         }

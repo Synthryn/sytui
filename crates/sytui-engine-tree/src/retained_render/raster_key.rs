@@ -1,12 +1,8 @@
 //! Content address of one raster group.
 //!
-//! The key hashes everything the group's pixels depend on, with coordinates
-//! taken relative to the group's own origin and without traversal-order
-//! identities (context ids, stacking order, node handles). A group that only
-//! moved or scrolled therefore keeps its key, while any change to a painted
-//! node, an effect, a clip that shapes the pixels, or the device scale changes
-//! it. Rectangular clips above the group do not shape its pixels: the
-//! placement's visible destination crops them.
+//! The key hashes what the group's pixels depend on, with coordinates relative to the group's
+//! origin and no traversal-order identities, so a group that only moved or scrolled keeps it.
+//! Rectangular clips above the group are left out: the placement's visible destination crops them.
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -55,7 +51,6 @@ impl KeyHasher {
         RasterKey { id: self.id.finish().max(1), generation: self.generation.finish().max(1) }
     }
 
-    /// A coordinate pair relative to the group origin.
     fn rect(&mut self, rect: PaintRect, origin: (i32, i32)) {
         self.write_i64(i64::from(rect.x) - i64::from(origin.0));
         self.write_i64(i64::from(rect.y) - i64::from(origin.1));
@@ -69,7 +64,6 @@ impl KeyHasher {
     }
 
     fn debug(&mut self, value: &impl fmt::Debug) {
-        // Formatting into a hasher cannot fail.
         #[expect(
             clippy::let_underscore_must_use,
             reason = "formatting into an in-memory buffer cannot fail"
@@ -229,7 +223,6 @@ pub(super) fn raster_key<'a, 'b: 'a>(
     for shape in super::lowering::group_mask_shapes(order, root, bounds) {
         clip_shape(&mut hasher, &shape, origin);
     }
-    // A surface that shares nothing keeps the key it always had.
     if shared.corner {
         hasher.write_u8(20);
     }

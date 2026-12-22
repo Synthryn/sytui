@@ -60,40 +60,10 @@ impl<'a> StyleValueCompiler<'a> {
         Self { catalog, extensions: Some(extensions), slots: Vec::new(), owner: 0, generation: 0 }
     }
 
-    /// Return the catalog used for property admission.
-    #[must_use]
-    pub const fn catalog(&self) -> &'a StyleCatalog {
-        self.catalog
-    }
-
-    /// Return the registry that supplies the catalog's typed schemas.
-    #[must_use]
-    pub const fn registry(&self) -> &'a crate::StyleRegistry {
-        self.catalog.registry()
-    }
-
-    /// Return the declarative extension registry, when one is attached.
-    #[must_use]
-    pub const fn extensions(&self) -> Option<&'a StyleExtensionRegistry> {
-        self.extensions
-    }
-
     /// Return slots allocated so far.
     #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
-    }
-
-    /// Return the slot owner identity, when a dynamic slot has been allocated.
-    #[must_use]
-    pub const fn owner(&self) -> Option<u64> {
-        if self.owner == 0 { None } else { Some(self.owner) }
-    }
-
-    /// Return the current slot generation.
-    #[must_use]
-    pub const fn generation(&self) -> u32 {
-        self.generation
     }
 
     /// Compile one canonical property value without constructing a utility token.
@@ -347,7 +317,6 @@ impl<'a> StyleValueCompiler<'a> {
             return Ok(());
         }
         if expand_compounds && body == "truncate" {
-            self.validate_variants(token, alias_origin_span)?;
             return self.compile_truncate(token, declarations, budget);
         }
 
@@ -365,7 +334,6 @@ impl<'a> StyleValueCompiler<'a> {
             };
             compile_error(kind, token.body_span(), None, &body, detail)
         })?;
-        self.validate_variants(token, alias_origin_span)?;
         self.push_property_declarations(
             token,
             spec.property,
@@ -558,21 +526,6 @@ impl<'a> StyleValueCompiler<'a> {
                 .push(entry.id(), value, token, budget)
                 .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
         }
-        if compound.values.len() != expected_properties.len()
-            || compound
-                .values
-                .iter()
-                .map(CompiledStyleDeclaration::property)
-                .ne(expected_properties.iter().copied())
-        {
-            return Err(compile_error(
-                StyleValueCompileErrorKind::InvalidValue,
-                token.body_span(),
-                None,
-                body,
-                "compound utility emitted properties outside its catalog contract",
-            ));
-        }
         declarations
             .extend(compound, budget)
             .map_err(|error| budget_error(&error, token.span(), None))?;
@@ -711,19 +664,6 @@ pub fn compile_style_utility(
     StyleValueCompiler::new(catalog).compile_token(token)
 }
 
-/// Compile one tokenized list with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when any token fails admission or the slot budget is
-/// exceeded.
-pub fn compile_style_utilities(
-    catalog: &StyleCatalog,
-    parsed: &ParsedUtilityList,
-) -> Result<StyleValueCompilation, StyleValueCompileError> {
-    StyleValueCompiler::new(catalog).compile_list(parsed)
-}
-
 /// Tokenize and compile one source list with a fresh slot table.
 ///
 /// # Errors
@@ -734,34 +674,6 @@ pub fn compile_style_source(
     source: &str,
 ) -> Result<StyleValueCompilation, StyleValueCompileError> {
     StyleValueCompiler::new(catalog).compile_source(source)
-}
-
-/// Compile one token with a declarative extension registry.
-///
-/// # Errors
-///
-/// Returns an error when extension, variant, property, or value admission
-/// fails.
-pub fn compile_style_utility_with_extensions(
-    catalog: &StyleCatalog,
-    extensions: &StyleExtensionRegistry,
-    token: &UtilityToken,
-) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
-    StyleValueCompiler::with_extensions(catalog, extensions).compile_token(token)
-}
-
-/// Compile one tokenized list with a declarative extension registry.
-///
-/// # Errors
-///
-/// Returns an error when extension, variant, property, or value admission
-/// fails.
-pub fn compile_style_utilities_with_extensions(
-    catalog: &StyleCatalog,
-    extensions: &StyleExtensionRegistry,
-    parsed: &ParsedUtilityList,
-) -> Result<StyleValueCompilation, StyleValueCompileError> {
-    StyleValueCompiler::with_extensions(catalog, extensions).compile_list(parsed)
 }
 
 /// Tokenize and compile one source list with a declarative extension registry.

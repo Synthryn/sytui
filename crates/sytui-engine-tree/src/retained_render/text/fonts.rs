@@ -12,8 +12,6 @@ use super::LOGICAL_CELL_HEIGHT;
 use crate::{FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText};
 use crate::{LineMeasure, TextMeasure};
 
-/// The fonts, glyph cache and shaped lines one engine keeps for its whole life.
-///
 /// Loaded on first use so engines that never promote text pay nothing.
 #[derive(Default)]
 pub(crate) struct TextFonts {
@@ -175,7 +173,6 @@ impl ProportionalText {
         Self { one_per_cell: true, ..self.clone() }
     }
 
-    /// Whether lines are laid out one grapheme per cell instead of seated on shaped glyphs.
     pub(crate) const fn is_one_per_cell(&self) -> bool {
         self.one_per_cell
     }
@@ -189,12 +186,10 @@ impl ProportionalText {
         }))
     }
 
-    /// Whole layout cells the widest line of `text` needs.
     pub(crate) fn display_cells(&self, text: &str, style: &LineStyle) -> Result<u32, ShapeError> {
         self.fonts.borrow_mut().display_cells(text, style, self.cell)
     }
 
-    /// Cell positions of the byte `offsets` of one shaped row of text.
     pub(crate) fn boundary_cells(
         &self,
         text: &str,
@@ -211,7 +206,6 @@ impl ProportionalText {
         hasher.finish()
     }
 
-    /// The device cell proportional text is laid out in.
     pub(crate) const fn cell(&self) -> PixelDimensions {
         self.cell
     }

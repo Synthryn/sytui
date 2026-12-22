@@ -113,7 +113,7 @@ struct Glide {
 #[derive(Clone, Debug, Default)]
 pub struct ScrollFeel {
     config: ScrollFeelConfig,
-    wheel: Option<(u64, i8)>,
+    wheel: Option<(u64, i32)>,
     recent: Option<(u64, u8)>,
     glides: BTreeMap<u64, Glide>,
 }
@@ -142,14 +142,6 @@ fn glide_row(glide: &Glide, now: u64) -> u32 {
     // Rounded half away from zero, like `Math.round` of a positive distance.
     let moved = (span * eased + span.signum() * 500) / 1_000;
     u32::try_from((i64::from(glide.from) + moved).max(0)).unwrap_or(glide.to)
-}
-
-fn direction(delta: i32) -> i8 {
-    match delta {
-        0 => 0,
-        d if d > 0 => 1,
-        _ => -1,
-    }
 }
 
 /// Rows a container can scroll: the extent beyond its content box, when its solved overflow allows.
@@ -208,7 +200,7 @@ impl ScrollFeel {
     /// The rows a wheel report moves: a notch after a pause or a reversal, one row a report in a
     /// dense run. No delta says how far a wheel turned, so the gap between reports tells.
     pub fn wheel_rows(&mut self, at_micros: u64, delta: i32) -> i32 {
-        let heading = direction(delta);
+        let heading = delta.signum();
         let notch = self.wheel.is_none_or(|(at, last)| {
             last != heading || at_micros.saturating_sub(at) >= NOTCH_GAP_MICROS
         });
@@ -479,12 +471,9 @@ mod tests {
     fn a_lone_notch_moves_three_rows_and_a_dense_stream_one_row_a_report() {
         let mut feel = ScrollFeel::default();
         assert_eq!(feel.wheel_rows(0, 1), 3);
-        // A pause makes the next report a notch again.
         assert_eq!(feel.wheel_rows(100 * MS, 1), 3);
-        // Reports a frame apart are a stream.
         assert_eq!(feel.wheel_rows(116 * MS, 1), 1);
         assert_eq!(feel.wheel_rows(132 * MS, 2), 2);
-        // The gap is a threshold, inclusive.
         assert_eq!(feel.wheel_rows(164 * MS, 1), 3);
         assert_eq!(feel.wheel_rows(180 * MS, -1), -3, "a reversal is a notch of its own");
     }
@@ -502,7 +491,6 @@ mod tests {
         let mut feel = ScrollFeel::default();
         let burst: Vec<ScrollCommand> = (0..30).map(|i| wheel(2, 1, i)).collect();
         let requests = feel.run(&burst, &list(0), false, 0);
-        // The first report is a notch (3 rows), the other 29 a stream of one row each.
         assert_eq!(rows_of(&requests), vec![3 + 29]);
         let end = feel.run(&[wheel(2, 500, 1_000)], &list(0), false, 0);
         assert_eq!(rows_of(&end), vec![50]);
@@ -537,7 +525,6 @@ mod tests {
         feel.run(&[wheel(2, 1, 0)], &list(0), false, 0);
         let requests = feel.run(&[wheel(99, 1, 10)], &list(3), false, 0);
         assert_eq!(rows_of(&requests), vec![4]);
-        // After a few commits the container is forgotten.
         for _ in 0..RECENT_COMMITS {
             feel.step(&list(4), false, 0);
         }
@@ -673,11 +660,9 @@ mod tests {
         let mut feel = ScrollFeel::default();
         let reveal = [ScrollRevealMove { container: 1, from: 0, to: 40 }];
         assert!(feel.glide_reveal(&reveal, false, 0));
-        // The layout holds the end of the reveal; the first step takes it back toward the start.
         let first = feel.step(&list(40), false, 0);
         assert_eq!(first.len(), 1);
         assert!(first[0].rows < 40);
-        // A reveal of a couple of rows, or under reduced motion, is not a glide.
         let mut other = ScrollFeel::default();
         assert!(!other.glide_reveal(
             &[ScrollRevealMove { container: 1, from: 0, to: 1 }],

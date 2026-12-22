@@ -2,7 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! Part of the `partial_layout_contract` contract, group `scroll_anchor`; shared fixtures live in `partial_layout_common`.
 
 mod partial_layout_common;
 use partial_layout_common::*;
@@ -106,8 +105,7 @@ fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("bounded text")
 }
 
-fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
-    let mut operations = operations;
+fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });

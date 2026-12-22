@@ -53,8 +53,7 @@ fn responsive_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
     let Some(range) = crate::style_responsive_threshold::viewport_range(prefix) else {
         return false;
     };
-    range.is_valid()
-        && range.matches_current_viewport(context.viewport(), context.viewport_generation)
+    range.matches_current_viewport(context.viewport(), context.viewport_generation)
 }
 
 #[cfg(test)]

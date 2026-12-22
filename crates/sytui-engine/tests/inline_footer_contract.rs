@@ -3,9 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions."
 )]
 
-//! A root that fits its content reports the rows it used, and a detached subtree paints to
-//! terminal rows without joining the live frame.
-
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 

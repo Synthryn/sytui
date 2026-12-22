@@ -15,8 +15,7 @@ use super::limits::{
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
-    LayoutViewport, LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_NODES,
+    LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
@@ -24,11 +23,10 @@ use super::solver::LayoutTree;
 use super::types::{NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::work::{LayoutCache, LayoutSnapshot};
 
-/// The owned exact layout seam selected for the native engine.
+/// Solves layout requests within fixed limits.
 #[derive(Clone, Debug)]
 pub struct LayoutAdapter {
     limits: LayoutLimits,
-    measurement_limits: IntrinsicMeasurementLimits,
     measurement_cache: RefCell<IntrinsicMeasurementCache>,
 }
 
@@ -43,41 +41,19 @@ impl LayoutAdapter {
     /// Construct an adapter with the default protocol-aligned bounds.
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            limits: LayoutLimits {
-                max_nodes: MAX_LAYOUT_NODES,
-                max_depth: MAX_LAYOUT_DEPTH,
-                max_dimension: MAX_LAYOUT_DIMENSION,
-            },
-            measurement_limits: IntrinsicMeasurementLimits::default(),
-            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
-                IntrinsicMeasurementLimits::default(),
-            )),
-        }
+        Self::with_limits(LayoutLimits::default())
     }
 
     /// Construct an adapter with injected bounds.
     #[must_use]
     pub fn with_limits(limits: LayoutLimits) -> Self {
-        Self {
-            limits,
-            measurement_limits: IntrinsicMeasurementLimits::default(),
-            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
-                IntrinsicMeasurementLimits::default(),
-            )),
-        }
+        Self::with_limits_and_measurement_limits(limits, IntrinsicMeasurementLimits::default())
     }
 
     /// Construct an adapter with injected intrinsic measurement budgets.
     #[must_use]
     pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
-        Self {
-            limits: LayoutLimits::default(),
-            measurement_limits,
-            measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
-                measurement_limits,
-            )),
-        }
+        Self::with_limits_and_measurement_limits(LayoutLimits::default(), measurement_limits)
     }
 
     /// Construct an adapter with injected layout and intrinsic budgets.
@@ -88,7 +64,6 @@ impl LayoutAdapter {
     ) -> Self {
         Self {
             limits,
-            measurement_limits,
             measurement_cache: RefCell::new(IntrinsicMeasurementCache::unvalidated(
                 measurement_limits,
             )),
@@ -100,19 +75,9 @@ impl LayoutAdapter {
         self.limits
     }
 
-    /// Return the intrinsic budgets used for the next solve.
-    pub const fn measurement_limits(&self) -> IntrinsicMeasurementLimits {
-        self.measurement_limits
-    }
-
     /// Return intrinsic cache counters for this adapter.
     pub fn measurement_stats(&self) -> IntrinsicMeasurementStats {
         self.measurement_cache.borrow().stats()
-    }
-
-    /// Clear retained intrinsic results without changing configured budgets.
-    pub fn clear_measurement_cache(&self) {
-        self.measurement_cache.borrow_mut().clear();
     }
 
     /// Validate and solve one bounded request.
@@ -122,7 +87,21 @@ impl LayoutAdapter {
     /// Returns an error when the request violates layout limits or cannot be solved.
     pub fn solve(&self, request: &LayoutRequest) -> Result<LayoutResult, LayoutError> {
         let mut cache = self.measurement_cache.borrow_mut();
-        self.solve_with_cache(request, &mut cache)
+        let mut tree = LayoutTree::new()?;
+        self.solve_internal(
+            request,
+            &mut cache,
+            &mut tree,
+            &mut SolveScratch::default(),
+            ReuseInputs {
+                previous: None,
+                dirty_ids: &BTreeSet::new(),
+                scroll_intents: &BTreeSet::new(),
+                allow_reuse: false,
+                skipping: false,
+            },
+        )
+        .map(|output| presentation_result(output.result, &request.overlays))
     }
 
     /// Incrementally solve one request against a retained layout result.
@@ -142,8 +121,13 @@ impl LayoutAdapter {
         layout_cache: &mut LayoutCache,
         dirty_ids: &[u64],
     ) -> Result<LayoutResult, LayoutError> {
-        let mut measurement_cache = self.measurement_cache.borrow_mut();
-        self.solve_incremental_with_cache(request, layout_cache, dirty_ids, &mut measurement_cache)
+        self.solve_incremental_with_cache_and_intents(
+            Cow::Borrowed(request),
+            layout_cache,
+            dirty_ids,
+            &[],
+            &mut self.measurement_cache.borrow_mut(),
+        )
     }
 
     /// Incrementally solve a request with one-shot explicit scroll intents.
@@ -162,58 +146,20 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         scroll_intents: &[LayoutScrollIntent],
     ) -> Result<LayoutResult, LayoutError> {
-        let mut measurement_cache = self.measurement_cache.borrow_mut();
         self.solve_incremental_with_cache_and_intents(
             Cow::Borrowed(request),
             layout_cache,
             dirty_ids,
             scroll_intents,
-            &mut measurement_cache,
+            &mut self.measurement_cache.borrow_mut(),
         )
     }
 
-    /// Validate and solve one request using caller-owned retained cache state.
-    pub(crate) fn solve_with_cache(
-        &self,
-        request: &LayoutRequest,
-        cache: &mut IntrinsicMeasurementCache,
-    ) -> Result<LayoutResult, LayoutError> {
-        let mut tree = LayoutTree::new()?;
-        self.solve_internal(
-            request,
-            cache,
-            &mut tree,
-            &mut SolveScratch::default(),
-            ReuseInputs {
-                previous: None,
-                dirty_ids: &BTreeSet::new(),
-                scroll_intents: &BTreeSet::new(),
-                allow_reuse: false,
-                skipping: false,
-            },
-        )
-        .map(|output| presentation_result(output.result, &request.overlays))
-    }
-
-    pub(crate) fn solve_incremental_with_cache(
-        &self,
-        request: &LayoutRequest,
-        layout_cache: &mut LayoutCache,
-        dirty_ids: &[u64],
-        measurement_cache: &mut IntrinsicMeasurementCache,
-    ) -> Result<LayoutResult, LayoutError> {
-        self.solve_incremental_with_cache_and_intents(
-            Cow::Borrowed(request),
-            layout_cache,
-            dirty_ids,
-            &[],
-            measurement_cache,
-        )
-    }
-
+    /// [`Self::solve_incremental_with_scroll_intents`] against a caller-owned measurement cache.
+    ///
     /// # Errors
     ///
-    /// Returns [`LayoutError`] when the input or the current state is rejected.
+    /// Returns an error when the request, cache, or intent identity is invalid.
     pub fn solve_incremental_with_cache_and_intents(
         &self,
         request: Cow<'_, LayoutRequest>,
@@ -283,13 +229,12 @@ impl LayoutAdapter {
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
         // The measurement cache is a bounded memo keyed by its full inputs, so entries a failed
         // solve leaves behind are still correct; it is updated in place instead of cloned per solve.
-        if layout_cache.tree.is_none() {
-            layout_cache.tree = Some(Rc::new(LayoutTree::new()?));
-        }
-        // The tree is shared with the engine this one was cloned from until a solve edits it.
-        let Some(tree) = layout_cache.tree.as_mut().map(Rc::make_mut) else {
-            return Err(LayoutError::invalid("layout runtime tree is missing"));
+        let tree = match &mut layout_cache.tree {
+            Some(tree) => tree,
+            None => layout_cache.tree.insert(Rc::new(LayoutTree::new()?)),
         };
+        // The tree is shared with the engine this one was cloned from until a solve edits it.
+        let tree = Rc::make_mut(tree);
         let mut output = self.solve_internal(
             &request,
             measurement_cache,
@@ -398,14 +343,12 @@ impl LayoutAdapter {
                 if skipping {
                     return Ok(None);
                 }
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "layout dirty ID {id} is not present in the request"
                 )));
             }
             if !ids.insert(*id) {
-                return Err(LayoutError::invalid_owned(format!(
-                    "layout dirty ID {id} is duplicated"
-                )));
+                return Err(LayoutError::invalid(format!("layout dirty ID {id} is duplicated")));
             }
         }
         Ok(Some(ids))
@@ -474,7 +417,7 @@ impl LayoutAdapter {
                 return Err(LayoutError::invalid("layout node generations must be non-zero"));
             }
             if !admitted_ids.insert(node.id) {
-                return Err(LayoutError::invalid_owned(format!(
+                return Err(LayoutError::invalid(format!(
                     "layout node ID {} is duplicated",
                     node.id
                 )));

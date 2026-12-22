@@ -1,10 +1,5 @@
-//! The retained node table: a persistent, chunked ordered map.
-//!
-//! Forking the engine for a commit copies one pointer per id range and an edit copies only the
-//! range it touches. Each range also caches facts about its nodes (the newest dirty revisions,
-//! the rich-style bytes, whether any node shapes stacking) that are recomputed only after an
-//! edit to that range, so whole-table questions cost the number of ranges plus the number of
-//! nodes edited since they were last asked.
+//! The retained node table. Forking the engine copies one pointer per id range; facts are cached
+//! per range so whole-table questions cost the ranges plus the nodes edited since last asked.
 
 use std::{cell::Cell, sync::Arc};
 
@@ -13,31 +8,25 @@ use sytui_protocol::NodeId;
 use crate::node::RetainedNode;
 use crate::{Chunk, ChunkedMap, EngineResult, InvalidationRevision, RichStyleMeasure};
 
-/// The newest dirty revisions among a range's nodes.
 #[derive(Clone, Copy, Debug)]
 struct DirtySummary {
-    /// The newest revision of any category.
     any: InvalidationRevision,
     /// The newest structural, layout or text revision: what a layout solve reacts to.
     layout: InvalidationRevision,
 }
 
-/// Facts about one range of nodes, computed on first use and dropped when the range is edited.
+/// Computed on first use and dropped when the range is edited.
 #[derive(Clone, Debug, Default)]
 struct RangeFacts {
     dirty: Cell<Option<DirtySummary>>,
-    /// Rich-style bytes of the range's nodes: resident and clone measures.
+    /// `(resident, clone)` rich-style bytes.
     rich: Cell<Option<(usize, usize)>>,
-    /// Whether some node can form or order a stacking context.
     stacking: Cell<Option<bool>>,
-    /// Whether some node is a cell-fallback container.
     cell_fallback: Cell<Option<bool>>,
 }
 
 type Range = Chunk<Arc<RetainedNode>, RangeFacts>;
 
-/// Whether the node's styles can form a stacking context or lift it to a layer: a `position`
-/// other than `static`, a `z-index`, a translucent `opacity` or `isolation: isolate`.
 fn shapes_stacking(node: &RetainedNode) -> bool {
     use sytui_protocol::PropertyValue::{Integer, Text};
     let word = |key: &str| match node.styles.get(key) {
@@ -97,13 +86,12 @@ fn rich_bytes(range: &Range, measure: RichStyleMeasure) -> EngineResult<usize> {
     })
 }
 
-/// An ordered `NodeId` to node map with cheap whole-table clones and per-range facts.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeMap(ChunkedMap<Arc<RetainedNode>, RangeFacts>);
 
 #[expect(
     clippy::trivially_copy_pass_by_ref,
-    reason = "borrowed-key lookups keep the signatures of the map the callers were written against"
+    reason = "borrowed-key lookups keep `BTreeMap`-shaped signatures"
 )]
 impl NodeMap {
     pub(crate) const fn len(&self) -> usize {
@@ -122,7 +110,6 @@ impl NodeMap {
         self.0.contains_key(id)
     }
 
-    /// The node for `id`, un-shared from every clone so it may be edited.
     pub(crate) fn get_mut(&mut self, id: &NodeId) -> Option<&mut Arc<RetainedNode>> {
         self.0.get_mut(id)
     }
@@ -147,7 +134,6 @@ impl NodeMap {
         self.0.values()
     }
 
-    /// Nodes some dirty category was last set on after `since`, in id order.
     pub(crate) fn dirtied_after(
         &self,
         since: InvalidationRevision,
@@ -159,7 +145,6 @@ impl NodeMap {
             .filter(move |node| node.dirty.revision() > since)
     }
 
-    /// Nodes whose structure, layout or text was last dirtied after `since`, in id order.
     pub(crate) fn layout_dirtied_after(
         &self,
         since: InvalidationRevision,
@@ -177,7 +162,6 @@ impl NodeMap {
             })
     }
 
-    /// Clear `flags` on every node, copying only the nodes that carry any of them.
     pub(crate) fn clear_dirty(&mut self, flags: crate::DirtyFlags) {
         self.0.edit_chunks(
             |range| range.entries().iter().any(|(_, node)| node.dirty.flags().intersects(flags)),
@@ -185,8 +169,8 @@ impl NodeMap {
         );
     }
 
-    /// Whether any node can form a stacking context or lift itself to a layer; when none can,
-    /// every box paints in source order.
+    /// When no node can form a stacking context or lift itself to a layer, every box paints in
+    /// source order.
     pub(crate) fn shapes_stacking(&self) -> bool {
         self.0.chunks().any(|range| {
             let facts = range.cache();
@@ -198,7 +182,6 @@ impl NodeMap {
         })
     }
 
-    /// The cell-fallback containers, found by walking only the ranges that hold one.
     pub(crate) fn cell_fallbacks(&self) -> impl Iterator<Item = &Arc<RetainedNode>> {
         self.0
             .chunks()

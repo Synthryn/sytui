@@ -1,6 +1,6 @@
 [package]
 name = "sytui-engine-inspection"
-description = "Style, paint and graphics inspection snapshots for the retained UI engine"
+description = "Style inspection snapshots for the retained UI engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,6 @@ publish.workspace = true
 default = []
 
 [dependencies]
-sytui-engine-graphics = { workspace = true }
 sytui-engine-layout = { workspace = true }
 sytui-engine-paint = { workspace = true }
 sytui-engine-style = { workspace = true }

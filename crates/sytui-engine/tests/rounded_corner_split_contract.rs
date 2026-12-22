@@ -3,10 +3,6 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! An opaque rounded box costs pixels only where its arcs pass: cells fill the
-//! rest, each corner cell keeps the color behind the box, and text clear of
-//! the arcs stays cell text.
-
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
     PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
@@ -78,8 +74,6 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
         .expect("graphics frame")
 }
 
-/// A red root holding a 12x6-cell blue card with an 8-pixel radius at the
-/// origin. The card pads its content by three columns and two rows.
 fn card_scene() -> Vec<Mutation> {
     vec![
         Mutation::CreateRoot { handle: handle(ROOT) },
@@ -99,7 +93,7 @@ fn card_scene() -> Vec<Mutation> {
     ]
 }
 
-/// A 4x2-cell green pill with an 8-pixel radius inside the card, at column 3, row 2.
+/// Sits at column 3, row 2: the card's padding.
 fn pill() -> Vec<Mutation> {
     vec![
         Mutation::CreateView { handle: handle(PILL), parent: handle(CARD) },

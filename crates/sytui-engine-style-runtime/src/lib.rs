@@ -42,16 +42,16 @@ use sytui_engine_style::{
     StyleExtensionRegistry, StyleGradient, StyleGradientStop, StyleIR, StyleLength,
     StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantPredicate,
     StyleMotionPreference, StylePaintColor, StylePropertyId, StyleSemanticColor, StyleShadow,
-    StyleTheme, StyleThemeChange, StyleThemeDiagnostic, StyleThemeIdentity, StyleThemeResolver,
-    StyleToken, StyleTokenReference, StyleTokenValue, StyleUtilityInterner, StyleValue,
-    StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, StyleValueSlot,
-    StyleValueSlotId, StyleValueSource, StyleValueType, StyleVariantContract, ThemeConsumer,
-    ThemeRead, ThemeScopeError, ThemeScopeId, ThemeScopeUpdate, ThemeScopes, UtilityInternId,
-    UtilityParseError, UtilityParseErrorKind, UtilityToken, UtilityVariantPrefix, VARIANT_ORDER,
-    VIEWPORT_BREAKPOINTS, btree_entry_bytes, canonical_style_catalog, canonical_style_registry,
-    compile_single_admitted, compile_style_source, compile_style_source_with_extensions,
-    compiled_bytes, is_rich, lower_color, owned_value_bytes, project_authoring_cascade,
-    property_map_bytes, sample_motion_timing, tokenize_utility_list, unescape, value_bytes,
+    StyleTheme, StyleThemeChange, StyleThemeDiagnostic, StyleThemeResolver, StyleToken,
+    StyleTokenReference, StyleTokenValue, StyleUtilityInterner, StyleValue, StyleValueCompilation,
+    StyleValueCompileError, StyleValueCompiler, StyleValueSlot, StyleValueSlotId, StyleValueSource,
+    StyleValueType, StyleVariantContract, ThemeConsumer, ThemeRead, ThemeScopeError, ThemeScopeId,
+    ThemeScopeUpdate, ThemeScopes, UtilityInternId, UtilityParseError, UtilityParseErrorKind,
+    UtilityToken, UtilityVariantPrefix, VARIANT_ORDER, VIEWPORT_BREAKPOINTS, btree_entry_bytes,
+    canonical_style_catalog, canonical_style_registry, compile_single_admitted,
+    compile_style_source, compile_style_source_with_extensions, compiled_bytes, is_rich,
+    lower_color, owned_value_bytes, project_authoring_cascade, property_map_bytes,
+    sample_motion_timing, tokenize_utility_list, unescape, value_bytes,
 };
 
 pub use style_authoring::{
@@ -70,8 +70,7 @@ pub use style_parameters::{
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
     compile_style_program_source, compile_style_program_source_with_extensions,
-    compile_style_program_with_extensions, compile_style_program_with_extensions_and_inspection,
-    compile_style_program_with_inspection,
+    compile_style_program_with_extensions, compile_style_program_with_inspection,
 };
 pub use style_programs::{
     MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, OwnedProgramRecord,

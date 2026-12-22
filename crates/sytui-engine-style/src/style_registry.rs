@@ -1,8 +1,5 @@
-//! Canonical, versioned metadata for `StyleIR` properties.
-//!
-//! Rust owns property identity and admission metadata. Frontends consume the
-//! generated declaration text; they do not define property values or
-//! fallback behavior.
+//! Versioned metadata for `StyleIR` properties. Rust owns it; frontends consume
+//! the generated declaration text.
 
 mod catalog;
 mod codec;

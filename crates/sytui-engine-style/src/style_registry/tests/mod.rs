@@ -143,7 +143,6 @@ impl<'a> JsonParser<'a> {
                     return Err("JSON string contains a control byte".to_owned());
                 }
                 byte => {
-                    let start = self.cursor - 1;
                     let length = byte_utf8_width(byte)
                         .ok_or_else(|| "invalid UTF-8 in JSON string".to_owned())?;
                     if length > 1 {
@@ -160,11 +159,8 @@ impl<'a> JsonParser<'a> {
                                 .map_err(|_| "invalid UTF-8 in JSON string".to_owned())?,
                         );
                     } else {
-                        let character = char::from_u32(u32::from(byte))
-                            .ok_or_else(|| "invalid JSON character".to_owned())?;
-                        output.push(character);
+                        output.push(char::from(byte));
                     }
-                    let _ = start;
                 }
             }
         }

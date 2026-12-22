@@ -12,7 +12,7 @@ fn length(value: f64) -> Vec<u8> {
 }
 
 #[test]
-fn all_original_channels_reach_the_canonical_retained_bridge() {
+fn every_authoring_channel_reaches_the_retained_styles() {
     let theme_bytes = theme_packet(vec![
         ("tokens", record(vec![("red-500", text("blue"))])),
         (

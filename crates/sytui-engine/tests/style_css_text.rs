@@ -1,4 +1,3 @@
-//! Typography lowering plus variable resolution, diagnostics and bounds.
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_css_common;
 
@@ -20,18 +19,9 @@ fn em(value: f64) -> LoweredValue {
 
 #[test]
 fn text_wrap_and_whitespace_keywords() -> TestResult {
-    // fixtures: `text-wrap: wrap` (08), `white-space: nowrap` (09)
     for word in ["wrap", "nowrap", "balance", "pretty"] {
         let set = lower(&[("text-wrap", word)]);
-        assert_eq!(
-            value(&set, "text-wrap")?,
-            &kw(match word {
-                "wrap" => "wrap",
-                "nowrap" => "nowrap",
-                "balance" => "balance",
-                _ => "pretty",
-            })
-        );
+        assert_eq!(value(&set, "text-wrap")?, &kw(word));
     }
     for word in ["normal", "nowrap", "pre", "pre-wrap", "pre-line", "break-spaces"] {
         assert!(lower(&[("white-space", word)]).diagnostics.is_empty(), "{word}");
@@ -41,7 +31,7 @@ fn text_wrap_and_whitespace_keywords() -> TestResult {
         ("word-wrap", "break-word"),
         ("word-break", "keep-all"),
     ]);
-    assert_eq!(value(&set, "overflow-wrap")?, &kw("break-word")); // later declaration wins in `value`
+    assert_eq!(value(&set, "overflow-wrap")?, &kw("break-word"));
     assert_eq!(set.declarations.iter().filter(|d| d.key == "overflow-wrap").count(), 2);
     assert_eq!(value(&set, "word-break")?, &kw("keep-all"));
     for (property, css) in [
@@ -59,7 +49,6 @@ fn text_wrap_and_whitespace_keywords() -> TestResult {
 
 #[test]
 fn font_properties_use_theme_variables() -> TestResult {
-    // text-sm: font-size var(--text-sm); line-height var(--tw-leading, var(--text-sm--line-height))
     let set = lower(&[
         ("font-size", "var(--text-sm)"),
         ("line-height", "var(--tw-leading, var(--text-sm--line-height))"),
@@ -99,7 +88,6 @@ fn font_properties_use_theme_variables() -> TestResult {
         assert_eq!(lower(&[("font-weight", css)]).diagnostics.len(), 1, "{css}");
     }
     assert_eq!(value(&lower(&[("font-style", "italic")]), "font-style")?, &kw("italic"));
-    // tracking-tight: -0.025em stays font-relative
     assert_eq!(value(&lower(&[("letter-spacing", "-0.025em")]), "letter-spacing")?, &em(-0.025));
     assert_eq!(value(&lower(&[("letter-spacing", "normal")]), "letter-spacing")?, &px(0.0));
     assert_eq!(lower(&[("letter-spacing", "5%")]).diagnostics.len(), 1);
@@ -226,20 +214,16 @@ fn variable_fallbacks_initial_and_empty_values() -> TestResult {
     // `initial` is the guaranteed-invalid value: var() takes its fallback
     let set = lower(&[("width", "var(--tw-gradient-stops, 5px)")]);
     assert_eq!(value(&set, "width")?, &px(5.0));
-    // an explicit empty fallback is valid and vanishes
     let set = lower(&[("padding", "var(--nope,) 1px")]);
     assert_eq!(value(&set, "padding-left")?, &px(1.0));
-    // nested fallback chain
     let set = lower(&[("width", "var(--a, var(--b, calc(var(--spacing) * 3)))")]);
     assert_eq!(value(&set, "width")?, &px(12.0));
-    // declared custom properties may reference each other in any order
     let set = lower(&[
         ("width", "var(--outer)"),
         ("--outer", "calc(var(--inner) * 2)"),
         ("--inner", "5px"),
     ]);
     assert_eq!(value(&set, "width")?, &px(10.0));
-    // a custom property whose own var() is unresolved is guaranteed-invalid: the fallback applies
     let set = lower(&[("--broken", "var(--also-missing)"), ("width", "var(--broken, 7px)")]);
     assert_eq!(value(&set, "width")?, &px(7.0));
     Ok(())
@@ -266,7 +250,6 @@ fn unresolved_and_cyclic_variables_are_distinct_diagnostics() {
 
 #[test]
 fn expansion_and_size_bounds() {
-    // exponential var() expansion is refused by the token budget
     let mut declarations = vec![("--v0".to_owned(), "1px 1px 1px 1px 1px 1px 1px 1px".to_owned())];
     for i in 1..8 {
         let previous = format!("var(--v{})", i - 1);
@@ -294,7 +277,6 @@ fn lexical_errors_are_invalid_values() {
         assert_eq!(set.diagnostics.len(), 1, "{css}");
         assert_eq!(set.diagnostics[0].reason, Reason::InvalidValue, "{css}");
     }
-    // comments are whitespace
     let set = lower(&[("width", "1/* c */px")]);
     assert_eq!(set.diagnostics.len(), 1, "a comment splits the dimension");
     assert_eq!(value(&lower(&[("width", "/* c */ 3px /* d */")]), "width"), Ok(&px(3.0)));
@@ -318,7 +300,6 @@ fn external_theme_values_override_defaults_but_not_the_candidate_set() -> TestRe
         &px(9.0),
         "the set's own declaration wins over the theme"
     );
-    // late-bound theme variables with no default are resolved from the theme as well
     let program = record(1, &[("width", "var(--brand-width)")]);
     let theme = |name: &str| (name == "--brand-width").then(|| "12rem".to_owned());
     let set = lower_programs(&[&program], Some(&theme));

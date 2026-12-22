@@ -1,8 +1,7 @@
-//! Host-property contract for backend-neutral rich media.
+//! Host properties of rich media nodes.
 //!
-//! A fallback is a single direct View child. Fallbacks cannot contain another
-//! fallback or an overlay. They share the ordinary retained node/depth limits.
-//! Their entire subtree is display-only: no input, focus, or semantic authority.
+//! A cell fallback is a single direct View child, display-only, that cannot contain another
+//! fallback or an overlay.
 
 use crate::{EngineError, EngineState, NodeKind};
 use std::collections::BTreeMap;

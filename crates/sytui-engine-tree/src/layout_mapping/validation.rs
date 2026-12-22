@@ -194,7 +194,7 @@ impl LayoutMapper {
     }
 
     /// Optional minimum or maximum size; `auto`/`none` leave it unbounded.
-    pub(super) fn optional_cells(
+    fn optional_cells(
         &self,
         value: &PropertyValue,
         key: &str,
@@ -395,7 +395,7 @@ impl LayoutMapper {
         containing_available: bool,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
-        let length = parse_retained_style_length(value, key)?;
+        let length = parse_retained_style_length(value, key, 0)?;
         if !containing_available && style_length_requires_containing(&length) {
             return Err(LayoutMappingError::invalid(format!(
                 "style {key:?} containing content-box context is unavailable"
@@ -432,20 +432,13 @@ impl LayoutMapper {
                 "style {key:?} expects a non-negative 32-bit integer"
             ))
         })?;
-        if value > self.limits.max_dimension {
-            return Err(LayoutMappingError::limit(format!(
-                "style {key:?} value {} exceeds maximum dimension {}",
-                value, self.limits.max_dimension
-            )));
-        }
-        Ok(value)
+        self.bound_dimension(value, key)
     }
 
     pub(super) fn token_integer(value: &str, key: &str) -> Result<u32, LayoutMappingError> {
-        let value = value.parse::<u32>().map_err(|_| {
+        value.parse::<u32>().map_err(|_| {
             LayoutMappingError::invalid(format!("style {key:?} token must contain an integer"))
-        })?;
-        Ok(value)
+        })
     }
 
     pub(super) fn bound_dimension(&self, value: u32, key: &str) -> Result<u32, LayoutMappingError> {
@@ -473,11 +466,7 @@ impl LayoutMapper {
     }
 }
 
-fn parse_retained_style_length(value: &str, key: &str) -> Result<StyleLength, LayoutMappingError> {
-    parse_retained_style_length_at_depth(value, key, 0)
-}
-
-fn parse_retained_style_length_at_depth(
+fn parse_retained_style_length(
     value: &str,
     key: &str,
     depth: usize,
@@ -496,11 +485,8 @@ fn parse_retained_style_length_at_depth(
         let (minimum, maximum) = split_minmax_arguments(arguments).ok_or_else(|| {
             LayoutMappingError::invalid(format!("style {key:?} minmax token requires two bounds"))
         })?;
-        let nested_depth = depth
-            .checked_add(1)
-            .ok_or_else(|| LayoutMappingError::limit("style length nesting overflows"))?;
-        let minimum = parse_retained_style_length_at_depth(minimum, key, nested_depth)?;
-        let maximum = parse_retained_style_length_at_depth(maximum, key, nested_depth)?;
+        let minimum = parse_retained_style_length(minimum, key, depth + 1)?;
+        let maximum = parse_retained_style_length(maximum, key, depth + 1)?;
         return StyleLength::try_minmax(minimum, maximum)
             .map_err(|error| style_unit_error(error.kind(), error.message(), key));
     }

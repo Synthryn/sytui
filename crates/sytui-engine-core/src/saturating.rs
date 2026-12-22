@@ -1,5 +1,3 @@
-//! Explicit lossy numeric conversion for pixel and layout arithmetic.
-
 /// Converts a number into a narrower or less precise one, clamping instead of wrapping.
 ///
 /// Integer sources clamp to the target range. Float sources truncate toward zero,

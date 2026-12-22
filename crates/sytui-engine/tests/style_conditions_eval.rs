@@ -175,7 +175,7 @@ fn nested_and_or_not_follow_three_valued_boolean_semantics() {
 fn unknown_is_absorbed_only_by_a_decisive_sibling() {
     let mut engine = StyleConditionEngine::new();
     engine.apply_topology(M::CreateRoot { node: node(1) }).expect("root");
-    // Viewport unknown: min-columns is unknown. first is derived so it is known true.
+    // No viewport is set, so min-columns is unknown; `first` is derived from the tree.
     let unknown = || media("min-columns", 40);
     let known_true = || state("first");
     let known_false = || state("empty");
@@ -203,7 +203,6 @@ fn structural_states_derive_from_sibling_position() {
             assert_eq!(active(&mut engine, id, &state(name)), expected, "node {id} {name}");
         }
     }
-    // Structural states are topology-derived and never publishable evidence.
     assert_eq!(
         ConditionNodeEvidence::new().set_state(ConditionState::First, true),
         Err(ConditionError::DerivedState)
@@ -280,18 +279,14 @@ fn group_matches_named_or_unnamed_ancestors_with_inner_condition_on_the_ancestor
     engine.set_evidence(node(3), evidence(&[ConditionState::Hover])).expect("leaf");
     let group =
         |name, inner| Condition::Relation { relation: "group", name, inner: Box::new(inner) };
-    // The leaf's own hover is not group evidence; the unnamed ancestor is not hovered.
     assert!(!active(&mut engine, 3, &group("", state("hover"))));
     assert!(active(&mut engine, 3, &group("card", state("hover"))));
     assert!(!active(&mut engine, 3, &group("other", state("hover"))));
-    // A node is not its own group ancestor.
     assert!(!active(&mut engine, 1, &group("card", state("hover"))));
-    // Hovering the unnamed ancestor satisfies the unnamed query.
     let mut mid = evidence(&[ConditionState::Hover]);
     mid.add_group("").expect("group");
     engine.set_evidence(node(2), mid).expect("mid");
     assert!(active(&mut engine, 3, &group("", state("hover"))));
-    // Inner conditions can nest a relation evaluated from the matched ancestor.
     let nested =
         group("", group("card", Condition::And(vec![state("hover"), not(state("focus"))])));
     assert!(active(&mut engine, 3, &nested));
@@ -312,7 +307,6 @@ fn peer_matches_only_preceding_siblings() {
     assert!(active(&mut engine, 3, &peer("")));
     assert!(active(&mut engine, 4, &peer("")), "a distant preceding peer matches");
     assert!(!active(&mut engine, 3, &peer("named")));
-    // The root has neither peers nor group ancestors.
     assert!(!active(&mut engine, 1, &peer("")));
 }
 
@@ -324,7 +318,6 @@ fn viewport_columns_use_inclusive_min_and_exclusive_max_at_the_boundary() {
         assert_eq!(active(&mut engine, 1, &media("min-columns", 40)), min, "min at {columns}");
         assert_eq!(active(&mut engine, 1, &media("max-columns", 40)), max, "max at {columns}");
     }
-    // Official breakpoints from the D-25 column scale.
     for (name, value) in [("sm", 40), ("md", 48), ("lg", 64), ("xl", 80), ("2xl", 96)] {
         engine.set_columns(Some(value - 1));
         assert!(!active(&mut engine, 1, &media("min-columns", value)), "{name}-1");
@@ -448,15 +441,12 @@ fn container(name: &str, min_columns: u32, max_columns: u32) -> Condition<'_> {
 #[test]
 fn container_queries_use_the_nearest_matching_container_content_columns() {
     let mut engine = containers();
-    // Unnamed query: nearest container of any name is the 20-column inner one.
     assert!(!active(&mut engine, 3, &container("", 28, u32::MAX)));
     assert!(active(&mut engine, 3, &container("", 0, 28)));
-    // Named query skips the nearer non-matching container and reads "main" = 60.
     assert!(active(&mut engine, 3, &container("main", 28, u32::MAX)));
     assert!(!active(&mut engine, 3, &container("main", 0, 60)), "max is exclusive");
     assert!(active(&mut engine, 3, &container("main", 60, 61)), "min is inclusive");
     assert!(!active(&mut engine, 3, &container("missing", 0, u32::MAX)));
-    // A container never queries itself.
     assert!(!active(&mut engine, 2, &container("", 0, 28)), "inner reads outer: 60 columns");
     assert!(active(&mut engine, 2, &container("", 28, u32::MAX)));
 }
@@ -531,12 +521,10 @@ fn state_change_dirties_only_its_dependents() {
         engine.set_evidence(node(2), evidence(&[ConditionState::Hover])).expect("set");
     assert_eq!(invalidation.dirty, vec![hover_two]);
     assert_eq!(engine.dependent_visits() - before, 1, "only one reverse edge was visited");
-    // Group source change reaches only the relation's target.
     let mut root = evidence(&[ConditionState::Hover]);
     root.add_group("").expect("group");
     let invalidation = engine.set_evidence(node(1), root).expect("set");
     assert_eq!(invalidation.dirty, vec![group_four]);
-    // An identical commit is a no-op: no dirty targets and no new generation.
     let generation = engine.generation();
     let mut same = evidence(&[ConditionState::Hover]);
     same.add_group("").expect("group");
@@ -608,13 +596,11 @@ fn topology_changes_reevaluate_structure_and_relation_readers() {
     engine.evaluate(last, &state("last")).expect("eval");
     assert!(engine.evaluate(group, &relation).expect("eval").active);
     engine.evaluate(unrelated, &state("hover")).expect("eval");
-    // Appending a sibling changes `last` for node 3 only through the child list.
     engine.apply_topology(M::CreateChild { node: node(5), parent: node(1) }).expect("child");
     let moved =
         engine.apply_topology(M::Remove { parent: node(1), child: node(4) }).expect("remove");
     assert!(moved.dirty.contains(&last));
     assert!(!moved.dirty.contains(&unrelated));
-    // Detaching node 3 from the group ancestor invalidates its group relation.
     engine.apply_topology(M::Remove { parent: node(1), child: node(3) }).expect("remove");
     assert!(!engine.evaluate(group, &relation).expect("eval").active);
     engine.apply_topology(M::Append { parent: node(1), child: node(3) }).expect("append");
@@ -673,7 +659,6 @@ fn stale_generations_are_rejected_and_outcomes_expire() {
         engine.apply_topology(M::Delete { node: stale }).map(|_| ()),
         Err(ConditionError::Stale)
     );
-    // A rejected mutation changed nothing.
     assert!(active(&mut engine, 2, &state("hover")));
 }
 

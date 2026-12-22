@@ -4,7 +4,6 @@ use super::super::{
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Box spacing.
     for name in [
         "margin",
         "margin-top",

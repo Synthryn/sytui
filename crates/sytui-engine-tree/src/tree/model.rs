@@ -9,7 +9,7 @@ use super::{
 
 impl Default for EngineState {
     fn default() -> Self {
-        Self::new(Limits::default(), IntrinsicMeasurementLimits::default(), crate::MAX_LAYOUT_NODES)
+        Self::new(Limits::default(), crate::MAX_LAYOUT_NODES)
     }
 }
 
@@ -24,38 +24,7 @@ impl Engine {
     #[must_use]
     pub fn with_limits(limits: Limits) -> Self {
         Self {
-            state: EngineState::new(
-                limits,
-                IntrinsicMeasurementLimits::default(),
-                limits.max_records() as usize,
-            ),
-            text_fonts: std::rc::Rc::default(),
-            raster_cache: std::rc::Rc::default(),
-            text_frames: std::rc::Rc::default(),
-            diagnostics: crate::FrameDiagnostics::default(),
-        }
-    }
-
-    /// Creates an empty engine with explicit intrinsic measurement bounds.
-    #[must_use]
-    pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
-        Self {
-            state: EngineState::new(Limits::default(), measurement_limits, crate::MAX_LAYOUT_NODES),
-            text_fonts: std::rc::Rc::default(),
-            raster_cache: std::rc::Rc::default(),
-            text_frames: std::rc::Rc::default(),
-            diagnostics: crate::FrameDiagnostics::default(),
-        }
-    }
-
-    /// Creates an empty engine with explicit retained and measurement bounds.
-    #[must_use]
-    pub fn with_limits_and_measurement_limits(
-        limits: Limits,
-        measurement_limits: IntrinsicMeasurementLimits,
-    ) -> Self {
-        Self {
-            state: EngineState::new(limits, measurement_limits, limits.max_records() as usize),
+            state: EngineState::new(limits, limits.max_records() as usize),
             text_fonts: std::rc::Rc::default(),
             raster_cache: std::rc::Rc::default(),
             text_frames: std::rc::Rc::default(),
@@ -176,23 +145,6 @@ impl Engine {
         self.state.scroll_feel.step(&layout.placements, reduced_motion, now)
     }
 
-    /// Publish a measured container's content-box columns; conditions see it at the next batch.
-    ///
-    /// # Errors
-    /// Returns an error when `handle` is stale or foreign.
-    pub fn set_program_container_columns(
-        &mut self,
-        handle: sytui_protocol::HostHandle,
-        columns: Option<u32>,
-    ) -> EngineResult<()> {
-        let node = self.state.require_handle(handle)?;
-        match columns {
-            Some(columns) => self.state.program_eval.container_columns.insert(node, columns),
-            None => self.state.program_eval.container_columns.remove(&node),
-        };
-        Ok(())
-    }
-
     /// Drain style diagnostics raised since the last drain, once per `(program, code)`.
     pub fn take_style_diagnostics(&mut self) -> Vec<crate::StyleDiagnostic> {
         std::mem::take(&mut self.state.program_eval.diagnostics)
@@ -201,11 +153,6 @@ impl Engine {
     /// Work counters of the official program evaluator.
     pub fn program_style_stats(&self) -> crate::ProgramStyleStats {
         self.state.program_eval.stats
-    }
-
-    /// Remove one registered style program.
-    pub fn unregister_style_program(&mut self, program: StyleProgramId) -> Option<StyleProgram> {
-        self.state.style_programs.remove(&program)
     }
 
     /// Returns whether the engine has no retained nodes.
@@ -245,11 +192,7 @@ impl EngineState {
         self.cell_pixel_metrics.filter(|_| self.pixel_text)
     }
 
-    pub(super) fn new(
-        limits: Limits,
-        measurement_limits: IntrinsicMeasurementLimits,
-        retained_node_limit: usize,
-    ) -> Self {
+    pub(super) fn new(limits: Limits, retained_node_limit: usize) -> Self {
         let max_hit_regions = retained_node_limit.min(MAX_HIT_REGIONS);
         Self {
             limits,
@@ -260,7 +203,9 @@ impl EngineState {
             roots: Vec::new(),
             detached: BTreeSet::new(),
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),
-            intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
+            intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(
+                IntrinsicMeasurementLimits::default(),
+            ),
             layout_cache: LayoutCache::new(),
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,

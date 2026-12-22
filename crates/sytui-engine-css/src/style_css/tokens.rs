@@ -34,6 +34,10 @@ impl Tok {
     }
 }
 
+pub(super) fn split_commas(tokens: &[Tok]) -> Vec<&[Tok]> {
+    tokens.split(|token| matches!(token, Tok::Comma)).collect()
+}
+
 struct Lexer<'a> {
     bytes: &'a [u8],
     text: &'a str,

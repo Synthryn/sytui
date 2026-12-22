@@ -893,11 +893,9 @@ dependencies = [
  "sytui-engine-css",
  "sytui-engine-frame",
  "sytui-engine-graphics",
- "sytui-engine-grid",
  "sytui-engine-inspection",
  "sytui-engine-layout",
  "sytui-engine-paint",
- "sytui-engine-runtime",
  "sytui-engine-style",
  "sytui-engine-style-runtime",
  "sytui-engine-text",
@@ -915,9 +913,6 @@ dependencies = [
 [[package]]
 name = "sytui-engine-css"
 version = "0.1.0-alpha.1"
-dependencies = [
- "sytui-protocol",
-]
 
 [[package]]
 name = "sytui-engine-frame"
@@ -944,18 +939,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "sytui-engine-grid"
-version = "0.1.0-alpha.1"
-dependencies = [
- "sytui-engine-layout",
- "sytui-engine-style",
-]
-
-[[package]]
 name = "sytui-engine-inspection"
 version = "0.1.0-alpha.1"
 dependencies = [
- "sytui-engine-graphics",
  "sytui-engine-layout",
  "sytui-engine-paint",
  "sytui-engine-style",
@@ -990,17 +976,6 @@ dependencies = [
  "sytui-engine-css",
  "sytui-engine-layout",
  "sytui-engine-text",
- "sytui-protocol",
-]
-
-[[package]]
-name = "sytui-engine-runtime"
-version = "0.1.0-alpha.1"
-dependencies = [
- "sytui-engine-core",
- "sytui-engine-frame",
- "sytui-engine-layout",
- "sytui-engine-tree",
  "sytui-protocol",
 ]
 
@@ -1068,7 +1043,6 @@ dependencies = [
 name = "sytui-frontend"
 version = "0.1.0-alpha.1"
 dependencies = [
- "sytui-engine",
  "sytui-protocol",
 ]
 

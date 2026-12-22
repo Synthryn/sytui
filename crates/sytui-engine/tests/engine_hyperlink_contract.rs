@@ -3,16 +3,11 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-//! A host `href` becomes an OSC 8 hyperlink around the text beneath the node, and only a safe
-//! address does.
-
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 
-use sytui_engine::{
-    AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions, default_unicode_profile,
-};
+use sytui_engine::{AnsiCapabilities, AnsiEncodeOptions, Engine, FramePipelineOptions};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
@@ -35,16 +30,10 @@ fn frame_ansi(href: Option<&str>, osc8: bool) -> String {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     lay_out(&mut engine, 12, 2);
-    let options = FramePipelineOptions {
-        columns: 12,
-        profile: default_unicode_profile(),
-        ansi: AnsiEncodeOptions {
-            capabilities: AnsiCapabilities { osc8, ..AnsiCapabilities::supported() },
-            ..AnsiEncodeOptions::default()
-        },
-        selection: None,
-        graphics_pending: false,
-    };
+    let options = FramePipelineOptions::new(12).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities { osc8, ..AnsiCapabilities::supported() },
+        ..AnsiEncodeOptions::default()
+    });
     engine.commit_frame_with_options(options).expect("frame").ansi().as_str().to_owned()
 }
 

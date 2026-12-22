@@ -2,7 +2,7 @@
 
 use crate::PaintColor;
 
-use super::parsing::{function_parts, parse_decimal, parse_integer, parse_scaled};
+use super::parsing::{function_parts, parse_decimal, parse_integer};
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_color(value: &str) -> Result<PaintColor, String> {
@@ -142,7 +142,7 @@ fn parse_alpha(value: &str) -> Result<u8, String> {
         return u8::try_from(scaled).map_err(|_| "alpha percentage overflows".to_owned());
     }
     if value.contains('.') {
-        let scaled = parse_scaled(value, 3)
+        let scaled = parse_decimal(value, 3)
             .map_err(|_| "alpha decimal must be between 0 and 1".to_owned())?;
         if !(0..=1_000).contains(&scaled) {
             return Err("alpha decimal must be between 0 and 1".to_owned());

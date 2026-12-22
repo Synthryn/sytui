@@ -6,8 +6,8 @@ use super::push_helpers::json_string;
 use super::{
     MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_REGISTRY_ENTRIES, Revision,
     STYLE_CATALOG_MANIFEST_DIGEST, STYLE_CORE_NAMESPACE, STYLE_UTILITY_INVENTORY,
-    STYLE_VARIANT_INVENTORY, StyleCatalogEntry, StyleFallbackCategory, StylePropertyFamily,
-    StylePropertyId, StyleRegistry, StyleRegistryError, StyleUtilityContract, StyleVariantContract,
+    STYLE_VARIANT_INVENTORY, StyleCatalogEntry, StylePropertyFamily, StylePropertyId,
+    StyleRegistry, StyleRegistryError, StyleUtilityContract, StyleVariantContract,
     catalog_content_digest, utility_matches_pattern, validate_catalog_context,
     validate_catalog_support, validate_paint_degradation, validate_utility_inventory,
     validate_variant_inventory,
@@ -24,19 +24,6 @@ pub struct StyleCatalog {
 }
 
 impl StyleCatalog {
-    /// Construct and validate a catalog over one registry revision.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when registry identities, schemas, or catalog metadata
-    /// do not agree.
-    pub fn new<I>(revision: Revision, entries: I) -> Result<Self, StyleRegistryError>
-    where
-        I: IntoIterator<Item = StyleCatalogEntry>,
-    {
-        Self::new_with_registry_revision(revision, revision, entries)
-    }
-
     /// Construct a catalog with independent catalog and registry revisions.
     ///
     /// # Errors
@@ -84,36 +71,18 @@ impl StyleCatalog {
             ))
         })?;
         let mut iterator = entries.into_iter();
-        let mut entries = Vec::new();
-        for _ in 0..MAX_STYLE_REGISTRY_ENTRIES {
-            let Some(entry) = iterator.next() else { break };
-            entries.push(entry);
-        }
+        let mut entries: Vec<_> = iterator.by_ref().take(MAX_STYLE_REGISTRY_ENTRIES).collect();
         if iterator.next().is_some() {
             return Err(StyleRegistryError::new_for_catalog("style catalog entry limit exceeded"));
         }
-        for entry in &entries {
-            validate_catalog_support(entry)?;
-            validate_catalog_context(entry)?;
-            validate_paint_degradation(entry)?;
-            entry.validate_value(entry.initial_value())?;
-        }
+        validate_entries(&entries)?;
         let registry = StyleRegistry::new(
             registry_revision,
             entries.iter().map(|entry| entry.metadata.clone()),
             extension_ranges,
         )?;
         entries.sort_unstable_by_key(StyleCatalogEntry::id);
-        if entries.len() != registry.entries().len()
-            || entries
-                .iter()
-                .zip(registry.entries())
-                .any(|(catalog, metadata)| catalog.metadata() != metadata)
-        {
-            return Err(StyleRegistryError::new_for_catalog(
-                "catalog metadata does not match its canonical registry",
-            ));
-        }
+        validate_registry_match(&entries, &registry)?;
         let content_digest = catalog_content_digest(&registry, &entries)?;
         let catalog = Self { revision, registry_revision, content_digest, registry, entries };
         validate_utility_inventory(&catalog)?;
@@ -209,16 +178,6 @@ impl StyleCatalog {
         self.entries.iter().filter(move |entry| entry.family() == family)
     }
 
-    /// Return only supported properties that may be set by a frontend.
-    pub fn authorable_properties(&self) -> impl Iterator<Item = &StyleCatalogEntry> {
-        self.entries.iter().filter(|entry| entry.is_supported() && entry.is_authorable())
-    }
-
-    /// Return read-only runtime context properties.
-    pub fn context_properties(&self) -> impl Iterator<Item = &StyleCatalogEntry> {
-        self.entries.iter().filter(|entry| entry.is_context_only())
-    }
-
     /// Return the exact accepted utility inventory for this catalog revision.
     #[must_use]
     pub fn utility_contracts(&self) -> &'static [StyleUtilityContract] {
@@ -259,23 +218,8 @@ impl StyleCatalog {
                 "catalog registry revision differs from its registry",
             ));
         }
-        for entry in &self.entries {
-            validate_catalog_support(entry)?;
-            validate_catalog_context(entry)?;
-            validate_paint_degradation(entry)?;
-            entry.validate_value(entry.initial_value())?;
-        }
-        if self.entries.len() != self.registry.entries().len()
-            || self
-                .entries
-                .iter()
-                .zip(self.registry.entries())
-                .any(|(catalog, metadata)| catalog.metadata() != metadata)
-        {
-            return Err(StyleRegistryError::new_for_catalog(
-                "catalog metadata does not match its canonical registry",
-            ));
-        }
+        validate_entries(&self.entries)?;
+        validate_registry_match(&self.entries, &self.registry)?;
         if self.content_digest != catalog_content_digest(&self.registry, &self.entries)? {
             return Err(StyleRegistryError::new_for_catalog(
                 "catalog content digest does not match its canonical metadata",
@@ -310,16 +254,8 @@ impl StyleCatalog {
         )]
         let _ = writeln!(
             output,
-            "export const STYLE_CATALOG_REVISION = {:?} as const;",
+            "export const STYLE_CATALOG_REVISION = {:?} as const;\nexport const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;",
             self.revision.to_string()
-        );
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "formatting into an in-memory buffer cannot fail"
-        )]
-        let _ = writeln!(
-            output,
-            "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
         );
         Self::push_type_declarations(&mut output);
         self.push_property_rows(&mut output);
@@ -342,9 +278,7 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogRichOutcome = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogCellOutcome = \"direct\" | \"approximation\" | \"unsupported\";\n");
-        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"opacity-cell-unsupported\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\"");
-        output.push_str(" | \"gradient-cell-background\" | \"shadow-cell-approximation\"");
-        output.push_str(";\n");
+        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"opacity-cell-unsupported\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\" | \"gradient-cell-background\" | \"shadow-cell-approximation\";\n");
         output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleCatalogDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(
@@ -380,13 +314,7 @@ impl StyleCatalog {
             output.push_str("\", capability: \"");
             output.push_str(entry.capability().as_str());
             output.push_str("\", degradation: \"");
-            output.push_str(match entry.degradation() {
-                StyleFallbackCategory::CompositedMedia => "composited-media",
-                StyleFallbackCategory::Media => "media",
-                StyleFallbackCategory::EnhancedCell => "enhanced-cell",
-                StyleFallbackCategory::Cell => "cell",
-                StyleFallbackCategory::Unsupported => "unsupported",
-            });
+            output.push_str(entry.degradation().as_str());
             output.push_str("\", degradationReason: ");
             output.push_str(&json_string(entry.degradation_reason()));
             output.push_str(", richOutcome: \"");
@@ -428,23 +356,9 @@ impl StyleCatalog {
             output.push_str("  { utility: ");
             output.push_str(&json_string(contract.utility()));
             output.push_str(", properties: [");
-            output.push_str(
-                &contract
-                    .properties()
-                    .iter()
-                    .map(|property| json_string(property))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
+            output.push_str(&json_list(contract.properties()));
             output.push_str("], values: [");
-            output.push_str(
-                &contract
-                    .values()
-                    .iter()
-                    .map(|value| json_string(value))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
+            output.push_str(&json_list(contract.values()));
             output.push_str("] },\n");
         }
         output.push_str("] as const;\n");
@@ -477,17 +391,41 @@ impl StyleCatalog {
                 output.push_str(&json_string(reason));
             }
             output.push_str(", dependencies: [");
-            output.push_str(
-                &variant
-                    .dependencies()
-                    .iter()
-                    .map(|value| json_string(value))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
+            output.push_str(&json_list(variant.dependencies()));
             output.push_str("] },\n");
         }
         output.push_str("] as const;\n");
         output.push_str("export type StyleVariantPrefix = typeof STYLE_VARIANT_INVENTORY[number][\"prefix\"];\n");
     }
+}
+
+fn json_list(values: &[&str]) -> String {
+    values.iter().map(|value| json_string(value)).collect::<Vec<_>>().join(", ")
+}
+
+fn validate_entries(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegistryError> {
+    for entry in entries {
+        validate_catalog_support(entry)?;
+        validate_catalog_context(entry)?;
+        validate_paint_degradation(entry)?;
+        entry.validate_value(entry.initial_value())?;
+    }
+    Ok(())
+}
+
+fn validate_registry_match(
+    entries: &[StyleCatalogEntry],
+    registry: &StyleRegistry,
+) -> Result<(), StyleRegistryError> {
+    if entries.len() != registry.entries().len()
+        || entries
+            .iter()
+            .zip(registry.entries())
+            .any(|(catalog, metadata)| catalog.metadata() != metadata)
+    {
+        return Err(StyleRegistryError::new_for_catalog(
+            "catalog metadata does not match its canonical registry",
+        ));
+    }
+    Ok(())
 }

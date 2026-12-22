@@ -70,27 +70,6 @@ impl StyleRelationshipKind {
             Self::Peer => "peer",
         }
     }
-
-    /// Return the explicit dependency label for this relationship family.
-    #[must_use]
-    pub const fn dependency_label(self) -> &'static str {
-        match self {
-            Self::Group => "ancestor-relationship",
-            Self::Peer => "sibling-relationship",
-        }
-    }
-
-    /// Return whether this is an ancestor/group relationship.
-    #[must_use]
-    pub const fn is_group(self) -> bool {
-        matches!(self, Self::Group)
-    }
-
-    /// Return whether this is a sibling/peer relationship.
-    #[must_use]
-    pub const fn is_peer(self) -> bool {
-        matches!(self, Self::Peer)
-    }
 }
 
 /// One compiled group or peer predicate.
@@ -255,13 +234,6 @@ impl StyleRelationshipVariantInvalidation {
     pub const fn generation(self) -> StyleContextGeneration {
         self.generation
     }
-
-    /// Return whether this is frame-scoped local state.
-    #[must_use]
-    pub const fn is_frame_state_only(self) -> bool {
-        matches!(self.dependency, StyleCatalogDependency::State)
-            && matches!(self.generation, StyleContextGeneration::Frame)
-    }
 }
 
 /// One source-order relationship-bearing utility token.
@@ -299,12 +271,6 @@ impl StyleRelationshipVariant {
     #[must_use]
     pub fn predicates(&self) -> &[StyleRelationshipPredicate] {
         &self.predicates
-    }
-
-    /// Return whether this token contains a relationship prefix.
-    #[must_use]
-    pub fn has_relationship(&self) -> bool {
-        !self.predicates.is_empty()
     }
 }
 
@@ -410,10 +376,6 @@ impl StyleRelationshipVisitStats {
 }
 
 impl StyleRelationshipUpdateInvalidation {
-    fn empty() -> Self {
-        Self::default()
-    }
-
     fn from_set(targets: BTreeSet<RelationshipNode>) -> Self {
         Self {
             metadata: (!targets.is_empty()).then(StyleRelationshipVariantInvalidation::frame_state),
@@ -560,20 +522,13 @@ struct RelationshipEdge {
     predicate: StyleLocalVariantPredicate,
 }
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-struct ReverseKey {
-    kind: StyleRelationshipKind,
-    source: NodeId,
-    predicate: StyleLocalVariantPredicate,
-}
-
 /// Retained relationship topology and reverse dependency index.
 #[derive(Clone, Debug)]
 pub struct StyleRelationshipIndex {
     limits: StyleRelationshipLimits,
     nodes: sytui_engine_core::ChunkedMap<IndexedNode>,
-    reverse: BTreeMap<ReverseKey, BTreeSet<NodeId>>,
-    source_keys: BTreeMap<NodeId, BTreeSet<ReverseKey>>,
+    reverse: BTreeMap<RelationshipEdge, BTreeSet<NodeId>>,
+    source_keys: BTreeMap<NodeId, BTreeSet<RelationshipEdge>>,
     visit_stats: StyleRelationshipVisitStats,
 }
 

@@ -2,8 +2,6 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! `translate` and `scale` move and scale boxes on the pixel (Kitty) route; the cell
-//! route keeps the layout box.
 
 mod graphics_transform_common;
 use graphics_transform_common::*;
@@ -273,7 +271,7 @@ fn a_box_inside_a_scaled_ancestor_is_a_surface_even_where_layout_put_it() {
     assert_eq!(surfaces(&frame), [(16, -64, 192, 192), (CARD_LEFT, 0, CARD_WIDTH, 64)]);
 }
 
-/// Defers every surface but the one at `0`, as a terminal whose upload budget the rest exceed.
+/// Defers every surface but the given one, as a terminal whose upload budget the rest exceed.
 struct ShowsOnly((i32, i32, u32, u32));
 
 impl GraphicsDeferral for ShowsOnly {

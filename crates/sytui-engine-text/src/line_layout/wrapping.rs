@@ -7,15 +7,12 @@ use super::{
     break_rules::is_zero_width_structural,
 };
 
-/// One wrapped line described by cluster indices, before any text is built.
-///
-/// Scanning produces spans without allocating row text, so a caller can count
-/// every physical row while materializing only the rows it needs.
+/// One wrapped line as cluster indices. Scanning allocates no row text, so a caller can count
+/// every row while materializing only the ones it needs.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct LineSpan {
-    /// Index of the first cluster on the line.
     pub(super) start: usize,
-    /// Exclusive index of the last cluster on the line, excluding its hard break.
+    /// Exclusive; a hard break is not part of its line.
     pub(super) end: usize,
     pub(super) width: usize,
     pub(super) hard_break: bool,
@@ -52,14 +49,8 @@ pub(super) fn scan_lines(
     while state.cursor < clusters.len() {
         let cluster = &clusters[state.cursor];
         if cluster.kind == UnicodeClusterKind::HardBreak {
-            lines(LineSpan {
-                start: state.line_start,
-                end: state.cursor,
-                width: state.width,
-                hard_break: true,
-                overflow: state.line_initial_column.saturating_add(state.width) > columns,
-                initial_column: state.line_initial_column,
-            });
+            let line = state.line(state.cursor, state.width, columns);
+            lines(LineSpan { hard_break: true, ..line });
             state.cursor += 1;
             state.reset_line();
             continue;
@@ -79,14 +70,7 @@ pub(super) fn scan_lines(
                 && is_plain_space(cluster)
                 && boundary_kinds.get(state.cursor) == Some(&LineBreakOpportunity::Allowed)
             {
-                lines(LineSpan {
-                    start: state.line_start,
-                    end: state.cursor + 1,
-                    width: state.width,
-                    hard_break: false,
-                    overflow: state.line_initial_column.saturating_add(state.width) > columns,
-                    initial_column: state.line_initial_column,
-                });
+                lines(state.line(state.cursor + 1, state.width, columns));
                 state.cursor += 1;
                 state.reset_line();
                 continue;
@@ -102,24 +86,11 @@ pub(super) fn scan_lines(
         state.cursor += 1;
     }
 
-    if state.line_start < clusters.len() {
-        lines(LineSpan {
-            start: state.line_start,
-            end: clusters.len(),
-            width: state.width,
-            hard_break: false,
-            overflow: state.line_initial_column.saturating_add(state.width) > columns,
-            initial_column: state.line_initial_column,
-        });
-    } else if clusters.last().is_some_and(|cluster| cluster.kind == UnicodeClusterKind::HardBreak) {
-        lines(LineSpan {
-            start: clusters.len(),
-            end: clusters.len(),
-            width: 0,
-            hard_break: false,
-            overflow: false,
-            initial_column: 0,
-        });
+    // A trailing hard break opens one more, empty, line.
+    if state.line_start < clusters.len()
+        || clusters.last().is_some_and(|cluster| cluster.kind == UnicodeClusterKind::HardBreak)
+    {
+        lines(state.line(clusters.len(), state.width, columns));
     }
 }
 
@@ -143,6 +114,18 @@ impl WrapState {
         }
     }
 
+    /// The current line, ended before `end` at `width` cells.
+    fn line(&self, end: usize, width: usize, columns: usize) -> LineSpan {
+        LineSpan {
+            start: self.line_start,
+            end,
+            width,
+            hard_break: false,
+            overflow: self.line_initial_column.saturating_add(width) > columns,
+            initial_column: self.line_initial_column,
+        }
+    }
+
     fn reset_line(&mut self) {
         self.line_start = self.cursor;
         self.width = 0;
@@ -155,33 +138,10 @@ fn finish_overflow_line(lines: &mut dyn FnMut(LineSpan), state: &mut WrapState, 
     if let Some((break_after, break_width)) =
         state.last_allowed.filter(|(index, _)| *index >= state.line_start)
     {
-        lines(LineSpan {
-            start: state.line_start,
-            end: break_after + 1,
-            width: break_width,
-            hard_break: false,
-            overflow: state.line_initial_column.saturating_add(break_width) > columns,
-            initial_column: state.line_initial_column,
-        });
+        lines(state.line(break_after + 1, break_width, columns));
         state.cursor = break_after + 1;
-    } else if state.line_start < state.cursor {
-        lines(LineSpan {
-            start: state.line_start,
-            end: state.cursor,
-            width: state.width,
-            hard_break: false,
-            overflow: state.line_initial_column.saturating_add(state.width) > columns,
-            initial_column: state.line_initial_column,
-        });
     } else {
-        lines(LineSpan {
-            start: state.line_start,
-            end: state.cursor,
-            width: 0,
-            hard_break: false,
-            overflow: false,
-            initial_column: state.line_initial_column,
-        });
+        lines(state.line(state.cursor, state.width, columns));
     }
     state.reset_line();
 }
@@ -212,12 +172,9 @@ pub(super) fn materialize_line(
         if cluster.kind == UnicodeClusterKind::HardBreak {
             continue;
         }
-        if cluster.kind == UnicodeClusterKind::Tab {
-            text.push_str(&" ".repeat(cluster_width(cluster, column, profile)));
-        } else {
-            text.push_str(&cluster.text);
-        }
-        column = column.saturating_add(cluster_width(cluster, column, profile));
+        let width = cluster_width(cluster, column, profile);
+        push_cluster(&mut text, cluster, width);
+        column = column.saturating_add(width);
     }
     WrappedLine {
         text,
@@ -254,11 +211,7 @@ pub(super) fn prefix_to_cells(
             }
             break;
         }
-        if cluster.kind == UnicodeClusterKind::Tab {
-            text.push_str(&" ".repeat(cluster_width));
-        } else {
-            text.push_str(&cluster.text);
-        }
+        push_cluster(&mut text, cluster, cluster_width);
         width = width.saturating_add(cluster_width);
     }
     (text, width, false)
@@ -276,11 +229,7 @@ pub(super) fn materialized_marker(
             break;
         }
         let cluster_width = cluster_width(cluster, width, profile);
-        if cluster.kind == UnicodeClusterKind::Tab {
-            text.push_str(&" ".repeat(cluster_width));
-        } else {
-            text.push_str(&cluster.text);
-        }
+        push_cluster(&mut text, cluster, cluster_width);
         width = width.saturating_add(cluster_width);
     }
     Ok((text, width))
@@ -302,6 +251,15 @@ pub(super) fn line_fits(
         }
     }
     true
+}
+
+/// Append a cluster's display text; a tab becomes `width` spaces.
+fn push_cluster(text: &mut String, cluster: &UnicodeCluster, width: usize) {
+    if cluster.kind == UnicodeClusterKind::Tab {
+        text.extend(std::iter::repeat_n(' ', width));
+    } else {
+        text.push_str(&cluster.text);
+    }
 }
 
 fn is_plain_space(cluster: &UnicodeCluster) -> bool {

@@ -6,7 +6,7 @@
   },
   "rust": {
     "sytui-engine-core": ["sytui-protocol"],
-    "sytui-engine-css": ["sytui-protocol"],
+    "sytui-engine-css": [],
     "sytui-engine-text": ["sytui-engine-core", "sytui-protocol"],
     "sytui-engine-layout": ["sytui-engine-core", "sytui-engine-text", "sytui-protocol"],
     "sytui-engine-paint": [
@@ -39,14 +39,12 @@
       "sytui-protocol"
     ],
     "sytui-engine-inspection": [
-      "sytui-engine-graphics",
       "sytui-engine-layout",
       "sytui-engine-paint",
       "sytui-engine-style",
       "sytui-engine-style-runtime",
       "sytui-protocol"
     ],
-    "sytui-engine-grid": ["sytui-engine-layout", "sytui-engine-style"],
     "sytui-engine-markup": [],
     "sytui-engine-frame": [
       "sytui-engine-core",
@@ -69,30 +67,21 @@
       "sytui-engine-text",
       "sytui-protocol"
     ],
-    "sytui-engine-runtime": [
-      "sytui-engine-core",
-      "sytui-engine-frame",
-      "sytui-engine-layout",
-      "sytui-engine-tree",
-      "sytui-protocol"
-    ],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
       "sytui-engine-frame",
       "sytui-engine-graphics",
-      "sytui-engine-grid",
       "sytui-engine-inspection",
       "sytui-engine-layout",
       "sytui-engine-paint",
-      "sytui-engine-runtime",
       "sytui-engine-style",
       "sytui-engine-style-runtime",
       "sytui-engine-text",
       "sytui-engine-tree",
       "sytui-protocol"
     ],
-    "sytui-frontend": ["sytui-engine", "sytui-protocol"],
+    "sytui-frontend": ["sytui-protocol"],
     "sytui-napi": ["sytui-native-session"],
     "sytui-native-session": [
       "sytui-engine",

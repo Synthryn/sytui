@@ -50,8 +50,8 @@ fn variant_sample(pattern: &str) -> String {
         .replace("<value>", "open")
 }
 
-// Mirrors `packages/sytui/test/fixtures/tailwind/variants.json`, excluding compound
-// registration roots that are not runtime variant inputs.
+// From `packages/sytui/test/fixtures/tailwind/variants.json`, without the compound
+// registration roots, which are not runtime variants.
 const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
     "@",
     "@container-size",
@@ -326,9 +326,8 @@ fn every_canonical_utility_contract_has_a_matching_compiler_property() {
                 contract.utility()
             );
         } else {
-            let result = compile_style_utility(catalog(), &token(&source));
-            assert!(result.is_ok(), "{} rejected", contract.utility());
-            let declaration = result.expect("canonical utility");
+            let declaration = compile_style_utility(catalog(), &token(&source))
+                .unwrap_or_else(|error| unreachable!("{}: {error:?}", contract.utility()));
             assert_eq!(declaration.property(), expected_properties[0], "{}", contract.utility());
         }
     }
@@ -432,7 +431,7 @@ fn mapped_unsupported_variants_use_the_stable_property_diagnostic() {
 }
 
 #[test]
-fn final_mapping_unsupported_variants_use_the_stable_property_diagnostic() {
+fn canonical_variants_without_a_runtime_mapping_are_unsupported_properties() {
     for name in MAPPED_UNSUPPORTED_CANONICAL_VARIANTS {
         let source = format!("{name}:bg-red");
         let error = compile_style_utility(catalog(), &token(&source))
@@ -534,8 +533,6 @@ fn context_only_and_unsupported_properties_fail_closed() {
     let unsupported =
         compile_style_utility(catalog(), &token("[font-variant:12]")).expect_err("unsupported");
     assert_eq!(unsupported.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
-
-    let _ = CompiledStyleValue::Static(StyleValue::Boolean(true));
 }
 
 #[test]
@@ -562,7 +559,7 @@ fn invalid_prefixes_win_before_unsupported_layout_bodies() {
 }
 
 #[test]
-fn retained_parity_properties_compile_utilities_and_raw_values() {
+fn scrollbar_and_text_properties_compile_from_utilities_and_raw_values() {
     for (name, utility, raw, expected) in [
         ("scrollbar-width", "scrollbar-width-3", "3", StyleValue::Integer(3)),
         ("text-intensity", "dim", "dim", StyleValue::enum_member("dim")),

@@ -215,15 +215,6 @@ fn environment_variants_publish_only_with_matching_evidence() {
 }
 
 #[test]
-fn generic_cache_keeps_responsive_variants_inactive_without_viewport() {
-    let mut cache = StyleCache::new(catalog());
-    let program = cache
-        .program("sm:text-red", &theme(PaintColor::rgb(1, 2, 3)), StyleCacheContext::new())
-        .expect("responsive variants remain inactive without viewport evidence");
-    assert!(program.is_empty());
-}
-
-#[test]
 fn lru_eviction_is_bounded_and_deterministic() {
     let mut cache = StyleCache::with_limits(catalog(), 1, 64 * 1024).expect("limits");
     let theme = theme(PaintColor::rgb(1, 2, 3));

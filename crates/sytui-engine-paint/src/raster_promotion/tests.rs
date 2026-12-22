@@ -6,8 +6,7 @@ use crate::{
 };
 
 fn text_resource(id: u64) -> PaintResourceRef {
-    PaintResourceRef::native_text(id, 1)
-        .unwrap_or_else(|_| PaintResourceRef::new(id).expect("resource"))
+    PaintResourceRef::native_text(id, 1).expect("resource")
 }
 
 fn image_resource(id: u64) -> PaintResourceRef {
@@ -333,7 +332,7 @@ fn vector_paths_are_graphical_interleaving_footprints() {
 }
 
 #[test]
-fn decision_table_keeps_supported_effects_native() {
+fn profile_decides_which_effects_promote() {
     let cases = [
         (
             PaintNode::opacity_group(bounds(), 128, vec![text(17, bounds())]),
