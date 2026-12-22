@@ -69,8 +69,8 @@ click the button; Ctrl+C quits. For type checking, set `"jsx": "react-jsx"` and
 - **Tailwind v4 classes**, compiled by the official Tailwind compiler. `hover:`, `focus-visible:`,
   `data-[state]:`, `dark:` and breakpoints measured in cells resolve in the Rust engine.
 - **Components** with React Aria-shaped APIs: buttons, fields, select, combo box, menu, dialog,
-  sheet, toast, tabs, table, tree, date and color pickers and more. They are unstyled, with state
-  exposed as `data-*` attributes.
+  sheet, toast, tabs, table, tree, date and color pickers and more. They ship default styles; a
+  `className` replaces them, and state is exposed as `data-*` attributes.
 - **Content:** Markdown, code blocks, diff views, charts, canvas, images and virtualized lists.
 - **Themes** that switch at runtime through `ThemeProvider`.
 - **Testing** with `@synthryn/sytui/testing`: query by accessible role and name, drive keyboard,

@@ -136,7 +136,7 @@ and Kitty pixels), what works, what has no effect and what is rejected.
 
 `@synthryn/sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,
 Select, ComboBox, Menu, Dialog, Popover, Tabs, Table, Tree, Calendar,
-DatePicker and more. They are unstyled; style every part with `className`, with
+DatePicker and more. They ship default styles; a `className` on any part replaces them, with
 state exposed as `data-*` attributes and render props. Every component is
 documented on its showcase page with props, keyboard map, accessibility notes
 and a demo.
