@@ -319,7 +319,11 @@ pub fn finish_frame(
             .map(|cursor| (cursor.row(), cursor.column()))
     };
     let diff = diff.with_caret(caret_of(&composite), previous.and_then(caret_of));
-    let diff = if options.ansi.full_frame { diff.with_unknown_cursor() } else { diff };
+    let diff = if options.ansi.full_frame || previous.is_none() {
+        diff.with_unknown_cursor()
+    } else {
+        diff
+    };
     let diff = diff.with_cursor_colors(
         composite.cursor().and_then(sytui_engine_text::CursorLocation::color),
         previous
