@@ -56,6 +56,7 @@ export async function runSourceApp<State>(
   }
   const ownedProcessHooks = processBoundary.owned;
   let app: SytuiApp<State> | null = null;
+  let sourceHandedOver = false;
   // Signal handlers go in before the app takes the terminal, or a signal in between would kill
   // the process with the terminal still taken. A listener only runs once the app is assigned.
   const closing = { close: async () => app?.close() };
@@ -83,6 +84,7 @@ export async function runSourceApp<State>(
       },
       ownedProcessHooks ?? undefined,
     );
+    sourceHandedOver = true;
     app = createSourceAppInternal(options, true, processBoundary.explicit);
     logAppStart(options);
     onCreated?.(app);
@@ -91,7 +93,7 @@ export async function runSourceApp<State>(
   } catch (cause: unknown) {
     let failure: unknown = cause;
     try {
-      await app?.dispose();
+      await (sourceHandedOver ? app : options.source)?.dispose();
     } catch (disposeCause: unknown) {
       failure = combineInterruptCleanupFailure(failure, disposeCause);
     }
