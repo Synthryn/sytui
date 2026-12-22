@@ -75,7 +75,7 @@ export function renderEnvironment({ rows }) {
     "# Environment variables",
     "",
     "Generated from the source by `scripts/docs/reference.mjs`; descriptions live in",
-    "`docs/reference/environment-notes.json`. Variables used only by tests, qualification, benchmarks,",
+    "`docs/reference/environment-notes.json`. Variables used only by tests, benchmarks,",
     "CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_GNU_*`,",
     "`SYTUI_NATIVE_*`, `SYTUI_CI_*`, `SYTUI_CHECK_*`) are maintainer-only and not listed.",
     "",

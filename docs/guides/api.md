@@ -1,6 +1,6 @@
 # SyTUI public API
 
-SyTUI is alpha and not on npm yet; see [getting started](../getting-started.md#install) to install it and the
+SyTUI is alpha; see [getting started](../getting-started.md#install) to install it and the
 [support matrix](../reference/stability.md) for what is promised.
 
 ## Entry points

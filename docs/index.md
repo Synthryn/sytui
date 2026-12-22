@@ -13,7 +13,7 @@ hero:
       link: /components/
 features:
   - title: React and Tailwind
-    details: Write React 19 components and style them with Tailwind v4 classes, compiled by the official compiler.
+    details: Write React 19.3+ components and style them with Tailwind v4 classes, compiled by the official compiler.
   - title: Rust engine
     details: Layout, input, focus, scrolling and rendering run natively. TypeScript handles components and state.
   - title: Pixels or cells
@@ -22,10 +22,11 @@ features:
 
 # SyTUI
 
-SyTUI makes terminal applications look, feel, and behave like modern web applications without
-Chromium, webviews, or browser engines.
+SyTUI is a library for building terminal applications the way you build web applications, without
+Chromium, webviews or browser engines.
 
-SyTUI is alpha and not on npm yet: [build it from source](getting-started.md#install).
+SyTUI is alpha: APIs can change between releases. [Install it](getting-started.md#install) with
+`npm i @synthryn/sytui react`.
 
 You write React components styled with Tailwind classes. A Rust engine renders them, preferring
 Kitty graphics (pixels) and falling back to terminal cells with the same layout.

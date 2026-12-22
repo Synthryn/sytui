@@ -1,6 +1,6 @@
 ---
 name: sytui
-description: Build or modify terminal user interfaces (TUI, CLI interfaces, terminal apps) with SyTUI, the graphical terminal UI framework that runs React 19 components styled with Tailwind v4 classes on a Rust engine. Use this whenever the user wants React in the terminal, Tailwind in the terminal, a web-style terminal app, Kitty graphics UI, or mentions sytui, `run(<App />)`, `@synthryn/sytui/testing` or the SyTUI showcase, even if they do not name the framework.
+description: Build or modify terminal user interfaces (TUI, CLI interfaces, terminal apps) with SyTUI, the graphical terminal UI framework that runs React 19.3+ components styled with Tailwind v4 classes on a Rust engine. Use this whenever the user wants React in the terminal, Tailwind in the terminal, a web-style terminal app, Kitty graphics UI, or mentions sytui, `run(<App />)`, `@synthryn/sytui/testing` or the SyTUI showcase, even if they do not name the framework.
 ---
 
 # Building terminal apps with SyTUI
@@ -9,7 +9,7 @@ SyTUI renders React components styled with Tailwind v4 classes in the terminal. 
 
 ## Install
 
-The package is `@synthryn/sytui`, an alpha that is not on npm yet: build it from a checkout and install the `npm pack` tarball of `packages/sytui` (see the repository README). macOS and glibc Linux, arm64 and x64. Node must be 22.22.1+, 24.15+ or 26.
+The package is `@synthryn/sytui`, an alpha; install it with `npm i @synthryn/sytui react` (React 19.3 or newer). macOS and glibc Linux, arm64 and x64; no Windows. Node must be 22.22.1+ (22.x), 24.15+ (24.x) or 26.
 
 ## Set up and write an app
 

@@ -95,7 +95,7 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 ## Platform and protocol
 
 - **Platforms.** Native packages are built for macOS (arm64, x64) and Linux glibc (x64,
-  arm64). There is no release-qualified terminal matrix: see [Platforms](platforms.md) for the
+  arm64). The terminal test matrix is incomplete: see [Platforms](platforms.md) for the
   evidence per platform and terminal.
 - **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer

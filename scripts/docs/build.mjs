@@ -126,9 +126,9 @@ function summary(markdown) {
 
 const INTRO = `# SyTUI
 
-> SyTUI is a graphical terminal UI framework: React 19 components styled with Tailwind v4 classes, rendered by a Rust engine over Kitty graphics with a terminal-cell fallback.
+> SyTUI is a graphical terminal UI framework: React 19.3+ components styled with Tailwind v4 classes, rendered by a Rust engine over Kitty graphics with a terminal-cell fallback.
 
-- Not on npm yet: install the \`npm pack\` tarball of packages/sytui from a checkout; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
+- Alpha. Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
 - Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
 - Style every part with \`className\`; the showcase (\`pnpm run showcase\`) shows every component live.

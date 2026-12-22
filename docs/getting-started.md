@@ -5,13 +5,13 @@ you write React components styled with Tailwind classes, and a Rust engine
 renders them, preferring Kitty graphics and falling back to terminal cells.
 
 This page covers install, a first app and tests; every component has its own page under
-[Components](components/index.md). SyTUI is alpha: the `0.x` API can change between releases, and
-nothing is on npm yet.
+[Components](components/index.md). SyTUI is alpha: the `0.x` API can change between releases.
 
 ## Requirements
 
-- Node.js 22.22.1+, 24.15+ or 26, npm and pnpm 12
-- The [native build requirements](../CONTRIBUTING.md), including Rust
+- Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26
+- React 19.3 or newer
+- macOS or Linux (glibc), arm64 or x64. Windows is not supported.
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
@@ -42,26 +42,18 @@ outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij al
 
 ## Install
 
-Build the package in a SyTUI checkout and install the tarball in your project:
-
 ```sh
-# in the checkout
-pnpm install --frozen-lockfile
-pnpm run build
-(cd packages/sytui && npm pack)
-
-# in your project
-npm i /path/to/sytui/packages/sytui/synthryn-sytui-0.1.0-alpha.1.tgz react
+npm i @synthryn/sytui react
 ```
 
-The tarball carries the native engine for the machine that built it. Release packages target macOS
-and glibc Linux, arm64 and x64; see [Platforms](platforms.md).
+The native engine comes as a prebuilt package for your platform; see [Platforms](platforms.md).
+To build SyTUI from a checkout instead, see the [contributing guide](../CONTRIBUTING.md).
 
 To start from a working app (theme, tabs, a text field, responsive cards and a test), generate the
 starter. It refuses to overwrite a non-empty directory:
 
 ```sh
-npx sytui starter ./my-terminal-app
+npx @synthryn/sytui starter ./my-terminal-app
 ```
 
 ## A first app

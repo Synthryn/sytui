@@ -11,9 +11,9 @@ internal paths and repository `dist` directories are not part of the contract.
 - Node.js `>=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27`. 22.22.1 is the minimum because its
   `Intl.Segmenter` carries the Unicode 17 data the text rules need.
 - Bun `>=1.3 <2`, through the same Node-API addon.
-- Rendering needs the native addon. Release packages target macOS and glibc Linux, arm64 and x64;
-  nothing is on npm yet. No consumer needs a Go, Wasm or accessibility library.
-- React 19, with `jsxImportSource: "@synthryn/sytui"`.
+- Rendering needs the native addon. Release packages target macOS and glibc Linux, arm64 and x64. Windows is
+  not supported. No consumer needs a Go, Wasm or accessibility library.
+- React 19.3 or newer, with `jsxImportSource: "@synthryn/sytui"`.
 
 What has been run on each platform and terminal is in [Platforms](../platforms.md).
 
@@ -25,15 +25,14 @@ sequence is safe.
 | Route                         | Behaviour                                                                                                                             |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Direct POSIX TTY              | Raw mode; alternate screen, bracketed paste, cursor and mouse when the route permits them.                                            |
-| Windows ConPTY                | ANSI cells only, on build 17763 or newer; otherwise plain output. No Kitty graphics. Not published or qualified on current source.    |
+| Windows                       | Not supported: no native package is released.                                                                                         |
 | Pipe, redirected, non-TTY     | Plain, control-free output. No raw or interactive modes.                                                                              |
 | `TERM=dumb`                   | Plain output.                                                                                                                         |
 | `tmux`, `zellij`, `screen`    | Conservative: optional mouse and bracketed paste stay off unless evidence enables them. Test your multiplexer before relying on them. |
 | SSH                           | Same conservative defaults; stale bytes are quarantined.                                                                              |
 | Unknown or malformed evidence | Plain output.                                                                                                                         |
 
-Kitty, iTerm2, WezTerm, Ghostty and other emulators work through the direct route when their evidence
-is valid. SyTUI does not promise emulator-specific graphics or every OSC feature; keyboard protocol
+[Platforms](../platforms.md) lists the emulators that have been run; others are untested. SyTUI does not promise emulator-specific graphics or every OSC feature; keyboard protocol
 features are capability-gated and fall back to classic input.
 
 ## Lifecycle and errors

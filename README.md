@@ -14,24 +14,19 @@ _The [showcase](showcase) app drawn with Kitty graphics._
 
 ## Status
 
-Alpha: APIs can change between releases. **Nothing is published to npm yet**, so for now you build
-it from source.
+Alpha, pre-release: APIs can change between releases.
 
 ## Install
 
-You need Node.js 22.22.1+, 24.15+ or 26, React 19, and the build requirements in
-[CONTRIBUTING.md](CONTRIBUTING.md). macOS and Linux (glibc), arm64 and x64, are the supported
-targets.
+You need Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26 and React 19.3 or newer. Native packages cover macOS and Linux
+(glibc), arm64 and x64. Windows is not supported. See [platforms](docs/platforms.md) for the
+terminals that have been tested.
 
 ```sh
-# in a SyTUI checkout
-pnpm install --frozen-lockfile
-pnpm run build
-(cd packages/sytui && npm pack)
-
-# in your project
-npm i /path/to/sytui/packages/sytui/synthryn-sytui-0.1.0-alpha.1.tgz react
+npm i @synthryn/sytui react
 ```
+
+To build from a checkout instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Example
 
